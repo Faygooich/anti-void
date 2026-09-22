@@ -1,0 +1,75 @@
+import { MOVEMENT } from '../../config/player';
+import { objectFloorPosition } from '../../interaction/context';
+import { TRIGGERS } from '../../interaction/triggers';
+import type { TriggerType } from '../../types/interaction';
+import type { SubspaceData, SubspaceObject } from '../../types/subspace';
+
+export interface DetectedTrigger {
+  objectId: string;
+  trigger: TriggerType;
+}
+
+/**
+ * Watches the local Матия against objects' rules and reports zone crossings (proximity,
+ * enter/leave area) and contacts (touch). Detection is edge-based: standing inside a zone fires
+ * once, not every frame. The authority then evaluates conditions and actions.
+ */
+export class TriggerDetector {
+  private inside = new Set<string>();
+  private touching = new Set<string>();
+
+  update(subspace: Readonly<SubspaceData>, x: number, z: number, touchedIds: readonly string[]): DetectedTrigger[] {
+    const out: DetectedTrigger[] = [];
+    const nowInside = new Set<string>();
+    for (const obj of subspace.objects) {
+      for (const rule of obj.rules) {
+        if (!rule.enabled) continue;
+        const t = rule.trigger;
+        const handler = TRIGGERS[t.type];
+        if (handler.detection !== 'zone' || !('radius' in t)) continue;
+        const p = objectFloorPosition(obj, subspace.room);
+        const key = `${obj.id}|${rule.id}`;
+        const isIn = Math.hypot(x - p.x, z - p.z) <= t.radius;
+        if (isIn) nowInside.add(key);
+        const wasIn = this.inside.has(key);
+        if (isIn !== wasIn && (handler.edge === 'in') === isIn) out.push({ objectId: obj.id, trigger: t.type });
+      }
+    }
+    this.inside = nowInside;
+
+    const nowTouching = new Set(touchedIds);
+    for (const id of nowTouching) {
+      if (this.touching.has(id)) continue;
+      const obj = subspace.objects.find((o) => o.id === id);
+      if (obj?.rules.some((r) => r.enabled && r.trigger.type === 'touch')) out.push({ objectId: id, trigger: 'touch' });
+    }
+    this.touching = nowTouching;
+    return dedupe(out);
+  }
+
+  /** The closest object with an `interact` rule within reach, for the E key and its hint. */
+  nearestInteractable(subspace: Readonly<SubspaceData>, x: number, z: number): SubspaceObject | null {
+    let best: SubspaceObject | null = null;
+    let bestD: number = MOVEMENT.interactRadius;
+    for (const obj of subspace.objects) {
+      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
+      const p = objectFloorPosition(obj, subspace.room);
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d <= bestD) {
+        best = obj;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+}
+
+function dedupe(list: DetectedTrigger[]): DetectedTrigger[] {
+  const seen = new Set<string>();
+  return list.filter((t) => {
+    const k = `${t.objectId}|${t.trigger}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}

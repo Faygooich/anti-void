@@ -1,0 +1,66 @@
+/** World and rendering constants. World units are metres. */
+export const ROOM_DEFAULTS = {
+  width: 12,
+  depth: 12,
+  height: 4.5,
+} as const;
+
+export const ROOM_LIMITS = {
+  minSize: 6,
+  maxSize: 30,
+  minHeight: 3,
+  maxHeight: 10,
+} as const;
+
+export const RENDER = {
+  /** Upper bound for devicePixelRatio: sharper sprites without melting laptops. */
+  maxPixelRatio: 2,
+  background: 0xf4f3f0,
+  /**
+   * The room is unlit and painted: near-white tones per surface give the box its shape without
+   * any light ever greying the white. Walls get a whisper of gradient towards the floor.
+   */
+  surfaceTones: {
+    floor: 0xfbfaf8,
+    ceiling: 0xf6f5f2,
+    north: 0xf1efeb,
+    west: 0xf5f3f0,
+    east: 0xeceae6,
+    south: 0xf0eeea,
+  },
+  wallFootShade: 0.955,
+  /** Anisotropy for smooth (non pixel-art) sprites viewed at grazing angles. */
+  anisotropy: 4,
+  /** Faint outline drawn around the placeholder creature so white stays readable on white. */
+  placeholderOutline: 'rgba(120, 112, 104, 0.28)',
+  placeholderShade: 'rgba(120, 112, 104, 0.07)',
+  contactShadowOpacity: 0.16,
+} as const;
+
+export const CAMERA = {
+  fov: 30,
+  near: 0.1,
+  far: 200,
+  defaultYaw: Math.PI / 4,
+  defaultPitch: 0.72,
+  minPitch: 0.3,
+  maxPitch: 1.25,
+  defaultDistance: 15,
+  minDistance: 6,
+  maxDistance: 28,
+  editorDistanceBoost: 1.35,
+  /** Follow target height above Матия's feet. */
+  focusHeight: 1,
+  dragYawSpeed: 0.006,
+  dragPitchSpeed: 0.004,
+  keyYawSpeed: 1.6,
+  zoomStep: 1.12,
+  /** Pixels a pointer may travel before a press becomes a drag instead of a click. */
+  clickSlop: 5,
+} as const;
+
+export const OCCLUSION = {
+  fadedOpacity: 0.08,
+  /** Vertical sample points on Матия (relative to feet) that must stay visible. */
+  samples: [0.15, 0.9, 1.7],
+} as const;

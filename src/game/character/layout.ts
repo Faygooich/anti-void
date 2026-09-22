@@ -1,0 +1,87 @@
+import { BONE_ORDER, SKELETON } from '../../model/skeleton';
+import type { BodyPartId, CharacterData, Vec2 } from '../../types/character';
+
+/** Rest pose of one part, in character units (before the global height scale). */
+export interface PartLayout {
+  id: BodyPartId;
+  visible: boolean;
+  /** Where the image comes from (itself, or the paired part when mirrored). */
+  source: BodyPartId;
+  width: number;
+  height: number;
+  anchor: Vec2;
+  /** Joint position relative to the parent's joint. */
+  joint: Vec2;
+  /** Horizontal UV flip (own flip XOR mirror). */
+  flipX: boolean;
+  layer: number;
+}
+
+export interface CharacterLayout {
+  parts: Record<BodyPartId, PartLayout>;
+  /** Torso joint height above the feet. */
+  hipY: number;
+  /** Top of the head above the feet, in character units. */
+  totalHeight: number;
+}
+
+/**
+ * Turns pixel-authored part definitions + proportion sliders into sizes and joint positions.
+ * Pure math — shared by the in-game renderer and the editor preview.
+ */
+export function computeLayout(c: CharacterData): CharacterLayout {
+  const ppu = c.pixelsPerUnit;
+  const p = c.proportions;
+  const parts = {} as Record<BodyPartId, PartLayout>;
+
+  for (const id of BONE_ORDER) {
+    const part = c.parts[id];
+    const bone = SKELETON[id];
+    const mirrored = part.mirrorOf !== null && part.mirrorOf !== id;
+    const src = mirrored ? c.parts[part.mirrorOf!] : part;
+    const size = p[bone.sizeProp];
+    const length = bone.lengthProp ? p[bone.lengthProp] : 1;
+    const scale = src.scale;
+    const anchor = mirrored ? { x: 1 - src.anchor.x, y: src.anchor.y } : part.anchor;
+    parts[id] = {
+      id,
+      visible: part.enabled,
+      source: src.id,
+      width: (src.sprite.frameWidth / ppu) * scale * size,
+      height: (src.sprite.frameHeight / ppu) * scale * size * length,
+      anchor,
+      joint: { x: 0, y: 0 },
+      flipX: mirrored ? !src.flipX : part.flipX,
+      layer: part.layer,
+    };
+  }
+
+  for (const id of BONE_ORDER) {
+    const bone = SKELETON[id];
+    const part = parts[id];
+    const offset = c.parts[id].offset;
+    const off = { x: offset.x / ppu, y: offset.y / ppu };
+    if (bone.parent === 'root') {
+      part.joint = off;
+      continue;
+    }
+    const parent = parts[bone.parent];
+    part.joint = {
+      x: (bone.attach.x - parent.anchor.x) * parent.width + off.x,
+      y: (bone.attach.y - parent.anchor.y) * parent.height + off.y,
+    };
+  }
+
+  // Stand on the floor: lift the torso until the lowest visible foot touches y = 0.
+  const torso = parts.torso;
+  let lowest = -torso.anchor.y * torso.height;
+  for (const leg of ['leftLeg', 'rightLeg'] as const) {
+    const l = parts[leg];
+    if (l.visible) lowest = Math.min(lowest, l.joint.y - l.anchor.y * l.height);
+  }
+  const hipY = -lowest + torso.joint.y;
+  const head = parts.head;
+  const headTop = head.joint.y + (1 - head.anchor.y) * head.height;
+  const torsoTop = (1 - torso.anchor.y) * torso.height;
+  return { parts, hipY, totalHeight: hipY + Math.max(torsoTop, headTop) };
+}

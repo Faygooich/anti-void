@@ -1,0 +1,17 @@
+/** Local movement tuning. Speeds are multiplied by the Матия's animation profile. */
+export const MOVEMENT = {
+  walkSpeed: 3.2,
+  runMultiplier: 1.8,
+  /** Higher = snappier. Exponential smoothing rate for velocity, per second. */
+  acceleration: 10,
+  deceleration: 7,
+  jumpVelocity: 5.2,
+  gravity: 16,
+  radius: 0.35,
+  interactRadius: 1.8,
+} as const;
+
+export const HUD = {
+  idleFadeMs: 4000,
+  idleOpacity: 0.28,
+} as const;

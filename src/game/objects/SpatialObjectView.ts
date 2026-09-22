@@ -1,0 +1,72 @@
+import * as THREE from 'three';
+import { RENDER } from '../../config/render';
+import type { SpatialObject } from '../../types/subspace';
+import type { TextureCache } from '../rendering/TextureCache';
+import { ObjectView } from './ObjectView';
+
+/** How far below its spot a new object starts before floating up. */
+const RISE_DISTANCE = 0.25;
+
+/** A flat sprite standing in the room, turning towards the camera (fully, yaw-only or not at all). */
+export class SpatialObjectView extends ObjectView<SpatialObject> {
+  private readonly pivot = new THREE.Group();
+  private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly tmp = new THREE.Vector3();
+
+  constructor(textures: TextureCache, object: SpatialObject) {
+    super(textures, object);
+    this.group.remove(this.mesh);
+    this.group.add(this.pivot);
+    this.pivot.add(this.mesh);
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: 0 }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.renderOrder = -0.5;
+    this.group.add(this.shadow);
+    this.init();
+  }
+
+  protected placementKey(o: SpatialObject): string {
+    return `${o.position.x}|${o.position.y}|${o.position.z}`;
+  }
+
+  protected layout(): void {
+    const o = this.object;
+    this.setAnchor(o.anchor.x, o.anchor.y);
+    this.px.target = o.position.x;
+    this.py.target = o.position.y;
+    this.pz.target = o.position.z;
+    const w = o.size.w * o.scale;
+    this.shadow.scale.set(Math.max(0.3, w * 0.9), Math.max(0.2, w * 0.35), 1);
+  }
+
+  protected frameUpdate(dt: number, camera: THREE.Camera): void {
+    const o = this.object;
+    const rise = (1 - Math.min(1, this.appear.value)) * RISE_DISTANCE;
+    const y = this.py.update(dt);
+    this.group.position.set(this.px.update(dt), 0, this.pz.update(dt));
+    this.pivot.position.y = y - rise;
+    this.shadow.position.y = 0.006;
+    this.shadow.material.opacity = this.mesh.material.opacity * RENDER.contactShadowOpacity * Math.max(0, 1 - y / 1.5);
+    this.shadow.visible = this.shadow.material.opacity > 0.005;
+
+    if (o.billboard === 'full') {
+      this.pivot.quaternion.copy(camera.quaternion);
+    } else if (o.billboard === 'yaw') {
+      camera.getWorldPosition(this.tmp);
+      this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
+    } else {
+      this.pivot.rotation.set(0, (o.rotation * Math.PI) / 180, 0);
+    }
+    if (o.billboard !== 'none') this.mesh.rotation.z = (-o.rotation * Math.PI) / 180;
+    else this.mesh.rotation.z = 0;
+  }
+
+  override dispose(): void {
+    this.shadow.geometry.dispose();
+    this.shadow.material.dispose();
+    super.dispose();
+  }
+}

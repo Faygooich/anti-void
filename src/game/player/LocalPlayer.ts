@@ -1,0 +1,118 @@
+import { MOVEMENT } from '../../config/player';
+import type { AnimationProfile, EmoteId } from '../../types/character';
+import type { MotionState, PlayerState } from '../../types/player';
+import type { RoomDimensions } from '../../types/subspace';
+import { damp } from '../../utils/timing';
+import type { Keyboard } from '../input/Keyboard';
+import { moveWithCollision, type Aabb } from '../room/collision';
+
+/**
+ * The local Матия's body: reads keys, moves relative to the camera, slides along walls and
+ * objects, jumps. Velocity eases in and out (a touch of softness, not ice-skating).
+ * This is the Local Player State — never part of the shared world.
+ */
+export class LocalPlayer {
+  x: number;
+  z: number;
+  y = 0;
+  vx = 0;
+  vz = 0;
+  vy = 0;
+  facing: 1 | -1 = 1;
+  running = false;
+  enabled = true;
+  emote: EmoteId | null = null;
+  /** Object ids the Матия bumped into this frame (for "touch" triggers). */
+  touched: string[] = [];
+
+  constructor(x: number, z: number) {
+    this.x = x;
+    this.z = z;
+  }
+
+  get grounded(): boolean {
+    return this.y <= 0 && this.vy <= 0;
+  }
+
+  get speed(): number {
+    return Math.hypot(this.vx, this.vz);
+  }
+
+  get motion(): MotionState {
+    if (!this.grounded) return 'jump';
+    if (this.speed < 0.05) return 'idle';
+    return this.running ? 'run' : 'walk';
+  }
+
+  teleport(x: number, z: number): void {
+    this.x = x;
+    this.z = z;
+    this.vx = 0;
+    this.vz = 0;
+  }
+
+  update(dt: number, keys: Keyboard, cameraYaw: number, profile: AnimationProfile, room: RoomDimensions, boxes: readonly Aabb[]): void {
+    let ix = 0;
+    let iz = 0;
+    if (this.enabled) {
+      if (keys.isDown('left')) ix -= 1;
+      if (keys.isDown('right')) ix += 1;
+      if (keys.isDown('up')) iz -= 1;
+      if (keys.isDown('down')) iz += 1;
+    }
+    const len = Math.hypot(ix, iz);
+    // Diagonals are normalised: holding W+D is not faster than W.
+    if (len > 0) {
+      ix /= len;
+      iz /= len;
+    }
+    this.running = this.enabled && keys.isDown('run');
+    const speed = MOVEMENT.walkSpeed * profile.walkSpeed * (this.running ? MOVEMENT.runMultiplier : 1);
+    // Screen-relative: "up" walks away from the camera.
+    const sin = Math.sin(cameraYaw);
+    const cos = Math.cos(cameraYaw);
+    const tx = (ix * cos + iz * sin) * speed;
+    const tz = (-ix * sin + iz * cos) * speed;
+    const rate = len > 0 ? MOVEMENT.acceleration : MOVEMENT.deceleration;
+    const k = damp(rate, dt);
+    this.vx += (tx - this.vx) * k;
+    this.vz += (tz - this.vz) * k;
+    if (Math.abs(this.vx) < 1e-3) this.vx = 0;
+    if (Math.abs(this.vz) < 1e-3) this.vz = 0;
+
+    const moved = moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes);
+    // Kill velocity into walls so the Матия doesn't "push" against them forever.
+    if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = 0;
+    if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = 0;
+    this.x = moved.x;
+    this.z = moved.z;
+    this.touched = moved.touched;
+
+    if (!this.grounded || this.vy > 0) {
+      this.vy -= MOVEMENT.gravity * dt;
+      this.y = Math.max(0, this.y + this.vy * dt);
+      if (this.y === 0 && this.vy < 0) this.vy = 0;
+    }
+
+    // Facing follows the screen-space horizontal direction of travel.
+    const screenX = this.vx * cos - this.vz * sin;
+    if (Math.abs(screenX) > 0.3) this.facing = screenX > 0 ? 1 : -1;
+  }
+
+  jump(): void {
+    if (this.enabled && this.grounded) this.vy = MOVEMENT.jumpVelocity;
+  }
+
+  snapshot(): PlayerState {
+    return {
+      position: { x: round(this.x), y: round(this.y), z: round(this.z) },
+      velocity: { x: round(this.vx), y: round(this.vy), z: round(this.vz) },
+      facing: this.facing,
+      motion: this.motion,
+      emote: this.emote,
+    };
+  }
+}
+
+/** Centimetre precision is plenty and keeps movement messages small. */
+const round = (v: number) => Math.round(v * 100) / 100;

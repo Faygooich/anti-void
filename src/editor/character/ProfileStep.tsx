@@ -1,0 +1,43 @@
+import { useI18n, type MessageKey } from '../../i18n';
+import { BUILTIN_PROFILES, resolveProfile } from '../../model/profiles';
+import type { CharacterData, EmoteId } from '../../types/character';
+import { Button } from '../../ui/primitives/controls';
+import type { CharacterUpdate } from './PartPanel';
+
+/** "Какой характер у Матии?" — temperament cards; the live preview shows the choice at once. */
+export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void }) {
+  const { t, lang } = useI18n();
+  const active = resolveProfile(props.character);
+  return (
+    <div className="stack">
+      <div className="stack-sm">
+        <h2 className="h2">{t('characterQuestion')}</h2>
+        <span className="small muted">{t('characterHint')}</span>
+      </div>
+      <div className="stack-sm stagger">
+        {BUILTIN_PROFILES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className="profile-card"
+            aria-pressed={p.id === active.id}
+            onClick={() => props.update((c) => ({ ...c, profileId: p.id }))}
+          >
+            <strong>{p.name[lang]}</strong>
+            <span className="small muted">{p.description[lang]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="stack-sm">
+        <span className="h3">{t('emotes')}</span>
+        <div className="row-wrap">
+          {active.emotes.map((e) => (
+            <Button key={e} size="sm" onClick={() => props.onEmote(e)}>
+              {t(`emote_${e}` as MessageKey)}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

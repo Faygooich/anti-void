@@ -1,0 +1,100 @@
+import { Component, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { I18nProvider, translate, useI18n } from '../i18n';
+import { ToastProvider, useToast } from '../ui/primitives/Toasts';
+import { useStore } from '../ui/hooks';
+import { AppController } from './AppController';
+import { HomeScreen } from '../ui/screens/HomeScreen';
+import { MatiaChoiceScreen } from '../ui/screens/MatiaChoiceScreen';
+import { SubspaceChoiceScreen } from '../ui/screens/SubspaceChoiceScreen';
+import { JoinScreen } from '../ui/screens/JoinScreen';
+import { ConnectingScreen } from '../ui/screens/ConnectingScreen';
+import { CharacterEditorScreen } from '../editor/character/CharacterEditorScreen';
+import { GameScreen } from '../ui/screens/GameScreen';
+import { Button } from '../ui/primitives/controls';
+
+const ControllerCtx = createContext<AppController | null>(null);
+
+export function useApp(): AppController {
+  const c = useContext(ControllerCtx);
+  if (!c) throw new Error('useApp outside App');
+  return c;
+}
+
+/** A crash in one screen shows a calm card instead of a white page. */
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidCatch(error: Error) {
+    console.error(error);
+  }
+  override render() {
+    if (!this.state.error) return this.props.children;
+    const lang = document.documentElement.lang === 'en' ? 'en' : 'ru';
+    return (
+      <div className="screen">
+        <div className="card stack float-in" style={{ maxWidth: 420 }}>
+          <h2 className="h2">{translate(lang, 'somethingWrong')}</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            {translate(lang, 'somethingWrongText')}
+          </p>
+          <div>
+            <Button variant="primary" onClick={() => location.reload()}>
+              {translate(lang, 'reload')}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}
+
+function Screens({ app }: { app: AppController }) {
+  const screen = useStore(app.screen);
+  const toast = useToast();
+  const { t } = useI18n();
+  useEffect(() => {
+    app.notify = (key, params, tone) => toast(t(key, params), tone);
+    app.defaultName = t('defaultMatiaName');
+  }, [app, toast, t]);
+
+  switch (screen.name) {
+    case 'boot':
+      return <ConnectingScreen label="loading" />;
+    case 'home':
+      return <HomeScreen />;
+    case 'matiaChoice':
+      return <MatiaChoiceScreen intent={screen.intent} />;
+    case 'editor':
+      return <CharacterEditorScreen key={screen.character.id} intent={screen.intent} initial={screen.character} editorState={screen.editor} />;
+    case 'subspaceChoice':
+      return <SubspaceChoiceScreen />;
+    case 'join':
+      return <JoinScreen prefill={screen.prefill} />;
+    case 'connecting':
+      return <ConnectingScreen label={screen.label} />;
+    case 'game':
+      return <GameScreen key={screen.session.client.selfId + screen.session.code.get()} session={screen.session} character={screen.character} />;
+  }
+}
+
+export function App() {
+  const [app] = useState(() => new AppController());
+  useEffect(() => {
+    void app.boot();
+    // Automated browser checks (npm run e2e) inspect state through this handle; opt-in only.
+    if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __antiVoid: AppController }).__antiVoid = app;
+  }, [app]);
+  return (
+    <ErrorBoundary>
+      <I18nProvider>
+        <ToastProvider>
+          <ControllerCtx.Provider value={app}>
+            <Screens app={app} />
+          </ControllerCtx.Provider>
+        </ToastProvider>
+      </I18nProvider>
+    </ErrorBoundary>
+  );
+}

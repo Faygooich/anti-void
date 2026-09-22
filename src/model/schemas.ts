@@ -1,0 +1,239 @@
+/**
+ * Runtime validation of everything that arrives from outside: `.subspace` files, network peers,
+ * IndexedDB rows from older versions. Every schema is annotated with the TypeScript interface it
+ * guards, so the two can never drift apart silently.
+ *
+ * Unknown keys are stripped; numbers must be finite and within sane bounds.
+ */
+import { z } from 'zod';
+import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/character';
+import type { SpriteAsset, SpriteSheet } from '../types/assets';
+import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
+import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES } from '../types/character';
+import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
+import type { SpatialObject, SubspaceData, SubspaceObject, WallObject } from '../types/subspace';
+import { WALL_IDS } from '../types/subspace';
+import type { PlayerInfo, PlayerState } from '../types/player';
+
+export const LIMITS = {
+  maxObjects: 400,
+  maxRules: 24,
+  maxConditions: 12,
+  maxActions: 16,
+  maxVars: 200,
+  maxText: 500,
+  maxVarName: 40,
+  worldCoord: 100,
+} as const;
+
+const finite = (min: number, max: number) => z.number().min(min).max(max);
+const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
+const vec2 = z.object({ x: coord, y: coord });
+const vec3 = z.object({ x: coord, y: coord, z: coord });
+const assetId = z.string().regex(/^[0-9a-f]{64}$/);
+const name = z.string().max(NAME_MAX_LENGTH * 2);
+const iso = z.string().max(40);
+const id = z.string().min(1).max(64);
+
+export const varValueSchema: z.ZodType<VarValue> = z.union([z.number().min(-1e9).max(1e9), z.boolean(), z.string().max(200)]);
+const varName = z.string().min(1).max(LIMITS.maxVarName);
+const varRecord = z.record(varName, varValueSchema).refine((r) => Object.keys(r).length <= LIMITS.maxVars, 'too many variables');
+
+export const spriteAssetSchema: z.ZodType<SpriteAsset> = z.object({
+  id: assetId,
+  kind: z.enum(['image', 'audio']),
+  mime: z.string().max(80),
+  size: z.number().int().min(0),
+  width: z.number().int().min(0).max(16384),
+  height: z.number().int().min(0).max(16384),
+  name: z.string().max(200),
+});
+
+export const spriteSheetSchema: z.ZodType<SpriteSheet> = z.object({
+  assetId: assetId.nullable(),
+  frameWidth: z.number().int().min(PART_PIXEL_LIMITS.min).max(PART_PIXEL_LIMITS.max * 4),
+  frameHeight: z.number().int().min(PART_PIXEL_LIMITS.min).max(PART_PIXEL_LIMITS.max * 4),
+  frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES),
+  fps: finite(0.5, 60),
+  pixelArt: z.boolean(),
+});
+
+const frameList = z.array(z.number().int().min(0).max(MAX_SHEET_FRAMES - 1)).max(64);
+
+export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
+  id: z.enum(BODY_PART_IDS),
+  enabled: z.boolean(),
+  sprite: spriteSheetSchema,
+  anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
+  offset: z.object({ x: finite(-2000, 2000), y: finite(-2000, 2000) }),
+  scale: finite(0.05, 10),
+  flipX: z.boolean(),
+  mirrorOf: z.enum(BODY_PART_IDS).nullable(),
+  layer: z.number().int().min(-20).max(20),
+  frames: z.object(Object.fromEntries(FRAME_STATES.map((s) => [s, frameList])) as Record<(typeof FRAME_STATES)[number], typeof frameList>),
+});
+
+export const proportionsSchema: z.ZodType<CharacterProportions> = z.object({
+  height: finite(0.1, 10),
+  bodySize: finite(0.1, 10),
+  headSize: finite(0.1, 10),
+  armSize: finite(0.1, 10),
+  legSize: finite(0.1, 10),
+  armLength: finite(0.1, 10),
+  legLength: finite(0.1, 10),
+  tailSize: finite(0.1, 10),
+});
+
+const localized = z.object({ ru: z.string().max(200), en: z.string().max(200) });
+
+export const animationProfileSchema: z.ZodType<AnimationProfile> = z.object({
+  id: id,
+  name: localized,
+  description: localized,
+  idleSpeed: finite(0, 10),
+  amplitude: finite(0, 5),
+  walkSpeed: finite(0.1, 5),
+  stepRate: finite(0.1, 5),
+  armSwing: finite(0, 3),
+  armSpread: finite(-1, 2),
+  headMotion: finite(0, 2),
+  bodySway: finite(0, 2),
+  bounce: finite(0, 1),
+  lean: finite(-1, 1),
+  jitter: finite(0, 1),
+  idleEmoteChance: finite(0, 1),
+  inertia: finite(0, 1),
+  emotes: z.array(z.enum(EMOTE_IDS)).max(EMOTE_IDS.length),
+});
+
+export const characterSchema: z.ZodType<CharacterData> = z.object({
+  id: id,
+  name: name,
+  createdAt: iso,
+  modifiedAt: iso,
+  pixelsPerUnit: finite(10, 10000),
+  parts: z.object(
+    Object.fromEntries(BODY_PART_IDS.map((p) => [p, bodyPartSchema])) as Record<(typeof BODY_PART_IDS)[number], typeof bodyPartSchema>,
+  ),
+  proportions: proportionsSchema,
+  profileId: id,
+  customProfile: animationProfileSchema.nullable(),
+});
+
+const radius = finite(0.1, 50);
+
+export const triggerSchema: z.ZodType<InteractionTrigger> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('click') }),
+  z.object({ type: z.literal('interact') }),
+  z.object({ type: z.literal('touch') }),
+  z.object({ type: z.literal('proximity'), radius }),
+  z.object({ type: z.literal('enterArea'), radius }),
+  z.object({ type: z.literal('leaveArea'), radius }),
+]);
+
+const compareOp = z.enum(['eq', 'neq', 'gt', 'lt', 'gte', 'lte']);
+
+export const conditionSchema: z.ZodType<InteractionCondition> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('always') }),
+  z.object({ type: z.literal('playerState'), state: z.enum(['moving', 'standing', 'owner', 'guest']) }),
+  z.object({ type: z.literal('objectEnabled') }),
+  z.object({ type: z.literal('objectDisabled') }),
+  z.object({ type: z.literal('variable'), scope: z.enum(['local', 'subspace']), name: varName, op: compareOp, value: varValueSchema }),
+  z.object({ type: z.literal('distance'), op: z.enum(['lt', 'gt']), value: finite(0, 100) }),
+]);
+
+const toggleMode = z.enum(['on', 'off', 'toggle']);
+const varOp = z.enum(['set', 'add', 'toggle']);
+const seconds = finite(0.2, 120);
+
+export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('showText'), text: z.string().max(LIMITS.maxText), seconds }),
+  z.object({ type: z.literal('playAnimation'), mode: z.enum(['play', 'stop', 'toggle', 'once']) }),
+  z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES) }),
+  z.object({ type: z.literal('setVisibility'), mode: toggleMode }),
+  z.object({ type: z.literal('setCollision'), mode: toggleMode }),
+  z.object({ type: z.literal('setEnabled'), mode: toggleMode }),
+  z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord }),
+  z.object({ type: z.literal('moveMatia'), x: coord, z: coord }),
+  z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1) }),
+  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds }),
+  z.object({ type: z.literal('setLocalVar'), name: varName, op: varOp, value: varValueSchema }),
+  z.object({ type: z.literal('setSubspaceVar'), name: varName, op: varOp, value: varValueSchema }),
+]);
+
+export const ruleSchema: z.ZodType<InteractionRule> = z.object({
+  id: id,
+  enabled: z.boolean(),
+  trigger: triggerSchema,
+  conditions: z.array(conditionSchema).max(LIMITS.maxConditions),
+  actions: z.array(actionSchema).max(LIMITS.maxActions),
+  cooldown: finite(0, 600),
+});
+
+const objectBase = {
+  id: id,
+  name: name,
+  sprite: spriteSheetSchema,
+  size: z.object({ w: finite(0.05, 50), h: finite(0.05, 50) }),
+  scale: finite(0.05, 20),
+  flipX: z.boolean(),
+  rotation: finite(-3600, 3600),
+  visible: z.boolean(),
+  enabled: z.boolean(),
+  animation: z.object({ playing: z.boolean(), loop: z.boolean() }),
+  rules: z.array(ruleSchema).max(LIMITS.maxRules),
+  localVars: varRecord,
+};
+
+export const wallObjectSchema: z.ZodType<WallObject> = z.object({
+  ...objectBase,
+  kind: z.literal('wall'),
+  wallId: z.enum(WALL_IDS),
+  local: vec2,
+  depthOffset: finite(0, 5),
+});
+
+export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
+  ...objectBase,
+  kind: z.literal('spatial'),
+  position: vec3,
+  anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
+  billboard: z.enum(['full', 'yaw', 'none']),
+  collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50) }),
+});
+
+export const objectSchema: z.ZodType<SubspaceObject> = z.union([wallObjectSchema, spatialObjectSchema]);
+
+export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
+  id: id,
+  name: name,
+  createdAt: iso,
+  modifiedAt: iso,
+  room: z.object({ width: finite(2, 60), depth: finite(2, 60), height: finite(2, 20) }),
+  objects: z.array(objectSchema).max(LIMITS.maxObjects),
+  variables: varRecord,
+  spawn: vec2,
+});
+
+export const playerStateSchema: z.ZodType<PlayerState> = z.object({
+  position: vec3,
+  velocity: vec3,
+  facing: z.union([z.literal(1), z.literal(-1)]),
+  motion: z.enum(['idle', 'walk', 'run', 'jump']),
+  emote: z.enum(EMOTE_IDS).nullable(),
+});
+
+export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({
+  id: id,
+  name: name,
+  isOwner: z.boolean(),
+  characterId: id,
+});
+
+/** Human-readable first issue of a failed parse, for calm error messages. */
+export function describeIssue(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return 'invalid';
+  const path = issue.path.join('.');
+  return path ? `${path}: ${issue.message}` : issue.message;
+}

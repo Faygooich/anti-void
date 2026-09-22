@@ -1,0 +1,69 @@
+import type { Fx } from '../core/ops';
+import type { Vec3 } from '../types/character';
+import type { CompareOp, VarOp, VarValue } from '../types/interaction';
+import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import { wallFrame, wallPoint } from '../model/walls';
+
+/** Who triggered the interaction, as the authority knows them. */
+export interface InteractionPlayer {
+  id: string;
+  position: Vec3;
+  moving: boolean;
+  isOwner: boolean;
+}
+
+/** Read-only view for conditions. */
+export interface ConditionContext {
+  readonly object: SubspaceObject;
+  readonly vars: Readonly<Record<string, VarValue>>;
+  readonly player: InteractionPlayer;
+  /** Horizontal distance from the player to the object, metres. */
+  readonly distance: number;
+}
+
+/** Actions mutate working copies; the engine turns the differences into versioned ops. */
+export interface ActionContext extends ConditionContext {
+  object: SubspaceObject;
+  vars: Record<string, VarValue>;
+  readonly changedVars: Set<string>;
+  readonly fx: Fx[];
+}
+
+export function applyVarOp(current: VarValue | undefined, op: VarOp, value: VarValue): VarValue {
+  switch (op) {
+    case 'set':
+      return value;
+    case 'add': {
+      const a = typeof current === 'number' ? current : Number(current ?? 0) || 0;
+      const b = typeof value === 'number' ? value : Number(value) || 0;
+      return a + b;
+    }
+    case 'toggle':
+      return !(current === true || current === 'true' || (typeof current === 'number' && current !== 0));
+  }
+}
+
+export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValue): boolean {
+  if (op === 'eq') return String(a) === String(b);
+  if (op === 'neq') return String(a) !== String(b);
+  const x = Number(a);
+  const y = Number(b);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  switch (op) {
+    case 'gt':
+      return x > y;
+    case 'lt':
+      return x < y;
+    case 'gte':
+      return x >= y;
+    case 'lte':
+      return x <= y;
+  }
+}
+
+/** Where an object stands on the floor plan — distances and proximity are measured from here. */
+export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions): { x: number; z: number } {
+  if (object.kind === 'spatial') return { x: object.position.x, z: object.position.z };
+  const p = wallPoint(wallFrame(object.wallId, room), object.local.x, 0, 0);
+  return { x: p.x, z: p.z };
+}

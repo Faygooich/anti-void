@@ -1,0 +1,41 @@
+import { MAX_ASSET_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES } from '../config/character';
+import { imageSize } from '../storage/AssetStore';
+
+export type ImageCheck =
+  | { ok: true; width: number; height: number; frames: number }
+  | { ok: false; reason: 'unreadable' | 'tooBig' | 'tooLarge' }
+  | { ok: false; reason: 'wrongSize' | 'tooManyFrames'; width: number; height: number };
+
+const ACCEPTED = /^image\/(png|webp|jpeg|gif|svg\+xml)$/;
+
+/** Decodes the file and checks it can be used at all (type, bytes, pixel dimensions). */
+export async function inspectImage(file: File): Promise<{ ok: true; width: number; height: number } | { ok: false; reason: 'unreadable' | 'tooBig' | 'tooLarge' }> {
+  if (file.size > MAX_ASSET_BYTES) return { ok: false, reason: 'tooBig' };
+  if (file.type && !ACCEPTED.test(file.type)) return { ok: false, reason: 'unreadable' };
+  try {
+    const { width, height } = await imageSize(file);
+    if (!width || !height) return { ok: false, reason: 'unreadable' };
+    if (width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE) return { ok: false, reason: 'tooLarge' };
+    return { ok: true, width, height };
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
+}
+
+/**
+ * A body-part image must be exactly one frame (`frameW × frameH`) or a horizontal sheet of
+ * whole frames (`N·frameW × frameH`).
+ */
+export function checkSheet(width: number, height: number, frameW: number, frameH: number): ImageCheck {
+  if (height !== frameH || width % frameW !== 0) return { ok: false, reason: 'wrongSize', width, height };
+  const frames = width / frameW;
+  if (frames > MAX_SHEET_FRAMES) return { ok: false, reason: 'tooManyFrames', width, height };
+  return { ok: true, width, height, frames };
+}
+
+/** Objects are freer: any image, optionally split into `frames` equal columns. */
+export function checkObjectSheet(width: number, height: number, frames: number): ImageCheck {
+  if (frames < 1 || frames > MAX_SHEET_FRAMES) return { ok: false, reason: 'tooManyFrames', width, height };
+  if (width % frames !== 0) return { ok: false, reason: 'wrongSize', width, height };
+  return { ok: true, width, height, frames };
+}

@@ -1,0 +1,147 @@
+import { useI18n } from '../../i18n';
+import { ACTION_TYPES, ACTIONS } from '../../interaction/actions';
+import { CONDITION_TYPES, CONDITIONS } from '../../interaction/conditions';
+import type { FieldSpec } from '../../interaction/fields';
+import { TRIGGER_TYPES, TRIGGERS } from '../../interaction/triggers';
+import { createRule } from '../../model/subspace';
+import type { AssetStore } from '../../storage/AssetStore';
+import type { ActionType, ConditionType, InteractionAction, InteractionCondition, InteractionRule, TriggerType } from '../../types/interaction';
+import { Button, NumberField, Select, Toggle } from '../../ui/primitives/controls';
+import { FieldEditor } from './FieldEditor';
+
+// Registry entries are keyed by type; these helpers re-join what TypeScript splits per type.
+function fieldsOf<T extends object>(list: unknown): FieldSpec<T>[] {
+  return list as FieldSpec<T>[];
+}
+
+function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onChange(v: T): void; assets: AssetStore }) {
+  if (!props.specs.length) return null;
+  return (
+    <div className="stack-sm">
+      {props.specs.map((spec) => (
+        <FieldEditor key={spec.key} spec={spec} value={props.value} onChange={props.onChange} assets={props.assets} />
+      ))}
+    </div>
+  );
+}
+
+function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): void; onRemove(): void; assets: AssetStore }) {
+  const { t } = useI18n();
+  const { rule, onChange, assets } = props;
+  const set = (patch: Partial<InteractionRule>) => onChange({ ...rule, ...patch });
+
+  const setCondition = (i: number, c: InteractionCondition) => set({ conditions: rule.conditions.map((x, j) => (j === i ? c : x)) });
+  const setAction = (i: number, a: InteractionAction) => set({ actions: rule.actions.map((x, j) => (j === i ? a : x)) });
+
+  return (
+    <div className="rule float-in">
+      <div className="row">
+        <div className="grow">
+          <Toggle label="" checked={rule.enabled} onChange={(v) => set({ enabled: v })} />
+        </div>
+        <Button size="sm" variant="ghost" className="btn-quiet-danger" onClick={props.onRemove}>
+          {t('remove')}
+        </Button>
+      </div>
+
+      <div className="rule-step">
+        <span className="tag">{t('ruleWhen')}</span>
+        <Select<TriggerType>
+          label=""
+          value={rule.trigger.type}
+          options={TRIGGER_TYPES.map((type) => ({ value: type, label: t(TRIGGERS[type].label) }))}
+          onChange={(type) => set({ trigger: TRIGGERS[type].create() })}
+        />
+        <Fields specs={fieldsOf(TRIGGERS[rule.trigger.type].fields)} value={rule.trigger} onChange={(trigger) => set({ trigger })} assets={assets} />
+      </div>
+
+      <div className="rule-step">
+        <span className="tag">{t('ruleIf')}</span>
+        {rule.conditions.map((c, i) => (
+          <div key={i} className="rule-item">
+            <div className="row">
+              <div className="grow">
+                <Select<ConditionType>
+                  label=""
+                  value={c.type}
+                  options={CONDITION_TYPES.map((type) => ({ value: type, label: t(CONDITIONS[type].label) }))}
+                  onChange={(type) => setCondition(i, CONDITIONS[type].create())}
+                />
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => set({ conditions: rule.conditions.filter((_, j) => j !== i) })}>
+                ×
+              </Button>
+            </div>
+            <Fields specs={fieldsOf(CONDITIONS[c.type].fields)} value={c} onChange={(v) => setCondition(i, v)} assets={assets} />
+          </div>
+        ))}
+        <div>
+          <Button size="sm" variant="ghost" onClick={() => set({ conditions: [...rule.conditions, CONDITIONS.always.create()] })}>
+            + {t('addCondition')}
+          </Button>
+        </div>
+      </div>
+
+      <div className="rule-step">
+        <span className="tag">{t('ruleThen')}</span>
+        {rule.actions.map((a, i) => (
+          <div key={i} className="rule-item">
+            <div className="row">
+              <div className="grow">
+                <Select<ActionType>
+                  label=""
+                  value={a.type}
+                  options={ACTION_TYPES.map((type) => ({ value: type, label: t(ACTIONS[type].label) }))}
+                  onChange={(type) => setAction(i, ACTIONS[type].create())}
+                />
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => set({ actions: rule.actions.filter((_, j) => j !== i) })}>
+                ×
+              </Button>
+            </div>
+            <Fields specs={fieldsOf(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={assets} />
+          </div>
+        ))}
+        <div>
+          <Button size="sm" variant="ghost" onClick={() => set({ actions: [...rule.actions, { ...ACTIONS.showText.create(), text: t('defaultText') }] })}>
+            + {t('addAction')}
+          </Button>
+        </div>
+      </div>
+
+      <NumberField label={t('cooldown')} value={rule.cooldown} min={0} max={600} step={0.1} onChange={(v) => set({ cooldown: v })} />
+    </div>
+  );
+}
+
+/** Visual Trigger → Conditions → Actions builder. Everything it produces is plain JSON. */
+export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: InteractionRule[]): void; assets: AssetStore }) {
+  const { t } = useI18n();
+  const { rules, onChange } = props;
+  return (
+    <div className="stack">
+      {rules.length === 0 && <span className="small muted">{t('noRules')}</span>}
+      {rules.map((rule, i) => (
+        <RuleCard
+          key={rule.id}
+          rule={rule}
+          assets={props.assets}
+          onChange={(r) => onChange(rules.map((x, j) => (j === i ? r : x)))}
+          onRemove={() => onChange(rules.filter((_, j) => j !== i))}
+        />
+      ))}
+      <div>
+        <Button
+          size="sm"
+          onClick={() => {
+            const rule = createRule();
+            rule.actions = [{ ...ACTIONS.showText.create(), text: t('defaultText') }];
+            onChange([...rules, rule]);
+          }}
+        >
+          + {t('addRule')}
+        </Button>
+      </div>
+    </div>
+  );
+}

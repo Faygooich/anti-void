@@ -1,0 +1,215 @@
+import { useState } from 'react';
+import { MAX_ASSET_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_OFFSET_LIMIT_PX, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
+import { useI18n, type MessageKey } from '../../i18n';
+import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
+import type { AssetStore } from '../../storage/AssetStore';
+import type { SpriteSheet } from '../../types/assets';
+import type { BodyPartData, BodyPartId, CharacterData, FrameState } from '../../types/character';
+import { FRAME_STATES } from '../../types/character';
+import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
+import { pickFile } from '../../utils/download';
+import { checkSheet, inspectImage } from '../imageValidation';
+import { useAssetUrl } from '../useAssetUrl';
+
+export type CharacterUpdate = (fn: (c: CharacterData) => CharacterData) => void;
+
+type UploadProblem =
+  | { reason: 'wrongSize' | 'tooManyFrames'; width: number; height: number; file: File }
+  | { reason: 'unreadable' | 'tooBig' | 'tooLarge' };
+
+function parseFrames(text: string): number[] {
+  return text
+    .split(/[,\s]+/)
+    .map((s) => Number(s))
+    .filter((n) => Number.isInteger(n) && n >= 0 && n < MAX_SHEET_FRAMES);
+}
+
+/** Frame list typed as "0, 1, 2" — parsed when the field loses focus, so commas can be typed. */
+function FramesField(props: { label: string; value: number[]; placeholder: string; onCommit(list: number[]): void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <label className="field">
+      <span>{props.label}</span>
+      <input
+        className="input"
+        value={draft ?? props.value.join(', ')}
+        placeholder={props.placeholder}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== null) props.onCommit(parseFrames(draft));
+          setDraft(null);
+        }}
+      />
+    </label>
+  );
+}
+
+/** Settings of one body part: pixel size, image upload with validation, mirroring, fine tuning. */
+export function PartPanel(props: { character: CharacterData; partId: BodyPartId; update: CharacterUpdate; assets: AssetStore }) {
+  const { t, frames } = useI18n();
+  const { character, partId, update, assets } = props;
+  const part = character.parts[partId];
+  const bone = SKELETON[partId];
+  const mirrored = part.mirrorOf !== null;
+  const [problem, setProblem] = useState<UploadProblem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const thumb = useAssetUrl(assets, part.sprite.assetId);
+
+  const setPart = (patch: Partial<BodyPartData>) =>
+    update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], ...patch } } }));
+  const setSprite = (patch: Partial<SpriteSheet>) =>
+    update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], sprite: { ...c.parts[partId].sprite, ...patch } } } }));
+
+  const setMirror = (on: boolean) =>
+    update((c) => {
+      const pair = bone.pair;
+      if (!pair) return c;
+      const parts = { ...c.parts, [partId]: { ...c.parts[partId], mirrorOf: on ? pair : null } };
+      // Two parts mirroring each other would have no image at all.
+      if (on && parts[pair].mirrorOf === partId) parts[pair] = { ...parts[pair], mirrorOf: null };
+      return { ...c, parts };
+    });
+
+  const accept = async (file: File, frameW: number, frameH: number, count: number) => {
+    const meta = await assets.importFile(file, file.name, 'image');
+    setSprite({ assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count });
+    setProblem(null);
+  };
+
+  const upload = async () => {
+    const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
+    if (!file) return;
+    setBusy(true);
+    try {
+      const info = await inspectImage(file);
+      if (!info.ok) return setProblem({ reason: info.reason });
+      const check = checkSheet(info.width, info.height, part.sprite.frameWidth, part.sprite.frameHeight);
+      if (!check.ok) return setProblem(check.reason === 'wrongSize' || check.reason === 'tooManyFrames' ? { reason: check.reason, width: info.width, height: info.height, file } : { reason: 'unreadable' });
+      await accept(file, part.sprite.frameWidth, part.sprite.frameHeight, check.frames);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const problemText = (p: UploadProblem): string => {
+    switch (p.reason) {
+      case 'wrongSize':
+        return t('imageWrongSize', { w: part.sprite.frameWidth, h: part.sprite.frameHeight, iw: p.width, ih: p.height });
+      case 'tooManyFrames':
+        return t('tooManyFrames', { max: MAX_SHEET_FRAMES });
+      case 'tooBig':
+        return t('fileTooBig', { mb: Math.round(MAX_ASSET_BYTES / 1024 / 1024) });
+      case 'tooLarge':
+        return t('imageTooLarge', { max: MAX_IMAGE_SIDE });
+      case 'unreadable':
+        return t('imageUnreadable');
+    }
+  };
+
+  const mirrorKey = `mirror_${partId}` as MessageKey;
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <h3 className="h2 grow" style={{ fontSize: 17 }}>
+          {t(`part_${partId}` as MessageKey)}
+        </h3>
+      </div>
+
+      {partId === 'tail' && <Toggle label={t('hasTail')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
+
+      {SYMMETRIC_PARTS.includes(partId) && bone.pair && (
+        <div className="stack-sm">
+          <Toggle label={t(mirrorKey)} checked={mirrored} onChange={setMirror} />
+          <span className="tiny muted">{t('mirrorHint')}</span>
+        </div>
+      )}
+
+      {mirrored ? (
+        <Note tone="calm">{t('mirrored', { part: t(`part_${part.mirrorOf!}` as MessageKey) })}</Note>
+      ) : (
+        <>
+          <div className="stack-sm">
+            <span className="h3">{t('imageSize')}</span>
+            <div className="row">
+              <NumberField label={t('width')} value={part.sprite.frameWidth} min={PART_PIXEL_LIMITS.min} max={PART_PIXEL_LIMITS.max} step={1} onChange={(v) => setSprite({ frameWidth: Math.round(v) })} />
+              <span className="muted" style={{ marginTop: 18 }}>
+                ×
+              </span>
+              <NumberField label={t('height')} value={part.sprite.frameHeight} min={PART_PIXEL_LIMITS.min} max={PART_PIXEL_LIMITS.max} step={1} onChange={(v) => setSprite({ frameHeight: Math.round(v) })} />
+              <span className="muted small" style={{ marginTop: 18 }}>
+                px
+              </span>
+            </div>
+            <span className="tiny muted">{t('imageSizeHint')}</span>
+          </div>
+
+          <div className="row">
+            <div className="thumb" aria-hidden>
+              {thumb ? <img src={thumb} alt="" /> : <span />}
+            </div>
+            <div className="stack-sm grow">
+              <span className="small">{part.sprite.assetId ? t('framesCount', { count: frames(part.sprite.frameCount) }) : t('noImage')}</span>
+              <div className="row-wrap">
+                <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
+                  {part.sprite.assetId ? t('replaceImage') : t('uploadImage')}
+                </Button>
+                {part.sprite.assetId && (
+                  <Button size="sm" variant="ghost" onClick={() => setSprite({ assetId: null, frameCount: 1 })}>
+                    {t('removeImage')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {problem && (
+            <Note tone="error">
+              <div className="stack-sm">
+                <span>{problemText(problem)}</span>
+                {problem.reason === 'wrongSize' && (
+                  <div>
+                    <Button size="sm" onClick={() => void accept(problem.file, problem.width, problem.height, 1)}>
+                      {t('fitToImage')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </Note>
+          )}
+
+          {part.sprite.frameCount > 1 && (
+            <Slider label={t('fps')} value={part.sprite.fps} min={SHEET_FPS_RANGE.min} max={SHEET_FPS_RANGE.max} step={1} format={(v) => String(v)} onChange={(v) => setSprite({ fps: v })} />
+          )}
+          <Toggle label={t('flipX')} checked={part.flipX} onChange={(v) => setPart({ flipX: v })} />
+          <Toggle label={t('pixelArt')} checked={part.sprite.pixelArt} onChange={(v) => setSprite({ pixelArt: v })} />
+        </>
+      )}
+
+      <Section title={t('advanced')}>
+        <Slider label={`${t('anchor')} X`} value={part.anchor.x} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, x: v } })} />
+        <Slider label={`${t('anchor')} Y`} value={part.anchor.y} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, y: v } })} />
+        <div className="row">
+          <NumberField label={`${t('offset')} X`} value={part.offset.x} min={-PART_OFFSET_LIMIT_PX} max={PART_OFFSET_LIMIT_PX} step={1} onChange={(v) => setPart({ offset: { ...part.offset, x: v } })} />
+          <NumberField label={`${t('offset')} Y`} value={part.offset.y} min={-PART_OFFSET_LIMIT_PX} max={PART_OFFSET_LIMIT_PX} step={1} onChange={(v) => setPart({ offset: { ...part.offset, y: v } })} />
+          <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
+        </div>
+        <Slider label={t('scale')} value={part.scale} min={PART_SCALE_RANGE.min} max={PART_SCALE_RANGE.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
+        {!mirrored && part.sprite.frameCount > 1 && (
+          <div className="stack-sm">
+            {FRAME_STATES.map((s: FrameState) => (
+              <FramesField
+                key={s}
+                label={t('framesFor', { state: t(`state_${s}` as MessageKey) })}
+                value={part.frames[s]}
+                placeholder={`0–${part.sprite.frameCount - 1}`}
+                onCommit={(list) => setPart({ frames: { ...part.frames, [s]: list } })}
+              />
+            ))}
+            <span className="tiny muted">{t('framesHint')}</span>
+          </div>
+        )}
+      </Section>
+    </div>
+  );
+}

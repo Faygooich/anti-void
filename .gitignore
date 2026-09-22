@@ -1,0 +1,7 @@
+node_modules
+dist
+e2e/out
+*.log
+.DS_Store
+dist-server
+server-data
