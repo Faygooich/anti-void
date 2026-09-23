@@ -1,9 +1,13 @@
+import type { PlayerRole } from '../types/player';
 import { Store } from '../utils/emitter';
 
 export interface PlayerListItem {
   id: string;
+  /** Матия name. */
   name: string;
-  isOwner: boolean;
+  /** Account @username (empty without accounts). */
+  username: string;
+  role: PlayerRole;
   isSelf: boolean;
 }
 
@@ -18,6 +22,32 @@ export interface Bubble {
 export interface ShownImage {
   url: string;
   until: number;
+}
+
+/** One line of the chat window: someone's message, or a quiet note from the game. */
+export interface ChatLine {
+  id: string;
+  kind: 'chat' | 'system';
+  /** Author's Матия name and @username (chat lines). */
+  name: string;
+  username: string;
+  authorId: string;
+  /** Chat: the message. System: a message key's params are already applied by the UI. */
+  text: string;
+  /** System lines: which note it is. */
+  system?: 'joined' | 'left' | 'music' | 'muted' | 'chatOff' | 'tooFast';
+  at: number;
+}
+
+const MUTES_KEY = 'anti-void.chatMutes';
+
+function loadMutes(): Set<string> {
+  try {
+    const list = JSON.parse(localStorage.getItem(MUTES_KEY) ?? '[]') as unknown;
+    return new Set(Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
 }
 
 export interface EditorUiState {
@@ -52,4 +82,22 @@ export class GameStores {
   readonly anchors = new ScreenAnchors();
   /** Bumps on any user input — the HUD uses it to fade out when idle. */
   readonly activity = new Store(0);
+  /** The chat window's lines (only what happened while you were here — nothing is stored). */
+  readonly chat = new Store<ChatLine[]>([]);
+  /** People whose chat you hid for yourself (kept in this browser). */
+  readonly chatMutes = new Store<Set<string>>(loadMutes());
+  /** A room object asked to open the guestbook. */
+  readonly guestbookOpen = new Store(0);
+
+  toggleChatMute(id: string): void {
+    const next = new Set(this.chatMutes.get());
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.chatMutes.set(next);
+    try {
+      localStorage.setItem(MUTES_KEY, JSON.stringify([...next]));
+    } catch {
+      /* not critical */
+    }
+  }
 }

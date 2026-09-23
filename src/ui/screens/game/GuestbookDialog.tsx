@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { useApp } from '../../../app/App';
+import type { GameSession } from '../../../game/GameSession';
+import { useI18n, type MessageKey } from '../../../i18n';
+import type { ErrorCode } from '../../../network/protocol';
+import type { GuestbookEntry } from '../../../types/room';
+import { GuestbookView } from '../../guestbook/GuestbookView';
+import { useStore } from '../../hooks';
+import { Dialog } from '../../primitives/Dialog';
+
+const ERRORS: Partial<Record<ErrorCode, MessageKey>> = { tooFast: 'gbTooFast', guestbookOff: 'gbOff', invalid: 'gbEmpty' };
+
+/** The subspace's guestbook — opened by walking up to its book object and pressing E. */
+export function GuestbookDialog(props: { game: GameSession }) {
+  const app = useApp();
+  const { t } = useI18n();
+  const client = props.game.session.client;
+  const opened = useStore(props.game.stores.guestbookOpen);
+  const character = useStore(app.character);
+  const lists = useStore(app.subspaces);
+  const [open, setOpen] = useState(false);
+  const [book, setBook] = useState<{ entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!opened) return;
+    setOpen(true);
+    client.openGuestbook();
+    if (!app.subspaces.get()) void app.refreshSubspaces();
+  }, [opened, client, app]);
+
+  useEffect(() => client.events.on('guestbook', setBook), [client]);
+
+  const post = (draft: Parameters<typeof client.postGuestbook>[0]) =>
+    new Promise<MessageKey | null>((resolve) => {
+      const off = client.events.on('guestbookResult', (r) => {
+        off();
+        resolve(r.ok ? null : (ERRORS[r.error ?? 'invalid'] ?? 'somethingWrong'));
+      });
+      client.postGuestbook(draft);
+    });
+
+  const room = client.room.get();
+  return (
+    <Dialog open={open} onClose={() => setOpen(false)} label={t('guestbook')} width={560}>
+      <div className="stack scroll" style={{ maxHeight: '80vh' }}>
+        <div className="row">
+          <h2 className="h2 grow">{t('guestbookOf', { name: room.name })}</h2>
+        </div>
+        {book && (
+          <GuestbookView
+            entries={book.entries}
+            assets={app.persistence.assets}
+            selfId={client.selfId}
+            canModerate={book.canModerate}
+            canWrite={book.enabled}
+            readOnlyNote="gbOff"
+            character={character}
+            myHandles={(lists?.mine ?? []).map((s) => s.handle).filter((h) => h !== room.handle)}
+            onPost={post}
+            onDelete={(id) => client.deleteGuestbook(id)}
+            onVisit={(handle) => {
+              setOpen(false);
+              app.visit(handle);
+            }}
+          />
+        )}
+      </div>
+    </Dialog>
+  );
+}

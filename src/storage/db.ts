@@ -1,7 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import { STORAGE } from '../config/storage';
 
-export const STORES = ['assets', 'characters', 'subspaces', 'meta'] as const;
+export const STORES = ['assets', 'characters', 'subspaces', 'meta', 'matias'] as const;
 export type StoreName = (typeof STORES)[number];
 
 /** Key–value access to one object store. */

@@ -9,12 +9,18 @@ import type { NetworkSession } from '../../network/RoomManager';
 import type { CharacterData } from '../../types/character';
 import { pickFile } from '../../utils/download';
 import { useStore } from '../hooks';
-import { Button } from '../primitives/controls';
 import { usePresence } from '../motion/usePresence';
-import { ManualHostDialog } from './game/ManualHostDialog';
-import { WorldLabels } from './game/WorldLabels';
-import { RoomCodeChip, RoomCodeCard } from './RoomCode';
+import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { canManage } from '../../types/player';
+import { ChatPanel } from './game/ChatPanel';
+import { GuestbookDialog } from './game/GuestbookDialog';
+import { ManualHostDialog } from './game/ManualHostDialog';
+import { MusicPanel } from './game/MusicPanel';
+import { PlayersPanel } from './game/PlayersPanel';
+import { SettingsDialog } from './game/SettingsDialog';
+import { WorldLabels } from './game/WorldLabels';
+import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
@@ -23,23 +29,28 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const app = useApp();
   const { t, lang, setLang } = useI18n();
   const { game, session } = props;
-  const players = useStore(game.stores.players);
+  const client = session.client;
   const hint = useStore(game.stores.interactHint);
   const image = useStore(game.stores.image);
   const editor = useStore(game.stores.editor);
   const activity = useStore(game.stores.activity);
-  const code = useStore(session.code);
+  const room = useStore(client.room);
+  const role = useStore(client.role);
   const signaling = useStore(session.signaling);
+  const music = useStore(game.music.status);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [editorStart, setEditorStart] = useState<'choose' | 'list'>('choose');
   const [idle, setIdle] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const menuPresence = usePresence(menu);
   const [emotesOpen, setEmotesOpen] = useState(false);
   const emotePresence = usePresence(emotesOpen);
-  const isOwner = session.role === 'owner';
+  const canEdit = role !== 'guest';
+  const isOwner = canManage(role);
   const emotes = resolveProfile(props.character).emotes;
 
   useEffect(() => {
@@ -55,6 +66,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
   const openEditor = (start: 'choose' | 'list') => {
     setMenu(false);
+    setMusicOpen(false);
     setEditorStart(start);
     game.enterEditor();
   };
@@ -65,41 +77,34 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     if (file) await app.replaceSubspaceFromFile(session, file);
   };
 
-  const quiet = idle && !menu && !editor.active;
+  const closeMenu = (fn: () => void) => () => {
+    setMenu(false);
+    fn();
+  };
+
+  const quiet = idle && !menu && !editor.active && !musicOpen;
+  const status = session.kind === 'server' ? 'online' : signaling;
 
   return (
     <>
       <WorldLabels stores={game.stores} />
+      {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
+      <GuestbookDialog game={game} />
       <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
           <div className="chip">
             <span className="muted">{t('yourMatia')}:</span> <strong style={{ fontWeight: 500 }}>{props.character.name}</strong>
           </div>
-          <div onClick={() => setCodeOpen(true)}>
-            <RoomCodeChip code={code} status={session.kind === 'server' ? 'online' : signaling} />
-          </div>
-          {session.kind === 'server' && <span className="tiny muted">{session.serverUrl}</span>}
+          <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
+          <span className="tiny muted">
+            {room.name}
+            {role !== 'guest' ? ` · ${t(`role_${role}` as MessageKey)}` : ''}
+          </span>
         </div>
 
-        {!editor.active && (
-          <div className="hud-tr float-in">
-            <span className="tiny muted">
-              {t('playersInRoom')} · {players.length}
-            </span>
-            <div className="players stagger">
-              {players.map((p) => (
-                <span key={p.id} className="chip">
-                  <span className="dot" data-status="online" />
-                  {p.name}
-                  {p.isSelf && <span className="muted">· {t('you')}</span>}
-                  {p.isOwner && <span className="muted">· {t('host')}</span>}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
+        {!editor.active && <PlayersPanel game={game} />}
 
-        {!editor.active && (
+        {!editor.active && !musicOpen && (
           <div className="hud-br float-in">
             <div style={{ position: 'relative' }}>
               {emotePresence.mounted && (
@@ -115,7 +120,11 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                 {t('emotes')}
               </Button>
             </div>
-            {isOwner && (
+            <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
+              {music.playing ? '♪ ' : ''}
+              {t('music')}
+            </Button>
+            {canEdit && (
               <Button variant="primary" onClick={() => openEditor('choose')}>
                 {t('createObject')}
               </Button>
@@ -123,33 +132,28 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
             <div style={{ position: 'relative' }}>
               {menuPresence.mounted && (
                 <div className={`card menu-pop ${menuPresence.className}`}>
-                  {isOwner && (
+                  {canEdit && (
                     <Button variant="ghost" onClick={() => openEditor('list')}>
                       {t('editObjects')}
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      setMenu(false);
-                      void app.saveSubspaceToFile(session);
-                    }}
-                  >
-                    {t('saveSubspace')}
-                  </Button>
+                  {isOwner && (
+                    <Button variant="ghost" onClick={closeMenu(() => setSettingsOpen(true))}>
+                      {t('roomSettings')}
+                    </Button>
+                  )}
+                  {canEdit && (
+                    <Button variant="ghost" onClick={closeMenu(() => void app.saveSubspaceToFile(session))}>
+                      {t('saveSubspace')}
+                    </Button>
+                  )}
                   {isOwner && (
                     <Button variant="ghost" onClick={() => void loadSubspace()}>
                       {t('loadSubspace')}
                     </Button>
                   )}
-                  {isOwner && session.kind === 'p2p' && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => {
-                        setMenu(false);
-                        setManual(true);
-                      }}
-                    >
+                  {session.createManualInvite && (
+                    <Button variant="ghost" onClick={closeMenu(() => setManual(true))}>
                       {t('hudManualConnect')}
                     </Button>
                   )}
@@ -176,20 +180,16 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
             </div>
           ) : editor.placing ? (
             <div className="hint-pill float-in">{t('placeHint')}</div>
+          ) : music.blocked ? (
+            <div className="hint-pill float-in tiny">{t('musicBlocked')}</div>
           ) : (
             showControls && !editor.active && <div className="hint-pill float-in tiny muted">{t('controlsHint')}</div>
           )}
         </div>
       </div>
 
-      {editor.active && (
-        <ObjectEditorPanel
-          game={game}
-          assets={app.persistence.assets}
-          startWith={editorStart}
-          onDone={() => game.exitEditor()}
-        />
-      )}
+      {editor.active && <ObjectEditorPanel game={game} assets={app.persistence.assets} startWith={editorStart} onDone={() => game.exitEditor()} />}
+      {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
 
       {image && (
         <div className="image-overlay float-in" onClick={() => game.stores.image.set(null)}>
@@ -197,10 +197,19 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         </div>
       )}
 
-      <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />
-      <Dialog open={codeOpen} onClose={() => setCodeOpen(false)} label={t('roomCode')}>
+      {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}
+      <SettingsDialog
+        open={settingsOpen && isOwner}
+        client={client}
+        onClose={() => setSettingsOpen(false)}
+        onPlaceGuestbook={() => {
+          setSettingsOpen(false);
+          game.placeGuestbook(t('guestbookObject'));
+        }}
+      />
+      <Dialog open={codeOpen} onClose={() => setCodeOpen(false)} label={t('roomHandle')}>
         <div className="stack">
-          <RoomCodeCard code={code} serverUrl={session.serverUrl} />
+          <RoomHandleCard handle={room.handle} serverUrl={session.serverUrl} />
           {session.kind === 'p2p' && signaling === 'offline' && <span className="small muted">{t('signalingOffline')}</span>}
           <div className="row" style={{ justifyContent: 'center' }}>
             <Button onClick={() => setCodeOpen(false)}>{t('close')}</Button>
@@ -221,6 +230,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     const canvas = canvasRef.current;
     if (!canvas) return;
     const g = new GameSession(canvas, props.session, props.character, app.persistence.assets);
+    g.setSelfUsername(app.backend.get()?.account.username ?? '');
     setGame(g);
     app.game = g;
     return () => {

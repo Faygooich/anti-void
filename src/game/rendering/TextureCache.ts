@@ -1,25 +1,42 @@
 import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
+import { decodeGif, frameAt, isGif, type DecodedGif } from './gif';
 import { paintPlaceholder, paintShadow, type PlaceholderShape } from './placeholders';
+import type { UvRect } from './sprite';
 
 type Listener = (texture: THREE.Texture) => void;
 
+/** An animated GIF laid out as an atlas: one UV rectangle and one delay per frame. */
+export interface AtlasAnimation {
+  frames: UvRect[];
+  delays: number[];
+  /** Frame index shown at time `t`, seconds (looping). */
+  frameAt(t: number): number;
+}
+
 interface Entry {
   texture: THREE.Texture;
+  anim: AtlasAnimation | null;
   refs: number;
   listeners: Set<Listener>;
 }
 
 /**
  * A texture handle. `texture` starts as the placeholder shape and switches to the real image
- * once it is available locally (possibly after arriving over the network).
+ * once it is available locally (possibly after arriving over the network). For an animated GIF,
+ * `anim` describes its frames — the views step through them like a sprite sheet.
  */
 export interface SpriteTexture {
   readonly texture: THREE.Texture;
+  readonly anim: AtlasAnimation | null;
   onChange(listener: Listener): () => void;
   release(): void;
 }
+
+/** Atlases stay within this size on either side (and within WebGL limits everywhere). */
+const ATLAS_MAX_SIDE = 4096;
+const ATLAS_PAD = 2;
 
 /**
  * Shared, reference-counted textures. One GPU texture per (asset, filtering) pair no matter how
@@ -35,7 +52,7 @@ export class TextureCache {
     private readonly assets: AssetStore,
     private readonly anisotropy: number,
   ) {
-    // Assets that arrive later (P2P / server download) upgrade their placeholders in place.
+    // Assets that arrive later (download from the room or the server) upgrade their placeholders in place.
     this.unsubscribe = assets.events.on('added', (id) => {
       const keys = this.pendingAssets.get(id);
       if (!keys) return;
@@ -48,7 +65,7 @@ export class TextureCache {
     const key = assetId ? `a:${assetId}:${pixelArt ? 'n' : 'l'}` : `p:${shape}:${frameW}x${frameH}`;
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { texture: this.placeholder(shape, frameW, frameH), refs: 0, listeners: new Set() };
+      entry = { texture: this.placeholder(shape, frameW, frameH), anim: null, refs: 0, listeners: new Set() };
       this.entries.set(key, entry);
       if (assetId) void this.loadInto(key, assetId);
     }
@@ -58,6 +75,9 @@ export class TextureCache {
     return {
       get texture() {
         return e.texture;
+      },
+      get anim() {
+        return e.anim;
       },
       onChange: (l) => {
         e.listeners.add(l);
@@ -113,31 +133,74 @@ export class TextureCache {
   }
 
   private async loadInto(key: string, assetId: string): Promise<void> {
-    const url = await this.assets.url(assetId);
-    const entry = this.entries.get(key);
-    if (!entry) return;
-    if (!url) {
+    const blob = await this.assets.getBlob(assetId);
+    if (!this.entries.has(key)) return;
+    if (!blob) {
       let keys = this.pendingAssets.get(assetId);
       if (!keys) this.pendingAssets.set(assetId, (keys = new Set()));
       keys.add(key);
       return;
     }
-    const img = new Image();
-    img.src = url;
-    try {
-      await img.decode();
-    } catch {
-      return; // undecodable: keep the placeholder
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const gif = isGif(bytes) ? decodeGif(bytes) : null;
+    let tex: THREE.Texture;
+    let anim: AtlasAnimation | null = null;
+    if (gif) {
+      const atlas = buildAtlas(gif);
+      tex = new THREE.CanvasTexture(atlas.canvas);
+      anim = atlas.anim;
+    } else {
+      const url = await this.assets.url(assetId);
+      if (!url) return;
+      const img = new Image();
+      img.src = url;
+      try {
+        await img.decode();
+      } catch {
+        return; // undecodable: keep the placeholder
+      }
+      tex = new THREE.Texture(img);
     }
     const current = this.entries.get(key);
     if (!current) return;
-    const tex = new THREE.Texture(img);
     this.configure(tex, key.endsWith(':n'));
     const old = current.texture;
     current.texture = tex;
+    current.anim = anim;
     for (const l of current.listeners) l(tex);
     old.dispose();
   }
+}
+
+/** Packs the frames of a GIF into a grid on one canvas (scaled down if it would be too big). */
+function buildAtlas(gif: DecodedGif): { canvas: HTMLCanvasElement; anim: AtlasAnimation } {
+  const n = gif.frames.length;
+  const cols = Math.ceil(Math.sqrt(n));
+  const rows = Math.ceil(n / cols);
+  const scale = Math.min(1, (ATLAS_MAX_SIDE - cols * ATLAS_PAD * 2) / (cols * gif.width), (ATLAS_MAX_SIDE - rows * ATLAS_PAD * 2) / (rows * gif.height));
+  const fw = Math.max(1, Math.floor(gif.width * scale));
+  const fh = Math.max(1, Math.floor(gif.height * scale));
+  const cw = fw + ATLAS_PAD * 2;
+  const ch = fh + ATLAS_PAD * 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cw;
+  canvas.height = rows * ch;
+  const ctx = canvas.getContext('2d')!;
+  const frameCanvas = document.createElement('canvas');
+  frameCanvas.width = gif.width;
+  frameCanvas.height = gif.height;
+  const fctx = frameCanvas.getContext('2d')!;
+  const frames: UvRect[] = [];
+  gif.frames.forEach((rgba, i) => {
+    const x = (i % cols) * cw + ATLAS_PAD;
+    const y = Math.floor(i / cols) * ch + ATLAS_PAD;
+    fctx.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, gif.width, gif.height), 0, 0);
+    ctx.drawImage(frameCanvas, x, y, fw, fh);
+    // Canvas y runs down, texture v runs up (flipY).
+    frames.push({ u0: x / canvas.width, u1: (x + fw) / canvas.width, v0: 1 - (y + fh) / canvas.height, v1: 1 - y / canvas.height });
+  });
+  const delays = gif.delays;
+  return { canvas, anim: { frames, delays, frameAt: (t) => frameAt(delays, t) } };
 }
 
 export const DEFAULT_ANISOTROPY = RENDER.anisotropy;

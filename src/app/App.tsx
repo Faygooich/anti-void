@@ -5,7 +5,12 @@ import { useStore } from '../ui/hooks';
 import { AppController } from './AppController';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { MatiaChoiceScreen } from '../ui/screens/MatiaChoiceScreen';
-import { SubspaceChoiceScreen } from '../ui/screens/SubspaceChoiceScreen';
+import { AuthScreen, ServerScreen } from '../ui/screens/AuthScreens';
+import { MatiasScreen } from '../ui/screens/MatiasScreen';
+import { AccountScreen } from '../ui/screens/AccountScreen';
+import { AdminScreen } from '../ui/screens/AdminScreen';
+import { GuestbookScreen } from '../ui/screens/GuestbookScreen';
+import { WorldsScreen } from '../ui/screens/WorldsScreen';
 import { JoinScreen } from '../ui/screens/JoinScreen';
 import { ConnectingScreen } from '../ui/screens/ConnectingScreen';
 import { CharacterEditorScreen } from '../editor/character/CharacterEditorScreen';
@@ -62,20 +67,32 @@ function Screens({ app }: { app: AppController }) {
   switch (screen.name) {
     case 'boot':
       return <ConnectingScreen label="loading" />;
+    case 'server':
+      return <ServerScreen />;
+    case 'auth':
+      return <AuthScreen />;
     case 'home':
       return <HomeScreen />;
+    case 'account':
+      return <AccountScreen />;
+    case 'admin':
+      return <AdminScreen />;
+    case 'guestbook':
+      return <GuestbookScreen />;
+    case 'worlds':
+      return <WorldsScreen />;
+    case 'matias':
+      return <MatiasScreen />;
     case 'matiaChoice':
       return <MatiaChoiceScreen intent={screen.intent} />;
     case 'editor':
       return <CharacterEditorScreen key={screen.character.id} intent={screen.intent} initial={screen.character} editorState={screen.editor} />;
-    case 'subspaceChoice':
-      return <SubspaceChoiceScreen />;
     case 'join':
-      return <JoinScreen prefill={screen.prefill} />;
+      return <JoinScreen key={`${screen.prefill}|${screen.needPassword}|${screen.error}`} prefill={screen.prefill} needPassword={screen.needPassword} error={screen.error} />;
     case 'connecting':
       return <ConnectingScreen label={screen.label} />;
     case 'game':
-      return <GameScreen key={screen.session.client.selfId + screen.session.code.get()} session={screen.session} character={screen.character} />;
+      return <GameScreen key={screen.session.client.selfId + screen.session.client.room.get().id} session={screen.session} character={screen.character} />;
   }
 }
 

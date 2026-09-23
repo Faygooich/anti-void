@@ -173,6 +173,15 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       ctx.changedVars.add(a.name);
     },
   },
+  openGuestbook: {
+    type: 'openGuestbook',
+    label: 'action_openGuestbook',
+    create: () => ({ type: 'openGuestbook' }),
+    fields: [],
+    execute: (_a, ctx) => {
+      ctx.fx.push({ kind: 'guestbook', playerId: ctx.player.id });
+    },
+  },
 };
 
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];

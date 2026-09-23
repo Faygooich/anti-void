@@ -11,7 +11,7 @@ import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
-import type { SpatialObject, SubspaceData, SubspaceObject, WallObject } from '../types/subspace';
+import type { Hitbox, HitRect, MusicPlayback, MusicTrack, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, WallObject } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
@@ -24,7 +24,18 @@ export const LIMITS = {
   maxText: 500,
   maxVarName: 40,
   worldCoord: 100,
+  maxHitRects: 16,
+  maxTracks: 50,
+  maxUrl: 1000,
+  maxChat: 200,
+  maxGuestbookText: 500,
+  /** Entries sent when a guestbook opens (newest first). */
+  maxGuestbookEntries: 200,
 } as const;
+
+function defaultMusic(): SubspaceMusic {
+  return { playing: false, mode: 'list', volume: 0.6, tracks: [], playback: { trackId: null, startedAt: 0, pausedAt: null } };
+}
 
 const finite = (min: number, max: number) => z.number().min(min).max(max);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
@@ -118,6 +129,8 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   proportions: proportionsSchema,
   profileId: id,
   customProfile: animationProfileSchema.nullable(),
+  // Files and rows from before the facing setting: the default art looks to the right.
+  artFacing: z.enum(['left', 'right']).default('right'),
 });
 
 const radius = finite(0.1, 50);
@@ -159,6 +172,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
   z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds }),
   z.object({ type: z.literal('setLocalVar'), name: varName, op: varOp, value: varValueSchema }),
   z.object({ type: z.literal('setSubspaceVar'), name: varName, op: varOp, value: varValueSchema }),
+  z.object({ type: z.literal('openGuestbook') }),
 ]);
 
 export const ruleSchema: z.ZodType<InteractionRule> = z.object({
@@ -168,6 +182,14 @@ export const ruleSchema: z.ZodType<InteractionRule> = z.object({
   conditions: z.array(conditionSchema).max(LIMITS.maxConditions),
   actions: z.array(actionSchema).max(LIMITS.maxActions),
   cooldown: finite(0, 600),
+});
+
+const unit = finite(0, 1);
+export const hitRectSchema: z.ZodType<HitRect> = z.object({ x: unit, y: unit, w: finite(0.001, 1), h: finite(0.001, 1) });
+
+export const hitboxSchema: z.ZodType<Hitbox> = z.object({
+  mode: z.enum(['sprite', 'auto', 'manual']),
+  rects: z.array(hitRectSchema).max(LIMITS.maxHitRects),
 });
 
 const objectBase = {
@@ -183,6 +205,8 @@ const objectBase = {
   animation: z.object({ playing: z.boolean(), loop: z.boolean() }),
   rules: z.array(ruleSchema).max(LIMITS.maxRules),
   localVars: varRecord,
+  // Objects from before hitboxes behave exactly as they used to: the whole sprite.
+  hitbox: hitboxSchema.default({ mode: 'sprite', rects: [] }),
 };
 
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({
@@ -204,6 +228,29 @@ export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
 
 export const objectSchema: z.ZodType<SubspaceObject> = z.union([wallObjectSchema, spatialObjectSchema]);
 
+export const musicTrackSchema: z.ZodType<MusicTrack> = z.object({
+  id: id,
+  name: z.string().max(120),
+  source: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('asset'), assetId }),
+    z.object({ kind: z.literal('url'), url: z.string().max(LIMITS.maxUrl).regex(/^https?:\/\//i) }),
+  ]),
+});
+
+export const musicPlaybackSchema: z.ZodType<MusicPlayback> = z.object({
+  trackId: z.string().max(64).nullable(),
+  startedAt: z.number().min(0),
+  pausedAt: z.number().min(0).nullable(),
+});
+
+export const musicSchema: z.ZodType<SubspaceMusic> = z.object({
+  playing: z.boolean(),
+  mode: z.enum(['one', 'list', 'shuffle']),
+  volume: unit,
+  tracks: z.array(musicTrackSchema).max(LIMITS.maxTracks),
+  playback: musicPlaybackSchema,
+});
+
 export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   id: id,
   name: name,
@@ -213,6 +260,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   objects: z.array(objectSchema).max(LIMITS.maxObjects),
   variables: varRecord,
   spawn: vec2,
+  music: musicSchema.default(defaultMusic),
 });
 
 export const playerStateSchema: z.ZodType<PlayerState> = z.object({
@@ -226,7 +274,8 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
 export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({
   id: id,
   name: name,
-  isOwner: z.boolean(),
+  username: z.string().max(40),
+  role: z.enum(['owner', 'admin', 'editor', 'guest']),
   characterId: id,
 });
 

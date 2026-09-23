@@ -3,6 +3,7 @@ import { NET } from '../config/net';
 import { MOVEMENT } from '../config/player';
 import { CAMERA } from '../config/render';
 import { resolveProfile } from '../model/profiles';
+import { createGuestbookObject } from '../model/subspace';
 import { wallFrame, wallLocalX } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
@@ -14,7 +15,8 @@ import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
 import { Engine } from './Engine';
 import { FxPlayer } from './fx/FxPlayer';
-import { GameStores } from './GameStores';
+import { MusicPlayer } from './audio/MusicPlayer';
+import { GameStores, type ChatLine } from './GameStores';
 import { Keyboard } from './input/Keyboard';
 import { PointerInput } from './input/PointerInput';
 import { ObjectLayer } from './objects/ObjectLayer';
@@ -22,12 +24,17 @@ import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
 import { TriggerDetector } from './player/TriggerDetector';
 import { TextureCache } from './rendering/TextureCache';
+import { groundAt } from './room/collision';
 import { RoomView } from './room/RoomView';
 
 export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: WallId; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
 const LABEL_LIFT = 0.25;
+/** Chat bubbles float this far above the head, clear of the name label. */
+const CHAT_LIFT = 0.65;
+/** Lines kept in the chat window. */
+const CHAT_KEEP = 100;
 /** Radius around the spawn point where Матии appear, metres. */
 const SPAWN_SPREAD = 1.2;
 /** Where a new spatial object appears relative to the Матия: to the side and a bit further away. */
@@ -61,6 +68,11 @@ export class GameSession {
   private expireAccumulator = 0;
   private placeHandler: ((p: Placement) => void) | null = null;
   private character: CharacterData;
+  readonly music: MusicPlayer;
+  /** Your own @username, for the player list. */
+  private selfUsername = '';
+  private lastTrack: string | null = null;
+  private chatSeq = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -105,6 +117,7 @@ export class GameSession {
       onHover: () => this.bump(),
     });
 
+    this.music = new MusicPlayer(session.client, assets);
     this.wireNetwork();
     this.engine.add((dt) => this.tick(dt));
     this.engine.start();
@@ -122,20 +135,49 @@ export class GameSession {
       client.events.on('playerJoin', ({ player, character }) => {
         this.remotes.upsert(player, character, null);
         this.refreshPlayers();
+        this.system('joined', player.username ? `@${player.username}` : player.name);
       }),
       client.events.on('playerLeave', ({ playerId }) => {
+        const who = this.remotes.avatars.get(playerId)?.info;
         this.remotes.remove(playerId);
         this.refreshPlayers();
+        if (who) this.system('left', who.username ? `@${who.username}` : who.name);
       }),
       client.events.on('playerMove', ({ playerId, state: s }) => this.remotes.move(playerId, s)),
       client.events.on('character', ({ playerId, character }) => {
         this.remotes.setCharacter(playerId, character);
         this.refreshPlayers();
       }),
-      client.events.on('fx', (fx) => this.fx.play(fx)),
+      client.events.on('playerUpdate', (info) => {
+        this.remotes.setInfo(info);
+        this.refreshPlayers();
+      }),
+      client.role.subscribe(() => {
+        // Lost the right to edit while editing: step out of the editor.
+        if (!client.canEdit && this.stores.editor.get().active) this.exitEditor();
+        this.refreshPlayers();
+      }),
+      client.events.on('fx', (fx) => {
+        if (fx.kind === 'guestbook') {
+          if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
+        } else this.fx.play(fx);
+      }),
+      client.events.on('chat', (m) => {
+        if (this.stores.chatMutes.get().has(m.from.id)) return;
+        this.pushChat({ id: m.id, kind: 'chat', name: m.from.name, username: m.from.username, authorId: m.from.id, text: m.text, at: Date.now() });
+        this.chatBubble(m.from.id, m.text);
+      }),
+      client.events.on('error', (code) => {
+        if (code === 'muted' || code === 'chatOff' || code === 'tooFast') this.system(code, '');
+      }),
       state.events.on('reset', () => this.roomView.resize(state.subspace.room)),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') this.roomView.resize(op.room);
+        if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
+          const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
+          if (track) this.system('music', track.name);
+        }
+        if (op.op === 'musicSet') this.lastTrack = op.music.playing ? op.music.playback.trackId : null;
       }),
     );
     // The first snapshot arrived before this session existed.
@@ -145,9 +187,10 @@ export class GameSession {
 
   private refreshPlayers(): void {
     const selfId = this.session.client.selfId;
+    const client = this.session.client;
     const list = [
-      { id: selfId, name: this.character.name, isOwner: this.session.role === 'owner', isSelf: true },
-      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, isOwner: a.info.isOwner, isSelf: false })),
+      { id: selfId, name: this.character.name, username: this.selfUsername, role: client.role.get(), isSelf: true },
+      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, username: a.info.username, role: a.info.role, isSelf: false })),
     ];
     this.stores.players.set(list);
   }
@@ -232,14 +275,18 @@ export class GameSession {
     if (this.keys.isDown('rotateRight')) cam.rotateBy(-CAMERA.keyYawSpeed * dt);
 
     this.player.enabled = !this.stores.editor.get().active;
-    this.player.update(dt, this.keys, cam.viewYaw, profile, room, this.objects.colliders());
+    const colliders = this.objects.colliders();
+    this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
+    const ground = this.player.groundY;
     this.player.emote = this.avatar.emote;
     if (this.player.speed > 0.05) this.bump();
 
-    cam.setFollowTarget(this.player.x, 0, this.player.z);
+    // The camera follows what the Матия stands on, not every hop of a jump.
+    cam.setFollowTarget(this.player.x, ground, this.player.z);
     cam.update(dt);
 
-    this.avatar.root.position.set(this.player.x, 0, this.player.z);
+    // Root (and contact shadow) on the surface underfoot; the jump itself is the lift.
+    this.avatar.root.position.set(this.player.x, ground, this.player.z);
     this.avatar.update(dt, {
       speed: this.player.speed,
       walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed,
@@ -247,12 +294,13 @@ export class GameSession {
       grounded: this.player.grounded,
       facing: this.player.facing,
       cameraYaw: cam.viewYaw,
-      lift: this.player.y,
+      lift: this.player.y - ground,
     });
-    this.remotes.update(dt, cam.viewYaw);
-    this.objects.update(dt, this.engine.camera);
+    this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
+    this.orderMatias();
+    this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
 
-    const targets = [this.tmp.set(this.player.x, 0, this.player.z)];
+    const targets = [this.tmp.set(this.player.x, ground, this.player.z)];
     if (cam.mode === 'editor') targets.push(cam.focus.clone().setY(0));
     this.fader.update(targets, this.avatar.height / 1.7);
     this.roomView.update(dt);
@@ -273,6 +321,14 @@ export class GameSession {
       this.expireAccumulator = 0;
       this.fx.expire(performance.now());
     }
+  }
+
+  /** Farther Матии draw first; each draws as one figure (see SpriteCharacterRenderer.setDrawOrder). */
+  private orderMatias(): void {
+    const cam = this.engine.camera.position;
+    const list = [this.avatar, ...[...this.remotes.avatars.values()].map((a) => a.renderer)];
+    list.sort((a, b) => b.root.position.distanceToSquared(cam) - a.root.position.distanceToSquared(cam));
+    list.forEach((r, i) => r.setDrawOrder(i + 1));
   }
 
   /** Throttled: at most NET.moveSendHz, and only when something changed. */
@@ -302,6 +358,17 @@ export class GameSession {
       this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + LABEL_LIFT, r.z), `player:${a.info.id}`);
     }
     for (const b of this.stores.bubbles.get()) {
+      if (b.anchor.startsWith('chat:')) {
+        // Above the name label of whoever said it.
+        const id = b.anchor.slice('chat:'.length);
+        if (id === selfId) this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + CHAT_LIFT, this.player.z), b.anchor);
+        const a = this.remotes.avatars.get(id);
+        if (a) {
+          const r = a.renderer.root.position;
+          this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + CHAT_LIFT, r.z), b.anchor);
+        }
+        continue;
+      }
       const id = b.anchor.slice('object:'.length);
       if (this.objects.topOf(id, this.tmp)) this.project(this.tmp.clone().setY(this.tmp.y + 0.1), b.anchor);
     }
@@ -372,6 +439,39 @@ export class GameSession {
     return { kind: 'wall', wallId: best, x: 0, y: Math.min(room.height - 1, 1.9) };
   }
 
+  // ── chat ────────────────────────────────────────────────────
+  private pushChat(line: ChatLine): void {
+    this.stores.chat.update((list) => [...list, line].slice(-CHAT_KEEP));
+  }
+
+  private system(kind: NonNullable<ChatLine['system']>, text: string): void {
+    this.pushChat({ id: `s${++this.chatSeq}`, kind: 'system', system: kind, name: '', username: '', authorId: '', text, at: Date.now() });
+  }
+
+  /** A speech bubble over a Матия's head, as long as it takes to read it. */
+  private chatBubble(playerId: string, text: string): void {
+    const anchor = `chat:${playerId}`;
+    const until = performance.now() + Math.min(10_000, 3500 + text.length * 60);
+    this.stores.bubbles.update((list) => [...list.filter((b) => b.anchor !== anchor), { id: ++this.chatSeq, anchor, text, until }]);
+  }
+
+  sendChat(text: string): void {
+    const t = text.trim();
+    if (t) this.session.client.sendChat(t);
+  }
+
+  setSelfUsername(username: string): void {
+    this.selfUsername = username;
+    this.refreshPlayers();
+  }
+
+  /** Puts a guestbook object next to the Матия (and selects it if the editor is open). */
+  placeGuestbook(name: string): void {
+    const p = this.suggestPlacement('spatial');
+    if (p.kind !== 'floor') return;
+    this.session.client.createObject(createGuestbookObject(name, p.x, p.z));
+  }
+
   setCharacter(character: CharacterData): void {
     this.character = character;
     this.avatar.setCharacter(character);
@@ -384,6 +484,7 @@ export class GameSession {
     this.keys.dispose();
     this.pointer.dispose();
     this.fx.dispose();
+    this.music.dispose();
     this.objects.dispose();
     this.remotes.dispose();
     this.avatar.dispose();

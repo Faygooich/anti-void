@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { Keyboard } from '../game/input/Keyboard';
+import { objectColliders } from '../game/objects/colliders';
+import { LocalPlayer } from '../game/player/LocalPlayer';
+import { groundAt, type Aabb } from '../game/room/collision';
+import { BUILTIN_PROFILES } from '../model/profiles';
+import { frameAt, isGif } from '../game/rendering/gif';
+import { fitRects, hitRectsContain } from '../model/hitbox';
+import { characterSchema, subspaceSchema } from '../model/schemas';
+import { createDefaultCharacter } from '../model/character';
+import { createEmptySubspace, createMusic, createSpatialObject } from '../model/subspace';
+import type { MusicTrack } from '../types/subspace';
+import { configureMusic, controlMusic, currentTrack, musicPosition } from './music';
+
+const tracks: MusicTrack[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, source: { kind: 'url', url: `https://x/${id}.mp3` } }));
+
+describe('music state', () => {
+  it('plays, pauses, resumes where it stopped and advances on "ended"', () => {
+    let m = configureMusic(createMusic(), { mode: 'list', volume: 1, tracks }, 0);
+    m = controlMusic(m, { kind: 'play', trackId: null }, 1000)!;
+    expect(currentTrack(m)?.id).toBe('a');
+    expect(musicPosition(m, 4000)).toBe(3000);
+
+    m = controlMusic(m, { kind: 'pause' }, 4000)!;
+    expect(m.playing).toBe(false);
+    expect(musicPosition(m, 99_000)).toBe(3000);
+    m = controlMusic(m, { kind: 'play', trackId: null }, 10_000)!;
+    expect(musicPosition(m, 10_500)).toBe(3500);
+
+    expect(controlMusic(m, { kind: 'ended', trackId: 'b' }, 60_000)).toBeNull(); // not the current track
+    m = controlMusic(m, { kind: 'ended', trackId: 'a' }, 60_000)!;
+    expect(currentTrack(m)?.id).toBe('b');
+    m = controlMusic(m, { kind: 'prev' }, 61_000)!;
+    expect(currentTrack(m)?.id).toBe('a');
+    m = controlMusic(m, { kind: 'prev' }, 62_000)!;
+    expect(currentTrack(m)?.id).toBe('c'); // wraps around
+  });
+
+  it('repeats one track, shuffles to a different one, survives removing the current track', () => {
+    let m = configureMusic(createMusic(), { mode: 'one', volume: 1, tracks }, 0);
+    m = controlMusic(m, { kind: 'play', trackId: 'b' }, 0)!;
+    m = controlMusic(m, { kind: 'ended', trackId: 'b' }, 10_000)!;
+    expect(currentTrack(m)?.id).toBe('b');
+
+    m = configureMusic(m, { mode: 'shuffle', volume: 1, tracks }, 20_000);
+    for (let i = 0; i < 20; i++) {
+      const before = currentTrack(m)!.id;
+      m = controlMusic(m, { kind: 'next' }, 30_000 + i * 5000, Math.random)!;
+      expect(currentTrack(m)!.id).not.toBe(before);
+    }
+
+    const playing = currentTrack(m)!.id;
+    m = configureMusic(m, { mode: 'list', volume: 1, tracks: tracks.filter((t) => t.id !== playing) }, 200_000);
+    expect(currentTrack(m)).not.toBeNull();
+    expect(currentTrack(m)!.id).not.toBe(playing);
+  });
+});
+
+describe('AUTO hitboxes', () => {
+  const grid = (rows: string[]) => ({ grid: Uint8Array.from(rows.join('').split('').map((c) => (c === '#' ? 1 : 0))), gw: rows[0]!.length, gh: rows.length });
+
+  it('covers an arch with separate pillars, leaving the opening free', () => {
+    const g = grid(['######', '######', '##..##', '##..##', '##..##']);
+    const rects = fitRects(g.grid, g.gw, g.gh);
+    expect(rects.length).toBeGreaterThanOrEqual(2);
+    // Under the arch (x in the middle, near the floor) is empty; the pillars are solid.
+    expect(hitRectsContain(rects, 0.5, 0.1)).toBe(false);
+    expect(hitRectsContain(rects, 0.1, 0.1)).toBe(true);
+    expect(hitRectsContain(rects, 0.5, 0.95)).toBe(true);
+  });
+
+  it('never exceeds the rectangle cap and returns nothing for an empty image', () => {
+    const noisy = grid(Array.from({ length: 16 }, (_, y) => Array.from({ length: 16 }, (_, x) => ((x * 7 + y * 3) % 5 === 0 ? '#' : '.')).join('')));
+    expect(fitRects(noisy.grid, noisy.gw, noisy.gh, 8).length).toBeLessThanOrEqual(8);
+    const empty = grid(['....', '....']);
+    expect(fitRects(empty.grid, empty.gw, empty.gh)).toEqual([]);
+  });
+
+  it('stays fast on dithered (checkerboard) alpha', () => {
+    const g = new Uint8Array(48 * 48).map((_, i) => ((i % 48) + Math.floor(i / 48)) % 2);
+    const t = performance.now();
+    const rects = fitRects(g, 48, 48);
+    expect(performance.now() - t).toBeLessThan(500);
+    expect(rects.length).toBeLessThanOrEqual(8);
+    for (const r of rects) expect(r.x >= 0 && r.y >= 0 && r.x + r.w <= 1.0001 && r.y + r.h <= 1.0001).toBe(true);
+  });
+
+  it('turns hitbox rectangles into boxes with their own heights', () => {
+    const o = createSpatialObject('арка', 0, 0);
+    o.size = { w: 2, h: 2 };
+    o.hitbox = {
+      mode: 'auto',
+      rects: [
+        { x: 0, y: 0, w: 0.25, h: 1 },
+        { x: 0.75, y: 0, w: 0.25, h: 1 },
+        { x: 0, y: 0.9, w: 1, h: 0.1 }, // the top of the arch: above body height
+      ],
+    };
+    const boxes = objectColliders(o);
+    expect(boxes).toHaveLength(3);
+    expect(boxes[0]!.maxX).toBeCloseTo(-0.5);
+    expect(boxes[1]!.minX).toBeCloseTo(0.5);
+    expect(boxes[2]!.minY).toBeCloseTo(1.8); // the lintel hangs overhead
+    expect(boxes[2]!.maxY).toBeCloseTo(2);
+    o.collision.enabled = false;
+    expect(objectColliders(o)).toEqual([]);
+  });
+});
+
+describe('jumping onto objects', () => {
+  const room = { width: 12, depth: 12, height: 4.5 };
+  const profile = BUILTIN_PROFILES[0]!;
+  const keys = (held: string[] = []) => ({ isDown: (a: string) => held.includes(a) }) as unknown as Keyboard;
+  const crate = (h: number, x = 0): Aabb => ({ minX: x - 0.5, maxX: x + 0.5, minZ: -0.5, maxZ: 0.5, minY: 0, maxY: h, id: 'crate' });
+  const run = (p: LocalPlayer, boxes: Aabb[], seconds: number, held: string[] = []) => {
+    for (let t = 0; t < seconds; t += 1 / 60) p.update(1 / 60, keys(held), 0, profile, room, boxes, 1.7);
+  };
+
+  it('a crate blocks walking, a jump lands on top of it, walking off its edge falls', () => {
+    const boxes = [crate(1, 1.5)];
+    const p = new LocalPlayer(0, 0);
+    run(p, boxes, 1, ['right']);
+    expect(p.x).toBeLessThan(1); // stopped at the side
+    expect(p.y).toBe(0);
+    p.jump();
+    run(p, boxes, 0.3, ['right']); // a short hop to the right…
+    run(p, boxes, 1); // …and let go
+    expect(p.x).toBeGreaterThan(1);
+    expect(p.x).toBeLessThan(2);
+    expect(p.y).toBeCloseTo(1);
+    expect(p.grounded).toBe(true);
+    expect(p.touched).toContain('crate');
+    run(p, boxes, 1.5, ['right']);
+    expect(p.x).toBeGreaterThan(2.2);
+    expect(p.y).toBe(0); // fell back to the floor
+  });
+
+  it('steps onto low things, walks under high ones, stops at the ceiling', () => {
+    const p = new LocalPlayer(0, 0);
+    run(p, [crate(0.2, 1.5)], 0.45, ['right']);
+    run(p, [crate(0.2, 1.5)], 0.5);
+    expect(p.x).toBeGreaterThan(1);
+    expect(p.y).toBeCloseTo(0.2);
+    const overhead: Aabb = { minX: 1, maxX: 2, minZ: -1, maxZ: 1, minY: 2, maxY: 2.3 };
+    const q = new LocalPlayer(0, 0);
+    run(q, [overhead], 1, ['right']);
+    expect(q.x).toBeGreaterThan(2);
+    expect(q.y).toBe(0);
+    expect(groundAt(1.5, 0, 0, 0.35, [overhead]).y).toBe(0);
+    const low = { width: 12, depth: 12, height: 2 };
+    const c = new LocalPlayer(0, 0);
+    c.jump();
+    for (let t = 0; t < 0.5; t += 1 / 60) c.update(1 / 60, keys(), 0, profile, low, [], 1.7);
+    expect(c.y).toBeLessThanOrEqual(0.3 + 1e-6);
+  });
+});
+
+describe('GIF timing and old files', () => {
+  it('picks frames by their own delays and loops', () => {
+    expect(frameAt([100, 300, 100], 0)).toBe(0);
+    expect(frameAt([100, 300, 100], 0.15)).toBe(1);
+    expect(frameAt([100, 300, 100], 0.45)).toBe(2);
+    expect(frameAt([100, 300, 100], 0.55)).toBe(0);
+    expect(isGif(new TextEncoder().encode('GIF89a......'))).toBe(true);
+    expect(isGif(new TextEncoder().encode('\x89PNG....'))).toBe(false);
+  });
+
+  it('fills in facing, hitboxes and music for data saved before they existed', () => {
+    const c = createDefaultCharacter('Старая') as Partial<ReturnType<typeof createDefaultCharacter>>;
+    delete c.artFacing;
+    expect(characterSchema.parse(c).artFacing).toBe('right');
+    const s = createEmptySubspace('старый') as unknown as Record<string, unknown>;
+    const o = createSpatialObject('x', 0, 0) as unknown as Record<string, unknown>;
+    delete o.hitbox;
+    delete s.music;
+    s.objects = [o];
+    const parsed = subspaceSchema.parse(s);
+    expect(parsed.music.tracks).toEqual([]);
+    expect(parsed.objects[0]!.hitbox).toEqual({ mode: 'sprite', rects: [] });
+  });
+});

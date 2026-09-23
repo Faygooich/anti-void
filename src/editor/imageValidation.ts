@@ -1,4 +1,4 @@
-import { MAX_ASSET_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES } from '../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES } from '../config/character';
 import { imageSize } from '../storage/AssetStore';
 
 export type ImageCheck =
@@ -10,7 +10,7 @@ const ACCEPTED = /^image\/(png|webp|jpeg|gif|svg\+xml)$/;
 
 /** Decodes the file and checks it can be used at all (type, bytes, pixel dimensions). */
 export async function inspectImage(file: File): Promise<{ ok: true; width: number; height: number } | { ok: false; reason: 'unreadable' | 'tooBig' | 'tooLarge' }> {
-  if (file.size > MAX_ASSET_BYTES) return { ok: false, reason: 'tooBig' };
+  if (file.size > MAX_IMAGE_BYTES) return { ok: false, reason: 'tooBig' };
   if (file.type && !ACCEPTED.test(file.type)) return { ok: false, reason: 'unreadable' };
   try {
     const { width, height } = await imageSize(file);

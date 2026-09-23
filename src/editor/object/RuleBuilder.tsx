@@ -1,4 +1,4 @@
-import { useI18n } from '../../i18n';
+import { useI18n, type MessageKey } from '../../i18n';
 import { ACTION_TYPES, ACTIONS } from '../../interaction/actions';
 import { CONDITION_TYPES, CONDITIONS } from '../../interaction/conditions';
 import type { FieldSpec } from '../../interaction/fields';
@@ -23,6 +23,22 @@ function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onCh
       ))}
     </div>
   );
+}
+
+/** Short explanations under the steps that aren't obvious from their name. */
+const HINTS: Partial<Record<ActionType | ConditionType, MessageKey>> = {
+  variable: 'hint_variable',
+  setLocalVar: 'hint_localVar',
+  setSubspaceVar: 'hint_subspaceVar',
+  playAnimation: 'hint_playAnimation',
+  setSprite: 'hint_setSprite',
+  playSound: 'hint_playSound',
+};
+
+function Hint(props: { type: ActionType | ConditionType }) {
+  const { t } = useI18n();
+  const key = HINTS[props.type];
+  return key ? <span className="tiny muted">{t(key)}</span> : null;
 }
 
 function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): void; onRemove(): void; assets: AssetStore }) {
@@ -73,6 +89,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
               </Button>
             </div>
             <Fields specs={fieldsOf(CONDITIONS[c.type].fields)} value={c} onChange={(v) => setCondition(i, v)} assets={assets} />
+            <Hint type={c.type} />
           </div>
         ))}
         <div>
@@ -100,6 +117,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
               </Button>
             </div>
             <Fields specs={fieldsOf(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={assets} />
+            <Hint type={a.type} />
           </div>
         ))}
         <div>

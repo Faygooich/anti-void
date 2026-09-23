@@ -1,0 +1,17 @@
+# Amvera Cloud: `git push amvera main:master` builds and starts the server edition.
+meta:
+  environment: node
+  toolchain:
+    name: npm
+    # node:sqlite (the database) needs Node 22.13+.
+    version: 24
+build:
+  # After `npm install`: the game (dist/) and the server bundle (dist-server/).
+  additionalCommands: npm run build && npm run build:server
+  artifacts:
+    "*": /
+run:
+  command: node dist-server/server.mjs
+  containerPort: 8080
+  # The database and uploaded images/music live here and survive redeploys.
+  persistenceMount: /data

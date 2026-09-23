@@ -1,29 +1,43 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
+import { IS_PAGES } from '../../config/target';
 import { CharacterStage } from '../../editor/character/CharacterStage';
 import { useI18n } from '../../i18n';
 import { createDefaultCharacter } from '../../model/character';
-import { pickFile } from '../../utils/download';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
-import { useMemo } from 'react';
 
-/** First screen: the empty white room waiting for a Матия. */
+/** The last few entries of Anti-void's guestbook, as a quiet invitation to sign it. */
+function GuestbookPreview() {
+  const app = useApp();
+  const { t } = useI18n();
+  const [entries, setEntries] = useState<GuestbookEntry[]>([]);
+  useEffect(() => {
+    void app.homeGuestbook(3).then(setEntries);
+  }, [app]);
+  if (!entries.length) return null;
+  return (
+    <button type="button" className="card-plain gb-preview stack-sm" onClick={() => app.openGuestbook()}>
+      <span className="tiny muted">{t('homeGuestbook')}</span>
+      {entries.map((e) => (
+        <span key={e.id} className="small ellipsis" style={{ display: 'block' }}>
+          <strong style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || '🖍'}
+        </span>
+      ))}
+    </button>
+  );
+}
+
+/** The hub: your Матия, your subspaces, entering someone else's by @id. */
 export function HomeScreen() {
   const app = useApp();
   const { t, lang, setLang, matias } = useI18n();
   const character = useStore(app.character);
   const dialog = useStore(app.dialog);
-  const serverRooms = useStore(app.serverRooms);
-  const serverUrl = useStore(app.serverUrl);
+  const backend = useStore(app.backend);
   const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
-
-  const loadMatia = async () => {
-    const file = await pickFile('.subspace,application/zip');
-    if (file) await app.loadMatiaFile(file, { kind: 'home' });
-  };
-
-  const ownRooms = serverRooms.filter((r) => r.serverUrl === serverUrl);
 
   return (
     <div className="screen">
@@ -34,28 +48,25 @@ export function HomeScreen() {
           <span className="muted">{t('tagline')}</span>
         </div>
 
-        <div className="matia-chip">
+        <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
           <span className="avatar" aria-hidden />
           <span className="muted">{t('yourMatia')}:</span>
           <strong style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
-        </div>
+          <span className="muted">›</span>
+        </button>
 
         <div className="stack" style={{ width: 'min(320px, 100%)' }}>
-          <Button variant="primary" size="big" onClick={() => app.startCreateSubspace()}>
-            {t('createSubspace')}
+          <Button variant="primary" size="big" onClick={() => app.openWorlds()}>
+            {t('mySubspaces')}
           </Button>
           <Button size="big" onClick={() => app.startJoin()}>
-            {t('joinByCode')}
+            {t('joinByHandle')}
           </Button>
         </div>
 
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <button type="button" className="link-btn" onClick={() => app.createMatia({ kind: 'home' })}>
-            {character ? t('editMatia') : t('createMatia')}
-          </button>
-          <span className="muted">·</span>
-          <button type="button" className="link-btn" onClick={() => void loadMatia()}>
-            {t('loadMatia')}
+          <button type="button" className="link-btn" onClick={() => app.openMatias()}>
+            {t('myMatias')}
           </button>
           <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => app.dialog.set({ kind: 'about' })}>
@@ -65,21 +76,29 @@ export function HomeScreen() {
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
           </button>
+          {!IS_PAGES && backend && (
+            <>
+              <span className="muted">·</span>
+              <button type="button" className="link-btn" onClick={() => app.openGuestbook()}>
+                {t('homeGuestbook')}
+              </button>
+              <span className="muted">·</span>
+              <button type="button" className="link-btn" onClick={() => app.openAccount()} title={t('account')}>
+                @{backend.account.username}
+              </button>
+              {backend.account.role !== 'user' && (
+                <>
+                  <span className="muted">·</span>
+                  <button type="button" className="link-btn" onClick={() => app.openAdmin()}>
+                    {t('admin')}
+                  </button>
+                </>
+              )}
+            </>
+          )}
         </div>
-
-        {ownRooms.length > 0 && (
-          <div className="card-plain stack-sm" style={{ width: 'min(360px, 100%)' }}>
-            {ownRooms.slice(0, 4).map((r) => (
-              <div key={r.code} className="row">
-                <span className="grow small">{r.name}</span>
-                <span className="mono tiny muted">{r.code}</span>
-                <Button size="sm" onClick={() => app.rejoinServerRoom(r)}>
-                  {t('open')}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
+        {!IS_PAGES && <GuestbookPreview />}
+        {IS_PAGES && <span className="tiny muted" style={{ maxWidth: 380, textAlign: 'center' }}>{t('pagesNote')}</span>}
       </div>
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
@@ -97,25 +116,6 @@ export function HomeScreen() {
             </Button>
           </div>
         </div>
-      </Dialog>
-
-      <Dialog open={dialog?.kind === 'lastSubspace'} onClose={() => app.closeDialog()} label={t('lastSubspaceFound')}>
-        {dialog?.kind === 'lastSubspace' && (
-          <div className="stack">
-            <h2 className="h2">{t('lastSubspaceFound')}</h2>
-            <p className="muted" style={{ margin: 0 }}>
-              {t('lastSubspaceText', { name: dialog.subspace.name, count: t('objectsCount', { count: dialog.subspace.objects.length }) })}
-            </p>
-            <div className="row-wrap">
-              <Button variant="primary" onClick={() => app.openLastSubspace()}>
-                {t('open')}
-              </Button>
-              <Button variant="ghost" onClick={() => app.newInsteadOfLast()}>
-                {t('createNew')}
-              </Button>
-            </div>
-          </div>
-        )}
       </Dialog>
 
       <Dialog open={dialog?.kind === 'about'} onClose={() => app.closeDialog()} label={t('aboutMatia')}>

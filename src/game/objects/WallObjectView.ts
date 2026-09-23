@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { wallFrame, wallPoint } from '../../model/walls';
 import type { RoomDimensions, WallObject } from '../../types/subspace';
 import type { TextureCache } from '../rendering/TextureCache';
-import { ObjectView } from './ObjectView';
+import { ObjectView, STACK_GAP } from './ObjectView';
 
 /** Gap that keeps a poster from z-fighting with its wall. */
 const SURFACE_GAP = 0.012;
@@ -26,6 +26,14 @@ export class WallObjectView extends ObjectView<WallObject> {
     this.layout();
   }
 
+  get wallId(): WallObject['wallId'] {
+    return this.object.wallId;
+  }
+
+  protected anchor(): { x: number; y: number } {
+    return { x: 0.5, y: 0.5 };
+  }
+
   protected placementKey(o: WallObject): string {
     return `${o.wallId}|${o.local.x}|${o.local.y}|${o.depthOffset}`;
   }
@@ -33,7 +41,8 @@ export class WallObjectView extends ObjectView<WallObject> {
   protected layout(): void {
     const o = this.object;
     const f = wallFrame(o.wallId, this.room);
-    const p = wallPoint(f, o.local.x, o.local.y, o.depthOffset + SURFACE_GAP);
+    // Each poster sits a hair further from the wall than the one before: overlaps never z-fight.
+    const p = wallPoint(f, o.local.x, o.local.y, o.depthOffset + SURFACE_GAP + this.stack * STACK_GAP);
     this.px.target = p.x;
     this.py.target = p.y;
     this.pz.target = p.z;

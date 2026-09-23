@@ -1,0 +1,84 @@
+import type { NetworkSession } from '../network/RoomManager';
+import type { CharacterData } from '../types/character';
+import type { PlayerRole } from '../types/player';
+import type { AccessMode } from '../types/room';
+import type { SubspaceData } from '../types/subspace';
+
+/** A subspace as listed on the "worlds" screen. */
+export interface SubspaceSummary {
+  id: string;
+  handle: string;
+  name: string;
+  /** Owner's @username (server) — empty for your own P2P subspaces. */
+  owner: string;
+  access: AccessMode;
+  hasPassword: boolean;
+  objectCount: number;
+  modifiedAt: string;
+  /** People inside right now (server only; 0 when unknown). */
+  online: number;
+  /** Guests may enter while the owner is away ("постоянная гостеприимность"). */
+  openWhenAway: boolean;
+  ownerOnline: boolean;
+  role: PlayerRole;
+}
+
+export interface SubspaceLists {
+  mine: SubspaceSummary[];
+  shared: SubspaceSummary[];
+  public: SubspaceSummary[];
+}
+
+export interface Account {
+  id: string;
+  /** Empty in the GitHub Pages build — there are no accounts there. */
+  username: string;
+  /** Server staff: `admin` (from the ADMINS list) or an appointed `moderator`. */
+  role: 'user' | 'moderator' | 'admin';
+}
+
+export type BackendErrorCode =
+  | 'unreachable'
+  | 'unauthorized'
+  | 'handleTaken'
+  | 'badHandle'
+  | 'tooManySubspaces'
+  | 'tooManyMatias'
+  | 'roomNotFound'
+  | 'forbidden'
+  | 'server';
+
+export class BackendError extends Error {
+  constructor(readonly code: BackendErrorCode) {
+    super(code);
+  }
+}
+
+/**
+ * Where Матии and subspaces live and how rooms are entered. Two implementations share one UI:
+ * - ServerBackend: accounts, a database and rooms on an Anti-void server;
+ * - LocalBackend (GitHub Pages build): everything in this browser, rooms hosted from the tab
+ *   and reached by @id over WebRTC.
+ */
+export interface Backend {
+  readonly kind: 'server' | 'local';
+  readonly account: Account;
+
+  listMatias(): Promise<CharacterData[]>;
+  saveMatia(character: CharacterData): Promise<void>;
+  deleteMatia(id: string): Promise<void>;
+  activeMatiaId(): Promise<string | null>;
+  setActiveMatia(id: string | null): Promise<void>;
+
+  listSubspaces(): Promise<SubspaceLists>;
+  isHandleFree(handle: string): Promise<boolean>;
+  /** A new, permanent subspace. `data` imports a world from a .subspace file. */
+  createSubspace(name: string, handle: string, data: SubspaceData | null): Promise<SubspaceSummary>;
+  deleteSubspace(id: string): Promise<void>;
+  /** The current world, for export to a file. */
+  subspaceData(id: string): Promise<SubspaceData>;
+
+  /** Enter a subspace by stable id or @handle. Rejects with a RoomJoinError. */
+  enter(target: string, character: CharacterData, password: string | null): Promise<NetworkSession>;
+  logout(): Promise<void>;
+}

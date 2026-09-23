@@ -36,6 +36,25 @@ export function setFrameUV(geo: THREE.PlaneGeometry, frame: number, frameCount: 
   uv.needsUpdate = true;
 }
 
+/** Texture-space rectangle of one frame (v up, as in the UV attribute). */
+export interface UvRect {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+}
+
+/** Shows an arbitrary texture rectangle — used for animated GIF atlases. */
+export function setUvRect(geo: THREE.PlaneGeometry, r: UvRect, flipX: boolean): void {
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const [a, b] = flipX ? [r.u1, r.u0] : [r.u0, r.u1];
+  uv.setXY(0, a, r.v1);
+  uv.setXY(1, b, r.v1);
+  uv.setXY(2, a, r.v0);
+  uv.setXY(3, b, r.v0);
+  uv.needsUpdate = true;
+}
+
 export function createSpriteMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
     map,

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../../i18n';
-import type { NetworkSession } from '../../../network/RoomManager';
+import type { ManualInvite, NetworkSession } from '../../../network/RoomManager';
 import { copyText } from '../../hooks';
 import { Button, Note } from '../../primitives/controls';
 import { Dialog } from '../../primitives/Dialog';
 
-type Invite = Awaited<ReturnType<NetworkSession['createManualInvite']>>;
+type Invite = ManualInvite;
 
 /** Host side of the serverless fallback: send an invitation, paste the guest's answer. */
 export function ManualHostDialog(props: { open: boolean; session: NetworkSession; onClose(): void }) {
@@ -24,7 +24,7 @@ export function ManualHostDialog(props: { open: boolean; session: NetworkSession
 
   const make = async () => {
     setState('making');
-    setInvite(await props.session.createManualInvite());
+    if (props.session.createManualInvite) setInvite(await props.session.createManualInvite());
     setState('idle');
   };
 

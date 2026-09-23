@@ -1,13 +1,14 @@
-// End-to-end walk through the Definition of Done in real Firefox (two isolated browser
-// contexts = two devices). Needs the game built and served:
-//   npm run build && PORT=8090 npm run server      (or any static host + BASE=...)
-//   npm run e2e                                    BASE, HEADED=1, MODE=p2p|server|all
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// End-to-end walk through both editions in real Firefox (isolated browser contexts = separate
+// devices). Needs the games built and served:
+//   npm run build && PORT=8090 DATA_DIR=<empty dir> npm run server
+//   npm run build:pages && node e2e/staticServer.mjs dist-pages 8095     (for MODE=pages|all)
+//   npm run e2e                                    BASE, PAGES_BASE, HEADED=1, MODE=server|pages|all
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.BASE ?? 'http://localhost:8090/';
-const MODE = process.env.MODE ?? 'all';
+const MODE = process.env.MODE ?? 'server';
 const OUT = 'e2e/out';
 // Firefox needs native paths (backslashes on Windows) for uploads.
 const ABS_OUT = path.resolve(OUT);
@@ -147,111 +148,131 @@ const state = (page) =>
     const c = s.session.client;
     return {
       screen: 'game',
-      code: s.session.code.get(),
-      role: s.session.role,
-      objects: c.state.subspace.objects.map((o) => ({ id: o.id, kind: o.kind, asset: o.sprite.assetId, rules: o.rules.length })),
+      room: c.room.get(),
+      role: c.role.get(),
+      objects: c.state.subspace.objects.map((o) => ({ id: o.id, kind: o.kind, asset: o.sprite.assetId, frames: o.sprite.frameCount, fw: o.sprite.frameWidth, playing: o.animation.playing, rules: o.rules.length, hitbox: o.hitbox })),
+      music: c.state.subspace.music,
       version: c.state.version,
     };
   });
 
-async function waitGame(page) {
-  await page.waitForFunction(() => window.__antiVoid?.screen.get().name === 'game', { timeout: 40000 });
-  await sleep(1500);
-}
-
-async function waitHome(page) {
-  // IndexedDB creation in a fresh profile can take several seconds.
-  await page.waitForFunction(() => window.__antiVoid?.screen.get().name === 'home', { timeout: 30000 });
+async function waitScreen(page, name, timeout = 30000) {
+  await page.waitForFunction((n) => window.__antiVoid?.screen.get().name === n, { timeout }, name);
   await sleep(300);
 }
 
-/** Quick Матия for a guest: default white creature with a name. */
+async function waitGame(page) {
+  await waitScreen(page, 'game', 40000);
+  await sleep(1500);
+}
+
+/** Clicks the big submit button (its label repeats the tab name on the auth screen). */
+const clickPrimaryBig = (page) => page.evaluate(() => document.querySelector('.btn-primary.btn-big:not([disabled])')?.click());
+
+async function register(page, username) {
+  await waitScreen(page, 'auth');
+  await clickText(page, 'Регистрация', '.segmented button');
+  await typeInto(page, 'Имя пользователя', username);
+  await typeInto(page, 'Пароль', 'secret-pass');
+  await typeInto(page, 'Пароль ещё раз', 'secret-pass');
+  await clickPrimaryBig(page);
+  await waitScreen(page, 'home');
+}
+
+async function login(page, username) {
+  await waitScreen(page, 'auth');
+  await typeInto(page, 'Имя пользователя', username);
+  await typeInto(page, 'Пароль', 'secret-pass');
+  await clickPrimaryBig(page);
+  await waitScreen(page, 'home');
+}
+
+/** Quick Матия: default white creature with a name, saved to the library. */
 async function quickMatia(page, name) {
   await clickText(page, 'Создать Матию');
   await waitText(page, 'Не закрывайте страницу');
   await typeInto(page, 'Имя', name);
   await clickText(page, 'Дальше: характер');
-  await clickText(page, 'Подняться в свой сабспейс');
+  await clickText(page, 'Сохранить Матию');
 }
 
+const bubbles = (p) => p.evaluate(() => [...document.querySelectorAll('.bubble')].map((b) => b.textContent));
+const chips = (p) => p.evaluate(() => [...document.querySelectorAll('.players .chip')].map((e) => e.textContent));
+
 // ─────────────────────────────────────────────────────────────
-async function p2pScenario() {
-  log('== host: create a room, build a Матия');
-  const host = await newPage('host');
+async function serverScenario() {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const ownerName = `oblako_${suffix}`;
+  const guestName = `gost_${suffix}`;
+
+  log('== owner signs up and creates a permanent subspace');
+  const host = await newPage('owner');
   await host.goto(url());
-  await waitHome(host);
+  await register(host, ownerName);
   await installDownloadHook(host);
+  check(true, `account @${ownerName} registered`);
   await host.screenshot({ path: `${OUT}/01-home.png` });
 
-  await clickText(host, 'Создать сабспейс');
+  await clickText(host, 'Мои сабспейсы');
+  await waitScreen(host, 'worlds');
+  await clickText(host, 'Создать новый');
+  await typeInto(host, 'Название', 'Комната Облачка');
+  await waitText(host, 'Свободен ✓');
+  const handle = await host.evaluate(() => [...document.querySelectorAll('.dialog input.mono')][0]?.value);
+  check(handle === 'komnata_oblachka', `@id suggested from the name: @${handle}`);
+  await host.screenshot({ path: `${OUT}/02-create-subspace.png` });
+  await clickText(host, 'Создать и войти');
   await waitText(host, 'Сначала — Матия');
-  const code = await host.evaluate(() => document.querySelector('.chip .mono')?.textContent);
-  check(/^AV-[2-9A-HJ-NP-Z]{6}$/.test(code ?? ''), `room code generated: ${code}`);
 
+  log('== Матия editor: GIF head, sheet arm, facing, draft recovery');
   await clickText(host, 'Создать Матию');
   await waitText(host, 'Не закрывайте страницу и не перезагружайте её во время создания Матии.');
-  check(true, 'editor warning shown');
-
-  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'head.png'));
+  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'blink.gif'));
+  check(await host.evaluate(() => document.body.innerText.includes('Нужна картинка 256 × 240 px')), 'GIF of another size gets the calm size note');
+  await clickText(host, 'Подогнать размер под картинку');
+  await sleep(600);
   await clickText(host, 'Туловище', '.part-pill');
-  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'wrong.png'));
-  check(await host.evaluate(() => document.body.innerText.includes('Нужна картинка 240 × 280 px')), 'wrong image size rejected calmly');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'torso.png'));
   await clickText(host, 'Левая рука', '.part-pill');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'arm-sheet.png'));
   check(await host.evaluate(() => document.body.innerText.includes('4 кадра в листе')), 'sprite sheet detected: 4 frames');
-  await clickText(host, 'Правая рука', '.part-pill');
-  check(await host.evaluate(() => [...document.querySelectorAll('label.toggle')].find((l) => l.textContent.includes('Зеркальная правая рука'))?.querySelector('input').checked), 'right arm mirrors the left');
-  await clickText(host, 'Левая нога', '.part-pill');
-  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'leg.png'));
-  await nudgeSlider(host, 'Рост', 'ArrowRight', 12);
-  await nudgeSlider(host, 'Размер головы', 'ArrowLeft', 8);
+  await clickText(host, 'влево', '.segmented button');
   await typeInto(host, 'Имя', 'Облачко');
+  await clickText(host, 'идёт', '.segmented button');
   await sleep(1500); // debounced draft autosave
-  await host.screenshot({ path: `${OUT}/02-editor.png` });
+  await host.screenshot({ path: `${OUT}/03-editor-facing.png` });
 
-  log('== reload during creation → draft recovery');
   await host.reload();
   await host.waitForFunction(() => window.__antiVoid?.dialog.get()?.kind === 'draft', { timeout: 30000 });
-  check(true, 'dialog "Найден черновик Матии"');
   await clickText(host, 'Продолжить');
   await waitText(host, 'Не закрывайте страницу');
   const restored = await host.evaluate(() => {
     const s = window.__antiVoid.screen.get();
-    return { name: s.character.name, head: s.character.parts.head.sprite.assetId, arm: s.character.parts.leftArm.sprite.frameCount, height: s.character.proportions.height };
+    return { name: s.character.name, head: s.character.parts.head.sprite, facing: s.character.artFacing };
   });
-  check(restored.name === 'Облачко' && restored.head && restored.arm === 4 && restored.height > 1, `draft restored (${JSON.stringify(restored)})`);
+  check(restored.name === 'Облачко' && restored.head.assetId && restored.head.frameWidth === 48 && restored.facing === 'left', `draft restored with GIF head and facing (${JSON.stringify(restored)})`);
   await installDownloadHook(host);
-
   await clickText(host, 'Дальше: характер');
-  await waitText(host, 'Какой характер у Матии?');
-  await clickText(host, 'Энергичный', '.profile-card');
-  await host.screenshot({ path: `${OUT}/03-character.png` });
-  await clickText(host, 'Подняться в свой сабспейс');
-  const matiaName = await saveDownload(host, 0, `${OUT}/matia.subspace`);
-  check(matiaName.endsWith('.subspace'), `.subspace downloaded: ${matiaName}`);
-  await waitText(host, 'Куда подняться?');
-  // The page is served by the LAN server, which would be the default: pick P2P explicitly.
-  await clickText(host, 'В этой вкладке (P2P)');
-  const code2 = await host.evaluate(() => document.querySelector('.room-code')?.textContent);
-  check(/^AV-/.test(code2 ?? ''), `room code shown large: ${code2}`);
-  await clickText(host, 'Создать новый');
+  await clickText(host, 'Сохранить Матию');
+  // Saving from the Матия step continues where we were heading: into the new subspace.
   await waitGame(host);
   let st = await state(host);
-  check(st.objects.length === 0, 'new subspace is completely empty');
-  await host.screenshot({ path: `${OUT}/04-empty-room.png` });
+  check(st.role === 'owner' && st.room.handle === 'komnata_oblachka' && st.objects.length === 0, `inside @${st.room.handle} as owner, empty room`);
+  const lib = await host.evaluate(() => window.__antiVoid.matias.get().map((m) => ({ name: m.name, facing: m.artFacing })));
+  check(lib.length === 1 && lib[0].facing === 'left', `Матия stored in the library: ${JSON.stringify(lib)}`);
 
-  log('== objects: wall poster + spatial object with Interact → text');
+  log('== objects: GIF poster, sheet re-split, AUTO hitbox, a rule');
   await clickText(host, 'Создать объект');
   await clickText(host, 'Настенный', '.profile-card');
   await waitText(host, 'Название');
-  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'poster.png'));
-  await sleep(600);
+  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'blink.gif'));
+  await waitText(host, 'Анимированный GIF');
   await clickText(host, 'Новый объект');
   await clickText(host, 'Пространственный', '.profile-card');
   await waitText(host, 'Кадров в листе');
-  await typeInto(host, 'Кадров в листе', '2');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'lamp-sheet.png'));
+  await typeInto(host, 'Кадров в листе', '2');
+  await sleep(800);
   await clickText(host, 'Взаимодействие', '.section > button');
   await clickText(host, 'Добавить правило');
   await sleep(300);
@@ -262,156 +283,186 @@ async function p2pScenario() {
   });
   await host.keyboard.type('Дверь открыта');
   await host.keyboard.press('Tab');
-  await sleep(800);
-  await host.screenshot({ path: `${OUT}/05-object-editor.png` });
+  await sleep(600);
+  await clickText(host, 'Новый объект');
+  await clickText(host, 'Пространственный', '.profile-card');
+  await waitText(host, 'Кадров в листе');
+  await upload(host, 'Загрузить картинку', path.join(SPRITES, 'arch.png'));
+  await sleep(1200);
+  await clickText(host, 'Хитбокс', '.section > button');
+  await sleep(500);
+  await host.screenshot({ path: `${OUT}/04-hitbox-editor.png` });
   await clickText(host, 'Готово');
   await sleep(800);
   st = await state(host);
-  const wall = st.objects.find((o) => o.kind === 'wall');
-  const spatial = st.objects.find((o) => o.kind === 'spatial');
-  check(wall?.asset && spatial?.asset && spatial.rules === 1, `poster on a wall and a spatial object with a rule (${JSON.stringify(st.objects)})`);
-  await host.screenshot({ path: `${OUT}/06-room-with-objects.png` });
+  const poster = st.objects.find((o) => o.kind === 'wall');
+  const [lamp, arch] = st.objects.filter((o) => o.kind === 'spatial');
+  check(poster?.asset && poster.frames === 1 && poster.playing, `GIF poster placed and playing (${JSON.stringify(poster)})`);
+  check(lamp?.frames === 2 && lamp.fw === 200 && lamp.playing && lamp.rules === 1, `"Кадров в листе" re-splits the uploaded sheet at once (frames ${lamp?.frames}, frame ${lamp?.fw}px)`);
+  check(arch?.hitbox.mode === 'auto' && arch.hitbox.rects.length >= 2, `AUTO hitbox fitted to the arch: ${arch?.hitbox.rects.length} rectangles`);
+  await host.screenshot({ path: `${OUT}/05-room-objects.png` });
 
+  log('== background music: add a file, it plays for the room');
+  await clickText(host, 'Музыка');
+  await waitText(host, 'Плейлист');
+  await upload(host, 'Файл (mp3, ogg, wav…)', path.join(SPRITES, 'tune.wav'));
+  await sleep(1200);
+  st = await state(host);
+  check(st.music.tracks.length === 1 && st.music.playing && st.music.playback.trackId === st.music.tracks[0].id, `music track added and playing (${st.music.tracks[0]?.name})`);
+  await host.screenshot({ path: `${OUT}/06-music.png` });
+  await clickText(host, 'Готово');
+
+  log('== privacy: password');
   await clickText(host, 'Меню');
-  await clickText(host, 'Сохранить сабспейс');
-  const roomFile = await saveDownload(host, 1, `${OUT}/room.subspace`);
-  check(roomFile.endsWith('.subspace'), `subspace saved to a file: ${roomFile}`);
-  const zip = readFileSync(`${OUT}/room.subspace`);
-  check(zip[0] === 0x50 && zip[1] === 0x4b, '.subspace is a ZIP container');
+  await clickText(host, 'Настройки сабспейса');
+  await host.waitForSelector('.dialog input[type=password]');
+  await host.type('.dialog input[type=password]', 'pa55word');
+  await clickText(host, 'Установить');
+  await sleep(500);
+  check(await host.evaluate(() => window.__antiVoid.screen.get().session.client.settings.get()?.hasPassword), 'password set');
+  await host.screenshot({ path: `${OUT}/07-settings.png` });
+  await clickText(host, 'Закрыть');
 
-  log('== guest joins by code over P2P');
+  log('== a second person enters by @id with the password');
   const guest = await newPage('guest');
   await guest.goto(url());
-  await waitHome(guest);
+  await register(guest, guestName);
   await installDownloadHook(guest);
-  await clickText(guest, 'Подключиться по коду');
-  await guest.type('input.input-code', st.code);
-  await clickText(guest, 'P2P', '.segmented button');
+  await clickText(guest, 'Войти по @id');
+  await guest.type('input.input-code', '@komnata_oblachka');
   await clickText(guest, 'Подключиться');
   await waitText(guest, 'Сначала — Матия');
   await quickMatia(guest, 'Гость');
-  await host.evaluate(() => {
-    window.__moves = 0;
-    window.__antiVoid.screen.get().session.client.events.on('playerMove', () => window.__moves++);
-  });
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'join' && window.__antiVoid.screen.get().needPassword, { timeout: 20000 });
+  check(true, 'password asked');
+  await guest.type('input[type=password]', 'nope');
+  await clickText(guest, 'Подключиться');
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().error === 'join_wrongPassword', { timeout: 20000 });
+  check(true, 'wrong password refused');
+  await guest.type('input[type=password]', 'pa55word');
+  await clickText(guest, 'Подключиться');
   await waitGame(guest);
-  const gs = await state(guest);
-  check(gs.role === 'guest' && gs.objects.length === 2, `guest received the room: ${gs.objects.length} objects, v${gs.version}`);
+  let gs = await state(guest);
+  check(gs.role === 'guest' && gs.objects.length === 3 && gs.music.playing, `guest is in: ${gs.objects.length} objects, music playing`);
   await sleep(2500);
   const assetsOk = await guest.evaluate(async (ids) => {
     const a = window.__antiVoid.persistence.assets;
     return (await Promise.all(ids.map((id) => a.has(id)))).every(Boolean);
-  }, st.objects.map((o) => o.asset));
-  check(assetsOk, 'sprites arrived over the DataChannel and were cached (checksummed)');
-  const hostPlayers = await host.evaluate(() => [...document.querySelectorAll('.players .chip')].map((e) => e.textContent));
-  check(hostPlayers.some((p) => p.includes('Гость')), `host sees the guest: ${hostPlayers.join(' | ')}`);
-  const guestHasHostChar = await guest.evaluate(async () => {
-    const players = window.__antiVoid.screen.get().session.client.initialPlayers;
-    const head = players[0]?.character.parts.head.sprite.assetId;
-    return players[0]?.info.name === 'Облачко' && head && (await window.__antiVoid.persistence.assets.has(head));
-  });
-  check(guestHasHostChar, "guest sees the host's Матия and got its sprites");
+  }, [...st.objects.map((o) => o.asset), st.music.tracks[0].source.assetId]);
+  check(assetsOk, 'sprites, GIF and music arrived from the server (checksummed)');
+  check((await chips(host)).some((p) => p.includes('Гость')), 'owner sees the guest in the player list');
 
   log('== interaction from the guest → synced effect');
-  await guest.bringToFront();
-  // Step next to the object (spawn points are spread out randomly), then press E.
   await guest.evaluate(() => {
     const app = window.__antiVoid;
-    const obj = app.screen.get().session.client.state.subspace.objects.find((o) => o.kind === 'spatial');
+    const obj = app.screen.get().session.client.state.subspace.objects.find((o) => o.kind === 'spatial' && o.rules.length);
     app.game.teleport(obj.position.x + 0.6, obj.position.z + 0.6);
   });
   await sleep(300);
   await guest.keyboard.press('KeyE');
   await sleep(1200);
-  const bubbles = async (p) => p.evaluate(() => [...document.querySelectorAll('.bubble')].map((b) => b.textContent));
-  check((await bubbles(guest)).includes('Дверь открыта'), 'guest sees the speech bubble');
-  check((await bubbles(host)).includes('Дверь открыта'), 'host sees the same bubble (P2P)');
-  await guest.screenshot({ path: `${OUT}/07-guest-view.png` });
+  check((await bubbles(guest)).includes('Дверь открыта') && (await bubbles(host)).includes('Дверь открыта'), 'both see the speech bubble');
 
-  log('== guest movement is streamed');
-  await guest.keyboard.down('KeyD');
-  await sleep(900);
-  await guest.keyboard.up('KeyD');
-  await sleep(700);
-  const moves = await host.evaluate(() => window.__moves);
-  check(moves >= 3 && moves < 40, `host got throttled move updates: ${moves}`);
-  await host.screenshot({ path: `${OUT}/08-host-sees-guest.png` });
+  log('== moderation: co-editor, @id change, ban');
+  await host.bringToFront();
+  await clickText(host, 'Гость', '.players .chip');
+  await clickText(host, 'Сделать соредактором');
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().session.client.role.get() === 'editor', { timeout: 10000 });
+  check(true, 'guest became a co-editor');
+  await guest.bringToFront();
+  await clickText(guest, 'Создать объект');
+  await clickText(guest, 'Настенный', '.profile-card');
+  await sleep(1200);
+  await clickText(guest, 'Готово');
+  st = await state(host);
+  check(st.objects.length === 4, `co-editor's object reached the owner (${st.objects.length})`);
 
-  log('== a world change by the owner reaches the guest');
   await host.bringToFront();
   await clickText(host, 'Меню');
-  await clickText(host, 'Объекты');
-  await clickText(host, 'Новый объект');
-  await clickText(host, 'Настенный', '.profile-card');
-  await sleep(1200);
-  await clickText(host, 'Готово');
-  const g2 = await state(guest);
-  check(g2.objects.length === 3, `guest sees the new object (${g2.objects.length})`);
+  await clickText(host, 'Настройки сабспейса');
+  await typeInto(host, '@id сабспейса', 'oblachko_home');
+  await clickText(host, 'Сохранить', '.dialog button');
+  await waitText(host, 'Сохранено');
+  gs = await state(guest);
+  check(gs.room.handle === 'oblachko_home' && gs.room.id === st.room.id, `@id changed live, same subspace id (${gs.room.id})`);
+  await clickText(host, 'Закрыть');
 
-  log('== reload the host → last subspace, then import the saved file');
-  await host.reload();
-  await host.waitForFunction(() => window.__antiVoid?.dialog.get()?.kind === 'lastSubspace', { timeout: 30000 });
-  check(true, 'dialog "Найден последний сабспейс"');
-  await clickText(host, 'Открыть');
-  await waitGame(host);
-  const reopened = await state(host);
-  check(reopened.objects.length === 3 && reopened.code !== st.code, `autosaved room reopened with a fresh code ${reopened.code} (${reopened.objects.length} objects)`);
-  await installDownloadHook(host);
-  await clickText(host, 'Меню');
-  await upload(host, 'Загрузить сабспейс', path.join(ABS_OUT, 'room.subspace'));
-  await sleep(1200);
-  const imported = await state(host);
-  check(imported.objects.length === 2, `.subspace imported back: ${imported.objects.length} objects`);
-  await host.close();
+  await clickText(host, 'Гость', '.players .chip');
+  await clickText(host, 'Заблокировать', '.menu-pop button');
+  await clickText(host, 'Заблокировать', '.dialog button');
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name !== 'game', { timeout: 10000 });
+  check((await guest.evaluate(() => document.body.innerText)).includes('Вас заблокировали'), 'banned guest was shown out with the reason');
+  await clickText(guest, 'Назад').catch(() => undefined);
+  await waitScreen(guest, 'home').catch(() => undefined);
+  await clickText(guest, 'Войти по @id');
+  await guest.type('input.input-code', '@oblachko_home');
+  await clickText(guest, 'Подключиться');
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().error === 'join_banned', { timeout: 20000 });
+  check(true, 'banned guest cannot come back');
   await guest.close();
+
+  log('== permanence: the owner on another device');
+  await clickText(host, 'Меню');
+  await clickText(host, 'Выйти');
+  await waitScreen(host, 'worlds');
+  await waitText(host, 'oblachko_home');
+  await host.screenshot({ path: `${OUT}/08-worlds-list.png` });
+  await host.close();
+
+  const device2 = await newPage('owner-2');
+  await device2.goto(url());
+  await login(device2, ownerName);
+  const lib2 = await device2.evaluate(async () => {
+    const app = window.__antiVoid;
+    const m = app.character.get();
+    return { name: m?.name, head: m ? await app.persistence.assets.has(m.parts.head.sprite.assetId) : false };
+  });
+  check(lib2.name === 'Облачко' && lib2.head, 'Матия and its images come along to a new device');
+  await clickText(device2, 'Мои сабспейсы');
+  await waitText(device2, 'oblachko_home');
+  await clickText(device2, 'Играть');
+  await waitGame(device2);
+  const again = await state(device2);
+  check(again.objects.length === 4 && again.music.tracks.length === 1 && again.room.handle === 'oblachko_home', `subspace kept everything: ${again.objects.length} objects, music, @${again.room.handle}`);
+  await device2.screenshot({ path: `${OUT}/09-second-device.png` });
+  await device2.close();
 }
 
-async function serverScenario() {
-  log('== server-hosted room (LAN mode)');
-  const host = await newPage('lan-host');
-  await host.goto(url());
-  await waitHome(host);
-  await installDownloadHook(host);
-  await host.waitForFunction(() => window.__antiVoid.serverUrl.get() !== null, { timeout: 10000 });
-  check(true, 'same-origin Anti-void server detected');
-  await clickText(host, 'Загрузить Матию');
-  const input = await host.waitForSelector('body > input[type=file]');
-  await input.uploadFile(path.join(ABS_OUT, 'matia.subspace'));
-  await waitText(host, 'Облачко');
-  check(true, 'Матия loaded from the downloaded .subspace');
-  await clickText(host, 'Создать сабспейс');
-  await waitText(host, 'Куда подняться?');
+/** GitHub Pages edition: no server; the room runs in the host's tab and is found by @id. */
+async function pagesScenario() {
+  const PAGES = process.env.PAGES_BASE ?? 'http://localhost:8095/';
+  const handle = `e2e_${Math.random().toString(36).slice(2, 8)}`;
+  log('== pages: host creates a subspace in the browser');
+  const host = await newPage('pages-host');
+  await host.goto(`${PAGES}?e2e=1`);
+  await waitScreen(host, 'home');
+  await clickText(host, 'Мои сабспейсы');
   await clickText(host, 'Создать новый');
+  await typeInto(host, 'Название', 'P2P');
+  await typeInto(host, '@id сабспейса', handle);
+  await clickText(host, 'Создать и войти');
+  await waitText(host, 'Сначала — Матия');
+  await quickMatia(host, 'Хозяин');
   await waitGame(host);
-  const hs = await state(host);
-  check(hs.role === 'owner' && /^AV-/.test(hs.code), `server room created: ${hs.code}`);
+  await host.waitForFunction(() => window.__antiVoid.screen.get().session.signaling.get() === 'online', { timeout: 30000 }).catch(() => undefined);
+  const online = await host.evaluate(() => window.__antiVoid.screen.get().session.signaling.get());
+  check(online === 'online', `announced at the broker as @${handle} (${online})`);
 
-  const guest = await newPage('lan-guest');
-  await guest.goto(url(`&join=${hs.code}`));
-  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'join', { timeout: 30000 });
-  await installDownloadHook(guest);
-  await guest.waitForFunction(() => window.__antiVoid.serverUrl.get() !== null, { timeout: 10000 });
-  await clickText(guest, 'Подключиться');
+  const guest = await newPage('pages-guest');
+  await guest.goto(`${PAGES}?e2e=1&join=@${handle}`);
   await waitText(guest, 'Сначала — Матия');
-  await quickMatia(guest, 'Сосед');
+  await quickMatia(guest, 'Гость');
   await waitGame(guest);
   const gs = await state(guest);
-  check(gs.role === 'guest', 'guest joined the server room');
-  await sleep(1000);
-  const players = await host.evaluate(() => [...document.querySelectorAll('.players .chip')].map((e) => e.textContent));
-  check(players.some((p) => p.includes('Сосед')), `owner sees the LAN guest: ${players.join(' | ')}`);
-
-  log('== room survives the owner leaving');
+  check(gs.role === 'guest' && gs.room.handle === handle, `guest joined @${handle} over WebRTC`);
+  check((await chips(host)).some((p) => p.includes('Гость')), 'host sees the guest');
   await host.close();
-  await sleep(800);
-  const still = await state(guest);
-  check(still.screen === 'game', 'guest stays in the server room after the owner left');
   await guest.close();
 }
 
 try {
-  if (MODE === 'all' || MODE === 'p2p') await p2pScenario();
   if (MODE === 'all' || MODE === 'server') await serverScenario();
+  if (MODE === 'all' || MODE === 'pages') await pagesScenario();
 } catch (err) {
   failures++;
   log('FAILED:', err.message);

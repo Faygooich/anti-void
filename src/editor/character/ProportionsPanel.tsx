@@ -2,8 +2,8 @@ import { NAME_MAX_LENGTH, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS } from '../..
 import { useI18n, type MessageKey } from '../../i18n';
 import { clampProportions, defaultProportions } from '../../model/character';
 import type { CharacterProportions } from '../../types/character';
-import { Button, Section, Slider, TextField } from '../../ui/primitives/controls';
-import type { CharacterData } from '../../types/character';
+import { Button, Section, Segmented, Slider, TextField } from '../../ui/primitives/controls';
+import type { ArtFacing, CharacterData } from '../../types/character';
 import type { CharacterUpdate } from './PartPanel';
 
 const KEYS = Object.keys(PROPORTION_LIMITS) as (keyof CharacterProportions)[];
@@ -23,6 +23,18 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
         placeholder={t('namePlaceholder')}
         onChange={(v) => update((c) => ({ ...c, name: v }))}
       />
+      <div className="stack-sm">
+        <span className="h3">{t('artFacing')}</span>
+        <Segmented<ArtFacing>
+          value={character.artFacing}
+          onChange={(artFacing) => update((c) => ({ ...c, artFacing }))}
+          options={[
+            { value: 'left', label: `← ${t('artFacing_left')}` },
+            { value: 'right', label: `${t('artFacing_right')} →` },
+          ]}
+        />
+        <span className="tiny muted">{t('artFacingHint')}</span>
+      </div>
       <div className="row">
         <span className="h3 grow">{t('proportions')}</span>
         <Button size="sm" variant="ghost" onClick={() => update((c) => ({ ...c, proportions: defaultProportions() }))}>

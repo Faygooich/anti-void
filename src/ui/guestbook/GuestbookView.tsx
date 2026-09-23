@@ -1,0 +1,148 @@
+import { useRef, useState } from 'react';
+import { useAssetUrl } from '../../editor/useAssetUrl';
+import { useI18n, type MessageKey } from '../../i18n';
+import { LIMITS } from '../../model/schemas';
+import type { AssetStore } from '../../storage/AssetStore';
+import type { CharacterData } from '../../types/character';
+import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
+import { Button, Note, Select, Toggle } from '../primitives/controls';
+import { DrawingPad, type DrawingPadHandle } from './DrawingPad';
+import { renderPortrait } from './portrait';
+
+function when(iso: string, lang: 'ru' | 'en'): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: boolean; onDelete(): void; onVisit(handle: string): void }) {
+  const { t, lang } = useI18n();
+  const e = props.entry;
+  const portrait = useAssetUrl(props.assets, e.portrait);
+  const drawing = useAssetUrl(props.assets, e.drawing);
+  return (
+    <article className="gb-entry">
+      <div className="gb-portrait" aria-hidden>
+        {portrait ? <img src={portrait} alt="" /> : <span>{(e.matiaName || e.username).slice(0, 1).toUpperCase()}</span>}
+      </div>
+      <div className="stack-sm grow" style={{ minWidth: 0, gap: 4 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <strong>{e.matiaName || e.username}</strong>
+          {e.username && <span className="tiny muted">@{e.username}</span>}
+          <span className="tiny muted grow">{when(e.createdAt, lang)}</span>
+          {props.canDelete && (
+            <button type="button" className="link-btn tiny btn-quiet-danger" onClick={props.onDelete}>
+              {t('remove')}
+            </button>
+          )}
+        </div>
+        {/* User text: always a text node, never HTML. */}
+        {e.text && <p className="gb-text">{e.text}</p>}
+        {drawing && <img className="gb-drawing" src={drawing} alt={t('gbDrawing')} />}
+        {e.link && (
+          <div>
+            <Button size="sm" variant="ghost" onClick={() => props.onVisit(e.link!)}>
+              {t('gbVisitBack', { handle: `@${e.link}` })}
+            </Button>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * A guestbook, old-web style: entries with the guest's Матия portrait, a doodle and a "come
+ * visit me back" link, newest first; a form to sign it. Shared by subspace guestbooks and the
+ * one on Anti-void's main page.
+ */
+export function GuestbookView(props: {
+  entries: GuestbookEntry[];
+  assets: AssetStore;
+  selfId: string | null;
+  canModerate: boolean;
+  /** Null: reading only (not signed in / book closed), with this note. */
+  canWrite: boolean;
+  readOnlyNote?: MessageKey;
+  character: CharacterData | null;
+  /** Your own subspaces' @handles, for the "visit me back" link. */
+  myHandles: string[];
+  onPost(draft: GuestbookDraft): Promise<MessageKey | null>;
+  onDelete(id: string): void;
+  onVisit(handle: string): void;
+}) {
+  const { t } = useI18n();
+  const [text, setText] = useState('');
+  const [withPortrait, setWithPortrait] = useState(true);
+  const [drawingOn, setDrawingOn] = useState(false);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'calm' | 'error'; key: MessageKey } | null>(null);
+  const pad = useRef<DrawingPadHandle>(null);
+
+  const submit = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const portraitBlob = withPortrait && props.character ? await renderPortrait(props.character, props.assets) : null;
+      const drawingBlob = drawingOn ? await pad.current?.toBlob() : null;
+      if (!text.trim() && !drawingBlob) return setMessage({ tone: 'error', key: 'gbEmpty' });
+      const portrait = portraitBlob ? (await props.assets.importFile(portraitBlob, 'portrait.png', 'image')).id : null;
+      const drawing = drawingBlob ? (await props.assets.importFile(drawingBlob, 'drawing.png', 'image')).id : null;
+      const error = await props.onPost({ text: text.trim(), portrait, drawing, link: link || null });
+      if (error) return setMessage({ tone: 'error', key: error });
+      setText('');
+      pad.current?.clear();
+      setDrawingOn(false);
+      setMessage({ tone: 'calm', key: 'gbThanks' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="stack">
+      {props.canWrite ? (
+        <div className="gb-form stack-sm">
+          <textarea className="input" rows={3} value={text} maxLength={LIMITS.maxGuestbookText} placeholder={t('gbPlaceholder')} onChange={(e) => setText(e.target.value)} />
+          <div className="row-wrap" style={{ gap: 14 }}>
+            <Toggle label={t('gbWithPortrait')} checked={withPortrait && !!props.character} disabled={!props.character} onChange={setWithPortrait} />
+            <Toggle label={t('gbDraw')} checked={drawingOn} onChange={setDrawingOn} />
+          </div>
+          {drawingOn && <DrawingPad ref={pad} />}
+          {props.myHandles.length > 0 && (
+            <Select<string>
+              label={t('gbLink')}
+              value={link}
+              options={[{ value: '', label: t('gbNoLink') }, ...props.myHandles.map((h) => ({ value: h, label: `@${h}` }))]}
+              onChange={setLink}
+            />
+          )}
+          <div className="row">
+            <Button variant="primary" disabled={busy} onClick={() => void submit()}>
+              {busy ? t('imageProcessing') : t('gbSign')}
+            </Button>
+            <span className="tiny muted grow" style={{ textAlign: 'right' }}>
+              {text.length}/{LIMITS.maxGuestbookText}
+            </span>
+          </div>
+          {message && <Note tone={message.tone}>{t(message.key)}</Note>}
+        </div>
+      ) : (
+        props.readOnlyNote && <Note tone="calm">{t(props.readOnlyNote)}</Note>
+      )}
+      <div className="stack-sm">
+        {props.entries.length === 0 && <span className="small muted">{t('gbEmptyBook')}</span>}
+        {props.entries.map((e) => (
+          <Entry
+            key={e.id}
+            entry={e}
+            assets={props.assets}
+            canDelete={props.canModerate || e.authorId === props.selfId}
+            onDelete={() => props.onDelete(e.id)}
+            onVisit={props.onVisit}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}

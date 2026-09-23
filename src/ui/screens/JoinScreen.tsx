@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useApp } from '../../app/App';
-import type { Hosting } from '../../app/AppController';
+import { IS_PAGES } from '../../config/target';
 import { useI18n, type MessageKey } from '../../i18n';
 import { answerManualInvite } from '../../network/signaling/ManualSignaling';
-import { copyText, useStore } from '../hooks';
-import { Button, Note, Section, Segmented } from '../primitives/controls';
-import { ServerField } from './ServerField';
+import { copyText } from '../hooks';
+import { Button, Note, Section } from '../primitives/controls';
 
-/** Guest side of the serverless fallback: paste the host's invitation, send back the answer. */
+/** Pages build, guest side of the serverless fallback: paste the host's invitation, send back the answer. */
 function ManualJoin() {
   const app = useApp();
   const { t } = useI18n();
@@ -57,72 +56,54 @@ function ManualJoin() {
   );
 }
 
-export function JoinScreen(props: { prefill: string }) {
+/** Enter someone's subspace by its @id (and its password, if it has one). */
+export function JoinScreen(props: { prefill: string; needPassword: boolean; error: MessageKey | null }) {
   const app = useApp();
   const { t } = useI18n();
-  const serverUrl = useStore(app.serverUrl);
-  const hosting = useStore(app.hosting);
-  const [code, setCode] = useState(props.prefill);
-  const [error, setError] = useState<MessageKey | null>(null);
-  const [via, setViaState] = useState<Hosting>(hosting === 'server' && serverUrl ? 'server' : 'p2p');
-  const [touched, setTouched] = useState(false);
-  const setVia = (v: Hosting) => {
-    setTouched(true);
-    setViaState(v);
-  };
-  // The server is detected asynchronously; follow it until the user picks a mode themselves.
-  useEffect(() => {
-    if (!touched) setViaState(hosting === 'server' && serverUrl ? 'server' : 'p2p');
-  }, [hosting, serverUrl, touched]);
-  const submit = () => {
-    const err = app.requestJoin(code, via);
-    setError(err as MessageKey | null);
+  const [handle, setHandle] = useState(props.prefill);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<MessageKey | null>(props.error);
+  const submit = () => setError(app.requestEnter(handle, props.needPassword ? password : null));
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') submit();
   };
   return (
     <div className="screen">
       <div className="card stack-lg stagger" style={{ width: 'min(440px, 100%)' }}>
         <div className="stack-sm center">
           <h2 className="h2">{t('joinTitle')}</h2>
-          <span className="muted small">{t('joinText')}</span>
+          <span className="muted small">{IS_PAGES ? t('joinTextPages') : t('joinText')}</span>
         </div>
         <div className="stack">
           <input
             className="input input-code"
-            value={code}
-            autoFocus
-            maxLength={12}
-            placeholder={t('codePlaceholder')}
+            value={handle}
+            autoFocus={!props.needPassword}
+            maxLength={40}
+            placeholder={t('handlePlaceholder')}
             onChange={(e) => {
-              setCode(e.target.value);
+              setHandle(e.target.value);
               setError(null);
             }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submit();
-            }}
+            onKeyDown={onKey}
           />
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <Segmented<Hosting>
-              value={via}
-              onChange={setVia}
-              options={[
-                { value: 'p2p', label: 'P2P' },
-                { value: 'server', label: t('joinViaServer') },
-              ]}
-            />
-          </div>
-          {via === 'server' && (
-            <div className="row" style={{ justifyContent: 'center' }}>
-              <ServerField />
-            </div>
+          {props.needPassword && (
+            <label className="field">
+              <span>{t('roomPassword')}</span>
+              <input className="input" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKey} />
+            </label>
           )}
-          {error && <Note tone="error">{t(error)}</Note>}
-          <Button variant="primary" size="big" disabled={via === 'server' && !serverUrl} onClick={submit}>
+          {error && <Note tone="error">{t(error, { handle })}</Note>}
+          {!error && props.needPassword && <Note tone="calm">{t('join_passwordRequired')}</Note>}
+          <Button variant="primary" size="big" disabled={!handle.trim() || (props.needPassword && !password)} onClick={submit}>
             {t('connect')}
           </Button>
         </div>
-        <Section title={t('withoutServer')}>
-          <ManualJoin />
-        </Section>
+        {IS_PAGES && (
+          <Section title={t('withoutServer')}>
+            <ManualJoin />
+          </Section>
+        )}
         <button type="button" className="link-btn" style={{ alignSelf: 'center' }} onClick={() => app.home()}>
           {t('back')}
         </button>

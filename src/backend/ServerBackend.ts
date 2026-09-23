@@ -1,0 +1,281 @@
+import { characterAssetIds } from '../model/character';
+import { characterSchema, subspaceSchema } from '../model/schemas';
+import { subspaceAssetIds } from '../model/subspace';
+import { joinOverLink, RoomJoinError, type NetworkSession } from '../network/RoomManager';
+import { connectServer } from '../network/server/ServerConnection';
+import type { AssetStore } from '../storage/AssetStore';
+import type { CharacterData } from '../types/character';
+import type { GuestbookDraft, GuestbookEntry } from '../types/room';
+import type { SubspaceData } from '../types/subspace';
+import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
+
+export interface ServerUser {
+  id: string;
+  username: string;
+  activeMatiaId: string | null;
+  role: Account['role'];
+}
+
+export interface BanInfo {
+  reason: string;
+  /** ms since epoch, or null = permanent. */
+  until: number | null;
+}
+
+type AuthErrorCode =
+  | 'badUsername'
+  | 'weakPassword'
+  | 'usernameTaken'
+  | 'badLogin'
+  | 'badPassword'
+  | 'tooMany'
+  | 'tooFast'
+  | 'registrationClosed'
+  | 'accountBanned'
+  | 'invalid'
+  | 'forbidden'
+  | 'unreachable'
+  | 'server';
+
+export class AuthError extends Error {
+  constructor(
+    readonly code: AuthErrorCode,
+    /** For `accountBanned`: why and until when. */
+    readonly ban: BanInfo | null = null,
+  ) {
+    super(code);
+  }
+}
+
+/** A row of the admin's player list. */
+export interface AdminUser {
+  id: string;
+  username: string;
+  role: Account['role'];
+  createdAt: string;
+  ban: BanInfo | null;
+  subspaces: number;
+}
+
+async function call<T>(url: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T & { error?: string } }> {
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: 'no-store', ...init });
+  } catch {
+    throw new BackendError('unreachable');
+  }
+  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
+  return { ok: res.ok, status: res.status, body };
+}
+
+/** Registration and login: returns a session token and the account. */
+export async function authenticate(serverUrl: string, mode: 'login' | 'register', username: string, password: string): Promise<{ token: string; user: ServerUser }> {
+  let r;
+  try {
+    r = await call<{ token: string; user: ServerUser }>(`${serverUrl}/api/auth/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+  } catch {
+    throw new AuthError('unreachable');
+  }
+  if (!r.ok) throw authError(r.body);
+  return r.body;
+}
+
+function authError(body: { error?: string; reason?: unknown; until?: unknown }): AuthError {
+  const ban = body.error === 'accountBanned' ? { reason: String(body.reason ?? ''), until: typeof body.until === 'number' ? body.until : null } : null;
+  return new AuthError((body.error as AuthErrorCode | undefined) ?? 'server', ban);
+}
+
+/** The guestbook on the main page can be read without an account. */
+export async function fetchHomeGuestbook(serverUrl: string, limit: number): Promise<GuestbookEntry[]> {
+  const r = await call<{ entries: GuestbookEntry[] }>(`${serverUrl}/api/guestbook?limit=${limit}`);
+  return r.ok ? r.body.entries : [];
+}
+
+/** The account behind a stored token, or null when it expired / was revoked. */
+export async function fetchMe(serverUrl: string, token: string): Promise<ServerUser | null> {
+  const r = await call<{ user: ServerUser }>(`${serverUrl}/api/me`, { headers: { Authorization: `Bearer ${token}` } });
+  return r.ok ? r.body.user : null;
+}
+
+/**
+ * Everything lives on an Anti-void server: the account's Матии, its subspaces (with permanent
+ * @ids) and the running rooms. Assets are uploaded once, content-addressed, and downloaded on
+ * demand by any device the player logs in from.
+ */
+export class ServerBackend implements Backend {
+  readonly kind = 'server';
+  readonly account: Account;
+  private activeId: string | null;
+
+  constructor(
+    readonly url: string,
+    private readonly token: string,
+    user: ServerUser,
+    private readonly assets: AssetStore,
+  ) {
+    this.account = { id: user.id, username: user.username, role: user.role ?? 'user' };
+    this.activeId = user.activeMatiaId;
+    assets.remote = async (id) => {
+      const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);
+      if (!res?.ok) return null;
+      return { mime: res.headers.get('Content-Type') ?? 'application/octet-stream', bytes: new Uint8Array(await res.arrayBuffer()) };
+    };
+  }
+
+  private async api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
+    if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
+    const r = await call<T>(`${this.url}/api${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
+    if (!r.ok) throw new BackendError(errorCode(r.status, r.body.error));
+    return r.body;
+  }
+
+  /** Uploads the assets the server doesn't have yet. */
+  private async upload(ids: readonly string[]): Promise<void> {
+    for (const id of new Set(ids)) {
+      const head = await fetch(`${this.url}/api/assets/${id}`, { method: 'HEAD' }).catch(() => null);
+      if (head?.ok) continue;
+      const blob = await this.assets.getBlob(id);
+      const meta = await this.assets.getMeta(id);
+      if (!blob || !meta) continue;
+      await this.api(`/assets/${id}`, { method: 'PUT', body: blob, headers: { 'Content-Type': meta.mime } });
+    }
+  }
+
+  async listMatias(): Promise<CharacterData[]> {
+    const { matias } = await this.api<{ matias: { character: unknown }[] }>('/matias');
+    const list = matias.flatMap((m) => {
+      const p = characterSchema.safeParse(m.character);
+      return p.success ? [p.data] : [];
+    });
+    await this.assets.ensure(list.flatMap(characterAssetIds));
+    return list;
+  }
+
+  async saveMatia(character: CharacterData): Promise<void> {
+    await this.upload(characterAssetIds(character));
+    await this.api(`/matias/${encodeURIComponent(character.id)}`, { method: 'PUT', body: JSON.stringify({ character }) });
+  }
+
+  async deleteMatia(id: string): Promise<void> {
+    await this.api(`/matias/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (this.activeId === id) this.activeId = null;
+  }
+
+  async activeMatiaId(): Promise<string | null> {
+    return this.activeId;
+  }
+
+  async setActiveMatia(id: string | null): Promise<void> {
+    this.activeId = id;
+    await this.api('/me', { method: 'PUT', body: JSON.stringify({ activeMatiaId: id }) });
+  }
+
+  listSubspaces(): Promise<SubspaceLists> {
+    return this.api<SubspaceLists>('/subspaces');
+  }
+
+  async isHandleFree(handle: string): Promise<boolean> {
+    const r = await this.api<{ available: boolean }>(`/subspaces/check?handle=${encodeURIComponent(handle)}`);
+    return r.available;
+  }
+
+  async createSubspace(name: string, handle: string, data: SubspaceData | null): Promise<SubspaceSummary> {
+    if (data) await this.upload(subspaceAssetIds(data));
+    const r = await this.api<{ subspace: SubspaceSummary }>('/subspaces', { method: 'POST', body: JSON.stringify({ name, handle, subspace: data }) });
+    return r.subspace;
+  }
+
+  async deleteSubspace(id: string): Promise<void> {
+    await this.api(`/subspaces/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async subspaceData(id: string): Promise<SubspaceData> {
+    const r = await this.api<{ subspace: unknown }>(`/subspaces/${encodeURIComponent(id)}/data`);
+    const parsed = subspaceSchema.safeParse(r.subspace);
+    if (!parsed.success) throw new BackendError('server');
+    await this.assets.ensure(subspaceAssetIds(parsed.data));
+    return parsed.data;
+  }
+
+  async enter(target: string, character: CharacterData, password: string | null): Promise<NetworkSession> {
+    const link = await connectServer(this.url).catch(() => {
+      throw new RoomJoinError('unreachable');
+    });
+    return joinOverLink(link, this.assets, { playerId: this.account.id, token: this.token, room: target, password, character }, 'server', this.url);
+  }
+
+  // ── account ─────────────────────────────────────────────────
+  /** Account calls report their own error codes (wrong password, name taken…). */
+  private async accountCall<T>(path: string, body: unknown): Promise<T> {
+    const r = await call<T>(`${this.url}/api${path}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).catch(() => {
+      throw new AuthError('unreachable');
+    });
+    if (!r.ok) throw authError(r.body);
+    return r.body;
+  }
+
+  async changePassword(current: string, next: string, logoutOthers: boolean): Promise<void> {
+    await this.accountCall('/me/password', { current, next, logoutOthers });
+  }
+
+  async changeUsername(username: string, password: string): Promise<void> {
+    const { user } = await this.accountCall<{ user: ServerUser }>('/me/username', { username, password });
+    this.account.username = user.username;
+  }
+
+  async logoutEverywhere(): Promise<void> {
+    await this.accountCall('/me/logout-all', {});
+  }
+
+  // ── main-page guestbook ─────────────────────────────────────
+  async postHomeGuestbook(draft: GuestbookDraft): Promise<void> {
+    await this.upload([draft.portrait, draft.drawing].filter((x): x is string => !!x));
+    await this.accountCall('/guestbook', draft);
+  }
+
+  async deleteHomeGuestbook(id: string): Promise<void> {
+    await this.api(`/guestbook/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  // ── admin ───────────────────────────────────────────────────
+  async adminUsers(query: string): Promise<AdminUser[]> {
+    return (await this.api<{ users: AdminUser[] }>(`/admin/users?q=${encodeURIComponent(query)}`)).users;
+  }
+
+  async adminSubspaces(query: string): Promise<SubspaceSummary[]> {
+    return (await this.api<{ subspaces: SubspaceSummary[] }>(`/admin/subspaces?q=${encodeURIComponent(query)}`)).subspaces;
+  }
+
+  async adminBan(userId: string, reason: string, minutes: number | null, ip: boolean): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/ban`, { reason, minutes, ip });
+  }
+
+  async adminUnban(userId: string): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/unban`, {});
+  }
+
+  async adminSetModerator(userId: string, on: boolean): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/moderator`, { on });
+  }
+
+  async logout(): Promise<void> {
+    await this.api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+    this.assets.remote = null;
+  }
+}
+
+function errorCode(status: number, error: string | undefined): BackendErrorCode {
+  const known: BackendErrorCode[] = ['handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'unauthorized'];
+  if (error && (known as string[]).includes(error)) return error as BackendErrorCode;
+  if (status === 401) return 'unauthorized';
+  return 'server';
+}

@@ -2,23 +2,29 @@ import { NET, PROTOCOL_VERSION } from '../config/net';
 import type { Fx } from '../core/ops';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { characterAssetIds } from '../model/character';
-import { objectAssetIds, subspaceAssetIds } from '../model/subspace';
+import { musicAssetIds, objectAssetIds, subspaceAssetIds } from '../model/subspace';
 import type { CharacterData } from '../types/character';
 import type { TriggerType } from '../types/interaction';
-import type { PlayerInfo, PlayerState } from '../types/player';
-import type { RoomDimensions, SubspaceData, SubspaceObject } from '../types/subspace';
-import { Emitter } from '../utils/emitter';
+import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
+import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
+import type { MusicMode, MusicTrack, RoomDimensions, SubspaceData, SubspaceObject } from '../types/subspace';
+import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import type { Link } from './link';
 import { decodeChunk, messageOp, parseServerMessage, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
-  ready: { code: string; canEdit: boolean; players: PlayerSnapshot[] };
-  created: { code: string; ownerToken: string };
+  ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
   playerJoin: { player: PlayerInfo; character: CharacterData };
+  playerUpdate: PlayerInfo;
   playerLeave: { playerId: string };
   playerMove: { playerId: string; state: PlayerState };
   character: { playerId: string; character: CharacterData };
+  settingsResult: { ok: boolean; error: ErrorCode | null };
+  kicked: KickReason;
+  chat: ChatMessage;
+  guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
+  guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
   error: ErrorCode;
   closed: undefined;
@@ -28,25 +34,31 @@ export interface RoomClientEvents extends Record<string, unknown> {
 
 export interface Hello {
   playerId: string;
+  token: string | null;
+  room: string;
+  password: string | null;
   character: CharacterData;
-  /** Room code (server rooms; ignored by P2P authorities). */
-  code: string | null;
-  ownerToken: string | null;
 }
 
 /**
  * The client side of a room. Keeps a replica of the Shared Subspace State (applying versioned
  * deltas and resyncing on gaps), downloads missing assets into the local cache, uploads the
- * assets the authority asks for, and exposes the room as events for the game.
+ * assets the authority asks for, tracks the authority's clock, and exposes the room as events
+ * and stores for the game and the HUD.
  */
 export class RoomClient {
   readonly events = new Emitter<RoomClientEvents>();
   readonly state: SharedSubspaceState;
+  readonly room = new Store<RoomInfo>({ id: '', handle: '', name: '' });
+  readonly role = new Store<PlayerRole>('guest');
+  /** Only the owner receives these. */
+  readonly settings = new Store<RoomSettings | null>(null);
   selfId = '';
-  code = '';
-  canEdit = false;
   /** Players present at the last snapshot — the game adopts them when it starts. */
   initialPlayers: PlayerSnapshot[] = [];
+  /** authority clock − local clock, ms (estimated from snapshots and pings). */
+  private clockOffset = 0;
+  private bestRtt = Infinity;
   private pending = new Set<string>();
   private receiver = new AssetReceiver((id) => this.pending.has(id));
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -73,23 +85,23 @@ export class RoomClient {
     };
   }
 
-  /** Join an existing room. */
-  join(): void {
-    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello, name: this.hello.character.name });
-    this.startPing();
+  get canEdit(): boolean {
+    return this.role.get() !== 'guest';
   }
 
-  /** Server rooms: upload the subspace as a new room, then join it as its owner. */
-  createOnServer(subspace: SubspaceData, ownerToken: string | null): void {
-    this.send({ type: 'CREATE_ROOM', proto: PROTOCOL_VERSION, subspace, ownerToken });
+  /** The authority's clock right now (music positions are expressed on it). */
+  authorityNow(): number {
+    return Date.now() + this.clockOffset;
+  }
+
+  join(): void {
+    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello });
+    this.pingTimer ??= setInterval(() => this.send({ type: 'PING', t: performance.now() }), NET.pingIntervalMs);
+    this.send({ type: 'PING', t: performance.now() });
   }
 
   private send(msg: ClientMessage): void {
     this.link.send(JSON.stringify(msg));
-  }
-
-  private startPing(): void {
-    this.pingTimer = setInterval(() => this.send({ type: 'PING', t: performance.now() }), NET.pingIntervalMs);
   }
 
   close(): void {
@@ -131,36 +143,102 @@ export class RoomClient {
     this.send({ type: 'ROOM_UPDATE', name, room });
   }
 
+  configureMusic(mode: MusicMode, volume: number, tracks: MusicTrack[]): void {
+    this.send({ type: 'MUSIC_CONFIG', mode, volume, tracks });
+  }
+
+  controlMusic(control: MusicControl): void {
+    this.send({ type: 'MUSIC', control });
+  }
+
+  moderate(action: ModerationAction, target: RoomMember): void {
+    this.send({ type: 'MODERATE', action, target });
+  }
+
+  updateSettings(patch: SettingsPatch): void {
+    this.send({ type: 'SETTINGS', patch });
+  }
+
+  sendChat(text: string): void {
+    this.send({ type: 'CHAT', text });
+  }
+
+  openGuestbook(): void {
+    this.send({ type: 'GUESTBOOK_OPEN' });
+  }
+
+  postGuestbook(entry: GuestbookDraft): void {
+    this.send({ type: 'GUESTBOOK_POST', entry });
+  }
+
+  deleteGuestbook(id: string): void {
+    this.send({ type: 'GUESTBOOK_DELETE', id });
+  }
+
   // ── incoming ────────────────────────────────────────────────
+  private syncClock(authorityNow: number, rttMs: number): void {
+    // Keep the estimate from the quickest round trip: it has the least queueing noise.
+    if (rttMs > this.bestRtt * 1.5 && this.bestRtt !== Infinity) return;
+    this.bestRtt = Math.min(this.bestRtt, rttMs);
+    this.clockOffset = authorityNow + rttMs / 2 - Date.now();
+  }
+
   private handle(msg: ServerMessage): void {
     const op = messageOp(msg);
     if (op) {
       if (!this.state.applyRemote(op.op, op.version)) this.send({ type: 'RESYNC' });
       else if (op.op.op === 'objectCreate' || op.op.op === 'objectUpdate') void this.fetchAssets(objectAssetIds(op.op.object));
+      else if (op.op.op === 'musicSet') void this.fetchAssets(musicAssetIds(op.op.music));
       return;
     }
     switch (msg.type) {
-      case 'ROOM_CREATED':
-        this.hello.code = msg.code;
-        this.hello.ownerToken = msg.ownerToken;
-        this.events.emit('created', { code: msg.code, ownerToken: msg.ownerToken });
-        this.join();
-        break;
       case 'ROOM_STATE': {
         this.selfId = msg.selfId;
-        this.code = msg.code;
-        this.canEdit = msg.canEdit;
+        this.room.set(msg.room);
+        this.role.set(msg.role);
+        if (this.bestRtt === Infinity) this.clockOffset = msg.now - Date.now();
         this.initialPlayers = msg.players;
         this.state.reset(msg.subspace, msg.version);
         const ids = subspaceAssetIds(msg.subspace);
         for (const p of msg.players) ids.push(...characterAssetIds(p.character));
         void this.fetchAssets(ids);
-        this.events.emit('ready', { code: msg.code, canEdit: msg.canEdit, players: msg.players });
+        this.events.emit('ready', { room: msg.room, role: msg.role, players: msg.players });
         break;
       }
+      case 'ROOM_INFO':
+        this.room.set(msg.room);
+        break;
+      case 'SETTINGS':
+        this.settings.set(msg.settings);
+        break;
+      case 'SETTINGS_RESULT':
+        this.events.emit('settingsResult', { ok: msg.ok, error: msg.error });
+        break;
+      case 'ROLE':
+        this.role.set(msg.role);
+        if (!canManage(msg.role)) this.settings.set(null);
+        break;
+      case 'KICKED':
+        // Leaving is on us now: no "connection lost" afterwards, just the reason.
+        this.close();
+        this.events.emit('kicked', msg.reason);
+        break;
+      case 'CHAT':
+        this.events.emit('chat', msg.message);
+        break;
+      case 'GUESTBOOK':
+        void this.fetchAssets(msg.entries.flatMap((e) => [e.portrait, e.drawing].filter((x): x is string => !!x)));
+        this.events.emit('guestbook', { entries: msg.entries, enabled: msg.enabled, canModerate: msg.canModerate });
+        break;
+      case 'GUESTBOOK_RESULT':
+        this.events.emit('guestbookResult', { ok: msg.ok, error: msg.error });
+        break;
       case 'PLAYER_JOIN':
         void this.fetchAssets(characterAssetIds(msg.character));
         this.events.emit('playerJoin', { player: msg.player, character: msg.character });
+        break;
+      case 'PLAYER_UPDATE':
+        this.events.emit('playerUpdate', msg.player);
         break;
       case 'PLAYER_LEAVE':
         this.events.emit('playerLeave', { playerId: msg.playerId });
@@ -173,8 +251,7 @@ export class RoomClient {
         this.events.emit('character', { playerId: msg.playerId, character: msg.character });
         break;
       case 'FX':
-        if (msg.fx.kind === 'image' && msg.fx.assetId) void this.fetchAssets([msg.fx.assetId]);
-        if (msg.fx.kind === 'sound' && msg.fx.assetId) void this.fetchAssets([msg.fx.assetId]);
+        if ((msg.fx.kind === 'image' || msg.fx.kind === 'sound') && msg.fx.assetId) void this.fetchAssets([msg.fx.assetId]);
         this.events.emit('fx', msg.fx);
         break;
       case 'ASSET_REQUEST':
@@ -188,9 +265,12 @@ export class RoomClient {
       case 'ERROR':
         this.events.emit('error', msg.code);
         break;
-      case 'PONG':
-        this.events.emit('ping', performance.now() - msg.t);
+      case 'PONG': {
+        const rtt = performance.now() - msg.t;
+        this.syncClock(msg.now, rtt);
+        this.events.emit('ping', rtt);
         break;
+      }
     }
   }
 

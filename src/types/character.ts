@@ -110,4 +110,11 @@ export interface CharacterData {
   /** Id of a built-in AnimationProfile, or of `customProfile`. */
   profileId: string;
   customProfile: AnimationProfile | null;
+  /**
+   * Which way the Матия looks in the uploaded artwork. The renderer mirrors the whole body so the
+   * Матия always faces where it walks, whichever way the artist drew it.
+   */
+  artFacing: ArtFacing;
 }
+
+export type ArtFacing = 'left' | 'right';

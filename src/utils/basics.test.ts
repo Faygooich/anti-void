@@ -9,24 +9,22 @@ import { animationProfileSchema } from '../model/schemas';
 import { Spring } from '../ui/motion/spring';
 import { cameraSpring, MOTION_LIMITS, softSpring } from '../ui/motion/tokens';
 import { sha256Hex, sha256Js } from './hash';
-import { generateRoomCode, normalizeRoomCode } from './random';
+import { normalizeHandle, suggestHandle } from '../model/handle';
 
-describe('room codes', () => {
-  it('look like AV-7K4P9Q and are not repeated', () => {
-    const codes = new Set<string>();
-    for (let i = 0; i < 5000; i++) {
-      const c = generateRoomCode();
-      expect(c).toMatch(/^AV-[2-9A-HJ-NP-Z]{6}$/);
-      codes.add(c);
-    }
-    expect(codes.size).toBe(5000);
+describe('subspace @ids', () => {
+  it('accept what people actually type, Telegram-style', () => {
+    expect(normalizeHandle(' @My_Room ')).toBe('my_room');
+    expect(normalizeHandle('abc')).toBeNull(); // too short
+    expect(normalizeHandle('1room')).toBeNull(); // must start with a letter
+    expect(normalizeHandle('комната')).toBeNull();
+    expect(normalizeHandle('a'.repeat(33))).toBeNull();
   });
 
-  it('accept what people actually type', () => {
-    expect(normalizeRoomCode(' av-7k4p9q ')).toBe('AV-7K4P9Q');
-    expect(normalizeRoomCode('7K4P9Q')).toBe('AV-7K4P9Q');
-    expect(normalizeRoomCode('AV-7K4P9')).toBeNull();
-    expect(normalizeRoomCode('AV-7K4P0Q')).toBeNull(); // 0 is not in the alphabet
+  it('suggest readable, free defaults', () => {
+    expect(suggestHandle('Комната Матии')).toBe('komnata_matii');
+    expect(suggestHandle('ы')).toBe('y_room');
+    expect(suggestHandle('room', (h) => h === 'room')).toBe('room_2');
+    for (const name of ['', '!!!', '123', 'Очень длинное название комнаты для проверки']) expect(normalizeHandle(suggestHandle(name))).not.toBeNull();
   });
 });
 

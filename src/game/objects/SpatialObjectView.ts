@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { SpatialObject } from '../../types/subspace';
 import type { TextureCache } from '../rendering/TextureCache';
-import { ObjectView } from './ObjectView';
+import { ObjectView, STACK_GAP } from './ObjectView';
 
 /** How far below its spot a new object starts before floating up. */
 const RISE_DISTANCE = 0.25;
@@ -28,6 +28,10 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.init();
   }
 
+  protected anchor(): { x: number; y: number } {
+    return this.object.anchor;
+  }
+
   protected placementKey(o: SpatialObject): string {
     return `${o.position.x}|${o.position.y}|${o.position.z}`;
   }
@@ -40,6 +44,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.pz.target = o.position.z;
     const w = o.size.w * o.scale;
     this.shadow.scale.set(Math.max(0.3, w * 0.9), Math.max(0.2, w * 0.35), 1);
+    // Towards the viewer inside the pivot: overlapping sprites keep a stable order, no flicker.
+    this.mesh.position.z = this.stack * STACK_GAP;
   }
 
   protected frameUpdate(dt: number, camera: THREE.Camera): void {
@@ -48,7 +54,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     const y = this.py.update(dt);
     this.group.position.set(this.px.update(dt), 0, this.pz.update(dt));
     this.pivot.position.y = y - rise;
-    this.shadow.position.y = 0.006;
+    this.shadow.position.y = 0.01 + this.stack * 0.0005;
     this.shadow.material.opacity = this.mesh.material.opacity * RENDER.contactShadowOpacity * Math.max(0, 1 - y / 1.5);
     this.shadow.visible = this.shadow.material.opacity > 0.005;
 

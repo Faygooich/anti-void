@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { WorldOp } from '../../core/ops';
-import type { SubspaceObject } from '../../types/subspace';
+import type { SubspaceObject, WallId } from '../../types/subspace';
+import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb } from '../room/collision';
 import { SpatialObjectView } from './SpatialObjectView';
@@ -44,12 +45,19 @@ export class ObjectLayer {
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
     for (const o of this.state.subspace.objects) this.create(o);
+    this.restack();
+  }
+
+  /** Later objects in the list draw in front of earlier ones where they overlap. */
+  private restack(): void {
+    this.state.subspace.objects.forEach((o, i) => this.views.get(o.id)?.setStack(i));
   }
 
   private applyOp(op: WorldOp): void {
     switch (op.op) {
       case 'objectCreate':
         this.create(op.object);
+        this.restack();
         break;
       case 'objectUpdate': {
         const view = this.views.get(op.object.id);
@@ -66,12 +74,14 @@ export class ObjectLayer {
         this.views.delete(op.id);
         view.remove(() => view.dispose());
         this.removing.add(view);
+        this.restack();
         break;
       }
       case 'roomUpdate':
         for (const v of this.views.values()) if (v instanceof WallObjectView) v.setRoom(op.room);
         break;
       case 'varSet':
+      case 'musicSet':
         break;
     }
   }
@@ -79,10 +89,12 @@ export class ObjectLayer {
   /** Views that are fading out after deletion; still animated until they finish. */
   private removing = new Set<AnyView>();
 
-  update(dt: number, camera: THREE.Camera): void {
-    for (const v of this.views.values()) v.update(dt, camera);
+  /** `wallOpacity` tells how visible each wall is: posters fade together with their wall. */
+  update(dt: number, camera: THREE.Camera, wallOpacity: (wall: WallId) => number): void {
+    const fadeOf = (v: AnyView) => (v instanceof WallObjectView ? wallOpacity(v.wallId) : 1);
+    for (const v of this.views.values()) v.update(dt, camera, fadeOf(v));
     for (const v of this.removing) {
-      v.update(dt, camera);
+      v.update(dt, camera, fadeOf(v));
       if (!v.group.parent) this.removing.delete(v);
     }
   }
@@ -101,24 +113,25 @@ export class ObjectLayer {
     this.views.get(id)?.playOnce();
   }
 
-  /** The object under a ray, if any (hidden objects are pickable only while editing). */
+  /**
+   * The object under a ray, if any. Hidden objects are pickable only while editing, and clicks
+   * through the transparent parts of a sprite (outside its hitbox) fall through to what's behind.
+   */
   pick(raycaster: THREE.Raycaster): string | null {
     const meshes: THREE.Object3D[] = [];
     for (const v of this.views.values()) if (v.mesh.visible && (v.data.visible || this.editorMode)) meshes.push(v.mesh);
-    const hit = raycaster.intersectObjects(meshes, false)[0];
-    return (hit?.object.userData.objectId as string | undefined) ?? null;
+    for (const hit of raycaster.intersectObjects(meshes, false)) {
+      const id = hit.object.userData.objectId as string | undefined;
+      const view = id ? this.views.get(id) : undefined;
+      if (view?.hits(hit.point)) return id!;
+    }
+    return null;
   }
 
-  /** Solid footprints of spatial objects for Матия collision. */
+  /** Solid footprints of spatial objects for Матия collision (and "touch" triggers). */
   colliders(): Aabb[] {
     const out: Aabb[] = [];
-    for (const o of this.state.subspace.objects) {
-      if (o.kind !== 'spatial' || !o.collision.enabled || !o.visible) continue;
-      const hw = (o.collision.width * o.scale) / 2;
-      const hd = (o.collision.depth * o.scale) / 2;
-      if (hw <= 0 || hd <= 0) continue;
-      out.push({ minX: o.position.x - hw, maxX: o.position.x + hw, minZ: o.position.z - hd, maxZ: o.position.z + hd, id: o.id });
-    }
+    for (const o of this.state.subspace.objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
     return out;
   }
 

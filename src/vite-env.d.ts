@@ -6,8 +6,10 @@ interface ImportMetaEnv {
   readonly VITE_PEER_PORT?: string;
   readonly VITE_PEER_PATH?: string;
   readonly VITE_PEER_SECURE?: string;
-  /** Default Anti-void server offered for server-hosted rooms. */
+  /** Default Anti-void server (server build). */
   readonly VITE_SERVER_URL?: string;
+  /** `pages` for the GitHub Pages (P2P, no server) build. */
+  readonly VITE_TARGET?: string;
 }
 
 interface ImportMeta {

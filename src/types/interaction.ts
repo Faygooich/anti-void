@@ -42,7 +42,8 @@ export type InteractionAction =
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
   | { type: 'showImage'; assetId: AssetId | null; seconds: number }
   | { type: 'setLocalVar'; name: string; op: VarOp; value: VarValue }
-  | { type: 'setSubspaceVar'; name: string; op: VarOp; value: VarValue };
+  | { type: 'setSubspaceVar'; name: string; op: VarOp; value: VarValue }
+  | { type: 'openGuestbook' };
 
 export type ActionType = InteractionAction['type'];
 

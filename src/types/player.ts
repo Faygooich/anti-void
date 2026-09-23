@@ -12,21 +12,22 @@ export interface PlayerState {
   emote: EmoteId | null;
 }
 
+/**
+ * `owner` created the subspace; `admin` is server staff (the owner's powers in every subspace);
+ * `editor` may change the world; `guest` only visits.
+ */
+export type PlayerRole = 'owner' | 'admin' | 'editor' | 'guest';
+
+/** Owner and staff: may change settings and moderate. */
+export const canManage = (role: PlayerRole): boolean => role === 'owner' || role === 'admin';
+
 export interface PlayerInfo {
+  /** Account id on the server — stable across devices and sessions. */
   id: string;
+  /** The Матия's name. */
   name: string;
-  isOwner: boolean;
+  /** Account login, shown as @username. */
+  username: string;
+  role: PlayerRole;
   characterId: string;
-}
-
-export type ConnectionRole = 'solo' | 'owner' | 'guest';
-
-/** Networked room bookkeeping (not the world itself — that's the shared SubspaceData). */
-export interface RoomState {
-  code: string;
-  role: ConnectionRole;
-  selfId: string;
-  /** Version of the shared subspace; bumped by the owner on every change. */
-  version: number;
-  players: PlayerInfo[];
 }

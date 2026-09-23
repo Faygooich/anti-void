@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 
-/** Shows the Anti-void server in use, or lets the user point to one (LAN IP or domain). */
+/** Lets the user point to an Anti-void server (LAN IP or domain) and checks it answers. */
 export function ServerField() {
   const app = useApp();
   const { t } = useI18n();
@@ -28,11 +28,11 @@ export function ServerField() {
             if (e.key === 'Enter') void check();
           }}
         />
-        <Button size="sm" disabled={state === 'checking' || !text.trim()} onClick={() => void check()}>
+        <Button size="sm" variant="primary" disabled={state === 'checking' || !text.trim()} onClick={() => void check()}>
           {t('serverCheck')}
         </Button>
       </div>
-      <span className="tiny muted">{state === 'bad' ? t('serverBad') : serverUrl ? t('serverOk', { url: serverUrl }) : t('serverHint')}</span>
+      <span className="tiny muted">{state === 'bad' ? t('serverBad') : t('serverHint')}</span>
     </div>
   );
 }

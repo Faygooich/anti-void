@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { AssetId } from '../types/assets';
 import type { VarValue } from '../types/interaction';
-import type { RoomDimensions, SubspaceObject } from '../types/subspace';
-import { LIMITS, objectSchema, varValueSchema } from '../model/schemas';
+import type { RoomDimensions, SubspaceMusic, SubspaceObject } from '../types/subspace';
+import { LIMITS, musicSchema, objectSchema, varValueSchema } from '../model/schemas';
 
 /**
  * A change to the Shared Subspace State. Only the room authority applies ops for real; everyone
@@ -14,7 +14,8 @@ export type WorldOp =
   | { op: 'objectUpdate'; object: SubspaceObject }
   | { op: 'objectDelete'; id: string }
   | { op: 'varSet'; name: string; value: VarValue }
-  | { op: 'roomUpdate'; name: string; room: RoomDimensions };
+  | { op: 'roomUpdate'; name: string; room: RoomDimensions }
+  | { op: 'musicSet'; music: SubspaceMusic };
 
 export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectCreate'), object: objectSchema }),
@@ -26,6 +27,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
     name: z.string().max(64),
     room: z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) }),
   }),
+  z.object({ op: z.literal('musicSet'), music: musicSchema }),
 ]);
 
 /**
@@ -37,7 +39,8 @@ export type Fx =
   | { kind: 'image'; playerId: string; assetId: AssetId | null; seconds: number }
   | { kind: 'sound'; objectId: string; assetId: AssetId | null; volume: number }
   | { kind: 'teleport'; playerId: string; x: number; z: number }
-  | { kind: 'animOnce'; objectId: string };
+  | { kind: 'animOnce'; objectId: string }
+  | { kind: 'guestbook'; playerId: string };
 
 const assetIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -47,4 +50,5 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('sound'), objectId: z.string().max(64), assetId: assetIdSchema.nullable(), volume: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }),
   z.object({ kind: z.literal('animOnce'), objectId: z.string().max(64) }),
+  z.object({ kind: z.literal('guestbook'), playerId: z.string().max(64) }),
 ]);

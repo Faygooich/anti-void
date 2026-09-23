@@ -1,15 +1,16 @@
 import { useState } from 'react';
+import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
 import { copyText } from '../hooks';
 import { Button } from '../primitives/controls';
 
-/** Link that opens the join screen with the code filled in (and the server, if any). */
-export function joinLink(code: string, serverUrl: string | null): string {
+/** Link that opens the game straight into a subspace (and on this server, if any). */
+export function joinLink(handle: string, serverUrl: string | null): string {
   const url = new URL(location.href);
   url.search = '';
   url.hash = '';
-  url.searchParams.set('join', code);
-  if (serverUrl) url.searchParams.set('server', serverUrl);
+  url.searchParams.set('join', `@${handle}`);
+  if (serverUrl && serverUrl !== location.origin) url.searchParams.set('server', serverUrl);
   return url.toString();
 }
 
@@ -27,14 +28,15 @@ function useCopied(): [boolean, (text: string) => void] {
   ];
 }
 
-/** The room code shown large, with copy, share and link buttons. */
-export function RoomCodeCard(props: { code: string; serverUrl: string | null }) {
+/** The subspace @id shown large, with copy, share and link buttons. */
+export function RoomHandleCard(props: { handle: string; serverUrl: string | null }) {
   const { t } = useI18n();
   const [copied, copy] = useCopied();
   const [linkCopied, copyLink] = useCopied();
-  const link = joinLink(props.code, props.serverUrl);
+  const at = `@${props.handle}`;
+  const link = joinLink(props.handle, props.serverUrl);
   const share = async () => {
-    const text = t('shareText', { code: props.code });
+    const text = t('shareText', { handle: at });
     if (navigator.share) {
       try {
         await navigator.share({ title: t('appName'), text, url: link });
@@ -47,10 +49,10 @@ export function RoomCodeCard(props: { code: string; serverUrl: string | null }) 
   };
   return (
     <div className="stack center">
-      <span className="h3">{t('roomCode')}</span>
-      <div className="room-code">{props.code}</div>
+      <span className="h3">{t('roomHandle')}</span>
+      <div className="room-code">{at}</div>
       <div className="row-wrap" style={{ justifyContent: 'center' }}>
-        <Button size="sm" onClick={() => copy(props.code)}>
+        <Button size="sm" onClick={() => copy(at)}>
           {copied ? t('copied') : t('copy')}
         </Button>
         <Button size="sm" onClick={() => void share()}>
@@ -60,20 +62,18 @@ export function RoomCodeCard(props: { code: string; serverUrl: string | null }) 
           {linkCopied ? t('copied') : t('copyLink')}
         </Button>
       </div>
-      <span className="tiny muted">{t('roomCodeHint')}</span>
+      <span className="tiny muted">{IS_PAGES ? t('roomHandleHintPages') : t('roomHandleHint')}</span>
     </div>
   );
 }
 
-/** Compact code pill for places where the code just needs to stay in sight. */
-export function RoomCodeChip(props: { code: string; status?: 'online' | 'connecting' | 'offline' | 'none' }) {
+/** Compact @id pill for places where it just needs to stay in sight. */
+export function RoomHandleChip(props: { handle: string; status?: 'online' | 'connecting' | 'offline' | 'none'; onClick?: () => void }) {
   const { t } = useI18n();
-  const [copied, copy] = useCopied();
   return (
-    <button type="button" className="chip" style={{ cursor: 'pointer' }} onClick={() => copy(props.code)} title={t('copy')}>
+    <button type="button" className="chip" style={{ cursor: 'pointer' }} onClick={props.onClick} title={t('roomHandle')}>
       {props.status && props.status !== 'none' && <span className="dot" data-status={props.status} />}
-      <span className="muted">{t('roomCode')}</span>
-      <span className="mono">{copied ? t('copied') : props.code}</span>
+      <span className="mono">@{props.handle}</span>
     </button>
   );
 }

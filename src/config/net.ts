@@ -1,10 +1,7 @@
 /** Networking constants. */
-export const PROTOCOL_VERSION = 1;
-export const PEER_ID_PREFIX = 'anti-void-v1-';
-export const ROOM_CODE_PREFIX = 'AV-';
-export const ROOM_CODE_LENGTH = 6;
-/** No 0/O/1/I: codes are read aloud and typed by hand. 32 symbols → 5 bits each. */
-export const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+export const PROTOCOL_VERSION = 2;
+/** GitHub Pages build: a hosted subspace registers at the PeerJS broker as prefix + @handle. */
+export const PEER_ID_PREFIX = 'anti-void-v2-';
 
 export const NET = {
   moveSendHz: 12,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_ASSET_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_OFFSET_LIMIT_PX, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_OFFSET_LIMIT_PX, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -98,7 +98,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       case 'tooManyFrames':
         return t('tooManyFrames', { max: MAX_SHEET_FRAMES });
       case 'tooBig':
-        return t('fileTooBig', { mb: Math.round(MAX_ASSET_BYTES / 1024 / 1024) });
+        return t('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) });
       case 'tooLarge':
         return t('imageTooLarge', { max: MAX_IMAGE_SIDE });
       case 'unreadable':

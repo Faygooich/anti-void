@@ -25,8 +25,11 @@ export function CharacterStage(props: {
   demo: StageDemo;
   emote: { id: EmoteId; nonce: number } | null;
   className?: string;
+  /** Show an arrow for the direction the Матия is walking (the editor's facing check). */
+  showDirection?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const arrowRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<SpriteCharacterRenderer | null>(null);
   const demoRef = useRef(props.demo);
   demoRef.current = props.demo;
@@ -55,6 +58,11 @@ export function CharacterStage(props: {
       }
       const motion: MotionState = demo === 'idle' ? 'idle' : demo;
       renderer.update(dt, { speed, walkSpeed: walk, motion, grounded: true, facing, cameraYaw: 0, lift: 0 });
+      const arrow = arrowRef.current;
+      if (arrow) {
+        arrow.dataset.dir = facing === 1 ? 'right' : 'left';
+        arrow.style.opacity = demo === 'idle' ? '0' : '1';
+      }
       // Frame the whole Матия whatever its height; glide when proportions change.
       focus.target = Math.max(0.6, renderer.height);
       const h = focus.update(dt);
@@ -81,6 +89,11 @@ export function CharacterStage(props: {
   return (
     <div className={props.className} style={{ position: 'relative' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      {props.showDirection && (
+        <div ref={arrowRef} className="walk-arrow" aria-hidden>
+          <span />
+        </div>
+      )}
     </div>
   );
 }

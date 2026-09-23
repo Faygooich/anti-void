@@ -7,7 +7,6 @@ import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import { BODY_PART_IDS } from '../../types/character';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, Segmented } from '../../ui/primitives/controls';
-import { RoomCodeChip } from '../../ui/screens/RoomCode';
 import { nowIso } from '../../utils/timing';
 import { CharacterStage, type StageDemo } from './CharacterStage';
 import { PartPanel, type CharacterUpdate } from './PartPanel';
@@ -24,7 +23,6 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const app = useApp();
   const { t } = useI18n();
   const busy = useStore(app.busy);
-  const pendingCode = useStore(app.pendingCode);
   const [character, setCharacter] = useState(props.initial);
   const [step, setStep] = useState<EditorState['step']>(props.editorState?.step ?? 'body');
   const [partId, setPartId] = useState<BodyPartId>(
@@ -37,8 +35,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const update = useCallback<CharacterUpdate>((fn) => setCharacter((c) => ({ ...fn(c), modifiedAt: nowIso() })), []);
 
   useEffect(() => {
-    app.saveDraft(character, { step, selectedPart: partId });
-  }, [app, character, step, partId]);
+    app.saveDraft(character, { step, selectedPart: partId, intent: props.intent });
+  }, [app, character, step, partId, props.intent]);
 
   useEffect(() => {
     app.persistence.onSaved = (what) => {
@@ -84,10 +82,9 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
           </Note>
           <div className="row" style={{ justifyContent: 'center', minHeight: 24 }}>
             <span className={`tiny muted saved-hint ${saved ? 'on' : ''}`}>{t('draftSaved')}</span>
-            {pendingCode && <RoomCodeChip code={pendingCode} />}
           </div>
         </div>
-        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} />
+        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} showDirection />
         <div className="editor-bottom stack center">
           <Segmented<StageDemo>
             value={demo}
@@ -99,9 +96,14 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             ]}
           />
           {step === 'body' ? (
-            <Button variant="primary" size="big" onClick={() => setStep('character')}>
-              {t('nextCharacter')}
-            </Button>
+            <div className="row">
+              <Button variant="ghost" onClick={() => app.openMatias()}>
+                {t('cancel')}
+              </Button>
+              <Button variant="primary" size="big" onClick={() => setStep('character')}>
+                {t('nextCharacter')}
+              </Button>
+            </div>
           ) : (
             <div className="stack-sm center">
               <div className="row">
@@ -109,10 +111,13 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
                   {t('back')}
                 </Button>
                 <Button variant="primary" size="big" disabled={busy || !character.name.trim()} onClick={() => void app.finishMatia({ ...character, name: character.name.trim() }, props.intent)}>
-                  {t('ascend')}
+                  {t('saveMatia')}
                 </Button>
               </div>
-              <span className="tiny muted">{t('ascendHint')}</span>
+              <span className="tiny muted">{t('saveMatiaHint')}</span>
+              <button type="button" className="link-btn tiny" onClick={() => void app.downloadMatia({ ...character, name: character.name.trim() || character.name })}>
+                {t('downloadMatia')}
+              </button>
             </div>
           )}
         </div>

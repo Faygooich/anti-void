@@ -45,6 +45,11 @@ export class RemotePlayers {
     a.renderer.setCharacter(character);
   }
 
+  setInfo(info: PlayerInfo): void {
+    const a = this.avatars.get(info.id);
+    if (a) a.info = { ...info };
+  }
+
   move(id: string, state: PlayerState): void {
     const a = this.avatars.get(id);
     if (!a) return;
@@ -60,7 +65,8 @@ export class RemotePlayers {
     this.avatars.delete(id);
   }
 
-  update(dt: number, cameraYaw: number): void {
+  /** `groundAt` tells what a remote Матия stands on (the same objects are solid for everyone). */
+  update(dt: number, cameraYaw: number, groundAt: (x: number, z: number, y: number) => number): void {
     const now = performance.now();
     for (const a of this.avatars.values()) {
       const s = a.buffer.sample(now);
@@ -70,16 +76,17 @@ export class RemotePlayers {
         continue;
       }
       a.renderer.root.visible = true;
-      a.renderer.root.position.set(s.x, 0, s.z);
+      const ground = Math.min(s.y, groundAt(s.x, s.z, s.y));
+      a.renderer.root.position.set(s.x, ground, s.z);
       const profile = resolveProfile(a.renderer.data);
       a.renderer.update(dt, {
         speed: Math.hypot(s.vx, s.vz),
         walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed,
         motion: latest.motion,
-        grounded: s.y <= 0.001,
+        grounded: latest.motion !== 'jump',
         facing: latest.facing,
         cameraYaw,
-        lift: s.y,
+        lift: s.y - ground,
       });
     }
   }

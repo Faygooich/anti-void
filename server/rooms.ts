@@ -1,115 +1,137 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { z } from 'zod';
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, ROOM_CODE_PREFIX } from '../src/config/net';
-import { subspaceSchema } from '../src/model/schemas';
+import { normalizeHandle } from '../src/model/handle';
 import { RoomAuthority } from '../src/network/authority/RoomAuthority';
-import type { SubspaceData } from '../src/types/subspace';
-import { debounce } from '../src/utils/timing';
+import type { Link } from '../src/network/link';
+import type { RoomMember } from '../src/types/room';
+import { debounce, type Debounced } from '../src/utils/timing';
+import { hashPassword, verifyPassword, type AppDatabase } from './db';
 import type { FsAssetRepository } from './fsAssets';
 
-interface StoredRoom {
-  code: string;
-  ownerTokenHash: string;
-  version: number;
-  createdAt: string;
-  subspace: SubspaceData;
-}
-
-const storedRoomSchema = z.object({
-  code: z.string().regex(/^AV-[0-9A-Z]{6}$/),
-  ownerTokenHash: z.string().regex(/^[0-9a-f]{64}$/),
-  version: z.number().int().min(0),
-  createdAt: z.string(),
-  subspace: subspaceSchema,
-});
-
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-function newCode(): string {
-  const bytes = randomBytes(ROOM_CODE_LENGTH);
-  let code = '';
-  for (const b of bytes) code += ROOM_CODE_ALPHABET[b & 31];
-  return ROOM_CODE_PREFIX + code;
+interface LiveRoom {
+  authority: RoomAuthority;
+  saveWorld: Debounced<[]>;
+  idleTimer: ReturnType<typeof setTimeout> | null;
 }
 
 /**
- * Server-hosted subspaces. Each one is a RoomAuthority that keeps running with nobody online
- * and is written to disk after changes, so a room outlives its creator's tab and server restarts.
+ * Running subspaces. A room is loaded from the database when the first person enters, keeps
+ * its RoomAuthority while anyone is inside (and a little longer), and writes every change back.
+ * The @handle only finds the room — the room itself is always the same row, same id.
  */
 export class RoomRegistry {
-  private rooms = new Map<string, { authority: RoomAuthority; stored: StoredRoom }>();
+  private rooms = new Map<string, LiveRoom>();
 
   constructor(
-    private readonly dir: string,
+    private readonly db: AppDatabase,
     private readonly assets: FsAssetRepository,
-    private readonly maxRooms: number,
     private readonly saveDebounceMs: number,
+    private readonly idleUnloadMs: number,
   ) {}
 
   get size(): number {
     return this.rooms.size;
   }
 
-  async load(): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    for (const file of await readdir(this.dir)) {
-      if (!file.endsWith('.json')) continue;
-      try {
-        const parsed = storedRoomSchema.safeParse(JSON.parse(await readFile(path.join(this.dir, file), 'utf8')));
-        if (parsed.success) this.open(parsed.data);
-        else console.warn(`skipping ${file}: invalid room file`);
-      } catch (err) {
-        console.warn(`skipping ${file}:`, err);
+  online(id: string): number {
+    return this.rooms.get(id)?.authority.playerCount ?? 0;
+  }
+
+  /** Finds (and if needed loads) a subspace by id or @handle. */
+  open(idOrHandle: string): RoomAuthority | null {
+    const key = idOrHandle.replace(/^@+/, '');
+    for (const r of this.rooms.values()) {
+      if (r.authority.info.id === key || r.authority.info.handle === key.toLowerCase()) return r.authority;
+    }
+    if (!/^s_[a-z0-9_-]{4,40}$/i.test(key) && !normalizeHandle(key)) return null;
+    const stored = this.db.loadSubspace(key);
+    if (!stored) return null;
+    const id = stored.id;
+    // Saving reads the authority lazily: it runs only after the room exists.
+    const saveWorld = debounce(() => this.db.saveWorld(id, authority.state.subspace, authority.state.version), this.saveDebounceMs);
+    const authority = new RoomAuthority({
+      room: { id, handle: stored.handle, name: stored.name },
+      subspace: { ...stored.subspace, id },
+      version: stored.version,
+      assets: this.assets,
+      access: stored.accessRecord,
+      hooks: {
+        verifyPassword,
+        hashPassword,
+        resolveMembers: async (names) => this.db.usersByName(names),
+        claimHandle: async (handle) => !this.db.handleTaken(handle, id) && this.db.renameHandle(id, handle),
+        onAccessChanged: (access, room) => this.db.saveAccess(id, room.name, access),
+        onWorldChanged: () => saveWorld(),
+        onPlayersChanged: (n) => {
+          console.log(`[@${authority.info.handle}] ${n} online`);
+          this.scheduleUnload(id, n);
+        },
+        log: (m) => console.log(`[@${authority.info.handle}] ${m}`),
+        guestbook: {
+          list: async (limit) => this.db.guestbookList(id, limit),
+          get: async (entryId) => this.db.guestbookGet(id, entryId),
+          add: async (entry) => this.db.guestbookAdd(id, entry),
+          remove: async (entryId) => this.db.guestbookRemove(id, entryId),
+          lastPostAt: async (authorId) => this.db.guestbookLastPost(id, authorId),
+        },
+      },
+    });
+    this.rooms.set(id, { authority, saveWorld, idleTimer: null });
+    this.scheduleUnload(id, 0);
+    return authority;
+  }
+
+  /** Hands a connection to its room. The account was verified by the caller. */
+  join(idOrHandle: string, link: Link, member: RoomMember): boolean {
+    const authority = this.open(idOrHandle);
+    if (!authority) return false;
+    authority.addPeer(link, member);
+    return true;
+  }
+
+  private scheduleUnload(id: string, players: number): void {
+    const live = this.rooms.get(id);
+    if (!live) return;
+    if (live.idleTimer) clearTimeout(live.idleTimer);
+    live.idleTimer = null;
+    if (players > 0) return;
+    live.idleTimer = setTimeout(() => this.unload(id), this.idleUnloadMs);
+  }
+
+  private unload(id: string): void {
+    const live = this.rooms.get(id);
+    if (!live || live.authority.playerCount > 0) return;
+    live.saveWorld.flush();
+    live.authority.close();
+    this.rooms.delete(id);
+  }
+
+  /** Is the owner inside right now (for "open only while I'm home" subspaces)? */
+  ownerOnline(id: string): boolean {
+    const live = this.rooms.get(id);
+    return !!live && live.authority.hasPlayer(live.authority.accessRecord.ownerId);
+  }
+
+  /** An account was banned server-wide: it leaves every room, and its own rooms close. */
+  accountBanned(userId: string): void {
+    for (const [id, live] of [...this.rooms]) {
+      live.authority.kick(userId, 'account');
+      if (live.authority.accessRecord.ownerId === userId) {
+        for (const p of live.authority.playerIds()) live.authority.kick(p, 'access');
+        this.remove(id);
       }
     }
   }
 
-  get(code: string): RoomAuthority | undefined {
-    return this.rooms.get(code)?.authority;
+  /** Deleting a subspace: everyone inside is shown out, nothing is saved afterwards. */
+  remove(id: string): void {
+    const live = this.rooms.get(id);
+    if (!live) return;
+    live.saveWorld.cancel();
+    if (live.idleTimer) clearTimeout(live.idleTimer);
+    live.authority.close();
+    this.rooms.delete(id);
   }
 
-  /** Creates a room from an uploaded subspace. Returns the code and a fresh owner token. */
-  async create(subspace: SubspaceData, existingToken: string | null): Promise<{ code: string; ownerToken: string; authority: RoomAuthority } | null> {
-    if (this.rooms.size >= this.maxRooms) return null;
-    let code = newCode();
-    while (this.rooms.has(code)) code = newCode();
-    const ownerToken = existingToken ?? randomBytes(24).toString('hex');
-    const stored: StoredRoom = { code, ownerTokenHash: hashToken(ownerToken), version: 0, createdAt: new Date().toISOString(), subspace };
-    const authority = this.open(stored);
-    await this.save(stored);
-    return { code, ownerToken, authority };
-  }
-
-  private open(stored: StoredRoom): RoomAuthority {
-    const persist = debounce(() => void this.save(stored), this.saveDebounceMs);
-    const authority = new RoomAuthority({
-      code: stored.code,
-      subspace: stored.subspace,
-      version: stored.version,
-      assets: this.assets,
-      checkOwnerToken: (token) => {
-        const a = Buffer.from(hashToken(token), 'hex');
-        const b = Buffer.from(stored.ownerTokenHash, 'hex');
-        return a.length === b.length && timingSafeEqual(a, b);
-      },
-      onWorldChanged: (subspace, version) => {
-        stored.subspace = subspace as SubspaceData;
-        stored.version = version;
-        persist();
-      },
-      onPlayersChanged: (n) => console.log(`[${stored.code}] ${n} online`),
-      log: (m) => console.log(`[${stored.code}] ${m}`),
-    });
-    this.rooms.set(stored.code, { authority, stored });
-    return authority;
-  }
-
-  private async save(stored: StoredRoom): Promise<void> {
-    const file = path.join(this.dir, `${stored.code}.json`);
-    // Write-then-rename so a crash never leaves a half-written room file.
-    await writeFile(file + '.tmp', JSON.stringify(stored));
-    await rename(file + '.tmp', file);
+  flushAll(): void {
+    for (const live of this.rooms.values()) live.saveWorld.flush();
   }
 }

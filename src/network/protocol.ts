@@ -1,6 +1,6 @@
 /**
- * Wire protocol between a client and a room authority (in the host's tab over WebRTC, or on the
- * server over WebSocket — the messages are identical).
+ * Wire protocol between a client and a room authority (on the Anti-void server over WebSocket, or
+ * in the host's tab over WebRTC in the GitHub Pages build — the messages are identical).
  *
  * Text frames carry JSON messages; binary frames carry asset chunks:
  *   [u32 header length][UTF-8 JSON ChunkHeader][raw bytes]
@@ -9,16 +9,34 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, type Fx, type WorldOp } from '../core/ops';
-import { characterSchema, objectSchema, playerInfoSchema, playerStateSchema, subspaceSchema, varValueSchema } from '../model/schemas';
+import { characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, subspaceSchema, varValueSchema } from '../model/schemas';
 import type { CharacterData } from '../types/character';
 import type { VarValue } from '../types/interaction';
-import type { PlayerInfo, PlayerState } from '../types/player';
-import type { RoomDimensions, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
+import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
+import type { MusicMode, MusicTrack, RoomDimensions, SubspaceData, SubspaceObject } from '../types/subspace';
 import type { TriggerType } from '../types/interaction';
 
 export { PROTOCOL_VERSION };
 
-export type ErrorCode = 'roomNotFound' | 'roomFull' | 'version' | 'forbidden' | 'invalid' | 'server';
+export type ErrorCode =
+  | 'roomNotFound'
+  | 'roomFull'
+  | 'version'
+  | 'forbidden'
+  | 'invalid'
+  | 'server'
+  | 'unauthorized'
+  | 'banned'
+  | 'notAllowed'
+  | 'passwordRequired'
+  | 'wrongPassword'
+  | 'handleTaken'
+  | 'ownerAway'
+  | 'muted'
+  | 'chatOff'
+  | 'tooFast'
+  | 'guestbookOff';
 
 export interface PlayerSnapshot {
   info: PlayerInfo;
@@ -28,8 +46,17 @@ export interface PlayerSnapshot {
 
 /** Client → authority. */
 export type ClientMessage =
-  | { type: 'HELLO'; proto: number; playerId: string; name: string; character: CharacterData; code: string | null; ownerToken: string | null }
-  | { type: 'CREATE_ROOM'; proto: number; subspace: SubspaceData; ownerToken: string | null }
+  | {
+      type: 'HELLO';
+      proto: number;
+      /** P2P: the browser's player id. On the server the account behind the socket wins. */
+      playerId: string;
+      token: string | null;
+      /** @handle or stable id of the subspace. */
+      room: string;
+      password: string | null;
+      character: CharacterData;
+    }
   | { type: 'PLAYER_MOVE'; s: PlayerState }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
   | { type: 'INTERACTION'; objectId: string; trigger: TriggerType }
@@ -37,8 +64,16 @@ export type ClientMessage =
   | { type: 'OBJECT_UPDATE'; object: SubspaceObject }
   | { type: 'OBJECT_DELETE'; id: string }
   | { type: 'ROOM_UPDATE'; name: string; room: RoomDimensions }
-  /** Owner loads a whole different subspace into the running room (same code, same guests). */
+  /** The owner loads a whole different world into the running room (same @id, same guests). */
   | { type: 'ROOM_REPLACE'; subspace: SubspaceData }
+  | { type: 'MUSIC_CONFIG'; mode: MusicMode; volume: number; tracks: MusicTrack[] }
+  | { type: 'MUSIC'; control: MusicControl }
+  | { type: 'MODERATE'; action: ModerationAction; target: RoomMember }
+  | { type: 'SETTINGS'; patch: SettingsPatch }
+  | { type: 'CHAT'; text: string }
+  | { type: 'GUESTBOOK_OPEN' }
+  | { type: 'GUESTBOOK_POST'; entry: GuestbookDraft }
+  | { type: 'GUESTBOOK_DELETE'; id: string }
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'RESYNC' }
@@ -46,9 +81,27 @@ export type ClientMessage =
 
 /** Authority → client. */
 export type ServerMessage =
-  | { type: 'ROOM_STATE'; code: string; selfId: string; version: number; subspace: SubspaceData; players: PlayerSnapshot[]; canEdit: boolean }
-  | { type: 'ROOM_CREATED'; code: string; ownerToken: string }
+  | {
+      type: 'ROOM_STATE';
+      room: RoomInfo;
+      selfId: string;
+      version: number;
+      subspace: SubspaceData;
+      players: PlayerSnapshot[];
+      role: PlayerRole;
+      /** Authority clock (ms since epoch) — music playback is expressed on it. */
+      now: number;
+    }
+  | { type: 'ROOM_INFO'; room: RoomInfo }
+  | { type: 'SETTINGS'; settings: RoomSettings }
+  | { type: 'SETTINGS_RESULT'; ok: boolean; error: ErrorCode | null }
+  | { type: 'ROLE'; role: PlayerRole }
+  | { type: 'KICKED'; reason: KickReason }
+  | { type: 'CHAT'; message: ChatMessage }
+  | { type: 'GUESTBOOK'; entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean }
+  | { type: 'GUESTBOOK_RESULT'; ok: boolean; error: ErrorCode | null }
   | { type: 'PLAYER_JOIN'; player: PlayerInfo; character: CharacterData }
+  | { type: 'PLAYER_UPDATE'; player: PlayerInfo }
   | { type: 'PLAYER_LEAVE'; playerId: string }
   | { type: 'PLAYER_MOVE'; playerId: string; s: PlayerState }
   | { type: 'CHARACTER_DATA'; playerId: string; character: CharacterData }
@@ -57,11 +110,12 @@ export type ServerMessage =
   | { type: 'OBJECT_DELETE'; version: number; id: string }
   | { type: 'VARS_UPDATE'; version: number; name: string; value: VarValue }
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
+  | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
   | { type: 'FX'; fx: Fx }
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'ERROR'; code: ErrorCode }
-  | { type: 'PONG'; t: number };
+  | { type: 'PONG'; t: number; now: number };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -79,20 +133,70 @@ const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
 const room = z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) });
 const triggerType = z.enum(['click', 'interact', 'touch', 'proximity', 'enterArea', 'leaveArea']);
-const errorCode = z.enum(['roomNotFound', 'roomFull', 'version', 'forbidden', 'invalid', 'server']);
-const token = z.string().min(16).max(128);
+const errorCode = z.enum([
+  'roomNotFound',
+  'roomFull',
+  'version',
+  'forbidden',
+  'invalid',
+  'server',
+  'unauthorized',
+  'banned',
+  'notAllowed',
+  'passwordRequired',
+  'wrongPassword',
+  'handleTaken',
+  'ownerAway',
+  'muted',
+  'chatOff',
+  'tooFast',
+  'guestbookOff',
+]);
+const role = z.enum(['owner', 'admin', 'editor', 'guest']);
+const member = z.object({ id: pid, username: z.string().max(40) });
+const assetOrNull = assetIdOrNull();
+function assetIdOrNull() {
+  return z.string().regex(/^[0-9a-f]{64}$/).nullable();
+}
+export const guestbookDraftSchema: z.ZodType<GuestbookDraft> = z.object({
+  text: z.string().max(LIMITS.maxGuestbookText),
+  portrait: assetOrNull,
+  drawing: assetOrNull,
+  link: z.string().max(40).nullable(),
+});
+export const guestbookEntrySchema: z.ZodType<GuestbookEntry> = z.object({
+  id: pid,
+  authorId: pid,
+  username: z.string().max(40),
+  matiaName: z.string().max(64),
+  text: z.string().max(LIMITS.maxGuestbookText),
+  portrait: assetOrNull,
+  drawing: assetOrNull,
+  link: z.string().max(40).nullable(),
+  createdAt: z.string().max(40),
+});
+const roomInfo = z.object({ id: pid, handle: z.string().max(40), name: z.string().max(64) });
+const nameList = z.array(z.string().min(1).max(64)).max(500);
+const accessMode = z.enum(['public', 'link', 'whitelist', 'private']);
+
+const musicControl = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('play'), trackId: pid.nullable() }),
+  z.object({ kind: z.literal('pause') }),
+  z.object({ kind: z.literal('next') }),
+  z.object({ kind: z.literal('prev') }),
+  z.object({ kind: z.literal('ended'), trackId: pid }),
+]);
 
 export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('HELLO'),
     proto: z.number().int(),
     playerId: pid,
-    name: z.string().max(64),
+    token: z.string().min(16).max(128).nullable(),
+    room: z.string().min(1).max(64),
+    password: z.string().max(128).nullable(),
     character: characterSchema,
-    code: z.string().max(16).nullable(),
-    ownerToken: token.nullable(),
   }),
-  z.object({ type: z.literal('CREATE_ROOM'), proto: z.number().int(), subspace: subspaceSchema, ownerToken: token.nullable() }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
   z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: triggerType }),
@@ -101,6 +205,32 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('OBJECT_DELETE'), id: pid }),
   z.object({ type: z.literal('ROOM_UPDATE'), name: z.string().max(64), room }),
   z.object({ type: z.literal('ROOM_REPLACE'), subspace: subspaceSchema }),
+  z.object({
+    type: z.literal('MUSIC_CONFIG'),
+    mode: z.enum(['one', 'list', 'shuffle']),
+    volume: z.number().min(0).max(1),
+    tracks: z.array(musicTrackSchema).max(LIMITS.maxTracks),
+  }),
+  z.object({ type: z.literal('MUSIC'), control: musicControl }),
+  z.object({ type: z.literal('MODERATE'), action: z.enum(['kick', 'ban', 'unban', 'makeEditor', 'removeEditor', 'mute', 'unmute']), target: member }),
+  z.object({
+    type: z.literal('SETTINGS'),
+    patch: z.object({
+      name: z.string().max(64).optional(),
+      handle: z.string().max(40).optional(),
+      access: accessMode.optional(),
+      password: z.string().max(128).nullable().optional(),
+      whitelist: nameList.optional(),
+      editors: nameList.optional(),
+      openWhenAway: z.boolean().optional(),
+      chatEnabled: z.boolean().optional(),
+      guestbookEnabled: z.boolean().optional(),
+    }),
+  }),
+  z.object({ type: z.literal('CHAT'), text: z.string().min(1).max(LIMITS.maxChat) }),
+  z.object({ type: z.literal('GUESTBOOK_OPEN') }),
+  z.object({ type: z.literal('GUESTBOOK_POST'), entry: guestbookDraftSchema }),
+  z.object({ type: z.literal('GUESTBOOK_DELETE'), id: pid }),
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('RESYNC') }),
@@ -109,18 +239,44 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
 
 const snapshot = z.object({ info: playerInfoSchema, character: characterSchema, state: playerStateSchema.nullable() });
 
+export const roomSettingsSchema: z.ZodType<RoomSettings> = z.object({
+  handle: z.string().max(40),
+  name: z.string().max(64),
+  access: accessMode,
+  hasPassword: z.boolean(),
+  openWhenAway: z.boolean(),
+  chatEnabled: z.boolean(),
+  guestbookEnabled: z.boolean(),
+  whitelist: z.array(member).max(500),
+  editors: z.array(member).max(500),
+  bans: z.array(member).max(5000),
+  mutes: z.array(member).max(5000),
+});
+
 export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('ROOM_STATE'),
-    code: z.string().max(16),
+    room: roomInfo,
     selfId: pid,
     version,
     subspace: subspaceSchema,
     players: z.array(snapshot).max(64),
-    canEdit: z.boolean(),
+    role,
+    now: z.number(),
   }),
-  z.object({ type: z.literal('ROOM_CREATED'), code: z.string().max(16), ownerToken: token }),
+  z.object({ type: z.literal('ROOM_INFO'), room: roomInfo }),
+  z.object({ type: z.literal('SETTINGS'), settings: roomSettingsSchema }),
+  z.object({ type: z.literal('SETTINGS_RESULT'), ok: z.boolean(), error: errorCode.nullable() }),
+  z.object({ type: z.literal('ROLE'), role }),
+  z.object({ type: z.literal('KICKED'), reason: z.enum(['kick', 'ban', 'access', 'account']) }),
+  z.object({
+    type: z.literal('CHAT'),
+    message: z.object({ id: pid, from: z.object({ id: pid, name: z.string().max(64), username: z.string().max(40) }), text: z.string().max(LIMITS.maxChat), at: z.number() }),
+  }),
+  z.object({ type: z.literal('GUESTBOOK'), entries: z.array(guestbookEntrySchema).max(LIMITS.maxGuestbookEntries), enabled: z.boolean(), canModerate: z.boolean() }),
+  z.object({ type: z.literal('GUESTBOOK_RESULT'), ok: z.boolean(), error: errorCode.nullable() }),
   z.object({ type: z.literal('PLAYER_JOIN'), player: playerInfoSchema, character: characterSchema }),
+  z.object({ type: z.literal('PLAYER_UPDATE'), player: playerInfoSchema }),
   z.object({ type: z.literal('PLAYER_LEAVE'), playerId: pid }),
   z.object({ type: z.literal('PLAYER_MOVE'), playerId: pid, s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), playerId: pid, character: characterSchema }),
@@ -129,11 +285,12 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('OBJECT_DELETE'), version, id: pid }),
   z.object({ type: z.literal('VARS_UPDATE'), version, name: z.string().min(1).max(40), value: varValueSchema }),
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
+  z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
   z.object({ type: z.literal('FX'), fx: fxSchema }),
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('ERROR'), code: errorCode }),
-  z.object({ type: z.literal('PONG'), t: z.number() }),
+  z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({
@@ -198,6 +355,8 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'VARS_UPDATE', version: v, name: op.name, value: op.value };
     case 'roomUpdate':
       return { type: 'ROOM_UPDATE', version: v, name: op.name, room: op.room };
+    case 'musicSet':
+      return { type: 'MUSIC_UPDATE', version: v, music: op.music };
   }
 }
 
@@ -214,6 +373,8 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'varSet', name: msg.name, value: msg.value }, version: msg.version };
     case 'ROOM_UPDATE':
       return { op: { op: 'roomUpdate', name: msg.name, room: msg.room }, version: msg.version };
+    case 'MUSIC_UPDATE':
+      return { op: { op: 'musicSet', music: msg.music }, version: msg.version };
     default:
       return null;
   }

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCharacter } from '../model/character';
 import { createEmptySubspace, createSpatialObject } from '../model/subspace';
+import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
 import { sha256Hex } from '../utils/hash';
-import type { AssetRepository } from './assetTransfer';
+import { defaultAccess, type AccessRecord } from './authority/access';
+import type { AuthorityHooks } from './authority/RoomAuthority';
 import { RoomAuthority } from './authority/RoomAuthority';
+import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
 import { RoomClient } from './RoomClient';
 
@@ -22,38 +25,73 @@ class MemoryAssets implements AssetRepository {
 
 const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
-async function setup() {
-  const subspace = createEmptySubspace('test');
-  const ownerAssets = new MemoryAssets();
-  const authority = new RoomAuthority({ code: 'AV-TEST22', subspace, assets: ownerAssets });
-  const [a1, c1] = createLoopbackPair();
-  authority.addPeer(a1, { canEdit: true });
-  const owner = new RoomClient(c1, ownerAssets, { playerId: 'p_owner', character: createDefaultCharacter('Хозяин'), code: null, ownerToken: null }, subspace);
-  owner.join();
+const OWNER: RoomMember = { id: 'u_owner', username: 'owner' };
+const known: RoomMember[] = [OWNER, { id: 'u_guest', username: 'guest' }, { id: 'u_other', username: 'other' }];
 
-  const guestAssets = new MemoryAssets();
-  const guestChar = createDefaultCharacter('Гость');
-  const bytes = new Uint8Array(40_000).map((_, i) => i % 251);
-  const assetId = await sha256Hex(bytes);
-  await guestAssets.put(assetId, 'image/png', bytes);
-  guestChar.parts.head.sprite.assetId = assetId;
-  const [a2, c2] = createLoopbackPair();
-  authority.addPeer(a2, { canEdit: false });
-  const guest = new RoomClient(c2, guestAssets, { playerId: 'p_guest', character: guestChar, code: null, ownerToken: null }, createEmptySubspace('x'));
-  guest.join();
-  await tick();
-  return { authority, owner, guest, ownerAssets, guestAssets, assetId };
+function memoryGuestbook() {
+  const entries: GuestbookEntry[] = [];
+  return {
+    entries,
+    list: async (limit: number) => entries.slice(0, limit),
+    get: async (id: string) => entries.find((e) => e.id === id) ?? null,
+    add: async (e: GuestbookEntry) => void entries.unshift(e),
+    remove: async (id: string) => void entries.splice(entries.findIndex((e) => e.id === id), 1),
+    lastPostAt: async (authorId: string) => {
+      const e = entries.find((x) => x.authorId === authorId);
+      return e ? Date.parse(e.createdAt) : null;
+    },
+  };
+}
+
+function hooks(saved: { access?: AccessRecord } = {}): AuthorityHooks {
+  return {
+    guestbook: memoryGuestbook(),
+    verifyPassword: async (p, h) => h === `hash:${p}`,
+    hashPassword: async (p) => `hash:${p}`,
+    resolveMembers: async (names) => known.filter((m) => names.includes(m.username) || names.includes(m.id)),
+    claimHandle: async (h) => h !== 'taken_handle',
+    onAccessChanged: (a) => (saved.access = structuredClone(a)),
+  };
+}
+
+function room(access: AccessRecord = defaultAccess(OWNER.id), saved: { access?: AccessRecord } = {}) {
+  const assets = new MemoryAssets();
+  const authority = new RoomAuthority({ room: { id: 's_test', handle: 'test_room', name: 'Test' }, subspace: createEmptySubspace('test'), assets, access, hooks: hooks(saved) });
+  return { authority, assets };
+}
+
+/** A client over a loopback link; `member` = an identity the host vouches for (like a server account). */
+function connect(authority: RoomAuthority, member: RoomMember | null, opts: { secret?: string; password?: string | null; name?: string; assets?: AssetRepository } = {}) {
+  const [a, c] = createLoopbackPair();
+  authority.addPeer(a, member);
+  const client = new RoomClient(c, opts.assets ?? new MemoryAssets(), { playerId: opts.secret ?? 'secret', token: null, room: 'test_room', password: opts.password ?? null, character: createDefaultCharacter(opts.name ?? member?.username ?? 'P2P') }, createEmptySubspace('x'));
+  const errors: string[] = [];
+  const kicked: string[] = [];
+  client.events.on('error', (e) => errors.push(e));
+  client.events.on('kicked', (k) => kicked.push(k));
+  client.join();
+  return { client, errors, kicked };
 }
 
 describe('room authority over loopback links', () => {
   it('syncs objects, relays characters and moves assets in chunks with checksums', async () => {
-    const { owner, guest, ownerAssets, assetId } = await setup();
-    expect(guest.canEdit).toBe(false);
-    expect(owner.canEdit).toBe(true);
-
-    // The guest's head image travelled to the authority's repository (owner shares it here).
+    const { authority, assets: roomAssets } = room();
+    const owner = connect(authority, OWNER);
+    const guestAssets = new MemoryAssets();
+    const bytes = new Uint8Array(40_000).map((_, i) => i % 251);
+    const assetId = await sha256Hex(bytes);
+    await guestAssets.put(assetId, 'image/png', bytes);
+    const [a, c] = createLoopbackPair();
+    authority.addPeer(a, known[1]!);
+    const guestChar = createDefaultCharacter('Гость');
+    guestChar.parts.head.sprite.assetId = assetId;
+    const guest = new RoomClient(c, guestAssets, { playerId: 'x', token: null, room: 'test_room', password: null, character: guestChar }, createEmptySubspace('x'));
+    guest.join();
     await tick(80);
-    expect(await ownerAssets.has(assetId)).toBe(true);
+
+    expect(owner.client.role.get()).toBe('owner');
+    expect(guest.role.get()).toBe('guest');
+    expect(await roomAssets.has(assetId)).toBe(true);
 
     const obj = createSpatialObject('Дверь', 1, 1);
     obj.rules.push({
@@ -68,13 +106,13 @@ describe('room authority over loopback links', () => {
       ],
       cooldown: 0,
     });
-    owner.createObject(obj);
+    owner.client.createObject(obj);
     await tick();
     expect(guest.state.subspace.objects).toHaveLength(1);
-    expect(guest.state.version).toBe(owner.state.version);
+    expect(guest.state.version).toBe(owner.client.state.version);
 
     const fx: string[] = [];
-    owner.events.on('fx', (f) => fx.push(f.kind));
+    owner.client.events.on('fx', (f) => fx.push(f.kind));
     guest.interact(obj.id, 'interact');
     await tick();
     const synced = guest.state.getObject(obj.id);
@@ -84,24 +122,258 @@ describe('room authority over loopback links', () => {
   });
 
   it('rejects world edits from guests', async () => {
-    const { guest, owner } = await setup();
-    const errors: string[] = [];
-    guest.events.on('error', (e) => errors.push(e));
-    guest.createObject(createSpatialObject('чужой', 0, 0));
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
     await tick();
-    expect(errors).toEqual(['forbidden']);
-    expect(owner.state.subspace.objects).toHaveLength(0);
+    guest.client.createObject(createSpatialObject('чужой', 0, 0));
+    await tick();
+    expect(guest.errors).toEqual(['forbidden']);
+    expect(owner.client.state.subspace.objects).toHaveLength(0);
   });
 
   it('asks for a resync on a version gap', async () => {
-    const { guest, owner } = await setup();
-    owner.createObject(createSpatialObject('a', 0, 0));
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
     await tick();
-    // Simulate a lost delta: rewind the guest's version.
-    guest.state.version -= 1;
-    owner.createObject(createSpatialObject('b', 1, 0));
+    owner.client.createObject(createSpatialObject('a', 0, 0));
     await tick();
-    expect(guest.state.subspace.objects).toHaveLength(2);
-    expect(guest.state.version).toBe(owner.state.version);
+    guest.client.state.version -= 1; // a lost delta
+    owner.client.createObject(createSpatialObject('b', 1, 0));
+    await tick();
+    expect(guest.client.state.subspace.objects).toHaveLength(2);
+    expect(guest.client.state.version).toBe(owner.client.state.version);
+  });
+
+  it('derives untrusted ids from the secret, so nobody can pose as the owner', async () => {
+    const { authority } = room();
+    const impostor = connect(authority, null, { secret: OWNER.id });
+    await tick();
+    expect(impostor.client.role.get()).toBe('guest');
+    expect(impostor.client.selfId).not.toBe(OWNER.id);
+    expect(impostor.client.selfId).toMatch(/^p_[0-9a-f]{24}$/);
+  });
+});
+
+describe('moderation and privacy', () => {
+  it('makes co-editors, kicks and bans — and remembers bans', async () => {
+    const saved: { access?: AccessRecord } = {};
+    const { authority } = room(defaultAccess(OWNER.id), saved);
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+
+    owner.client.moderate('makeEditor', known[1]!);
+    await tick();
+    expect(guest.client.role.get()).toBe('editor');
+    guest.client.createObject(createSpatialObject('можно', 0, 0));
+    await tick();
+    expect(owner.client.state.subspace.objects).toHaveLength(1);
+    expect(owner.client.settings.get()?.editors.map((m) => m.id)).toEqual(['u_guest']);
+
+    // A guest can't moderate.
+    guest.client.moderate('kick', OWNER);
+    await tick();
+    expect(guest.errors).toContain('forbidden');
+
+    owner.client.moderate('ban', known[1]!);
+    await tick();
+    expect(guest.kicked).toEqual(['ban']);
+    expect(saved.access?.bans.map((m) => m.id)).toEqual(['u_guest']);
+    expect(saved.access?.editors).toEqual([]);
+
+    const again = connect(authority, known[1]!);
+    await tick();
+    expect(again.errors).toEqual(['banned']);
+
+    owner.client.moderate('unban', known[1]!);
+    await tick();
+    const back = connect(authority, known[1]!);
+    await tick();
+    expect(back.errors).toEqual([]);
+    expect(back.client.role.get()).toBe('guest');
+  });
+
+  it('asks for the password, checks the whitelist and closes private rooms', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick();
+    owner.client.updateSettings({ password: 'secret1' });
+    await tick();
+    expect(owner.client.settings.get()?.hasPassword).toBe(true);
+
+    expect(connect(authority, known[1]!).errors).toEqual([]);
+    await tick();
+    const noPass = connect(authority, known[2]!);
+    const wrong = connect(authority, known[2]!, { password: 'nope' });
+    await tick();
+    expect(noPass.errors).toEqual(['passwordRequired']);
+    expect(wrong.errors).toEqual(['wrongPassword']);
+    const right = connect(authority, known[2]!, { password: 'secret1' });
+    await tick();
+    expect(right.errors).toEqual([]);
+
+    // Whitelist without "other": they are shown out at once; "guest" stays.
+    owner.client.updateSettings({ password: null, access: 'whitelist', whitelist: ['guest'] });
+    await tick();
+    expect(right.kicked).toEqual(['access']);
+    expect(owner.client.settings.get()?.whitelist.map((m) => m.username)).toEqual(['guest']);
+
+    owner.client.updateSettings({ access: 'private' });
+    await tick();
+    const late = connect(authority, known[1]!);
+    await tick();
+    expect(late.errors).toEqual(['notAllowed']);
+  });
+
+  it('changes the @handle without recreating the room', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const results: (string | null)[] = [];
+    owner.client.events.on('settingsResult', (r) => results.push(r.error));
+    owner.client.updateSettings({ handle: 'taken_handle' });
+    owner.client.updateSettings({ handle: '@New_Room' });
+    owner.client.updateSettings({ handle: '1bad' });
+    await tick();
+    expect(results).toEqual(['handleTaken', null, 'invalid']);
+    expect(guest.client.room.get()).toEqual({ id: 's_test', handle: 'new_room', name: 'Test' });
+  });
+});
+
+describe('synchronised music', () => {
+  it('lets editors control the playlist and anyone report a finished track', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const tracks = [
+      { id: 't1', name: 'one', source: { kind: 'url' as const, url: 'https://example.com/1.mp3' } },
+      { id: 't2', name: 'two', source: { kind: 'url' as const, url: 'https://example.com/2.mp3' } },
+    ];
+    guest.client.configureMusic('list', 0.5, tracks);
+    await tick();
+    expect(guest.errors).toEqual(['forbidden']);
+
+    owner.client.configureMusic('list', 0.5, tracks);
+    owner.client.controlMusic({ kind: 'play', trackId: 't1' });
+    await tick();
+    const m = guest.client.state.subspace.music;
+    expect(m.playing).toBe(true);
+    expect(m.playback.trackId).toBe('t1');
+    expect(Math.abs(m.playback.startedAt - Date.now())).toBeLessThan(1000);
+
+    // An "ended" right after the start is ignored (stale / duplicate report)…
+    guest.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    await tick();
+    expect(guest.client.state.subspace.music.playback.trackId).toBe('t1');
+    expect(guest.client.authorityNow()).toBeGreaterThan(0);
+  });
+});
+
+describe('chat, hospitality, staff and guestbooks', () => {
+  it('broadcasts chat, honours mutes, the off switch and the flood guard', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const heard: ChatMessage[] = [];
+    owner.client.events.on('chat', (m) => heard.push(m));
+    guest.client.sendChat('  привет   всем ');
+    await tick();
+    expect(heard.map((m) => [m.from.username, m.text])).toEqual([['guest', 'привет всем']]);
+
+    owner.client.moderate('mute', known[1]!);
+    await tick();
+    guest.client.sendChat('ещё');
+    await tick();
+    expect(guest.errors).toContain('muted');
+    owner.client.moderate('unmute', known[1]!);
+    owner.client.updateSettings({ chatEnabled: false });
+    await tick();
+    guest.client.sendChat('а сейчас?');
+    await tick();
+    expect(guest.errors).toContain('chatOff');
+    owner.client.updateSettings({ chatEnabled: true });
+    await tick();
+    for (let i = 0; i < 7; i++) guest.client.sendChat(`спам ${i}`);
+    await tick();
+    expect(guest.errors).toContain('tooFast');
+    // The first message is still inside the 5 s window: 4 more get through, then the guard.
+    expect(heard.length).toBe(5);
+  });
+
+  it('closes to guests while the owner is away unless it is always welcoming', async () => {
+    const access = { ...defaultAccess(OWNER.id), openWhenAway: false };
+    const { authority } = room(access);
+    const early = connect(authority, known[1]!);
+    await tick();
+    expect(early.errors).toEqual(['ownerAway']);
+    const owner = connect(authority, OWNER);
+    await tick();
+    const late = connect(authority, known[2]!);
+    await tick();
+    expect(late.errors).toEqual([]);
+    owner.client.close();
+    await tick();
+    // Already inside: they stay. New arrivals wait for the owner.
+    expect(late.kicked).toEqual([]);
+    const next = connect(authority, known[1]!);
+    await tick();
+    expect(next.errors).toEqual(['ownerAway']);
+  });
+
+  it('staff get the owner powers anywhere and cannot be moderated', async () => {
+    const access = { ...defaultAccess(OWNER.id), access: 'private' as const };
+    const { authority } = room(access);
+    const owner = connect(authority, OWNER);
+    const staff = connect(authority, { id: 'u_admin', username: 'faygooich', staff: true });
+    await tick();
+    expect(staff.errors).toEqual([]);
+    expect(staff.client.role.get()).toBe('admin');
+    expect(staff.client.settings.get()).not.toBeNull();
+    owner.client.moderate('ban', { id: 'u_admin', username: 'faygooich' });
+    await tick();
+    expect(owner.errors).toContain('invalid');
+    expect(staff.kicked).toEqual([]);
+    // Nobody can claim staff by themselves: untrusted peers never are.
+    const fake = connect(authority, null, { secret: 'x' });
+    await tick();
+    expect(fake.errors).toEqual(['notAllowed']);
+  });
+
+  it('guestbook: off by default, one entry per ten minutes, the author or the owner deletes', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const results: (string | null)[] = [];
+    guest.client.events.on('guestbookResult', (r) => results.push(r.error));
+    const draft = { text: 'Уютно!', portrait: null, drawing: null, link: 'my_room' };
+    guest.client.postGuestbook(draft);
+    await tick();
+    owner.client.updateSettings({ guestbookEnabled: true });
+    await tick();
+    guest.client.postGuestbook(draft);
+    await tick();
+    guest.client.postGuestbook({ ...draft, text: 'ещё раз' });
+    await tick();
+    expect(results).toEqual(['guestbookOff', null, 'tooFast']);
+
+    let book: GuestbookEntry[] = [];
+    owner.client.events.on('guestbook', (g) => (book = g.entries));
+    owner.client.openGuestbook();
+    await tick();
+    expect(book.map((e) => [e.username, e.text, e.link])).toEqual([['guest', 'Уютно!', 'my_room']]);
+    const other = connect(authority, known[2]!);
+    await tick();
+    other.client.deleteGuestbook(book[0]!.id);
+    await tick();
+    expect(other.errors).toContain('forbidden');
+    owner.client.deleteGuestbook(book[0]!.id);
+    await tick();
+    expect(book).toEqual([]);
   });
 });

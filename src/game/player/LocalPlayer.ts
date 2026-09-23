@@ -4,7 +4,7 @@ import type { MotionState, PlayerState } from '../../types/player';
 import type { RoomDimensions } from '../../types/subspace';
 import { damp } from '../../utils/timing';
 import type { Keyboard } from '../input/Keyboard';
-import { moveWithCollision, type Aabb } from '../room/collision';
+import { groundAt, moveWithCollision, type Aabb } from '../room/collision';
 
 /**
  * The local Матия's body: reads keys, moves relative to the camera, slides along walls and
@@ -22,8 +22,10 @@ export class LocalPlayer {
   running = false;
   enabled = true;
   emote: EmoteId | null = null;
-  /** Object ids the Матия bumped into this frame (for "touch" triggers). */
+  /** Object ids the Матия bumped into or stands on this frame (for "touch" triggers). */
   touched: string[] = [];
+  /** Height of what the feet rest on right now: 0 on the floor, the top of an object on it. */
+  groundY = 0;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -31,7 +33,7 @@ export class LocalPlayer {
   }
 
   get grounded(): boolean {
-    return this.y <= 0 && this.vy <= 0;
+    return this.vy <= 0 && this.y - this.groundY < 1e-3;
   }
 
   get speed(): number {
@@ -51,7 +53,7 @@ export class LocalPlayer {
     this.vz = 0;
   }
 
-  update(dt: number, keys: Keyboard, cameraYaw: number, profile: AnimationProfile, room: RoomDimensions, boxes: readonly Aabb[]): void {
+  update(dt: number, keys: Keyboard, cameraYaw: number, profile: AnimationProfile, room: RoomDimensions, boxes: readonly Aabb[], bodyHeight: number): void {
     let ix = 0;
     let iz = 0;
     if (this.enabled) {
@@ -80,19 +82,36 @@ export class LocalPlayer {
     if (Math.abs(this.vx) < 1e-3) this.vx = 0;
     if (Math.abs(this.vz) < 1e-3) this.vz = 0;
 
-    const moved = moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes);
+    // Objects stop the body only where their heights overlap: jump over them, walk under them.
+    const moved = moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, { y: this.y, height: bodyHeight });
     // Kill velocity into walls so the Матия doesn't "push" against them forever.
     if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = 0;
     if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = 0;
     this.x = moved.x;
     this.z = moved.z;
-    this.touched = moved.touched;
 
-    if (!this.grounded || this.vy > 0) {
+    // Stand on the floor or on top of an object; fall when walking off its edge.
+    const ground = groundAt(this.x, this.z, this.y, MOVEMENT.radius, boxes);
+    if (this.vy > 0 || this.y > ground.y + 1e-3) {
       this.vy -= MOVEMENT.gravity * dt;
-      this.y = Math.max(0, this.y + this.vy * dt);
-      if (this.y === 0 && this.vy < 0) this.vy = 0;
+      this.y += this.vy * dt;
+      if (this.y <= ground.y && this.vy <= 0) {
+        this.y = ground.y;
+        this.vy = 0;
+      }
+    } else {
+      // Resting — or stepping up onto something low.
+      this.y = ground.y;
+      this.vy = 0;
     }
+    // The ceiling stops a jump.
+    const ceiling = Math.max(0, room.height - bodyHeight);
+    if (this.y > ceiling) {
+      this.y = ceiling;
+      this.vy = Math.min(0, this.vy);
+    }
+    this.groundY = ground.y;
+    this.touched = ground.id && this.grounded ? [...moved.touched, ground.id] : moved.touched;
 
     // Facing follows the screen-space horizontal direction of travel.
     const screenX = this.vx * cos - this.vz * sin;

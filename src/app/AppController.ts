@@ -1,72 +1,80 @@
-import { normalizeRoomCode, generateRoomCode } from '../utils/random';
-import { createDefaultCharacter } from '../model/character';
-import { createEmptySubspace } from '../model/subspace';
-import { readSubspace, SubspaceFileError } from '../fileformat/readSubspace';
+import { LocalBackend, localAccountId } from '../backend/LocalBackend';
+import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, ServerBackend, type BanInfo } from '../backend/ServerBackend';
+import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
+import { IS_PAGES } from '../config/target';
+import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
-import type { MessageKey } from '../i18n/ru';
+import type { GameSession } from '../game/GameSession';
 import type { Params } from '../i18n';
+import type { MessageKey } from '../i18n/ru';
+import { createDefaultCharacter } from '../model/character';
+import { normalizeHandle } from '../model/handle';
 import type { Link } from '../network/link';
-import { RoomJoinError, RoomManager, type NetworkSession, type SessionOptions } from '../network/RoomManager';
+import { RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { detectSameOriginServer, normalizeServerUrl, probeServer } from '../network/server/ServerConnection';
 import { PeerJsSignaling } from '../network/signaling/PeerJsSignaling';
-import type { SignalingProvider } from '../network/signaling/SignalingProvider';
-import { Persistence, type EditorState, type ServerRoomRecord } from '../storage/Persistence';
+import { Persistence, type EditorState } from '../storage/Persistence';
 import type { CharacterData } from '../types/character';
+import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
 import { downloadBlob, safeFileName } from '../utils/download';
 import { Store } from '../utils/emitter';
-import type { GameSession } from '../game/GameSession';
+import { newId } from '../utils/random';
+import { nowIso } from '../utils/timing';
 
-/** What the user was on their way to do when the Матия step interrupted them. */
-export type Intent = { kind: 'host' } | { kind: 'join'; target: JoinTarget } | { kind: 'home' };
-
-export type JoinTarget =
-  | { kind: 'p2p'; code: string }
-  | { kind: 'server'; url: string; code: string; ownerToken: string | null }
-  | { kind: 'manual'; link: Link };
-
-export type Hosting = 'p2p' | 'server';
+/** Where to go once the Матия step is done. */
+export type Intent = { kind: 'enter'; target: string; password: string | null } | { kind: 'home' } | { kind: 'matias' } | { kind: 'worlds' };
 
 export type Screen =
   | { name: 'boot' }
+  | { name: 'server' }
+  | { name: 'auth' }
   | { name: 'home' }
+  | { name: 'account' }
+  | { name: 'admin' }
+  | { name: 'guestbook' }
+  | { name: 'worlds' }
+  | { name: 'matias' }
   | { name: 'matiaChoice'; intent: Intent }
   | { name: 'editor'; intent: Intent; character: CharacterData; editor: EditorState | null }
-  | { name: 'subspaceChoice' }
-  | { name: 'join'; prefill: string }
+  | { name: 'join'; prefill: string; needPassword: boolean; error: MessageKey | null }
   | { name: 'connecting'; label: MessageKey }
   | { name: 'game'; session: NetworkSession; character: CharacterData };
 
-export type DialogState = { kind: 'draft' } | { kind: 'lastSubspace'; subspace: SubspaceData } | { kind: 'about' } | null;
+export type DialogState = { kind: 'draft' } | { kind: 'about' } | null;
 
 export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'error') => void;
 
+/** A world picked from a .subspace file, waiting for its name and @id on the worlds screen. */
+export interface PendingImport {
+  data: SubspaceData;
+  name: string;
+}
+
+const tokenKey = (url: string) => `token:${url}`;
+
 /**
- * The application flow outside React: boot and recovery, Матия creation and loading, hosting
- * (P2P or on a server), joining, saving. Screens only render `screen` and call these methods.
+ * The application flow outside React: finding the server, signing in, the Матия library, the
+ * list of subspaces, entering rooms. Screens only render `screen` and call these methods.
  */
 export class AppController {
   readonly screen = new Store<Screen>({ name: 'boot' });
   readonly dialog = new Store<DialogState>(null);
-  readonly character = new Store<CharacterData | null>(null);
-  /** Code shown right after "Создать сабспейс", used when the room goes live. */
-  readonly pendingCode = new Store<string | null>(null);
-  readonly hosting = new Store<Hosting>('p2p');
-  /** An Anti-void server this page can use (same origin on LAN, or configured). */
+  readonly backend = new Store<Backend | null>(null);
+  /** The Anti-void server in use (server build). */
   readonly serverUrl = new Store<string | null>(null);
-  readonly serverRooms = new Store<ServerRoomRecord[]>([]);
+  readonly matias = new Store<CharacterData[]>([]);
+  /** The Матия you play as. */
+  readonly character = new Store<CharacterData | null>(null);
+  readonly subspaces = new Store<SubspaceLists | null>(null);
+  readonly pendingImport = new Store<PendingImport | null>(null);
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
   persistence!: Persistence;
-  private playerId = '';
   private draft: { character: CharacterData; editor: EditorState | null } | null = null;
-  private lastSubspace: SubspaceData | null = null;
-  /** Replaceable: any SignalingProvider (own PeerServer, WebSocket relay…) can be passed in. */
-  constructor(private readonly signaling: SignalingProvider = new PeerJsSignaling()) {}
-
-  private unsubAutosave: (() => void) | null = null;
+  private joinParam: string | null = null;
   notify: Notify = () => undefined;
   defaultName = 'Матия';
 
@@ -81,207 +89,398 @@ export class AppController {
   private async bootOnce(): Promise<void> {
     this.persistence = await Persistence.open();
     if (!this.persistence.persistent) this.notify('storageUnavailable', undefined, 'error');
-    this.playerId = await this.persistence.playerId();
     this.draft = await this.persistence.loadDraft();
-    this.character.set(await this.persistence.loadFinalCharacter());
-    this.lastSubspace = await this.persistence.loadLastSubspace();
-    this.serverRooms.set(await this.persistence.serverRooms());
-
     const params = new URLSearchParams(location.search);
-    const serverParam = params.get('server');
-    const configured = serverParam ?? (await this.persistence.serverUrl()) ?? import.meta.env.VITE_SERVER_URL ?? null;
-    void this.detectServer(configured);
+    this.joinParam = params.get('join');
 
-    const join = params.get('join');
-    if (join) this.screen.set({ name: 'join', prefill: join });
-    else this.screen.set({ name: 'home' });
-    this.showRecovery();
-  }
-
-  private async detectServer(configured: string | null): Promise<void> {
-    const preference = await this.persistence.hostingPreference();
-    const same = await detectSameOriginServer();
-    if (same) {
-      this.serverUrl.set(same);
-      // Served by a LAN/VPS server: hosting there is the natural default.
-      this.hosting.set(preference ?? 'server');
+    if (IS_PAGES) {
+      const secret = await this.persistence.playerId();
+      const account = { id: await localAccountId(secret), username: '', role: 'user' as const };
+      await this.signedIn(new LocalBackend(account, secret, this.persistence.kv, this.persistence.assets, new PeerJsSignaling()));
       return;
     }
-    const url = configured ? normalizeServerUrl(configured) : null;
-    if (url && (await probeServer(url))) {
-      this.serverUrl.set(url);
-      if (preference) this.hosting.set(preference);
-    }
+
+    const configured = params.get('server') ?? (await this.persistence.serverUrl()) ?? import.meta.env.VITE_SERVER_URL ?? null;
+    const same = await detectSameOriginServer();
+    const url = same ?? (configured ? normalizeServerUrl(configured) : null);
+    if (url && (same || (await probeServer(url)))) await this.useServer(url);
+    else this.screen.set({ name: 'server' });
   }
 
-  setHosting(value: Hosting): void {
-    this.hosting.set(value);
-    void this.persistence.setHostingPreference(value);
-  }
-
+  // ── server & account ────────────────────────────────────────
   async setServerUrl(input: string): Promise<boolean> {
     const url = normalizeServerUrl(input);
     if (!url || !(await probeServer(url))) return false;
-    this.serverUrl.set(url);
     await this.persistence.setServerUrl(url);
+    await this.useServer(url);
     return true;
   }
 
-  private showRecovery(): void {
+  private async useServer(url: string): Promise<void> {
+    this.serverUrl.set(url);
+    const token = await this.persistence.kv.get<string>('meta', tokenKey(url));
+    const user = token ? await fetchMe(url, token).catch(() => null) : null;
+    if (token && user) return this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+    this.screen.set({ name: 'auth' });
+  }
+
+  /** Returns an error message key (and, for a banned account, the ban), or null on success. */
+  async authenticate(mode: 'login' | 'register', username: string, password: string): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+    const url = this.serverUrl.get();
+    if (!url) return { error: 'serverBad', ban: null };
+    this.busy.set(true);
+    try {
+      const { token, user } = await authenticate(url, mode, username, password);
+      await this.persistence.kv.put('meta', tokenKey(url), token);
+      await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+      return null;
+    } catch (err) {
+      const e = err instanceof AuthError ? err : new AuthError('server');
+      return { error: `auth_${e.code}` as MessageKey, ban: e.ban };
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private get server(): ServerBackend | null {
+    const b = this.backend.get();
+    return b instanceof ServerBackend ? b : null;
+  }
+
+  /** Account calls: error message key or null. */
+  private async accountAction(fn: (b: ServerBackend) => Promise<void>): Promise<MessageKey | null> {
+    const b = this.server;
+    if (!b) return 'somethingWrong';
+    this.busy.set(true);
+    try {
+      await fn(b);
+      return null;
+    } catch (err) {
+      const code = err instanceof AuthError ? err.code : err instanceof BackendError ? err.code : 'server';
+      if (code === 'unauthorized') void this.logout();
+      return `auth_${code}` as MessageKey;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  changePassword(current: string, next: string, logoutOthers: boolean): Promise<MessageKey | null> {
+    return this.accountAction((b) => b.changePassword(current, next, logoutOthers));
+  }
+
+  async changeUsername(username: string, password: string): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.changeUsername(username, password));
+    if (!error) this.backend.set(this.backend.get()); // name shown on screens
+    return error;
+  }
+
+  async logoutEverywhere(): Promise<void> {
+    await this.accountAction((b) => b.logoutEverywhere());
+    await this.logout();
+  }
+
+  homeGuestbook(limit: number): Promise<GuestbookEntry[]> {
+    const url = this.serverUrl.get();
+    return url ? fetchHomeGuestbook(url, limit).catch(() => []) : Promise.resolve([]);
+  }
+
+  postHomeGuestbook(draft: GuestbookDraft): Promise<MessageKey | null> {
+    return this.accountAction((b) => b.postHomeGuestbook(draft)).then((e) => (e === 'auth_tooFast' ? 'gbTooFast' : e));
+  }
+
+  async deleteHomeGuestbook(id: string): Promise<void> {
+    await this.server?.deleteHomeGuestbook(id).catch((e) => this.fail(e));
+  }
+
+  /** Staff API, or null for everyone else. */
+  adminApi(): ServerBackend | null {
+    const b = this.server;
+    return b && b.account.role !== 'user' ? b : null;
+  }
+
+  async adminDeleteSubspace(id: string): Promise<void> {
+    await this.api.deleteSubspace(id);
+  }
+
+  openAccount(): void {
+    this.screen.set({ name: 'account' });
+  }
+
+  openAdmin(): void {
+    this.screen.set({ name: 'admin' });
+  }
+
+  openGuestbook(): void {
+    this.screen.set({ name: 'guestbook' });
+  }
+
+  /** "Visit back" from a guestbook: leave where you are and go to that @id. */
+  visit(handle: string): void {
+    const s = this.screen.get();
+    if (s.name === 'game') s.session.close();
+    this.requestEnter(handle, null);
+  }
+
+  async logout(): Promise<void> {
+    const b = this.backend.get();
+    const url = this.serverUrl.get();
+    await b?.logout();
+    if (url) await this.persistence.kv.delete('meta', tokenKey(url));
+    this.backend.set(null);
+    this.matias.set([]);
+    this.character.set(null);
+    this.subspaces.set(null);
+    this.screen.set({ name: IS_PAGES ? 'home' : 'auth' });
+  }
+
+  changeServer(): void {
+    this.screen.set({ name: 'server' });
+  }
+
+  private async signedIn(backend: Backend): Promise<void> {
+    this.backend.set(backend);
+    await this.refreshMatias().catch(() => this.notify('serverBad', undefined, 'error'));
+    const join = this.joinParam;
+    this.joinParam = null;
+    if (join) this.requestEnter(join, null);
+    else this.screen.set({ name: 'home' });
     if (this.draft) this.dialog.set({ kind: 'draft' });
-    else if (this.character.get() && this.lastSubspace) this.dialog.set({ kind: 'lastSubspace', subspace: this.lastSubspace });
   }
 
-  closeDialog(): void {
-    const d = this.dialog.get();
-    this.dialog.set(null);
-    // After the draft question, offer the last subspace (one gentle question at a time).
-    if (d?.kind === 'draft' && this.character.get() && this.lastSubspace) this.dialog.set({ kind: 'lastSubspace', subspace: this.lastSubspace });
+  private get api(): Backend {
+    const b = this.backend.get();
+    if (!b) throw new BackendError('unauthorized');
+    return b;
   }
 
-  // ── recovery ────────────────────────────────────────────────
-  continueDraft(): void {
-    const draft = this.draft;
-    this.dialog.set(null);
-    if (!draft) return;
-    this.screen.set({ name: 'editor', intent: { kind: 'home' }, character: draft.character, editor: draft.editor });
+  /** Server errors become toasts; an expired session sends you back to the login screen. */
+  private fail(err: unknown): void {
+    const code = err instanceof BackendError ? err.code : 'server';
+    if (code === 'unauthorized' && !IS_PAGES) {
+      void this.logout();
+      return;
+    }
+    this.notify(`backend_${code}` as MessageKey, undefined, 'error');
   }
 
-  async deleteDraft(): Promise<void> {
-    await this.persistence.deleteDraft();
-    this.draft = null;
-    this.closeDialog();
-  }
-
-  openLastSubspace(): void {
-    const s = this.lastSubspace;
-    this.dialog.set(null);
-    if (!s) return;
-    this.pendingCode.set(generateRoomCode());
-    void this.openSubspace(s);
-  }
-
-  newInsteadOfLast(): void {
-    this.dialog.set(null);
-    this.startCreateSubspace();
-  }
-
-  // ── entry points ────────────────────────────────────────────
+  // ── navigation ──────────────────────────────────────────────
   home(): void {
     this.screen.set({ name: 'home' });
   }
 
-  startCreateSubspace(): void {
-    // Fresh, random code for every new session — never derived from a saved subspace.
-    this.pendingCode.set(generateRoomCode());
-    if (this.character.get()) this.screen.set({ name: 'subspaceChoice' });
-    else this.screen.set({ name: 'matiaChoice', intent: { kind: 'host' } });
+  openWorlds(): void {
+    this.screen.set({ name: 'worlds' });
+    void this.refreshSubspaces();
+  }
+
+  openMatias(): void {
+    this.screen.set({ name: 'matias' });
+    void this.refreshMatias().catch((e) => this.fail(e));
   }
 
   startJoin(prefill = ''): void {
-    this.screen.set({ name: 'join', prefill });
+    this.screen.set({ name: 'join', prefill, needPassword: false, error: null });
   }
 
-  /** Join by code (P2P, or on the configured server when the page came from one). */
-  requestJoin(input: string, via: Hosting): string | null {
-    const code = normalizeRoomCode(input);
-    if (!code) return 'invalidCode';
-    const server = this.serverUrl.get();
-    const own = this.serverRooms.get().find((r) => r.code === code && r.serverUrl === server);
-    const target: JoinTarget = via === 'server' && server ? { kind: 'server', url: server, code, ownerToken: own?.ownerToken ?? null } : { kind: 'p2p', code };
-    this.proceed({ kind: 'join', target });
-    return null;
-  }
-
-  joinManual(link: Link): void {
-    this.proceed({ kind: 'join', target: { kind: 'manual', link } });
-  }
-
-  rejoinServerRoom(room: ServerRoomRecord): void {
-    this.proceed({ kind: 'join', target: { kind: 'server', url: room.serverUrl, code: room.code, ownerToken: room.ownerToken } });
+  closeDialog(): void {
+    this.dialog.set(null);
   }
 
   /** Run an intent — but a Матия comes first. */
   private proceed(intent: Intent): void {
-    if (!this.character.get()) {
+    if (intent.kind !== 'home' && intent.kind !== 'matias' && !this.character.get()) {
       this.screen.set({ name: 'matiaChoice', intent });
       return;
     }
-    if (intent.kind === 'host') {
-      if (!this.pendingCode.get()) this.pendingCode.set(generateRoomCode());
-      this.screen.set({ name: 'subspaceChoice' });
+    switch (intent.kind) {
+      case 'enter':
+        void this.enter(intent.target, intent.password);
+        break;
+      case 'matias':
+        this.openMatias();
+        break;
+      case 'worlds':
+        this.openWorlds();
+        break;
+      case 'home':
+        this.home();
+        break;
     }
-    else if (intent.kind === 'join') void this.join(intent.target);
-    else this.home();
   }
 
-  // ── Матия ───────────────────────────────────────────────────
-  createMatia(intent: Intent): void {
-    const base = this.character.get();
-    const character = base ? structuredClone(base) : createDefaultCharacter(this.defaultName);
-    this.screen.set({ name: 'editor', intent, character, editor: null });
+  // ── Матии ───────────────────────────────────────────────────
+  async refreshMatias(): Promise<void> {
+    const b = this.api;
+    const list = await b.listMatias();
+    this.matias.set(list);
+    const active = await b.activeMatiaId();
+    this.character.set(list.find((m) => m.id === active) ?? list[0] ?? null);
+  }
+
+  async chooseMatia(id: string): Promise<void> {
+    const found = this.matias.get().find((m) => m.id === id);
+    if (!found) return;
+    this.character.set(found);
+    await this.api.setActiveMatia(id).catch((e) => this.fail(e));
+  }
+
+  /** A fresh Матия, or an existing one (its id is kept, so saving updates it in place). */
+  createMatia(intent: Intent = { kind: 'matias' }): void {
+    this.screen.set({ name: 'editor', intent, character: createDefaultCharacter(this.defaultName), editor: null });
+  }
+
+  editMatia(id: string, intent: Intent = { kind: 'matias' }): void {
+    const found = this.matias.get().find((m) => m.id === id);
+    if (found) this.screen.set({ name: 'editor', intent, character: structuredClone(found), editor: null });
+  }
+
+  async duplicateMatia(id: string): Promise<void> {
+    const found = this.matias.get().find((m) => m.id === id);
+    if (!found) return;
+    const now = nowIso();
+    const copy: CharacterData = { ...structuredClone(found), id: newId('m_'), name: `${found.name} 2`.slice(0, 32), createdAt: now, modifiedAt: now };
+    try {
+      await this.api.saveMatia(copy);
+      await this.refreshMatias();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  async deleteMatia(id: string): Promise<void> {
+    try {
+      await this.api.deleteMatia(id);
+      await this.refreshMatias();
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   saveDraft(character: CharacterData, editor: EditorState): void {
     this.persistence.saveDraft(character, editor);
   }
 
-  async loadMatiaFile(file: File, intent: Intent): Promise<void> {
-    const result = await this.readFile(file);
-    if (!result) return;
-    if (!result.character) {
-      this.notify('fileInvalid', { detail: 'character.json' }, 'error');
-      return;
-    }
-    await this.persistence.saveFinalCharacter(result.character);
-    this.character.set(result.character);
-    if (result.subspace) {
-      await this.persistence.saveSubspaceNow(result.subspace);
-      this.lastSubspace = result.subspace;
-    }
-    this.notify('matiaLoaded');
-    this.proceed(intent);
+  continueDraft(): void {
+    const draft = this.draft;
+    this.dialog.set(null);
+    if (!draft) return;
+    // A reload mid-creation must not forget where the user was going (e.g. into a subspace).
+    const saved = draft.editor?.intent as Intent | undefined;
+    const intent: Intent = saved && ['enter', 'home', 'matias', 'worlds'].includes(saved.kind) ? saved : { kind: 'matias' };
+    this.screen.set({ name: 'editor', intent, character: draft.character, editor: draft.editor });
   }
 
-  /** "Подняться в свой сабспейс": save → build .subspace → download → continue. */
-  async finishMatia(character: CharacterData, intent: Intent): Promise<void> {
+  async deleteDraft(): Promise<void> {
+    await this.persistence.deleteDraft();
+    this.draft = null;
+    this.dialog.set(null);
+  }
+
+  /** "Сохранить Матию": into the library (server or this browser), made active, then onwards. */
+  async finishMatia(character: CharacterData, intent: Intent): Promise<boolean> {
     this.busy.set(true);
     try {
-      const final = { ...character, modifiedAt: new Date().toISOString() };
-      await this.persistence.saveFinalCharacter(final);
-      this.character.set(final);
+      const final = { ...character, modifiedAt: nowIso() };
+      await this.api.saveMatia(final);
+      await this.api.setActiveMatia(final.id);
+      await this.persistence.deleteDraft();
       this.draft = null;
-      const blob = await writeSubspace({ type: 'character', character: final, subspace: null, version: 1, assets: this.persistence.assets });
-      downloadBlob(blob, `${safeFileName(final.name, 'matia')}${FILE_EXTENSION}`);
-      const game = this.screen.get();
-      if (intent.kind === 'home' && game.name !== 'game') this.proceed({ kind: 'host' });
-      else this.proceed(intent);
+      await this.refreshMatias();
+      this.notify('matiaSaved');
+      this.proceed(intent);
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
     } finally {
       this.busy.set(false);
     }
   }
 
-  // ── subspace ────────────────────────────────────────────────
-  createNewSubspace(): void {
-    const name = this.character.get()?.name ?? this.defaultName;
-    void this.openSubspace(createEmptySubspace(name));
+  async downloadMatia(character: CharacterData): Promise<void> {
+    const blob = await writeSubspace({ type: 'character', character, subspace: null, version: 1, assets: this.persistence.assets });
+    downloadBlob(blob, `${safeFileName(character.name, 'matia')}${FILE_EXTENSION}`);
   }
 
-  async loadSubspaceFile(file: File): Promise<void> {
+  /** Imports a Матия from a .subspace file into the library. */
+  async importMatiaFile(file: File, intent: Intent = { kind: 'matias' }): Promise<void> {
     const result = await this.readFile(file);
     if (!result) return;
-    if (!result.subspace) {
-      this.notify('fileNoSubspace', undefined, 'error');
-      return;
+    if (!result.character) return this.notify('fileInvalid', { detail: 'character.json' }, 'error');
+    // Same file twice = same id: it updates instead of piling up copies.
+    try {
+      await this.api.saveMatia(result.character);
+      await this.api.setActiveMatia(result.character.id);
+      await this.refreshMatias();
+      this.notify('matiaLoaded');
+      this.proceed(intent);
+    } catch (e) {
+      this.fail(e);
     }
-    if (!this.character.get() && result.character) {
-      await this.persistence.saveFinalCharacter(result.character);
-      this.character.set(result.character);
-    }
-    await this.openSubspace(result.subspace);
   }
 
-  private async readFile(file: File) {
+  // ── subspaces ───────────────────────────────────────────────
+  async refreshSubspaces(): Promise<void> {
+    try {
+      this.subspaces.set(await this.api.listSubspaces());
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  isHandleFree(handle: string): Promise<boolean> {
+    return this.api.isHandleFree(handle).catch(() => false);
+  }
+
+  /** Creates a permanent subspace and enters it. Returns an error message key, or null. */
+  async createSubspace(name: string, handleInput: string, data: SubspaceData | null): Promise<MessageKey | null> {
+    const handle = normalizeHandle(handleInput);
+    if (!handle) return 'handleInvalid';
+    this.busy.set(true);
+    try {
+      const created: SubspaceSummary = await this.api.createSubspace(name.trim() || this.defaultName, handle, data);
+      this.pendingImport.set(null);
+      await this.refreshSubspaces();
+      this.requestEnter(created.id, null);
+      return null;
+    } catch (err) {
+      const code = err instanceof BackendError ? err.code : 'server';
+      if (code === 'unauthorized') this.fail(err);
+      return `backend_${code}` as MessageKey;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  async deleteSubspace(id: string): Promise<void> {
+    try {
+      await this.api.deleteSubspace(id);
+      await this.refreshSubspaces();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  async exportSubspace(s: SubspaceSummary): Promise<void> {
+    try {
+      const data = await this.api.subspaceData(s.id);
+      const blob = await writeSubspace({ type: 'subspace', character: this.character.get(), subspace: data, version: 1, assets: this.persistence.assets });
+      downloadBlob(blob, `${safeFileName(s.name, 'subspace')}${FILE_EXTENSION}`);
+      this.notify('savedToFile');
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /** Reads a world from a file; the worlds screen then asks for its name and @id. */
+  async pickImport(file: File): Promise<void> {
+    const result = await this.readFile(file);
+    if (!result) return;
+    if (!result.subspace) return this.notify('fileNoSubspace', undefined, 'error');
+    this.pendingImport.set({ data: result.subspace, name: result.subspace.name });
+  }
+
+  private async readFile(file: File): Promise<ReadResult | null> {
     try {
       const result = await readSubspace(file, this.persistence.assets);
       if (result.missingAssets) this.notify('fileMissingAssets', { count: result.missingAssets });
@@ -296,95 +495,99 @@ export class AppController {
     }
   }
 
-  private sessionOptions(): SessionOptions {
-    const character = this.character.get();
-    if (!character) throw new Error('no Matia');
-    return { hello: { playerId: this.playerId, character }, assets: this.persistence.assets };
+  // ── rooms ───────────────────────────────────────────────────
+  /** Enter by id or @handle (what someone typed, a link, or a row in the list). */
+  requestEnter(target: string, password: string | null): MessageKey | null {
+    const t = target.trim();
+    const handle = normalizeHandle(t);
+    const key = /^s_[\w-]+$/i.test(t) ? t : handle;
+    if (!key) return 'handleInvalid';
+    this.proceed({ kind: 'enter', target: key, password });
+    return null;
   }
 
-  async openSubspace(subspace: SubspaceData): Promise<void> {
-    const character = this.character.get();
-    if (!character) return this.screen.set({ name: 'matiaChoice', intent: { kind: 'host' } });
-    await this.persistence.saveSubspaceNow(subspace);
-    this.lastSubspace = subspace;
-    this.screen.set({ name: 'connecting', label: 'signalingConnecting' });
-    try {
-      const server = this.serverUrl.get();
-      let session: NetworkSession;
-      if (this.hosting.get() === 'server' && server) {
-        session = await RoomManager.hostServer(server, subspace, this.sessionOptions());
-        if (session.ownerToken) {
-          await this.persistence.addServerRoom({ serverUrl: server, code: session.code.get(), ownerToken: session.ownerToken, name: subspace.name, createdAt: new Date().toISOString() });
-          this.serverRooms.set(await this.persistence.serverRooms());
-        }
-      } else {
-        session = await RoomManager.hostP2P(subspace, this.sessionOptions(), this.signaling, this.pendingCode.get() ?? undefined);
-      }
-      this.pendingCode.set(null);
-      this.enterGame(session, character);
-    } catch (err) {
-      this.failJoin(err);
-    }
-  }
-
-  private async join(target: JoinTarget): Promise<void> {
+  private async enter(target: string, password: string | null): Promise<void> {
     const character = this.character.get();
     if (!character) return;
     this.screen.set({ name: 'connecting', label: 'connecting' });
     try {
-      let session: NetworkSession;
-      if (target.kind === 'p2p') session = await RoomManager.joinP2P(target.code, this.sessionOptions(), this.signaling);
-      else if (target.kind === 'server') session = await RoomManager.joinServer(target.url, target.code, this.sessionOptions(), target.ownerToken);
-      else session = await RoomManager.joinOverLink(target.link, '', this.sessionOptions(), 'p2p', null);
+      const session = await this.api.enter(target, character, password);
       this.enterGame(session, character);
     } catch (err) {
-      this.failJoin(err, target.kind !== 'manual' ? target.code : '');
+      this.failEnter(err, target);
     }
   }
 
-  private failJoin(err: unknown, code = ''): void {
-    const c = err instanceof RoomJoinError ? err.code : 'unreachable';
-    const map: Partial<Record<typeof c, MessageKey>> = {
-      roomNotFound: 'roomNotFound',
+  /** Pages build: a guest connected through a hand-copied invitation. */
+  async joinManual(link: Link): Promise<void> {
+    const character = this.character.get();
+    const b = this.backend.get();
+    if (!character || !(b instanceof LocalBackend)) return this.proceed({ kind: 'matias' });
+    this.screen.set({ name: 'connecting', label: 'connecting' });
+    try {
+      this.enterGame(await b.enterOverLink(link, character), character);
+    } catch (err) {
+      this.failEnter(err, '');
+    }
+  }
+
+  private failEnter(err: unknown, target: string): void {
+    if (err instanceof BackendError) return void (this.fail(err), this.home());
+    const code = err instanceof RoomJoinError ? err.code : 'unreachable';
+    if (code === 'unauthorized') return void this.logout();
+    const shown = target.startsWith('s_') ? '' : `@${target}`;
+    if (code === 'passwordRequired' || code === 'wrongPassword') {
+      this.screen.set({ name: 'join', prefill: shown || target, needPassword: true, error: code === 'wrongPassword' ? 'join_wrongPassword' : null });
+      return;
+    }
+    const map: Record<string, MessageKey> = {
+      roomNotFound: 'join_roomNotFound',
       roomFull: 'roomFull',
       version: 'versionMismatch',
       timeout: 'hostNotResponding',
       signalingFailed: 'signalingFailed',
       unreachable: 'hostNotResponding',
+      banned: 'join_banned',
+      notAllowed: 'join_notAllowed',
+      ownerAway: 'join_ownerAway',
     };
-    this.notify(map[c] ?? 'somethingWrong', { code }, 'error');
-    this.screen.set(code ? { name: 'join', prefill: code } : { name: 'home' });
+    const key = map[code] ?? 'somethingWrong';
+    this.screen.set({ name: 'join', prefill: shown, needPassword: false, error: key });
   }
 
   private enterGame(session: NetworkSession, character: CharacterData): void {
-    // The owner keeps a local copy of the world, saved after every change.
-    if (session.role === 'owner') {
-      const state = session.client.state;
-      const save = () => this.persistence.saveSubspace(state.subspace as SubspaceData);
-      this.unsubAutosave?.();
-      const a = state.events.on('op', save);
-      const b = state.events.on('reset', save);
-      this.unsubAutosave = () => {
-        a();
-        b();
-      };
-    }
-    const offClosed = session.client.events.on('closed', () => {
-      offClosed();
-      this.notify(session.role === 'guest' ? 'hostLeft' : 'connectionLost', undefined, 'error');
+    const client = session.client;
+    const offKicked = client.events.on('kicked', (reason) => {
+      this.notify(`kicked_${reason}` as MessageKey, undefined, 'error');
+      // A banned account is signed out everywhere: its session is gone.
+      if (reason === 'account') {
+        session.close();
+        void this.logout();
+      } else this.leaveGame();
+    });
+    const offClosed = client.events.on('closed', () => {
+      this.notify(session.kind === 'p2p' ? 'hostLeft' : 'connectionLost', undefined, 'error');
       this.leaveGame();
     });
-    void this.persistence.setLastState('game');
+    session.onClose(() => {
+      offClosed();
+      offKicked();
+    });
+    // Share links point at this room from now on.
+    const url = new URL(location.href);
+    url.searchParams.set('join', `@${client.room.get().handle}`);
+    history.replaceState(null, '', url);
     this.screen.set({ name: 'game', session, character });
   }
 
   leaveGame(): void {
     const s = this.screen.get();
-    this.unsubAutosave?.();
-    this.unsubAutosave = null;
     this.persistence.flush();
     if (s.name === 'game') s.session.close();
-    this.home();
+    const url = new URL(location.href);
+    url.searchParams.delete('join');
+    history.replaceState(null, '', url);
+    this.openWorlds();
   }
 
   async saveSubspaceToFile(session: NetworkSession): Promise<void> {
@@ -404,7 +607,8 @@ export class AppController {
     const result = await this.readFile(file);
     if (!result) return;
     if (!result.subspace) return this.notify('fileNoSubspace', undefined, 'error');
-    session.client.replaceRoom(result.subspace);
+    // The room keeps its own id and @id; only the world inside changes.
+    session.client.replaceRoom({ ...result.subspace, id: session.client.state.subspace.id });
     this.notify('fileLoaded');
   }
 }

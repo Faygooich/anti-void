@@ -14,7 +14,10 @@ export const PART_PIXEL_LIMITS = { min: 4, max: 2048 } as const;
 export const MAX_SHEET_FRAMES = 32;
 /** Maximum uploaded image dimension on either side. */
 export const MAX_IMAGE_SIDE = 8192;
-export const MAX_ASSET_BYTES = 8 * 1024 * 1024;
+/** Largest uploadable image. */
+export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** Largest asset of any kind (background music is the big one). */
+export const MAX_ASSET_BYTES = 24 * 1024 * 1024;
 
 export const DEFAULT_PART_SIZES: Record<BodyPartId, { w: number; h: number }> = {
   head: { w: 256, h: 240 },

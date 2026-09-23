@@ -43,7 +43,8 @@ export const CAMERA = {
   far: 200,
   defaultYaw: Math.PI / 4,
   defaultPitch: 0.72,
-  minPitch: 0.3,
+  /** Nearly level: the camera can come down to about the Матия's eye height. */
+  minPitch: 0.03,
   maxPitch: 1.25,
   defaultDistance: 15,
   minDistance: 6,

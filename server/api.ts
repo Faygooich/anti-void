@@ -1,0 +1,396 @@
+import { createHash } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { APP_VERSION } from '../src/config/app';
+import { MAX_ASSET_BYTES } from '../src/config/character';
+import { PROTOCOL_VERSION } from '../src/config/net';
+import { normalizeHandle, normalizeUsername } from '../src/model/handle';
+import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
+import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
+import { createEmptySubspace } from '../src/model/subspace';
+import { SERVER } from './config';
+import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
+import type { FsAssetRepository } from './fsAssets';
+import type { RoomRegistry } from './rooms';
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    /** Extra fields for the client (e.g. a ban's reason and end). */
+    readonly extra: Record<string, unknown> = {},
+  ) {
+    super(code);
+  }
+}
+
+const banInfo = (ban: AccountBan) => ({ reason: ban.reason, until: ban.until });
+
+function send(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new HttpError(413, 'tooLarge');
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readJson<T>(req: IncomingMessage, schema: z.ZodType<T>, limit = 256 * 1024): Promise<T> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse((await readBody(req, limit)).toString('utf8'));
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400, 'invalid');
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new HttpError(400, 'invalid');
+  return parsed.data;
+}
+
+/** Simple sliding-window limiter for login/registration, per client address. */
+class RateLimiter {
+  private hits = new Map<string, number[]>();
+  constructor(
+    private readonly max: number,
+    private readonly windowMs: number,
+  ) {}
+  allow(key: string): boolean {
+    const t = Date.now();
+    const list = (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs);
+    list.push(t);
+    this.hits.set(key, list);
+    if (this.hits.size > 10_000) this.hits.clear();
+    return list.length <= this.max;
+  }
+}
+
+const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
+const MIN_PASSWORD = 6;
+const HOME_BOOK = 'home';
+
+export interface Api {
+  handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
+  /** The account behind a bearer token (used by the WebSocket router too). */
+  userFromToken(token: string | null): User | null;
+}
+
+export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository): Api {
+  const authLimiter = new RateLimiter(20, 60_000);
+
+  const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
+
+  const bearer = (req: IncomingMessage) => {
+    const h = req.headers.authorization ?? '';
+    return h.startsWith('Bearer ') ? h.slice(7).trim() : null;
+  };
+
+  const requireUser = (req: IncomingMessage): User => {
+    const user = userFromToken(bearer(req));
+    if (!user) throw new HttpError(401, 'unauthorized');
+    return user;
+  };
+
+  const isStaff = (u: User) => u.role !== 'user';
+
+  const requireStaff = (req: IncomingMessage): User => {
+    const user = requireUser(req);
+    if (!isStaff(user)) throw new HttpError(403, 'forbidden');
+    return user;
+  };
+
+  const summary = (r: SubspaceRow, role: 'owner' | 'editor' | 'guest') => ({
+    id: r.id,
+    handle: r.handle,
+    name: r.name,
+    owner: r.ownerName,
+    access: r.access,
+    hasPassword: r.hasPassword,
+    objectCount: r.objectCount,
+    modifiedAt: r.modifiedAt,
+    online: rooms.online(r.id),
+    openWhenAway: r.openWhenAway,
+    ownerOnline: rooms.ownerOnline(r.id),
+    role,
+  });
+
+  const ownedRow = (user: User, id: string): SubspaceRow => {
+    const row = db.subspaceRow(id);
+    if (!row) throw new HttpError(404, 'roomNotFound');
+    if (row.ownerId !== user.id && !isStaff(user)) throw new HttpError(403, 'forbidden');
+    return row;
+  };
+
+  const guestbookDraft = z.object({
+    text: z.string().max(LIMITS.maxGuestbookText),
+    portrait: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    drawing: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    link: z.string().max(40).nullable(),
+  });
+
+  async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://x');
+    const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
+    const method = req.method ?? 'GET';
+    const ip = req.socket.remoteAddress ?? '?';
+
+    // ── info ──
+    if (parts[0] === 'info' && method === 'GET') {
+      const stats = db.stats();
+      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, rooms: rooms.size, ...stats });
+    }
+
+    // ── auth ──
+    if (parts[0] === 'auth') {
+      if (method !== 'POST') throw new HttpError(405, 'invalid');
+      if (parts[1] === 'logout') {
+        const token = bearer(req);
+        if (token) db.deleteSession(token);
+        return send(res, 200, { ok: true });
+      }
+      if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+      const body = await readJson(req, credentials);
+      const username = normalizeUsername(body.username);
+      if (!username) throw new HttpError(400, 'badUsername');
+      if (parts[1] === 'register') {
+        if (!SERVER.openRegistration) throw new HttpError(403, 'registrationClosed');
+        if (body.password.length < MIN_PASSWORD) throw new HttpError(400, 'weakPassword');
+        const ipBan = db.ipBan(ip);
+        if (ipBan) throw new HttpError(403, 'accountBanned', banInfo(ipBan));
+        const user = await db.createUser(username, body.password);
+        if (!user) throw new HttpError(409, 'usernameTaken');
+        db.recordIp(user.id, ip);
+        return send(res, 200, { token: db.createSession(user.id), user });
+      }
+      if (parts[1] === 'login') {
+        const user = await db.checkLogin(username, body.password);
+        if (!user) throw new HttpError(401, 'badLogin');
+        const ban = db.activeBan(user.id);
+        if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
+        db.recordIp(user.id, ip);
+        return send(res, 200, { token: db.createSession(user.id), user });
+      }
+      throw new HttpError(404, 'notFound');
+    }
+
+    // ── me ──
+    if (parts[0] === 'me') {
+      const user = requireUser(req);
+      if (method === 'GET' && !parts[1]) return send(res, 200, { user });
+      if (method === 'POST' && parts[1] === 'password') {
+        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));
+        if (!(await db.checkPassword(user.id, body.current))) throw new HttpError(403, 'badPassword');
+        if (body.next.length < MIN_PASSWORD) throw new HttpError(400, 'weakPassword');
+        await db.setPassword(user.id, body.next);
+        if (body.logoutOthers) db.deleteSessions(user.id, bearer(req));
+        return send(res, 200, { ok: true });
+      }
+      if (method === 'POST' && parts[1] === 'username') {
+        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        const body = await readJson(req, z.object({ username: z.string().max(64), password: z.string().max(200) }));
+        if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+        const username = normalizeUsername(body.username);
+        if (!username) throw new HttpError(400, 'badUsername');
+        if (username !== user.username && !db.renameUser(user.id, username)) throw new HttpError(409, 'usernameTaken');
+        return send(res, 200, { user: db.user(user.id) });
+      }
+      if (method === 'POST' && parts[1] === 'logout-all') {
+        db.deleteSessions(user.id);
+        return send(res, 200, { ok: true });
+      }
+      if (method === 'PUT') {
+        const body = await readJson(req, z.object({ activeMatiaId: z.string().max(64).nullable() }));
+        db.setActiveMatia(user.id, body.activeMatiaId);
+        return send(res, 200, { user: db.user(user.id) });
+      }
+    }
+
+    // ── Матии ──
+    if (parts[0] === 'matias') {
+      const user = requireUser(req);
+      if (method === 'GET' && !parts[1]) return send(res, 200, { matias: db.listMatias(user.id) });
+      if (method === 'PUT' && parts[1]) {
+        const body = await readJson(req, z.object({ character: characterSchema }), 2 * 1024 * 1024);
+        if (body.character.id !== parts[1]) throw new HttpError(400, 'invalid');
+        const exists = db.listMatias(user.id).some((m) => m.character.id === parts[1]);
+        if (!exists && db.countMatias(user.id) >= SERVER.maxMatiasPerUser) throw new HttpError(403, 'tooManyMatias');
+        db.saveMatia(user.id, body.character);
+        return send(res, 200, { ok: true });
+      }
+      if (method === 'DELETE' && parts[1]) {
+        db.deleteMatia(user.id, parts[1]);
+        if (user.activeMatiaId === parts[1]) db.setActiveMatia(user.id, null);
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // ── assets (content-addressed; reading needs no account, writing does) ──
+    if (parts[0] === 'assets' && parts[1]) {
+      const id = parts[1];
+      if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpError(400, 'invalid');
+      if (method === 'GET' || method === 'HEAD') {
+        const asset = await assets.get(id);
+        if (!asset) throw new HttpError(404, 'notFound');
+        res.writeHead(200, { 'Content-Type': asset.mime || 'application/octet-stream', 'Content-Length': asset.bytes.length, 'Cache-Control': 'public, max-age=31536000, immutable' });
+        return void res.end(method === 'HEAD' ? undefined : Buffer.from(asset.bytes));
+      }
+      if (method === 'PUT') {
+        requireUser(req);
+        if (await assets.has(id)) return send(res, 200, { ok: true });
+        const bytes = await readBody(req, MAX_ASSET_BYTES);
+        if (createHash('sha256').update(bytes).digest('hex') !== id) throw new HttpError(400, 'checksum');
+        const mime = String(req.headers['content-type'] ?? 'application/octet-stream').split(';')[0]!;
+        if (!/^(image|audio)\//.test(mime)) throw new HttpError(415, 'unsupported');
+        await assets.put(id, mime, new Uint8Array(bytes));
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // ── subspaces ──
+    if (parts[0] === 'subspaces') {
+      if (parts[1] === 'check' && method === 'GET') {
+        const handle = normalizeHandle(url.searchParams.get('handle') ?? '');
+        return send(res, 200, { handle, available: !!handle && !db.handleTaken(handle) });
+      }
+      if (parts[1] === 'public' && method === 'GET') {
+        return send(res, 200, { subspaces: db.listPublic().map((r) => summary(r, 'guest')) });
+      }
+      const user = requireUser(req);
+      if (!parts[1] && method === 'GET') {
+        return send(res, 200, {
+          mine: db.listOwned(user.id).map((r) => summary(r, 'owner')),
+          shared: db.listShared(user.id).map((r) => summary(r, r.role)),
+          // Your own public subspaces are listed too (as yours) — so you see what others see.
+          public: db.listPublic().map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')),
+        });
+      }
+      if (!parts[1] && method === 'POST') {
+        const body = await readJson(req, z.object({ name: z.string().min(1).max(64), handle: z.string().max(40), subspace: subspaceSchema.nullable() }), 8 * 1024 * 1024);
+        const handle = normalizeHandle(body.handle);
+        if (!handle) throw new HttpError(400, 'badHandle');
+        if (db.countOwned(user.id) >= SERVER.maxSubspacesPerUser) throw new HttpError(403, 'tooManySubspaces');
+        if (db.handleTaken(handle)) throw new HttpError(409, 'handleTaken');
+        // The server issues the stable id; an imported world keeps its contents, not its id.
+        const base = body.subspace ?? createEmptySubspace(body.name);
+        const subspace = { ...base, id: newServerId('s_'), name: body.name.trim() };
+        const row = db.createSubspace(user.id, handle, subspace);
+        if (!row) throw new HttpError(409, 'handleTaken');
+        return send(res, 200, { subspace: summary(row, 'owner') });
+      }
+      if (parts[1] && parts[2] === 'data' && method === 'GET') {
+        const stored = db.loadSubspace(parts[1]);
+        if (!stored) throw new HttpError(404, 'roomNotFound');
+        const kinds = db.memberKinds(stored.id, user.id);
+        if (stored.ownerId !== user.id && !kinds.includes('editor') && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        const live = rooms.open(stored.id);
+        return send(res, 200, { subspace: live?.state.subspace ?? stored.subspace, version: live?.state.version ?? stored.version });
+      }
+      if (parts[1] && !parts[2] && method === 'DELETE') {
+        const row = ownedRow(user, parts[1]);
+        rooms.remove(row.id);
+        db.deleteSubspace(row.id);
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // ── admin (staff) ──
+    if (parts[0] === 'admin') {
+      const staff = requireStaff(req);
+      if (parts[1] === 'users' && !parts[2] && method === 'GET') {
+        return send(res, 200, { users: db.listUsers(url.searchParams.get('q') ?? '') });
+      }
+      if (parts[1] === 'subspaces' && method === 'GET') {
+        return send(res, 200, { subspaces: db.listAllSubspaces(url.searchParams.get('q') ?? '').map((r) => summary(r, 'guest')) });
+      }
+      if (parts[1] === 'users' && parts[2] && method === 'POST') {
+        const target = db.user(parts[2]);
+        if (!target) throw new HttpError(404, 'notFound');
+        // Admins can't be touched; moderators only by admins.
+        if (target.role === 'admin' || (target.role === 'moderator' && staff.role !== 'admin') || target.id === staff.id) throw new HttpError(403, 'forbidden');
+        if (parts[3] === 'ban') {
+          const body = await readJson(req, z.object({ reason: z.string().max(300), minutes: z.number().int().min(1).max(525_600 * 10).nullable(), ip: z.boolean() }));
+          const until = body.minutes === null ? null : Date.now() + body.minutes * 60_000;
+          db.banUser(target.id, staff.id, body.reason.trim() || '—', until, body.ip);
+          rooms.accountBanned(target.id);
+          console.log(`[admin] @${staff.username} banned @${target.username}${until ? ` until ${new Date(until).toISOString()}` : ' permanently'}${body.ip ? ' (+IP)' : ''}`);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'unban') {
+          db.unbanUser(target.id);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'moderator') {
+          if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+          const body = await readJson(req, z.object({ on: z.boolean() }));
+          db.setModerator(target.id, body.on);
+          return send(res, 200, { ok: true });
+        }
+      }
+    }
+
+    // ── the guestbook on Anti-void's main page ──
+    if (parts[0] === 'guestbook') {
+      if (method === 'GET' && !parts[1]) {
+        const limit = Math.min(LIMITS.maxGuestbookEntries, Number(url.searchParams.get('limit') ?? LIMITS.maxGuestbookEntries) || 20);
+        return send(res, 200, { entries: db.guestbookList(HOME_BOOK, limit) });
+      }
+      const user = requireUser(req);
+      if (method === 'POST' && !parts[1]) {
+        const draft = await readJson(req, guestbookDraft);
+        const text = draft.text.trim();
+        if (!text && !draft.drawing) throw new HttpError(400, 'invalid');
+        const last = db.guestbookLastPost(HOME_BOOK, user.id);
+        if (last !== null && Date.now() - last < GUESTBOOK_COOLDOWN_MS && !isStaff(user)) throw new HttpError(429, 'tooFast', { retryAt: last + GUESTBOOK_COOLDOWN_MS });
+        for (const a of [draft.portrait, draft.drawing]) if (a && !(await assets.has(a))) throw new HttpError(400, 'invalid');
+        const me = db.listMatias(user.id).find((m) => m.character.id === user.activeMatiaId)?.character;
+        const entry = {
+          id: newServerId('g_'),
+          authorId: user.id,
+          username: user.username,
+          matiaName: me?.name ?? '',
+          text,
+          portrait: draft.portrait,
+          drawing: draft.drawing,
+          link: draft.link ? normalizeHandle(draft.link) : null,
+          createdAt: new Date().toISOString(),
+        };
+        db.guestbookAdd(HOME_BOOK, entry);
+        return send(res, 200, { entry });
+      }
+      if (method === 'DELETE' && parts[1]) {
+        const entry = db.guestbookGet(HOME_BOOK, parts[1]);
+        if (!entry) throw new HttpError(404, 'notFound');
+        if (entry.authorId !== user.id && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        db.guestbookRemove(HOME_BOOK, entry.id);
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    throw new HttpError(404, 'notFound');
+  }
+
+  return {
+    userFromToken,
+    async handle(req, res) {
+      res.setHeader('Access-Control-Allow-Origin', SERVER.corsOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      if (req.method === 'OPTIONS') return void res.writeHead(204).end();
+      try {
+        await route(req, res);
+      } catch (err) {
+        if (err instanceof HttpError) return send(res, err.status, { error: err.code, ...err.extra });
+        console.error(err);
+        send(res, 500, { error: 'server' });
+      }
+    },
+  };
+}

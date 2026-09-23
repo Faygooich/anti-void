@@ -1,7 +1,7 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionRule } from '../types/interaction';
-import type { SpatialObject, SubspaceData, SubspaceObject, WallId, WallObject } from '../types/subspace';
+import type { SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, WallId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
 
@@ -16,7 +16,12 @@ export function createEmptySubspace(name: string): SubspaceData {
     objects: [],
     variables: {},
     spawn: { x: 0, y: 0 },
+    music: createMusic(),
   };
+}
+
+export function createMusic(): SubspaceMusic {
+  return { playing: false, mode: 'list', volume: 0.6, tracks: [], playback: { trackId: null, startedAt: 0, pausedAt: null } };
 }
 
 function emptySheet(w: number, h: number): SpriteSheet {
@@ -38,6 +43,7 @@ export function createWallObject(name: string, wallId: WallId, x: number, y: num
     animation: { playing: false, loop: true },
     rules: [],
     localVars: {},
+    hitbox: { mode: 'auto', rects: [] },
     wallId,
     local: { x, y },
     depthOffset: 0.02,
@@ -59,11 +65,28 @@ export function createSpatialObject(name: string, x: number, z: number): Spatial
     animation: { playing: false, loop: true },
     rules: [],
     localVars: {},
+    hitbox: { mode: 'auto', rects: [] },
     position: { x, y: 0, z },
     anchor: { x: 0.5, y: 0 },
     billboard: 'yaw',
     collision: { enabled: true, width: 0.8, depth: 0.5 },
   };
+}
+
+/**
+ * The guestbook, as a thing standing in the room: walk up, press E, and it opens. It's an
+ * ordinary object with one rule, so the owner can give it any picture or move it anywhere.
+ */
+export function createGuestbookObject(name: string, x: number, z: number): SpatialObject {
+  const o = createSpatialObject(name, x, z);
+  o.size = { w: 0.7, h: 0.9 };
+  o.collision = { enabled: true, width: 0.6, depth: 0.4 };
+  o.rules = [{ id: newId('r_'), enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'always' }], actions: [{ type: 'openGuestbook' }], cooldown: 0.5 }];
+  return o;
+}
+
+export function hasGuestbookObject(subspace: Readonly<SubspaceData>): boolean {
+  return subspace.objects.some((o) => o.rules.some((r) => r.actions.some((a) => a.type === 'openGuestbook')));
 }
 
 export function createRule(): InteractionRule {
@@ -97,8 +120,13 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   return [...ids];
 }
 
+export function musicAssetIds(music: SubspaceMusic): string[] {
+  return music.tracks.flatMap((t) => (t.source.kind === 'asset' ? [t.source.assetId] : []));
+}
+
 export function subspaceAssetIds(subspace: SubspaceData): string[] {
   const ids = new Set<string>();
   for (const o of subspace.objects) for (const a of objectAssetIds(o)) ids.add(a);
+  for (const a of musicAssetIds(subspace.music)) ids.add(a);
   return [...ids];
 }

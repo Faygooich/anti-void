@@ -1,18 +1,25 @@
 import * as THREE from 'three';
+import { hitRectsContain } from '../../model/hitbox';
 import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
-import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV } from '../rendering/sprite';
+import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 
 const SELECTED_TINT = new THREE.Color(0xdde6ff);
 const WHITE = new THREE.Color(0xffffff);
 /** Opacity of hidden objects while the owner edits (so they can still be found). */
 const GHOST_OPACITY = 0.3;
+/**
+ * Objects that overlap are set apart by this much per place in the object list (later objects in
+ * front), so two sprites never share a depth and never flicker against each other.
+ */
+export const STACK_GAP = 0.004;
 
 /**
- * Shared behaviour of placed objects: sprite texture and frames, and the soft motion —
- * floating in on creation, a small crouch-and-settle when moved, fading on hide/delete.
+ * Shared behaviour of placed objects: sprite texture and frames (sheet or animated GIF), the
+ * hitbox, and the soft motion — floating in on creation, a small crouch-and-settle when moved,
+ * fading on hide/delete.
  */
 export abstract class ObjectView<T extends SubspaceObject> {
   readonly group = new THREE.Group();
@@ -24,6 +31,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
   protected readonly px = new Spring(0, softSpring);
   protected readonly py = new Spring(0, softSpring);
   protected readonly pz = new Spring(0, softSpring);
+  /** Position in the object list — decides who is in front when objects overlap. */
+  protected stack = 0;
   private texture: SpriteTexture | null = null;
   private textureKey = '';
   private unsub: (() => void) | null = null;
@@ -53,6 +62,12 @@ export abstract class ObjectView<T extends SubspaceObject> {
     return this.object;
   }
 
+  setStack(index: number): void {
+    if (index === this.stack) return;
+    this.stack = index;
+    this.layout();
+  }
+
   /** Apply new data from the shared state. */
   apply(object: T): void {
     const moved = this.placementKey(object) !== this.placementKey(this.object);
@@ -63,7 +78,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
   }
 
   playOnce(): void {
-    this.onceUntil = this.clock + this.object.sprite.frameCount / Math.max(0.5, this.object.sprite.fps);
+    const anim = this.texture?.anim;
+    const seconds = anim ? anim.delays.reduce((a, b) => a + b, 0) / 1000 : this.object.sprite.frameCount / Math.max(0.5, this.object.sprite.fps);
+    this.onceUntil = this.clock + seconds;
     this.clock = Math.floor(this.clock);
   }
 
@@ -73,6 +90,22 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.appear.target = 0;
   }
 
+  /**
+   * Whether a world-space point on the sprite's plane hits the object: anywhere on the frame in
+   * `sprite` mode, only inside the hitbox rectangles otherwise.
+   */
+  hits(point: THREE.Vector3): boolean {
+    const hb = this.object.hitbox;
+    if (hb.mode === 'sprite' || !hb.rects.length) return true;
+    const local = this.mesh.worldToLocal(point.clone());
+    const a = this.anchor();
+    let u = local.x + a.x;
+    const v = local.y + a.y;
+    if (this.object.flipX) u = 1 - u;
+    return hitRectsContain(hb.rects, u, v);
+  }
+
+  protected abstract anchor(): { x: number; y: number };
   protected abstract placementKey(object: T): string;
   /** Position targets, sizes, rotation. */
   protected abstract layout(): void;
@@ -90,15 +123,18 @@ export abstract class ObjectView<T extends SubspaceObject> {
     setAnchor(this.mesh.geometry, x, y);
   }
 
-  update(dt: number, camera: THREE.Camera): void {
+  /** `fade` < 1 while the wall behind the object is faded out by the camera. */
+  update(dt: number, camera: THREE.Camera, fade = 1): void {
     this.clock += dt;
     const o = this.object;
     const a = Math.max(0, Math.min(1.05, this.appear.update(dt)));
     const visibleTarget = o.visible ? 1 : this.editorMode ? GHOST_OPACITY : 0;
     const m = this.mesh.material;
-    m.opacity = a * visibleTarget;
+    m.opacity = Math.min(1, a * visibleTarget) * fade;
     m.transparent = true;
     m.depthWrite = m.opacity > 0.95;
+    // Faded with its wall: drawn after the wall so the room behind shows through both.
+    this.mesh.renderOrder = fade < 0.985 ? 11 : 0;
     this.mesh.visible = m.opacity > 0.01;
     m.color.lerpColors(WHITE, SELECTED_TINT, this.selected && this.editorMode ? 1 : 0);
 
@@ -118,9 +154,18 @@ export abstract class ObjectView<T extends SubspaceObject> {
 
   private updateFrame(): void {
     const s = this.object.sprite;
+    const anim = this.texture?.anim ?? null;
+    const playing = this.object.animation.playing || this.clock < this.onceUntil;
+    if (anim) {
+      const frame = playing ? anim.frameAt(this.clock) : 0;
+      if (frame === this.shownFrame) return;
+      this.shownFrame = frame;
+      setUvRect(this.mesh.geometry, anim.frames[frame]!, this.object.flipX);
+      return;
+    }
     const count = s.assetId ? s.frameCount : 1;
     let frame = 0;
-    if (count > 1 && (this.object.animation.playing || this.clock < this.onceUntil)) frame = Math.floor(this.clock * s.fps) % count;
+    if (count > 1 && playing) frame = Math.floor(this.clock * s.fps) % count;
     if (frame === this.shownFrame) return;
     this.shownFrame = frame;
     setFrameUV(this.mesh.geometry, frame, count, this.object.flipX);
@@ -130,7 +175,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const s = this.object.sprite;
     const shape = this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
-    const key = `${s.assetId ?? shape}|${s.pixelArt}|${s.frameWidth * frames}x${s.frameHeight}|${this.object.flipX}`;
+    const key = `${s.assetId ?? shape}|${s.pixelArt}|${s.frameWidth * frames}x${s.frameHeight}|${this.object.flipX}|${frames}`;
     if (key === this.textureKey) return;
     this.textureKey = key;
     this.shownFrame = -1;
@@ -143,6 +188,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.unsub = tex.onChange((t) => {
       this.mesh.material.map = t;
       this.mesh.material.needsUpdate = true;
+      this.shownFrame = -1; // a GIF atlas replaced the placeholder: frames are laid out differently
     });
   }
 

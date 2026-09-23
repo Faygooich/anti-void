@@ -6,12 +6,19 @@ import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, setAnchor, setFrameUV } from '../rendering/sprite';
+import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { computeLayout, type CharacterLayout } from './layout';
 
 /** Depth step between layers inside the billboard, metres — enough to sort, too small to see. */
-const LAYER_DEPTH = 0.012;
+const LAYER_DEPTH = 0.02;
+/**
+ * Parts on the same layer (both legs, both arms) still get their own depth, in bone order, so
+ * overlapping ones never z-fight. BONE_ORDER.length × this stays below one LAYER_DEPTH.
+ */
+const TIE_DEPTH = 0.0025;
+/** Two Матии standing in one spot get slightly different depths, so they never flicker. */
+const INSTANCE_DEPTH_JITTER = 0.03;
 
 interface PartNode {
   joint: THREE.Group;
@@ -63,12 +70,15 @@ export class SpriteCharacterRenderer {
       new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: RENDER.contactShadowOpacity }),
     );
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.005;
-    this.shadow.renderOrder = -0.5;
+    this.shadow.position.y = 0.012;
+    this.shadow.renderOrder = -1000;
 
     this.root.add(this.shadow, this.scaleGroup);
+    // A Group's renderOrder keeps this Матия's parts together when sorting (see `setDrawOrder`).
+    this.root.renderOrder = 1;
     this.scaleGroup.add(this.billboard);
     this.billboard.add(this.lift);
+    this.lift.position.z = Math.random() * INSTANCE_DEPTH_JITTER;
 
     for (const id of BONE_ORDER) {
       const joint = new THREE.Group();
@@ -120,7 +130,11 @@ export class SpriteCharacterRenderer {
       node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, 0);
       node.mesh.scale.set(part.width, part.height, 1);
       // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
-      node.mesh.position.z = part.layer * LAYER_DEPTH;
+      const index = BONE_ORDER.indexOf(id);
+      node.mesh.position.z = part.layer * LAYER_DEPTH + index * TIE_DEPTH;
+      // A fixed draw order inside the Матия: soft (semi-transparent) edges never flicker as the
+      // parts swing and their distances to the camera trade places.
+      node.mesh.renderOrder = part.layer * BONE_ORDER.length + index;
       setAnchor(node.mesh.geometry, part.anchor.x, part.anchor.y);
       // Without an image the placeholder is a single frame, whatever the sheet settings say.
       const hasImage = src.sprite.assetId !== null;
@@ -149,7 +163,13 @@ export class SpriteCharacterRenderer {
     node.unsubscribe = tex.onChange((t) => {
       node.mesh.material.map = t;
       node.mesh.material.needsUpdate = true;
+      node.shownFrame = -1;
     });
+  }
+
+  /** Several Матии: the caller orders them back to front so they draw as whole figures. */
+  setDrawOrder(order: number): void {
+    this.root.renderOrder = order;
   }
 
   playEmote(id: EmoteId): void {
@@ -163,7 +183,8 @@ export class SpriteCharacterRenderer {
   update(dt: number, input: CharacterFrameInput): void {
     const pose = this.animator.step(dt, input);
     this.billboard.rotation.y = input.cameraYaw;
-    this.facing.target = input.facing;
+    // Art drawn looking left is mirrored, so the Матия always faces where it walks.
+    this.facing.target = input.facing * (this.character.artFacing === 'left' ? -1 : 1);
     this.billboard.scale.x = this.facing.update(dt) * pose.spin;
     this.applyPose(pose, input.lift);
     this.updateFrames(pose.frameState);
@@ -190,6 +211,15 @@ export class SpriteCharacterRenderer {
     const t = this.animator.frameTime;
     for (const id of BONE_ORDER) {
       const node = this.nodes[id];
+      const anim = node.texture?.anim;
+      if (anim) {
+        // An animated GIF part plays by its own timing, whatever the Матия is doing.
+        const f = anim.frameAt(t);
+        if (f === node.shownFrame) continue;
+        node.shownFrame = f;
+        setUvRect(node.mesh.geometry, anim.frames[f]!, node.flipX);
+        continue;
+      }
       // An empty list means "cycle through the whole sheet"; one frame means a still image.
       const list = node.frames[state].length ? node.frames[state] : node.frames.idle.length && state === 'idle' ? node.frames.idle : null;
       const frame = list ? list[Math.floor(t * node.fps) % list.length]! : Math.floor(t * node.fps) % node.frameCount;

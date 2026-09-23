@@ -28,6 +28,53 @@ const rect = (w, h, rgb, frames = 1) => (x, y) => {
   const inside = lx > pad && lx < fw - pad && y > pad && y < h - pad;
   return inside ? [rgb[0], (rgb[1] + f * 30) % 256, rgb[2], 255] : [0, 0, 0, 0];
 };
+/**
+ * A minimal animated GIF: 2-bit palette (index 0 transparent), LZW "uncompressed" — a clear code
+ * every two literals keeps the code size at 3 bits, so no dictionary is needed.
+ */
+function gif(w, h, frames, delayCs) {
+  const bytes = [];
+  const u16 = (v) => bytes.push(v & 255, v >> 8);
+  bytes.push(...Buffer.from('GIF89a'));
+  u16(w); u16(h);
+  bytes.push(0xf1, 0, 0); // global colour table, 4 entries
+  bytes.push(0, 0, 0, 240, 120, 150, 120, 200, 140, 90, 110, 220);
+  bytes.push(0x21, 0xff, 11, ...Buffer.from('NETSCAPE2.0'), 3, 1, 0, 0, 0); // loop forever
+  for (const pixel of frames) {
+    bytes.push(0x21, 0xf9, 4, 0x09, delayCs & 255, delayCs >> 8, 0, 0); // disposal 2, transparent index 0
+    bytes.push(0x2c); u16(0); u16(0); u16(w); u16(h); bytes.push(0);
+    bytes.push(2); // LZW minimum code size
+    const codes = [4];
+    let n = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      codes.push(pixel(x, y));
+      if (++n % 2 === 0) codes.push(4);
+    }
+    codes.push(5);
+    const out = [];
+    let acc = 0, bits = 0;
+    for (const c of codes) { acc |= c << bits; bits += 3; while (bits >= 8) { out.push(acc & 255); acc >>= 8; bits -= 8; } }
+    if (bits) out.push(acc & 255);
+    for (let i = 0; i < out.length; i += 255) { const part = out.slice(i, i + 255); bytes.push(part.length, ...part); }
+    bytes.push(0);
+  }
+  bytes.push(0x3b);
+  return Buffer.from(bytes);
+}
+
+/** One second of a soft sine as 16-bit mono WAV, for the music player. */
+function wav(seconds, freq) {
+  const rate = 8000; const n = rate * seconds; const data = Buffer.alloc(n * 2);
+  for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * freq * i) / rate) * 6000), i * 2);
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+
+// An arch: two pillars and a lintel, empty in the middle — AUTO must leave the opening walkable.
+const arch = (w, h) => (x, y) => (x < w * 0.25 || x > w * 0.75 || y < h * 0.2 ? [180, 160, 140, 255] : [0, 0, 0, 0]);
+
 mkdirSync('e2e/out/sprites', { recursive: true });
 const files = {
   'head.png': png(256, 240, ellipse(256, 240, [255, 196, 170])),
@@ -37,6 +84,11 @@ const files = {
   'poster.png': png(360, 480, rect(360, 480, [240, 120, 150])),
   'lamp-sheet.png': png(400, 300, ellipse(400, 300, [255, 220, 90], 2)),
   'wrong.png': png(100, 100, rect(100, 100, [10, 10, 10])),
+  'arch.png': png(200, 200, arch(200, 200)),
+  'blink.gif': gif(48, 64, [(x, y) => (x > 6 && x < 42 && y > 6 && y < 58 ? 1 : 0), (x, y) => (x > 12 && x < 36 && y > 12 && y < 52 ? 2 : 3)], 20),
+  // Dithered transparency (checkerboard alpha), several frames — the slow case for AUTO hitboxes.
+  'dither.gif': gif(160, 160, [0, 1, 2, 3].map((f) => (x, y) => ((x + y + f) % 2 === 0 && Math.hypot(x - 80, y - 80) < 70 ? 1 + (f % 3) : 0)), 12),
+  'tune.wav': wav(2, 440),
 };
 for (const [name, data] of Object.entries(files)) writeFileSync(`e2e/out/sprites/${name}`, data);
 console.log('sprites:', Object.keys(files).join(', '));

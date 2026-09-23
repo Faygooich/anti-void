@@ -52,6 +52,7 @@ export function createDefaultCharacter(name: string): CharacterData {
     proportions: defaultProportions(),
     profileId: 'calm',
     customProfile: null,
+    artFacing: 'right',
   };
 }
 

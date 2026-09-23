@@ -22,8 +22,30 @@ export class AssetStore implements AssetRepository {
   readonly events = new Emitter<AssetEvents>();
   private known = new Set<string>();
   private urls = new Map<string, string>();
+  private fetching = new Map<string, Promise<boolean>>();
+  /** Where missing assets can be downloaded from (the Anti-void server), if anywhere. */
+  remote: ((id: string) => Promise<{ mime: string; bytes: Uint8Array } | null>) | null = null;
 
   constructor(private readonly kv: Kv) {}
+
+  /** Makes sure the assets are cached locally, downloading missing ones from `remote`. */
+  async ensure(ids: readonly string[]): Promise<void> {
+    await Promise.all([...new Set(ids)].map((id) => this.ensureOne(id)));
+  }
+
+  private ensureOne(id: string): Promise<boolean> {
+    const running = this.fetching.get(id);
+    if (running) return running;
+    const job = (async () => {
+      if (await this.has(id)) return true;
+      const got = await this.remote?.(id).catch(() => null);
+      if (!got) return false;
+      await this.put(id, got.mime, got.bytes);
+      return true;
+    })().finally(() => this.fetching.delete(id));
+    this.fetching.set(id, job);
+    return job;
+  }
 
   async has(id: string): Promise<boolean> {
     if (this.known.has(id)) return true;

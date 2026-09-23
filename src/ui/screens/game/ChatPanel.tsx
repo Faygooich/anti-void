@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import type { GameSession } from '../../../game/GameSession';
+import type { ChatLine } from '../../../game/GameStores';
+import { useI18n, type MessageKey } from '../../../i18n';
+import { LIMITS } from '../../../model/schemas';
+import { useStore } from '../../hooks';
+
+/** The window goes quiet this long after the last line when you're not typing. */
+const QUIET_MS = 8000;
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
+
+/**
+ * Roblox-style chat: a translucent log in the corner that fades when nothing happens, `/` to
+ * type, Enter to send, Esc to leave. Only what is said while you're here — nothing is stored.
+ */
+export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
+  const { t } = useI18n();
+  const { game } = props;
+  const lines = useStore(game.stores.chat);
+  const mutes = useStore(game.stores.chatMutes);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [quiet, setQuiet] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+
+  // "/" opens the chat from anywhere in the game.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || isTyping(e.target) || !props.enabled) return;
+      e.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [props.enabled]);
+
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    log.current?.scrollTo({ top: log.current.scrollHeight });
+    setQuiet(false);
+    if (open) return;
+    const timer = setTimeout(() => setQuiet(true), QUIET_MS);
+    return () => clearTimeout(timer);
+  }, [lines, open]);
+
+  const close = () => {
+    setOpen(false);
+    setText('');
+    input.current?.blur();
+  };
+
+  const send = () => {
+    if (text.trim()) game.sendChat(text);
+    close();
+  };
+
+  const render = (l: ChatLine) => {
+    if (l.kind === 'system') {
+      return (
+        <div key={l.id} className="chat-line chat-system">
+          {t(`chatSystem_${l.system}` as MessageKey, { who: l.text, track: l.text })}
+        </div>
+      );
+    }
+    if (mutes.has(l.authorId)) return null;
+    return (
+      <div key={l.id} className="chat-line">
+        <strong title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong> {l.text}
+      </div>
+    );
+  };
+
+  return (
+    <div className="chat" data-quiet={quiet && !open} onMouseEnter={() => setQuiet(false)}>
+      <div className="chat-log scroll" ref={log}>
+        {lines.length === 0 ? <div className="chat-line chat-system">{props.enabled ? t('chatHint') : t('chatDisabled')}</div> : lines.map(render)}
+      </div>
+      {open ? (
+        <input
+          ref={input}
+          className="input chat-input"
+          value={text}
+          maxLength={LIMITS.maxChat}
+          placeholder={t('chatPlaceholder')}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => !text && setOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') send();
+            if (e.key === 'Escape') close();
+            e.stopPropagation();
+          }}
+        />
+      ) : (
+        props.enabled && (
+          <button type="button" className="chat-open tiny" onClick={() => setOpen(true)}>
+            <span className="kbd">/</span> {t('chatOpen')}
+          </button>
+        )
+      )}
+    </div>
+  );
+}

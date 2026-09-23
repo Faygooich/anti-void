@@ -1,0 +1,651 @@
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import type { DatabaseSync } from 'node:sqlite';
+import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import type { AccessRecord } from '../src/network/authority/access';
+import type { CharacterData } from '../src/types/character';
+import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
+import type { SubspaceData } from '../src/types/subspace';
+
+const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
+
+// node:sqlite prints an ExperimentalWarning on load; it is stable enough for this and the noise
+// in the server log would only confuse people.
+const originalEmit = process.emitWarning;
+process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+  if (String(warning).includes('SQLite')) return;
+  (originalEmit as (...a: unknown[]) => void).call(process, warning, ...rest);
+}) as typeof process.emitWarning;
+const { DatabaseSync: Database } = await import('node:sqlite');
+
+/** `admin` comes from the ADMINS list (can't be banned or demoted); moderators are appointed by an admin. */
+export type UserRole = 'user' | 'moderator' | 'admin';
+
+export interface User {
+  id: string;
+  username: string;
+  createdAt: string;
+  activeMatiaId: string | null;
+  role: UserRole;
+}
+
+export interface AccountBan {
+  reason: string;
+  /** ms since epoch, or null for a permanent ban. */
+  until: number | null;
+}
+
+export interface AdminUserRow {
+  id: string;
+  username: string;
+  role: UserRole;
+  createdAt: string;
+  ban: AccountBan | null;
+  subspaces: number;
+}
+
+export interface StoredMatia {
+  character: CharacterData;
+  createdAt: string;
+  modifiedAt: string;
+}
+
+export interface SubspaceRow {
+  id: string;
+  handle: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  version: number;
+  access: AccessMode;
+  hasPassword: boolean;
+  openWhenAway: boolean;
+  objectCount: number;
+  createdAt: string;
+  modifiedAt: string;
+}
+
+export interface StoredSubspace extends SubspaceRow {
+  subspace: SubspaceData;
+  accessRecord: AccessRecord;
+}
+
+type MemberKind = 'editor' | 'whitelist' | 'ban' | 'mute';
+
+const SCHEMA_VERSION = 2;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  active_matia TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS matias (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  modified_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
+);
+CREATE TABLE IF NOT EXISTS subspaces (
+  id TEXT PRIMARY KEY,
+  handle TEXT NOT NULL UNIQUE,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  data TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  access TEXT NOT NULL,
+  password TEXT,
+  object_count INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  modified_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS subspaces_owner ON subspaces(owner_id);
+CREATE INDEX IF NOT EXISTS subspaces_access ON subspaces(access);
+CREATE TABLE IF NOT EXISTS subspace_members (
+  subspace_id TEXT NOT NULL REFERENCES subspaces(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  PRIMARY KEY (subspace_id, user_id, kind)
+);
+CREATE INDEX IF NOT EXISTS members_user ON subspace_members(user_id, kind);
+CREATE TABLE IF NOT EXISTS account_bans (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason TEXT NOT NULL,
+  until INTEGER,
+  by_user TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ip_bans (
+  ip TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  until INTEGER
+);
+CREATE TABLE IF NOT EXISTS guestbook_entries (
+  id TEXT PRIMARY KEY,
+  book_id TEXT NOT NULL,
+  author_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  matia_name TEXT NOT NULL,
+  text TEXT NOT NULL,
+  portrait TEXT,
+  drawing TEXT,
+  link TEXT,
+  created_at TEXT NOT NULL,
+  created_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS guestbook_book ON guestbook_entries(book_id, created_ms);
+CREATE INDEX IF NOT EXISTS guestbook_author ON guestbook_entries(book_id, author_id, created_ms);
+`;
+
+/** Columns added after the first release; added to older databases on start. */
+const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
+  ['subspaces', 'open_when_away', 'INTEGER NOT NULL DEFAULT 1'],
+  ['subspaces', 'chat_enabled', 'INTEGER NOT NULL DEFAULT 1'],
+  ['subspaces', 'guestbook_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
+  ['users', 'last_ip', 'TEXT'],
+];
+
+const now = () => new Date().toISOString();
+/** "a_b" → "%a\_b%": `_` and `%` are ordinary characters in names, not SQL wildcards. */
+const likePattern = (query: string) => `%${query.trim().replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+export const newServerId = (prefix: string) => prefix + randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, 'x');
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scrypt(password.normalize('NFKC'), salt, 32);
+  return `scrypt$${salt.toString('hex')}$${key.toString('hex')}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [algo, saltHex, keyHex] = stored.split('$');
+  if (algo !== 'scrypt' || !saltHex || !keyHex) return false;
+  const expected = Buffer.from(keyHex, 'hex');
+  const key = await scrypt(password.normalize('NFKC'), Buffer.from(saltHex, 'hex'), expected.length);
+  return key.length === expected.length && timingSafeEqual(key, expected);
+}
+
+interface SubspaceDbRow {
+  id: string;
+  handle: string;
+  owner_id: string;
+  owner_name: string;
+  name: string;
+  version: number;
+  access: string;
+  password: string | null;
+  open_when_away: number;
+  chat_enabled: number;
+  guestbook_enabled: number;
+  object_count: number;
+  created_at: string;
+  modified_at: string;
+  data?: string;
+}
+
+function toRow(r: SubspaceDbRow): SubspaceRow {
+  return {
+    id: r.id,
+    handle: r.handle,
+    ownerId: r.owner_id,
+    ownerName: r.owner_name,
+    name: r.name,
+    version: r.version,
+    access: r.access as AccessMode,
+    hasPassword: r.password !== null,
+    openWhenAway: r.open_when_away !== 0,
+    objectCount: r.object_count,
+    createdAt: r.created_at,
+    modifiedAt: r.modified_at,
+  };
+}
+
+const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at`;
+/** Subspaces of an account under an active ban are hidden everywhere. */
+const OWNER_NOT_BANNED = `NOT EXISTS (SELECT 1 FROM account_bans ab WHERE ab.user_id = s.owner_id AND (ab.until IS NULL OR ab.until > ?))`;
+
+interface GuestbookDbRow {
+  id: string;
+  author_id: string;
+  username: string;
+  matia_name: string;
+  text: string;
+  portrait: string | null;
+  drawing: string | null;
+  link: string | null;
+  created_at: string;
+}
+
+const toEntry = (r: GuestbookDbRow): GuestbookEntry => ({
+  id: r.id,
+  authorId: r.author_id,
+  username: r.username,
+  matiaName: r.matia_name,
+  text: r.text,
+  portrait: r.portrait,
+  drawing: r.drawing,
+  link: r.link,
+  createdAt: r.created_at,
+});
+
+/**
+ * The Anti-void server database (SQLite through node:sqlite — no native modules to build).
+ * Accounts and sessions, each player's Матии, and every subspace with its world, @handle,
+ * access rules and member lists. Subspaces live here permanently; the room process only keeps
+ * the running copy of the ones someone is in.
+ */
+export class AppDatabase {
+  private readonly db: DatabaseSync;
+
+  constructor(
+    file: string,
+    /** Usernames that are always admins (ADMINS env; @faygooich by default). */
+    private readonly admins: readonly string[] = [],
+  ) {
+    if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
+    this.db = new Database(file);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    this.db.exec(SCHEMA);
+    for (const [table, column, definition] of ADDED_COLUMNS) {
+      const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+      if (!cols.some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+    this.db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run('schema', String(SCHEMA_VERSION));
+  }
+
+  private roleFor(username: string, stored: string | null | undefined): UserRole {
+    if (this.admins.includes(username)) return 'admin';
+    return stored === 'moderator' ? 'moderator' : 'user';
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  private tx<T>(fn: () => T): T {
+    this.db.exec('BEGIN');
+    try {
+      const out = fn();
+      this.db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  // ── accounts ────────────────────────────────────────────────
+  async createUser(username: string, password: string): Promise<User | null> {
+    const hash = await hashPassword(password);
+    const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: this.roleFor(username, 'user') };
+    try {
+      this.db.prepare('INSERT INTO users(id, username, password, created_at) VALUES (?, ?, ?, ?)').run(user.id, username, hash, user.createdAt);
+    } catch {
+      return null; // username taken (UNIQUE)
+    }
+    return user;
+  }
+
+  async checkLogin(username: string, password: string): Promise<User | null> {
+    const row = this.db.prepare('SELECT id, password FROM users WHERE username = ?').get(username) as { id: string; password: string } | undefined;
+    if (!row) {
+      // Same work either way, so response time doesn't reveal which usernames exist.
+      await verifyPassword(password, 'scrypt$00000000000000000000000000000000$' + '0'.repeat(64));
+      return null;
+    }
+    return (await verifyPassword(password, row.password)) ? this.user(row.id) : null;
+  }
+
+  user(id: string): User | null {
+    const r = this.db.prepare('SELECT id, username, active_matia, created_at, role FROM users WHERE id = ?').get(id) as
+      | { id: string; username: string; active_matia: string | null; created_at: string; role: string }
+      | undefined;
+    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role) } : null;
+  }
+
+  userByName(username: string): User | null {
+    const r = this.db.prepare('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
+    return r ? this.user(r.id) : null;
+  }
+
+  async checkPassword(userId: string, password: string): Promise<boolean> {
+    const r = this.db.prepare('SELECT password FROM users WHERE id = ?').get(userId) as { password: string } | undefined;
+    return !!r && (await verifyPassword(password, r.password));
+  }
+
+  async setPassword(userId: string, password: string): Promise<void> {
+    this.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(await hashPassword(password), userId);
+  }
+
+  /** False when the new name is taken. Lists that cache the name are updated too. */
+  renameUser(userId: string, username: string): boolean {
+    try {
+      this.tx(() => {
+        this.db.prepare('UPDATE users SET username = ? WHERE id = ?').run(username, userId);
+        this.db.prepare('UPDATE subspace_members SET username = ? WHERE user_id = ?').run(username, userId);
+        this.db.prepare('UPDATE guestbook_entries SET username = ? WHERE author_id = ?').run(username, userId);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Signs the account out everywhere (or everywhere but the session `keepToken`). */
+  deleteSessions(userId: string, keepToken: string | null = null): void {
+    if (keepToken) this.db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, sha256(keepToken));
+    else this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+  }
+
+  recordIp(userId: string, ip: string): void {
+    this.db.prepare('UPDATE users SET last_ip = ? WHERE id = ?').run(ip, userId);
+  }
+
+  // ── bans & staff ────────────────────────────────────────────
+  activeBan(userId: string): AccountBan | null {
+    const r = this.db.prepare('SELECT reason, until FROM account_bans WHERE user_id = ?').get(userId) as { reason: string; until: number | null } | undefined;
+    if (!r || (r.until !== null && r.until <= Date.now())) return null;
+    return { reason: r.reason, until: r.until };
+  }
+
+  ipBan(ip: string): AccountBan | null {
+    const r = this.db.prepare('SELECT reason, until FROM ip_bans WHERE ip = ?').get(ip) as { reason: string; until: number | null } | undefined;
+    if (!r || (r.until !== null && r.until <= Date.now())) return null;
+    return { reason: r.reason, until: r.until };
+  }
+
+  banUser(userId: string, by: string, reason: string, until: number | null, alsoIp: boolean): void {
+    this.tx(() => {
+      this.db.prepare('INSERT OR REPLACE INTO account_bans(user_id, reason, until, by_user, created_at) VALUES (?, ?, ?, ?, ?)').run(userId, reason, until, by, now());
+      this.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      const ip = (this.db.prepare('SELECT last_ip FROM users WHERE id = ?').get(userId) as { last_ip: string | null } | undefined)?.last_ip;
+      if (alsoIp && ip) this.db.prepare('INSERT OR REPLACE INTO ip_bans(ip, user_id, reason, until) VALUES (?, ?, ?, ?)').run(ip, userId, reason, until);
+    });
+  }
+
+  unbanUser(userId: string): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM account_bans WHERE user_id = ?').run(userId);
+      this.db.prepare('DELETE FROM ip_bans WHERE user_id = ?').run(userId);
+    });
+  }
+
+  setModerator(userId: string, on: boolean): void {
+    this.db.prepare('UPDATE users SET role = ? WHERE id = ?').run(on ? 'moderator' : 'user', userId);
+  }
+
+  listUsers(query: string, limit = 200): AdminUserRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM subspaces s WHERE s.owner_id = u.id) AS n
+         FROM users u WHERE u.username LIKE ? ESCAPE '\\' ORDER BY u.created_at DESC LIMIT ?`,
+      )
+      .all(likePattern(query), limit) as { id: string; username: string; role: string; created_at: string; n: number }[];
+    return rows.map((r) => ({ id: r.id, username: r.username, role: this.roleFor(r.username, r.role), createdAt: r.created_at, ban: this.activeBan(r.id), subspaces: r.n }));
+  }
+
+  listAllSubspaces(query: string, limit = 300): SubspaceRow[] {
+    const q = likePattern(query);
+    return (
+      this.db
+        .prepare(
+          `SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id
+           WHERE s.name LIKE ? ESCAPE '\\' OR s.handle LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\' ORDER BY s.modified_at DESC LIMIT ?`,
+        )
+        .all(q, q, q, limit) as unknown as SubspaceDbRow[]
+    ).map(toRow);
+  }
+
+  ownedIds(userId: string): string[] {
+    return (this.db.prepare('SELECT id FROM subspaces WHERE owner_id = ?').all(userId) as { id: string }[]).map((r) => r.id);
+  }
+
+  // ── guestbooks (a subspace id, or "home" for the main page) ─
+  guestbookList(bookId: string, limit: number): GuestbookEntry[] {
+    return (this.db.prepare('SELECT * FROM guestbook_entries WHERE book_id = ? ORDER BY created_ms DESC LIMIT ?').all(bookId, limit) as unknown as GuestbookDbRow[]).map(toEntry);
+  }
+
+  guestbookGet(bookId: string, id: string): GuestbookEntry | null {
+    const r = this.db.prepare('SELECT * FROM guestbook_entries WHERE book_id = ? AND id = ?').get(bookId, id) as unknown as GuestbookDbRow | undefined;
+    return r ? toEntry(r) : null;
+  }
+
+  guestbookAdd(bookId: string, e: GuestbookEntry): void {
+    this.db
+      .prepare(
+        `INSERT INTO guestbook_entries(id, book_id, author_id, username, matia_name, text, portrait, drawing, link, created_at, created_ms)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(e.id, bookId, e.authorId, e.username, e.matiaName, e.text, e.portrait, e.drawing, e.link, e.createdAt, Date.parse(e.createdAt));
+  }
+
+  guestbookRemove(bookId: string, id: string): void {
+    this.db.prepare('DELETE FROM guestbook_entries WHERE book_id = ? AND id = ?').run(bookId, id);
+  }
+
+  guestbookLastPost(bookId: string, authorId: string): number | null {
+    const r = this.db.prepare('SELECT MAX(created_ms) AS t FROM guestbook_entries WHERE book_id = ? AND author_id = ?').get(bookId, authorId) as { t: number | null };
+    return r.t ?? null;
+  }
+
+  usersByName(names: string[]): RoomMember[] {
+    const out: RoomMember[] = [];
+    const q = this.db.prepare('SELECT id, username FROM users WHERE username = ? OR id = ?');
+    for (const raw of new Set(names.map((n) => n.trim().replace(/^@+/, '').toLowerCase()).filter(Boolean))) {
+      const r = q.get(raw, raw) as { id: string; username: string } | undefined;
+      if (r && !out.some((m) => m.id === r.id)) out.push({ id: r.id, username: r.username });
+    }
+    return out;
+  }
+
+  setActiveMatia(userId: string, matiaId: string | null): void {
+    this.db.prepare('UPDATE users SET active_matia = ? WHERE id = ?').run(matiaId, userId);
+  }
+
+  createSession(userId: string): string {
+    const token = randomBytes(32).toString('hex');
+    const t = now();
+    this.db.prepare('INSERT INTO sessions(token_hash, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)').run(sha256(token), userId, t, t);
+    return token;
+  }
+
+  /** The account behind a session token — null if unknown, expired or banned. */
+  sessionUser(token: string): User | null {
+    const r = this.db.prepare('SELECT user_id, last_seen FROM sessions WHERE token_hash = ?').get(sha256(token)) as { user_id: string; last_seen: string } | undefined;
+    if (!r) return null;
+    // Touch at most hourly: sessions list who is active without a write per request.
+    if (Date.now() - Date.parse(r.last_seen) > 3600_000) this.db.prepare('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(now(), sha256(token));
+    if (this.activeBan(r.user_id)) return null;
+    return this.user(r.user_id);
+  }
+
+  deleteSession(token: string): void {
+    this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  }
+
+  // ── Матии ───────────────────────────────────────────────────
+  listMatias(userId: string): StoredMatia[] {
+    const rows = this.db.prepare('SELECT data, created_at, modified_at FROM matias WHERE user_id = ? ORDER BY modified_at DESC').all(userId) as {
+      data: string;
+      created_at: string;
+      modified_at: string;
+    }[];
+    const out: StoredMatia[] = [];
+    for (const r of rows) {
+      const parsed = characterSchema.safeParse(JSON.parse(r.data));
+      if (parsed.success) out.push({ character: parsed.data, createdAt: r.created_at, modifiedAt: r.modified_at });
+    }
+    return out;
+  }
+
+  countMatias(userId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM matias WHERE user_id = ?').get(userId) as { n: number }).n;
+  }
+
+  saveMatia(userId: string, character: CharacterData): void {
+    const t = now();
+    this.db
+      .prepare(
+        `INSERT INTO matias(user_id, id, name, data, created_at, modified_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, id) DO UPDATE SET name = excluded.name, data = excluded.data, modified_at = excluded.modified_at`,
+      )
+      .run(userId, character.id, character.name, JSON.stringify(character), t, t);
+  }
+
+  deleteMatia(userId: string, id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM matias WHERE user_id = ? AND id = ?').run(userId, id).changes) > 0;
+  }
+
+  // ── subspaces ───────────────────────────────────────────────
+  handleTaken(handle: string, exceptId: string | null = null): boolean {
+    const r = this.db.prepare('SELECT id FROM subspaces WHERE handle = ?').get(handle) as { id: string } | undefined;
+    return !!r && r.id !== exceptId;
+  }
+
+  countOwned(userId: string): number {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM subspaces WHERE owner_id = ?').get(userId) as { n: number }).n;
+  }
+
+  createSubspace(ownerId: string, handle: string, subspace: SubspaceData): SubspaceRow | null {
+    const t = now();
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO subspaces(id, handle, owner_id, name, data, version, access, password, object_count, created_at, modified_at)
+           VALUES (?, ?, ?, ?, ?, 0, 'link', NULL, ?, ?, ?)`,
+        )
+        .run(subspace.id, handle, ownerId, subspace.name, JSON.stringify(subspace), subspace.objects.length, t, t);
+    } catch {
+      return null;
+    }
+    return this.subspaceRow(subspace.id);
+  }
+
+  subspaceRow(id: string): SubspaceRow | null {
+    const r = this.db.prepare(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.id = ?`).get(id) as SubspaceDbRow | undefined;
+    return r ? toRow(r) : null;
+  }
+
+  /** By stable id or by @handle. */
+  loadSubspace(idOrHandle: string): StoredSubspace | null {
+    const key = idOrHandle.replace(/^@+/, '');
+    const r = this.db
+      .prepare(`SELECT ${SUBSPACE_COLUMNS}, s.data FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE (s.id = ? OR s.handle = ?) AND ${OWNER_NOT_BANNED}`)
+      .get(key, key.toLowerCase(), Date.now()) as SubspaceDbRow | undefined;
+    if (!r?.data) return null;
+    const parsed = subspaceSchema.safeParse(JSON.parse(r.data));
+    if (!parsed.success) return null;
+    const members = this.db.prepare('SELECT user_id, username, kind FROM subspace_members WHERE subspace_id = ?').all(r.id) as {
+      user_id: string;
+      username: string;
+      kind: MemberKind;
+    }[];
+    const list = (kind: MemberKind) => members.filter((m) => m.kind === kind).map((m) => ({ id: m.user_id, username: m.username }));
+    return {
+      ...toRow(r),
+      subspace: parsed.data,
+      accessRecord: {
+        ownerId: r.owner_id,
+        access: r.access as AccessMode,
+        passwordHash: r.password,
+        openWhenAway: r.open_when_away !== 0,
+        chatEnabled: r.chat_enabled !== 0,
+        guestbookEnabled: r.guestbook_enabled !== 0,
+        whitelist: list('whitelist'),
+        editors: list('editor'),
+        bans: list('ban'),
+        mutes: list('mute'),
+      },
+    };
+  }
+
+  saveWorld(id: string, subspace: Readonly<SubspaceData>, version: number): void {
+    this.db
+      .prepare('UPDATE subspaces SET data = ?, version = ?, object_count = ?, modified_at = ? WHERE id = ?')
+      .run(JSON.stringify(subspace), version, subspace.objects.length, now(), id);
+  }
+
+  saveAccess(id: string, name: string, access: AccessRecord): void {
+    this.tx(() => {
+      this.db
+        .prepare('UPDATE subspaces SET name = ?, access = ?, password = ?, open_when_away = ?, chat_enabled = ?, guestbook_enabled = ? WHERE id = ?')
+        .run(name, access.access, access.passwordHash, access.openWhenAway ? 1 : 0, access.chatEnabled ? 1 : 0, access.guestbookEnabled ? 1 : 0, id);
+      this.db.prepare('DELETE FROM subspace_members WHERE subspace_id = ?').run(id);
+      const ins = this.db.prepare('INSERT OR REPLACE INTO subspace_members(subspace_id, user_id, username, kind) VALUES (?, ?, ?, ?)');
+      for (const m of access.editors) ins.run(id, m.id, m.username, 'editor');
+      for (const m of access.whitelist) ins.run(id, m.id, m.username, 'whitelist');
+      for (const m of access.bans) ins.run(id, m.id, m.username, 'ban');
+      for (const m of access.mutes) ins.run(id, m.id, m.username, 'mute');
+    });
+  }
+
+  /** Atomically moves a subspace to a new @handle. False when another subspace has it. */
+  renameHandle(id: string, handle: string): boolean {
+    try {
+      return Number(this.db.prepare('UPDATE subspaces SET handle = ? WHERE id = ?').run(handle, id).changes) > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  deleteSubspace(id: string): void {
+    this.tx(() => {
+      this.db.prepare('DELETE FROM subspaces WHERE id = ?').run(id);
+      this.db.prepare('DELETE FROM guestbook_entries WHERE book_id = ?').run(id);
+    });
+  }
+
+  listOwned(userId: string): SubspaceRow[] {
+    return (
+      this.db.prepare(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.owner_id = ? ORDER BY s.modified_at DESC`).all(userId) as unknown as SubspaceDbRow[]
+    ).map(toRow);
+  }
+
+  /** Subspaces where the user is an editor or on the whitelist (and not banned). */
+  listShared(userId: string): (SubspaceRow & { role: 'editor' | 'guest' })[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${SUBSPACE_COLUMNS}, MAX(m.kind = 'editor') AS is_editor FROM subspaces s
+         JOIN users u ON u.id = s.owner_id
+         JOIN subspace_members m ON m.subspace_id = s.id AND m.user_id = ? AND m.kind IN ('editor', 'whitelist')
+         WHERE NOT EXISTS (SELECT 1 FROM subspace_members b WHERE b.subspace_id = s.id AND b.user_id = ? AND b.kind = 'ban') AND ${OWNER_NOT_BANNED}
+         GROUP BY s.id ORDER BY s.modified_at DESC`,
+      )
+      .all(userId, userId, Date.now()) as unknown as (SubspaceDbRow & { is_editor: number })[];
+    return rows.map((r) => ({ ...toRow(r), role: r.is_editor ? 'editor' : 'guest' }));
+  }
+
+  listPublic(limit = 100): SubspaceRow[] {
+    return (
+      this.db
+        .prepare(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.access = 'public' AND ${OWNER_NOT_BANNED} ORDER BY s.modified_at DESC LIMIT ?`)
+        .all(Date.now(), limit) as unknown as SubspaceDbRow[]
+    ).map(toRow);
+  }
+
+  memberKinds(subspaceId: string, userId: string): MemberKind[] {
+    return (this.db.prepare('SELECT kind FROM subspace_members WHERE subspace_id = ? AND user_id = ?').all(subspaceId, userId) as { kind: MemberKind }[]).map((r) => r.kind);
+  }
+
+  stats(): { users: number; subspaces: number } {
+    const n = (sql: string) => (this.db.prepare(sql).get() as { n: number }).n;
+    return { users: n('SELECT COUNT(*) AS n FROM users'), subspaces: n('SELECT COUNT(*) AS n FROM subspaces') };
+  }
+}

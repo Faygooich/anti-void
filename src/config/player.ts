@@ -5,7 +5,8 @@ export const MOVEMENT = {
   /** Higher = snappier. Exponential smoothing rate for velocity, per second. */
   acceleration: 10,
   deceleration: 7,
-  jumpVelocity: 5.2,
+  /** ≈1.2 m high (v²/2g): enough to get onto a table or a 1 m crate. */
+  jumpVelocity: 6.2,
   gravity: 16,
   radius: 0.35,
   interactRadius: 1.8,

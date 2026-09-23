@@ -1,10 +1,8 @@
 /**
- * Anti-void server — optional. It does two things:
+ * Anti-void server. It
  *  1. serves the built game (so LAN friends over RadminVPN/Hamachi just open http://<ip>:8080);
- *  2. hosts subspaces: a room lives here (its authority runs in this process) and keeps going
- *     after the creator closes the tab. Rooms and assets persist in DATA_DIR.
- *
- * P2P rooms (the default on GitHub Pages) never touch this server.
+ *  2. keeps accounts, every player's Матии and every subspace in a SQLite database (DATA_DIR);
+ *  3. runs the rooms: a subspace's authority lives in this process while anyone is inside.
  */
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -15,7 +13,9 @@ import { WebSocketServer } from 'ws';
 import { APP_VERSION } from '../src/config/app';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
+import { createApi } from './api';
 import { SERVER } from './config';
+import { AppDatabase } from './db';
 import { FsAssetRepository } from './fsAssets';
 import { RoomRegistry } from './rooms';
 import { wsLink } from './wsLink';
@@ -30,15 +30,13 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
 };
 
 const assets = new FsAssetRepository(path.join(SERVER.dataDir, 'assets'));
-const rooms = new RoomRegistry(path.join(SERVER.dataDir, 'rooms'), assets, SERVER.maxRooms, SERVER.saveDebounceMs);
-
-function cors(res: ServerResponse): void {
-  res.setHeader('Access-Control-Allow-Origin', SERVER.corsOrigin);
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-}
+const db = new AppDatabase(path.join(SERVER.dataDir, 'anti-void.db'), SERVER.admins);
+const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs);
+const api = createApi(db, rooms, assets);
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://x');
@@ -66,15 +64,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
 }
 
 const http = createServer((req, res) => {
-  if (req.url?.startsWith('/api/')) {
-    cors(res);
-    if (req.method === 'OPTIONS') return void res.writeHead(204).end();
-    if (req.url === '/api/info') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return void res.end(JSON.stringify({ app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, rooms: rooms.size }));
-    }
-    return void res.writeHead(404).end();
-  }
+  if (req.url?.startsWith('/api/')) return void api.handle(req, res);
   void serveStatic(req, res);
 });
 
@@ -83,29 +73,18 @@ const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 8 * 102
 wss.on('connection', (socket) => {
   const link = wsLink(socket);
   const reply = (msg: ServerMessage) => link.send(JSON.stringify(msg));
-  // Until the first message says which room this is, the router owns the link.
+  // Until HELLO says who this is and which room, the router owns the link.
   link.onMessage = (data) => {
     if (typeof data !== 'string') return link.close();
     const msg = parseClientMessage(data);
-    if (!msg) return link.close();
-    if (msg.type === 'CREATE_ROOM') {
-      if (msg.proto !== PROTOCOL_VERSION) return reply({ type: 'ERROR', code: 'version' });
-      void rooms.create(msg.subspace, msg.ownerToken).then((created) => {
-        if (!created) return reply({ type: 'ERROR', code: 'server' });
-        console.log(`[${created.code}] created «${msg.subspace.name}»`);
-        created.authority.addPeer(link, { canEdit: false });
-        reply({ type: 'ROOM_CREATED', code: created.code, ownerToken: created.ownerToken });
-      });
-      return;
-    }
-    if (msg.type === 'HELLO') {
-      const authority = msg.code ? rooms.get(msg.code) : undefined;
-      if (!authority) return reply({ type: 'ERROR', code: 'roomNotFound' });
-      authority.addPeer(link, { canEdit: false });
-      link.onMessage?.(data); // replay the HELLO into the room
-      return;
-    }
-    link.close();
+    if (!msg || msg.type !== 'HELLO') return link.close();
+    if (msg.proto !== PROTOCOL_VERSION) return reply({ type: 'ERROR', code: 'version' });
+    const user = api.userFromToken(msg.token);
+    if (!user) return reply({ type: 'ERROR', code: 'unauthorized' });
+    // Staff status comes from the account, never from anything the client says.
+    const member = { id: user.id, username: user.username, staff: user.role !== 'user' };
+    if (!rooms.join(msg.room, link, member)) return reply({ type: 'ERROR', code: 'roomNotFound' });
+    link.onMessage?.(data); // replay the HELLO into the room
   };
 });
 
@@ -122,9 +101,17 @@ function lanAddresses(): string[] {
 }
 
 await assets.init();
-await rooms.load();
 http.listen(SERVER.port, SERVER.host, () => {
-  console.log(`Anti-void server ${APP_VERSION}: ${rooms.size} saved room(s), data in ${SERVER.dataDir}`);
+  const stats = db.stats();
+  console.log(`Anti-void server ${APP_VERSION}: ${stats.users} account(s), ${stats.subspaces} subspace(s), data in ${SERVER.dataDir}`);
   console.log(`  local:   http://localhost:${SERVER.port}`);
   for (const line of lanAddresses()) console.log(`  network: ${line}`);
 });
+
+const shutdown = () => {
+  rooms.flushAll();
+  db.close();
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

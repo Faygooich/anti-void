@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_ASSET_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
+import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
-import { createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
+import { createGuestbookObject, createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceObject, WallId, WallObject } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
@@ -12,6 +13,8 @@ import { pickFile } from '../../utils/download';
 import { debounce } from '../../utils/timing';
 import { checkObjectSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
+import { HitboxEditor } from './HitboxEditor';
+import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { RuleBuilder } from './RuleBuilder';
 
 /** Owner edits are streamed to the authority at most this often while dragging sliders. */
@@ -34,25 +37,72 @@ function pickCommon(o: SubspaceObject) {
   return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars };
 }
 
-function SpriteSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
+/** Applies a change to the latest version of an object (not a copy captured before an await). */
+export type ObjectUpdate = (id: string, fn: (o: SubspaceObject) => SubspaceObject) => void;
+
+/**
+ * New artwork or a new frame split. The sprite is applied at once — the object never waits for
+ * the hitbox — and an AUTO hitbox is fitted afterwards and added to whatever the object is then.
+ */
+async function applySprite(id: string, sprite: SpriteSheet, extra: Partial<SubspaceObject>, update: ObjectUpdate, assets: AssetStore): Promise<void> {
+  update(id, (o) => ({ ...o, ...extra, sprite, hitbox: o.hitbox.mode === 'auto' ? { mode: 'auto', rects: [] } : o.hitbox }) as SubspaceObject);
+  const rects = await computeAutoRects(assets, sprite);
+  update(id, (o) => (o.hitbox.mode === 'auto' && o.sprite.assetId === sprite.assetId && o.sprite.frameCount === sprite.frameCount ? { ...o, hitbox: { mode: 'auto', rects } } : o));
+}
+
+function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; assets: AssetStore }) {
   const { t, frames } = useI18n();
-  const { obj, set, assets } = props;
+  const { obj, update, assets } = props;
   const url = useAssetUrl(assets, obj.sprite.assetId);
   const [problem, setProblem] = useState<string | null>(null);
-  const [count, setCount] = useState(obj.sprite.frameCount);
+  const [busy, setBusy] = useState(false);
+  const [gif, setGif] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    if (obj.sprite.assetId) void isAnimatedGif(assets, obj.sprite.assetId).then((g) => alive && setGif(g));
+    else setGif(false);
+    return () => {
+      alive = false;
+    };
+  }, [assets, obj.sprite.assetId]);
 
   const upload = async () => {
     const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
     if (!file) return;
-    const info = await inspectImage(file);
-    if (!info.ok) return setProblem(info.reason === 'tooBig' ? t('fileTooBig', { mb: Math.round(MAX_ASSET_BYTES / 1048576) }) : t('imageUnreadable'));
-    const check = checkObjectSheet(info.width, info.height, count);
-    if (!check.ok) return setProblem(t('imageWrongSize', { w: `${info.width}/${count}`, h: info.height, iw: info.width, ih: info.height }));
-    const meta = await assets.importFile(file, file.name, 'image');
-    const fw = info.width / count;
-    // Keep the chosen height, derive the width from the image's proportions.
-    set({ ...obj, sprite: { ...obj.sprite, assetId: meta.id, frameWidth: fw, frameHeight: info.height, frameCount: count }, size: { w: Number(((obj.size.h * fw) / info.height).toFixed(3)), h: obj.size.h } });
+    setBusy(true);
+    try {
+      const info = await inspectImage(file);
+      if (!info.ok) return setProblem(info.reason === 'tooBig' ? t('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1048576) }) : t('imageUnreadable'));
+      const meta = await assets.importFile(file, file.name, 'image');
+      const animated = await isAnimatedGif(assets, meta.id);
+      // A GIF animates by itself; anything else keeps the chosen frame split when it fits.
+      const count = animated ? 1 : checkObjectSheet(info.width, info.height, obj.sprite.frameCount).ok ? obj.sprite.frameCount : 1;
+      const fw = info.width / count;
+      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: fw, frameHeight: info.height, frameCount: count };
+      // Keep the chosen height, derive the width from the image's proportions.
+      const size = { w: Number(((obj.size.h * fw) / info.height).toFixed(3)), h: obj.size.h };
+      const animation = animated || count > 1 ? { ...obj.animation, playing: true } : obj.animation;
+      setProblem(null);
+      await applySprite(obj.id, sprite, { size, animation }, update, assets);
+    } catch {
+      setProblem(t('imageUnreadable'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Re-slices the current image right away (it used to wait for the next upload). */
+  const setCount = async (count: number) => {
+    const meta = obj.sprite.assetId ? await assets.getMeta(obj.sprite.assetId) : null;
+    if (!meta) return update(obj.id, (o) => ({ ...o, sprite: { ...o.sprite, frameCount: count } }));
+    const check = checkObjectSheet(meta.width, meta.height, count);
+    if (!check.ok) return setProblem(t('sheetDoesNotSplit', { w: meta.width, n: count }));
     setProblem(null);
+    const fw = meta.width / count;
+    const sprite = { ...obj.sprite, frameWidth: fw, frameHeight: meta.height, frameCount: count };
+    const size = { w: Number(((obj.size.h * fw) / meta.height).toFixed(3)), h: obj.size.h };
+    await applySprite(obj.id, sprite, { size, animation: count > 1 ? { ...obj.animation, playing: true } : obj.animation }, update, assets);
   };
 
   return (
@@ -61,28 +111,29 @@ function SpriteSection(props: { obj: SubspaceObject; set(o: SubspaceObject): voi
       <div className="row">
         <div className="thumb">{url ? <img src={url} alt="" /> : <span />}</div>
         <div className="stack-sm grow">
-          <span className="small">{obj.sprite.assetId ? frames(obj.sprite.frameCount) : t('noImage')}</span>
+          <span className="small">{!obj.sprite.assetId ? t('noImage') : gif ? t('gifAnimated') : frames(obj.sprite.frameCount)}</span>
           <div className="row-wrap">
-            <Button size="sm" variant="primary" onClick={() => void upload()}>
-              {obj.sprite.assetId ? t('replaceImage') : t('uploadImage')}
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
+              {busy ? t('imageProcessing') : obj.sprite.assetId ? t('replaceImage') : t('uploadImage')}
             </Button>
-            {obj.sprite.assetId && (
-              <Button size="sm" variant="ghost" onClick={() => set({ ...obj, sprite: { ...obj.sprite, assetId: null, frameCount: 1 } })}>
+            {obj.sprite.assetId && !busy && (
+              <Button size="sm" variant="ghost" onClick={() => void applySprite(obj.id, { ...obj.sprite, assetId: null, frameCount: 1 }, {}, update, assets)}>
                 {t('removeImage')}
               </Button>
             )}
           </div>
         </div>
       </div>
-      <NumberField label={t('sheetFrames')} value={count} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => setCount(Math.round(v))} />
+      {!gif && <NumberField label={t('sheetFrames')} value={obj.sprite.frameCount} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => void setCount(Math.round(v))} />}
+      <span className="tiny muted">{gif ? t('gifHint') : t('sheetHint')}</span>
       {problem && <Note tone="error">{problem}</Note>}
     </div>
   );
 }
 
-function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession; assets: AssetStore }) {
+function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; update: ObjectUpdate; game: GameSession; assets: AssetStore }) {
   const { t } = useI18n();
-  const { obj, set, game } = props;
+  const { obj, set, update, game } = props;
   const editor = useStore(game.stores.editor);
   const room = game.session.client.state.subspace.room;
 
@@ -109,7 +160,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
             ]}
           />
         </div>
-        <SpriteSection obj={obj} set={set} assets={props.assets} />
+        <SpriteSection obj={obj} update={update} assets={props.assets} />
         <div className="grid-2">
           <NumberField label={`${t('size')} W`} value={obj.size.w} min={0.05} max={30} step={0.05} onChange={(w) => set({ ...obj, size: { ...obj.size, w } })} />
           <NumberField label={`${t('size')} H`} value={obj.size.h} min={0.05} max={30} step={0.05} onChange={(h) => set({ ...obj, size: { ...obj.size, h } })} />
@@ -154,6 +205,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
         <Toggle label={t('visible')} checked={obj.visible} onChange={(visible) => set({ ...obj, visible })} />
         <Toggle label={t('enabled')} checked={obj.enabled} onChange={(enabled) => set({ ...obj, enabled })} />
         <Toggle label={t('animation')} checked={obj.animation.playing} onChange={(playing) => set({ ...obj, animation: { ...obj.animation, playing } })} />
+        <span className="tiny muted">{t('animationHint')}</span>
         {obj.sprite.frameCount > 1 && (
           <Slider label={t('fps')} value={obj.sprite.fps} min={1} max={30} step={1} format={String} onChange={(fps) => set({ ...obj, sprite: { ...obj.sprite, fps } })} />
         )}
@@ -168,12 +220,19 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
             <Toggle label={t('collision')} checked={obj.collision.enabled} onChange={(enabled) => set({ ...obj, collision: { ...obj.collision, enabled } })} />
             {obj.collision.enabled && (
               <div className="grid-2">
-                <NumberField label={`${t('collisionSize')} W`} value={obj.collision.width} min={0.05} max={20} step={0.05} onChange={(width) => set({ ...obj, collision: { ...obj.collision, width } })} />
-                <NumberField label={`${t('collisionSize')} D`} value={obj.collision.depth} min={0.05} max={20} step={0.05} onChange={(depth) => set({ ...obj, collision: { ...obj.collision, depth } })} />
+                {obj.hitbox.mode === 'sprite' && (
+                  <NumberField label={`${t('collisionSize')} W`} value={obj.collision.width} min={0.05} max={20} step={0.05} onChange={(width) => set({ ...obj, collision: { ...obj.collision, width } })} />
+                )}
+                <NumberField label={t('collisionDepth')} value={obj.collision.depth} min={0.05} max={20} step={0.05} onChange={(depth) => set({ ...obj, collision: { ...obj.collision, depth } })} />
               </div>
             )}
+            <span className="tiny muted">{t('collisionHint')}</span>
           </>
         )}
+      </Section>
+
+      <Section title={t('section_hitbox')}>
+        <HitboxEditor obj={obj} set={set} update={update} assets={props.assets} />
       </Section>
 
       <Section title={t('section_interaction')} right={obj.rules.length ? <span className="tiny muted">{obj.rules.length}</span> : undefined}>
@@ -220,18 +279,31 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor.selectedId, objects, client]);
 
+  const draftRef = useRef<SubspaceObject | null>(null);
+  draftRef.current = draft;
   const set = (o: SubspaceObject) => {
     lastLocalEdit.current = Date.now();
+    draftRef.current = o;
     setDraft(o);
     send(o);
   };
 
-  const create = (kind: 'wall' | 'spatial') => {
-    const p = game.suggestPlacement(kind);
+  const update: ObjectUpdate = (id, fn) => {
+    const current = draftRef.current?.id === id ? draftRef.current : null;
+    if (current) return set(fn(current));
+    // The form moved on to another object meanwhile: still finish this one's change.
+    const stored = client.state.getObject(id);
+    if (stored) client.updateObject(fn(stored));
+  };
+
+  const create = (kind: 'wall' | 'spatial' | 'guestbook') => {
+    const p = game.suggestPlacement(kind === 'wall' ? 'wall' : 'spatial');
     const obj =
       p.kind === 'wall'
         ? createWallObject(t('newPoster'), p.wallId, p.x, p.y)
-        : createSpatialObject(t('newObject'), p.x, p.z);
+        : kind === 'guestbook'
+          ? createGuestbookObject(t('guestbookObject'), p.x, p.z)
+          : createSpatialObject(t('newObject'), p.x, p.z);
     client.createObject(obj);
     setChoosing(false);
     // The authority confirms asynchronously; select as soon as the object exists.
@@ -262,6 +334,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <span className="small muted">{t(`kind_${k}Hint`)}</span>
             </button>
           ))}
+          <button type="button" className="profile-card" onClick={() => create('guestbook')}>
+            <strong>{t('guestbookObject')}</strong>
+            <span className="small muted">{t('guestbookObjectHint')}</span>
+          </button>
           {objects.length > 0 && (
             <Button variant="ghost" onClick={() => setChoosing(false)}>
               {t('back')}
@@ -289,7 +365,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
           {draft && (
             <div className="stack-sm float-in" key={draft.id}>
               <hr className="divider" />
-              <ObjectForm obj={draft} set={set} game={game} assets={props.assets} />
+              <ObjectForm obj={draft} set={set} update={update} game={game} assets={props.assets} />
               <div className="row-wrap">
                 <Button size="sm" onClick={() => client.createObject(duplicateObject(draft))}>
                   {t('duplicate')}
