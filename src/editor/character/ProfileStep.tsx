@@ -1,4 +1,5 @@
-import { useI18n, type MessageKey } from '../../i18n';
+import { useI18n } from '../../i18n';
+import { EMOTE_NAMES } from '../../model/emotes';
 import { BUILTIN_PROFILES, resolveProfile } from '../../model/profiles';
 import type { CharacterData, EmoteId } from '../../types/character';
 import { Button } from '../../ui/primitives/controls';
@@ -33,7 +34,7 @@ export function ProfileStep(props: { character: CharacterData; update: Character
         <div className="row-wrap">
           {active.emotes.map((e) => (
             <Button key={e} size="sm" onClick={() => props.onEmote(e)}>
-              {t(`emote_${e}` as MessageKey)}
+              {EMOTE_NAMES[e][lang]}
             </Button>
           ))}
         </div>

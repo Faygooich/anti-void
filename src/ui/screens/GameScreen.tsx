@@ -5,6 +5,7 @@ import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
+import { EMOTE_NAMES } from '../../model/emotes';
 import { resolveProfile } from '../../model/profiles';
 import type { NetworkSession } from '../../network/RoomManager';
 import type { CharacterData } from '../../types/character';
@@ -163,7 +164,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                 <div className={`card menu-pop ${emotePresence.className}`} style={{ width: 190 }}>
                   {emotes.slice(0, 4).map((e, i) => (
                     <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
-                      <span className="kbd">{i + 1}</span> {t(`emote_${e}` as MessageKey)}
+                      <span className="kbd">{i + 1}</span> {EMOTE_NAMES[e][lang]}
                     </Button>
                   ))}
                 </div>

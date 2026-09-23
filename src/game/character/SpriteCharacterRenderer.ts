@@ -8,6 +8,7 @@ import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
+import { CharacterFx } from './CharacterFx';
 import { computeLayout, type CharacterLayout } from './layout';
 
 /** Depth step between layers inside the billboard, metres — enough to sort, too small to see. */
@@ -55,6 +56,12 @@ export class SpriteCharacterRenderer {
   private readonly nodes = {} as Record<BodyPartId, PartNode>;
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
+  private readonly fx = new CharacterFx();
+  /** Cuts the figure at the floor while an emote sinks it below (stairs down, diving). */
+  private readonly floorClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly floorClipList = [this.floorClip];
+  private clipping = false;
+  private readonly tmp = new THREE.Vector3();
   private character: CharacterData;
   private layoutCache: CharacterLayout;
 
@@ -74,7 +81,7 @@ export class SpriteCharacterRenderer {
     this.shadow.position.y = 0.012;
     this.shadow.renderOrder = -1000;
 
-    this.root.add(this.shadow, this.scaleGroup);
+    this.root.add(this.shadow, this.scaleGroup, this.fx.group);
     // A Group's renderOrder keeps this Матия's parts together when sorting (see `setDrawOrder`).
     this.root.renderOrder = 1;
     this.scaleGroup.add(this.billboard);
@@ -122,6 +129,7 @@ export class SpriteCharacterRenderer {
     this.character = character;
     this.layoutCache = computeLayout(character);
     this.animator.setProfile(resolveProfile(character));
+    this.animator.setArtForward(character.artFacing === 'left' ? -1 : 1);
     this.scaleGroup.scale.setScalar(character.proportions.height);
     const layout = this.layoutCache;
     for (const id of BONE_ORDER) {
@@ -191,6 +199,8 @@ export class SpriteCharacterRenderer {
     this.billboard.scale.x = this.facing.update(dt) * pose.spin;
     this.applyPose(pose, input.lift);
     this.updateFrames(pose.frameState);
+    for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
+    this.fx.update(dt);
     const fade = Math.max(0, 1 - input.lift / 2);
     this.shadow.material.opacity = RENDER.contactShadowOpacity * fade;
   }
@@ -198,7 +208,22 @@ export class SpriteCharacterRenderer {
   private applyPose(pose: Pose, lift: number): void {
     const n = this.nodes;
     const layout = this.layoutCache;
-    this.lift.position.y = (lift + pose.bodyY) / this.character.proportions.height;
+    // The whole figure tilts around a point `figurePivot` above the feet (lying down, somersaults).
+    const h = this.character.proportions.height;
+    const r = pose.figureRot;
+    const c = pose.figurePivot;
+    this.lift.rotation.z = r;
+    this.lift.position.x = (c * Math.sin(r)) / h;
+    this.lift.position.y = (lift + pose.bodyY + pose.figureY + c * (1 - Math.cos(r))) / h;
+    const clip = pose.figureY < -0.001;
+    if (clip) this.floorClip.constant = -this.root.getWorldPosition(this.tmp).y;
+    if (clip !== this.clipping) {
+      this.clipping = clip;
+      for (const id of BONE_ORDER) {
+        n[id].mesh.material.clippingPlanes = clip ? this.floorClipList : null;
+        n[id].mesh.material.needsUpdate = true;
+      }
+    }
     n.torso.joint.rotation.z = pose.bodyRot;
     n.torso.joint.scale.set(1 / Math.sqrt(Math.max(0.5, pose.squash)), pose.squash, 1);
     n.head.joint.rotation.z = pose.headRot;
@@ -240,6 +265,7 @@ export class SpriteCharacterRenderer {
       node.mesh.geometry.dispose();
       node.mesh.material.dispose();
     }
+    this.fx.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     this.root.removeFromParent();

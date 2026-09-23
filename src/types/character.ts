@@ -59,12 +59,51 @@ export interface CharacterProportions {
   tailSize: number;
 }
 
-export const EMOTE_IDS = ['wave', 'hop', 'nod', 'shiver', 'wiggle', 'stretch', 'shrug', 'spin'] as const;
+export const EMOTE_IDS = [
+  // The first five temperaments.
+  'wave', 'hop', 'nod', 'shiver', 'wiggle', 'stretch', 'shrug', 'spin',
+  // Соня
+  'perfectYawn', 'goodNight', 'bigStretch', 'shush', 'nodOff',
+  // Выжатый
+  'fiveMoreMinutes', 'faceDesk', 'fridayDance', 'rubFace', 'neckRoll',
+  // Лунатик
+  'greetWardrobe', 'sweep', 'openFridge', 'waterPlants', 'straightenPicture',
+  // Трагик
+  'faint', 'soliloquy', 'whyMe', 'heartbreak', 'wipeTear',
+  // Дворецкий
+  'disapprove', 'dustSpeck', 'announceGuest', 'pourTea', 'fixCuff',
+  // Дива
+  'airKiss', 'paparazzi', 'autograph', 'hairFlip', 'checkWatched',
+  // Мим
+  'mimeBox', 'stairsDown', 'invisibleWall', 'balloon', 'tipHat',
+  // Неспешный
+  'taiChi', 'lateWave', 'slowJump', 'slowGasp', 'slowScratch',
+  // Изучающий людей
+  'tooFriendly', 'laughX3', 'loading', 'glitch',
+  // Счётчик
+  'countHeads', 'mentalMath', 'countdown', 'mindPalace', 'tapFoot',
+  // Дух Пустоты
+  'dissolve', 'dive', 'ripple', 'welcome', 'somersault',
+  // Суетливый
+  'startStop', 'forgotWhy', 'lookThere', 'twirl', 'shuffleFeet',
+  // Дед у подъезда
+  'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
+] as const;
 export type EmoteId = (typeof EMOTE_IDS)[number];
 
 /**
- * A character's temperament as numbers. The animator reads only this, so a new temperament is
- * a new object — no engine changes.
+ * Gaits that numbers alone can't express (a sleepwalker's outstretched arms, a spirit that
+ * floats). A profile may name one; the animator layers it over the numeric gait.
+ */
+export const MOTION_STYLE_IDS = [
+  'sleepy', 'drained', 'sleepwalker', 'tragic', 'butler', 'diva', 'mime',
+  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa',
+] as const;
+export type MotionStyleId = (typeof MOTION_STYLE_IDS)[number];
+
+/**
+ * A character's temperament as numbers, plus an optional named motion style for gaits that
+ * numbers can't express.
  */
 export interface AnimationProfile {
   id: string;
@@ -96,7 +135,11 @@ export interface AnimationProfile {
   idleEmoteChance: number;
   /** How much the body keeps swinging after a stop, 0..1. */
   inertia: number;
+  /** Emotes the player can trigger (keys 1–4). */
   emotes: EmoteId[];
+  /** Small idle gestures played at random while standing; absent = pick from `emotes`. */
+  idleGags?: EmoteId[];
+  style?: MotionStyleId;
 }
 
 export interface CharacterData {

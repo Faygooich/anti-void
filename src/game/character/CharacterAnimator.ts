@@ -3,6 +3,9 @@ import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
+import { mix, smooth, TAU } from './animMath';
+import { EMOTES } from './emotes';
+import { MOTION_STYLES } from './motionStyles';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
 export interface Pose {
@@ -18,8 +21,17 @@ export interface Pose {
   tail: number;
   /** Multiplier on the facing scale, used by the spin emote. */
   spin: number;
+  /** Tilt of the whole figure (lying down, fainting, somersaults), radians. */
+  figureRot: number;
+  /** Height above the feet the figure tilts around, metres. */
+  figurePivot: number;
+  /** Extra vertical offset of the whole figure; negative sinks it below the floor. */
+  figureY: number;
   frameState: FrameState;
 }
+
+/** Little effects an emote can spawn over the Матия (digits, sparkles, ripples). */
+export type CharacterFxEvent = { kind: 'glyph'; text: string } | { kind: 'ring' };
 
 export interface MotionInput {
   /** Horizontal speed, m/s. */
@@ -32,36 +44,82 @@ export interface MotionInput {
   facing: 1 | -1;
 }
 
-const EMOTE_SECONDS: Record<EmoteId, number> = {
-  wave: 1.6,
-  hop: 0.7,
-  nod: 1,
-  shiver: 1,
-  wiggle: 1.4,
-  stretch: 1.8,
-  shrug: 1.2,
-  spin: 0.9,
-};
+/** What a motion style sees each frame. */
+export interface MotionCtx {
+  /** Idle clock, scaled by the profile's idle speed. */
+  t: number;
+  /** Real seconds since the animator started. */
+  time: number;
+  /** Gait phase; one step is π. */
+  phase: number;
+  s: number;
+  /** 0 standing … 1 walking. */
+  wb: number;
+  /** 0 walking … 1 running. */
+  run: number;
+  moving: boolean;
+  air: number;
+  A: number;
+  /** +1 when the artwork faces +x in the billboard plane: multiply "forward" angles by this. */
+  F: number;
+}
 
-const TAU = Math.PI * 2;
+export interface MotionStyle {
+  /** Step frequency multipliers for walking and running. */
+  walkStep?: number;
+  runStep?: number;
+  apply(pose: Pose, m: MotionCtx): void;
+}
+
+export interface EmoteCtx {
+  /** Seconds since the emote started. */
+  t: number;
+  /** Envelope 0..1: eases in, holds, eases out (or fades when a loop is interrupted). */
+  k: number;
+  A: number;
+  F: number;
+  /** True exactly once, on the frame `t` crosses `time`. */
+  at(time: number): boolean;
+  fx(ev: CharacterFxEvent): void;
+}
+
+export interface EmoteDef {
+  seconds: number;
+  /** Plays until the Матия moves or another emote starts. */
+  loop?: boolean;
+  /** Stops (softly) as soon as the Матия moves. Loops always do. */
+  still?: boolean;
+  /** Classic sine envelope (the first five temperaments' emotes). */
+  sine?: boolean;
+  /** Ease in/out time, seconds. */
+  ease?: number;
+  apply(pose: Pose, e: EmoteCtx): void;
+}
+
+/** Fade-out of an interrupted emote, seconds. */
+const EMOTE_FADE = 0.35;
 /** Base step frequency (steps/s) for a walk at profile.stepRate = 1. */
 const BASE_STEP_HZ = 1.7;
 
 /**
- * Procedural animation driven entirely by an AnimationProfile: idle breathing, walk/run gait,
- * jump, soft stop inertia and emotes. No keyframes, no per-character code — a temperament is
- * just a different set of numbers.
+ * Procedural animation driven by an AnimationProfile: idle breathing, walk/run gait, jump, soft
+ * stop inertia and emotes. The numbers give every temperament its "volume"; an optional motion
+ * style (see motionStyles.ts) gives it a manner of its own.
  */
 export class CharacterAnimator {
   private idleT = Math.random() * 10;
   private phase = 0;
   private walkBlend = new Spring(0, softSpring);
+  private runBlend = new Spring(0, softSpring);
   private lean: Spring;
   private squash = new Spring(1, bodySpring);
   private air = new Spring(0, softSpring);
   private wasGrounded = true;
-  private emote: { id: EmoteId; t: number } | null = null;
+  private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
   private frameClock = 0;
+  private forward = 1;
+  /** Effects spawned this frame; the renderer drains them. */
+  readonly fx: CharacterFxEvent[] = [];
 
   constructor(private profile: AnimationProfile) {
     this.lean = new Spring(0, this.leanToken());
@@ -70,6 +128,14 @@ export class CharacterAnimator {
   setProfile(profile: AnimationProfile): void {
     this.profile = profile;
     this.lean.setToken(this.leanToken());
+    // A new temperament doesn't keep the old one's endless loop going.
+    const e = this.emote;
+    if (e && !profile.emotes.includes(e.id) && !profile.idleGags?.includes(e.id)) this.stopEmote();
+  }
+
+  /** Which way the artwork looks inside the billboard: +1 = +x ("right"), -1 = -x. */
+  setArtForward(sign: 1 | -1): void {
+    this.forward = sign;
   }
 
   /** Higher inertia = softer damping = the body keeps swaying a little after a stop. */
@@ -78,11 +144,17 @@ export class CharacterAnimator {
   }
 
   playEmote(id: EmoteId): void {
-    this.emote = { id, t: 0 };
+    this.emote = { id, t: 0, prevT: -1, fade: null };
   }
 
+  /** Softly ends the current emote (a loop keeps going otherwise). */
+  stopEmote(): void {
+    if (this.emote && this.emote.fade === null) this.emote.fade = 0;
+  }
+
+  /** The emote being shown; a fading-out one already counts as finished. */
   get currentEmote(): EmoteId | null {
-    return this.emote?.id ?? null;
+    return this.emote && this.emote.fade === null ? this.emote.id : null;
   }
 
   get frameTime(): number {
@@ -92,6 +164,8 @@ export class CharacterAnimator {
   step(dt: number, input: MotionInput): Pose {
     const p = this.profile;
     const A = p.amplitude;
+    const F = this.forward;
+    const style = p.style ? MOTION_STYLES[p.style] : null;
     this.frameClock += dt;
     this.idleT += dt * p.idleSpeed;
 
@@ -99,9 +173,13 @@ export class CharacterAnimator {
     const gait = clamp(input.speed / Math.max(0.1, input.walkSpeed), 0, 2);
     this.walkBlend.target = moving ? Math.min(1, gait) : 0;
     const wb = clamp(this.walkBlend.update(dt), 0, 1.2);
-    this.phase += dt * TAU * BASE_STEP_HZ * p.stepRate * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
+    this.runBlend.target = moving && input.motion === 'run' ? 1 : 0;
+    const run = clamp(this.runBlend.update(dt), 0, 1);
+    const styleStep = style ? mix(style.walkStep ?? 1, style.runStep ?? 1, run) : 1;
+    this.phase += dt * TAU * BASE_STEP_HZ * p.stepRate * styleStep * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
 
-    this.lean.target = moving ? input.facing * -p.lean * Math.min(1, gait) : 0;
+    // Forward lean: the top of the torso tilts toward where the artwork looks.
+    this.lean.target = moving ? -F * p.lean * Math.min(1, gait) : 0;
     const lean = this.lean.update(dt);
 
     // Landing squash: a nudge on the squash spring, which then settles softly.
@@ -115,8 +193,8 @@ export class CharacterAnimator {
     const squash = this.squash.update(dt);
 
     const s = Math.sin(this.phase);
-    const stride = 0.5 * A * wb * (input.motion === 'run' ? 1.25 : 1);
-    const swing = p.armSwing * wb * (input.motion === 'run' ? 1.3 : 1);
+    const stride = 0.5 * A * wb * (1 + 0.25 * run);
+    const swing = p.armSwing * wb * (1 + 0.3 * run);
     const idleSway = Math.sin(this.idleT * 0.9) * p.bodySway * 0.45 * A * (1 - wb);
 
     const jitter = p.jitter * 0.035 * (Math.sin(this.idleT * 23.1) * 0.6 + Math.sin(this.idleT * 37.7) * 0.4);
@@ -133,68 +211,59 @@ export class CharacterAnimator {
       legR: -s * stride + air * 0.18,
       tail: Math.sin(this.idleT * 1.6) * 0.12 * A + s * 0.15 * wb,
       spin: 1,
+      figureRot: 0,
+      figurePivot: 0,
+      figureY: 0,
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
-    this.applyEmote(dt, pose);
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, moving, air, A, F });
+    this.applyEmote(dt, pose, moving);
     this.maybeIdleEmote(dt, moving);
     return pose;
   }
 
   private maybeIdleEmote(dt: number, moving: boolean): void {
     const p = this.profile;
-    if (moving || this.emote || !p.emotes.length) return;
-    if (Math.random() < p.idleEmoteChance * dt) this.playEmote(p.emotes[Math.floor(Math.random() * p.emotes.length)]!);
+    const pool = p.idleGags ?? p.emotes;
+    if (moving || this.emote || !pool.length) return;
+    if (Math.random() < p.idleEmoteChance * dt) this.playEmote(pool[Math.floor(Math.random() * pool.length)]!);
   }
 
-  private applyEmote(dt: number, pose: Pose): void {
-    if (!this.emote) return;
+  private applyEmote(dt: number, pose: Pose, moving: boolean): void {
     const e = this.emote;
+    if (!e) return;
+    const def = EMOTES[e.id];
+    if (moving && (def.loop || def.still)) this.stopEmote();
+    e.prevT = e.t;
     e.t += dt;
-    const T = EMOTE_SECONDS[e.id];
-    if (e.t >= T) {
+    let fadeK = 1;
+    if (e.fade !== null) {
+      e.fade += dt;
+      fadeK = 1 - smooth(e.fade / EMOTE_FADE);
+      if (fadeK <= 0) {
+        this.emote = null;
+        return;
+      }
+    } else if (!def.loop && e.t >= def.seconds) {
       this.emote = null;
       return;
     }
-    const k = Math.sin((Math.PI * e.t) / T); // 0 → 1 → 0 envelope: emotes ease in and out
-    const A = this.profile.amplitude;
-    switch (e.id) {
-      case 'wave':
-        pose.armR = pose.armR * (1 - k) + k * (2.5 + Math.sin(e.t * 13) * 0.3);
-        break;
-      case 'hop':
-        pose.bodyY += 0.22 * k * Math.min(1.3, A);
-        pose.legL -= 0.2 * k;
-        pose.legR += 0.2 * k;
-        break;
-      case 'nod':
-        pose.headY -= 0.025 * Math.max(0, Math.sin(e.t * 11)) * k;
-        pose.headRot += 0.08 * Math.sin(e.t * 11) * k;
-        break;
-      case 'shiver':
-        pose.bodyRot += Math.sin(e.t * 45) * 0.035 * k;
-        pose.armL += Math.sin(e.t * 50) * 0.08 * k;
-        pose.armR -= Math.sin(e.t * 47) * 0.08 * k;
-        break;
-      case 'wiggle':
-        pose.bodyRot += Math.sin(e.t * 8) * 0.14 * k;
-        pose.headRot -= Math.sin(e.t * 8) * 0.12 * k;
-        pose.tail += Math.sin(e.t * 12) * 0.4 * k;
-        break;
-      case 'stretch':
-        pose.armL = pose.armL * (1 - k) - 2.9 * k;
-        pose.armR = pose.armR * (1 - k) + 2.9 * k;
-        pose.squash += 0.07 * k;
-        break;
-      case 'shrug':
-        pose.armL -= 0.5 * k;
-        pose.armR += 0.5 * k;
-        pose.headY -= 0.03 * k;
-        pose.headRot += 0.1 * k;
-        break;
-      case 'spin':
-        pose.spin = Math.cos((TAU * e.t) / T);
-        break;
-    }
+    const T = def.seconds;
+    const ease = def.ease ?? 0.3;
+    const env = def.sine
+      ? Math.sin((Math.PI * Math.min(e.t, T)) / T) // 0 → 1 → 0: the classic emotes ease in and out
+      : def.loop
+        ? smooth(e.t / ease)
+        : smooth(Math.min(e.t / ease, (T - e.t) / ease));
+    const fx = this.fx;
+    def.apply(pose, {
+      t: e.t,
+      k: env * fadeK,
+      A: this.profile.amplitude,
+      F: this.forward,
+      at: (time) => e.fade === null && e.prevT < time && e.t >= time,
+      fx: (ev) => fx.push(ev),
+    });
   }
 }

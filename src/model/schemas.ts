@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/character';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
-import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES } from '../types/character';
+import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
 import type { Hitbox, HitRect, MusicPlayback, MusicTrack, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, WallObject } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
@@ -116,6 +116,8 @@ export const animationProfileSchema: z.ZodType<AnimationProfile> = z.object({
   idleEmoteChance: finite(0, 1),
   inertia: finite(0, 1),
   emotes: z.array(z.enum(EMOTE_IDS)).max(EMOTE_IDS.length),
+  idleGags: z.array(z.enum(EMOTE_IDS)).max(EMOTE_IDS.length).optional(),
+  style: z.enum(MOTION_STYLE_IDS).optional(),
 });
 
 export const characterSchema: z.ZodType<CharacterData> = z.object({

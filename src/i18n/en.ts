@@ -110,14 +110,6 @@ export const en: Record<MessageKey, string> = {
   characterHint: 'Temperament is how the Matia moves, stands and gets bored.',
   tryEmote: 'Show',
 
-  emote_wave: 'Wave',
-  emote_hop: 'Hop',
-  emote_nod: 'Nod',
-  emote_shiver: 'Shiver',
-  emote_wiggle: 'Wiggle',
-  emote_stretch: 'Stretch',
-  emote_shrug: 'Shrug',
-  emote_spin: 'Spin',
 
   createNewSubspace: 'Create new',
 

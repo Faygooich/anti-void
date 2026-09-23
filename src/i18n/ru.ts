@@ -117,15 +117,6 @@ export const ru = {
   characterHint: 'Характер — это то, как Матия двигается, стоит и скучает.',
   tryEmote: 'Показать',
 
-  // emotes
-  emote_wave: 'Помахать',
-  emote_hop: 'Подпрыгнуть',
-  emote_nod: 'Кивнуть',
-  emote_shiver: 'Поёжиться',
-  emote_wiggle: 'Покачаться',
-  emote_stretch: 'Потянуться',
-  emote_shrug: 'Пожать плечами',
-  emote_spin: 'Покружиться',
 
   // subspace choice
   createNewSubspace: 'Создать новый',
