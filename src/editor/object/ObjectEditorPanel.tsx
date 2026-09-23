@@ -7,6 +7,7 @@ import { createGuestbookObject, createSpatialObject, createWallObject, duplicate
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceObject, WallId, WallObject } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
+import { DropZone } from '../../ui/dnd';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, NumberField, Section, Select, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
@@ -50,6 +51,26 @@ async function applySprite(id: string, sprite: SpriteSheet, extra: Partial<Subsp
   update(id, (o) => (o.hitbox.mode === 'auto' && o.sprite.assetId === sprite.assetId && o.sprite.frameCount === sprite.frameCount ? { ...o, hitbox: { mode: 'auto', rects } } : o));
 }
 
+/**
+ * A new object made from a dropped picture: a poster when it lands on a wall, a standing object
+ * on the floor. Keeps the default height, takes the width from the picture. Returns its id.
+ */
+export async function createObjectFromImage(game: GameSession, assets: AssetStore, file: File, at: Placement | null): Promise<string | 'unreadable' | 'tooBig'> {
+  const info = await inspectImage(file);
+  if (!info.ok) return info.reason === 'tooBig' ? 'tooBig' : 'unreadable';
+  const meta = await assets.importFile(file, file.name, 'image');
+  const animated = await isAnimatedGif(assets, meta.id);
+  const p = at ?? game.suggestPlacement('spatial');
+  const name = file.name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40) || meta.id.slice(0, 8);
+  const base: SubspaceObject = p.kind === 'wall' ? createWallObject(name, p.wallId, p.x, p.y) : createSpatialObject(name, p.x, p.z);
+  const sprite = { ...base.sprite, assetId: meta.id, frameWidth: info.width, frameHeight: info.height, frameCount: 1 };
+  const size = { w: Number(((base.size.h * info.width) / info.height).toFixed(3)), h: base.size.h };
+  const rects = await computeAutoRects(assets, sprite);
+  const obj = { ...base, sprite, size, animation: animated ? { ...base.animation, playing: true } : base.animation, hitbox: { mode: 'auto', rects } } as SubspaceObject;
+  game.session.client.createObject(obj);
+  return obj.id;
+}
+
 function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; assets: AssetStore }) {
   const { t, frames } = useI18n();
   const { obj, update, assets } = props;
@@ -69,7 +90,10 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
 
   const upload = async () => {
     const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-    if (!file) return;
+    if (file) await uploadFile(file);
+  };
+
+  const uploadFile = async (file: File) => {
     setBusy(true);
     try {
       const info = await inspectImage(file);
@@ -108,7 +132,7 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
   return (
     <div className="stack-sm">
       <span className="h3">{t('sprite')}</span>
-      <div className="row">
+      <DropZone className="row" kinds={['image']} disabled={busy} hint={t('dropImage')} onFiles={([f]) => void uploadFile(f!)} onReject={() => setProblem(t('imageUnreadable'))}>
         <div className="thumb">{url ? <img src={url} alt="" /> : <span />}</div>
         <div className="stack-sm grow">
           <span className="small">{!obj.sprite.assetId ? t('noImage') : gif ? t('gifAnimated') : frames(obj.sprite.frameCount)}</span>
@@ -122,8 +146,9 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
               </Button>
             )}
           </div>
+          <span className="tiny muted">{t('orDragHere')}</span>
         </div>
-      </div>
+      </DropZone>
       {!gif && <NumberField label={t('sheetFrames')} value={obj.sprite.frameCount} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => void setCount(Math.round(v))} />}
       <span className="tiny muted">{gif ? t('gifHint') : t('sheetHint')}</span>
       {problem && <Note tone="error">{problem}</Note>}

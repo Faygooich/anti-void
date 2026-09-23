@@ -7,6 +7,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { SpriteSheet } from '../../types/assets';
 import type { BodyPartData, BodyPartId, CharacterData, FrameState } from '../../types/character';
 import { FRAME_STATES } from '../../types/character';
+import { DropZone } from '../../ui/dnd';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { checkSheet, inspectImage } from '../imageValidation';
@@ -79,7 +80,10 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
   const upload = async () => {
     const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-    if (!file) return;
+    if (file) await uploadFile(file);
+  };
+
+  const uploadFile = async (file: File) => {
     setBusy(true);
     try {
       const info = await inspectImage(file);
@@ -148,7 +152,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
             <span className="tiny muted">{t('imageSizeHint')}</span>
           </div>
 
-          <div className="row">
+          <DropZone className="row" kinds={['image']} disabled={busy} hint={t('dropImage')} onFiles={([f]) => void uploadFile(f!)} onReject={() => setProblem({ reason: 'unreadable' })}>
             <div className="thumb" aria-hidden>
               {thumb ? <img src={thumb} alt="" /> : <span />}
             </div>
@@ -164,8 +168,9 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                   </Button>
                 )}
               </div>
+              <span className="tiny muted">{t('orDragHere')}</span>
             </div>
-          </div>
+          </DropZone>
 
           {problem && (
             <Note tone="error">

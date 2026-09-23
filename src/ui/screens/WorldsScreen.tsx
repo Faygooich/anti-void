@@ -5,6 +5,7 @@ import { IS_PAGES } from '../../config/target';
 import { useI18n, type MessageKey } from '../../i18n';
 import { normalizeHandle, suggestHandle } from '../../model/handle';
 import { pickFile } from '../../utils/download';
+import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -139,10 +140,12 @@ export function WorldsScreen() {
     const file = await pickFile('.subspace,application/zip');
     if (file) await app.pickImport(file);
   };
+  const dropping = useWindowFileDrop({ kinds: ['subspace'], onFiles: ([f]) => void app.pickImport(f!), onReject: () => app.notify('dropWrongKind', undefined, 'error') });
   const accessLabel = (s: SubspaceSummary) => `${t(`access_${s.access}` as MessageKey)}${s.hasPassword ? ` · ${t('withPassword')}` : ''}`;
 
   return (
     <div className="screen">
+      <DropOverlay active={dropping} hint={t('dropWorld')} />
       <div className="card stack worlds float-in" style={{ width: 'min(680px, 100%)' }}>
         <div className="row">
           <h2 className="h2 grow">{t('subspacesTitle')}</h2>

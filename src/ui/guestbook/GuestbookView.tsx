@@ -5,6 +5,7 @@ import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
+import { DropZone } from '../dnd';
 import { Button, Note, Select, Toggle } from '../primitives/controls';
 import { DrawingPad, type DrawingPadHandle } from './DrawingPad';
 import { renderPortrait } from './portrait';
@@ -74,6 +75,8 @@ export function GuestbookView(props: {
   const [text, setText] = useState('');
   const [withPortrait, setWithPortrait] = useState(true);
   const [drawingOn, setDrawingOn] = useState(false);
+  /** A picture dropped on the form: it goes into the drawing. */
+  const [dropped, setDropped] = useState<File | null>(null);
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'calm' | 'error'; key: MessageKey } | null>(null);
@@ -93,6 +96,7 @@ export function GuestbookView(props: {
       setText('');
       pad.current?.clear();
       setDrawingOn(false);
+      setDropped(null);
       setMessage({ tone: 'calm', key: 'gbThanks' });
     } finally {
       setBusy(false);
@@ -102,13 +106,29 @@ export function GuestbookView(props: {
   return (
     <div className="stack">
       {props.canWrite ? (
-        <div className="gb-form stack-sm">
+        <DropZone
+          className="gb-form stack-sm"
+          kinds={['image']}
+          hint={t('dropImage')}
+          onFiles={([f]) => {
+            setDrawingOn(true);
+            setDropped(f!);
+          }}
+          onReject={() => setMessage({ tone: 'error', key: 'imageUnreadable' })}
+        >
           <textarea className="input" rows={3} value={text} maxLength={LIMITS.maxGuestbookText} placeholder={t('gbPlaceholder')} onChange={(e) => setText(e.target.value)} />
           <div className="row-wrap" style={{ gap: 14 }}>
             <Toggle label={t('gbWithPortrait')} checked={withPortrait && !!props.character} disabled={!props.character} onChange={setWithPortrait} />
-            <Toggle label={t('gbDraw')} checked={drawingOn} onChange={setDrawingOn} />
+            <Toggle
+              label={t('gbDraw')}
+              checked={drawingOn}
+              onChange={(on) => {
+                setDrawingOn(on);
+                if (!on) setDropped(null);
+              }}
+            />
           </div>
-          {drawingOn && <DrawingPad ref={pad} />}
+          {drawingOn && <DrawingPad ref={pad} image={dropped} />}
           {props.myHandles.length > 0 && (
             <Select<string>
               label={t('gbLink')}
@@ -126,7 +146,7 @@ export function GuestbookView(props: {
             </span>
           </div>
           {message && <Note tone={message.tone}>{t(message.key)}</Note>}
-        </div>
+        </DropZone>
       ) : (
         props.readOnlyNote && <Note tone="calm">{t(props.readOnlyNote)}</Note>
       )}

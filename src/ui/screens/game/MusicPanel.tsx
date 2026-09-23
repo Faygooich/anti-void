@@ -8,6 +8,7 @@ import type { MusicMode, MusicTrack, SubspaceMusic } from '../../../types/subspa
 import { pickFile } from '../../../utils/download';
 import { newId } from '../../../utils/random';
 import { debounce } from '../../../utils/timing';
+import { DropZone, useReorder } from '../../dnd';
 import { useStore } from '../../hooks';
 import { Button, Note, Segmented, Slider, Toggle } from '../../primitives/controls';
 
@@ -29,6 +30,28 @@ function useMusic(game: GameSession): SubspaceMusic {
 }
 
 const fileName = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 80) || 'track';
+
+/**
+ * Uploads audio files and appends them to the room's playlist (the first track of an empty
+ * playlist starts playing). Returns what went wrong, if anything did.
+ */
+export async function addAudioTracks(game: GameSession, assets: AssetStore, files: File[]): Promise<MessageKey | null> {
+  const client = game.session.client;
+  const fit = files.filter((f) => f.size <= MAX_ASSET_BYTES);
+  const added: MusicTrack[] = [];
+  for (const file of fit) {
+    const meta = await assets.importFile(file, file.name, 'audio');
+    added.push({ id: newId('t_'), name: fileName(file.name), source: { kind: 'asset', assetId: meta.id } });
+  }
+  if (added.length) {
+    // Read the playlist after the uploads: it may have changed meanwhile.
+    const music = client.state.subspace.music;
+    client.configureMusic(music.mode, music.volume, [...music.tracks, ...added]);
+    // The first track starts playing straight away — that's what adding music means.
+    if (!music.tracks.length) setTimeout(() => client.controlMusic({ kind: 'play', trackId: added[0]!.id }), 150);
+  }
+  return fit.length < files.length ? 'musicTooBig' : null;
+}
 
 /**
  * Background music. Everyone gets their own volume and mute; the owner and co-editors manage the
@@ -57,13 +80,11 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
     if (!music.tracks.length) setTimeout(() => client.controlMusic({ kind: 'play', trackId: track.id }), 150);
   };
 
+  const addFiles = async (files: File[]) => setProblem(await addAudioTracks(game, assets, files));
+
   const addFile = async () => {
     const file = await pickFile('audio/*,.mp3,.ogg,.wav,.m4a,.webm,.opus');
-    if (!file) return;
-    if (file.size > MAX_ASSET_BYTES) return setProblem('musicTooBig');
-    const meta = await assets.importFile(file, file.name, 'audio');
-    setProblem(null);
-    addTrack({ id: newId('t_'), name: fileName(file.name), source: { kind: 'asset', assetId: meta.id } });
+    if (file) await addFiles([file]);
   };
 
   const addUrl = () => {
@@ -82,6 +103,13 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
     [list[i], list[j]] = [list[j]!, list[i]!];
     configure({ tracks: list });
   };
+
+  const { rowProps } = useReorder((from, to) => {
+    const list = [...music.tracks];
+    const [tr] = list.splice(from, 1);
+    list.splice(to, 0, tr!);
+    configure({ tracks: list });
+  });
 
   return (
     <aside className="object-panel music-panel card float-in">
@@ -136,11 +164,12 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
             />
             <Slider label={t('musicRoomVolume')} value={music.volume} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={sendVolume} />
 
+            <DropZone className="stack-sm" kinds={['audio']} multiple hint={t('dropAudio')} onFiles={(files) => void addFiles(files)} onReject={() => setProblem('dropWrongKind')}>
             <span className="h3">{t('musicPlaylist')}</span>
             {!music.tracks.length && <span className="tiny muted">{t('musicEmpty')}</span>}
             <div className="stack-sm">
               {music.tracks.map((tr, i) => (
-                <div key={tr.id} className="object-list-item" aria-pressed={tr.id === current?.id}>
+                <div key={tr.id} className="object-list-item" aria-pressed={tr.id === current?.id} {...rowProps(i)}>
                   <button type="button" className="link-btn" title={t('musicPlay')} onClick={() => client.controlMusic({ kind: 'play', trackId: tr.id })}>
                     ▶
                   </button>
@@ -162,7 +191,9 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
               <Button size="sm" onClick={() => void addFile()}>
                 + {t('musicAddFile')}
               </Button>
+              <span className="tiny muted">{t('orDragHere')}</span>
             </div>
+            </DropZone>
             <div className="row">
               <input className="input" value={url} placeholder="https://…/song.mp3" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addUrl()} />
               <Button size="sm" disabled={!url.trim()} onClick={addUrl}>

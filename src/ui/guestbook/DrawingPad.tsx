@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { Button } from '../primitives/controls';
 
@@ -12,8 +12,11 @@ export interface DrawingPadHandle {
   clear(): void;
 }
 
-/** A tiny canvas for a doodle in a guestbook — pen, a few colours, white as the eraser. */
-export const DrawingPad = forwardRef<DrawingPadHandle>(function DrawingPad(_props, ref) {
+/**
+ * A tiny canvas for a doodle in a guestbook — pen, a few colours, white as the eraser. A picture
+ * handed in as `image` (e.g. dropped on the form) is painted in, fitted, to draw over.
+ */
+export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(function DrawingPad(props, ref) {
   const { t } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(COLORS[0]!);
@@ -30,6 +33,28 @@ export const DrawingPad = forwardRef<DrawingPadHandle>(function DrawingPad(_prop
     toBlob: () => (drawn.current ? new Promise((resolve) => canvas.current!.toBlob(resolve, 'image/png')) : Promise.resolve(null)),
     clear,
   }));
+
+  useEffect(() => {
+    const file = props.image;
+    if (!file) return;
+    let alive = true;
+    void createImageBitmap(file)
+      .then((bmp) => {
+        if (!alive || !canvas.current) return bmp.close();
+        const c = ctx();
+        const k = Math.min(DRAWING_W / bmp.width, DRAWING_H / bmp.height);
+        const w = bmp.width * k;
+        const h = bmp.height * k;
+        c.globalCompositeOperation = 'source-over';
+        c.drawImage(bmp, (DRAWING_W - w) / 2, (DRAWING_H - h) / 2, w, h);
+        bmp.close();
+        drawn.current = true;
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [props.image]);
 
   const point = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();

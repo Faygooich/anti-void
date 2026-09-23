@@ -403,6 +403,14 @@ export class GameSession {
     }
   }
 
+  /** The wall or floor spot under a point of the page (e.g. where a file was dropped), if any. */
+  placementAt(clientX: number, clientY: number): Placement | null {
+    const rect = this.engine.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this.setRay(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    return this.placementFromRay();
+  }
+
   /** The next click on a wall or the floor is reported to `handler` (null cancels). */
   setPlacing(handler: ((p: Placement) => void) | null): void {
     this.placeHandler = handler;

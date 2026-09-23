@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n';
 import { spriteSourcePart } from '../../model/character';
 import type { CharacterData } from '../../types/character';
 import { pickFile } from '../../utils/download';
+import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -46,9 +47,11 @@ export function MatiasScreen() {
     const file = await pickFile('.subspace,application/zip');
     if (file) await app.importMatiaFile(file);
   };
+  const dropping = useWindowFileDrop({ kinds: ['subspace'], onFiles: ([f]) => void app.importMatiaFile(f!), onReject: () => app.notify('dropWrongKind', undefined, 'error') });
 
   return (
     <div className="screen">
+      <DropOverlay active={dropping} hint={t('dropMatia')} />
       <div className="card worlds float-in matias-layout" style={{ width: 'min(820px, 100%)' }}>
         <div className="stack" style={{ minWidth: 0 }}>
           <div className="row">

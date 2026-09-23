@@ -3,6 +3,7 @@ import { useI18n } from '../../i18n';
 import type { FieldSpec } from '../../interaction/fields';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { VarValue } from '../../types/interaction';
+import { DropZone } from '../../ui/dnd';
 import { Button, NumberField, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
@@ -20,14 +21,16 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
   const url = useAssetUrl(props.assets, props.accept === 'image' ? props.value : null);
   const choose = async () => {
     const file = await pickFile(props.accept === 'image' ? 'image/png,image/webp,image/jpeg,image/gif' : 'audio/*');
-    if (!file) return;
+    if (file) await take(file);
+  };
+  const take = async (file: File) => {
     const meta = await props.assets.importFile(file, file.name, props.accept);
     props.onChange(meta.id);
   };
   return (
     <div className="field">
       <span>{props.label}</span>
-      <div className="row">
+      <DropZone className="row" kinds={[props.accept]} hint={t(props.accept === 'image' ? 'dropImage' : 'dropSound')} onFiles={([f]) => void take(f!)}>
         {props.accept === 'image' && props.value && url && <img src={url} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6 }} />}
         <span className="small grow muted">{props.value ? props.value.slice(0, 8) : props.accept === 'audio' ? t('defaultSound') : '—'}</span>
         <Button size="sm" onClick={() => void choose()}>
@@ -38,7 +41,7 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
             ×
           </Button>
         )}
-      </div>
+      </DropZone>
     </div>
   );
 }

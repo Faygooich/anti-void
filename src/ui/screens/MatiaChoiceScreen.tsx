@@ -2,6 +2,7 @@ import { useApp } from '../../app/App';
 import type { Intent } from '../../app/AppController';
 import { useI18n } from '../../i18n';
 import { pickFile } from '../../utils/download';
+import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { Button } from '../primitives/controls';
 
 /** "Сначала — Матия": shown when you try to enter a subspace without one. */
@@ -12,8 +13,10 @@ export function MatiaChoiceScreen(props: { intent: Intent }) {
     const file = await pickFile('.subspace,application/zip');
     if (file) await app.importMatiaFile(file, props.intent);
   };
+  const dropping = useWindowFileDrop({ kinds: ['subspace'], onFiles: ([f]) => void app.importMatiaFile(f!, props.intent), onReject: () => app.notify('dropWrongKind', undefined, 'error') });
   return (
     <div className="screen">
+      <DropOverlay active={dropping} hint={t('dropMatia')} />
       <div className="card stack-lg center stagger" style={{ width: 'min(440px, 100%)' }}>
         <div className="stack-sm center">
           <h2 className="h2">{t('matiaFirstTitle')}</h2>

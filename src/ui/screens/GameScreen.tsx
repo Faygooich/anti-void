@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
+import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
-import { ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
+import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import { resolveProfile } from '../../model/profiles';
 import type { NetworkSession } from '../../network/RoomManager';
 import type { CharacterData } from '../../types/character';
 import { pickFile } from '../../utils/download';
+import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
@@ -16,7 +18,7 @@ import { canManage } from '../../types/player';
 import { ChatPanel } from './game/ChatPanel';
 import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
-import { MusicPanel } from './game/MusicPanel';
+import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
 import { SettingsDialog } from './game/SettingsDialog';
 import { WorldLabels } from './game/WorldLabels';
@@ -77,6 +79,55 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     if (file) await app.replaceSubspaceFromFile(session, file);
   };
 
+  /** A .subspace dropped on the world, waiting for the owner to confirm the replacement. */
+  const [replacing, setReplacing] = useState<File | null>(null);
+  const dropKinds: FileKind[] = [...(canEdit ? (['image', 'audio'] as const) : []), ...(isOwner ? (['subspace'] as const) : [])];
+
+  /** Selects a just-created object once the room has it (the server echoes it back). */
+  const selectWhenReady = (id: string) => {
+    const state = client.state;
+    const pick = () => {
+      if (!state.getObject(id)) return false;
+      if (!game.stores.editor.get().active) {
+        setMusicOpen(false);
+        setEditorStart('list');
+        game.enterEditor();
+      }
+      game.select(id);
+      return true;
+    };
+    if (pick()) return;
+    const off = state.events.on('op', () => {
+      if (pick()) off();
+    });
+    setTimeout(off, 5000);
+  };
+
+  const dropFiles = async (files: File[], e: DragEvent) => {
+    const kind = fileKind(files[0]!);
+    if (kind === 'subspace') return setReplacing(files[0]!);
+    if (kind === 'audio') {
+      const problem = await addAudioTracks(game, app.persistence.assets, files.filter((f) => fileKind(f) === 'audio'));
+      if (problem) app.notify(problem, undefined, 'error');
+      setMusicOpen(true);
+      return;
+    }
+    for (const file of files.filter((f) => fileKind(f) === 'image').slice(0, 8)) {
+      const result = await createObjectFromImage(game, app.persistence.assets, file, game.placementAt(e.clientX, e.clientY));
+      if (result === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1048576) }, 'error');
+      else if (result === 'unreadable') app.notify('imageUnreadable', undefined, 'error');
+      else selectWhenReady(result);
+    }
+  };
+  const dropping = useWindowFileDrop({
+    kinds: dropKinds,
+    multiple: true,
+    disabled: !dropKinds.length,
+    onFiles: (files, e) => void dropFiles(files, e),
+    onReject: () => app.notify('dropWrongKind', undefined, 'error'),
+  });
+  const dropHint = [canEdit && t('dropInGameImage'), canEdit && t('dropInGameAudio'), isOwner && t('dropInGameWorld')].filter(Boolean).join(' · ');
+
   const closeMenu = (fn: () => void) => () => {
     setMenu(false);
     fn();
@@ -87,6 +138,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
   return (
     <>
+      <DropOverlay active={dropping} hint={dropHint} />
       <WorldLabels stores={game.stores} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
       <GuestbookDialog game={game} />
@@ -207,6 +259,30 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           game.placeGuestbook(t('guestbookObject'));
         }}
       />
+      <Dialog open={replacing !== null} onClose={() => setReplacing(null)} label={t('replaceWorldTitle')}>
+        {replacing && (
+          <div className="stack">
+            <h2 className="h2">{t('replaceWorldTitle')}</h2>
+            <p className="muted" style={{ margin: 0 }}>
+              {t('replaceWorldText', { name: room.name, file: replacing.name })}
+            </p>
+            <div className="row-wrap">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void app.replaceSubspaceFromFile(session, replacing);
+                  setReplacing(null);
+                }}
+              >
+                {t('replaceWorld')}
+              </Button>
+              <Button variant="ghost" onClick={() => setReplacing(null)}>
+                {t('cancel')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Dialog>
       <Dialog open={codeOpen} onClose={() => setCodeOpen(false)} label={t('roomHandle')}>
         <div className="stack">
           <RoomHandleCard handle={room.handle} serverUrl={session.serverUrl} />
