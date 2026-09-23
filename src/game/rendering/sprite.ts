@@ -51,14 +51,19 @@ export interface UvRect {
   v1: number;
 }
 
-/** Shows an arbitrary texture rectangle — used for animated GIF atlases. */
+/**
+ * Shows an arbitrary texture rectangle — used for animated GIF atlases. Works for a plain quad
+ * and for a strip of rows (a curving limb): two vertices per row, top row first.
+ */
 export function setUvRect(geo: THREE.PlaneGeometry, r: UvRect, flipX: boolean): void {
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   const [a, b] = flipX ? [r.u1, r.u0] : [r.u0, r.u1];
-  uv.setXY(0, a, r.v1);
-  uv.setXY(1, b, r.v1);
-  uv.setXY(2, a, r.v0);
-  uv.setXY(3, b, r.v0);
+  const rows = uv.count / 2;
+  for (let iy = 0; iy < rows; iy++) {
+    const v = r.v1 - ((r.v1 - r.v0) * iy) / (rows - 1);
+    uv.setXY(iy * 2, a, v);
+    uv.setXY(iy * 2 + 1, b, v);
+  }
   uv.needsUpdate = true;
 }
 

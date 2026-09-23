@@ -4,8 +4,10 @@ import { BUILTIN_PROFILES } from '../../model/profiles';
 import { animationProfileSchema } from '../../model/schemas';
 import { EMOTE_IDS } from '../../types/character';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
+import { face, hip, smallOfBack, solve } from './poseKit';
+import { arcPoint, DEFAULT_RIG } from './rig';
 
-const NUMERIC: (keyof Pose)[] = ['bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armR', 'legL', 'legR', 'tail', 'spin', 'figureRot', 'figurePivot', 'figureY'];
+const NUMERIC: (keyof Pose)[] = ['bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armR', 'legL', 'legR', 'armLBend', 'armRBend', 'legLBend', 'legRBend', 'armLScale', 'armRScale', 'legLScale', 'legRScale', 'tail', 'spin', 'figureRot', 'figurePivot', 'figureY'];
 
 function finitePose(p: Pose): boolean {
   return NUMERIC.every((k) => Number.isFinite(p[k] as number));
@@ -55,5 +57,22 @@ describe('temperaments', () => {
     expect(a.currentEmote).toBe('sweep');
     a.step(1 / 30, walk);
     expect(a.currentEmote).toBe(null);
+  });
+
+  it('the arc IK puts the hand exactly on the face, the hip and the back', () => {
+    for (const F of [1, -1]) {
+      for (const [limb, target] of [
+        [DEFAULT_RIG.armR, face(DEFAULT_RIG, F)],
+        [DEFAULT_RIG.armL, face(DEFAULT_RIG, F)],
+        [DEFAULT_RIG.armR, hip(DEFAULT_RIG, 'R')],
+        [DEFAULT_RIG.armL, smallOfBack(DEFAULT_RIG, F)],
+      ] as const) {
+        const { angle, bend, scale } = solve(limb, target, { x: 0, y: -1 }, F);
+        const tip = arcPoint(limb.length * scale, bend, limb.length * scale);
+        const hx = limb.x + tip.x * Math.cos(angle) - tip.y * Math.sin(angle);
+        const hy = limb.y + tip.x * Math.sin(angle) + tip.y * Math.cos(angle);
+        expect(Math.hypot(hx - target.x, hy - target.y)).toBeLessThan(1e-6);
+      }
+    }
   });
 });

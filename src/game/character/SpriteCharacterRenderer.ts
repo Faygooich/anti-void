@@ -10,6 +10,7 @@ import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } fro
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
 import { computeLayout, type CharacterLayout } from './layout';
+import { arcPoint, computeRig, limbLength } from './rig';
 
 /** Depth step between layers inside the billboard, metres — enough to sort, too small to see. */
 const LAYER_DEPTH = 0.02;
@@ -20,6 +21,35 @@ const LAYER_DEPTH = 0.02;
 const TIE_DEPTH = 0.0025;
 /** Two Матии standing in one spot get slightly different depths, so they never flicker. */
 const INSTANCE_DEPTH_JITTER = 0.03;
+/** Rows of the strip an arm or leg is drawn on, so it can curve smoothly. */
+const LIMB_ROWS = 12;
+const LIMBS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+
+/**
+ * Lays a limb image along an arc: the part above the pivot stays straight, below it the strip
+ * curls by `bend` radians in total by the tip, and the length shrinks by `scale`. Positions are in
+ * joint units (no mesh scale).
+ */
+function curveLimb(geo: THREE.PlaneGeometry, ax: number, ay: number, w: number, h0: number, bend: number, scale: number): void {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  // Foreshortening shrinks the limb along its length only.
+  const h = h0 * scale;
+  const L = limbLength(ay, h);
+  const rows = pos.count / 2;
+  for (let iy = 0; iy < rows; iy++) {
+    const v = 1 - iy / (rows - 1); // image height of this row, 0 = bottom
+    const d = (ay - v) * h; // distance below the pivot along the limb
+    const c = d > 0 ? arcPoint(L, bend, d) : { x: 0, y: -d, angle: 0 };
+    const nx = Math.cos(c.angle);
+    const ny = Math.sin(c.angle);
+    for (let ix = 0; ix < 2; ix++) {
+      const off = (ix - ax) * w;
+      pos.setXY(iy * 2 + ix, c.x + off * nx, c.y + off * ny);
+    }
+  }
+  pos.needsUpdate = true;
+  geo.computeBoundingSphere();
+}
 
 interface PartNode {
   joint: THREE.Group;
@@ -33,6 +63,11 @@ interface PartNode {
   frames: Record<FrameState, number[]>;
   flipX: boolean;
   shownFrame: number;
+  /** Arms and legs: drawn on a strip that curves (see curveLimb). */
+  limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number } | null;
+  /** Rest draw layer and the one currently shown (arms move behind the torso or over the head). */
+  layer: number;
+  shownLayer: number;
 }
 
 export interface CharacterFrameInput extends MotionInput {
@@ -91,7 +126,8 @@ export class SpriteCharacterRenderer {
     for (const id of BONE_ORDER) {
       const joint = new THREE.Group();
       joint.name = `joint:${id}`;
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), createSpriteMaterial(new THREE.Texture()));
+      const isLimb = LIMBS.includes(id);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), createSpriteMaterial(new THREE.Texture()));
       mesh.name = `part:${id}`;
       joint.add(mesh);
       this.nodes[id] = {
@@ -106,6 +142,9 @@ export class SpriteCharacterRenderer {
         frames: { idle: [], walk: [], run: [], jump: [] },
         flipX: false,
         shownFrame: -1,
+        limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
+        layer: 0,
+        shownLayer: Number.NaN,
       };
     }
     for (const id of BONE_ORDER) {
@@ -130,6 +169,7 @@ export class SpriteCharacterRenderer {
     this.layoutCache = computeLayout(character);
     this.animator.setProfile(resolveProfile(character));
     this.animator.setArtForward(character.artFacing === 'left' ? -1 : 1);
+    this.animator.setRig(computeRig(this.layoutCache));
     this.scaleGroup.scale.setScalar(character.proportions.height);
     const layout = this.layoutCache;
     for (const id of BONE_ORDER) {
@@ -138,14 +178,18 @@ export class SpriteCharacterRenderer {
       const src = character.parts[part.source];
       node.joint.visible = part.visible;
       node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, 0);
-      node.mesh.scale.set(part.width, part.height, 1);
-      // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
-      const index = BONE_ORDER.indexOf(id);
-      node.mesh.position.z = part.layer * LAYER_DEPTH + index * TIE_DEPTH;
-      // A fixed draw order inside the Матия: soft (semi-transparent) edges never flicker as the
-      // parts swing and their distances to the camera trade places.
-      node.mesh.renderOrder = part.layer * BONE_ORDER.length + index;
-      setAnchor(node.mesh.geometry, part.anchor.x, part.anchor.y);
+      node.layer = part.layer;
+      node.shownLayer = Number.NaN;
+      this.placeLayer(id, part.layer);
+      if (node.limb) {
+        // Limb strips are built in joint units, so they can curve without a mesh scale.
+        node.mesh.scale.set(1, 1, 1);
+        node.limb = { ax: part.anchor.x, ay: part.anchor.y, w: part.width, h: part.height, bend: Number.NaN, scale: 1 };
+        this.curve(node, 0, 1);
+      } else {
+        node.mesh.scale.set(part.width, part.height, 1);
+        setAnchor(node.mesh.geometry, part.anchor.x, part.anchor.y);
+      }
       // Without an image the placeholder is a single frame, whatever the sheet settings say.
       const hasImage = src.sprite.assetId !== null;
       node.frameCount = hasImage ? src.sprite.frameCount : 1;
@@ -176,6 +220,28 @@ export class SpriteCharacterRenderer {
       node.mesh.material.needsUpdate = true;
       node.shownFrame = -1;
     });
+  }
+
+  /**
+   * Depth and draw order of a part for `layer`. Fixed per layer, so soft (semi-transparent) edges
+   * never flicker as the parts swing and their distances to the camera trade places.
+   */
+  private placeLayer(id: BodyPartId, layer: number): void {
+    const node = this.nodes[id];
+    if (node.shownLayer === layer) return;
+    node.shownLayer = layer;
+    const index = BONE_ORDER.indexOf(id);
+    // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
+    node.mesh.position.z = layer * LAYER_DEPTH + index * TIE_DEPTH;
+    node.mesh.renderOrder = layer * BONE_ORDER.length + index;
+  }
+
+  private curve(node: PartNode, bend: number, scale: number): void {
+    const l = node.limb;
+    if (!l || (Math.abs(l.bend - bend) < 1e-4 && Math.abs(l.scale - scale) < 1e-4)) return;
+    l.bend = bend;
+    l.scale = scale;
+    curveLimb(node.mesh.geometry, l.ax, l.ay, l.w, l.h, bend, scale);
   }
 
   /** Several Матии: the caller orders them back to front so they draw as whole figures. */
@@ -232,6 +298,17 @@ export class SpriteCharacterRenderer {
     n.rightArm.joint.rotation.z = pose.armR;
     n.leftLeg.joint.rotation.z = pose.legL;
     n.rightLeg.joint.rotation.z = pose.legR;
+    this.curve(n.leftArm, pose.armLBend, pose.armLScale);
+    this.curve(n.rightArm, pose.armRBend, pose.armRScale);
+    this.curve(n.leftLeg, pose.legLBend, pose.legLScale);
+    this.curve(n.rightLeg, pose.legRBend, pose.legRScale);
+    // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
+    const torsoLayer = n.torso.layer;
+    const headLayer = n.head.layer;
+    const armLayer = (id: BodyPartId, o: number) =>
+      this.placeLayer(id, o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer);
+    armLayer('leftArm', pose.armLLayer);
+    armLayer('rightArm', pose.armRLayer);
     n.tail.joint.rotation.z = pose.tail;
   }
 

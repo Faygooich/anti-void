@@ -6,6 +6,8 @@ import { clamp } from '../../utils/timing';
 import { mix, smooth, TAU } from './animMath';
 import { EMOTES } from './emotes';
 import { MOTION_STYLES } from './motionStyles';
+import { autoArmLayers } from './poseKit';
+import { DEFAULT_RIG, type Rig } from './rig';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
 export interface Pose {
@@ -18,6 +20,19 @@ export interface Pose {
   armR: number;
   legL: number;
   legR: number;
+  /** How much each limb curls along its length (rubber-hose arc), radians; 0 = straight. */
+  armLBend: number;
+  armRBend: number;
+  legLBend: number;
+  legRBend: number;
+  /** Limb length factors: < 1 foreshortens a limb pointing toward the viewer. */
+  armLScale: number;
+  armRScale: number;
+  legLScale: number;
+  legRScale: number;
+  /** Arm draw order: -1 behind the torso, 0 automatic, 1 over the head. */
+  armLLayer: number;
+  armRLayer: number;
   tail: number;
   /** Multiplier on the facing scale, used by the spin emote. */
   spin: number;
@@ -62,6 +77,7 @@ export interface MotionCtx {
   A: number;
   /** +1 when the artwork faces +x in the billboard plane: multiply "forward" angles by this. */
   F: number;
+  rig: Rig;
 }
 
 export interface MotionStyle {
@@ -78,6 +94,7 @@ export interface EmoteCtx {
   k: number;
   A: number;
   F: number;
+  rig: Rig;
   /** True exactly once, on the frame `t` crosses `time`. */
   at(time: number): boolean;
   fx(ev: CharacterFxEvent): void;
@@ -118,6 +135,7 @@ export class CharacterAnimator {
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
   private frameClock = 0;
   private forward = 1;
+  private rig: Rig = DEFAULT_RIG;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -136,6 +154,11 @@ export class CharacterAnimator {
   /** Which way the artwork looks inside the billboard: +1 = +x ("right"), -1 = -x. */
   setArtForward(sign: 1 | -1): void {
     this.forward = sign;
+  }
+
+  /** Where this Матия's shoulders, hips and head are (see rig.ts). */
+  setRig(rig: Rig): void {
+    this.rig = rig;
   }
 
   /** Higher inertia = softer damping = the body keeps swaying a little after a stop. */
@@ -199,6 +222,11 @@ export class CharacterAnimator {
 
     const jitter = p.jitter * 0.035 * (Math.sin(this.idleT * 23.1) * 0.6 + Math.sin(this.idleT * 37.7) * 0.4);
 
+    // Limbs stay straight standing and walking; running curls the arms a little and the leg
+    // swinging forward, and a jump tucks the legs.
+    const elbow = F * 0.7 * run * wb;
+    const knee = 0.45 * run * wb * A;
+    const c = Math.cos(this.phase);
     const pose: Pose = {
       bodyY: Math.abs(s) * p.bounce * wb,
       bodyRot: lean + s * p.bodySway * 0.5 * wb + idleSway + jitter * 0.5,
@@ -209,6 +237,16 @@ export class CharacterAnimator {
       armR: p.armSpread + s * swing - Math.sin(this.idleT * 1.7 + 1) * 0.03 * A - jitter + air * 0.55,
       legL: s * stride - air * 0.18,
       legR: -s * stride + air * 0.18,
+      armLBend: elbow,
+      armRBend: elbow,
+      legLBend: -F * (knee * Math.max(0, F * c) + 0.4 * air),
+      legRBend: -F * (knee * Math.max(0, -F * c) + 0.4 * air),
+      armLScale: 1,
+      armRScale: 1,
+      legLScale: 1,
+      legRScale: 1,
+      armLLayer: 0,
+      armRLayer: 0,
       tail: Math.sin(this.idleT * 1.6) * 0.12 * A + s * 0.15 * wb,
       spin: 1,
       figureRot: 0,
@@ -217,8 +255,9 @@ export class CharacterAnimator {
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, moving, air, A, F });
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, moving, air, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
+    autoArmLayers(pose);
     this.maybeIdleEmote(dt, moving);
     return pose;
   }
@@ -262,6 +301,7 @@ export class CharacterAnimator {
       k: env * fadeK,
       A: this.profile.amplitude,
       F: this.forward,
+      rig: this.rig,
       at: (time) => e.fade === null && e.prevT < time && e.t >= time,
       fx: (ev) => fx.push(ev),
     });

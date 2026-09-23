@@ -1,6 +1,19 @@
 import type { EmoteId } from '../../types/character';
 import { bump, hash, hold, mix, seg, smooth, TAU } from './animMath';
 import type { EmoteDef, Pose } from './CharacterAnimator';
+import {
+  ahead,
+  armTo,
+  backOfHead,
+  BEHIND,
+  behindBack,
+  FRONT,
+  handOnChest,
+  handToFace,
+  handToTemple,
+  headTop,
+  reach,
+} from './poseKit';
 
 /*
  * Every emote as a function of time. `e.k` is the envelope (0 → 1 → 0), so each emote blends in
@@ -8,10 +21,34 @@ import type { EmoteDef, Pose } from './CharacterAnimator';
  * `F * π/2` points a limb forward, `-F * x` on the torso or head bends it forward/down.
  */
 
-type NumKey = 'bodyY' | 'bodyRot' | 'squash' | 'headRot' | 'headY' | 'armL' | 'armR' | 'legL' | 'legR' | 'tail' | 'spin' | 'figureRot' | 'figureY';
+type NumKey =
+  | 'bodyY'
+  | 'bodyRot'
+  | 'squash'
+  | 'headRot'
+  | 'headY'
+  | 'armL'
+  | 'armR'
+  | 'armLBend'
+  | 'armRBend'
+  | 'legL'
+  | 'legR'
+  | 'legLBend'
+  | 'legRBend'
+  | 'tail'
+  | 'spin'
+  | 'figureRot'
+  | 'figureY';
 
 function to(p: Pose, key: NumKey, value: number, k: number): void {
   p[key] = mix(p[key], value, k);
+  // An arm placed by angle alone straightens out (no curl left over from the stance).
+  if (key === 'armL' || key === 'armR') {
+    const side = key === 'armL' ? 'L' : 'R';
+    p[`arm${side}Bend`] = mix(p[`arm${side}Bend`], 0, k);
+    p[`arm${side}Scale`] = mix(p[`arm${side}Scale`], 1, k);
+    if (k > 0.5) p[`arm${side}Layer`] = 0;
+  }
 }
 
 /** A sine wave with frequency `hz`. */
@@ -29,7 +66,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.6,
     sine: true,
     apply(p, e) {
-      p.armR = p.armR * (1 - e.k) + e.k * (2.5 + Math.sin(e.t * 13) * 0.3);
+      to(p, 'armR', 2.5 + Math.sin(e.t * 13) * 0.3, e.k);
     },
   },
   hop: {
@@ -71,8 +108,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.8,
     sine: true,
     apply(p, e) {
-      p.armL = p.armL * (1 - e.k) - 2.9 * e.k;
-      p.armR = p.armR * (1 - e.k) + 2.9 * e.k;
+      to(p, 'armL', -2.9, e.k);
+      to(p, 'armR', 2.9, e.k);
       p.squash += 0.07 * e.k;
     },
   },
@@ -137,7 +174,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   shush: {
     seconds: 1.9,
     apply(p, e) {
-      to(p, 'armR', e.F * 2.75 + 0.05 * osc(e.t, 3), e.k);
+      handToFace(p, e.rig, 'R', e.F, e.k, -0.2, 0.02 * osc(e.t, 3));
       to(p, 'headRot', -e.F * 0.1 + 0.05 * osc(e.t, 1.5), e.k);
       p.bodyRot += -e.F * 0.06 * e.k;
     },
@@ -193,9 +230,9 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   rubFace: {
     seconds: 2.2,
     apply(p, e) {
-      const rub = 0.12 * osc(e.t, 4.5);
-      to(p, 'armL', e.F * 2.65 + rub, e.k);
-      to(p, 'armR', e.F * 2.75 - rub, e.k);
+      const rub = 0.1 * osc(e.t, 4.5);
+      handToFace(p, e.rig, 'L', e.F, e.k, -0.08 + rub, -0.2);
+      handToFace(p, e.rig, 'R', e.F, e.k, -0.08 - rub, 0.2);
       to(p, 'headRot', -e.F * 0.12, e.k);
     },
   },
@@ -223,8 +260,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     loop: true,
     apply(p, e) {
       const s = osc(e.t, 0.6);
-      to(p, 'armL', e.F * (0.6 + 0.35 * s), e.k);
-      to(p, 'armR', e.F * (0.45 + 0.35 * s), e.k);
+      reach(p, e.rig, 'L', ahead(e.rig, e.F, 0.3 + 0.12 * s, -0.5), e.F, e.k, { layer: FRONT });
+      reach(p, e.rig, 'R', ahead(e.rig, e.F, 0.55 + 0.2 * s, -0.85), e.F, e.k, { layer: FRONT });
       to(p, 'bodyRot', -e.F * 0.12 + 0.07 * s, e.k);
       to(p, 'headRot', -e.F * 0.1, e.k);
     },
@@ -264,7 +301,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     still: true,
     apply(p, e) {
       // Back of the hand to the brow, then a slow swoon backwards, a moment lying there, and up.
-      to(p, 'armR', e.F * 2.8, e.k * (1 - seg(e.t, 1.2, 1.6)));
+      handToFace(p, e.rig, 'R', e.F, e.k * (1 - seg(e.t, 1.2, 1.6)), 0.14);
       const fall = seg(e.t, 0.8, 1.6) * (1 - seg(e.t, 2.7, 3.4));
       lie(p, e.F * 1.4 * fall, e.k);
       to(p, 'armL', -e.F * 1.3, fall * e.k);
@@ -277,8 +314,11 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     loop: true,
     apply(p, e) {
       // "To be or not to be…" — an arm out holding a skull, the head swaying mournfully.
-      to(p, 'armR', e.F * 1.65, e.k);
-      to(p, 'armL', e.F * (0.3 + 1.4 * bump(e.t % 5, 2.5, 4)), e.k);
+      // The skull rests on an upturned palm; the other hand on the heart, now and then flung out.
+      armTo(p, 'R', e.F * 1.3, e.F * 0.9, e.k);
+      const fling = bump(e.t % 5, 2.5, 4);
+      handOnChest(p, e.rig, 'L', e.F, e.k * (1 - fling));
+      armTo(p, 'L', e.F * 1.8, 0, e.k * fling);
       to(p, 'headRot', -e.F * 0.1 + 0.1 * osc(e.t, 0.2), e.k);
       p.bodyRot += 0.04 * osc(e.t, 0.2) * e.k;
     },
@@ -298,7 +338,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   heartbreak: {
     seconds: 2.4,
     apply(p, e) {
-      to(p, 'armR', e.F * 1.0, e.k);
+      handOnChest(p, e.rig, 'R', e.F, e.k);
       const hit = bump(e.t, 0.15, 1.4);
       p.bodyRot += e.F * 0.3 * hit * e.k;
       p.legL += -e.F * 0.25 * hit * e.k;
@@ -310,7 +350,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.5,
     still: true,
     apply(p, e) {
-      to(p, 'armR', e.F * 2.65 + 0.06 * osc(e.t, 4), e.k);
+      handToFace(p, e.rig, 'R', e.F, e.k, 0.02, 0.12 + 0.03 * osc(e.t, 4));
       p.headRot += -e.F * 0.12 * e.k;
     },
   },
@@ -328,7 +368,9 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 2,
     apply(p, e) {
       to(p, 'headRot', -e.F * 0.2, e.k);
-      to(p, 'armR', e.F * 2.1 + 0.25 * osc(e.t, 6) * hold(e.t, 0.6, 1.5, 0.1), e.k);
+      // Brushes a speck off the other shoulder with two fingers.
+      const flick = 0.03 * osc(e.t, 6) * hold(e.t, 0.6, 1.5, 0.1);
+      reach(p, e.rig, 'R', { x: e.rig.armL.x * 0.7 + flick, y: e.rig.armL.y + 0.03 }, e.F, e.k, { layer: FRONT });
     },
   },
   announceGuest: {
@@ -344,8 +386,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 3.2,
     apply(p, e) {
       // Pours from high up with perfect precision, then a neat flick: not a drop spilled.
-      to(p, 'armR', e.F * (2.0 + 0.25 * bump(e.t, 2.5, 2.9)), e.k);
-      to(p, 'armL', -e.F * 0.35, e.k);
+      armTo(p, 'R', e.F * (1.75 + 0.25 * bump(e.t, 2.5, 2.9)), e.F * 0.55, e.k);
+      behindBack(p, e.rig, e.F, e.k, 'L');
       to(p, 'headRot', -e.F * 0.14, e.k);
     },
   },
@@ -353,8 +395,9 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.3,
     still: true,
     apply(p, e) {
-      to(p, 'armL', e.F * 1.0, e.k);
-      to(p, 'armR', e.F * 1.15 + 0.06 * osc(e.t, 5), e.k);
+      const waist = ahead(e.rig, e.F, 0.35, -0.55);
+      reach(p, e.rig, 'L', waist, e.F, e.k, { layer: FRONT });
+      reach(p, e.rig, 'R', { x: waist.x + e.F * 0.03 + 0.01 * osc(e.t, 5), y: waist.y + 0.02 }, e.F, e.k, { layer: FRONT });
       p.headRot += -e.F * 0.08 * e.k;
     },
   },
@@ -364,7 +407,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.9,
     apply(p, e) {
       const blow = seg(e.t, 0.7, 1.1);
-      to(p, 'armR', mix(e.F * 2.7, e.F * 1.7, blow), e.k);
+      handToFace(p, e.rig, 'R', e.F, e.k * (1 - blow), -0.2);
+      armTo(p, 'R', e.F * 1.7, 0, e.k * blow);
       to(p, 'headRot', e.F * 0.15 * blow + 0.1, e.k);
       p.bodyRot += 0.06 * e.k;
       if (e.at(1)) e.fx({ kind: 'glyph', text: '♥' });
@@ -381,11 +425,15 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
         armL: -0.2 - 2.4 * hash(i * 3),
         armR: 0.3 + 2.4 * hash(i * 3 + 1),
         body: (hash(i * 3 + 2) - 0.5) * 0.3,
+        bendL: (hash(i * 5 + 11) - 0.5) * 1.4,
+        bendR: (hash(i * 5 + 13) - 0.5) * 1.4,
       });
       const a = pose(n - 1);
       const b = pose(n);
       to(p, 'armL', mix(a.armL, b.armL, q), e.k);
       to(p, 'armR', mix(a.armR, b.armR, q), e.k);
+      to(p, 'armLBend', mix(a.bendL, b.bendL, q), e.k);
+      to(p, 'armRBend', mix(a.bendR, b.bendR, q), e.k);
       to(p, 'bodyRot', mix(a.body, b.body, q), e.k);
       to(p, 'headRot', e.F * 0.12 - mix(a.body, b.body, q) * 0.6, e.k);
       if (e.at(n * 0.9 + 0.05)) e.fx({ kind: 'glyph', text: '✦' });
@@ -396,7 +444,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       const write = hold(e.t, 0.2, 1.8, 0.2);
       const give = seg(e.t, 1.8, 2.2);
-      to(p, 'armR', e.F * (1.5 + 0.15 * osc(e.t, 7) * write + 0.25 * give), e.k);
+      armTo(p, 'R', e.F * (1.3 + 0.12 * osc(e.t, 7) * write + 0.35 * give), e.F * 0.4 * (1 - give), e.k);
       to(p, 'headRot', mix(-e.F * 0.2, e.F * 0.2, give), e.k);
     },
   },
@@ -405,7 +453,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       const flip = bump(e.t, 0.1, 0.8);
       p.headRot += e.F * 0.55 * flip * e.k;
-      to(p, 'armR', e.F * 2.9 * flip + 0.62 * (1 - flip), e.k);
+      handToTemple(p, e.rig, 'R', e.F, e.k * flip, 0.25);
       p.bodyRot += e.F * 0.12 * flip * e.k;
     },
   },
@@ -452,8 +500,9 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       // Crisp mime timing: the palms move in small stops along the glass.
       const q = Math.floor(e.t * 7) / 7;
-      to(p, 'armR', e.F * (1.55 + 0.35 * Math.sin(q * 1.3)), e.k);
-      to(p, 'armL', e.F * (1.6 + 0.35 * Math.sin(q * 1.3 + 1.6)), e.k);
+      // Palms flat on the glass, sliding in small mime stops.
+      reach(p, e.rig, 'R', ahead(e.rig, e.F, 0.78, 0.1 + 0.22 * Math.sin(q * 1.3)), e.F, e.k, { layer: FRONT, hint: { x: 0.6, y: -1 } });
+      reach(p, e.rig, 'L', ahead(e.rig, e.F, 0.74, -0.05 + 0.22 * Math.sin(q * 1.3 + 1.6)), e.F, e.k, { layer: FRONT, hint: { x: -0.6, y: -1 } });
       to(p, 'headRot', 0.08 * Math.sin(q * 0.9), e.k);
       to(p, 'bodyRot', -e.F * 0.05, e.k);
     },
@@ -465,8 +514,12 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
       const blow = hold(e.t, 0, 1.7, 0.3);
       const lift = seg(e.t, 2.2, 3);
       p.squash += 0.05 * Math.max(0, osc(e.t, 1.4)) * blow * e.k;
-      to(p, 'armR', mix(e.F * 2.6, e.F * 3.05, lift), e.k);
-      to(p, 'armL', mix(e.F * 2.5 - 0.5 * seg(e.t, 0.2, 1.7), -0.1, seg(e.t, 1.7, 2.2)), e.k);
+      // Both hands at the mouth, the left drifting away as the balloon grows; then it lifts him.
+      handToFace(p, e.rig, 'R', e.F, e.k * (1 - lift), -0.22);
+      armTo(p, 'R', e.F * 3.05, 0, e.k * lift);
+      const tied = seg(e.t, 1.7, 2.2);
+      handToFace(p, e.rig, 'L', e.F, e.k * (1 - tied), -0.22, 0.05 + 0.5 * seg(e.t, 0.2, 1.7));
+      armTo(p, 'L', -0.1, 0.1, e.k * tied);
       p.bodyY += 0.13 * lift * e.k;
       to(p, 'legL', -0.08, lift * e.k);
       to(p, 'legR', 0.08, lift * e.k);
@@ -477,7 +530,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.3,
     still: true,
     apply(p, e) {
-      to(p, 'armR', e.F * (2.85 + 0.25 * bump(e.t, 0.4, 0.9)), e.k);
+      const top = headTop(e.rig);
+      reach(p, e.rig, 'R', { x: top.x, y: top.y + 0.18 * e.rig.head.h * bump(e.t, 0.4, 0.9) }, e.F, e.k, { layer: FRONT });
       p.headRot += -e.F * 0.1 * bump(e.t, 0.4, 0.9) * e.k;
     },
   },
@@ -489,8 +543,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     ease: 1,
     apply(p, e) {
       const a = e.t * 0.7;
-      to(p, 'armL', -0.6 + 0.9 * Math.sin(a), e.k);
-      to(p, 'armR', e.F * (0.9 + 0.9 * Math.sin(a + 1.2)), e.k);
+      armTo(p, 'L', -0.6 + 0.9 * Math.sin(a), e.F * 0.3, e.k);
+      armTo(p, 'R', e.F * (0.9 + 0.9 * Math.sin(a + 1.2)), e.F * 0.3, e.k);
       to(p, 'bodyRot', 0.08 * Math.sin(a + 0.6), e.k);
       to(p, 'legL', -0.14, e.k);
       to(p, 'legR', 0.14, e.k);
@@ -504,7 +558,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       // Nothing… nothing… and then a very, very slow wave.
       const up = seg(e.t, 0.8, 2.2);
-      to(p, 'armR', 2.5 * up + 0.35 * osc(e.t, 0.9) * hold(e.t, 2.2, 3.8, 0.4), e.k);
+      armTo(p, 'R', 2.0 * up, 0.5 * up + 0.4 * osc(e.t, 0.9) * hold(e.t, 2.2, 3.8, 0.4), e.k);
       p.headRot += 0.1 * up * e.k;
     },
   },
@@ -527,8 +581,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     ease: 0.6,
     apply(p, e) {
       const g = seg(e.t, 0.3, 2.4);
-      to(p, 'armL', e.F * 2.5, g * e.k);
-      to(p, 'armR', e.F * 2.6, g * e.k);
+      handToFace(p, e.rig, 'L', e.F, g * e.k, -0.12, -0.3);
+      handToFace(p, e.rig, 'R', e.F, g * e.k, -0.12, 0.3);
       p.bodyRot += e.F * 0.15 * g * e.k;
       p.headRot += e.F * 0.12 * g * e.k;
       p.squash += 0.04 * g * e.k;
@@ -539,7 +593,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     still: true,
     ease: 0.8,
     apply(p, e) {
-      to(p, 'armR', -e.F * 2.75 + 0.05 * osc(e.t, 1.2), e.k);
+      const back = backOfHead(e.rig, e.F);
+      reach(p, e.rig, 'R', { x: back.x, y: back.y + 0.02 * osc(e.t, 1.2) }, e.F, e.k, { layer: BEHIND, hint: { x: e.F * 0.6, y: 1 } });
       p.headRot += -e.F * 0.08 * e.k;
     },
   },
@@ -615,7 +670,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       // Writes column sums in the air; symbols float up with every operation.
       const n = Math.floor(e.t / 1.1);
-      to(p, 'armR', e.F * (1.55 + 0.12 * osc(e.t, 5)) - 0.15 * ((e.t % 1.1) / 1.1), e.k);
+      armTo(p, 'R', e.F * (1.45 + 0.1 * osc(e.t, 5)) - 0.15 * ((e.t % 1.1) / 1.1), 0, e.k);
       to(p, 'headRot', -e.F * 0.08 + 0.06 * bump(e.t % 1.1, 0, 0.2), e.k);
       if (e.at(n * 1.1 + 0.05)) e.fx({ kind: 'glyph', text: ['+', '7', '×', '3', '=', '21', '−', '4'][n % 8]! });
     },
@@ -624,8 +679,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 3.6,
     apply(p, e) {
       const go = seg(e.t, 2.7, 2.9);
-      to(p, 'armR', mix(e.F * 2.1, 2.9, go), e.k);
-      to(p, 'armL', mix(-0.1, -2.9, go), e.k);
+      armTo(p, 'R', mix(e.F * 1.3, 2.9, go), mix(e.F * 1.25, 0, go), e.k);
+      armTo(p, 'L', mix(-0.1, -2.9, go), 0, e.k);
       p.bodyY += 0.12 * bump(e.t, 2.7, 3.3) * e.k;
       p.headRot += -e.F * 0.08 * (bump(e.t, 0.3, 0.6) + bump(e.t, 1.1, 1.4) + bump(e.t, 1.9, 2.2)) * e.k;
       if (e.at(0.3)) e.fx({ kind: 'glyph', text: '3' });
@@ -641,8 +696,12 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
       const temples = 1 - seg(e.t, 1.1, 1.4);
       const swipe = hold(e.t, 1.2, 3.4, 0.2);
       const found = seg(e.t, 3.4, 3.55);
-      to(p, 'armL', e.F * mix(mix(2.7, 1.5 + 0.3 * osc(e.t, 1.1), swipe), 0.3, found), e.k);
-      to(p, 'armR', e.F * mix(mix(2.8, 1.9 + 0.8 * osc(e.t, 1.6), swipe), 2.95, found), e.k);
+      handToTemple(p, e.rig, 'L', e.F, e.k * temples);
+      handToTemple(p, e.rig, 'R', e.F, e.k * temples);
+      armTo(p, 'L', e.F * (1.5 + 0.3 * osc(e.t, 1.1)), e.F * 0.6, e.k * swipe * (1 - found));
+      armTo(p, 'R', e.F * (1.9 + 0.8 * osc(e.t, 1.6)), e.F * 0.4, e.k * swipe * (1 - found));
+      armTo(p, 'R', e.F * 2.95, 0, e.k * found);
+      armTo(p, 'L', e.F * 0.3, e.F * 0.3, e.k * found);
       to(p, 'headRot', -e.F * 0.12 * temples + 0.1 * osc(e.t, 0.8) * swipe, e.k);
       p.bodyY += 0.06 * bump(e.t, 3.4, 3.9) * e.k;
       for (let i = 0; i < 5; i++) if (e.at(1.3 + i * 0.42)) e.fx({ kind: 'glyph', text: String(Math.floor(hash(i + 3) * 10)) });
@@ -723,8 +782,10 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
       const hop = hold(e.t, 1.6, 2.3, 0.1);
       const shrug = hold(e.t, 2.3, 3.2, 0.15);
       to(p, 'armR', 2.5 + 0.3 * osc(e.t, 3), wave * e.k);
-      to(p, 'armL', e.F * 1.35 + 0.25 * osc(e.t, 4), clap * e.k);
-      to(p, 'armR', e.F * 1.35 - 0.25 * osc(e.t, 4), clap * e.k);
+      const clapAt = ahead(e.rig, e.F, 0.62, -0.15);
+      const gap = 0.06 * Math.max(0, osc(e.t, 4));
+      reach(p, e.rig, 'L', { x: clapAt.x - e.F * gap, y: clapAt.y }, e.F, clap * e.k, { layer: FRONT });
+      reach(p, e.rig, 'R', { x: clapAt.x + e.F * gap, y: clapAt.y }, e.F, clap * e.k, { layer: FRONT });
       p.bodyY += 0.08 * bump(e.t, 1.7, 2.1) * e.k;
       p.squash -= 0.06 * bump(e.t, 1.6, 1.75) * hop * e.k;
       to(p, 'armL', -0.5, shrug * e.k);
@@ -737,7 +798,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       const snap = hold(e.t, 1.2, 2.5, 0.2);
       const shrug = seg(e.t, 2.5, 2.8);
-      to(p, 'armR', mix(e.F * (2.6 - 0.5 * snap) + 0.12 * Math.abs(osc(e.t, 3)) * snap, 0.8, shrug), e.k);
+      armTo(p, 'R', mix(e.F * (1.2 - 0.2 * snap), 0.8, shrug), mix(e.F * (1.4 + 0.25 * Math.abs(osc(e.t, 3)) * snap), 0.2, shrug), e.k);
       to(p, 'armL', mix(p.armL, -0.8, shrug), e.k);
       p.headRot += (0.15 * snap + 0.1 * shrug) * e.k;
     },
@@ -775,7 +836,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   inMyDay: {
     seconds: 2.8,
     apply(p, e) {
-      to(p, 'armR', e.F * 2.3 + 0.15 * osc(e.t, 3), e.k);
+      armTo(p, 'R', e.F * 1.25, e.F * (1.35 + 0.3 * osc(e.t, 3)), e.k);
       p.headRot += 0.08 * osc(e.t, 1.5) * e.k;
       p.bodyRot += -e.F * 0.05 * e.k;
     },
@@ -785,7 +846,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     apply(p, e) {
       // Straightens up in creaky little jerks, a hand on the back… and sighs with relief.
       const up = Math.floor(seg(e.t, 0.3, 2) * 4) / 4;
-      to(p, 'armR', -e.F * 0.65, e.k);
+      behindBack(p, e.rig, e.F, e.k, 'R');
       p.bodyRot += e.F * 0.36 * up * e.k;
       p.headRot += e.F * 0.1 * up * e.k;
       p.squash -= 0.04 * bump(e.t, 2.2, 2.9) * e.k;
@@ -794,7 +855,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
   pardon: {
     seconds: 2.4,
     apply(p, e) {
-      to(p, 'armR', e.F * 2.8, e.k);
+      handToTemple(p, e.rig, 'R', e.F, e.k, 0);
       p.bodyRot += -e.F * 0.22 * e.k;
       p.headRot += 0.15 * e.k;
     },
@@ -816,7 +877,7 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 1.3,
     still: true,
     apply(p, e) {
-      to(p, 'armR', e.F * 2.55, e.k);
+      handToFace(p, e.rig, 'R', e.F, e.k, -0.25);
       const jolt = bump(e.t, 0.35, 0.55) + bump(e.t, 0.65, 0.85);
       p.bodyRot += -e.F * 0.12 * jolt * e.k;
       p.squash -= 0.03 * jolt * e.k;
