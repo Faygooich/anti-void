@@ -80,7 +80,7 @@ export const ru = {
   hasTail: 'Есть хвост',
   advanced: 'Дополнительно',
   anchor: 'Точка привязки',
-  offset: 'Смещение, px',
+  offset: 'Смещение',
   scale: 'Масштаб',
   layer: 'Слой',
   framesFor: 'Кадры: {state}',

@@ -73,7 +73,7 @@ export const en: Record<MessageKey, string> = {
   hasTail: 'Has a tail',
   advanced: 'More',
   anchor: 'Anchor point',
-  offset: 'Offset, px',
+  offset: 'Offset',
   scale: 'Scale',
   layer: 'Layer',
   framesFor: 'Frames: {state}',

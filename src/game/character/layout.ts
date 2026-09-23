@@ -1,3 +1,4 @@
+import { PART_OFFSET_LIMIT_RATIO, PART_OFFSET_MIN_LIMIT_PX } from '../../config/character';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
 import type { BodyPartId, CharacterData, Vec2 } from '../../types/character';
 
@@ -23,6 +24,21 @@ export interface CharacterLayout {
   hipY: number;
   /** Top of the head above the feet, in character units. */
   totalHeight: number;
+}
+
+/** How far (source px, each axis) a part's joint may be offset: a share of its scaled frame. */
+export function partOffsetLimit(c: CharacterData, id: BodyPartId): Vec2 {
+  const part = c.parts[id];
+  const src = part.mirrorOf !== null && part.mirrorOf !== id ? c.parts[part.mirrorOf] : part;
+  const limit = (frame: number) => Math.max(PART_OFFSET_MIN_LIMIT_PX, Math.round(frame * src.scale * PART_OFFSET_LIMIT_RATIO));
+  return { x: limit(src.sprite.frameWidth), y: limit(src.sprite.frameHeight) };
+}
+
+/** The part's offset clamped to {@link partOffsetLimit} — what the renderer actually uses. */
+export function clampedPartOffset(c: CharacterData, id: BodyPartId): Vec2 {
+  const { x, y } = c.parts[id].offset;
+  const lim = partOffsetLimit(c, id);
+  return { x: Math.max(-lim.x, Math.min(lim.x, x)), y: Math.max(-lim.y, Math.min(lim.y, y)) };
 }
 
 /**
@@ -59,7 +75,7 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   for (const id of BONE_ORDER) {
     const bone = SKELETON[id];
     const part = parts[id];
-    const offset = c.parts[id].offset;
+    const offset = clampedPartOffset(c, id);
     const off = { x: offset.x / ppu, y: offset.y / ppu };
     if (bone.parent === 'root') {
       part.joint = off;

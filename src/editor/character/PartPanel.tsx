@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_OFFSET_LIMIT_PX, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
+import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -107,6 +108,9 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   };
 
   const mirrorKey = `mirror_${partId}` as MessageKey;
+  const offsetLimit = partOffsetLimit(character, partId);
+  const offset = clampedPartOffset(character, partId);
+  const px = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} px`;
 
   return (
     <div className="stack">
@@ -186,12 +190,23 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
         </>
       )}
 
+      <div className="stack-sm">
+        <div className="row">
+          <span className="h3 grow">{t('offset')}</span>
+          {(offset.x !== 0 || offset.y !== 0) && (
+            <Button size="sm" variant="ghost" onClick={() => setPart({ offset: { x: 0, y: 0 } })}>
+              {t('reset')}
+            </Button>
+          )}
+        </div>
+        <Slider label="X" value={offset.x} min={-offsetLimit.x} max={offsetLimit.x} step={1} format={px} onChange={(v) => setPart({ offset: { ...offset, x: v } })} />
+        <Slider label="Y" value={offset.y} min={-offsetLimit.y} max={offsetLimit.y} step={1} format={px} onChange={(v) => setPart({ offset: { ...offset, y: v } })} />
+      </div>
+
       <Section title={t('advanced')}>
         <Slider label={`${t('anchor')} X`} value={part.anchor.x} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, x: v } })} />
         <Slider label={`${t('anchor')} Y`} value={part.anchor.y} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, y: v } })} />
         <div className="row">
-          <NumberField label={`${t('offset')} X`} value={part.offset.x} min={-PART_OFFSET_LIMIT_PX} max={PART_OFFSET_LIMIT_PX} step={1} onChange={(v) => setPart({ offset: { ...part.offset, x: v } })} />
-          <NumberField label={`${t('offset')} Y`} value={part.offset.y} min={-PART_OFFSET_LIMIT_PX} max={PART_OFFSET_LIMIT_PX} step={1} onChange={(v) => setPart({ offset: { ...part.offset, y: v } })} />
           <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
         </div>
         <Slider label={t('scale')} value={part.scale} min={PART_SCALE_RANGE.min} max={PART_SCALE_RANGE.max} step={0.01} onChange={(v) => setPart({ scale: v })} />

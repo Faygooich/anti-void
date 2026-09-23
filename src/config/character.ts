@@ -51,8 +51,13 @@ export const PROPORTION_LIMITS: Record<keyof CharacterProportions, Range> = {
   tailSize: { min: 0.4, max: 1.8, step: 0.01, default: 1 },
 };
 
-/** Part offsets (px) and scale are clamped too, so no part can fly off the body. */
-export const PART_OFFSET_LIMIT_PX = 400;
+/**
+ * Part offsets are clamped to this share of the part's own (scaled) frame size on each axis,
+ * so a part can be nudged into place but never flies off the body.
+ */
+export const PART_OFFSET_LIMIT_RATIO = 0.5;
+/** Floor of the offset limit (px), so tiny parts can still be moved a little. */
+export const PART_OFFSET_MIN_LIMIT_PX = 8;
 export const PART_SCALE_RANGE = { min: 0.25, max: 3 } as const;
 export const SHEET_FPS_RANGE = { min: 1, max: 30 } as const;
 export const NAME_MAX_LENGTH = 32;
