@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { frameRect } from '../../game/rendering/sprite';
 import { useI18n } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { HitboxMode, HitRect, SubspaceObject } from '../../types/subspace';
@@ -51,8 +52,8 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
       ctx.clearRect(0, 0, w, h);
       const img = imgRef.current;
       if (img?.complete && img.naturalWidth) {
-        const sw = img.naturalWidth / Math.max(1, obj.sprite.frameCount);
-        ctx.drawImage(img, 0, 0, sw, img.naturalHeight, 0, 0, w, h);
+        const r = frameRect(obj.sprite.vertical, 0, obj.sprite.frameCount, img.naturalWidth, img.naturalHeight);
+        ctx.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, w, h);
       } else {
         ctx.fillStyle = 'rgba(44,42,39,0.06)';
         ctx.fillRect(0, 0, w, h);
@@ -82,7 +83,7 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
     }
     if (!url) imgRef.current = null;
     draw();
-  }, [url, hb, drag, w, h, obj.sprite.frameCount, obj.flipX]);
+  }, [url, hb, drag, w, h, obj.sprite.frameCount, obj.sprite.vertical, obj.flipX]);
 
   const point = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();

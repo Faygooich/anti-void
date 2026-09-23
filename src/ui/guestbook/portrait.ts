@@ -1,3 +1,4 @@
+import { frameRect } from '../../game/rendering/sprite';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
@@ -11,7 +12,7 @@ const SIDE = 128;
  */
 export async function renderPortrait(character: CharacterData, assets: AssetStore): Promise<Blob | null> {
   const head = spriteSourcePart(character, 'head');
-  const { assetId, frameWidth, frameHeight, frameCount, pixelArt } = head.sprite;
+  const { assetId, frameCount, pixelArt, vertical } = head.sprite;
   if (!assetId) return null; // no head image: the entry shows the name's first letter
   await assets.ensure([assetId]);
   const blob = await assets.getBlob(assetId);
@@ -23,8 +24,9 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
     return null;
   }
   const frame = Math.min(Math.max(0, head.frames.idle[0] ?? 0), Math.max(0, frameCount - 1));
-  const fw = frameCount > 1 ? frameWidth : bitmap.width;
-  const fh = frameCount > 1 ? frameHeight : bitmap.height;
+  const src = frameRect(vertical, frame, frameCount, bitmap.width, bitmap.height);
+  const fw = src.w;
+  const fh = src.h;
   const canvas = document.createElement('canvas');
   canvas.width = SIDE;
   canvas.height = SIDE;
@@ -36,7 +38,7 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
   const h = fh * k;
   ctx.translate(SIDE / 2, SIDE / 2);
   if (head.flipX) ctx.scale(-1, 1);
-  ctx.drawImage(bitmap, frame * fw, 0, fw, fh, -w / 2, -h / 2, w, h);
+  ctx.drawImage(bitmap, src.x, src.y, fw, fh, -w / 2, -h / 2, w, h);
   bitmap.close();
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
 }

@@ -28,4 +28,6 @@ export interface SpriteSheet {
   fps: number;
   /** Nearest-neighbour filtering for pixel art. Off by default: artwork is painted, not pixelated. */
   pixelArt: boolean;
+  /** Frames stacked top to bottom instead of side by side (absent in older files = side by side). */
+  vertical?: boolean;
 }

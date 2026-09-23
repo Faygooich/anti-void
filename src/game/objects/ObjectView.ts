@@ -3,7 +3,7 @@ import { hitRectsContain } from '../../model/hitbox';
 import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
-import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect } from '../rendering/sprite';
+import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 
 const SELECTED_TINT = new THREE.Color(0xdde6ff);
@@ -168,20 +168,21 @@ export abstract class ObjectView<T extends SubspaceObject> {
     if (count > 1 && playing) frame = Math.floor(this.clock * s.fps) % count;
     if (frame === this.shownFrame) return;
     this.shownFrame = frame;
-    setFrameUV(this.mesh.geometry, frame, count, this.object.flipX);
+    setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, s.vertical);
   }
 
   private bindTexture(): void {
     const s = this.object.sprite;
     const shape = this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
-    const key = `${s.assetId ?? shape}|${s.pixelArt}|${s.frameWidth * frames}x${s.frameHeight}|${this.object.flipX}|${frames}`;
+    const size = sheetSize(s, frames);
+    const key = `${s.assetId ?? shape}|${s.pixelArt}|${size.w}x${size.h}|${this.object.flipX}|${frames}|${!!s.vertical}`;
     if (key === this.textureKey) return;
     this.textureKey = key;
     this.shownFrame = -1;
     this.unsub?.();
     this.texture?.release();
-    const tex = this.textures.acquire(s.assetId, s.pixelArt, shape, s.frameWidth * frames, s.frameHeight);
+    const tex = this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
     this.texture = tex;
     this.mesh.material.map = tex.texture;
     this.mesh.material.needsUpdate = true;

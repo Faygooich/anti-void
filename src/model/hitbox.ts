@@ -18,7 +18,7 @@ export const ALPHA_SOLID = 40;
  * the top). A cell is solid when any frame has an opaque pixel in it, so the hitbox covers the
  * whole animation.
  */
-export function alphaGrid(frames: readonly { data: ArrayLike<number>; width: number; height: number; x0?: number; stride?: number }[], w: number, h: number): { grid: Uint8Array; gw: number; gh: number } {
+export function alphaGrid(frames: readonly { data: ArrayLike<number>; width: number; height: number; x0?: number; y0?: number; stride?: number }[], w: number, h: number): { grid: Uint8Array; gw: number; gh: number } {
   const gw = Math.max(1, Math.round(w >= h ? HITBOX_GRID : (HITBOX_GRID * w) / h));
   const gh = Math.max(1, Math.round(h >= w ? HITBOX_GRID : (HITBOX_GRID * h) / w));
   const grid = new Uint8Array(gw * gh);
@@ -26,13 +26,14 @@ export function alphaGrid(frames: readonly { data: ArrayLike<number>; width: num
   const step = Math.max(1, Math.floor(Math.min(w / gw, h / gh) / 4));
   for (const f of frames) {
     const x0 = f.x0 ?? 0;
+    const y0 = f.y0 ?? 0;
     const stride = f.stride ?? f.width;
     for (let y = 0; y < h; y += step) {
       const gy = Math.min(gh - 1, Math.floor((y * gh) / h));
       for (let x = 0; x < w; x += step) {
         const gx = Math.min(gw - 1, Math.floor((x * gw) / w));
         if (grid[gy * gw + gx]) continue;
-        if (f.data[(y * stride + x0 + x) * 4 + 3]! > ALPHA_SOLID) grid[gy * gw + gx] = 1;
+        if (f.data[((y0 + y) * stride + x0 + x) * 4 + 3]! > ALPHA_SOLID) grid[gy * gw + gx] = 1;
       }
     }
   }

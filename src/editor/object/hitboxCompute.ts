@@ -1,4 +1,5 @@
 import { decodeGif, isGif, type DecodedGif } from '../../game/rendering/gif';
+import { frameRect } from '../../game/rendering/sprite';
 import { alphaGrid, fitRects } from '../../model/hitbox';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { SpriteSheet } from '../../types/assets';
@@ -57,9 +58,11 @@ export async function computeAutoRects(assets: AssetStore, sprite: SpriteSheet):
     bmp.close();
     const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     const count = Math.max(1, sprite.frameCount);
-    const fw = Math.floor(canvas.width / count);
-    const frames = Array.from({ length: count }, (_, i) => ({ data, width: fw, height: canvas.height, x0: i * fw, stride: canvas.width }));
-    const { grid, gw, gh } = alphaGrid(frames, fw, canvas.height);
+    const frames = Array.from({ length: count }, (_, i) => {
+      const r = frameRect(sprite.vertical, i, count, canvas.width, canvas.height);
+      return { data, width: Math.floor(r.w), height: Math.floor(r.h), x0: Math.floor(r.x), y0: Math.floor(r.y), stride: canvas.width };
+    });
+    const { grid, gw, gh } = alphaGrid(frames, frames[0]!.width, frames[0]!.height);
     return fitRects(grid, gw, gh);
   } catch {
     return [];

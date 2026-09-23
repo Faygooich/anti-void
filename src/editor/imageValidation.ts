@@ -26,16 +26,17 @@ export async function inspectImage(file: File): Promise<{ ok: true; width: numbe
  * A body-part image must be exactly one frame (`frameW × frameH`) or a horizontal sheet of
  * whole frames (`N·frameW × frameH`).
  */
-export function checkSheet(width: number, height: number, frameW: number, frameH: number): ImageCheck {
-  if (height !== frameH || width % frameW !== 0) return { ok: false, reason: 'wrongSize', width, height };
-  const frames = width / frameW;
+export function checkSheet(width: number, height: number, frameW: number, frameH: number, vertical = false): ImageCheck {
+  const [along, across, frameAlong, frameAcross] = vertical ? [height, width, frameH, frameW] : [width, height, frameW, frameH];
+  if (across !== frameAcross || along % frameAlong !== 0) return { ok: false, reason: 'wrongSize', width, height };
+  const frames = along / frameAlong;
   if (frames > MAX_SHEET_FRAMES) return { ok: false, reason: 'tooManyFrames', width, height };
   return { ok: true, width, height, frames };
 }
 
-/** Objects are freer: any image, optionally split into `frames` equal columns. */
-export function checkObjectSheet(width: number, height: number, frames: number): ImageCheck {
+/** Objects are freer: any image, optionally split into `frames` equal columns (or rows). */
+export function checkObjectSheet(width: number, height: number, frames: number, vertical = false): ImageCheck {
   if (frames < 1 || frames > MAX_SHEET_FRAMES) return { ok: false, reason: 'tooManyFrames', width, height };
-  if (width % frames !== 0) return { ok: false, reason: 'wrongSize', width, height };
+  if ((vertical ? height : width) % frames !== 0) return { ok: false, reason: 'wrongSize', width, height };
   return { ok: true, width, height, frames };
 }

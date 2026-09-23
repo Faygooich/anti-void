@@ -67,6 +67,7 @@ export const spriteSheetSchema: z.ZodType<SpriteSheet> = z.object({
   frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES),
   fps: finite(0.5, 60),
   pixelArt: z.boolean(),
+  vertical: z.boolean().optional(),
 });
 
 const frameList = z.array(z.number().int().min(0).max(MAX_SHEET_FRAMES - 1)).max(64);

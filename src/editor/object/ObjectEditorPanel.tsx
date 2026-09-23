@@ -71,6 +71,11 @@ export async function createObjectFromImage(game: GameSession, assets: AssetStor
   return obj.id;
 }
 
+/** One frame of an image split into `count` equal columns, or rows when vertical. */
+function sliceSheet(width: number, height: number, count: number, vertical: boolean): { w: number; h: number } {
+  return vertical ? { w: width, h: height / count } : { w: width / count, h: height };
+}
+
 function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; assets: AssetStore }) {
   const { t, frames } = useI18n();
   const { obj, update, assets } = props;
@@ -101,11 +106,12 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
       const meta = await assets.importFile(file, file.name, 'image');
       const animated = await isAnimatedGif(assets, meta.id);
       // A GIF animates by itself; anything else keeps the chosen frame split when it fits.
-      const count = animated ? 1 : checkObjectSheet(info.width, info.height, obj.sprite.frameCount).ok ? obj.sprite.frameCount : 1;
-      const fw = info.width / count;
-      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: fw, frameHeight: info.height, frameCount: count };
-      // Keep the chosen height, derive the width from the image's proportions.
-      const size = { w: Number(((obj.size.h * fw) / info.height).toFixed(3)), h: obj.size.h };
+      const vertical = !!obj.sprite.vertical;
+      const count = animated ? 1 : checkObjectSheet(info.width, info.height, obj.sprite.frameCount, vertical).ok ? obj.sprite.frameCount : 1;
+      const frame = sliceSheet(info.width, info.height, count, vertical);
+      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: frame.w, frameHeight: frame.h, frameCount: count };
+      // Keep the chosen height, derive the width from the frame's proportions.
+      const size = { w: Number(((obj.size.h * frame.w) / frame.h).toFixed(3)), h: obj.size.h };
       const animation = animated || count > 1 ? { ...obj.animation, playing: true } : obj.animation;
       setProblem(null);
       await applySprite(obj.id, sprite, { size, animation }, update, assets);
@@ -116,16 +122,16 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
     }
   };
 
-  /** Re-slices the current image right away (it used to wait for the next upload). */
-  const setCount = async (count: number) => {
+  /** Re-slices the current image right away: a new frame count or direction. */
+  const reslice = async (count: number, vertical: boolean) => {
     const meta = obj.sprite.assetId ? await assets.getMeta(obj.sprite.assetId) : null;
-    if (!meta) return update(obj.id, (o) => ({ ...o, sprite: { ...o.sprite, frameCount: count } }));
-    const check = checkObjectSheet(meta.width, meta.height, count);
-    if (!check.ok) return setProblem(t('sheetDoesNotSplit', { w: meta.width, n: count }));
+    if (!meta) return update(obj.id, (o) => ({ ...o, sprite: { ...o.sprite, frameCount: count, vertical } }));
+    const check = checkObjectSheet(meta.width, meta.height, count, vertical);
+    if (!check.ok) return setProblem(vertical ? t('sheetDoesNotSplitV', { h: meta.height, n: count }) : t('sheetDoesNotSplit', { w: meta.width, n: count }));
     setProblem(null);
-    const fw = meta.width / count;
-    const sprite = { ...obj.sprite, frameWidth: fw, frameHeight: meta.height, frameCount: count };
-    const size = { w: Number(((obj.size.h * fw) / meta.height).toFixed(3)), h: obj.size.h };
+    const frame = sliceSheet(meta.width, meta.height, count, vertical);
+    const sprite = { ...obj.sprite, frameWidth: frame.w, frameHeight: frame.h, frameCount: count, vertical };
+    const size = { w: Number(((obj.size.h * frame.w) / frame.h).toFixed(3)), h: obj.size.h };
     await applySprite(obj.id, sprite, { size, animation: count > 1 ? { ...obj.animation, playing: true } : obj.animation }, update, assets);
   };
 
@@ -149,7 +155,12 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
           <span className="tiny muted">{t('orDragHere')}</span>
         </div>
       </DropZone>
-      {!gif && <NumberField label={t('sheetFrames')} value={obj.sprite.frameCount} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => void setCount(Math.round(v))} />}
+      {!gif && (
+        <>
+          <NumberField label={t('sheetFrames')} value={obj.sprite.frameCount} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => void reslice(Math.round(v), !!obj.sprite.vertical)} />
+          <Toggle label={t('sheetVertical')} checked={!!obj.sprite.vertical} onChange={(v) => void reslice(obj.sprite.frameCount, v)} />
+        </>
+      )}
       <span className="tiny muted">{gif ? t('gifHint') : t('sheetHint')}</span>
       {problem && <Note tone="error">{problem}</Note>}
     </div>

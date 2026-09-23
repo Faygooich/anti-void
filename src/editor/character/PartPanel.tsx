@@ -17,6 +17,7 @@ export type CharacterUpdate = (fn: (c: CharacterData) => CharacterData) => void;
 
 type UploadProblem =
   | { reason: 'wrongSize' | 'tooManyFrames'; width: number; height: number; file: File }
+  | { reason: 'noSplit'; vertical: boolean }
   | { reason: 'unreadable' | 'tooBig' | 'tooLarge' };
 
 function parseFrames(text: string): number[] {
@@ -88,7 +89,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     try {
       const info = await inspectImage(file);
       if (!info.ok) return setProblem({ reason: info.reason });
-      const check = checkSheet(info.width, info.height, part.sprite.frameWidth, part.sprite.frameHeight);
+      const check = checkSheet(info.width, info.height, part.sprite.frameWidth, part.sprite.frameHeight, !!part.sprite.vertical);
       if (!check.ok) return setProblem(check.reason === 'wrongSize' || check.reason === 'tooManyFrames' ? { reason: check.reason, width: info.width, height: info.height, file } : { reason: 'unreadable' });
       await accept(file, part.sprite.frameWidth, part.sprite.frameHeight, check.frames);
     } finally {
@@ -96,10 +97,22 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     }
   };
 
+  /** Frames side by side or top to bottom: the current image is re-split at once if it fits. */
+  const setVertical = async (vertical: boolean) => {
+    const meta = part.sprite.assetId ? await assets.getMeta(part.sprite.assetId) : null;
+    if (!meta || !meta.width) return setSprite({ vertical });
+    const check = checkSheet(meta.width, meta.height, part.sprite.frameWidth, part.sprite.frameHeight, vertical);
+    if (!check.ok) return setProblem({ reason: 'noSplit', vertical });
+    setProblem(null);
+    setSprite({ vertical, frameCount: check.frames });
+  };
+
   const problemText = (p: UploadProblem): string => {
     switch (p.reason) {
       case 'wrongSize':
-        return t('imageWrongSize', { w: part.sprite.frameWidth, h: part.sprite.frameHeight, iw: p.width, ih: p.height });
+        return t(part.sprite.vertical ? 'imageWrongSizeV' : 'imageWrongSize', { w: part.sprite.frameWidth, h: part.sprite.frameHeight, iw: p.width, ih: p.height });
+      case 'noSplit':
+        return t(p.vertical ? 'sheetNoSplitV' : 'sheetNoSplitH', { w: part.sprite.frameWidth, h: part.sprite.frameHeight });
       case 'tooManyFrames':
         return t('tooManyFrames', { max: MAX_SHEET_FRAMES });
       case 'tooBig':
@@ -190,6 +203,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
           {part.sprite.frameCount > 1 && (
             <Slider label={t('fps')} value={part.sprite.fps} min={SHEET_FPS_RANGE.min} max={SHEET_FPS_RANGE.max} step={1} format={(v) => String(v)} onChange={(v) => setSprite({ fps: v })} />
           )}
+          <Toggle label={t('sheetVertical')} checked={!!part.sprite.vertical} onChange={(v) => void setVertical(v)} />
           <Toggle label={t('flipX')} checked={part.flipX} onChange={(v) => setPart({ flipX: v })} />
           <Toggle label={t('pixelArt')} checked={part.sprite.pixelArt} onChange={(v) => setSprite({ pixelArt: v })} />
         </>

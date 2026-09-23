@@ -6,7 +6,7 @@ import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect } from '../rendering/sprite';
+import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { computeLayout, type CharacterLayout } from './layout';
 
@@ -27,6 +27,7 @@ interface PartNode {
   textureKey: string;
   unsubscribe: (() => void) | null;
   frameCount: number;
+  vertical: boolean;
   fps: number;
   frames: Record<FrameState, number[]>;
   flipX: boolean;
@@ -93,6 +94,7 @@ export class SpriteCharacterRenderer {
         textureKey: '',
         unsubscribe: null,
         frameCount: 1,
+        vertical: false,
         fps: 8,
         frames: { idle: [], walk: [], run: [], jump: [] },
         flipX: false,
@@ -143,8 +145,9 @@ export class SpriteCharacterRenderer {
       node.frames = hasImage ? src.frames : { idle: [], walk: [], run: [], jump: [] };
       node.flipX = part.flipX;
       node.shownFrame = -1;
-      const sheetW = src.sprite.frameWidth * node.frameCount;
-      this.bindTexture(node, part.source, src.sprite.assetId, src.sprite.pixelArt, sheetW, src.sprite.frameHeight);
+      node.vertical = !!src.sprite.vertical;
+      const sheet = sheetSize(src.sprite, node.frameCount);
+      this.bindTexture(node, part.source, src.sprite.assetId, src.sprite.pixelArt, sheet.w, sheet.h);
     }
     const torso = layout.parts.torso;
     this.shadow.scale.set(Math.max(0.5, torso.width * 1.5) * character.proportions.height, 0.45 * character.proportions.height, 1);
@@ -225,7 +228,7 @@ export class SpriteCharacterRenderer {
       const frame = list ? list[Math.floor(t * node.fps) % list.length]! : Math.floor(t * node.fps) % node.frameCount;
       if (frame === node.shownFrame) continue;
       node.shownFrame = frame;
-      setFrameUV(node.mesh.geometry, frame, node.frameCount, node.flipX);
+      setFrameUV(node.mesh.geometry, frame, node.frameCount, node.flipX, node.vertical);
     }
   }
 
