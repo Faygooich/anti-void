@@ -587,11 +587,15 @@ export class RoomAuthority {
   // ── assets ──────────────────────────────────────────────────
   /** Makes sure the authority ends up with every asset a peer references, asking that peer. */
   private async collectAssets(session: Session, ids: string[]): Promise<void> {
-    const missing: string[] = [];
+    // Register the session as a source of every asset before the first await, so a request that
+    // arrives meanwhile (e.g. a player retrying a missing song as its owner joins) finds it.
     for (const id of ids) {
       let sources = this.assetSources.get(id);
       if (!sources) this.assetSources.set(id, (sources = new Set()));
       sources.add(session);
+    }
+    const missing: string[] = [];
+    for (const id of ids) {
       if (await this.assets.has(id)) continue;
       if (this.requested.has(id)) continue;
       this.requested.add(id);

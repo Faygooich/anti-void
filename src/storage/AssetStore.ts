@@ -2,6 +2,7 @@ import type { AssetRepository } from '../network/assetTransfer';
 import type { AssetKind, SpriteAsset } from '../types/assets';
 import { Emitter } from '../utils/emitter';
 import { sha256Hex } from '../utils/hash';
+import { sniffAudioMime, uploadMime } from '../utils/mime';
 import type { Kv } from './db';
 
 interface StoredAsset {
@@ -65,13 +66,36 @@ export class AssetStore implements AssetRepository {
   async get(id: string): Promise<{ mime: string; bytes: Uint8Array } | null> {
     const stored = await this.kv.get<StoredAsset>('assets', id);
     if (!stored) return null;
-    return { mime: stored.meta.mime, bytes: new Uint8Array(await stored.blob.arrayBuffer()) };
+    const bytes = new Uint8Array(await stored.blob.arrayBuffer());
+    let mime = stored.meta.mime;
+    // Songs uploaded before types were fixed up: send them on as audio.
+    if (stored.meta.kind === 'audio' && !mime.startsWith('audio/')) mime = sniffAudioMime(bytes) ?? 'audio/mpeg';
+    return { mime, bytes };
   }
 
   async put(id: string, mime: string, bytes: Uint8Array): Promise<void> {
-    const blob = new Blob([bytes.slice()], { type: mime });
-    const kind: AssetKind = mime.startsWith('audio/') ? 'audio' : 'image';
-    const size = kind === 'image' ? await imageSize(blob) : { width: 0, height: 0 };
+    // Older uploads may carry video/webm or application/octet-stream for a song: trust the bytes.
+    let kind: AssetKind = mime.startsWith('audio/') ? 'audio' : 'image';
+    if (!mime.startsWith('audio/') && !mime.startsWith('image/')) {
+      const audio = sniffAudioMime(bytes);
+      if (audio) {
+        kind = 'audio';
+        mime = audio;
+      }
+    }
+    let blob = new Blob([bytes.slice()], { type: mime });
+    let size = { width: 0, height: 0 };
+    if (kind === 'image') {
+      try {
+        size = await imageSize(blob);
+      } catch {
+        if (mime.startsWith('image/')) throw new Error(`asset ${id.slice(0, 8)} is not a readable image`);
+        // Not a picture and not a known container: keep it as a sound, the <audio> element sniffs.
+        kind = 'audio';
+        blob = new Blob([bytes.slice()], { type: 'audio/mpeg' });
+        mime = 'audio/mpeg';
+      }
+    }
     await this.save({ meta: { id, kind, mime, size: bytes.length, ...size, name: id.slice(0, 8) }, blob });
   }
 
@@ -82,8 +106,9 @@ export class AssetStore implements AssetRepository {
     const existing = await this.getMeta(id);
     if (existing) return existing;
     const size = kind === 'image' ? await imageSize(file) : { width: 0, height: 0 };
-    const meta: SpriteAsset = { id, kind, mime: file.type || 'application/octet-stream', size: bytes.length, ...size, name };
-    await this.save({ meta, blob: file.type ? file : new Blob([bytes], { type: meta.mime }) });
+    const mime = uploadMime(kind, file.type, name, bytes);
+    const meta: SpriteAsset = { id, kind, mime, size: bytes.length, ...size, name };
+    await this.save({ meta, blob: file.type === mime ? file : new Blob([bytes], { type: mime }) });
     return meta;
   }
 

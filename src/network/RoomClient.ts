@@ -60,6 +60,8 @@ export class RoomClient {
   private clockOffset = 0;
   private bestRtt = Infinity;
   private pending = new Set<string>();
+  /** Assets nobody online had; asked for again when someone joins (their owner may be back). */
+  private missing = new Set<string>();
   private receiver = new AssetReceiver((id) => this.pending.has(id));
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private closedByUs = false;
@@ -234,7 +236,7 @@ export class RoomClient {
         this.events.emit('guestbookResult', { ok: msg.ok, error: msg.error });
         break;
       case 'PLAYER_JOIN':
-        void this.fetchAssets(characterAssetIds(msg.character));
+        void this.fetchAssets([...characterAssetIds(msg.character), ...this.missing]);
         this.events.emit('playerJoin', { player: msg.player, character: msg.character });
         break;
       case 'PLAYER_UPDATE':
@@ -259,6 +261,7 @@ export class RoomClient {
         break;
       case 'ASSET_MISSING':
         this.pending.delete(msg.id);
+        this.missing.add(msg.id);
         this.receiver.drop(msg.id);
         this.events.emit('assets', { pending: this.pending.size });
         break;
@@ -299,7 +302,8 @@ export class RoomClient {
     const result = await this.receiver.accept(decoded.header, decoded.payload);
     if (!result.done) return;
     this.pending.delete(result.id);
-    if (result.ok) await this.assets.put(result.id, result.mime, result.bytes);
+    this.missing.delete(result.id);
+    if (result.ok) await this.assets.put(result.id, result.mime, result.bytes).catch(() => undefined);
     this.events.emit('assets', { pending: this.pending.size });
   }
 }

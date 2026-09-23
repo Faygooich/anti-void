@@ -31,7 +31,8 @@ function mightAccept(dt: DataTransfer, kinds: readonly FileKind[]): boolean {
     (t) =>
       t === '' ||
       (kinds.includes('image') && IMAGE.test(t)) ||
-      (kinds.includes('audio') && t.startsWith('audio/')) ||
+      // .webm / .ogg songs are often labelled video/* by the browser.
+      (kinds.includes('audio') && /^(audio|video)\//.test(t)) ||
       (kinds.includes('subspace') && /zip|octet-stream/.test(t)),
   );
 }

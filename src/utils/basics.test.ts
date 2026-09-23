@@ -9,6 +9,7 @@ import { animationProfileSchema } from '../model/schemas';
 import { Spring } from '../ui/motion/spring';
 import { cameraSpring, MOTION_LIMITS, softSpring } from '../ui/motion/tokens';
 import { sha256Hex, sha256Js } from './hash';
+import { sniffAudioMime, uploadMime } from './mime';
 import { normalizeHandle, suggestHandle } from '../model/handle';
 
 describe('subspace @ids', () => {
@@ -88,5 +89,29 @@ describe('motion', () => {
 
   it('the camera spring barely overshoots at all', () => {
     expect(overshoot(cameraSpring).max - 1).toBeLessThan(0.01);
+  });
+});
+
+describe('audio types', () => {
+  const bytes = (...head: (number | string)[]) => new Uint8Array(head.flatMap((h) => (typeof h === 'string' ? [...h].map((c) => c.charCodeAt(0)) : [h])));
+
+  it('recognise songs by their first bytes', () => {
+    expect(sniffAudioMime(bytes('ID3', 3, 0))).toBe('audio/mpeg');
+    expect(sniffAudioMime(bytes(0xff, 0xfb, 0x90))).toBe('audio/mpeg');
+    expect(sniffAudioMime(bytes(0xff, 0xf1, 0x50))).toBe('audio/aac');
+    expect(sniffAudioMime(bytes('OggS', 0))).toBe('audio/ogg');
+    expect(sniffAudioMime(bytes('RIFF', 0, 0, 0, 0, 'WAVE'))).toBe('audio/wav');
+    expect(sniffAudioMime(bytes('fLaC'))).toBe('audio/flac');
+    expect(sniffAudioMime(bytes(0x1a, 0x45, 0xdf, 0xa3))).toBe('audio/webm');
+    expect(sniffAudioMime(bytes(0, 0, 0, 0x20, 'ftypM4A '))).toBe('audio/mp4');
+    expect(sniffAudioMime(bytes(0x89, 'PNG'))).toBeNull();
+  });
+
+  it('store uploads as audio even when the browser says video/* or nothing', () => {
+    expect(uploadMime('audio', 'video/webm', 'song.webm', bytes(0x1a, 0x45, 0xdf, 0xa3))).toBe('audio/webm');
+    expect(uploadMime('audio', '', 'song.opus', bytes(1, 2, 3))).toBe('audio/ogg');
+    expect(uploadMime('audio', '', 'noext', bytes(1, 2, 3))).toBe('audio/mpeg');
+    expect(uploadMime('audio', 'audio/x-m4a', 'a.m4a', bytes(1))).toBe('audio/x-m4a');
+    expect(uploadMime('image', '', 'pic.PNG', bytes(1))).toBe('image/png');
   });
 });

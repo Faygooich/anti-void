@@ -1,0 +1,46 @@
+/** Audio types by file extension — for files the browser hands over without one (or as video/*). */
+const AUDIO_BY_EXT: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  webm: 'audio/webm',
+};
+
+const IMAGE_BY_EXT: Record<string, string> = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif' };
+
+function ext(name: string): string {
+  return /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+}
+
+const starts = (b: Uint8Array, sig: readonly number[], at = 0) => sig.every((v, i) => b[at + i] === v);
+const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+
+/** Recognises common audio containers by their first bytes; null when it isn't one of them. */
+export function sniffAudioMime(b: Uint8Array): string | null {
+  if (starts(b, ascii('ID3'))) return 'audio/mpeg';
+  if (b[0] === 0xff && b[1] !== undefined && (b[1] & 0xe0) === 0xe0) {
+    // MPEG frame sync; 0xFFF1/0xFFF9 is ADTS AAC.
+    return (b[1] & 0x06) === 0 ? 'audio/aac' : 'audio/mpeg';
+  }
+  if (starts(b, ascii('OggS'))) return 'audio/ogg';
+  if (starts(b, ascii('RIFF')) && starts(b, ascii('WAVE'), 8)) return 'audio/wav';
+  if (starts(b, ascii('fLaC'))) return 'audio/flac';
+  if (starts(b, [0x1a, 0x45, 0xdf, 0xa3])) return 'audio/webm';
+  if (starts(b, ascii('ftyp'), 4)) return 'audio/mp4';
+  return null;
+}
+
+/**
+ * The MIME type to store an uploaded file under. Browsers give `.webm` as video/webm and often
+ * nothing at all for `.opus`, `.flac` or `.m4a`; other players then couldn't tell it's audio.
+ */
+export function uploadMime(kind: 'image' | 'audio', type: string, name: string, bytes: Uint8Array): string {
+  if (kind === 'audio') return type.startsWith('audio/') ? type : (sniffAudioMime(bytes) ?? AUDIO_BY_EXT[ext(name)] ?? 'audio/mpeg');
+  return type.startsWith('image/') ? type : (IMAGE_BY_EXT[ext(name)] ?? (type || 'application/octet-stream'));
+}
