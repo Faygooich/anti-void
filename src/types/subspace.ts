@@ -6,6 +6,8 @@ export const WALL_IDS = ['north', 'east', 'south', 'west'] as const;
 export type WallId = (typeof WALL_IDS)[number];
 /** Room surfaces that can occlude the view (and fade out). */
 export type SurfaceId = WallId | 'floor' | 'ceiling';
+/** Every room surface: the four walls, then floor and ceiling. Wall objects can go on any of them. */
+export const SURFACE_IDS = [...WALL_IDS, 'floor', 'ceiling'] as const;
 /** Surfaces that can be taken away entirely; the floor always stays. */
 export const REMOVABLE_SURFACES = ['ceiling', ...WALL_IDS] as const;
 export type RemovableSurface = (typeof REMOVABLE_SURFACES)[number];
@@ -55,15 +57,23 @@ interface SubspaceObjectBase {
   hitbox: Hitbox;
 }
 
-/** Hangs on a wall like a poster: lies in the wall plane, never billboards. */
+/**
+ * Hangs on a room surface like a poster: lies in its plane, never billboards. Mostly on a wall,
+ * but it can also lie on the floor (a rug, a hatch) or on the ceiling.
+ */
 export interface WallObject extends SubspaceObjectBase {
   kind: 'wall';
-  wallId: WallId;
-  /** Position of the object's centre within the wall, metres: x from wall centre, y from floor. */
+  /** The surface it is on (despite the name, the floor and the ceiling too). */
+  wallId: SurfaceId;
+  /**
+   * Position of the object's centre on its surface, metres (see `surfaceFrame`). On a wall: x from
+   * the wall's centre, y from the floor. On the floor or ceiling: x to the right, y towards the far
+   * (north) wall, both from the room's centre.
+   */
   local: Vec2;
-  /** Distance from the wall surface, metres. */
+  /** Distance from the surface, metres. */
   depthOffset: number;
-  /** Makes the object a window: it cuts a hole in its wall. The object's own picture is the frame. */
+  /** Makes the object a window: it cuts a hole in its surface. The object's own picture is the frame. */
   cutout?: WindowCut;
 }
 

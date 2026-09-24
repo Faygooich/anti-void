@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-25-floor-ceiling',
+    date: '2026-09-25',
+    ru: {
+      title: 'Окна в полу и потолке',
+      paragraphs: [
+        'Теперь окна можно прорезать не только в стенах, но и в полу и потолке: выберите поверхность в разделе «Положение» или разместите объект кликом по полу или потолку.',
+        'По окну в полу можно ходить, как по стеклу, — под ногами будет видно то, что вокруг комнаты.',
+        'На пол и потолок можно класть и постеры: ковры, люки, узоры и многое другое.',
+      ],
+    },
+    en: {
+      title: 'Windows in floors and ceilings',
+      paragraphs: [
+        'Windows can now be cut not only in walls but in the floor and the ceiling too: pick the surface under “Position”, or place the object by clicking the floor or the ceiling.',
+        'You can walk over a window in the floor as if it were glass, with the space around the room below your feet.',
+        'Posters can go on the floor and ceiling as well: rugs, hatches, patterns and much more.',
+      ],
+    },
+  },
+  {
     id: '2026-09-25-first-person',
     date: '2026-09-25',
     ru: {

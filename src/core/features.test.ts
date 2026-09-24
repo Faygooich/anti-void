@@ -10,6 +10,7 @@ import { characterSchema, subspaceSchema } from '../model/schemas';
 import { createDefaultCharacter } from '../model/character';
 import { createEmptySubspace, createMusic, createSpatialObject, createWallObject, createWindowObject, isRemoved, objectAssetIds, surfaceAssetIds, surfaceLook } from '../model/subspace';
 import { holeAlpha, windowShapes } from '../game/room/windowHoles';
+import { surfaceFrame, surfaceLocal, surfacePoint } from '../model/walls';
 import type { MusicTrack, SpatialObject } from '../types/subspace';
 import { configureMusic, controlMusic, currentTrack, musicPosition } from './music';
 
@@ -263,6 +264,25 @@ describe('windows', () => {
     const parsed = subspaceSchema.parse(s);
     expect(parsed.objects[0]).toMatchObject({ cutout: { mask: 'd'.repeat(64), invert: true } });
     expect(parsed.objects[1]).not.toHaveProperty('cutout');
+  });
+
+  it('windows and posters go on the floor and ceiling too; their surface coordinates map both ways', () => {
+    const room = { width: 10, depth: 8, height: 4 };
+    const floor = surfaceFrame('floor', room);
+    expect(surfacePoint(floor, 2, 3)).toEqual({ x: 2, y: 0, z: -3 });
+    const ceiling = surfaceFrame('ceiling', room);
+    expect(surfacePoint(ceiling, 2, 3)).toEqual({ x: 2, y: 4, z: 3 });
+    for (const id of ['north', 'east', 'floor', 'ceiling'] as const) {
+      const f = surfaceFrame(id, room);
+      expect(surfaceLocal(f, surfacePoint(f, 1.5, 0.5))).toEqual({ x: 1.5, y: 0.5 });
+      // Seen from inside, never mirrored: right × up points into the room.
+      const { right: r, up: u, normal: n } = f;
+      expect([r.y * u.z - r.z * u.y, r.z * u.x - r.x * u.z, r.x * u.y - r.y * u.x].map((v) => v + 0)).toEqual([n.x, n.y, n.z]);
+    }
+    const s = createEmptySubspace('люк');
+    s.objects = [createWindowObject('люк', 'floor', 0, 0), createWallObject('ковёр', 'ceiling', 1, 1)];
+    expect(subspaceSchema.parse(s).objects.map((o) => o.kind === 'wall' && o.wallId)).toEqual(['floor', 'ceiling']);
+    expect(windowShapes(s.objects)).toMatchObject([{ wallId: 'floor' }]);
   });
 
   it('masks open the wall where transparent, or where dark when the picture has no transparency', () => {

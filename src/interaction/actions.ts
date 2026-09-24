@@ -105,7 +105,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     execute: (a, ctx) => {
       const o = ctx.object;
       if (o.kind === 'wall') {
-        // On a wall: x runs along the wall, y is height; z has no meaning.
+        // On a surface: x runs along it, y up it (height on a wall, towards the far wall on the floor); z has no meaning.
         o.local = a.relative ? { x: o.local.x + a.x, y: o.local.y + a.y } : { x: a.x, y: a.y };
       } else {
         const p = o.position;

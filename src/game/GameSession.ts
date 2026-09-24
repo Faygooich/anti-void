@@ -5,7 +5,7 @@ import { CAMERA, FIRST_PERSON } from '../config/render';
 import { resolveProfile } from '../model/profiles';
 import { normalizeHandle } from '../model/handle';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
-import { wallFrame, wallLocalX } from '../model/walls';
+import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData, EmoteId } from '../types/character';
@@ -32,7 +32,11 @@ import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 
-export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: WallId; x: number; y: number };
+/**
+ * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
+ * poster lies there); `wall` is a spot on a wall or the ceiling, in that surface's local coordinates.
+ */
+export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
 const LABEL_LIFT = 0.25;
@@ -362,10 +366,7 @@ export class GameSession {
       // Skip surfaces the camera has faded out — the user is looking through them — and those taken away.
       if (this.roomView.surfaces.get(id)!.opacity.target < 0.5 || this.roomView.isRemoved(id)) continue;
       if (id === 'floor') return { kind: 'floor', x: hit.point.x, z: hit.point.z };
-      if ((WALL_IDS as readonly string[]).includes(id)) {
-        const wallId = id as WallId;
-        return { kind: 'wall', wallId, x: wallLocalX(wallFrame(wallId, room), hit.point), y: hit.point.y };
-      }
+      return { kind: 'wall', wallId: id, ...surfaceLocal(surfaceFrame(id, room), hit.point) };
     }
     return null;
   }
@@ -593,8 +594,10 @@ export class GameSession {
     if (obj) {
       if (obj.kind === 'spatial') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);
       else {
-        const f = wallFrame(obj.wallId, this.session.client.state.subspace.room);
-        this.cameraCtl.lookAt(f.origin.x * 0.6 + f.right.x * obj.local.x, obj.local.y * 0.6, f.origin.z * 0.6 + f.right.z * obj.local.x);
+        const f = surfaceFrame(obj.wallId, this.session.client.state.subspace.room);
+        const p = surfacePoint(f, obj.local.x, obj.local.y);
+        // Towards the room's middle from a wall; right at the spot on the floor or ceiling.
+        this.cameraCtl.lookAt(p.x - f.origin.x * 0.4, p.y * 0.6, p.z - f.origin.z * 0.4);
       }
     }
   }

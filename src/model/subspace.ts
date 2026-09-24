@@ -1,7 +1,7 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
-import type { RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallId, WallObject } from '../types/subspace';
+import type { RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
 
@@ -57,7 +57,7 @@ function emptySheet(w: number, h: number): SpriteSheet {
   return { assetId: null, frameWidth: w, frameHeight: h, frameCount: 1, fps: 6, pixelArt: false };
 }
 
-export function createWallObject(name: string, wallId: WallId, x: number, y: number): WallObject {
+export function createWallObject(name: string, wallId: SurfaceId, x: number, y: number): WallObject {
   return {
     id: newId('o_'),
     kind: 'wall',
@@ -107,7 +107,7 @@ export function createSpatialObject(name: string, x: number, z: number): Spatial
  * A window: a wall object that cuts a hole in its wall. Without a picture it is only the hole;
  * a picture on it becomes the frame.
  */
-export function createWindowObject(name: string, wallId: WallId, x: number, y: number): WallObject {
+export function createWindowObject(name: string, wallId: SurfaceId, x: number, y: number): WallObject {
   const o = createWallObject(name, wallId, x, y);
   o.sprite = emptySheet(400, 400);
   o.size = { w: 1.4, h: 1.4 };

@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { wallFrame } from '../../model/walls';
+import { surfaceFrame } from '../../model/walls';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { RoomDimensions, SubspaceObject, WallId } from '../../types/subspace';
+import type { RoomDimensions, SubspaceObject, SurfaceId } from '../../types/subspace';
 import { loadImageCanvas } from './imageCanvas';
 
-/** Resolution of a wall's hole mask: this many pixels per metre, the longer side at most `maxSide`. */
+/** Resolution of a surface's hole mask: this many pixels per metre, the longer side at most `maxSide`. */
 const HOLES = { pxPerMetre: 128, maxSide: 2048, maskMaxSide: 1024 } as const;
 /** Anything this opaque counts as "no transparency" when telling alpha masks from black-and-white ones. */
 const OPAQUE = 250;
 
-/** One window as the wall sees it: wall-local centre and size in metres, turn and mirror. */
+/** One window as its surface sees it: surface-local centre and size in metres, turn and mirror. */
 export interface WindowShape {
-  wallId: WallId;
+  wallId: SurfaceId;
   x: number;
   y: number;
   w: number;
@@ -24,7 +24,7 @@ export interface WindowShape {
   pixelArt: boolean;
 }
 
-/** The windows of a room: visible wall objects that cut a hole. */
+/** The windows of a room: visible wall objects that cut a hole (in a wall, the floor or the ceiling). */
 export function windowShapes(objects: readonly SubspaceObject[]): WindowShape[] {
   const out: WindowShape[] = [];
   for (const o of objects) {
@@ -85,7 +85,7 @@ function holePaint(mask: HTMLCanvasElement, invert: boolean): HTMLCanvasElement 
 }
 
 /**
- * Paints each wall's hole mask (white = wall, black = open) from the windows on it. Masks are
+ * Paints each surface's hole mask (white = solid, black = open) from the windows on it. Masks are
  * pictures that may still be on their way; `onReady` asks for a repaint once one arrives.
  */
 export class WindowHoles {
@@ -108,33 +108,33 @@ export class WindowHoles {
   }
 
   /** Changes whenever what `paint` would draw changes: the windows, the room, masks arriving. */
-  key(wall: WallId, dims: RoomDimensions, shapes: readonly WindowShape[]): string {
+  key(wall: SurfaceId, dims: RoomDimensions, shapes: readonly WindowShape[]): string {
     const mine = shapes.filter((s) => s.wallId === wall);
     if (!mine.length) return '';
     const ready = mine.map((s) => (s.mask ? this.paints.has(maskKey(s)) : true));
     return JSON.stringify([dims, mine, ready]);
   }
 
-  /** The wall's hole mask, or null when it has no windows. */
-  paint(wall: WallId, dims: RoomDimensions, shapes: readonly WindowShape[]): THREE.Texture | null {
+  /** The surface's hole mask, or null when it has no windows. */
+  paint(wall: SurfaceId, dims: RoomDimensions, shapes: readonly WindowShape[]): THREE.Texture | null {
     const mine = shapes.filter((s) => s.wallId === wall);
     if (!mine.length) return null;
-    const length = wallFrame(wall, dims).length;
-    const ppm = Math.min(HOLES.pxPerMetre, HOLES.maxSide / Math.max(length, dims.height));
+    const { length, height, bottom } = surfaceFrame(wall, dims);
+    const ppm = Math.min(HOLES.pxPerMetre, HOLES.maxSide / Math.max(length, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(length * ppm));
-    canvas.height = Math.max(1, Math.round(dims.height * ppm));
+    canvas.height = Math.max(1, Math.round(height * ppm));
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     for (const s of mine) {
       const hole = s.mask ? this.hole(s) : null;
-      if (s.mask && !hole) continue; // the mask is on its way: the wall stays closed until then
+      if (s.mask && !hole) continue; // the mask is on its way: the surface stays closed until then
       const w = s.w * ppm;
       const h = s.h * ppm;
       ctx.save();
-      // The canvas is the wall seen from inside: x from its left end, y down from the top.
-      ctx.translate((s.x + length / 2) * ppm, (dims.height - s.y) * ppm);
+      // The canvas is the surface seen from inside: x from its left end, y down from the top.
+      ctx.translate((s.x + length / 2) * ppm, (bottom + height - s.y) * ppm);
       ctx.rotate((s.rotation * Math.PI) / 180);
       ctx.scale(s.flipX ? -1 : 1, 1);
       if (hole) {

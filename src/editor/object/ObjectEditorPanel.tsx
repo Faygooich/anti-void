@@ -4,10 +4,11 @@ import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
+import { isFlatSurface } from '../../model/walls';
 import { createBlinkieObject, createGuestbookObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BillboardMode, SpatialObject, SubspaceObject, WallId, WallObject } from '../../types/subspace';
-import { WALL_IDS } from '../../types/subspace';
+import type { BillboardMode, SpatialObject, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
+import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, NumberField, Section, Select, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
@@ -28,6 +29,8 @@ const SEND_DEBOUNCE_MS = 90;
 const LOCAL_EDIT_GRACE_MS = 600;
 
 function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
+  // A poster put on the floor lies there (a rug, a hatch); a standing object stands there.
+  if (p.kind === 'floor' && obj.kind === 'wall') return { ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } };
   if (p.kind === 'wall') {
     const base: WallObject =
       obj.kind === 'wall' ? obj : { ...createWallObject(obj.name, p.wallId, 0, 0), ...pickCommon(obj), id: obj.id };
@@ -228,16 +231,27 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
         </Button>
         {obj.kind === 'wall' ? (
           <>
-            <Select<WallId>
+            <Select<SurfaceId>
               label={t('wall')}
               value={obj.wallId}
-              options={WALL_IDS.map((w) => ({ value: w, label: t(`wall_${w}` as MessageKey) }))}
-              onChange={(wallId) => set({ ...obj, wallId })}
+              options={SURFACE_IDS.map((w) => ({ value: w, label: t((isFlatSurface(w) ? `surface_${w}` : `wall_${w}`) as MessageKey) }))}
+              onChange={(wallId) => {
+                // Between a wall and the floor or ceiling the coordinates mean different things: start from the middle.
+                const moved = isFlatSurface(wallId) !== isFlatSurface(obj.wallId);
+                set({ ...obj, wallId, local: moved ? { x: 0, y: isFlatSurface(wallId) ? 0 : Math.min(room.height - 1, 1.9) } : obj.local });
+              }}
             />
-            <div className="grid-2">
-              <NumberField label={t('alongWall')} value={obj.local.x} min={-30} max={30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-              <NumberField label={t('heightOnWall')} value={obj.local.y} min={0} max={room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
-            </div>
+            {isFlatSurface(obj.wallId) ? (
+              <div className="grid-2">
+                <NumberField label={t('flatAcross')} value={obj.local.x} min={-room.width / 2} max={room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                <NumberField label={t('flatDeep')} value={obj.local.y} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+              </div>
+            ) : (
+              <div className="grid-2">
+                <NumberField label={t('alongWall')} value={obj.local.x} min={-30} max={30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                <NumberField label={t('heightOnWall')} value={obj.local.y} min={0} max={room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+              </div>
+            )}
             <Slider label={t('depthOffset')} value={obj.depthOffset} min={0} max={1} step={0.01} onChange={(depthOffset) => set({ ...obj, depthOffset })} />
           </>
         ) : (

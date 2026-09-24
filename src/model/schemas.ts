@@ -13,7 +13,7 @@ import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportion
 import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
 import type { Hitbox, HitRect, MusicPlayback, MusicTrack, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
-import { REMOVABLE_SURFACES, SKY_FACES, WALL_IDS } from '../types/subspace';
+import { REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
@@ -222,7 +222,7 @@ const objectBase = {
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   ...objectBase,
   kind: z.literal('wall'),
-  wallId: z.enum(WALL_IDS),
+  wallId: z.enum(SURFACE_IDS),
   local: vec2,
   depthOffset: finite(0, 5),
   cutout: z.object({ mask: assetId.nullable(), invert: z.boolean() }).optional(),

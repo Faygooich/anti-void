@@ -4,7 +4,7 @@ import { isRemoved, surfaceLook } from '../../model/subspace';
 import { wallFrame } from '../../model/walls';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { RoomDimensions, RoomSurfaces, SurfaceId, SurfaceLook, WallId } from '../../types/subspace';
-import { WALL_IDS } from '../../types/subspace';
+import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
 import { loadImageCanvas } from './imageCanvas';
@@ -23,7 +23,7 @@ interface TileSource {
   aspect: number;
 }
 
-/** A wall's hole mask cuts its windows out, whatever the wall's own opacity. */
+/** A surface's hole mask cuts its windows out, whatever the surface's own opacity. */
 const WINDOW_CUT = /* glsl */ `
 #ifdef USE_ALPHAMAP
   if (texture2D(alphaMap, vAlphaMapUv).g < 0.5) discard;
@@ -37,7 +37,7 @@ function cutWindows(shader: { fragmentShader: string }): void {
  * The box: floor, ceiling and four walls — nothing else. Each surface is its own mesh with its
  * own material so the camera can fade exactly the ones in the way. Near-white by default; the
  * editors can paint any surface a colour or lay a picture on it in tiles, take the ceiling or
- * walls away, and cut windows into walls.
+ * walls away, and cut windows into any surface.
  */
 export class RoomView {
   readonly group = new THREE.Group();
@@ -52,7 +52,7 @@ export class RoomView {
   private disposed = false;
   private readonly holes: WindowHoles;
   private windows: WindowShape[] = [];
-  private readonly holeKeys = new Map<WallId, string>();
+  private readonly holeKeys = new Map<SurfaceId, string>();
 
   constructor(
     dims: RoomDimensions,
@@ -106,10 +106,10 @@ export class RoomView {
     this.cutHoles();
   }
 
-  /** Repaints the hole mask of every wall whose windows changed. */
+  /** Repaints the hole mask of every surface whose windows changed. */
   private cutHoles(): void {
     if (this.disposed) return;
-    for (const id of WALL_IDS) {
+    for (const id of SURFACE_IDS) {
       const key = this.holes.key(id, this.dims, this.windows);
       if (key === (this.holeKeys.get(id) ?? '')) continue;
       this.holeKeys.set(id, key);

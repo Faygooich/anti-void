@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { WorldOp } from '../../core/ops';
-import type { SubspaceObject, WallId } from '../../types/subspace';
+import type { SubspaceObject, SurfaceId } from '../../types/subspace';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb } from '../room/collision';
@@ -89,8 +89,8 @@ export class ObjectLayer {
   /** Views that are fading out after deletion; still animated until they finish. */
   private removing = new Set<AnyView>();
 
-  /** `wallOpacity` tells how visible each wall is: posters fade together with their wall. */
-  update(dt: number, camera: THREE.Camera, wallOpacity: (wall: WallId) => number): void {
+  /** `wallOpacity` tells how visible each surface is: posters fade together with their surface. */
+  update(dt: number, camera: THREE.Camera, wallOpacity: (wall: SurfaceId) => number): void {
     const fadeOf = (v: AnyView) => (v instanceof WallObjectView ? wallOpacity(v.wallId) : 1);
     for (const v of this.views.values()) v.update(dt, camera, fadeOf(v));
     for (const v of this.removing) {

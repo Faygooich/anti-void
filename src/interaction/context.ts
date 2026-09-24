@@ -2,7 +2,7 @@ import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, VarOp, VarValue } from '../types/interaction';
 import type { RoomDimensions, SubspaceObject } from '../types/subspace';
-import { wallFrame, wallPoint } from '../model/walls';
+import { surfaceFrame, surfacePoint } from '../model/walls';
 
 /** Who triggered the interaction, as the authority knows them. */
 export interface InteractionPlayer {
@@ -64,6 +64,6 @@ export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValu
 /** Where an object stands on the floor plan — distances and proximity are measured from here. */
 export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions): { x: number; z: number } {
   if (object.kind === 'spatial') return { x: object.position.x, z: object.position.z };
-  const p = wallPoint(wallFrame(object.wallId, room), object.local.x, 0, 0);
+  const p = surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
   return { x: p.x, z: p.z };
 }
