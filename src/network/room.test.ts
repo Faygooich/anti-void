@@ -121,6 +121,41 @@ describe('room authority over loopback links', () => {
     expect(fx).toContain('text');
   });
 
+  it('runs the actions after a pause later, and ignores the rule while it waits', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick();
+    const obj = createSpatialObject('Лампа', 0, 0);
+    obj.rules.push({
+      id: 'r',
+      enabled: true,
+      trigger: { type: 'click' },
+      conditions: [],
+      actions: [
+        { type: 'showText', text: 'щёлк', seconds: 1 },
+        { type: 'wait', seconds: 0.1 },
+        { type: 'setLocalVar', name: 'n', op: 'add', value: 1 },
+      ],
+      cooldown: 0,
+    });
+    owner.client.createObject(obj);
+    await tick();
+    const texts: string[] = [];
+    owner.client.events.on('fx', (f) => f.kind === 'text' && texts.push(f.text));
+    owner.client.interact(obj.id, 'click');
+    await tick(20);
+    owner.client.interact(obj.id, 'click'); // still waiting — ignored
+    await tick(20);
+    expect(texts).toEqual(['щёлк']);
+    expect(owner.client.state.getObject(obj.id)?.localVars.n).toBeUndefined();
+    await tick(120);
+    expect(owner.client.state.getObject(obj.id)?.localVars.n).toBe(1);
+    owner.client.interact(obj.id, 'click');
+    await tick(20);
+    expect(texts).toEqual(['щёлк', 'щёлк']);
+    authority.close();
+  });
+
   it('rejects world edits from guests', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

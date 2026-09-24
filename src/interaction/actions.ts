@@ -198,6 +198,14 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       ctx.fx.push({ kind: 'portal', playerId: ctx.player.id, handle, arrival: a.customArrival ? { x: a.x, z: a.z } : null });
     },
   },
+  wait: {
+    type: 'wait',
+    label: 'action_wait',
+    create: () => ({ type: 'wait', seconds: 1 }),
+    fields: [{ key: 'seconds', label: 'field_seconds', kind: 'number', min: 0.1, max: 120, step: 0.1 }],
+    // The engine splits the rule here and hands the rest to the authority to run later.
+    execute: () => {},
+  },
 };
 
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];

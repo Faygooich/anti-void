@@ -2,7 +2,8 @@ import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic } from '../../core/music';
 import type { Fx, WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
-import { runInteraction } from '../../interaction/engine';
+import type { InteractionPlayer } from '../../interaction/context';
+import { continueInteraction, runInteraction, type InteractionResult, type PausedChain } from '../../interaction/engine';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
 import { LIMITS } from '../../model/schemas';
@@ -103,6 +104,8 @@ export class RoomAuthority {
   private readonly assetWaiters = new Map<string, Set<Session>>();
   private readonly requested = new Set<string>();
   private readonly cooldowns = new Map<string, number>();
+  /** Rules waiting on a pause, by `ruleId:playerId`. */
+  private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly startTime = Date.now();
   private readonly hooks: AuthorityHooks;
   private readonly assets: AssetRepository;
@@ -172,6 +175,8 @@ export class RoomAuthority {
   }
 
   close(): void {
+    for (const timer of this.pauses.values()) clearTimeout(timer);
+    this.pauses.clear();
     for (const s of [...this.sessions]) s.link.close();
     this.sessions.clear();
     this.players.clear();
@@ -541,19 +546,45 @@ export class RoomAuthority {
   private interaction(session: Session, info: PlayerInfo, objectId: string, trigger: TriggerType): void {
     const object = this.state.getObject(objectId);
     if (!object) return;
-    const st = session.state;
-    const speed = st ? Math.hypot(st.velocity.x, st.velocity.z) : 0;
+    const player = this.interactionPlayer(session, info);
     const result = runInteraction({
       object,
       room: this.state.subspace.room,
       vars: this.state.subspace.variables,
       trigger,
-      player: { id: info.id, position: st?.position ?? { x: 0, y: 0, z: 0 }, moving: speed > 0.2, isOwner: canManage(info.role) },
+      player,
       now: (Date.now() - this.startTime) / 1000,
       cooldowns: this.cooldowns,
+      paused: new Set(this.pauses.keys()),
     });
+    this.apply(result, objectId, player);
+  }
+
+  private interactionPlayer(session: Session, info: PlayerInfo): InteractionPlayer {
+    const st = session.state;
+    const speed = st ? Math.hypot(st.velocity.x, st.velocity.z) : 0;
+    return { id: info.id, position: st?.position ?? { x: 0, y: 0, z: 0 }, moving: speed > 0.2, isOwner: canManage(info.role) };
+  }
+
+  private apply(result: InteractionResult, objectId: string, player: InteractionPlayer): void {
     for (const op of result.ops) this.commit(op);
     for (const fx of result.fx) this.routeFx(fx);
+    for (const chain of result.paused) this.resumeLater(chain, objectId, player);
+  }
+
+  /** Runs the rest of a paused rule when its pause is over — unless the object is gone by then. */
+  private resumeLater(chain: PausedChain, objectId: string, player: InteractionPlayer): void {
+    const timer = setTimeout(() => {
+      this.pauses.delete(chain.key);
+      const object = this.state.getObject(objectId);
+      if (!object) return;
+      // A player who stayed is seen where they are now; one who left, where they last were.
+      const session = this.players.get(player.id);
+      const now = session?.info ? this.interactionPlayer(session, session.info) : player;
+      const result = continueInteraction({ object, room: this.state.subspace.room, vars: this.state.subspace.variables, player: now }, chain);
+      this.apply(result, objectId, now);
+    }, chain.delay * 1000);
+    this.pauses.set(chain.key, timer);
   }
 
   /** Personal effects go to the triggering player only; the rest is shared with the room. */

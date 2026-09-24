@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createBlinkieObject, createSpatialObject } from '../model/subspace';
 import { objectSchema } from '../model/schemas';
 import type { InteractionRule } from '../types/interaction';
-import { runInteraction, type InteractionInput } from './engine';
+import { continueInteraction, runInteraction, type InteractionInput } from './engine';
 
 const room = { width: 12, depth: 12, height: 4.5 };
 const player = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
@@ -106,5 +106,44 @@ describe('interaction engine', () => {
     expect(runInteraction(input(obj)).fx).toEqual([{ kind: 'portal', playerId: 'p1', handle: 'matiya', arrival: { x: 2, z: -1.5 } }]);
     Object.assign(action, { handle: 'a!' });
     expect(runInteraction(input(obj)).fx[0]).toMatchObject({ kind: 'portal', handle: '' });
+  });
+
+  it('a pause holds the rest of the rule back, and the rule does not fire again meanwhile', () => {
+    const obj = door([
+      {
+        id: 'p',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [
+          { type: 'showText', text: 'раз', seconds: 1 },
+          { type: 'wait', seconds: 1.5 },
+          { type: 'setEnabled', mode: 'off' },
+          { type: 'wait', seconds: 2 },
+          { type: 'showText', text: 'два', seconds: 1 },
+        ],
+        cooldown: 0,
+      },
+    ]);
+    const first = runInteraction(input(obj));
+    expect(first.fx).toEqual([{ kind: 'text', objectId: obj.id, text: 'раз', seconds: 1 }]);
+    expect(first.ops).toEqual([]);
+    expect(first.paused).toHaveLength(1);
+    const chain = first.paused[0]!;
+    expect(chain).toMatchObject({ key: 'p:p1', ruleId: 'p', delay: 1.5 });
+
+    expect(runInteraction(input(obj, { paused: new Set([chain.key]) })).firedRules).toEqual([]);
+    expect(runInteraction(input(obj, { paused: new Set(['p:someone']) })).firedRules).toEqual(['p']);
+
+    const second = continueInteraction({ object: obj, room, vars: {}, player }, chain);
+    const upd = second.ops[0];
+    expect(upd?.op === 'objectUpdate' && upd.object.enabled).toBe(false);
+    expect(second.fx).toEqual([]);
+    expect(second.paused).toMatchObject([{ key: 'p:p1', delay: 2 }]);
+
+    const third = continueInteraction({ object: obj, room, vars: {}, player }, second.paused[0]!);
+    expect(third.fx).toEqual([{ kind: 'text', objectId: obj.id, text: 'два', seconds: 1 }]);
+    expect(third.paused).toEqual([]);
+    expect(objectSchema.safeParse(obj).success).toBe(true);
   });
 });

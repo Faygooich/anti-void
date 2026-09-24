@@ -552,6 +552,7 @@ export const en: Record<MessageKey, string> = {
   hint_playAnimation: 'Controls the sprite frames (sheet or GIF): play, stop, toggle or play once.',
   hint_setSprite: 'Gives the object another picture. “Frames” is the frame count of the new sheet (1 for a GIF).',
   hint_playSound: 'Without a file it plays a soft chime.',
+  hint_wait: 'The actions below start after this many seconds. While the rule waits, it does not fire again for this player.',
 
   // account
   account: 'Account',
@@ -649,6 +650,7 @@ export const en: Record<MessageKey, string> = {
   blinkieObject: 'Blinkie',
   blinkieObjectHint: 'An 88×31 button like on old websites: takes you to another subspace by its @id. For doors, stairs and links to friends',
   action_goToSubspace: 'Go to a subspace',
+  action_wait: 'Pause',
   field_handle: 'Subspace @id',
   field_customArrival: 'Custom arrival point',
   blinkieTarget: 'Leads to',

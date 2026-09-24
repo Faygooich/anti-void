@@ -45,7 +45,9 @@ export type InteractionAction =
   | { type: 'setSubspaceVar'; name: string; op: VarOp; value: VarValue }
   | { type: 'openGuestbook' }
   /** A Blinkie: carry the player to another subspace by its @id ("" = not set up yet). */
-  | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number };
+  | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number }
+  /** Holds the rest of the rule's actions back for `seconds`. */
+  | { type: 'wait'; seconds: number };
 
 export type ActionType = InteractionAction['type'];
 

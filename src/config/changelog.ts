@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-24-pauses',
+    date: '2026-09-24',
+    ru: {
+      title: 'Паузы во взаимодействиях',
+      paragraphs: [
+        'Теперь между действиями в правиле можно поставить паузу: в блоке «То» выберите «Пауза» и укажите, сколько секунд ждать. Следующие действия начнутся, когда она закончится.',
+        'Так получаются маленькие сценки: дверь открывается, через секунду раздаётся звук, ещё через две появляется надпись.',
+        'Пока правило ждёт, для этого игрока оно повторно не срабатывает.',
+      ],
+    },
+    en: {
+      title: 'Pauses in interactions',
+      paragraphs: [
+        'You can now put a pause between the actions of a rule: in the “Then” block pick “Pause” and set how many seconds to wait. The next actions start when it is over.',
+        'This makes little scenes possible: a door opens, a second later a sound plays, two more and a caption appears.',
+        'While a rule waits, it does not fire again for that player.',
+      ],
+    },
+  },
+  {
     id: '2026-09-24-windows-sky',
     date: '2026-09-24',
     ru: {

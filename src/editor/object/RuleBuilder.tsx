@@ -33,6 +33,7 @@ const HINTS: Partial<Record<ActionType | ConditionType, MessageKey>> = {
   playAnimation: 'hint_playAnimation',
   setSprite: 'hint_setSprite',
   playSound: 'hint_playSound',
+  wait: 'hint_wait',
 };
 
 function Hint(props: { type: ActionType | ConditionType }) {

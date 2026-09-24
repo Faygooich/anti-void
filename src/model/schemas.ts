@@ -178,6 +178,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
   z.object({ type: z.literal('setSubspaceVar'), name: varName, op: varOp, value: varValueSchema }),
   z.object({ type: z.literal('openGuestbook') }),
   z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord }),
+  z.object({ type: z.literal('wait'), seconds: finite(0.1, 120) }),
 ]);
 
 export const ruleSchema: z.ZodType<InteractionRule> = z.object({
