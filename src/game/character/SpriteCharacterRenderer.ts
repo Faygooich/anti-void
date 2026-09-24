@@ -6,7 +6,7 @@ import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { createSpriteMaterial, flipRowsV, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
 import { computeLayout, type CharacterLayout } from './layout';
@@ -63,6 +63,8 @@ interface PartNode {
   frames: Record<FrameState, number[]>;
   flipX: boolean;
   shownFrame: number;
+  /** The image is shown upside down along the limb (a leg folded in the lotus: foot at the hip). */
+  flipV: boolean;
   /** Arms and legs: drawn on a strip that curves (see curveLimb). */
   limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number } | null;
   /** Rest draw layer and the one currently shown (arms move behind the torso or over the head). */
@@ -142,6 +144,7 @@ export class SpriteCharacterRenderer {
         frames: { idle: [], walk: [], run: [], jump: [] },
         flipX: false,
         shownFrame: -1,
+        flipV: false,
         limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
         layer: 0,
         shownLayer: Number.NaN,
@@ -264,6 +267,8 @@ export class SpriteCharacterRenderer {
     this.facing.target = input.facing * (this.character.artFacing === 'left' ? -1 : 1);
     this.billboard.scale.x = this.facing.update(dt) * pose.spin;
     this.applyPose(pose, input.lift);
+    this.setFlipV('leftLeg', pose.legLFlip);
+    this.setFlipV('rightLeg', pose.legRFlip);
     this.updateFrames(pose.frameState);
     for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
     this.fx.update(dt);
@@ -312,6 +317,13 @@ export class SpriteCharacterRenderer {
     n.tail.joint.rotation.z = pose.tail;
   }
 
+  private setFlipV(id: BodyPartId, flip: boolean): void {
+    const node = this.nodes[id];
+    if (node.flipV === flip) return;
+    node.flipV = flip;
+    node.shownFrame = -1; // re-applies the frame's UVs with the new orientation
+  }
+
   private updateFrames(state: FrameState): void {
     const t = this.animator.frameTime;
     for (const id of BONE_ORDER) {
@@ -323,6 +335,7 @@ export class SpriteCharacterRenderer {
         if (f === node.shownFrame) continue;
         node.shownFrame = f;
         setUvRect(node.mesh.geometry, anim.frames[f]!, node.flipX);
+        if (node.flipV) flipRowsV(node.mesh.geometry);
         continue;
       }
       // An empty list means "cycle through the whole sheet"; one frame means a still image.
@@ -331,6 +344,7 @@ export class SpriteCharacterRenderer {
       if (frame === node.shownFrame) continue;
       node.shownFrame = frame;
       setFrameUV(node.mesh.geometry, frame, node.frameCount, node.flipX, node.vertical);
+      if (node.flipV) flipRowsV(node.mesh.geometry);
     }
   }
 

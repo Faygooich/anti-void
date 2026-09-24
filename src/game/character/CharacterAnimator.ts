@@ -29,6 +29,9 @@ export interface Pose {
   armRScale: number;
   legLScale: number;
   legRScale: number;
+  /** Show a leg's image upside down along its length (lotus: the foot by the hip, the knee outside). */
+  legLFlip: boolean;
+  legRFlip: boolean;
   /** Arm draw order: -1 behind the torso, 0 the part's own layer, 1 over the head. */
   armLLayer: number;
   armRLayer: number;
@@ -246,6 +249,8 @@ export class CharacterAnimator {
       armRScale: 1,
       legLScale: 1,
       legRScale: 1,
+      legLFlip: false,
+      legRFlip: false,
       armLLayer: 0,
       armRLayer: 0,
       tail: Math.sin(this.idleT * 1.6) * 0.12 * A + s * 0.15 * wb,

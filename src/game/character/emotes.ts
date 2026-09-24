@@ -808,6 +808,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
     seconds: 2.6,
     apply(p, e) {
       to(p, 'armR', e.F * 1.7 + 0.08 * osc(e.t, 8), e.k);
+      // The pointing arm is drawn over the head.
+      if (e.k > 0.35) p.armRLayer = FRONT;
       to(p, 'headRot', -e.F * 0.1, e.k);
       p.bodyY += 0.06 * Math.abs(osc(e.t, 2)) * hold(e.t, 0.3, 2.1) * e.k;
     },

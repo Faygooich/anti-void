@@ -51,6 +51,20 @@ export interface UvRect {
   v1: number;
 }
 
+/** Turns a quad's or strip's image upside down along its length (the rows swap ends). */
+export function flipRowsV(geo: THREE.PlaneGeometry): void {
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  const rows = uv.count / 2;
+  for (let top = 0, bottom = rows - 1; top < bottom; top++, bottom--) {
+    for (let ix = 0; ix < 2; ix++) {
+      const a = uv.getY(top * 2 + ix);
+      uv.setY(top * 2 + ix, uv.getY(bottom * 2 + ix));
+      uv.setY(bottom * 2 + ix, a);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 /**
  * Shows an arbitrary texture rectangle — used for animated GIF atlases. Works for a plain quad
  * and for a strip of rows (a curving limb): two vertices per row, top row first.

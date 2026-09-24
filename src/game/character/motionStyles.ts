@@ -328,10 +328,14 @@ const voidSpirit: MotionStyle = {
     // Always afloat: the contact shadow stays on the floor below, the legs follow the body.
     p.bodyY = 0.38 + 0.05 * Math.sin(m.time * 1.1);
     p.plantLegs = 0;
-    // Idle: meditating in the air — lotus seat, knees out to the sides, palms open.
+    // Idle: meditating in the air — lotus seat: legs out to the sides with their images flipped
+    // end for end, so the feet tuck in by the hips and the knees point outward.
     arms(p, -0.55 + 0.04 * Math.sin(m.time), 0.55 - 0.04 * Math.sin(m.time), i);
     p.legL = mix(p.legL, -1.35, i);
     p.legR = mix(p.legR, 1.35, i);
+    const lotus = i > 0.5 && p.frameState === 'idle';
+    p.legLFlip = lotus;
+    p.legRFlip = lotus;
     p.headRot = mix(p.headRot, 0.04 * Math.sin(m.time * 0.6), i);
     // Glide: no steps at all, legs trailing behind like a scarf.
     p.legL = mix(p.legL, -F * (0.3 + 0.06 * Math.sin(m.time * 3)), mv);
@@ -371,7 +375,9 @@ const fidget: MotionStyle = {
     // Walk: bouncy, and every couple of seconds a hand shoots out — "oh, look!"
     const point = every(m.time, 2.2, 0.7);
     p.bodyY += 0.05 * Math.abs(m.s) * w;
-    p.armR = mix(p.armR, F * 1.7, point * w);
+    armTo(p, 'R', F * 1.7, 0, point * w);
+    // The pointing arm is drawn over the head, like a hand shooting up in front of the face.
+    if (point * w > 0.35) p.armRLayer = FRONT;
     p.headRot += -F * 0.1 * point * w;
     // Run: chasing a butterfly — arms up, leaping, head tipped back.
     arms(p, -2.5 + 0.3 * m.s, 2.5 + 0.3 * m.s, r);
