@@ -29,9 +29,15 @@ export interface Pose {
   armRScale: number;
   legLScale: number;
   legRScale: number;
-  /** Turn a leg's image 180° along its length (lotus: the foot by the hip, the knee outside). */
-  legLFlip: boolean;
-  legRFlip: boolean;
+  /**
+   * Spin of a leg's image around its own centre, radians: π turns it end for end in place (lotus:
+   * the foot by the hip, the knee outside), values in between show it turning over.
+   */
+  legLTurn: number;
+  legRTurn: number;
+  /** Sideways shift of the hips from their rest place (lotus: the legs cross under the body). */
+  legLX: number;
+  legRX: number;
   /** Arm draw order: -1 behind the torso, 0 the part's own layer, 1 over the head. */
   armLLayer: number;
   armRLayer: number;
@@ -76,6 +82,8 @@ export interface MotionCtx {
   wb: number;
   /** 0 walking … 1 running. */
   run: number;
+  /** 0 → 1 over a second after the Матия stops and stays on the floor (sitting down, settling in). */
+  settle: number;
   moving: boolean;
   air: number;
   A: number;
@@ -119,6 +127,9 @@ export interface EmoteDef {
 
 /** Fade-out of an interrupted emote, seconds. */
 const EMOTE_FADE = 0.35;
+/** Seconds to settle in after stopping, and to get up again on moving off (see MotionCtx.settle). */
+const SETTLE_IN = 1.1;
+const SETTLE_OUT = 0.3;
 /** Base step frequency (steps/s) for a walk at profile.stepRate = 1. */
 const BASE_STEP_HZ = 1.7;
 
@@ -136,6 +147,7 @@ export class CharacterAnimator {
   private squash = new Spring(1, bodySpring);
   private air = new Spring(0, softSpring);
   private wasGrounded = true;
+  private settle = 0;
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
   private frameClock = 0;
   private forward = 1;
@@ -197,6 +209,7 @@ export class CharacterAnimator {
     this.idleT += dt * p.idleSpeed;
 
     const moving = input.speed > 0.05;
+    this.settle = moving || !input.grounded ? Math.max(0, this.settle - dt / SETTLE_OUT) : Math.min(1, this.settle + dt / SETTLE_IN);
     const gait = clamp(input.speed / Math.max(0.1, input.walkSpeed), 0, 2);
     this.walkBlend.target = moving ? Math.min(1, gait) : 0;
     const wb = clamp(this.walkBlend.update(dt), 0, 1.2);
@@ -249,8 +262,10 @@ export class CharacterAnimator {
       armRScale: 1,
       legLScale: 1,
       legRScale: 1,
-      legLFlip: false,
-      legRFlip: false,
+      legLTurn: 0,
+      legRTurn: 0,
+      legLX: 0,
+      legRX: 0,
       armLLayer: 0,
       armRLayer: 0,
       tail: Math.sin(this.idleT * 1.6) * 0.12 * A + s * 0.15 * wb,
@@ -262,7 +277,7 @@ export class CharacterAnimator {
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, moving, air, A, F, rig: this.rig });
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, moving, air, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
     pose.legL -= pose.bodyRot * pose.plantLegs;

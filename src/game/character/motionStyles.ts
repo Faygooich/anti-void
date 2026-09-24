@@ -328,14 +328,17 @@ const voidSpirit: MotionStyle = {
     // Always afloat: the contact shadow stays on the floor below, the legs follow the body.
     p.bodyY = 0.38 + 0.05 * Math.sin(m.time * 1.1);
     p.plantLegs = 0;
-    // Idle: meditating in the air — lotus seat: legs out to the sides with their images turned
-    // half a turn, so the feet tuck in by the hips and the knees point outward.
+    // Idle: meditating in the air — lotus seat. The hips draw in under the body and each leg turns
+    // over around its middle as it settles, taking its time: the foot swings in under the body up
+    // to the hip, the knee rises outward. Moving off or jumping, the legs unfold again.
     arms(p, -0.55 + 0.04 * Math.sin(m.time), 0.55 - 0.04 * Math.sin(m.time), i);
-    p.legL = mix(p.legL, -0.95, i);
-    p.legR = mix(p.legR, 0.95, i);
-    const lotus = i > 0.5 && p.frameState === 'idle';
-    p.legLFlip = lotus;
-    p.legRFlip = lotus;
+    const lotus = smooth(m.settle);
+    p.legL = mix(p.legL, -0.95, lotus);
+    p.legR = mix(p.legR, 0.95, lotus);
+    p.legLTurn = PI * lotus;
+    p.legRTurn = -PI * lotus;
+    p.legLX = -m.rig.legL.x * lotus;
+    p.legRX = -m.rig.legR.x * lotus;
     p.headRot = mix(p.headRot, 0.04 * Math.sin(m.time * 0.6), i);
     // Glide: no steps at all, legs trailing behind like a scarf.
     p.legL = mix(p.legL, -F * (0.3 + 0.06 * Math.sin(m.time * 3)), mv);

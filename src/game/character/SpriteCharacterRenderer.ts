@@ -6,7 +6,7 @@ import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, turnRows180, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
 import { computeLayout, type CharacterLayout } from './layout';
@@ -63,8 +63,6 @@ interface PartNode {
   frames: Record<FrameState, number[]>;
   flipX: boolean;
   shownFrame: number;
-  /** The image is turned 180° along the limb (a leg folded in the lotus: foot at the hip). */
-  flipV: boolean;
   /** Arms and legs: drawn on a strip that curves (see curveLimb). */
   limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number } | null;
   /** Rest draw layer and the one currently shown (arms move behind the torso or over the head). */
@@ -144,7 +142,6 @@ export class SpriteCharacterRenderer {
         frames: { idle: [], walk: [], run: [], jump: [] },
         flipX: false,
         shownFrame: -1,
-        flipV: false,
         limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
         layer: 0,
         shownLayer: Number.NaN,
@@ -247,6 +244,24 @@ export class SpriteCharacterRenderer {
     curveLimb(node.mesh.geometry, l.ax, l.ay, l.w, l.h, bend, scale);
   }
 
+  /**
+   * Spins a limb's image by `angle` around its own middle (half the way from the joint end to the
+   * tip), so a half turn leaves it end for end in the same place.
+   */
+  private turnLimb(node: PartNode, angle: number): void {
+    const l = node.limb;
+    if (!l) return;
+    const h = l.h * l.scale;
+    const tip = arcPoint(limbLength(l.ay, h), l.bend, l.ay * h);
+    const cx = (0.5 - l.ax) * l.w + tip.x / 2;
+    const cy = ((1 - l.ay) * h + tip.y) / 2;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    node.mesh.rotation.z = angle;
+    node.mesh.position.x = cx - (cx * c - cy * s);
+    node.mesh.position.y = cy - (cx * s + cy * c);
+  }
+
   /** Several Матии: the caller orders them back to front so they draw as whole figures. */
   setDrawOrder(order: number): void {
     this.root.renderOrder = order;
@@ -267,8 +282,6 @@ export class SpriteCharacterRenderer {
     this.facing.target = input.facing * (this.character.artFacing === 'left' ? -1 : 1);
     this.billboard.scale.x = this.facing.update(dt) * pose.spin;
     this.applyPose(pose, input.lift);
-    this.setFlipV('leftLeg', pose.legLFlip);
-    this.setFlipV('rightLeg', pose.legRFlip);
     this.updateFrames(pose.frameState);
     for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
     this.fx.update(dt);
@@ -307,6 +320,10 @@ export class SpriteCharacterRenderer {
     this.curve(n.rightArm, pose.armRBend, pose.armRScale);
     this.curve(n.leftLeg, pose.legLBend, pose.legLScale);
     this.curve(n.rightLeg, pose.legRBend, pose.legRScale);
+    n.leftLeg.joint.position.x = layout.parts.leftLeg.joint.x + pose.legLX;
+    n.rightLeg.joint.position.x = layout.parts.rightLeg.joint.x + pose.legRX;
+    this.turnLimb(n.leftLeg, pose.legLTurn);
+    this.turnLimb(n.rightLeg, pose.legRTurn);
     // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
     const torsoLayer = n.torso.layer;
     const headLayer = n.head.layer;
@@ -315,13 +332,6 @@ export class SpriteCharacterRenderer {
     armLayer('leftArm', pose.armLLayer);
     armLayer('rightArm', pose.armRLayer);
     n.tail.joint.rotation.z = pose.tail;
-  }
-
-  private setFlipV(id: BodyPartId, flip: boolean): void {
-    const node = this.nodes[id];
-    if (node.flipV === flip) return;
-    node.flipV = flip;
-    node.shownFrame = -1; // re-applies the frame's UVs with the new orientation
   }
 
   private updateFrames(state: FrameState): void {
@@ -335,7 +345,6 @@ export class SpriteCharacterRenderer {
         if (f === node.shownFrame) continue;
         node.shownFrame = f;
         setUvRect(node.mesh.geometry, anim.frames[f]!, node.flipX);
-        if (node.flipV) turnRows180(node.mesh.geometry);
         continue;
       }
       // An empty list means "cycle through the whole sheet"; one frame means a still image.
@@ -344,7 +353,6 @@ export class SpriteCharacterRenderer {
       if (frame === node.shownFrame) continue;
       node.shownFrame = frame;
       setFrameUV(node.mesh.geometry, frame, node.frameCount, node.flipX, node.vertical);
-      if (node.flipV) turnRows180(node.mesh.geometry);
     }
   }
 

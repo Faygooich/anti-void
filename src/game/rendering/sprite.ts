@@ -52,23 +52,6 @@ export interface UvRect {
 }
 
 /**
- * Turns a quad's or strip's image half a turn (180°) along its length: the rows swap ends and the
- * sides swap too, so it is rotated, not mirrored.
- */
-export function turnRows180(geo: THREE.PlaneGeometry): void {
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  const n = uv.count;
-  // Vertex k and vertex n-1-k are opposite corners of the image (rows top-first, two per row).
-  for (let k = 0, j = n - 1; k < j; k++, j--) {
-    const x = uv.getX(k);
-    const y = uv.getY(k);
-    uv.setXY(k, uv.getX(j), uv.getY(j));
-    uv.setXY(j, x, y);
-  }
-  uv.needsUpdate = true;
-}
-
-/**
  * Shows an arbitrary texture rectangle — used for animated GIF atlases. Works for a plain quad
  * and for a strip of rows (a curving limb): two vertices per row, top row first.
  */
