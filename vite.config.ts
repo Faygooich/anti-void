@@ -35,6 +35,6 @@ export default defineConfig(({ command, mode }) => ({
   preview: { port: 4173 },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'tools/**/*.test.ts'],
   },
 }));

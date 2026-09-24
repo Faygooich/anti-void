@@ -1,4 +1,4 @@
-import type { EmoteId } from '../../types/character';
+import type { CodeEmoteId } from '../../types/character';
 import { bump, hash, hold, mix, seg, smooth, TAU } from './animMath';
 import type { EmoteDef, Pose } from './CharacterAnimator';
 import {
@@ -60,7 +60,7 @@ function lie(p: Pose, rot: number, k: number): void {
   p.figureY = mix(p.figureY, 0.14 * Math.abs(Math.sin(rot)), k);
 }
 
-export const EMOTES: Record<EmoteId, EmoteDef> = {
+export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
   // ─── The first five temperaments ──────────────────────────────────────────────────────────
   wave: {
     seconds: 1.6,

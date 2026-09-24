@@ -27,6 +27,8 @@
   },
   "include": [
     "vite.config.ts",
+    "tools/anim-studio/vite.config.ts",
+    "tools/anim-studio/server",
     "server"
   ]
 }

@@ -1,7 +1,8 @@
-import type { EmoteId } from '../types/character';
+import { KEYED_EMOTES } from '../game/character/keyed/registry';
+import type { CodeEmoteId, EmoteId } from '../types/character';
 
-/** Display names of every emote and idle gag. */
-export const EMOTE_NAMES: Record<EmoteId, { ru: string; en: string }> = {
+/** Display names of the code emotes and idle gags. */
+const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   wave: { ru: 'Помахать', en: 'Wave' },
   hop: { ru: 'Подпрыгнуть', en: 'Hop' },
   nod: { ru: 'Кивнуть', en: 'Nod' },
@@ -88,3 +89,9 @@ export const EMOTE_NAMES: Record<EmoteId, { ru: string; en: string }> = {
   radioExercise: { ru: 'Зарядка по радио', en: 'Morning exercises' },
   cough: { ru: 'Покашлять', en: 'Cough' },
 };
+
+/** Every emote's display name; keyframed emotes (from the animation studio) carry their own. */
+export const EMOTE_NAMES = {
+  ...CODE_EMOTE_NAMES,
+  ...Object.fromEntries(KEYED_EMOTES.map((c) => [c.id, c.name])),
+} as Record<EmoteId, { ru: string; en: string }>;

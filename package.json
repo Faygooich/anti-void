@@ -8,14 +8,15 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "lint": "eslint src server",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tools/anim-studio/tsconfig.json",
+    "lint": "eslint src server tools",
     "test": "vitest run",
     "e2e": "node e2e/makeSprites.mjs && node e2e/scenario.mjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist-server/server.mjs --banner:js=\"import{createRequire}from'module';const require=createRequire(import.meta.url);\"",
     "server": "npm run build:server && node dist-server/server.mjs",
     "build:pages": "npm run typecheck && vite build --mode pages --outDir dist-pages",
-    "dev:pages": "vite --mode pages"
+    "dev:pages": "vite --mode pages",
+    "studio": "vite --config tools/anim-studio/vite.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.0",

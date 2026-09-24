@@ -1,4 +1,4 @@
-import type { MotionStyleId } from '../../types/character';
+import type { CodeMotionStyleId } from '../../types/character';
 import { bump, clamp01, hash, mix, smooth } from './animMath';
 import type { MotionCtx, MotionStyle, Pose } from './CharacterAnimator';
 import { ahead, armTo, behindBack, FRONT, handOnHip, handToFace, reach, step } from './poseKit';
@@ -422,7 +422,7 @@ const grandpa: MotionStyle = {
   },
 };
 
-export const MOTION_STYLES: Record<MotionStyleId, MotionStyle> = {
+export const MOTION_STYLES: Record<CodeMotionStyleId, MotionStyle> = {
   sleepy,
   drained,
   sleepwalker,

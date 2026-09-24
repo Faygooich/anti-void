@@ -99,27 +99,31 @@ export const proportionsSchema: z.ZodType<CharacterProportions> = z.object({
 
 const localized = z.object({ ru: z.string().max(200), en: z.string().max(200) });
 
-export const animationProfileSchema: z.ZodType<AnimationProfile> = z.object({
-  id: id,
-  name: localized,
-  description: localized,
-  idleSpeed: finite(0, 10),
-  amplitude: finite(0, 5),
-  walkSpeed: finite(0.1, 5),
-  stepRate: finite(0.1, 5),
-  armSwing: finite(0, 3),
-  armSpread: finite(-1, 2),
-  headMotion: finite(0, 2),
-  bodySway: finite(0, 2),
-  bounce: finite(0, 1),
-  lean: finite(-1, 1),
-  jitter: finite(0, 1),
-  idleEmoteChance: finite(0, 1),
-  inertia: finite(0, 1),
-  emotes: z.array(z.enum(EMOTE_IDS)).max(EMOTE_IDS.length),
-  idleGags: z.array(z.enum(EMOTE_IDS)).max(EMOTE_IDS.length).optional(),
-  style: z.enum(MOTION_STYLE_IDS).optional(),
-});
+/** A temperament's schema for a given set of emote and style ids (the animation studio has its own). */
+export const makeAnimationProfileSchema = (emoteIds: readonly [string, ...string[]], styleIds: readonly [string, ...string[]]) =>
+  z.object({
+    id: id,
+    name: localized,
+    description: localized,
+    idleSpeed: finite(0, 10),
+    amplitude: finite(0, 5),
+    walkSpeed: finite(0.1, 5),
+    stepRate: finite(0.1, 5),
+    armSwing: finite(0, 3),
+    armSpread: finite(-1, 2),
+    headMotion: finite(0, 2),
+    bodySway: finite(0, 2),
+    bounce: finite(0, 1),
+    lean: finite(-1, 1),
+    jitter: finite(0, 1),
+    idleEmoteChance: finite(0, 1),
+    inertia: finite(0, 1),
+    emotes: z.array(z.enum(emoteIds)).max(emoteIds.length),
+    idleGags: z.array(z.enum(emoteIds)).max(emoteIds.length).optional(),
+    style: z.enum(styleIds).optional(),
+  });
+
+export const animationProfileSchema = makeAnimationProfileSchema(EMOTE_IDS, MOTION_STYLE_IDS) as unknown as z.ZodType<AnimationProfile>;
 
 export const characterSchema: z.ZodType<CharacterData> = z.object({
   id: id,

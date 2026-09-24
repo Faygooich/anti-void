@@ -4,8 +4,8 @@ import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
 import { mix, smooth, TAU } from './animMath';
-import { EMOTES } from './emotes';
-import { MOTION_STYLES } from './motionStyles';
+import { GAME_EMOTES, type EmoteTable } from './emoteTable';
+import { GAME_STYLES, type StyleTable } from './styleTable';
 import { DEFAULT_RIG, type Rig } from './rig';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
@@ -125,6 +125,26 @@ export interface EmoteDef {
   apply(pose: Pose, e: EmoteCtx): void;
 }
 
+/**
+ * Held clocks for the animation studio: the idle clock, the gait phase or an emote's time stay
+ * where they are put, so a scrubbed timeline shows exactly that moment. `full` shows the emote at
+ * full strength, without its ease in and out.
+ */
+export interface AnimPin {
+  idleT?: number;
+  phase?: number;
+  emote?: { id: EmoteId; t: number; full: boolean };
+}
+
+/** An emote's envelope at time `t`: eases in, holds, eases out (0 → 1 → 0). */
+export function emoteEnvelope(def: EmoteDef, t: number): number {
+  const T = def.seconds;
+  const ease = def.ease ?? 0.3;
+  if (def.sine) return Math.sin((Math.PI * Math.min(t, T)) / T); // the classic emotes ease in and out
+  if (def.loop) return smooth(t / ease);
+  return smooth(Math.min(t / ease, (T - t) / ease));
+}
+
 /** Fade-out of an interrupted emote, seconds. */
 const EMOTE_FADE = 0.35;
 /** Seconds to settle in after stopping, and to get up again on moving off (see MotionCtx.settle). */
@@ -152,6 +172,10 @@ export class CharacterAnimator {
   private frameClock = 0;
   private forward = 1;
   private rig: Rig = DEFAULT_RIG;
+  private emotes: EmoteTable = GAME_EMOTES;
+  private styles: StyleTable = GAME_STYLES;
+  private pin: AnimPin | null = null;
+  private lastPose: Pose | null = null;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -182,6 +206,31 @@ export class CharacterAnimator {
     return { stiffness: softSpring.stiffness, damping: softSpring.damping - 8 * this.profile.inertia };
   }
 
+  /** Plays emotes from another table (the animation studio previews unsaved tweaks this way). */
+  setEmoteTable(table: EmoteTable): void {
+    this.emotes = table;
+  }
+
+  /** Plays gaits from another table (the animation studio's unsaved edits). */
+  setStyleTable(table: StyleTable): void {
+    this.styles = table;
+  }
+
+  /** Holds the clocks (see AnimPin); null lets them run again. */
+  setPin(pin: AnimPin | null): void {
+    this.pin = pin;
+  }
+
+  /** The pose of the last step. */
+  get pose(): Pose | null {
+    return this.lastPose;
+  }
+
+  /** Where the clocks are: the idle clock, the gait phase and the current emote's time. */
+  get clock(): { idleT: number; phase: number; emote: EmoteId | null; emoteT: number } {
+    return { idleT: this.idleT, phase: this.phase, emote: this.emote?.id ?? null, emoteT: this.emote?.t ?? 0 };
+  }
+
   playEmote(id: EmoteId): void {
     this.emote = { id, t: 0, prevT: -1, fade: null };
   }
@@ -204,9 +253,10 @@ export class CharacterAnimator {
     const p = this.profile;
     const A = p.amplitude;
     const F = this.forward;
-    const style = p.style ? MOTION_STYLES[p.style] : null;
+    const style = p.style ? (this.styles[p.style] ?? null) : null;
     this.frameClock += dt;
     this.idleT += dt * p.idleSpeed;
+    if (this.pin?.idleT !== undefined) this.idleT = this.pin.idleT;
 
     const moving = input.speed > 0.05;
     this.settle = moving || !input.grounded ? Math.max(0, this.settle - dt / SETTLE_OUT) : Math.min(1, this.settle + dt / SETTLE_IN);
@@ -217,6 +267,7 @@ export class CharacterAnimator {
     const run = clamp(this.runBlend.update(dt), 0, 1);
     const styleStep = style ? mix(style.walkStep ?? 1, style.runStep ?? 1, run) : 1;
     this.phase += dt * TAU * BASE_STEP_HZ * p.stepRate * styleStep * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
+    if (this.pin?.phase !== undefined) this.phase = this.pin.phase;
 
     // Forward lean: the top of the torso tilts toward where the artwork looks.
     this.lean.target = moving ? -F * p.lean * Math.min(1, gait) : 0;
@@ -283,6 +334,7 @@ export class CharacterAnimator {
     pose.legL -= pose.bodyRot * pose.plantLegs;
     pose.legR -= pose.bodyRot * pose.plantLegs;
     this.maybeIdleEmote(dt, moving);
+    this.lastPose = pose;
     return pose;
   }
 
@@ -294,9 +346,23 @@ export class CharacterAnimator {
   }
 
   private applyEmote(dt: number, pose: Pose, moving: boolean): void {
+    const pinned = this.pin?.emote;
+    if (pinned) {
+      if (this.emote?.id !== pinned.id || this.emote.fade !== null) this.emote = { id: pinned.id, t: pinned.t, prevT: pinned.t, fade: null };
+      const def = this.emotes[pinned.id];
+      if (!def) return;
+      this.emote.t = this.emote.prevT = pinned.t;
+      const k = pinned.full ? 1 : emoteEnvelope(def, pinned.t);
+      def.apply(pose, { t: pinned.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: () => false, fx: () => {} });
+      return;
+    }
     const e = this.emote;
     if (!e) return;
-    const def = EMOTES[e.id];
+    const def = this.emotes[e.id];
+    if (!def) {
+      this.emote = null;
+      return;
+    }
     if (moving && (def.loop || def.still)) this.stopEmote();
     e.prevT = e.t;
     e.t += dt;
@@ -312,13 +378,7 @@ export class CharacterAnimator {
       this.emote = null;
       return;
     }
-    const T = def.seconds;
-    const ease = def.ease ?? 0.3;
-    const env = def.sine
-      ? Math.sin((Math.PI * Math.min(e.t, T)) / T) // 0 → 1 → 0: the classic emotes ease in and out
-      : def.loop
-        ? smooth(e.t / ease)
-        : smooth(Math.min(e.t / ease, (T - e.t) / ease));
+    const env = emoteEnvelope(def, e.t);
     const fx = this.fx;
     def.apply(pose, {
       t: e.t,

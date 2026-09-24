@@ -7,10 +7,12 @@ import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
-import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
+import { CharacterAnimator, type AnimPin, type MotionInput, type Pose } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
+import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
-import { arcPoint, computeRig, limbLength } from './rig';
+import { arcPoint, computeRig, limbLength, type Rig } from './rig';
+import type { StyleTable } from './styleTable';
 
 /** Depth step between layers inside the billboard, metres — enough to sort, too small to see. */
 const LAYER_DEPTH = 0.02;
@@ -269,6 +271,90 @@ export class SpriteCharacterRenderer {
 
   playEmote(id: EmoteId): void {
     this.animator.playEmote(id);
+  }
+
+  stopEmote(): void {
+    this.animator.stopEmote();
+  }
+
+  /** See CharacterAnimator.setEmoteTable. */
+  setEmoteTable(table: EmoteTable): void {
+    this.animator.setEmoteTable(table);
+  }
+
+  // ─── For the animation studio (tools/anim-studio) ─────────────────────────────────────────
+
+  setStyleTable(table: StyleTable): void {
+    this.animator.setStyleTable(table);
+  }
+
+  setPin(pin: AnimPin | null): void {
+    this.animator.setPin(pin);
+  }
+
+  get pose(): Pose | null {
+    return this.animator.pose;
+  }
+
+  get clock() {
+    return this.animator.clock;
+  }
+
+  /** Where this Матия's shoulders, hips and head are, torso space. */
+  get rig(): Rig {
+    return computeRig(this.layoutCache);
+  }
+
+  /** Which way the artwork looks inside the billboard (+1 = +x). */
+  get artForward(): 1 | -1 {
+    return this.character.artFacing === 'left' ? -1 : 1;
+  }
+
+  /** Draws the whole Матия see-through (onion skins). */
+  setOpacity(opacity: number): void {
+    for (const id of BONE_ORDER) {
+      const m = this.nodes[id].mesh.material;
+      m.opacity = opacity;
+      m.transparent = true;
+      m.depthWrite = opacity >= 1;
+    }
+    this.shadow.visible = opacity >= 1;
+  }
+
+  /** A point in world space, in torso space (the space poses and the rig are in). */
+  toTorso(world: THREE.Vector3): { x: number; y: number } {
+    const p = this.nodes.torso.joint.worldToLocal(world.clone());
+    return { x: p.x, y: p.y };
+  }
+
+  /** A torso-space point in world space. */
+  fromTorso(x: number, y: number): THREE.Vector3 {
+    return this.nodes.torso.joint.localToWorld(new THREE.Vector3(x, y, 0));
+  }
+
+  /** World positions of the hands, the feet and the joints the studio's handles rotate around. */
+  handles(): Record<'handL' | 'handR' | 'footL' | 'footR' | 'hips' | 'neck' | 'headTop' | 'chestTop', THREE.Vector3> {
+    const n = this.nodes;
+    const tip = (id: BodyPartId) => {
+      const node = n[id];
+      const l = node.limb!;
+      const h = l.h * l.scale;
+      const L = limbLength(l.ay, h);
+      const t = arcPoint(L, l.bend, L);
+      return node.mesh.localToWorld(new THREE.Vector3(t.x, t.y, 0));
+    };
+    const rig = this.rig;
+    const head = this.layoutCache.parts.head;
+    return {
+      handL: tip('leftArm'),
+      handR: tip('rightArm'),
+      footL: tip('leftLeg'),
+      footR: tip('rightLeg'),
+      hips: n.torso.joint.localToWorld(new THREE.Vector3()),
+      chestTop: n.torso.joint.localToWorld(new THREE.Vector3(0, rig.torso.top, 0)),
+      neck: n.head.joint.localToWorld(new THREE.Vector3()),
+      headTop: n.head.joint.localToWorld(new THREE.Vector3(rig.head.x - head.joint.x, rig.head.y - head.joint.y + rig.head.h * 0.62, 0)),
+    };
   }
 
   get emote(): EmoteId | null {

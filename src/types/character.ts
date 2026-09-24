@@ -1,3 +1,4 @@
+import { KEYED_EMOTE_IDS, KEYED_STYLE_IDS } from '../content/anim/ids.gen';
 import type { SpriteSheet } from './assets';
 
 export const BODY_PART_IDS = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail'] as const;
@@ -59,7 +60,8 @@ export interface CharacterProportions {
   tailSize: number;
 }
 
-export const EMOTE_IDS = [
+/** Emotes written as code (game/character/emotes.ts). */
+export const CODE_EMOTE_IDS = [
   // The first five temperaments.
   'wave', 'hop', 'nod', 'shiver', 'wiggle', 'stretch', 'shrug', 'spin',
   // Соня
@@ -89,17 +91,34 @@ export const EMOTE_IDS = [
   // Дед у подъезда
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
 ] as const;
-export type EmoteId = (typeof EMOTE_IDS)[number];
+export type CodeEmoteId = (typeof CODE_EMOTE_IDS)[number];
+export type EmoteId = CodeEmoteId | (typeof KEYED_EMOTE_IDS)[number];
+
+/**
+ * Every emote: the code ones plus the keyframed ones from the animation studio. A keyframed emote
+ * with a code emote's id (a "baked" one) replaces its motion and adds no new id.
+ */
+export const EMOTE_IDS = [
+  ...CODE_EMOTE_IDS,
+  ...(KEYED_EMOTE_IDS as readonly string[]).filter((id) => !(CODE_EMOTE_IDS as readonly string[]).includes(id)),
+] as unknown as readonly [EmoteId, ...EmoteId[]];
 
 /**
  * Gaits that numbers alone can't express (a sleepwalker's outstretched arms, a spirit that
  * floats). A profile may name one; the animator layers it over the numeric gait.
  */
-export const MOTION_STYLE_IDS = [
+export const CODE_MOTION_STYLE_IDS = [
   'sleepy', 'drained', 'sleepwalker', 'tragic', 'butler', 'diva', 'mime',
   'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa',
 ] as const;
-export type MotionStyleId = (typeof MOTION_STYLE_IDS)[number];
+export type CodeMotionStyleId = (typeof CODE_MOTION_STYLE_IDS)[number];
+export type MotionStyleId = CodeMotionStyleId | (typeof KEYED_STYLE_IDS)[number];
+
+/** Code styles plus the keyframed ones (a keyframed style may also layer over a code one of the same id). */
+export const MOTION_STYLE_IDS = [
+  ...CODE_MOTION_STYLE_IDS,
+  ...(KEYED_STYLE_IDS as readonly string[]).filter((id) => !(CODE_MOTION_STYLE_IDS as readonly string[]).includes(id)),
+] as unknown as readonly [MotionStyleId, ...MotionStyleId[]];
 
 /**
  * A character's temperament as numbers, plus an optional named motion style for gaits that
