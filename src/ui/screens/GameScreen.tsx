@@ -31,6 +31,8 @@ import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
+/** How long the first-person hint stays once the mouse is held (or on a phone, after stepping in), ms. */
+const FIRST_PERSON_HINT_MS = 5000;
 
 const TOUCH_MODES: TouchMode[] = ['tap', 'joystick'];
 
@@ -79,6 +81,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
   const contrast = useStore(chatContrast);
+  const firstPerson = useStore(game.stores.firstPerson);
+  const pointerLocked = useStore(game.stores.pointerLocked);
+  const [firstPersonHint, setFirstPersonHint] = useState(false);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -104,6 +109,14 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     const timer = setTimeout(() => setShowControls(false), CONTROLS_HINT_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    setFirstPersonHint(firstPerson);
+    // Without the mouse held the hint is the way in, so it stays; otherwise it's a reminder.
+    if (!firstPerson || (!touch && !pointerLocked)) return;
+    const timer = setTimeout(() => setFirstPersonHint(false), FIRST_PERSON_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [firstPerson, pointerLocked, touch]);
 
   const openEditor = (start: 'choose' | 'list') => {
     setMenu(false);
@@ -302,6 +315,12 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
             <div className="hint-pill float-in">{t(touch ? 'placeHintTouch' : 'placeHint')}</div>
           ) : music.blocked ? (
             <div className="hint-pill float-in tiny">{t(touch ? 'musicBlockedTouch' : 'musicBlocked')}</div>
+          ) : firstPerson ? (
+            firstPersonHint && (
+              <div className="hint-pill float-in tiny muted" key={pointerLocked ? 'locked' : 'free'}>
+                {t(touch ? 'firstPersonTouch' : pointerLocked ? 'firstPersonLocked' : 'firstPersonClick')}
+              </div>
+            )
           ) : (
             showControls &&
             !editor.active && (
@@ -311,6 +330,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         </div>
       </div>
 
+      {firstPerson && pointerLocked && <div className="crosshair" aria-hidden />}
       {touch && !editor.active && !musicOpen && <TouchControls game={game} />}
 
       {editor.active && <ObjectEditorPanel game={game} assets={app.persistence.assets} startWith={editorStart} onDone={() => game.exitEditor()} />}

@@ -137,6 +137,9 @@ export const ru = {
   // phones and tablets (only shown on touch screens)
   controlsHintTap: 'Коснитесь пола — идти · Тяните пальцем — повернуть камеру · Два пальца — приблизить',
   controlsHintJoystick: 'Джойстик слева — идти, до края — бежать · Тяните справа — повернуть камеру · Два пальца — приблизить',
+  firstPersonClick: 'Щёлкните — осматриваться · Колесо на себя — выйти',
+  firstPersonLocked: 'Esc — вернуть курсор · Колесо на себя — выйти',
+  firstPersonTouch: 'Проведите пальцем — осмотреться · Сведите пальцы — выйти',
   touchJump: 'Прыжок',
   touchRun: 'Бег',
   touchUse: 'Использовать',

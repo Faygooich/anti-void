@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA } from '../../config/render';
+import { CAMERA, FIRST_PERSON } from '../../config/render';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
@@ -8,6 +8,8 @@ export type CameraMode = 'follow' | 'editor';
 
 /** Angular velocity decay after the user lets go of a drag, per second. */
 const THROW_DECAY = 5;
+/** FOV changes smaller than this don't rebuild the projection. */
+const FOV_EPSILON = 1e-3;
 
 /**
  * Pseudo-isometric orbit camera: narrow FOV, high pitch. Follows Матия softly; orbit and zoom
@@ -15,6 +17,10 @@ const THROW_DECAY = 5;
  * near-critically-damped springs, so nothing sways.
  *
  * In `editor` mode it pulls back and stops tracking Матия, looking at a free focus point.
+ *
+ * Zooming in past the closest distance steps into the Матия's eyes (first person): the camera
+ * glides from its orbit spot into the head while the lens widens; zooming out steps back. Both
+ * views share one yaw, so walking "up" always means "where I'm looking".
  */
 export class IsoCameraController {
   mode: CameraMode = 'follow';
@@ -29,11 +35,32 @@ export class IsoCameraController {
   private dragging = false;
   readonly focus = new THREE.Vector3();
 
-  constructor(private readonly camera: THREE.PerspectiveCamera) {}
+  /** 0 = orbit, 1 = looking out of the eyes; springs between the two. */
+  private fp = new Spring(0, cameraSpring);
+  private firstPersonOn = false;
+  /** First-person look angle from level, radians (up is positive). */
+  private lookPitch: number = FIRST_PERSON.startPitch;
+  /** Zoom pushed past a limit, in wheel steps: enough of it switches the view. */
+  private overscroll = 0;
+  private readonly eye = new THREE.Vector3();
+  private readonly orbitPos = new THREE.Vector3();
+
+  constructor(private readonly camera: THREE.PerspectiveCamera) {
+    this.camera.rotation.order = 'YXZ';
+  }
 
   /** Current horizontal viewing angle; movement input is rotated by it. */
   get viewYaw(): number {
     return this.yaw.value;
+  }
+
+  get firstPerson(): boolean {
+    return this.firstPersonOn;
+  }
+
+  /** How far the camera has travelled into the eyes (0…1). */
+  get firstPersonBlend(): number {
+    return clamp(this.fp.value, 0, 1);
   }
 
   setFollowTarget(x: number, y: number, z: number): void {
@@ -43,6 +70,11 @@ export class IsoCameraController {
     this.fz.target = z;
   }
 
+  /** Where the Матия's eyes are this frame (first person looks out of them). */
+  setEye(x: number, y: number, z: number): void {
+    this.eye.set(x, y, z);
+  }
+
   /** Snap straight to a target (first frame, teleports). */
   jumpTo(x: number, y: number, z: number): void {
     this.fx.snap(x);
@@ -50,7 +82,20 @@ export class IsoCameraController {
     this.fz.snap(z);
   }
 
+  /** Step into the eyes or back out; `instant` skips the glide (a view carried into a new room). */
+  setFirstPerson(on: boolean, instant = false): void {
+    if (on && this.mode !== 'follow') return;
+    if (on && !this.firstPersonOn) this.lookPitch = FIRST_PERSON.startPitch;
+    this.firstPersonOn = on;
+    this.overscroll = 0;
+    this.yawVelocity = 0;
+    if (on) this.distance.target = CAMERA.minDistance;
+    if (instant) this.fp.snap(on ? 1 : 0);
+    else this.fp.target = on ? 1 : 0;
+  }
+
   enterEditor(focus: { x: number; z: number }): void {
+    this.setFirstPerson(false);
     this.mode = 'editor';
     this.fx.target = focus.x;
     this.fy.target = CAMERA.focusHeight * 0.8;
@@ -79,6 +124,10 @@ export class IsoCameraController {
   }
 
   drag(dxPx: number, dyPx: number, dt: number): void {
+    if (this.firstPersonOn) {
+      this.look(dxPx * FIRST_PERSON.dragSpeed, dyPx * FIRST_PERSON.dragSpeed);
+      return;
+    }
     const dYaw = -dxPx * CAMERA.dragYawSpeed;
     this.yaw.target += dYaw;
     this.pitch.target = clamp(this.pitch.target + dyPx * CAMERA.dragPitchSpeed, CAMERA.minPitch, CAMERA.maxPitch);
@@ -89,11 +138,23 @@ export class IsoCameraController {
     this.dragging = false;
   }
 
+  /** Mouse under pointer lock: turns the head directly, no easing (easing here feels like lag). */
+  mouseLook(dxPx: number, dyPx: number): void {
+    if (this.firstPersonOn) this.look(dxPx * FIRST_PERSON.mouseSpeed, dyPx * FIRST_PERSON.mouseSpeed);
+  }
+
+  private look(dYaw: number, dPitch: number): void {
+    this.yaw.value -= dYaw;
+    this.yaw.target -= dYaw;
+    this.lookPitch = clamp(this.lookPitch - dPitch, -FIRST_PERSON.maxPitch, FIRST_PERSON.maxPitch);
+  }
+
   rotateBy(radians: number): void {
     this.yaw.target += radians;
   }
 
   zoom(steps: number): void {
+    if (this.overscrolled(steps)) return;
     const next = this.distance.target * Math.pow(CAMERA.zoomStep, steps);
     this.distance.target = clamp(next, CAMERA.minDistance, CAMERA.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
@@ -101,8 +162,29 @@ export class IsoCameraController {
 
   /** Pinch: multiply the distance directly, so the room follows the fingers. */
   zoomScale(scale: number): void {
+    if (scale > 0 && this.overscrolled(Math.log(scale) / Math.log(CAMERA.zoomStep))) return;
     this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, CAMERA.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
+  }
+
+  /**
+   * Zooming on past the closest distance steps into the eyes; from there, zooming out steps back
+   * to the closest orbit. Returns true when the zoom was spent on that (and the distance stays).
+   */
+  private overscrolled(steps: number): boolean {
+    if (this.mode !== 'follow') return false;
+    if (this.firstPersonOn) {
+      this.overscroll = steps > 0 ? this.overscroll + steps : 0;
+      if (this.overscroll >= FIRST_PERSON.enterOverscroll) this.setFirstPerson(false);
+      return true;
+    }
+    if (steps < 0 && this.distance.target <= CAMERA.minDistance + 1e-3) {
+      this.overscroll -= steps;
+      if (this.overscroll >= FIRST_PERSON.enterOverscroll) this.setFirstPerson(true);
+      return true;
+    }
+    this.overscroll = 0;
+    return false;
   }
 
   update(dt: number): void {
@@ -114,13 +196,18 @@ export class IsoCameraController {
     const yaw = this.yaw.update(dt);
     const pitch = this.pitch.update(dt);
     const dist = this.distance.update(dt);
+    const t = clamp(this.fp.update(dt), 0, 1);
     this.focus.set(this.fx.update(dt), this.fy.update(dt), this.fz.update(dt));
     const horizontal = Math.cos(pitch) * dist;
-    this.camera.position.set(
-      this.focus.x + Math.sin(yaw) * horizontal,
-      this.focus.y + Math.sin(pitch) * dist,
-      this.focus.z + Math.cos(yaw) * horizontal,
-    );
-    this.camera.lookAt(this.focus);
+    this.orbitPos.set(this.focus.x + Math.sin(yaw) * horizontal, this.focus.y + Math.sin(pitch) * dist, this.focus.z + Math.cos(yaw) * horizontal);
+    // Orbit looks at the focus: along the yaw, tipped down by the orbit pitch. First person looks
+    // along the same yaw at its own pitch; in between the two blend, so the view never flips.
+    this.camera.position.lerpVectors(this.orbitPos, this.eye, t);
+    this.camera.rotation.set(-pitch + (this.lookPitch + pitch) * t, yaw, 0);
+    const fov = CAMERA.fov + (FIRST_PERSON.fov - CAMERA.fov) * t;
+    if (Math.abs(this.camera.fov - fov) > FOV_EPSILON) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 }

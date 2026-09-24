@@ -10,6 +10,10 @@ export interface PointerHandlers {
   onHover?(ndcX: number, ndcY: number): void;
   /** Two fingers: distance scale since the last move (< 1 = fingers apart = come closer). */
   onPinch?(scale: number): void;
+  /** Mouse held by pointer lock: raw movement in pixels. */
+  onLook?(dx: number, dy: number): void;
+  /** Pointer lock was taken or given back (Esc, leaving first person). */
+  onLockChange?(locked: boolean): void;
 }
 
 /** A finger wobbles more than a mouse: this far and a tap is still a tap. */
@@ -17,12 +21,14 @@ const TOUCH_SLOP = 10;
 
 /** Splits canvas pointer input into orbit drags, clicks, wheel zoom and (on touch) pinch zoom. */
 export class PointerInput {
-  private down: { x: number; y: number; id: number; slop: number } | null = null;
+  private down: { x: number; y: number; id: number; slop: number; noClick: boolean } | null = null;
   private last = { x: 0, y: 0, t: 0 };
   private dragging = false;
   /** Fingers on the canvas, for pinch; a mouse never lands here. */
   private fingers = new Map<number, { x: number; y: number }>();
   private pinch: number | null = null;
+  /** First person: a mouse click takes the pointer lock, then the mouse turns the head. */
+  private lookMode = false;
 
   constructor(
     private readonly el: HTMLElement,
@@ -34,7 +40,30 @@ export class PointerInput {
     el.addEventListener('pointercancel', this.onUp);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('contextmenu', this.onContext);
+    document.addEventListener('pointerlockchange', this.onLockChange);
   }
+
+  get locked(): boolean {
+    return document.pointerLockElement === this.el;
+  }
+
+  /** Turns first-person mouse handling on or off; off also gives the cursor back. */
+  setLookMode(on: boolean): void {
+    this.lookMode = on;
+    if (!on && this.locked) document.exitPointerLock();
+  }
+
+  private requestLock(): void {
+    try {
+      // Newer browsers return a promise that rejects (e.g. right after Esc); older ones return nothing.
+      const result = this.el.requestPointerLock() as unknown;
+      if (result instanceof Promise) result.catch(() => undefined);
+    } catch {
+      /* no pointer lock here: the drag still turns the head */
+    }
+  }
+
+  private onLockChange = () => this.handlers.onLockChange?.(this.locked);
 
   private ndc(e: PointerEvent | MouseEvent): [number, number] {
     const r = this.el.getBoundingClientRect();
@@ -48,6 +77,11 @@ export class PointerInput {
 
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.button !== 2) return;
+    if (this.locked) return;
+    // The first click in first person only grabs the mouse; it doesn't press anything. Should the
+    // lock be refused, the press still drags the head around like a finger does.
+    const grab = this.lookMode && e.pointerType === 'mouse' && e.button === 0 && typeof this.el.requestPointerLock === 'function';
+    if (grab) this.requestLock();
     if (e.pointerType === 'touch') {
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.fingers.size >= 2) {
@@ -60,13 +94,17 @@ export class PointerInput {
         return;
       }
     }
-    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, slop: e.pointerType === 'touch' ? TOUCH_SLOP : CAMERA.clickSlop };
+    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, slop: e.pointerType === 'touch' ? TOUCH_SLOP : CAMERA.clickSlop, noClick: grab };
     this.last = { x: e.clientX, y: e.clientY, t: performance.now() };
     this.dragging = false;
     this.el.setPointerCapture(e.pointerId);
   };
 
   private onMove = (e: PointerEvent) => {
+    if (this.locked) {
+      this.handlers.onLook?.(e.movementX, e.movementY);
+      return;
+    }
     if (this.fingers.has(e.pointerId)) {
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pinch !== null) {
@@ -95,6 +133,16 @@ export class PointerInput {
   };
 
   private onUp = (e: PointerEvent) => {
+    if (this.locked) {
+      // Held by the lock, the pointer is always "under the crosshair": the middle of the view.
+      // (The press that asked for the lock doesn't count.)
+      if (e.type === 'pointerup' && e.button === 0 && !this.down?.noClick) this.handlers.onClick(0, 0);
+      if (this.dragging) this.handlers.onDragEnd();
+      this.el.style.cursor = '';
+      this.down = null;
+      this.dragging = false;
+      return;
+    }
     if (this.fingers.delete(e.pointerId) && this.pinch !== null) {
       // The pinch ends when a finger lifts; the one left behind doesn't start a drag.
       if (this.fingers.size < 2) this.pinch = null;
@@ -103,7 +151,7 @@ export class PointerInput {
     if (!this.down || e.pointerId !== this.down.id) return;
     if (this.dragging) {
       this.handlers.onDragEnd();
-    } else if (e.type === 'pointerup' && e.button === 0) {
+    } else if (e.type === 'pointerup' && e.button === 0 && !this.down.noClick) {
       const [x, y] = this.ndc(e);
       this.handlers.onClick(x, y);
     }
@@ -128,5 +176,7 @@ export class PointerInput {
     this.el.removeEventListener('pointercancel', this.onUp);
     this.el.removeEventListener('wheel', this.onWheel);
     this.el.removeEventListener('contextmenu', this.onContext);
+    document.removeEventListener('pointerlockchange', this.onLockChange);
+    if (this.locked) document.exitPointerLock();
   }
 }

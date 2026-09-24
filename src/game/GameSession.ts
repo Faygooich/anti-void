@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { NET } from '../config/net';
 import { MOVEMENT } from '../config/player';
-import { CAMERA } from '../config/render';
+import { CAMERA, FIRST_PERSON } from '../config/render';
 import { resolveProfile } from '../model/profiles';
 import { normalizeHandle } from '../model/handle';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
@@ -52,6 +52,9 @@ const WALK_ARRIVE = 0.18;
 /** Tap-to-walk gives up when the Матия gets no closer than this over `WALK_STUCK_S` (a wall, a crate). */
 const WALK_PROGRESS = 0.05;
 const WALK_STUCK_S = 0.45;
+
+/** First person carries over into the next room (a Blinkie builds a new session) for this tab. */
+let carryFirstPerson = false;
 
 /**
  * One running subspace: 3D world + local Матия + remote Матии + network session.
@@ -119,6 +122,7 @@ export class GameSession {
     const spawn = this.arrivalSpot(arrival);
     this.player = new LocalPlayer(spawn.x, spawn.z);
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
+    if (carryFirstPerson) this.cameraCtl.setFirstPerson(true, true);
     this.avatar = new SpriteCharacterRenderer(this.textures, character);
     this.engine.scene.add(this.avatar.root);
     this.remotes = new RemotePlayers(this.engine.scene, this.textures);
@@ -142,6 +146,11 @@ export class GameSession {
         this.bump();
         this.cameraCtl.zoomScale(scale);
       },
+      onLook: (dx, dy) => {
+        this.bump();
+        this.cameraCtl.mouseLook(dx, dy);
+      },
+      onLockChange: (locked) => this.stores.pointerLocked.set(locked),
     });
 
     this.walkMarker = new THREE.Mesh(
@@ -444,7 +453,12 @@ export class GameSession {
 
     // The camera follows what the Матия stands on, not every hop of a jump.
     cam.setFollowTarget(this.player.x, ground, this.player.z);
+    cam.setEye(this.player.x, this.player.y + this.avatar.height * FIRST_PERSON.eyeHeight, this.player.z);
     cam.update(dt);
+    this.syncFirstPerson();
+    // Inside the head the own figure (shadow included) would only fill the lens.
+    const inHead = cam.firstPersonBlend > FIRST_PERSON.hideSelfAt;
+    this.avatar.root.visible = !inHead;
 
     // Root (and contact shadow) on the surface underfoot; the jump itself is the lift.
     this.avatar.root.position.set(this.player.x, ground, this.player.z);
@@ -461,7 +475,8 @@ export class GameSession {
     this.orderMatias();
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
 
-    const targets = [this.tmp.set(this.player.x, ground, this.player.z)];
+    // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
+    const targets = inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
     if (cam.mode === 'editor') targets.push(cam.focus.clone().setY(0));
     this.fader.update(targets, this.avatar.height / 1.7);
     this.roomView.update(dt);
@@ -487,6 +502,15 @@ export class GameSession {
       this.expireAccumulator = 0;
       this.fx.expire(performance.now());
     }
+  }
+
+  /** Tells the HUD and the mouse when the camera steps into the eyes or back out. */
+  private syncFirstPerson(): void {
+    const on = this.cameraCtl.firstPerson;
+    if (on === this.stores.firstPerson.get()) return;
+    carryFirstPerson = on;
+    this.pointer.setLookMode(on && !touchUI.get());
+    this.stores.firstPerson.set(on);
   }
 
   /** Farther Матии draw first; each draws as one figure (see SpriteCharacterRenderer.setDrawOrder). */
@@ -519,6 +543,9 @@ export class GameSession {
   private updateAnchors(): void {
     const selfId = this.session.client.selfId;
     this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + LABEL_LIFT, this.player.z), `player:${selfId}`);
+    // Your own name and speech bubble would hang right in front of your eyes.
+    const selfHidden = !this.avatar.root.visible;
+    if (selfHidden) this.stores.anchors.set(`player:${selfId}`, 0, 0, false);
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer.root.position;
       this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + LABEL_LIFT, r.z), `player:${a.info.id}`);
@@ -527,7 +554,10 @@ export class GameSession {
       if (b.anchor.startsWith('chat:')) {
         // Above the name label of whoever said it.
         const id = b.anchor.slice('chat:'.length);
-        if (id === selfId) this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + CHAT_LIFT, this.player.z), b.anchor);
+        if (id === selfId) {
+          if (selfHidden) this.stores.anchors.set(b.anchor, 0, 0, false);
+          else this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + CHAT_LIFT, this.player.z), b.anchor);
+        }
         const a = this.remotes.avatars.get(id);
         if (a) {
           const r = a.renderer.root.position;

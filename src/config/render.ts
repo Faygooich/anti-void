@@ -70,6 +70,24 @@ export const CAMERA = {
   clickSlop: 5,
 } as const;
 
+/** Looking out of the Матия's own eyes: reached by zooming in past the closest orbit distance. */
+export const FIRST_PERSON = {
+  fov: 72,
+  /** Eyes sit this far up the figure (of its full height, feet to crown). */
+  eyeHeight: 0.82,
+  /** Wheel steps (or their pinch equivalent) past the closest distance before the camera steps in. */
+  enterOverscroll: 1,
+  /** Radians per pixel: mouse under pointer lock, and a finger or held mouse dragging. */
+  mouseSpeed: 0.0024,
+  dragSpeed: 0.005,
+  /** Up/down look limit, radians from level. */
+  maxPitch: 1.35,
+  /** On stepping in, the view tips down this much so the floor ahead is in sight. */
+  startPitch: -0.12,
+  /** Past this much of the blend the own figure is hidden: the camera is inside the head. */
+  hideSelfAt: 0.55,
+} as const;
+
 export const OCCLUSION = {
   fadedOpacity: 0.08,
   /** Vertical sample points on Матия (relative to feet) that must stay visible. */

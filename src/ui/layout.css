@@ -315,6 +315,19 @@
   font-size: 13px;
   box-shadow: var(--shadow);
 }
+/* First person with the mouse held: what a click will press. */
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1.5px rgba(40, 36, 32, 0.45);
+  pointer-events: none;
+}
 .image-overlay {
   position: absolute;
   inset: 0;

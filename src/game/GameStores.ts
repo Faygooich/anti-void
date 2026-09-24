@@ -96,6 +96,9 @@ export class GameStores {
   readonly guestbookOpen = new Store(0);
   /** A Blinkie wants to take you somewhere (a fresh object each time, so the same one twice still fires). */
   readonly portal = new Store<PortalRequest | null>(null);
+  /** Looking out of the Матия's eyes, and whether the mouse is held for looking around. */
+  readonly firstPerson = new Store(false);
+  readonly pointerLocked = new Store(false);
 
   toggleChatMute(id: string): void {
     const next = new Set(this.chatMutes.get());

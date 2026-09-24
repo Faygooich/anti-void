@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-25-first-person',
+    date: '2026-09-25',
+    ru: {
+      title: 'Вид от первого лица',
+      paragraphs: [
+        'Теперь вы можете смотреть на подпространство глазами своей Матии: приблизьте камеру колесом мыши до упора и прокрутите ещё чуть-чуть. Чтобы выйти, прокрутите колесо обратно.',
+        'Щёлкните по экрану — и осматривайтесь мышью. Клик срабатывает там, куда смотрит точка в центре, а Esc возвращает курсор.',
+        'На телефоне всё так же: разведите пальцы до упора и осматривайтесь, проводя пальцем по экрану.',
+      ],
+    },
+    en: {
+      title: 'First-person view',
+      paragraphs: [
+        'You can now see the subspace through your Matia’s eyes: zoom the camera all the way in with the mouse wheel and scroll a little more. Scroll back to step out.',
+        'Click the screen and look around with the mouse. A click lands where the dot in the middle points, and Esc gives the cursor back.',
+        'On a phone it works the same way: spread your fingers all the way and look around by swiping.',
+      ],
+    },
+  },
+  {
     id: '2026-09-24-pauses',
     date: '2026-09-24',
     ru: {

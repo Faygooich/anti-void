@@ -127,6 +127,9 @@ export const en: Record<MessageKey, string> = {
 
   controlsHintTap: 'Tap the floor — walk · Drag — turn the camera · Two fingers — zoom',
   controlsHintJoystick: 'Joystick on the left — walk, push to the edge — run · Drag on the right — turn the camera · Two fingers — zoom',
+  firstPersonClick: 'Click — look around · Scroll back — step out',
+  firstPersonLocked: 'Esc — free the cursor · Scroll back — step out',
+  firstPersonTouch: 'Swipe — look around · Pinch — step out',
   touchJump: 'Jump',
   touchRun: 'Run',
   touchUse: 'Use',
