@@ -765,6 +765,13 @@ button.matia-chip {
   background: var(--surface-solid);
   box-shadow: var(--shadow-lift);
 }
+/* Where the card was: the pill that brings it back. */
+.whats-new-btn {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 30;
+}
 .whats-new-x {
   width: 30px;
   min-height: 30px;
@@ -802,6 +809,10 @@ button.matia-chip {
 /* Centred while it fits, scrollable from the top when it doesn't. */
 .touch .screen > * {
   margin-block: auto;
+}
+.touch .whats-new-btn {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
 }
 .touch .whats-new {
   top: max(10px, env(safe-area-inset-top));

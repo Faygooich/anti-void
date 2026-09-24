@@ -108,14 +108,6 @@ export function HomeScreen() {
           <button type="button" className="link-btn" onClick={() => app.dialog.set({ kind: 'about' })}>
             {t('aboutMatia')}
           </button>
-          {latest && (
-            <>
-              <span className="muted">·</span>
-              <button type="button" className="link-btn" aria-expanded={newsOpen} onClick={() => (newsOpen ? closeNews() : setNewsOpen(true))}>
-                {t('whatsNew')}
-              </button>
-            </>
-          )}
           <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
@@ -145,6 +137,11 @@ export function HomeScreen() {
         {IS_PAGES && <span className="tiny muted" style={{ maxWidth: 380, textAlign: 'center' }}>{t('pagesNote')}</span>}
       </div>
 
+      {latest && !newsOpen && (
+        <Button className="whats-new-btn float-in" onClick={() => setNewsOpen(true)}>
+          {t('whatsNew')}
+        </Button>
+      )}
       <WhatsNew open={newsOpen} onClose={closeNews} />
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
