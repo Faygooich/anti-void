@@ -46,6 +46,11 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.shadow.scale.set(Math.max(0.3, w * 0.9), Math.max(0.2, w * 0.35), 1);
     // Towards the viewer inside the pivot: overlapping sprites keep a stable order, no flicker.
     this.mesh.position.z = this.stack * STACK_GAP;
+    // A fixed sprite can lie right on the floor or against a wall: it wins the depth tie.
+    const m = this.mesh.material;
+    m.polygonOffset = o.billboard === 'none';
+    m.polygonOffsetFactor = -1;
+    m.polygonOffsetUnits = -4;
   }
 
   protected frameUpdate(dt: number, camera: THREE.Camera): void {
@@ -64,7 +69,9 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
       camera.getWorldPosition(this.tmp);
       this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
     } else {
-      this.pivot.rotation.set(0, (o.rotation * Math.PI) / 180, 0);
+      // Turned around y, then tipped forwards/back (x) and sideways (z) — lying flat is x = -90°.
+      const rad = Math.PI / 180;
+      this.pivot.rotation.set(o.tilt.x * rad, o.rotation * rad, o.tilt.z * rad, 'YXZ');
     }
     if (o.billboard !== 'none') this.mesh.rotation.z = (-o.rotation * Math.PI) / 180;
     else this.mesh.rotation.z = 0;

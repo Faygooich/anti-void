@@ -17,6 +17,7 @@ import { checkObjectSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
+import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RuleBuilder } from './RuleBuilder';
 
 /** Owner edits are streamed to the authority at most this often while dragging sliders. */
@@ -203,7 +204,16 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
           <NumberField label={`${t('size')} H`} value={obj.size.h} min={0.05} max={30} step={0.05} onChange={(h) => set({ ...obj, size: { ...obj.size, h } })} />
         </div>
         <Slider label={t('scale')} value={obj.scale} min={0.1} max={4} step={0.01} onChange={(scale) => set({ ...obj, scale })} />
-        <Slider label={t('rotation')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+        {obj.kind === 'spatial' && obj.billboard === 'none' ? (
+          <>
+            <Slider label={t('rotationX')} value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
+            <Slider label={t('rotationY')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+            <Slider label={t('rotationZ')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
+            <span className="tiny muted">{t('rotationAxesHint')}</span>
+          </>
+        ) : (
+          <Slider label={t('rotation')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+        )}
         <Toggle label={t('flip')} checked={obj.flipX} onChange={(flipX) => set({ ...obj, flipX })} />
         <Toggle label={t('pixelArt')} checked={obj.sprite.pixelArt} onChange={(pixelArt) => set({ ...obj, sprite: { ...obj.sprite, pixelArt } })} />
       </Section>
@@ -290,6 +300,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
   const [choosing, setChoosing] = useState(props.startWith === 'choose');
+  const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
   const lastLocalEdit = useRef(0);
@@ -305,6 +316,11 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       send.flush();
     };
   }, [client, send]);
+
+  // Picking an object in the world brings its form back from the room tab.
+  useEffect(() => {
+    if (editor.selectedId) setTab('objects');
+  }, [editor.selectedId]);
 
   // Selection (from a click in the world or the list) loads the object into the form.
   useEffect(() => {
@@ -357,12 +373,22 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     <aside className="object-panel card float-in">
       <div className="row">
         <h2 className="h2 grow" style={{ fontSize: 17 }}>
-          {choosing ? t('chooseObjectKind') : t('objectsList')}
+          {choosing ? t('chooseObjectKind') : tab === 'room' ? t('roomLook') : t('objectsList')}
         </h2>
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
         </Button>
       </div>
+      {!choosing && (
+        <Segmented<'objects' | 'room'>
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'objects', label: t('tabObjects') },
+            { value: 'room', label: t('tabRoom') },
+          ]}
+        />
+      )}
 
       {choosing ? (
         <div className="stack stagger">
@@ -381,6 +407,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               {t('back')}
             </Button>
           )}
+        </div>
+      ) : tab === 'room' ? (
+        <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>
+          <RoomSurfacesForm game={game} assets={props.assets} />
         </div>
       ) : (
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>

@@ -7,11 +7,12 @@
  */
 import { z } from 'zod';
 import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/character';
+import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
-import type { Hitbox, HitRect, MusicPlayback, MusicTrack, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, WallObject } from '../types/subspace';
+import type { Hitbox, HitRect, MusicPlayback, MusicTrack, RoomSurfaces, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
@@ -226,6 +227,7 @@ export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
   position: vec3,
   anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
   billboard: z.enum(['full', 'yaw', 'none']),
+  tilt: z.object({ x: finite(-3600, 3600), z: finite(-3600, 3600) }).default({ x: 0, z: 0 }),
   collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50) }),
 });
 
@@ -254,6 +256,25 @@ export const musicSchema: z.ZodType<SubspaceMusic> = z.object({
   playback: musicPlaybackSchema,
 });
 
+export const surfaceLookSchema: z.ZodType<SurfaceLook> = z.object({
+  color: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(),
+  texture: assetId.nullable(),
+  repeat: z.number().int().min(SURFACE.minRepeat).max(SURFACE.maxRepeat),
+  pixelArt: z.boolean(),
+});
+
+function defaultSurfaces(): RoomSurfaces {
+  const look = (): SurfaceLook => ({ color: null, texture: null, repeat: 4, pixelArt: false });
+  return { floor: look(), ceiling: look(), walls: look(), wallOverrides: {} };
+}
+
+export const roomSurfacesSchema: z.ZodType<RoomSurfaces> = z.object({
+  floor: surfaceLookSchema,
+  ceiling: surfaceLookSchema,
+  walls: surfaceLookSchema,
+  wallOverrides: z.partialRecord(z.enum(WALL_IDS), surfaceLookSchema),
+});
+
 export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   id: id,
   name: name,
@@ -264,6 +285,8 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   variables: varRecord,
   spawn: vec2,
   music: musicSchema.default(defaultMusic),
+  // Worlds from before painted surfaces keep their white box.
+  surfaces: roomSurfacesSchema.default(defaultSurfaces),
 });
 
 export const playerStateSchema: z.ZodType<PlayerState> = z.object({

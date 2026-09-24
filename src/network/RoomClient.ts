@@ -2,12 +2,12 @@ import { NET, PROTOCOL_VERSION } from '../config/net';
 import type { Fx } from '../core/ops';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { characterAssetIds } from '../model/character';
-import { musicAssetIds, objectAssetIds, subspaceAssetIds } from '../model/subspace';
+import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
 import type { CharacterData } from '../types/character';
 import type { TriggerType } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { MusicMode, MusicTrack, RoomDimensions, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { MusicMode, MusicTrack, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import type { Link } from './link';
@@ -145,6 +145,10 @@ export class RoomClient {
     this.send({ type: 'ROOM_UPDATE', name, room });
   }
 
+  setSurfaces(surfaces: RoomSurfaces): void {
+    this.send({ type: 'SURFACES', surfaces });
+  }
+
   configureMusic(mode: MusicMode, volume: number, tracks: MusicTrack[]): void {
     this.send({ type: 'MUSIC_CONFIG', mode, volume, tracks });
   }
@@ -191,6 +195,7 @@ export class RoomClient {
       if (!this.state.applyRemote(op.op, op.version)) this.send({ type: 'RESYNC' });
       else if (op.op.op === 'objectCreate' || op.op.op === 'objectUpdate') void this.fetchAssets(objectAssetIds(op.op.object));
       else if (op.op.op === 'musicSet') void this.fetchAssets(musicAssetIds(op.op.music));
+      else if (op.op.op === 'surfacesSet') void this.fetchAssets(surfaceAssetIds(op.op.surfaces));
       return;
     }
     switch (msg.type) {

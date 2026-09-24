@@ -70,6 +70,11 @@ export interface SpatialObject extends SubspaceObjectBase {
   position: Vec3;
   anchor: Vec2;
   billboard: BillboardMode;
+  /**
+   * Degrees. Tilts around the object's own x (forwards/back) and z (sideways) axes; only when it
+   * does not turn to the camera (`billboard: 'none'`), where `rotation` is the turn around y.
+   */
+  tilt: { x: number; z: number };
   collision: { enabled: boolean; width: number; depth: number };
 }
 
@@ -114,6 +119,27 @@ export interface SubspaceMusic {
   playback: MusicPlayback;
 }
 
+/**
+ * How one room surface is painted: a plain colour, a picture laid in tiles (tinted by the colour),
+ * or — with neither — the default near-white tone.
+ */
+export interface SurfaceLook {
+  /** '#rrggbb', or null for the default tone. */
+  color: string | null;
+  texture: AssetId | null;
+  /** How many times the picture fits across the room's width (or the wall's length). */
+  repeat: number;
+  pixelArt: boolean;
+}
+
+/** Floor, ceiling, one look shared by the walls, and walls that differ from it. */
+export interface RoomSurfaces {
+  floor: SurfaceLook;
+  ceiling: SurfaceLook;
+  walls: SurfaceLook;
+  wallOverrides: Partial<Record<WallId, SurfaceLook>>;
+}
+
 export interface SubspaceData {
   id: string;
   name: string;
@@ -124,4 +150,5 @@ export interface SubspaceData {
   variables: Record<string, VarValue>;
   spawn: Vec2;
   music: SubspaceMusic;
+  surfaces: RoomSurfaces;
 }

@@ -1,7 +1,7 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionRule } from '../types/interaction';
-import type { SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, WallId, WallObject } from '../types/subspace';
+import type { RoomSurfaces, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
 
@@ -17,7 +17,27 @@ export function createEmptySubspace(name: string): SubspaceData {
     variables: {},
     spawn: { x: 0, y: 0 },
     music: createMusic(),
+    surfaces: createSurfaces(),
   };
+}
+
+export function createSurfaceLook(): SurfaceLook {
+  return { color: null, texture: null, repeat: 4, pixelArt: false };
+}
+
+export function createSurfaces(): RoomSurfaces {
+  return { floor: createSurfaceLook(), ceiling: createSurfaceLook(), walls: createSurfaceLook(), wallOverrides: {} };
+}
+
+/** What a surface actually shows: a wall uses its own look if it has one, else the shared one. */
+export function surfaceLook(surfaces: RoomSurfaces, id: SurfaceId): SurfaceLook {
+  if (id === 'floor' || id === 'ceiling') return surfaces[id];
+  return surfaces.wallOverrides[id] ?? surfaces.walls;
+}
+
+export function surfaceAssetIds(surfaces: RoomSurfaces): string[] {
+  const looks = [surfaces.floor, surfaces.ceiling, surfaces.walls, ...Object.values(surfaces.wallOverrides)];
+  return [...new Set(looks.flatMap((l) => (l?.texture ? [l.texture] : [])))];
 }
 
 export function createMusic(): SubspaceMusic {
@@ -69,6 +89,7 @@ export function createSpatialObject(name: string, x: number, z: number): Spatial
     position: { x, y: 0, z },
     anchor: { x: 0.5, y: 0 },
     billboard: 'yaw',
+    tilt: { x: 0, z: 0 },
     collision: { enabled: true, width: 0.8, depth: 0.5 },
   };
 }
@@ -128,5 +149,6 @@ export function subspaceAssetIds(subspace: SubspaceData): string[] {
   const ids = new Set<string>();
   for (const o of subspace.objects) for (const a of objectAssetIds(o)) ids.add(a);
   for (const a of musicAssetIds(subspace.music)) ids.add(a);
+  for (const a of surfaceAssetIds(subspace.surfaces)) ids.add(a);
   return [...ids];
 }

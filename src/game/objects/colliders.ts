@@ -13,6 +13,7 @@ export function objectColliders(o: SpatialObject): Aabb[] {
   const w = o.size.w * o.scale;
   const h = o.size.h * o.scale;
   const bottom = o.position.y - o.anchor.y * h;
+  if (o.billboard === 'none' && (o.tilt.x % 360 !== 0 || o.tilt.z % 360 !== 0)) return tiltedColliders(o, w, h, depth);
   if (o.hitbox.mode === 'sprite' || !o.hitbox.rects.length) {
     const hw = (o.collision.width * o.scale) / 2;
     const hd = depth / 2;
@@ -41,6 +42,49 @@ export function objectColliders(o: SpatialObject): Aabb[] {
       maxZ: Math.max(...corners.map((c) => c.z)),
       minY: bottom + r.y * h,
       maxY: bottom + (r.y + r.h) * h,
+      id: o.id,
+    });
+  }
+  return out;
+}
+
+/**
+ * A tipped object (e.g. laid flat as a rug): each part of the sprite, as a slab `depth` thick,
+ * is turned the same way as the picture and wrapped in the box that holds it.
+ */
+function tiltedColliders(o: SpatialObject, w: number, h: number, depth: number): Aabb[] {
+  const rad = Math.PI / 180;
+  const [sy, cy] = [Math.sin(o.rotation * rad), Math.cos(o.rotation * rad)];
+  const [sx, cx] = [Math.sin(o.tilt.x * rad), Math.cos(o.tilt.x * rad)];
+  const [sz, cz] = [Math.sin(o.tilt.z * rad), Math.cos(o.tilt.z * rad)];
+  // Euler order YXZ, as the view turns the sprite: z first, then x, then y.
+  const turn = (x: number, y: number, z: number) => {
+    const x1 = x * cz - y * sz;
+    const y1 = x * sz + y * cz;
+    const y2 = y1 * cx - z * sx;
+    const z2 = y1 * sx + z * cx;
+    return { x: o.position.x + x1 * cy + z2 * sy, y: o.position.y + y2, z: o.position.z - x1 * sy + z2 * cy };
+  };
+  const parts =
+    o.hitbox.mode === 'sprite' || !o.hitbox.rects.length
+      ? [{ x0: (-o.collision.width * o.scale) / 2, x1: (o.collision.width * o.scale) / 2, y0: -o.anchor.y * h, y1: (1 - o.anchor.y) * h, d: depth }]
+      : o.hitbox.rects.map((r) => {
+          let x0 = (r.x - o.anchor.x) * w;
+          let x1 = (r.x + r.w - o.anchor.x) * w;
+          if (o.flipX) [x0, x1] = [-x1, -x0];
+          return { x0, x1, y0: (r.y - o.anchor.y) * h, y1: (r.y + r.h - o.anchor.y) * h, d: depth };
+        });
+  const out: Aabb[] = [];
+  for (const p of parts) {
+    if (p.d <= 0) continue;
+    const corners = [p.x0, p.x1].flatMap((x) => [p.y0, p.y1].flatMap((y) => [-p.d / 2, p.d / 2].map((z) => turn(x, y, z))));
+    out.push({
+      minX: Math.min(...corners.map((c) => c.x)),
+      maxX: Math.max(...corners.map((c) => c.x)),
+      minZ: Math.min(...corners.map((c) => c.z)),
+      maxZ: Math.max(...corners.map((c) => c.z)),
+      minY: Math.max(0, Math.min(...corners.map((c) => c.y))),
+      maxY: Math.max(...corners.map((c) => c.y)),
       id: o.id,
     });
   }

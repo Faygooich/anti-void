@@ -96,7 +96,7 @@ export class GameSession {
     this.engine = new Engine(canvas);
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     const state = session.client.state;
-    this.roomView = new RoomView(state.subspace.room);
+    this.roomView = new RoomView(state.subspace.room, state.subspace.surfaces, assets, this.engine.maxAnisotropy);
     this.objects = new ObjectLayer(this.textures, state);
     this.engine.scene.add(this.roomView.group, this.objects.group);
 
@@ -194,9 +194,13 @@ export class GameSession {
       client.events.on('error', (code) => {
         if (code === 'muted' || code === 'chatOff' || code === 'tooFast') this.system(code, '');
       }),
-      state.events.on('reset', () => this.roomView.resize(state.subspace.room)),
+      state.events.on('reset', () => {
+        this.roomView.setSurfaces(state.subspace.surfaces);
+        this.roomView.resize(state.subspace.room);
+      }),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') this.roomView.resize(op.room);
+        if (op.op === 'surfacesSet') this.roomView.setSurfaces(op.surfaces);
         if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
           const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
           if (track) this.system('music', track.name);

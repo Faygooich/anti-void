@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-24-room-look',
+    date: '2026-09-24',
+    ru: {
+      title: 'Пол, стены и потолок',
+      paragraphs: [
+        'Теперь вы можете красить комнату в любой цвет или класть на пол, стены и потолок картинку плиткой и выбирать, сколько раз она повторяется. Это находится в Объекты → Комната. Любой стене можно дать свою отделку.',
+        'Предметы, которые не поворачиваются к камере, теперь можно крутить по всем трём осям. Например, положить картинку на пол, как ковёр.',
+        'В Меню появился ползунок «Контрастность чата».',
+      ],
+    },
+    en: {
+      title: 'Floor, walls and ceiling',
+      paragraphs: [
+        'You can now paint the room any colour or lay a tiled picture on the floor, walls and ceiling, and choose how many times it repeats. Find it in Objects → Room. Any wall can have its own finish.',
+        'Objects that don’t face the camera can now be turned on all three axes, for example laid flat on the floor like a rug.',
+        'The Menu now has a Chat contrast slider.',
+      ],
+    },
+  },
+  {
     id: '2026-09-24-phones',
     date: '2026-09-24',
     ru: {

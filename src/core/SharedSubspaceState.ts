@@ -89,6 +89,9 @@ export class SharedSubspaceState {
       case 'musicSet':
         d.music = op.music;
         break;
+      case 'surfacesSet':
+        d.surfaces = op.surfaces;
+        break;
     }
     d.modifiedAt = nowIso();
     this.reindex();

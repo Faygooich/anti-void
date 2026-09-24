@@ -14,7 +14,8 @@ import { pickFile } from '../../utils/download';
 import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
-import { Button } from '../primitives/controls';
+import { chatContrast, setChatContrast } from '../chatContrast';
+import { Button, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { canManage } from '../../types/player';
 import { ChatPanel } from './game/ChatPanel';
@@ -76,6 +77,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const music = useStore(game.music.status);
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
+  const contrast = useStore(chatContrast);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -248,6 +250,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
                     {t('langSwitch')}
                   </Button>
+                  <div style={{ padding: '4px 8px' }}>
+                    <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
+                  </div>
                   {touch && (
                     <>
                       <hr className="divider" />

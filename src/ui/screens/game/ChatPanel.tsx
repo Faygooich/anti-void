@@ -4,6 +4,7 @@ import type { ChatLine } from '../../../game/GameStores';
 import { touchUI } from '../../../game/input/touch';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
+import { chatContrast } from '../../chatContrast';
 import { useStore } from '../../hooks';
 
 /** The window goes quiet this long after the last line when you're not typing. */
@@ -23,6 +24,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const lines = useStore(game.stores.chat);
   const mutes = useStore(game.stores.chatMutes);
   const touch = useStore(touchUI);
+  const contrast = useStore(chatContrast);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [quiet, setQuiet] = useState(false);
@@ -80,7 +82,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   };
 
   return (
-    <div className="chat" data-quiet={quiet && !open} onMouseEnter={() => setQuiet(false)} onPointerDown={() => setQuiet(false)}>
+    <div className="chat" data-quiet={quiet && !open} style={{ ['--chat-contrast' as string]: String(contrast) }} onMouseEnter={() => setQuiet(false)} onPointerDown={() => setQuiet(false)}>
       <div className="chat-log scroll" ref={log}>
         {lines.length === 0 ? <div className="chat-line chat-system">{props.enabled ? t(touch ? 'chatHintTouch' : 'chatHint') : t('chatDisabled')}</div> : lines.map(render)}
       </div>

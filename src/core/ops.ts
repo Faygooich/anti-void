@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { AssetId } from '../types/assets';
 import type { VarValue } from '../types/interaction';
-import type { RoomDimensions, SubspaceMusic, SubspaceObject } from '../types/subspace';
-import { LIMITS, musicSchema, objectSchema, varValueSchema } from '../model/schemas';
+import type { RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
+import { LIMITS, musicSchema, objectSchema, roomSurfacesSchema, varValueSchema } from '../model/schemas';
 
 /**
  * A change to the Shared Subspace State. Only the room authority applies ops for real; everyone
@@ -15,7 +15,8 @@ export type WorldOp =
   | { op: 'objectDelete'; id: string }
   | { op: 'varSet'; name: string; value: VarValue }
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
-  | { op: 'musicSet'; music: SubspaceMusic };
+  | { op: 'musicSet'; music: SubspaceMusic }
+  | { op: 'surfacesSet'; surfaces: RoomSurfaces };
 
 export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectCreate'), object: objectSchema }),
@@ -28,6 +29,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
     room: z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) }),
   }),
   z.object({ op: z.literal('musicSet'), music: musicSchema }),
+  z.object({ op: z.literal('surfacesSet'), surfaces: roomSurfacesSchema }),
 ]);
 
 /**

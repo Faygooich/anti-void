@@ -6,7 +6,7 @@ import { runInteraction } from '../../interaction/engine';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
 import { LIMITS } from '../../model/schemas';
-import { musicAssetIds, objectAssetIds, subspaceAssetIds } from '../../model/subspace';
+import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import type { CharacterData } from '../../types/character';
 import type { TriggerType } from '../../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
@@ -272,6 +272,11 @@ export class RoomAuthority {
         this.commit({ op: 'musicSet', music });
         break;
       }
+      case 'SURFACES':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        void this.collectAssets(session, surfaceAssetIds(msg.surfaces));
+        this.commit({ op: 'surfacesSet', surfaces: msg.surfaces });
+        break;
       case 'MUSIC': {
         // Anyone may report the end of a track; everything else is an editor's decision.
         if (msg.control.kind !== 'ended' && !this.canEdit(session)) return this.error(session, 'forbidden');

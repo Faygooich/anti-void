@@ -8,8 +8,8 @@ import { frameAt, isGif } from '../game/rendering/gif';
 import { fitRects, hitRectsContain } from '../model/hitbox';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { createDefaultCharacter } from '../model/character';
-import { createEmptySubspace, createMusic, createSpatialObject } from '../model/subspace';
-import type { MusicTrack } from '../types/subspace';
+import { createEmptySubspace, createMusic, createSpatialObject, surfaceLook } from '../model/subspace';
+import type { MusicTrack, SpatialObject } from '../types/subspace';
 import { configureMusic, controlMusic, currentTrack, musicPosition } from './music';
 
 const tracks: MusicTrack[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, source: { kind: 'url', url: `https://x/${id}.mp3` } }));
@@ -105,6 +105,25 @@ describe('AUTO hitboxes', () => {
     o.collision.enabled = false;
     expect(objectColliders(o)).toEqual([]);
   });
+
+  it('lays a tipped object flat: a rug is a thin slab on the floor, not a wall', () => {
+    const o = createSpatialObject('ковёр', 0, 0);
+    o.size = { w: 2, h: 2 };
+    o.hitbox = { mode: 'sprite', rects: [] };
+    o.collision = { enabled: true, width: 2, depth: 0.1 };
+    o.billboard = 'none';
+    o.tilt = { x: -90, z: 0 };
+    const [box] = objectColliders(o);
+    expect(box!.maxY).toBeCloseTo(0.05);
+    expect(box!.minX).toBeCloseTo(-1);
+    expect(box!.maxX).toBeCloseTo(1);
+    // Tipped backwards, the picture's top lies towards -z (away from the default viewer).
+    expect(box!.minZ).toBeCloseTo(-2);
+    expect(box!.maxZ).toBeCloseTo(0);
+    // Turning to the camera ignores the tilt.
+    o.billboard = 'yaw';
+    expect(objectColliders(o)[0]!.maxY).toBeCloseTo(2);
+  });
 });
 
 describe('jumping onto objects', () => {
@@ -172,10 +191,32 @@ describe('GIF timing and old files', () => {
     const s = createEmptySubspace('старый') as unknown as Record<string, unknown>;
     const o = createSpatialObject('x', 0, 0) as unknown as Record<string, unknown>;
     delete o.hitbox;
+    delete o.tilt;
     delete s.music;
+    delete s.surfaces;
     s.objects = [o];
     const parsed = subspaceSchema.parse(s);
     expect(parsed.music.tracks).toEqual([]);
     expect(parsed.objects[0]!.hitbox).toEqual({ mode: 'sprite', rects: [] });
+    expect((parsed.objects[0] as SpatialObject).tilt).toEqual({ x: 0, z: 0 });
+    // The white box stays white.
+    expect(parsed.surfaces.floor).toEqual({ color: null, texture: null, repeat: 4, pixelArt: false });
+    expect(parsed.surfaces.wallOverrides).toEqual({});
+  });
+});
+
+describe('room surfaces', () => {
+  it('walls share one look unless a wall has its own; bad colours and repeats are refused', () => {
+    const s = createEmptySubspace('комната');
+    s.surfaces.walls = { color: '#aa3322', texture: null, repeat: 6, pixelArt: false };
+    s.surfaces.wallOverrides.east = { color: null, texture: 'a'.repeat(64), repeat: 2, pixelArt: true };
+    expect(surfaceLook(s.surfaces, 'north').color).toBe('#aa3322');
+    expect(surfaceLook(s.surfaces, 'east').repeat).toBe(2);
+    expect(surfaceLook(s.surfaces, 'floor').color).toBeNull();
+    expect(subspaceSchema.parse(s).surfaces.wallOverrides.east?.texture).toBe('a'.repeat(64));
+    s.surfaces.floor = { ...s.surfaces.floor, repeat: 1000 };
+    expect(subspaceSchema.safeParse(s).success).toBe(false);
+    s.surfaces.floor = { ...s.surfaces.floor, repeat: 4, color: 'red; background: url(x)' };
+    expect(subspaceSchema.safeParse(s).success).toBe(false);
   });
 });

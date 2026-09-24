@@ -12,6 +12,14 @@ export const ROOM_LIMITS = {
   maxHeight: 10,
 } as const;
 
+/** Floor, wall and ceiling pictures. Tiling is free for the GPU; only the picture's size costs. */
+export const SURFACE = {
+  minRepeat: 1,
+  maxRepeat: 32,
+  /** Pictures are scaled down to this many pixels on the longer side before tiling. */
+  textureMaxSide: 1024,
+} as const;
+
 export const RENDER = {
   /** Upper bound for devicePixelRatio: sharper sprites without melting laptops. */
   maxPixelRatio: 2,
