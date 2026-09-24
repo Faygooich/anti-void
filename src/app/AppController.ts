@@ -15,7 +15,7 @@ import { RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { detectSameOriginServer, normalizeServerUrl, probeServer } from '../network/server/ServerConnection';
 import { PeerJsSignaling } from '../network/signaling/PeerJsSignaling';
 import { Persistence, type EditorState } from '../storage/Persistence';
-import type { VeilControl } from '../ui/PortalVeil';
+import { portalTransition } from '../game/fx/portalTransition';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
@@ -96,8 +96,6 @@ export class AppController {
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
-  /** The pixel dissolve over everything, once it is mounted. */
-  veil: VeilControl | null = null;
   readonly portalPassword = new Store<PortalPasswordAsk | null>(null);
   private portalling = false;
   persistence!: Persistence;
@@ -573,7 +571,7 @@ export class AppController {
   }
 
   /**
-   * Through a Blinkie: the screen dissolves into pixels while the next room connects behind it,
+   * Through a Blinkie: the world pixelates into big blocks while the next room connects behind it,
    * and the old room keeps running until the new one is ready. If the way is shut you stay where
    * you are — asked for the password right here if that's all it takes.
    */
@@ -586,11 +584,11 @@ export class AppController {
     this.portalPassword.set(null);
     const game = this.game;
     game?.setInputLocked(true);
-    const veil = this.veil ?? { cover: async () => undefined, reveal: async () => undefined };
+    const veil = portalTransition;
     try {
       if (handle === from.session.client.room.get().handle) {
         // Same room: no reconnecting (the same player twice would drop the first link), just reappear.
-        await veil.cover(handle);
+        await veil.cover();
         game?.arriveAt(arrival);
         await settleFrames();
         await veil.reveal();
@@ -601,7 +599,7 @@ export class AppController {
           (session) => ({ session, error: null }),
           (error: unknown) => ({ session: null, error }),
         ),
-        veil.cover(handle),
+        veil.cover(),
       ]);
       if (!result.session) {
         await veil.reveal();

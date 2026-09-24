@@ -689,16 +689,10 @@ input[type='range']:hover::-moz-range-thumb {
   scrollbar-width: thin;
 }
 
-/* ── Blinkie veil: the pixel dissolve between subspaces ─────── */
-.portal-veil {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 45;
-  display: none;
-  image-rendering: pixelated;
-}
-.portal-veil[data-active='true'] {
-  display: block;
+/* ── Blinkie transition ─────────────────────────────────── */
+/* Only the 3D world is pixelated, so what floats above it (HUD, chat, names) steps aside meanwhile. */
+:root[data-portal='on'] :is(.hud, .chat, .labels, .joy-zone) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms var(--ease-soft);
 }

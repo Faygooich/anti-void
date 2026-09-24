@@ -144,6 +144,8 @@ export const en: Record<MessageKey, string> = {
   chatHintTouch: 'Tap “chat” to write.',
   whatsNew: "What's new",
   updateOf: 'Anti-void update {date}',
+  changelogHistory: 'Update history',
+  changelogOn: 'Updates on {date}',
   playerJoined: 'A new Matia joined: {name}',
   playerLeft: '{name} left the subspace',
   hostLeft: 'The host closed the subspace.',

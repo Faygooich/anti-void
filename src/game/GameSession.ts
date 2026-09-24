@@ -16,6 +16,7 @@ import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
 import { Engine } from './Engine';
 import { FxPlayer } from './fx/FxPlayer';
+import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
 import { GameStores, type ChatLine } from './GameStores';
 import { Keyboard } from './input/Keyboard';
@@ -410,6 +411,9 @@ export class GameSession {
 
   // ── frame ───────────────────────────────────────────────────
   private tick(dt: number): void {
+    // A Blinkie's pixelation spans two rooms, so each frame takes it from the shared transition.
+    this.engine.mosaic = portalTransition.block;
+    this.engine.wash = portalTransition.wash;
     this.handleKeys();
     const state = this.session.client.state;
     const room = state.subspace.room;

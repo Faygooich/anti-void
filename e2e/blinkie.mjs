@@ -41,7 +41,7 @@ const waitScreen = (page, name, timeout = 30000) => page.waitForFunction((n) => 
 const waitText = (page, text, timeout = 20000) => page.waitForFunction((t) => document.body.innerText.includes(t), { timeout }, text);
 const roomHandle = (page) => page.evaluate(() => window.__antiVoid.screen.get().session?.client.room.get().handle ?? null);
 const playerPos = (page) => page.evaluate(() => ({ x: window.__antiVoid.game.player.x, z: window.__antiVoid.game.player.z }));
-const veilOn = (page) => page.evaluate(() => document.querySelector('.portal-veil')?.dataset.active === 'true');
+const veilOn = (page) => page.evaluate(() => document.documentElement.dataset.portal === 'on');
 
 async function clickText(page, text, selector = 'button') {
   await page.waitForFunction((t, s) => [...document.querySelectorAll(s)].some((e) => e.textContent.trim().includes(t) && !e.disabled), { timeout: 20000 }, text, selector);
@@ -182,7 +182,7 @@ async function scenario() {
   const f1 = await goThrough(owner, '03-a-to-b');
   check(f1.some((f) => f.on), 'the veil was up during the jump');
   await owner.waitForFunction((h) => window.__antiVoid.screen.get().session?.client.room.get().handle === h, { timeout: 20000 }, B);
-  await owner.waitForFunction(() => document.querySelector('.portal-veil')?.dataset.active !== 'true', { timeout: 5000 });
+  await owner.waitForFunction(() => document.documentElement.dataset.portal !== 'on', { timeout: 5000 });
   const p1 = await playerPos(owner);
   check(Math.hypot(p1.x - 3, p1.z - 2) < 0.5, `arrived at the Blinkie's point (${p1.x.toFixed(2)}, ${p1.z.toFixed(2)})`);
   await owner.screenshot({ path: `${OUT}/04-in-b.png` });
@@ -195,7 +195,7 @@ async function scenario() {
   await slowClock(owner, 8);
   await goThrough(owner, '05-b-to-a', 80, 30000);
   await owner.waitForFunction((h) => window.__antiVoid.screen.get().session?.client.room.get().handle === h, { timeout: 20000 }, A);
-  await owner.waitForFunction(() => document.querySelector('.portal-veil')?.dataset.active !== 'true', { timeout: 20000 });
+  await owner.waitForFunction(() => document.documentElement.dataset.portal !== 'on', { timeout: 20000 });
   await slowClock(owner, 1);
   await sleep(1200);
   const p2 = await playerPos(owner);

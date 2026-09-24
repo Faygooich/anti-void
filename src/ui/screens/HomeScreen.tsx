@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
-import { CHANGELOG, changelogSeen, markChangelogSeen } from '../../config/changelog';
+import { CHANGELOG, changelogSeen, markChangelogSeen, type ChangelogEntry } from '../../config/changelog';
 import { IS_PAGES } from '../../config/target';
 import { CharacterStage } from '../../editor/character/CharacterStage';
 import { useI18n } from '../../i18n';
@@ -32,30 +32,102 @@ function GuestbookPreview() {
   );
 }
 
-/** The newest changelog entry, pinned to the top-right corner until it is closed. */
+/** "24.09.26" — how the card writes an update's date. */
+function shortDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y!.slice(2)}`;
+}
+
+/** "24 сентября 2026" / "September 24, 2026" — a day heading in the history. */
+function longDate(iso: string, lang: string): string {
+  const text = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`));
+  return text.replace(/\s?г\.$/, '');
+}
+
+/** Every update, newest first, grouped by day like a commit list; a row opens to its full text. */
+function ChangelogHistory() {
+  const { t, lang } = useI18n();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const days: { date: string; entries: ChangelogEntry[] }[] = [];
+  for (const e of CHANGELOG) {
+    const last = days[days.length - 1];
+    if (last?.date === e.date) last.entries.push(e);
+    else days.push({ date: e.date, entries: [e] });
+  }
+  return (
+    <div className="whats-new-list changelog-history scroll small">
+      {days.map((day) => (
+        <section key={day.date} className="changelog-day">
+          <span className="tiny muted changelog-day-title">{t('changelogOn', { date: longDate(day.date, lang) })}</span>
+          <div className="changelog-rows">
+            {day.entries.map((e) => {
+              const text = e[lang];
+              const open = openId === e.id;
+              return (
+                <div key={e.id} className="changelog-row" data-open={open}>
+                  <button type="button" className="changelog-row-head" aria-expanded={open} onClick={() => setOpenId(open ? null : e.id)}>
+                    <span className="grow">{text.title}</span>
+                    <span className="changelog-chev" aria-hidden>
+                      ›
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="changelog-row-body stack-sm">
+                      {text.paragraphs.map((p) => (
+                        <p key={p}>{p}</p>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** The newest changelog entry, pinned to the top-right corner until it is closed; all the others one click below. */
 function WhatsNew(props: { open: boolean; onClose(): void }) {
   const { t, lang } = useI18n();
   const { mounted, className } = usePresence(props.open);
+  const [history, setHistory] = useState(false);
   const entry = CHANGELOG[0];
+  useEffect(() => {
+    if (!props.open) setHistory(false);
+  }, [props.open]);
   if (!mounted || !entry) return null;
   const text = entry[lang];
-  const [y, m, d] = entry.date.split('-');
   return (
     <aside className={`card whats-new stack-sm ${className}`} aria-label={t('whatsNew')}>
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="stack-sm grow" style={{ gap: 0 }}>
-          <span className="tiny muted">{t('updateOf', { date: `${d}.${m}.${y!.slice(2)}` })}</span>
-          <strong style={{ fontWeight: 600 }}>{text.title}</strong>
+          {history ? (
+            <strong style={{ fontWeight: 600 }}>{t('changelogHistory')}</strong>
+          ) : (
+            <>
+              <span className="tiny muted">{t('updateOf', { date: shortDate(entry.date) })}</span>
+              <strong style={{ fontWeight: 600 }}>{text.title}</strong>
+            </>
+          )}
         </div>
         <Button variant="ghost" className="btn-icon whats-new-x" onClick={props.onClose} aria-label={t('close')} title={t('close')}>
           ✕
         </Button>
       </div>
-      <div className="whats-new-list scroll small">
-        {text.paragraphs.map((p) => (
-          <p key={p}>{p}</p>
-        ))}
-      </div>
+      {history ? (
+        <ChangelogHistory />
+      ) : (
+        <div className="whats-new-list scroll small">
+          {text.paragraphs.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+        </div>
+      )}
+      <button type="button" className="link-btn whats-new-more" onClick={() => setHistory(!history)}>
+        {history ? `← ${t('back')}` : `${t('changelogHistory')} · ${CHANGELOG.length}`}
+      </button>
     </aside>
   );
 }

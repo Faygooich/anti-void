@@ -804,6 +804,88 @@ button.matia-chip {
 .whats-new-list p {
   margin: 0;
 }
+.whats-new-more {
+  align-self: flex-start;
+  margin: 2px 0 0 -4px;
+}
+/* The history: days like commit groups — a dot per day, a thin line down its updates. */
+.changelog-history {
+  gap: 14px;
+}
+.changelog-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.changelog-day-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.changelog-day-title::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid var(--line-strong);
+  background: var(--surface-solid);
+}
+.changelog-rows {
+  display: flex;
+  flex-direction: column;
+  margin-left: 4px;
+  padding-left: 13px;
+  border-left: 2px solid var(--line);
+}
+.changelog-row {
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 0;
+  background: var(--surface-solid);
+}
+.changelog-row:first-child {
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+.changelog-row:last-child {
+  border-bottom-width: 1px;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+.changelog-row:only-child {
+  border-radius: var(--radius-sm);
+}
+.changelog-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-soft) var(--ease-soft);
+}
+.changelog-row-head:hover,
+.changelog-row[data-open='true'] .changelog-row-head {
+  background: var(--surface-sunk);
+}
+.changelog-chev {
+  color: var(--muted);
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.changelog-row[data-open='true'] .changelog-chev {
+  transform: rotate(90deg);
+}
+.changelog-row-body {
+  padding: 4px 10px 10px;
+  color: var(--ink-soft);
+  animation: fade-in var(--dur-soft) var(--ease-soft);
+}
 
 /* ── phones and tablets ──────────────────────────────────────────────────
  * Everything below applies only under html.touch (a finger is the primary pointer and nothing

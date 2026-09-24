@@ -1,6 +1,6 @@
 /**
  * The default face of a Blinkie: an 88×31 button in the spirit of the ones old personal sites
- * traded — bevelled frame, loud gradient, scanlines, a sparkle and the @id in a tiny pixel font.
+ * traded — bevelled frame, loud gradient, scanlines and the @id in a tiny pixel font.
  * Painted at native size; the texture is sampled with nearest filtering, so every pixel stays sharp.
  */
 
@@ -51,10 +51,8 @@ const GLYPHS: Record<string, string[]> = {
   '@': ['0110', '1001', '1011', '1000', '0111'],
 };
 
-const SPARKLE = ['...#...', '...#...', '..#*#..', '###*###', '..#*#..', '...#...', '...#...'];
-
-/** Where the text may go: right of the sparkle, inside the frame. */
-const TEXT_X0 = 13;
+/** Where the text may go: inside the frame. */
+const TEXT_X0 = 3;
 const TEXT_X1 = BLINKIE_W - 3;
 
 function hash(s: string): number {
@@ -129,17 +127,6 @@ export function paintBlinkie(handle: string): HTMLCanvasElement {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(1, H - 2, W - 2, 1);
   ctx.fillRect(W - 2, 1, 1, H - 2);
-
-  // The sparkle on the left.
-  const sy = Math.floor((H - SPARKLE.length) / 2);
-  SPARKLE.forEach((row, ry) => {
-    for (let rx = 0; rx < row.length; rx++) {
-      const c = row[rx];
-      if (c === '.') continue;
-      ctx.fillStyle = c === '*' ? `hsl(${(hue + 180) % 360} 95% 70%)` : '#ffffff';
-      ctx.fillRect(4 + rx, sy + ry, 1, 1);
-    }
-  });
 
   const text = handle ? `@${handle}` : '@ ? ? ?';
   const room = TEXT_X1 - TEXT_X0;

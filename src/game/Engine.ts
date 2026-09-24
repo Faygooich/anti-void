@@ -3,6 +3,39 @@ import { CAMERA, RENDER } from '../config/render';
 
 export type Updater = (dt: number, time: number) => void;
 
+/** Full-screen pass that snaps the rendered picture to a grid of blocks centred on the screen. */
+const MOSAIC_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const MOSAIC_FRAGMENT = /* glsl */ `
+uniform sampler2D tScene;
+uniform vec2 resolution;
+uniform float block;
+uniform vec3 washColor;
+uniform float wash;
+varying vec2 vUv;
+void main() {
+  vec2 p = vUv * resolution;
+  vec2 centre = resolution * 0.5;
+  // Every pixel of a block takes the colour at the block's middle.
+  vec2 q = (floor((p - centre) / block) + 0.5) * block + centre;
+  q = clamp(q, vec2(0.5), resolution - 0.5);
+  vec3 color = texture2D(tScene, q / resolution).rgb;
+  gl_FragColor = vec4(mix(color, washColor, wash), 1.0);
+  #include <colorspace_fragment>
+}`;
+
+interface MosaicPass {
+  target: THREE.WebGLRenderTarget;
+  scene: THREE.Scene;
+  camera: THREE.OrthographicCamera;
+  material: THREE.ShaderMaterial;
+}
+
 /**
  * Owns the WebGL renderer, the scene, the camera and the requestAnimationFrame loop. Everything
  * else plugs in as an updater; nothing else calls requestAnimationFrame.
@@ -17,6 +50,11 @@ export class Engine {
   private time = 0;
   private running = false;
   private resizeObserver: ResizeObserver;
+  /** Mosaic block size in CSS pixels (1 = sharp) and how far the picture melts into the background. */
+  mosaic = 1;
+  wash = 0;
+  private post: MosaicPass | null = null;
+  private readonly bufferSize = new THREE.Vector2();
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -59,9 +97,61 @@ export class Engine {
       this.last = now;
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
     };
     this.frame = requestAnimationFrame(loop);
+  }
+
+  private draw(): void {
+    const block = Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
+    if (block <= 1 && this.wash <= 0) {
+      if (this.post) this.disposePost();
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    const post = (this.post ??= this.createPost());
+    const size = this.renderer.getDrawingBufferSize(this.bufferSize);
+    if (post.target.width !== size.x || post.target.height !== size.y) post.target.setSize(size.x, size.y);
+    this.renderer.setRenderTarget(post.target);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    const u = post.material.uniforms;
+    (u.resolution!.value as THREE.Vector2).copy(size);
+    u.block!.value = block;
+    u.wash!.value = Math.min(1, this.wash);
+    this.renderer.render(post.scene, post.camera);
+  }
+
+  private createPost(): MosaicPass {
+    const size = this.renderer.getDrawingBufferSize(this.bufferSize);
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    // sRGB storage keeps the 8-bit picture free of banding; sampling decodes it back to linear.
+    target.texture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.ShaderMaterial({
+      vertexShader: MOSAIC_VERTEX,
+      fragmentShader: MOSAIC_FRAGMENT,
+      uniforms: {
+        tScene: { value: target.texture },
+        resolution: { value: new THREE.Vector2(size.x, size.y) },
+        block: { value: 1 },
+        washColor: { value: new THREE.Color(RENDER.background) },
+        wash: { value: 0 },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    return { target, scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), material };
+  }
+
+  private disposePost(): void {
+    const post = this.post;
+    if (!post) return;
+    this.post = null;
+    post.target.dispose();
+    post.material.dispose();
+    post.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   }
 
   stop(): void {
@@ -81,6 +171,7 @@ export class Engine {
   dispose(): void {
     this.stop();
     this.resizeObserver.disconnect();
+    this.disposePost();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

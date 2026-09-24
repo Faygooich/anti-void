@@ -154,6 +154,8 @@ export const ru = {
   chatHintTouch: 'Нажмите «чат», чтобы написать.',
   whatsNew: 'Что нового',
   updateOf: 'Обновление Анти-пустоты {date}',
+  changelogHistory: 'История обновлений',
+  changelogOn: 'Обновления за {date}',
   playerJoined: 'Подключился новый Матия: {name}',
   playerLeft: '{name} покинул сабспейс',
   hostLeft: 'Хозяин закрыл сабспейс.',
