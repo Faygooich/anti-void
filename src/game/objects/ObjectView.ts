@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { normalizeHandle } from '../../model/handle';
 import { hitRectsContain } from '../../model/hitbox';
+import { blinkieAction } from '../../model/subspace';
 import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
@@ -176,13 +178,17 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const shape = this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
     const size = sheetSize(s, frames);
-    const key = `${s.assetId ?? shape}|${s.pixelArt}|${size.w}x${size.h}|${this.object.flipX}|${frames}|${!!s.vertical}`;
+    // A Blinkie without a picture paints its own button, showing where it leads.
+    const goTo = s.assetId ? null : blinkieAction(this.object);
+    const blinkie = goTo ? (normalizeHandle(goTo.handle) ?? '') : null;
+    const face = blinkie !== null ? `blinkie:${blinkie}` : (s.assetId ?? shape);
+    const key = `${face}|${s.pixelArt}|${size.w}x${size.h}|${this.object.flipX}|${frames}|${!!s.vertical}`;
     if (key === this.textureKey) return;
     this.textureKey = key;
     this.shownFrame = -1;
     this.unsub?.();
     this.texture?.release();
-    const tex = this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
+    const tex = blinkie !== null ? this.textures.acquireBlinkie(blinkie) : this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
     this.texture = tex;
     this.mesh.material.map = tex.texture;
     this.mesh.material.needsUpdate = true;

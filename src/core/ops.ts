@@ -3,6 +3,7 @@ import type { AssetId } from '../types/assets';
 import type { VarValue } from '../types/interaction';
 import type { RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
 import { LIMITS, musicSchema, objectSchema, roomSurfacesSchema, varValueSchema } from '../model/schemas';
+import { HANDLE_RE } from '../model/handle';
 
 /**
  * A change to the Shared Subspace State. Only the room authority applies ops for real; everyone
@@ -42,7 +43,9 @@ export type Fx =
   | { kind: 'sound'; objectId: string; assetId: AssetId | null; volume: number }
   | { kind: 'teleport'; playerId: string; x: number; z: number }
   | { kind: 'animOnce'; objectId: string }
-  | { kind: 'guestbook'; playerId: string };
+  | { kind: 'guestbook'; playerId: string }
+  /** A Blinkie sends this player to another subspace ("" = not set up yet); `arrival` null = its spawn point. */
+  | { kind: 'portal'; playerId: string; handle: string; arrival: { x: number; z: number } | null };
 
 const assetIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
@@ -53,4 +56,10 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }),
   z.object({ kind: z.literal('animOnce'), objectId: z.string().max(64) }),
   z.object({ kind: z.literal('guestbook'), playerId: z.string().max(64) }),
+  z.object({
+    kind: z.literal('portal'),
+    playerId: z.string().max(64),
+    handle: z.union([z.literal(''), z.string().regex(HANDLE_RE)]),
+    arrival: z.object({ x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }).nullable(),
+  }),
 ]);

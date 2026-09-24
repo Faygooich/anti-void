@@ -15,6 +15,7 @@ import { RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { detectSameOriginServer, normalizeServerUrl, probeServer } from '../network/server/ServerConnection';
 import { PeerJsSignaling } from '../network/signaling/PeerJsSignaling';
 import { Persistence, type EditorState } from '../storage/Persistence';
+import type { VeilControl } from '../ui/PortalVeil';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
@@ -40,7 +41,30 @@ export type Screen =
   | { name: 'editor'; intent: Intent; character: CharacterData; editor: EditorState | null }
   | { name: 'join'; prefill: string; needPassword: boolean; error: MessageKey | null }
   | { name: 'connecting'; label: MessageKey }
-  | { name: 'game'; session: NetworkSession; character: CharacterData };
+  | { name: 'game'; session: NetworkSession; character: CharacterData; arrival?: Arrival | null };
+
+/** Where a Blinkie puts you in the next room (null = its usual spawn point). */
+export type Arrival = { x: number; z: number };
+
+/** A Blinkie led to a subspace with a password: asked right over the game. */
+export interface PortalPasswordAsk {
+  handle: string;
+  arrival: Arrival | null;
+  wrong: boolean;
+}
+
+/** Why a room didn't let you in, as the message shown for it. */
+const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
+  roomNotFound: 'join_roomNotFound',
+  roomFull: 'roomFull',
+  version: 'versionMismatch',
+  timeout: 'hostNotResponding',
+  signalingFailed: 'signalingFailed',
+  unreachable: 'hostNotResponding',
+  banned: 'join_banned',
+  notAllowed: 'join_notAllowed',
+  ownerAway: 'join_ownerAway',
+};
 
 export type DialogState = { kind: 'draft' } | { kind: 'about' } | null;
 
@@ -72,6 +96,10 @@ export class AppController {
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
+  /** The pixel dissolve over everything, once it is mounted. */
+  veil: VeilControl | null = null;
+  readonly portalPassword = new Store<PortalPasswordAsk | null>(null);
+  private portalling = false;
   persistence!: Persistence;
   private draft: { character: CharacterData; editor: EditorState | null } | null = null;
   private joinParam: string | null = null;
@@ -540,22 +568,79 @@ export class AppController {
       this.screen.set({ name: 'join', prefill: shown || target, needPassword: true, error: code === 'wrongPassword' ? 'join_wrongPassword' : null });
       return;
     }
-    const map: Record<string, MessageKey> = {
-      roomNotFound: 'join_roomNotFound',
-      roomFull: 'roomFull',
-      version: 'versionMismatch',
-      timeout: 'hostNotResponding',
-      signalingFailed: 'signalingFailed',
-      unreachable: 'hostNotResponding',
-      banned: 'join_banned',
-      notAllowed: 'join_notAllowed',
-      ownerAway: 'join_ownerAway',
-    };
-    const key = map[code] ?? 'somethingWrong';
+    const key = JOIN_ERROR_KEYS[code] ?? 'somethingWrong';
     this.screen.set({ name: 'join', prefill: shown, needPassword: false, error: key });
   }
 
-  private enterGame(session: NetworkSession, character: CharacterData): void {
+  /**
+   * Through a Blinkie: the screen dissolves into pixels while the next room connects behind it,
+   * and the old room keeps running until the new one is ready. If the way is shut you stay where
+   * you are — asked for the password right here if that's all it takes.
+   */
+  async portal(handle: string, arrival: Arrival | null, password: string | null = null): Promise<void> {
+    const from = this.screen.get();
+    const character = this.character.get();
+    if (this.portalling || from.name !== 'game' || !character) return;
+    if (!handle) return this.notify('blinkieNowhere');
+    this.portalling = true;
+    this.portalPassword.set(null);
+    const game = this.game;
+    game?.setInputLocked(true);
+    const veil = this.veil ?? { cover: async () => undefined, reveal: async () => undefined };
+    try {
+      if (handle === from.session.client.room.get().handle) {
+        // Same room: no reconnecting (the same player twice would drop the first link), just reappear.
+        await veil.cover(handle);
+        game?.arriveAt(arrival);
+        await settleFrames();
+        await veil.reveal();
+        return;
+      }
+      const [result] = await Promise.all([
+        this.api.enter(handle, character, password).then(
+          (session) => ({ session, error: null }),
+          (error: unknown) => ({ session: null, error }),
+        ),
+        veil.cover(handle),
+      ]);
+      if (!result.session) {
+        await veil.reveal();
+        this.failPortal(result.error, handle, arrival);
+        return;
+      }
+      if (this.screen.get() !== from) {
+        // You left (or were sent away) while it connected: don't pull you in after all.
+        result.session.close();
+        await veil.reveal();
+        return;
+      }
+      this.persistence.flush();
+      from.session.close();
+      this.enterGame(result.session, character, arrival);
+      await settleFrames();
+      await veil.reveal();
+    } finally {
+      this.portalling = false;
+      game?.setInputLocked(false);
+    }
+  }
+
+  cancelPortalPassword(): void {
+    this.portalPassword.set(null);
+  }
+
+  private failPortal(err: unknown, handle: string, arrival: Arrival | null): void {
+    if (err instanceof BackendError) return this.fail(err);
+    const code = err instanceof RoomJoinError ? err.code : 'unreachable';
+    if (code === 'unauthorized') return void this.logout();
+    if (code === 'passwordRequired' || code === 'wrongPassword') {
+      this.portalPassword.set({ handle, arrival, wrong: code === 'wrongPassword' });
+      return;
+    }
+    this.notify(JOIN_ERROR_KEYS[code] ?? 'somethingWrong', { handle: `@${handle}` }, 'error');
+  }
+
+  private enterGame(session: NetworkSession, character: CharacterData, arrival: Arrival | null = null): void {
     const client = session.client;
     const offKicked = client.events.on('kicked', (reason) => {
       this.notify(`kicked_${reason}` as MessageKey, undefined, 'error');
@@ -577,7 +662,7 @@ export class AppController {
     const url = new URL(location.href);
     url.searchParams.set('join', `@${client.room.get().handle}`);
     history.replaceState(null, '', url);
-    this.screen.set({ name: 'game', session, character });
+    this.screen.set({ name: 'game', session, character, arrival });
   }
 
   leaveGame(): void {
@@ -611,4 +696,13 @@ export class AppController {
     session.client.replaceRoom({ ...result.subspace, id: session.client.state.subspace.id });
     this.notify('fileLoaded');
   }
+}
+
+/** Lets a freshly mounted room draw a few frames (and its first textures) before it is shown. */
+function settleFrames(): Promise<void> {
+  return new Promise((resolve) => {
+    let n = 3;
+    const tick = () => (--n > 0 ? requestAnimationFrame(tick) : setTimeout(resolve, 120));
+    requestAnimationFrame(tick);
+  });
 }

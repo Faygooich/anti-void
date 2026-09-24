@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createSpatialObject } from '../model/subspace';
+import { createBlinkieObject, createSpatialObject } from '../model/subspace';
+import { objectSchema } from '../model/schemas';
 import type { InteractionRule } from '../types/interaction';
 import { runInteraction, type InteractionInput } from './engine';
 
@@ -93,5 +94,17 @@ describe('interaction engine', () => {
     const obj = door([{ id: 'd', enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'distance', op: 'lt', value: 0.5 }], actions: [{ type: 'showText', text: 'x', seconds: 1 }], cooldown: 0 }]);
     expect(runInteraction(input(obj)).firedRules).toHaveLength(0); // player is 1 m away
     expect(runInteraction(input(obj, { player: { ...player, position: { x: 0.8, y: 0, z: 0 } } })).firedRules).toHaveLength(1);
+  });
+
+  it('a blinkie sends only its user on, to a normalised @id and the chosen arrival point', () => {
+    const obj = createBlinkieObject('Блинк', 0, 0);
+    expect(objectSchema.safeParse(obj).success).toBe(true);
+    expect(runInteraction(input(obj)).fx).toEqual([{ kind: 'portal', playerId: 'p1', handle: '', arrival: null }]);
+    const action = obj.rules[0]!.actions[0]!;
+    if (action.type !== 'goToSubspace') throw new Error('not a blinkie');
+    Object.assign(action, { handle: ' @MatiYa ', customArrival: true, x: 2, z: -1.5 });
+    expect(runInteraction(input(obj)).fx).toEqual([{ kind: 'portal', playerId: 'p1', handle: 'matiya', arrival: { x: 2, z: -1.5 } }]);
+    Object.assign(action, { handle: 'a!' });
+    expect(runInteraction(input(obj)).fx[0]).toMatchObject({ kind: 'portal', handle: '' });
   });
 });

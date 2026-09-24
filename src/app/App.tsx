@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { I18nProvider, translate, useI18n } from '../i18n';
 import { ToastProvider, useToast } from '../ui/primitives/Toasts';
 import { useStore } from '../ui/hooks';
@@ -16,6 +16,8 @@ import { ConnectingScreen } from '../ui/screens/ConnectingScreen';
 import { CharacterEditorScreen } from '../editor/character/CharacterEditorScreen';
 import { GameScreen } from '../ui/screens/GameScreen';
 import { Button } from '../ui/primitives/controls';
+import { PortalVeil, type VeilControl } from '../ui/PortalVeil';
+import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 
 const ControllerCtx = createContext<AppController | null>(null);
 
@@ -92,7 +94,7 @@ function Screens({ app }: { app: AppController }) {
     case 'connecting':
       return <ConnectingScreen label={screen.label} />;
     case 'game':
-      return <GameScreen key={screen.session.client.selfId + screen.session.client.room.get().id} session={screen.session} character={screen.character} />;
+      return <GameScreen key={screen.session.client.selfId + screen.session.client.room.get().id} session={screen.session} character={screen.character} arrival={screen.arrival ?? null} />;
   }
 }
 
@@ -103,12 +105,17 @@ export function App() {
     // Automated browser checks (npm run e2e) inspect state through this handle; opt-in only.
     if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __antiVoid: AppController }).__antiVoid = app;
   }, [app]);
+  const registerVeil = useCallback((veil: VeilControl | null) => {
+    app.veil = veil;
+  }, [app]);
   return (
     <ErrorBoundary>
       <I18nProvider>
         <ToastProvider>
           <ControllerCtx.Provider value={app}>
             <Screens app={app} />
+            <PortalPasswordDialog />
+            <PortalVeil register={registerVeil} />
           </ControllerCtx.Provider>
         </ToastProvider>
       </I18nProvider>

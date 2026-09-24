@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCharacter } from '../model/character';
-import { createEmptySubspace, createSpatialObject } from '../model/subspace';
+import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
 import { sha256Hex } from '../utils/hash';
 import { defaultAccess, type AccessRecord } from './authority/access';
@@ -375,5 +375,24 @@ describe('chat, hospitality, staff and guestbooks', () => {
     owner.client.deleteGuestbook(book[0]!.id);
     await tick();
     expect(book).toEqual([]);
+  });
+
+  it('blinkie: the jump is sent to whoever used it, nobody else', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const blinkie = createBlinkieObject('Блинк', 0, 0);
+    const action = blinkie.rules[0]!.actions[0]!;
+    if (action.type === 'goToSubspace') action.handle = '@friends_place';
+    owner.client.createObject(blinkie);
+    await tick();
+    expect(guest.client.state.getObject(blinkie.id)).toBeTruthy();
+    const seen: { who: string; fx: unknown }[] = [];
+    owner.client.events.on('fx', (fx) => seen.push({ who: 'owner', fx }));
+    guest.client.events.on('fx', (fx) => seen.push({ who: 'guest', fx }));
+    guest.client.interact(blinkie.id, 'interact');
+    await tick();
+    expect(seen).toEqual([{ who: 'guest', fx: { kind: 'portal', playerId: guest.client.selfId, handle: 'friends_place', arrival: null } }]);
   });
 });

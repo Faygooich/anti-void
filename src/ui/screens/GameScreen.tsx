@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
+import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
@@ -369,21 +370,29 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 }
 
 /** The subspace itself: the 3D world with the light HUD floating above it. */
-export function GameScreen(props: { session: NetworkSession; character: CharacterData }) {
+export function GameScreen(props: { session: NetworkSession; character: CharacterData; arrival: Arrival | null }) {
   const app = useApp();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [game, setGame] = useState<GameSession | null>(null);
   const touch = useStore(touchUI);
+  // Only where this room was entered; later renders must not rebuild the world over it.
+  const arrivalRef = useRef(props.arrival);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const g = new GameSession(canvas, props.session, props.character, app.persistence.assets);
+    const g = new GameSession(canvas, props.session, props.character, app.persistence.assets, arrivalRef.current);
     g.setSelfUsername(app.backend.get()?.account.username ?? '');
     setGame(g);
     app.game = g;
+    // A Blinkie was used: the controller carries you through.
+    const offPortal = g.stores.portal.subscribe(() => {
+      const req = g.stores.portal.get();
+      if (req) void app.portal(req.handle, req.arrival);
+    });
     return () => {
-      app.game = null;
+      offPortal();
+      if (app.game === g) app.game = null;
       g.dispose();
       setGame(null);
     };

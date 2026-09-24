@@ -4,7 +4,7 @@ import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
-import { createGuestbookObject, createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
+import { createBlinkieObject, createGuestbookObject, createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceObject, WallId, WallObject } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
@@ -15,6 +15,7 @@ import { pickFile } from '../../utils/download';
 import { debounce } from '../../utils/timing';
 import { checkObjectSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
+import { BlinkieSection } from './BlinkieSection';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
@@ -182,6 +183,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
   return (
     <div className="stack-sm">
+      <BlinkieSection obj={obj} set={set} />
       <Section title={t('section_basic')} defaultOpen>
         <TextField label={t('objectName')} value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
         <div className="field">
@@ -350,14 +352,16 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (stored) client.updateObject(fn(stored));
   };
 
-  const create = (kind: 'wall' | 'spatial' | 'guestbook') => {
+  const create = (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie') => {
     const p = game.suggestPlacement(kind === 'wall' ? 'wall' : 'spatial');
     const obj =
       p.kind === 'wall'
         ? createWallObject(t('newPoster'), p.wallId, p.x, p.y)
         : kind === 'guestbook'
           ? createGuestbookObject(t('guestbookObject'), p.x, p.z)
-          : createSpatialObject(t('newObject'), p.x, p.z);
+          : kind === 'blinkie'
+            ? createBlinkieObject(t('blinkieObject'), p.x, p.z)
+            : createSpatialObject(t('newObject'), p.x, p.z);
     client.createObject(obj);
     setChoosing(false);
     // The authority confirms asynchronously; select as soon as the object exists.
@@ -401,6 +405,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
           <button type="button" className="profile-card" onClick={() => create('guestbook')}>
             <strong>{t('guestbookObject')}</strong>
             <span className="small muted">{t('guestbookObjectHint')}</span>
+          </button>
+          <button type="button" className="profile-card" onClick={() => create('blinkie')}>
+            <strong>{t('blinkieObject')}</strong>
+            <span className="small muted">{t('blinkieObjectHint')}</span>
           </button>
           {objects.length > 0 && (
             <Button variant="ghost" onClick={() => setChoosing(false)}>

@@ -73,6 +73,12 @@ export class ScreenAnchors {
 }
 
 /** Everything the React HUD shows about the running game. */
+/** Where a Blinkie leads: an @id ("" = not set up yet) and, optionally, the spot to come out at. */
+export interface PortalRequest {
+  handle: string;
+  arrival: { x: number; z: number } | null;
+}
+
 export class GameStores {
   readonly players = new Store<PlayerListItem[]>([]);
   readonly interactHint = new Store<string | null>(null);
@@ -88,6 +94,8 @@ export class GameStores {
   readonly chatMutes = new Store<Set<string>>(loadMutes());
   /** A room object asked to open the guestbook. */
   readonly guestbookOpen = new Store(0);
+  /** A Blinkie wants to take you somewhere (a fresh object each time, so the same one twice still fires). */
+  readonly portal = new Store<PortalRequest | null>(null);
 
   toggleChatMute(id: string): void {
     const next = new Set(this.chatMutes.get());

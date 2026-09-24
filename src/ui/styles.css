@@ -688,3 +688,17 @@ input[type='range']:hover::-moz-range-thumb {
   overflow: auto;
   scrollbar-width: thin;
 }
+
+/* ── Blinkie veil: the pixel dissolve between subspaces ─────── */
+.portal-veil {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 45;
+  display: none;
+  image-rendering: pixelated;
+}
+.portal-veil[data-active='true'] {
+  display: block;
+}

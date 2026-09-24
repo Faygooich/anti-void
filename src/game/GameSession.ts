@@ -3,7 +3,8 @@ import { NET } from '../config/net';
 import { MOVEMENT } from '../config/player';
 import { CAMERA } from '../config/render';
 import { resolveProfile } from '../model/profiles';
-import { createGuestbookObject } from '../model/subspace';
+import { normalizeHandle } from '../model/handle';
+import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { wallFrame, wallLocalX } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
@@ -38,6 +39,8 @@ const CHAT_LIFT = 0.65;
 const CHAT_KEEP = 100;
 /** Radius around the spawn point where Матии appear, metres. */
 const SPAWN_SPREAD = 1.2;
+/** A Blinkie's own arrival point is meant precisely: only a small nudge so two Матии don't overlap. */
+const ARRIVAL_SPREAD = 0.3;
 /** Where a new spatial object appears relative to the Матия: to the side and a bit further away. */
 const NEW_OBJECT_SIDE = 1.5;
 const NEW_OBJECT_AHEAD = 0.9;
@@ -85,12 +88,16 @@ export class GameSession {
   /** Phone controls: the run toggle (tap mode) and the joystick's current push. */
   private touchRun = false;
   private stick: { x: number; z: number; run: boolean } | null = null;
+  /** While a Blinkie's veil is up the Матия stands still and nothing in the room reacts. */
+  private inputLocked = false;
 
   constructor(
     canvas: HTMLCanvasElement,
     readonly session: NetworkSession,
     character: CharacterData,
     assets: AssetStore,
+    /** Where a Blinkie said to come out; null = near the room's spawn point. */
+    arrival: { x: number; z: number } | null = null,
   ) {
     this.character = character;
     this.engine = new Engine(canvas);
@@ -102,10 +109,7 @@ export class GameSession {
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
     this.fader = new OcclusionFader(this.roomView, this.engine.camera);
-    // Arrive near the spawn point, not exactly on it — two Матии never land inside each other.
-    const angle = Math.random() * Math.PI * 2;
-    const spread = SPAWN_SPREAD * (0.4 + 0.6 * Math.random());
-    const spawn = { x: state.subspace.spawn.x + Math.cos(angle) * spread, z: state.subspace.spawn.y + Math.sin(angle) * spread };
+    const spawn = this.arrivalSpot(arrival);
     this.player = new LocalPlayer(spawn.x, spawn.z);
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
     this.avatar = new SpriteCharacterRenderer(this.textures, character);
@@ -184,6 +188,8 @@ export class GameSession {
       client.events.on('fx', (fx) => {
         if (fx.kind === 'guestbook') {
           if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
+        } else if (fx.kind === 'portal') {
+          if (fx.playerId === client.selfId && !this.inputLocked) this.stores.portal.set({ handle: fx.handle, arrival: fx.arrival });
         } else this.fx.play(fx);
       }),
       client.events.on('chat', (m) => {
@@ -234,6 +240,7 @@ export class GameSession {
 
   private click(ndcX: number, ndcY: number): void {
     this.bump();
+    if (this.inputLocked) return;
     this.setRay(ndcX, ndcY);
     const editor = this.stores.editor.get();
     if (editor.active && this.placeHandler) {
@@ -293,7 +300,7 @@ export class GameSession {
 
   /** What E does: use the nearest thing that can be used. */
   interactNearest(): void {
-    if (this.stores.editor.get().active) return;
+    if (this.stores.editor.get().active || this.inputLocked) return;
     const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z);
     if (target) this.session.client.interact(target.id, 'interact');
   }
@@ -342,7 +349,9 @@ export class GameSession {
   }
 
   private handleKeys(): void {
-    for (const code of this.keys.takePresses()) {
+    const presses = this.keys.takePresses();
+    if (this.inputLocked) return;
+    for (const code of presses) {
       this.bump();
       if (this.keys.matches(code, 'jump')) this.player.jump();
       else if (this.keys.matches(code, 'interact')) this.interactNearest();
@@ -353,6 +362,39 @@ export class GameSession {
       } else if (this.keys.matches(code, 'zoomIn')) this.cameraCtl.zoom(-1);
       else if (this.keys.matches(code, 'zoomOut')) this.cameraCtl.zoom(1);
     }
+  }
+
+  /**
+   * Where to appear: near the spawn point, or at a Blinkie's chosen spot — never exactly on it
+   * (two Матии never land inside each other) and never outside the room.
+   */
+  private arrivalSpot(arrival: { x: number; z: number } | null): { x: number; z: number } {
+    const subspace = this.session.client.state.subspace;
+    const base = arrival ?? { x: subspace.spawn.x, z: subspace.spawn.y };
+    const angle = Math.random() * Math.PI * 2;
+    const spread = (arrival ? ARRIVAL_SPREAD : SPAWN_SPREAD) * (0.4 + 0.6 * Math.random());
+    const r = MOVEMENT.radius;
+    const hw = subspace.room.width / 2 - r;
+    const hd = subspace.room.depth / 2 - r;
+    return {
+      x: Math.max(-hw, Math.min(hw, base.x + Math.cos(angle) * spread)),
+      z: Math.max(-hd, Math.min(hd, base.z + Math.sin(angle) * spread)),
+    };
+  }
+
+  /** A Blinkie that leads into the room you're already in: reappear there, camera and all. */
+  arriveAt(arrival: { x: number; z: number } | null): void {
+    const p = this.arrivalSpot(arrival);
+    this.stopWalking();
+    this.player.teleport(p.x, p.z);
+    this.cameraCtl.jumpTo(p.x, 0, p.z);
+    this.detector.unsettle();
+  }
+
+  /** Freezes the Матия and the room's triggers while a Blinkie's veil covers the screen. */
+  setInputLocked(locked: boolean): void {
+    this.inputLocked = locked;
+    if (locked) this.stopWalking();
   }
 
   /** Moves the local Матия (interaction "move Матия", or tooling). */
@@ -376,7 +418,7 @@ export class GameSession {
     if (this.keys.isDown('rotateLeft')) cam.rotateBy(CAMERA.keyYawSpeed * dt);
     if (this.keys.isDown('rotateRight')) cam.rotateBy(-CAMERA.keyYawSpeed * dt);
 
-    this.player.enabled = !this.stores.editor.get().active;
+    this.player.enabled = !this.stores.editor.get().active && !this.inputLocked;
     this.updateTouchMove(dt, cam.viewYaw);
     const colliders = this.objects.colliders();
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
@@ -408,12 +450,17 @@ export class GameSession {
     this.fader.update(targets, this.avatar.height / 1.7);
     this.roomView.update(dt);
 
-    if (!this.stores.editor.get().active) {
+    if (this.inputLocked) {
+      // Veiled: nothing fires, and zones are looked at afresh once the veil lifts.
+      this.detector.unsettle();
+    } else if (!this.stores.editor.get().active) {
       for (const t of this.detector.update(state.subspace, this.player.x, this.player.z, this.player.touched)) {
         this.session.client.interact(t.objectId, t.trigger);
       }
       const near = this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z);
-      const hint = near ? near.name : null;
+      const goTo = near ? blinkieAction(near) : null;
+      const target = goTo ? normalizeHandle(goTo.handle) : null;
+      const hint = near ? (target ? `${near.name} → @${target}` : near.name) : null;
       if (hint !== this.stores.interactHint.get()) this.stores.interactHint.set(hint);
     } else if (this.stores.interactHint.get() !== null) this.stores.interactHint.set(null);
 

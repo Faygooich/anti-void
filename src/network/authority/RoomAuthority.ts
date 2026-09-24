@@ -559,7 +559,7 @@ export class RoomAuthority {
   /** Personal effects go to the triggering player only; the rest is shared with the room. */
   private routeFx(fx: Fx): void {
     const msg: ServerMessage = { type: 'FX', fx };
-    if (fx.kind === 'image' || fx.kind === 'teleport' || fx.kind === 'guestbook') {
+    if (fx.kind === 'image' || fx.kind === 'teleport' || fx.kind === 'guestbook' || fx.kind === 'portal') {
       const target = this.players.get(fx.playerId);
       if (target) this.send(target, msg);
     } else {

@@ -1,5 +1,6 @@
 import type { MessageKey } from '../i18n/ru';
 import type { ActionType, InteractionAction, ToggleMode } from '../types/interaction';
+import { normalizeHandle } from '../model/handle';
 import { applyVarOp, type ActionContext } from './context';
 import { TOGGLE_OPTIONS, VAR_OP_OPTIONS, type FieldSpec } from './fields';
 
@@ -180,6 +181,21 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [],
     execute: (_a, ctx) => {
       ctx.fx.push({ kind: 'guestbook', playerId: ctx.player.id });
+    },
+  },
+  goToSubspace: {
+    type: 'goToSubspace',
+    label: 'action_goToSubspace',
+    create: () => ({ type: 'goToSubspace', handle: '', customArrival: false, x: 0, z: 0 }),
+    fields: [
+      { key: 'handle', label: 'field_handle', kind: 'text', maxLength: 40 },
+      { key: 'customArrival', label: 'field_customArrival', kind: 'boolean' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
+    ],
+    execute: (a, ctx) => {
+      const handle = normalizeHandle(a.handle) ?? '';
+      ctx.fx.push({ kind: 'portal', playerId: ctx.player.id, handle, arrival: a.customArrival ? { x: a.x, z: a.z } : null });
     },
   },
 };

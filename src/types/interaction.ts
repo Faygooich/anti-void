@@ -43,7 +43,9 @@ export type InteractionAction =
   | { type: 'showImage'; assetId: AssetId | null; seconds: number }
   | { type: 'setLocalVar'; name: string; op: VarOp; value: VarValue }
   | { type: 'setSubspaceVar'; name: string; op: VarOp; value: VarValue }
-  | { type: 'openGuestbook' };
+  | { type: 'openGuestbook' }
+  /** A Blinkie: carry the player to another subspace by its @id ("" = not set up yet). */
+  | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number };
 
 export type ActionType = InteractionAction['type'];
 

@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-24-blinkies',
+    date: '2026-09-24',
+    ru: {
+      title: 'Блинки',
+      paragraphs: [
+        'Теперь в «Создать объект» есть Блинк — кнопка 88×31, как на старых сайтах. Впишите в неё @id любого сабспейса, своего или чужого, и по нажатию E ваша Матия плавно перейдёт туда.',
+        'Так можно делать двери, лестницы и дорожки к друзьям. Место, где вы появитесь, можно выбрать в настройках Блинка.',
+        'Пока у Блинка нет своей картинки, он сам рисует пиксельную кнопку с @id.',
+      ],
+    },
+    en: {
+      title: 'Blinkies',
+      paragraphs: [
+        '“Create object” now has the Blinkie — an 88×31 button like on old websites. Write the @id of any subspace in it, yours or someone else’s, and press E: your Matia smoothly steps over there.',
+        'Use them for doors, stairs and paths to your friends. Where you come out can be set in the Blinkie’s settings.',
+        'Until a Blinkie has a picture of its own, it draws a pixel button with its @id.',
+      ],
+    },
+  },
+  {
     id: '2026-09-24-room-look',
     date: '2026-09-24',
     ru: {

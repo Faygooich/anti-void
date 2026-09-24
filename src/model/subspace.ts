@@ -1,6 +1,6 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
-import type { InteractionRule } from '../types/interaction';
+import type { InteractionAction, InteractionRule } from '../types/interaction';
 import type { RoomSurfaces, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
@@ -104,6 +104,26 @@ export function createGuestbookObject(name: string, x: number, z: number): Spati
   o.collision = { enabled: true, width: 0.6, depth: 0.4 };
   o.rules = [{ id: newId('r_'), enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'always' }], actions: [{ type: 'openGuestbook' }], cooldown: 0.5 }];
   return o;
+}
+
+/**
+ * A Blinkie: a little 88×31 button, like the ones old personal sites traded. Use it and it carries
+ * you to the subspace written in it — a door, a staircase, a link to a friend's place.
+ */
+export function createBlinkieObject(name: string, x: number, z: number): SpatialObject {
+  const o = createSpatialObject(name, x, z);
+  o.sprite = { ...emptySheet(88, 31), pixelArt: true };
+  o.size = { w: 1.4, h: 1.4 * (31 / 88) };
+  o.position = { x, y: 0.6, z };
+  o.collision = { enabled: false, width: 0.8, depth: 0.3 };
+  o.rules = [{ id: newId('r_'), enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'always' }], actions: [{ type: 'goToSubspace', handle: '', customArrival: false, x: 0, z: 0 }], cooldown: 1 }];
+  return o;
+}
+
+/** The "go to a subspace" action that makes an object a Blinkie, if it has one. */
+export function blinkieAction(obj: Readonly<SubspaceObject>): Extract<InteractionAction, { type: 'goToSubspace' }> | null {
+  for (const r of obj.rules) for (const a of r.actions) if (a.type === 'goToSubspace') return a;
+  return null;
 }
 
 export function hasGuestbookObject(subspace: Readonly<SubspaceData>): boolean {

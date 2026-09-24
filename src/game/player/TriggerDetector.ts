@@ -17,6 +17,16 @@ export interface DetectedTrigger {
 export class TriggerDetector {
   private inside = new Set<string>();
   private touching = new Set<string>();
+  /**
+   * False right after arriving: the first look only notes which zones you are already standing
+   * in. Otherwise stepping out of a Blinkie onto another one's "enter area" would bounce you back.
+   */
+  private settled = false;
+
+  /** Call after the Матия appears somewhere new (arrival, teleport). */
+  unsettle(): void {
+    this.settled = false;
+  }
 
   update(subspace: Readonly<SubspaceData>, x: number, z: number, touchedIds: readonly string[]): DetectedTrigger[] {
     const out: DetectedTrigger[] = [];
@@ -32,10 +42,11 @@ export class TriggerDetector {
         const isIn = Math.hypot(x - p.x, z - p.z) <= t.radius;
         if (isIn) nowInside.add(key);
         const wasIn = this.inside.has(key);
-        if (isIn !== wasIn && (handler.edge === 'in') === isIn) out.push({ objectId: obj.id, trigger: t.type });
+        if (this.settled && isIn !== wasIn && (handler.edge === 'in') === isIn) out.push({ objectId: obj.id, trigger: t.type });
       }
     }
     this.inside = nowInside;
+    this.settled = true;
 
     const nowTouching = new Set(touchedIds);
     for (const id of nowTouching) {

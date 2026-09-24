@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
 import { decodeGif, frameAt, isGif, type DecodedGif } from './gif';
+import { paintBlinkie } from './blinkie';
 import { paintPlaceholder, paintShadow, type PlaceholderShape } from './placeholders';
 import type { UvRect } from './sprite';
 
@@ -63,11 +64,26 @@ export class TextureCache {
 
   acquire(assetId: string | null, pixelArt: boolean, shape: PlaceholderShape, frameW: number, frameH: number): SpriteTexture {
     const key = assetId ? `a:${assetId}:${pixelArt ? 'n' : 'l'}` : `p:${shape}:${frameW}x${frameH}`;
+    return this.handle(key, () => {
+      if (assetId) void this.loadInto(key, assetId); // awaits before touching the entry, which exists by then
+      return this.placeholder(shape, frameW, frameH);
+    });
+  }
+
+  /** The painted 88×31 button of a Blinkie that has no picture of its own. */
+  acquireBlinkie(handle: string): SpriteTexture {
+    return this.handle(`b:${handle}`, () => {
+      const tex = new THREE.CanvasTexture(paintBlinkie(handle));
+      this.configure(tex, true);
+      return tex;
+    });
+  }
+
+  private handle(key: string, make: () => THREE.Texture): SpriteTexture {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { texture: this.placeholder(shape, frameW, frameH), anim: null, refs: 0, listeners: new Set() };
+      entry = { texture: make(), anim: null, refs: 0, listeners: new Set() };
       this.entries.set(key, entry);
-      if (assetId) void this.loadInto(key, assetId);
     }
     entry.refs += 1;
     const e = entry;
