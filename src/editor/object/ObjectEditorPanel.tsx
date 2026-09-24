@@ -4,7 +4,7 @@ import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
-import { createBlinkieObject, createGuestbookObject, createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
+import { createBlinkieObject, createGuestbookObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceObject, WallId, WallObject } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
@@ -20,6 +20,7 @@ import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RuleBuilder } from './RuleBuilder';
+import { WindowSection } from './WindowSection';
 
 /** Owner edits are streamed to the authority at most this often while dragging sliders. */
 const SEND_DEBOUNCE_MS = 90;
@@ -184,6 +185,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
   return (
     <div className="stack-sm">
       <BlinkieSection obj={obj} set={set} />
+      {obj.kind === 'wall' && obj.cutout && <WindowSection obj={obj} set={set} update={update} assets={props.assets} />}
       <Section title={t('section_basic')} defaultOpen>
         <TextField label={t('objectName')} value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
         <div className="field">
@@ -280,6 +282,8 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
         )}
       </Section>
 
+      {obj.kind === 'wall' && !obj.cutout && <WindowSection obj={obj} set={set} update={update} assets={props.assets} />}
+
       <Section title={t('section_hitbox')}>
         <HitboxEditor obj={obj} set={set} update={update} assets={props.assets} />
       </Section>
@@ -352,11 +356,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (stored) client.updateObject(fn(stored));
   };
 
-  const create = (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie') => {
-    const p = game.suggestPlacement(kind === 'wall' ? 'wall' : 'spatial');
+  const create = (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie' | 'window') => {
+    const p = game.suggestPlacement(kind === 'wall' || kind === 'window' ? 'wall' : 'spatial');
     const obj =
       p.kind === 'wall'
-        ? createWallObject(t('newPoster'), p.wallId, p.x, p.y)
+        ? kind === 'window'
+          ? createWindowObject(t('windowObject'), p.wallId, p.x, p.y)
+          : createWallObject(t('newPoster'), p.wallId, p.x, p.y)
         : kind === 'guestbook'
           ? createGuestbookObject(t('guestbookObject'), p.x, p.z)
           : kind === 'blinkie'
@@ -402,6 +408,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <span className="small muted">{t(`kind_${k}Hint`)}</span>
             </button>
           ))}
+          <button type="button" className="profile-card" onClick={() => create('window')}>
+            <strong>{t('windowObject')}</strong>
+            <span className="small muted">{t('windowObjectHint')}</span>
+          </button>
           <button type="button" className="profile-card" onClick={() => create('guestbook')}>
             <strong>{t('guestbookObject')}</strong>
             <span className="small muted">{t('guestbookObjectHint')}</span>

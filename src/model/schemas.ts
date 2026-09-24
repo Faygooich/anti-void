@@ -12,8 +12,8 @@ import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
-import type { Hitbox, HitRect, MusicPlayback, MusicTrack, RoomSurfaces, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
-import { WALL_IDS } from '../types/subspace';
+import type { Hitbox, HitRect, MusicPlayback, MusicTrack, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import { REMOVABLE_SURFACES, SKY_FACES, WALL_IDS } from '../types/subspace';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
@@ -220,6 +220,7 @@ export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   wallId: z.enum(WALL_IDS),
   local: vec2,
   depthOffset: finite(0, 5),
+  cutout: z.object({ mask: assetId.nullable(), invert: z.boolean() }).optional(),
 });
 
 export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
@@ -257,23 +258,39 @@ export const musicSchema: z.ZodType<SubspaceMusic> = z.object({
   playback: musicPlaybackSchema,
 });
 
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+
 export const surfaceLookSchema: z.ZodType<SurfaceLook> = z.object({
-  color: z.string().regex(/^#[0-9a-f]{6}$/i).nullable(),
+  color: hexColor.nullable(),
   texture: assetId.nullable(),
   repeat: z.number().int().min(SURFACE.minRepeat).max(SURFACE.maxRepeat),
   pixelArt: z.boolean(),
 });
 
+function defaultSky(): SkyLook {
+  return { kind: 'color', color: null, panorama: null, cube: { east: null, west: null, top: null, bottom: null, south: null, north: null } };
+}
+
 function defaultSurfaces(): RoomSurfaces {
   const look = (): SurfaceLook => ({ color: null, texture: null, repeat: 4, pixelArt: false });
-  return { floor: look(), ceiling: look(), walls: look(), wallOverrides: {} };
+  return { floor: look(), ceiling: look(), walls: look(), wallOverrides: {}, removed: [], sky: defaultSky() };
 }
+
+export const skySchema: z.ZodType<SkyLook> = z.object({
+  kind: z.enum(['color', 'panorama', 'cube']),
+  color: hexColor.nullable(),
+  panorama: assetId.nullable(),
+  cube: z.object(Object.fromEntries(SKY_FACES.map((f) => [f, assetId.nullable()])) as Record<(typeof SKY_FACES)[number], z.ZodNullable<typeof assetId>>),
+});
 
 export const roomSurfacesSchema: z.ZodType<RoomSurfaces> = z.object({
   floor: surfaceLookSchema,
   ceiling: surfaceLookSchema,
   walls: surfaceLookSchema,
   wallOverrides: z.partialRecord(z.enum(WALL_IDS), surfaceLookSchema),
+  // Rooms from before these kept every wall and the white void around.
+  removed: z.array(z.enum(REMOVABLE_SURFACES)).max(REMOVABLE_SURFACES.length).default([]),
+  sky: skySchema.default(defaultSky),
 });
 
 export const subspaceSchema: z.ZodType<SubspaceData> = z.object({

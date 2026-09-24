@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { RENDER, SURFACE } from '../../config/render';
-import { surfaceLook } from '../../model/subspace';
+import { isRemoved, surfaceLook } from '../../model/subspace';
 import { wallFrame } from '../../model/walls';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { RoomDimensions, RoomSurfaces, SurfaceId, SurfaceLook, WallId } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
+import { loadImageCanvas } from './imageCanvas';
+import { WindowHoles, type WindowShape } from './windowHoles';
 
 export interface Surface {
   id: SurfaceId;
@@ -21,10 +23,21 @@ interface TileSource {
   aspect: number;
 }
 
+/** A wall's hole mask cuts its windows out, whatever the wall's own opacity. */
+const WINDOW_CUT = /* glsl */ `
+#ifdef USE_ALPHAMAP
+  if (texture2D(alphaMap, vAlphaMapUv).g < 0.5) discard;
+#endif`;
+
+function cutWindows(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>', WINDOW_CUT);
+}
+
 /**
  * The box: floor, ceiling and four walls — nothing else. Each surface is its own mesh with its
  * own material so the camera can fade exactly the ones in the way. Near-white by default; the
- * editors can paint any surface a colour or lay a picture on it in tiles.
+ * editors can paint any surface a colour or lay a picture on it in tiles, take the ceiling or
+ * walls away, and cut windows into walls.
  */
 export class RoomView {
   readonly group = new THREE.Group();
@@ -37,6 +50,9 @@ export class RoomView {
   private readonly waiting = new Set<string>();
   private readonly unsubscribe: () => void;
   private disposed = false;
+  private readonly holes: WindowHoles;
+  private windows: WindowShape[] = [];
+  private readonly holeKeys = new Map<WallId, string>();
 
   constructor(
     dims: RoomDimensions,
@@ -52,9 +68,11 @@ export class RoomView {
       for (const key of [...this.sources.keys()]) if (key.startsWith(id)) this.sources.delete(key);
       this.paint();
     });
+    this.holes = new WindowHoles(assets, () => this.cutHoles());
     const ids: SurfaceId[] = ['floor', 'ceiling', ...WALL_IDS];
     for (const id of ids) {
       const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, transparent: true });
+      material.onBeforeCompile = cutWindows;
       const mesh = new THREE.Mesh(tintedPlane(id), material);
       mesh.name = `surface:${id}`;
       mesh.userData.surfaceId = id;
@@ -78,6 +96,31 @@ export class RoomView {
     this.paint();
   }
 
+  /** Taken away by the editors: not drawn, never in the way, not a place to put things. */
+  isRemoved(id: SurfaceId): boolean {
+    return isRemoved(this.looks, id);
+  }
+
+  setWindows(windows: WindowShape[]): void {
+    this.windows = windows;
+    this.cutHoles();
+  }
+
+  /** Repaints the hole mask of every wall whose windows changed. */
+  private cutHoles(): void {
+    if (this.disposed) return;
+    for (const id of WALL_IDS) {
+      const key = this.holes.key(id, this.dims, this.windows);
+      if (key === (this.holeKeys.get(id) ?? '')) continue;
+      this.holeKeys.set(id, key);
+      const m = this.surfaces.get(id)!.mesh.material;
+      const old = m.alphaMap;
+      m.alphaMap = this.holes.paint(id, this.dims, this.windows);
+      old?.dispose();
+      if (!!old !== !!m.alphaMap) m.needsUpdate = true;
+    }
+  }
+
   private layout(): void {
     const { width, depth, height } = this.dims;
     const floor = this.surfaces.get('floor')!.mesh;
@@ -90,6 +133,7 @@ export class RoomView {
     ceiling.position.set(0, height, 0);
     for (const id of WALL_IDS) this.layoutWall(id);
     this.paint();
+    this.cutHoles();
   }
 
   /** Colours and pictures of every surface, with the tiles sized to the current room. */
@@ -141,26 +185,13 @@ export class RoomView {
   }
 
   private async load(assetId: string, pixelArt: boolean): Promise<TileSource | null> {
-    const blob = await this.assets.getBlob(assetId);
-    if (!blob) {
+    // Big photos are scaled down: a tiled floor never needs more, and memory stays small.
+    const canvas = await loadImageCanvas(this.assets, assetId, SURFACE.textureMaxSide, !pixelArt);
+    if (canvas === 'missing') {
       this.waiting.add(assetId);
       return null;
     }
-    let bitmap: ImageBitmap;
-    try {
-      bitmap = await createImageBitmap(blob);
-    } catch {
-      return null; // undecodable: the surface keeps its colour
-    }
-    // Big photos are scaled down: a tiled floor never needs more, and memory stays small.
-    const scale = Math.min(1, SURFACE.textureMaxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext('2d')!;
-    ctx.imageSmoothingEnabled = !pixelArt;
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
+    if (!canvas) return null; // undecodable: the surface keeps its colour
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
@@ -197,16 +228,18 @@ export class RoomView {
       m.depthWrite = solid;
       // Faded surfaces draw after the sprites so Матия shows through them.
       s.mesh.renderOrder = solid ? -1 : 10;
-      s.mesh.visible = o > 0.005;
+      s.mesh.visible = o > 0.005 && !this.isRemoved(s.id);
     }
   }
 
   dispose(): void {
     this.disposed = true;
     this.unsubscribe();
+    this.holes.dispose();
     for (const s of this.surfaces.values()) {
       s.mesh.geometry.dispose();
       s.mesh.material.map?.dispose();
+      s.mesh.material.alphaMap?.dispose();
       s.mesh.material.dispose();
     }
     for (const src of this.loaded.values()) src.texture.dispose();

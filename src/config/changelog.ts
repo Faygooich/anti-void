@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-24-windows-sky',
+    date: '2026-09-24',
+    ru: {
+      title: 'Окна и небо',
+      paragraphs: [
+        'Теперь во вкладке «Комната» можно убрать потолок и любые стены (пол остаётся), а в разделе «Пространство вокруг» выбрать, что видно снаружи: цвет, панораму 360° или небо из шести картинок.',
+        'В «Создать объект» появилось Окно — оно прорезает дыру в стене по форме вашей маски: где маска прозрачная, стены нет. Своя картинка окна станет рамой.',
+        'Окном можно сделать и любой настенный объект, а спрятанное окно закрывается.',
+      ],
+    },
+    en: {
+      title: 'Windows and sky',
+      paragraphs: [
+        'The “Room” tab can now remove the ceiling and any walls (the floor stays), and under “Space around” you choose what is seen outside: a colour, a 360° panorama or a sky of six pictures.',
+        '“Create object” now has the Window — it cuts a hole in the wall shaped by your mask: where the mask is transparent, the wall is gone. The window’s own picture becomes its frame.',
+        'Any wall object can become a window too, and a hidden window closes.',
+      ],
+    },
+  },
+  {
     id: '2026-09-24-blinkies',
     date: '2026-09-24',
     ru: {

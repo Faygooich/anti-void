@@ -2,7 +2,7 @@ import { RENDER } from '../../config/render';
 import type { BodyPartId } from '../../types/character';
 
 /** The shapes of the "empty white creature" and of objects without a sprite yet. */
-export type PlaceholderShape = BodyPartId | 'poster' | 'thing';
+export type PlaceholderShape = BodyPartId | 'poster' | 'thing' | 'window';
 
 const MAX_SIDE = 512;
 
@@ -48,6 +48,7 @@ function tracePath(ctx: CanvasRenderingContext2D, shape: PlaceholderShape, w: nu
       ctx.closePath();
       break;
     case 'poster':
+    case 'window':
       roundedRect(ctx, pad, pad, iw, ih, Math.min(iw, ih) * 0.06);
       break;
     case 'thing':
@@ -72,6 +73,14 @@ export function paintPlaceholder(shape: PlaceholderShape, frameW: number, frameH
   const line = Math.max(1.5, Math.min(w, h) * 0.035);
   const pad = line * 1.2;
   tracePath(ctx, shape, w, h, pad);
+  if (shape === 'window') {
+    // Only the outline of the hole, for finding it while editing: the hole itself is in the wall.
+    ctx.setLineDash([line * 3, line * 2]);
+    ctx.lineWidth = line;
+    ctx.strokeStyle = RENDER.windowOutline;
+    ctx.stroke();
+    return canvas;
+  }
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   const shade = ctx.createLinearGradient(0, h * 0.45, 0, h);

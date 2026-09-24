@@ -6,6 +6,9 @@ export const WALL_IDS = ['north', 'east', 'south', 'west'] as const;
 export type WallId = (typeof WALL_IDS)[number];
 /** Room surfaces that can occlude the view (and fade out). */
 export type SurfaceId = WallId | 'floor' | 'ceiling';
+/** Surfaces that can be taken away entirely; the floor always stays. */
+export const REMOVABLE_SURFACES = ['ceiling', ...WALL_IDS] as const;
+export type RemovableSurface = (typeof REMOVABLE_SURFACES)[number];
 
 export interface ObjectAnimation {
   playing: boolean;
@@ -60,6 +63,18 @@ export interface WallObject extends SubspaceObjectBase {
   local: Vec2;
   /** Distance from the wall surface, metres. */
   depthOffset: number;
+  /** Makes the object a window: it cuts a hole in its wall. The object's own picture is the frame. */
+  cutout?: WindowCut;
+}
+
+/**
+ * The hole a window cuts in its wall, the size of the object's frame. Where the mask is
+ * transparent (or black, for a picture without transparency) the wall opens; `invert` swaps that.
+ * No mask: the whole frame is open.
+ */
+export interface WindowCut {
+  mask: AssetId | null;
+  invert: boolean;
 }
 
 export type BillboardMode = 'full' | 'yaw' | 'none';
@@ -132,12 +147,30 @@ export interface SurfaceLook {
   pixelArt: boolean;
 }
 
-/** Floor, ceiling, one look shared by the walls, and walls that differ from it. */
+/** Faces of a sky cube, named by where they are seen: behind which wall, above, below. */
+export const SKY_FACES = ['north', 'east', 'south', 'west', 'top', 'bottom'] as const;
+export type SkyFace = (typeof SKY_FACES)[number];
+
+/**
+ * What is around the room — seen through windows and where walls are taken away: a plain colour,
+ * a 360° panorama (equirectangular, 2:1) or a cube of six pictures.
+ */
+export interface SkyLook {
+  kind: 'color' | 'panorama' | 'cube';
+  /** '#rrggbb', or null for the default near-white. Also shows while pictures load and in empty cube faces. */
+  color: string | null;
+  panorama: AssetId | null;
+  cube: Record<SkyFace, AssetId | null>;
+}
+
+/** Floor, ceiling, one look shared by the walls, and walls that differ from it; what's gone; what's around. */
 export interface RoomSurfaces {
   floor: SurfaceLook;
   ceiling: SurfaceLook;
   walls: SurfaceLook;
   wallOverrides: Partial<Record<WallId, SurfaceLook>>;
+  removed: RemovableSurface[];
+  sky: SkyLook;
 }
 
 export interface SubspaceData {

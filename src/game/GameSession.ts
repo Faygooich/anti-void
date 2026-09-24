@@ -29,6 +29,8 @@ import { TriggerDetector } from './player/TriggerDetector';
 import { TextureCache } from './rendering/TextureCache';
 import { groundAt } from './room/collision';
 import { RoomView } from './room/RoomView';
+import { SkyView } from './room/SkyView';
+import { windowShapes } from './room/windowHoles';
 
 export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: WallId; x: number; y: number };
 
@@ -60,6 +62,7 @@ export class GameSession {
   readonly engine: Engine;
   private readonly textures: TextureCache;
   private readonly roomView: RoomView;
+  private readonly sky: SkyView;
   private readonly objects: ObjectLayer;
   private readonly cameraCtl: IsoCameraController;
   private readonly fader: OcclusionFader;
@@ -105,6 +108,9 @@ export class GameSession {
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     const state = session.client.state;
     this.roomView = new RoomView(state.subspace.room, state.subspace.surfaces, assets, this.engine.maxAnisotropy);
+    this.roomView.setWindows(windowShapes(state.subspace.objects));
+    this.sky = new SkyView(this.engine.scene, assets, this.engine.renderer.capabilities.maxTextureSize);
+    this.sky.set(state.subspace.surfaces.sky);
     this.objects = new ObjectLayer(this.textures, state);
     this.engine.scene.add(this.roomView.group, this.objects.group);
 
@@ -204,10 +210,16 @@ export class GameSession {
       state.events.on('reset', () => {
         this.roomView.setSurfaces(state.subspace.surfaces);
         this.roomView.resize(state.subspace.room);
+        this.roomView.setWindows(windowShapes(state.subspace.objects));
+        this.sky.set(state.subspace.surfaces.sky);
       }),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') this.roomView.resize(op.room);
-        if (op.op === 'surfacesSet') this.roomView.setSurfaces(op.surfaces);
+        if (op.op === 'surfacesSet') {
+          this.roomView.setSurfaces(op.surfaces);
+          this.sky.set(op.surfaces.sky);
+        }
+        if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') this.roomView.setWindows(windowShapes(state.subspace.objects));
         if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
           const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
           if (track) this.system('music', track.name);
@@ -338,8 +350,8 @@ export class GameSession {
     for (const hit of this.raycaster.intersectObjects(surfaces, false)) {
       const id = hit.object.userData.surfaceId as SurfaceId;
       const room = this.roomView.dimensions;
-      // Skip surfaces the camera has faded out — the user is looking through them.
-      if (this.roomView.surfaces.get(id)!.opacity.target < 0.5) continue;
+      // Skip surfaces the camera has faded out — the user is looking through them — and those taken away.
+      if (this.roomView.surfaces.get(id)!.opacity.target < 0.5 || this.roomView.isRemoved(id)) continue;
       if (id === 'floor') return { kind: 'floor', x: hit.point.x, z: hit.point.z };
       if ((WALL_IDS as readonly string[]).includes(id)) {
         const wallId = id as WallId;
@@ -651,6 +663,7 @@ export class GameSession {
     this.remotes.dispose();
     this.avatar.dispose();
     this.roomView.dispose();
+    this.sky.dispose();
     this.walkMarker.geometry.dispose();
     this.walkMarker.material.dispose();
     this.textures.dispose();

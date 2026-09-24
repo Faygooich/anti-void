@@ -42,6 +42,8 @@ export const RENDER = {
   /** Faint outline drawn around the placeholder creature so white stays readable on white. */
   placeholderOutline: 'rgba(120, 112, 104, 0.28)',
   placeholderShade: 'rgba(120, 112, 104, 0.07)',
+  /** Dashed edge of a window without a frame, shown only while editing. */
+  windowOutline: 'rgba(92, 104, 220, 0.85)',
   contactShadowOpacity: 0.16,
 } as const;
 

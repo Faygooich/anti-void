@@ -1,7 +1,7 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
-import type { RoomSurfaces, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallId, WallObject } from '../types/subspace';
+import type { RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
 
@@ -25,8 +25,16 @@ export function createSurfaceLook(): SurfaceLook {
   return { color: null, texture: null, repeat: 4, pixelArt: false };
 }
 
+export function createSky(): SkyLook {
+  return { kind: 'color', color: null, panorama: null, cube: { east: null, west: null, top: null, bottom: null, south: null, north: null } };
+}
+
 export function createSurfaces(): RoomSurfaces {
-  return { floor: createSurfaceLook(), ceiling: createSurfaceLook(), walls: createSurfaceLook(), wallOverrides: {} };
+  return { floor: createSurfaceLook(), ceiling: createSurfaceLook(), walls: createSurfaceLook(), wallOverrides: {}, removed: [], sky: createSky() };
+}
+
+export function isRemoved(surfaces: RoomSurfaces, id: SurfaceId): boolean {
+  return id !== 'floor' && surfaces.removed.includes(id as RemovableSurface);
 }
 
 /** What a surface actually shows: a wall uses its own look if it has one, else the shared one. */
@@ -37,7 +45,8 @@ export function surfaceLook(surfaces: RoomSurfaces, id: SurfaceId): SurfaceLook 
 
 export function surfaceAssetIds(surfaces: RoomSurfaces): string[] {
   const looks = [surfaces.floor, surfaces.ceiling, surfaces.walls, ...Object.values(surfaces.wallOverrides)];
-  return [...new Set(looks.flatMap((l) => (l?.texture ? [l.texture] : [])))];
+  const sky = [surfaces.sky.panorama, ...Object.values(surfaces.sky.cube)];
+  return [...new Set([...looks.map((l) => l?.texture), ...sky].filter((id): id is string => !!id))];
 }
 
 export function createMusic(): SubspaceMusic {
@@ -92,6 +101,20 @@ export function createSpatialObject(name: string, x: number, z: number): Spatial
     tilt: { x: 0, z: 0 },
     collision: { enabled: true, width: 0.8, depth: 0.5 },
   };
+}
+
+/**
+ * A window: a wall object that cuts a hole in its wall. Without a picture it is only the hole;
+ * a picture on it becomes the frame.
+ */
+export function createWindowObject(name: string, wallId: WallId, x: number, y: number): WallObject {
+  const o = createWallObject(name, wallId, x, y);
+  o.sprite = emptySheet(400, 400);
+  o.size = { w: 1.4, h: 1.4 };
+  o.depthOffset = 0;
+  o.hitbox = { mode: 'sprite', rects: [] };
+  o.cutout = { mask: null, invert: false };
+  return o;
 }
 
 /**
@@ -153,6 +176,7 @@ export function duplicateObject(obj: SubspaceObject): SubspaceObject {
 export function objectAssetIds(obj: SubspaceObject): string[] {
   const ids = new Set<string>();
   if (obj.sprite.assetId) ids.add(obj.sprite.assetId);
+  if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
   for (const rule of obj.rules) {
     for (const a of rule.actions) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);

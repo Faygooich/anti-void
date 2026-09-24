@@ -132,12 +132,15 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const a = Math.max(0, Math.min(1.05, this.appear.update(dt)));
     const visibleTarget = o.visible ? 1 : this.editorMode ? GHOST_OPACITY : 0;
     const m = this.mesh.material;
-    m.opacity = Math.min(1, a * visibleTarget) * fade;
+    // A window without a frame is only its hole; its outline shows while editing.
+    const bareHole = this.isBareWindow() && !this.editorMode;
+    m.opacity = bareHole ? 0 : Math.min(1, a * visibleTarget) * fade;
     m.transparent = true;
     m.depthWrite = m.opacity > 0.95;
     // Faded with its wall: drawn after the wall so the room behind shows through both.
     this.mesh.renderOrder = fade < 0.985 ? 11 : 0;
-    this.mesh.visible = m.opacity > 0.01;
+    // Still there to click while invisible.
+    this.mesh.visible = bareHole ? o.visible && a > 0.01 : m.opacity > 0.01;
     m.color.lerpColors(WHITE, SELECTED_TINT, this.selected && this.editorMode ? 1 : 0);
 
     const sq = this.squash.update(dt);
@@ -173,9 +176,13 @@ export abstract class ObjectView<T extends SubspaceObject> {
     setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, s.vertical);
   }
 
+  private isBareWindow(): boolean {
+    return this.object.kind === 'wall' && !!this.object.cutout && !this.object.sprite.assetId;
+  }
+
   private bindTexture(): void {
     const s = this.object.sprite;
-    const shape = this.object.kind === 'wall' ? 'poster' : 'thing';
+    const shape = this.isBareWindow() ? 'window' : this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
     const size = sheetSize(s, frames);
     // A Blinkie without a picture paints its own button, showing where it leads.

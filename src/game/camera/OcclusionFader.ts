@@ -13,18 +13,19 @@ export class OcclusionFader {
   private raycaster = new THREE.Raycaster();
   private dir = new THREE.Vector3();
   private point = new THREE.Vector3();
-  private meshes: THREE.Object3D[];
+  private readonly meshes: THREE.Object3D[] = [];
 
   constructor(
     private readonly room: RoomView,
     private readonly camera: THREE.Camera,
-  ) {
-    this.meshes = [...room.surfaces.values()].map((s) => s.mesh);
-  }
+  ) {}
 
   update(targets: readonly THREE.Vector3[], heightScale: number): void {
     const blocking = new Set<SurfaceId>();
     const origin = this.camera.position;
+    // Surfaces taken away are never in the way.
+    this.meshes.length = 0;
+    for (const s of this.room.surfaces.values()) if (!this.room.isRemoved(s.id)) this.meshes.push(s.mesh);
     for (const target of targets) {
       for (const h of OCCLUSION.samples) {
         this.point.set(target.x, target.y + h * heightScale, target.z);

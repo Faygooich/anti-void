@@ -1,17 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_IMAGE_BYTES } from '../../config/character';
 import { SURFACE } from '../../config/render';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { RoomSurfaces, SurfaceLook, WallId } from '../../types/subspace';
+import type { RemovableSurface, RoomSurfaces, SkyFace, SkyLook, SurfaceLook, WallId } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
-import { DropZone } from '../../ui/dnd';
-import { Button, Note, Section, Slider, Toggle } from '../../ui/primitives/controls';
-import { pickFile } from '../../utils/download';
+import { Button, Section, Segmented, Slider, Toggle } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
-import { inspectImage } from '../imageValidation';
-import { useAssetUrl } from '../useAssetUrl';
+import { ImagePicker } from './ImagePicker';
 
 /** Same pacing as object edits: sliders stream, remote echoes of our own edits don't jump back. */
 const SEND_DEBOUNCE_MS = 90;
@@ -20,66 +16,29 @@ const LOCAL_EDIT_GRACE_MS = 600;
 /** The picker needs some colour to start from; the default tone is near-white anyway. */
 const PICKER_START = '#ffffff';
 
+/** A colour with a way back to the default near-white. */
+function ColorRow(props: { color: string | null; onChange(color: string | null): void }) {
+  const { t } = useI18n();
+  return (
+    <div className="row">
+      <span className="small grow">{t('surfaceColor')}</span>
+      <input type="color" className="color-input" aria-label={t('surfaceColor')} value={props.color ?? PICKER_START} onChange={(e) => props.onChange(e.target.value)} />
+      <Button size="sm" variant="ghost" disabled={!props.color} onClick={() => props.onChange(null)}>
+        {t('surfaceColorReset')}
+      </Button>
+    </div>
+  );
+}
+
 /** One surface: a colour, a tiled picture, or both (the colour tints the picture). */
 function LookEditor(props: { look: SurfaceLook; onChange(look: SurfaceLook): void; assets: AssetStore; repeatHint: MessageKey }) {
   const { t } = useI18n();
-  const { look, onChange, assets } = props;
-  const url = useAssetUrl(assets, look.texture);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-
-  const uploadFile = async (file: File) => {
-    setBusy(true);
-    try {
-      const info = await inspectImage(file);
-      if (!info.ok) return setProblem(info.reason === 'tooBig' ? t('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1048576) }) : t('imageUnreadable'));
-      const meta = await assets.importFile(file, file.name, 'image');
-      setProblem(null);
-      onChange({ ...look, texture: meta.id });
-    } catch {
-      setProblem(t('imageUnreadable'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const upload = async () => {
-    const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-    if (file) await uploadFile(file);
-  };
+  const { look, onChange } = props;
 
   return (
     <div className="stack-sm">
-      <div className="row">
-        <span className="small grow">{t('surfaceColor')}</span>
-        <input
-          type="color"
-          className="color-input"
-          aria-label={t('surfaceColor')}
-          value={look.color ?? PICKER_START}
-          onChange={(e) => onChange({ ...look, color: e.target.value })}
-        />
-        <Button size="sm" variant="ghost" disabled={!look.color} onClick={() => onChange({ ...look, color: null })}>
-          {t('surfaceColorReset')}
-        </Button>
-      </div>
-      <DropZone className="row" kinds={['image']} disabled={busy} hint={t('dropImage')} onFiles={([f]) => void uploadFile(f!)} onReject={() => setProblem(t('imageUnreadable'))}>
-        <div className="thumb">{url ? <img src={url} alt="" /> : <span />}</div>
-        <div className="stack-sm grow">
-          <span className="small">{look.texture ? t('surfaceTexture') : t('surfaceNoTexture')}</span>
-          <div className="row-wrap">
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
-              {busy ? t('imageProcessing') : look.texture ? t('replaceImage') : t('uploadImage')}
-            </Button>
-            {look.texture && !busy && (
-              <Button size="sm" variant="ghost" onClick={() => onChange({ ...look, texture: null })}>
-                {t('removeImage')}
-              </Button>
-            )}
-          </div>
-          <span className="tiny muted">{t('orDragHere')}</span>
-        </div>
-      </DropZone>
+      <ColorRow color={look.color} onChange={(color) => onChange({ ...look, color })} />
+      <ImagePicker assetId={look.texture} onChange={(texture) => onChange({ ...look, texture })} assets={props.assets} label={t('surfaceTexture')} emptyLabel={t('surfaceNoTexture')} />
       {look.texture && (
         <>
           <Slider label={t('surfaceRepeat')} value={look.repeat} min={SURFACE.minRepeat} max={SURFACE.maxRepeat} step={1} format={(v) => `×${v}`} onChange={(repeat) => onChange({ ...look, repeat })} />
@@ -88,14 +47,62 @@ function LookEditor(props: { look: SurfaceLook; onChange(look: SurfaceLook): voi
           {look.color && <span className="tiny muted">{t('surfaceTintHint')}</span>}
         </>
       )}
-      {problem && <Note tone="error">{problem}</Note>}
+    </div>
+  );
+}
+
+/** Cube faces in the order people think of them: up, around, down. */
+const FACE_ORDER: readonly SkyFace[] = ['top', 'north', 'east', 'south', 'west', 'bottom'];
+
+/** What surrounds the room: a colour, a 360° panorama or six pictures of a cube. */
+function SkyEditor(props: { sky: SkyLook; onChange(sky: SkyLook): void; assets: AssetStore }) {
+  const { t } = useI18n();
+  const { sky, onChange } = props;
+  return (
+    <div className="stack-sm">
+      <span className="tiny muted">{t('skyHint')}</span>
+      <ColorRow color={sky.color} onChange={(color) => onChange({ ...sky, color })} />
+      <Segmented<SkyLook['kind']>
+        value={sky.kind}
+        onChange={(kind) => onChange({ ...sky, kind })}
+        options={[
+          { value: 'color', label: t('sky_color') },
+          { value: 'panorama', label: t('sky_panorama') },
+          { value: 'cube', label: t('sky_cube') },
+        ]}
+      />
+      {sky.kind === 'panorama' && (
+        <>
+          <ImagePicker assetId={sky.panorama} onChange={(panorama) => onChange({ ...sky, panorama })} assets={props.assets} label={t('skyPanorama')} emptyLabel={t('skyNoPicture')} />
+          <span className="tiny muted">{t('skyPanoramaHint')}</span>
+        </>
+      )}
+      {sky.kind === 'cube' && (
+        <>
+          <span className="tiny muted">{t('skyCubeHint')}</span>
+          {FACE_ORDER.map((face) => {
+            const name = t(`skyFace_${face}` as MessageKey);
+            return (
+              <ImagePicker
+                key={face}
+                assetId={sky.cube[face]}
+                onChange={(id) => onChange({ ...sky, cube: { ...sky.cube, [face]: id } })}
+                assets={props.assets}
+                label={name}
+                emptyLabel={t('skyFaceEmpty', { face: name })}
+              />
+            );
+          })}
+        </>
+      )}
     </div>
   );
 }
 
 /**
  * The room itself: floor, walls and ceiling — each a colour or a picture laid in tiles. The walls
- * share one look; any wall can be given its own.
+ * share one look; any wall can be given its own. The ceiling and any wall can be taken away, and
+ * whatever is then seen around the room can be a colour or a sky.
  */
 export function RoomSurfacesForm(props: { game: GameSession; assets: AssetStore }) {
   const { t } = useI18n();
@@ -131,6 +138,13 @@ export function RoomSurfacesForm(props: { game: GameSession; assets: AssetStore 
     set({ ...draft, wallOverrides });
   };
 
+  const removed = (id: RemovableSurface) => draft.removed.includes(id);
+  const setRemoved = (ids: readonly RemovableSurface[], on: boolean) => {
+    const rest = draft.removed.filter((r) => !ids.includes(r));
+    set({ ...draft, removed: on ? [...rest, ...ids] : rest });
+  };
+  const standing = WALL_IDS.filter((id) => !removed(id));
+
   return (
     <div className="stack-sm">
       <span className="tiny muted">{t('surfacesHint')}</span>
@@ -138,21 +152,39 @@ export function RoomSurfacesForm(props: { game: GameSession; assets: AssetStore 
         <LookEditor look={draft.floor} onChange={(floor) => set({ ...draft, floor })} assets={props.assets} repeatHint="surfaceRepeatHint" />
       </Section>
       <Section title={t('surface_walls')}>
-        <LookEditor look={draft.walls} onChange={(walls) => set({ ...draft, walls })} assets={props.assets} repeatHint="surfaceRepeatHint" />
-        <hr className="divider" />
-        <span className="tiny muted">{t('surfaceOwnWallHint')}</span>
-        {WALL_IDS.map((id) => {
-          const own = draft.wallOverrides[id];
-          return (
-            <div key={id} className="stack-sm">
-              <Toggle label={t('surfaceOwnWall', { wall: t(`wall_${id}` as MessageKey) })} checked={!!own} onChange={(on) => setWall(id, on ? { ...draft.walls } : null)} />
-              {own && <LookEditor look={own} onChange={(look) => setWall(id, look)} assets={props.assets} repeatHint="surfaceRepeatHintWall" />}
+        <Toggle label={t('surfaceRemoveWalls')} checked={standing.length === 0} onChange={(on) => setRemoved(WALL_IDS, on)} />
+        {standing.length === 0 ? (
+          <span className="tiny muted">{t('surfaceNoWallsHint')}</span>
+        ) : (
+          <>
+            <span className="tiny muted">{t('surfaceStandingWalls')}</span>
+            <div className="grid-2">
+              {WALL_IDS.map((id) => (
+                <Toggle key={id} label={t(`wall_${id}` as MessageKey)} checked={!removed(id)} onChange={(on) => setRemoved([id], !on)} />
+              ))}
             </div>
-          );
-        })}
+            <hr className="divider" />
+            <LookEditor look={draft.walls} onChange={(walls) => set({ ...draft, walls })} assets={props.assets} repeatHint="surfaceRepeatHint" />
+            <hr className="divider" />
+            <span className="tiny muted">{t('surfaceOwnWallHint')}</span>
+            {standing.map((id) => {
+              const own = draft.wallOverrides[id];
+              return (
+                <div key={id} className="stack-sm">
+                  <Toggle label={t('surfaceOwnWall', { wall: t(`wall_${id}` as MessageKey) })} checked={!!own} onChange={(on) => setWall(id, on ? { ...draft.walls } : null)} />
+                  {own && <LookEditor look={own} onChange={(look) => setWall(id, look)} assets={props.assets} repeatHint="surfaceRepeatHintWall" />}
+                </div>
+              );
+            })}
+          </>
+        )}
       </Section>
       <Section title={t('surface_ceiling')}>
-        <LookEditor look={draft.ceiling} onChange={(ceiling) => set({ ...draft, ceiling })} assets={props.assets} repeatHint="surfaceRepeatHint" />
+        <Toggle label={t('surfaceRemoveCeiling')} checked={removed('ceiling')} onChange={(on) => setRemoved(['ceiling'], on)} />
+        {!removed('ceiling') && <LookEditor look={draft.ceiling} onChange={(ceiling) => set({ ...draft, ceiling })} assets={props.assets} repeatHint="surfaceRepeatHint" />}
+      </Section>
+      <Section title={t('surface_sky')}>
+        <SkyEditor sky={draft.sky} onChange={(sky) => set({ ...draft, sky })} assets={props.assets} />
       </Section>
     </div>
   );

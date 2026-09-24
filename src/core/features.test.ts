@@ -8,7 +8,8 @@ import { frameAt, isGif } from '../game/rendering/gif';
 import { fitRects, hitRectsContain } from '../model/hitbox';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { createDefaultCharacter } from '../model/character';
-import { createEmptySubspace, createMusic, createSpatialObject, surfaceLook } from '../model/subspace';
+import { createEmptySubspace, createMusic, createSpatialObject, createWallObject, createWindowObject, isRemoved, objectAssetIds, surfaceAssetIds, surfaceLook } from '../model/subspace';
+import { holeAlpha, windowShapes } from '../game/room/windowHoles';
 import type { MusicTrack, SpatialObject } from '../types/subspace';
 import { configureMusic, controlMusic, currentTrack, musicPosition } from './music';
 
@@ -203,6 +204,17 @@ describe('GIF timing and old files', () => {
     expect(parsed.surfaces.floor).toEqual({ color: null, texture: null, repeat: 4, pixelArt: false });
     expect(parsed.surfaces.wallOverrides).toEqual({});
   });
+
+  it('rooms saved before removable walls and the sky keep every wall and the white void', () => {
+    const s = createEmptySubspace('старый');
+    const surfaces = s.surfaces as unknown as Record<string, unknown>;
+    delete surfaces.removed;
+    delete surfaces.sky;
+    const parsed = subspaceSchema.parse(s);
+    expect(parsed.surfaces.removed).toEqual([]);
+    expect(parsed.surfaces.sky.kind).toBe('color');
+    expect(parsed.surfaces.sky.color).toBeNull();
+  });
 });
 
 describe('room surfaces', () => {
@@ -218,5 +230,48 @@ describe('room surfaces', () => {
     expect(subspaceSchema.safeParse(s).success).toBe(false);
     s.surfaces.floor = { ...s.surfaces.floor, repeat: 4, color: 'red; background: url(x)' };
     expect(subspaceSchema.safeParse(s).success).toBe(false);
+  });
+
+  it('the ceiling and walls can be taken away, never the floor; sky pictures travel with the room', () => {
+    const s = createEmptySubspace('без стен');
+    s.surfaces.removed = ['ceiling', 'north'];
+    expect(isRemoved(s.surfaces, 'ceiling')).toBe(true);
+    expect(isRemoved(s.surfaces, 'north')).toBe(true);
+    expect(isRemoved(s.surfaces, 'south')).toBe(false);
+    expect(isRemoved(s.surfaces, 'floor')).toBe(false);
+    expect(subspaceSchema.parse(s).surfaces.removed).toEqual(['ceiling', 'north']);
+    expect(subspaceSchema.safeParse({ ...s, surfaces: { ...s.surfaces, removed: ['floor'] } }).success).toBe(false);
+
+    s.surfaces.sky = { ...s.surfaces.sky, kind: 'cube', panorama: 'b'.repeat(64), cube: { ...s.surfaces.sky.cube, top: 'c'.repeat(64) } };
+    expect(surfaceAssetIds(s.surfaces).sort()).toEqual(['b'.repeat(64), 'c'.repeat(64)]);
+    expect(subspaceSchema.parse(s).surfaces.sky.cube.top).toBe('c'.repeat(64));
+  });
+});
+
+describe('windows', () => {
+  it('a window object cuts its wall where it stands; hidden windows and posters do not', () => {
+    const w = createWindowObject('окно', 'east', 1, 2);
+    w.cutout = { mask: 'd'.repeat(64), invert: true };
+    w.scale = 2;
+    const hidden = { ...createWindowObject('закрыто', 'west', 0, 1), visible: false };
+    const shapes = windowShapes([w, hidden, createWallObject('постер', 'north', 0, 1), createSpatialObject('x', 0, 0)]);
+    expect(shapes).toHaveLength(1);
+    expect(shapes[0]).toMatchObject({ wallId: 'east', x: 1, y: 2, w: w.size.w * 2, h: w.size.h * 2, mask: 'd'.repeat(64), invert: true });
+    expect(objectAssetIds(w)).toContain('d'.repeat(64));
+    const s = createEmptySubspace('с окном');
+    s.objects = [w, createWallObject('старый постер', 'north', 0, 1)];
+    const parsed = subspaceSchema.parse(s);
+    expect(parsed.objects[0]).toMatchObject({ cutout: { mask: 'd'.repeat(64), invert: true } });
+    expect(parsed.objects[1]).not.toHaveProperty('cutout');
+  });
+
+  it('masks open the wall where transparent, or where dark when the picture has no transparency', () => {
+    const px = (...p: number[][]) => new Uint8ClampedArray(p.flat());
+    // With transparency: alpha decides, colour does not.
+    expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 0]), false)]).toEqual([0, 255]);
+    expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 0]), true)]).toEqual([255, 0]);
+    // Fully opaque: black opens, white stays.
+    expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 255]), false)]).toEqual([255, 0]);
+    expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 255]), true)]).toEqual([0, 255]);
   });
 });
