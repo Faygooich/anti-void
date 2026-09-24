@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
+import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { createGuestbookObject, createSpatialObject, createWallObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -284,6 +285,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
  */
 export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore; startWith: 'choose' | 'list'; onDone(): void }) {
   const { t } = useI18n();
+  const touch = useStore(touchUI);
   const { game } = props;
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
@@ -395,7 +397,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <Button size="sm" onClick={() => setChoosing(true)}>
                 + {t('addObject')}
               </Button>
-              {!draft && objects.length > 0 && <span className="tiny muted">{t('selectHint')}</span>}
+              {!draft && objects.length > 0 && <span className="tiny muted">{t(touch ? 'selectHintTouch' : 'selectHint')}</span>}
             </div>
           </div>
           {draft && (

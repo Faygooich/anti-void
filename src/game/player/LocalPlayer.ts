@@ -26,6 +26,11 @@ export class LocalPlayer {
   touched: string[] = [];
   /** Height of what the feet rest on right now: 0 on the floor, the top of an object on it. */
   groundY = 0;
+  /**
+   * Phone controls (joystick or tap-to-walk): a screen-relative direction like the keys give,
+   * x to the right and z towards the camera. Keys win whenever any movement key is held.
+   */
+  touch: { x: number; z: number; run: boolean } | null = null;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -62,13 +67,18 @@ export class LocalPlayer {
       if (keys.isDown('up')) iz -= 1;
       if (keys.isDown('down')) iz += 1;
     }
+    const touch = this.enabled && ix === 0 && iz === 0 ? this.touch : null;
+    if (touch) {
+      ix = touch.x;
+      iz = touch.z;
+    }
     const len = Math.hypot(ix, iz);
     // Diagonals are normalised: holding W+D is not faster than W.
     if (len > 0) {
       ix /= len;
       iz /= len;
     }
-    this.running = this.enabled && keys.isDown('run');
+    this.running = this.enabled && (keys.isDown('run') || (touch !== null && len > 0 && touch.run));
     const speed = MOVEMENT.walkSpeed * profile.walkSpeed * (this.running ? MOVEMENT.runMultiplier : 1);
     // Screen-relative: "up" walks away from the camera.
     const sin = Math.sin(cameraYaw);

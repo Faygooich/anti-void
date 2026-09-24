@@ -4,6 +4,7 @@ import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { GameSession } from '../../game/GameSession';
+import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { resolveProfile } from '../../model/profiles';
@@ -22,11 +23,43 @@ import { ManualHostDialog } from './game/ManualHostDialog';
 import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
 import { SettingsDialog } from './game/SettingsDialog';
+import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
+
+const TOUCH_MODES: TouchMode[] = ['tap', 'joystick'];
+
+/** Phones only: fill the screen (hides the browser bars) and hold landscape where allowed. */
+function enterFullscreen(): void {
+  const el = document.documentElement;
+  if (document.fullscreenElement || !el.requestFullscreen) return;
+  void el
+    .requestFullscreen({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as ScreenOrientation & { lock?(o: string): Promise<void> }).lock?.('landscape'))
+    .catch(() => undefined);
+}
+
+/** Phones held upright see this over the subspace: the room is played in landscape. */
+function RotateHint() {
+  const { t } = useI18n();
+  return (
+    <div className="rotate-hint">
+      <div className="stack center">
+        <div className="rotate-phone" aria-hidden />
+        <strong style={{ fontWeight: 500 }}>{t('rotatePhone')}</strong>
+        <span className="small muted">{t('rotatePhoneText')}</span>
+        {document.fullscreenEnabled && (
+          <Button variant="ghost" onClick={enterFullscreen}>
+            {t('fullscreen')}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Hud(props: { game: GameSession; session: NetworkSession; character: CharacterData }) {
   const app = useApp();
@@ -41,6 +74,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const role = useStore(client.role);
   const signaling = useStore(session.signaling);
   const music = useStore(game.music.status);
+  const touch = useStore(touchUI);
+  const touchMode = useStore(touchControls);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -145,7 +180,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <GuestbookDialog game={game} />
       <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
-          <div className="chip">
+          <div className="chip hud-your-matia">
             <span className="muted">{t('yourMatia')}:</span> <strong style={{ fontWeight: 500 }}>{props.character.name}</strong>
           </div>
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
@@ -213,6 +248,26 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
                     {t('langSwitch')}
                   </Button>
+                  {touch && (
+                    <>
+                      <hr className="divider" />
+                      <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                        <span className="tiny muted">{t('touchControls')}</span>
+                        <div className="segmented">
+                          {TOUCH_MODES.map((m) => (
+                            <button key={m} type="button" aria-pressed={touchMode === m} onClick={() => setTouchControls(m)}>
+                              {t(`touchControls_${m}`)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {document.fullscreenEnabled && (
+                        <Button variant="ghost" onClick={closeMenu(enterFullscreen)}>
+                          {t('fullscreen')}
+                        </Button>
+                      )}
+                    </>
+                  )}
                   <hr className="divider" />
                   <Button variant="ghost" onClick={() => app.leaveGame()}>
                     {t('exit')}
@@ -228,18 +283,29 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
         <div className="hud-bc">
           {hint && !editor.active ? (
-            <div className="hint-pill float-in" key={hint}>
-              <span className="kbd">E</span> {hint}
-            </div>
+            touch ? (
+              <button type="button" className="hint-pill touch-use float-in" key={hint} onClick={() => game.interactNearest()}>
+                {t('touchUse')}: {hint}
+              </button>
+            ) : (
+              <div className="hint-pill float-in" key={hint}>
+                <span className="kbd">E</span> {hint}
+              </div>
+            )
           ) : editor.placing ? (
-            <div className="hint-pill float-in">{t('placeHint')}</div>
+            <div className="hint-pill float-in">{t(touch ? 'placeHintTouch' : 'placeHint')}</div>
           ) : music.blocked ? (
-            <div className="hint-pill float-in tiny">{t('musicBlocked')}</div>
+            <div className="hint-pill float-in tiny">{t(touch ? 'musicBlockedTouch' : 'musicBlocked')}</div>
           ) : (
-            showControls && !editor.active && <div className="hint-pill float-in tiny muted">{t('controlsHint')}</div>
+            showControls &&
+            !editor.active && (
+              <div className="hint-pill float-in tiny muted">{t(touch ? (touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick') : 'controlsHint')}</div>
+            )
           )}
         </div>
       </div>
+
+      {touch && !editor.active && !musicOpen && <TouchControls game={game} />}
 
       {editor.active && <ObjectEditorPanel game={game} assets={app.persistence.assets} startWith={editorStart} onDone={() => game.exitEditor()} />}
       {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
@@ -302,6 +368,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
   const app = useApp();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [game, setGame] = useState<GameSession | null>(null);
+  const touch = useStore(touchUI);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -321,6 +388,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     <div className="game">
       <canvas ref={canvasRef} className="world" />
       {game && <Hud game={game} session={props.session} character={props.character} />}
+      {touch && <RotateHint />}
     </div>
   );
 }

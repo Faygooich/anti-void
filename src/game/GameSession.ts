@@ -19,6 +19,7 @@ import { MusicPlayer } from './audio/MusicPlayer';
 import { GameStores, type ChatLine } from './GameStores';
 import { Keyboard } from './input/Keyboard';
 import { PointerInput } from './input/PointerInput';
+import { touchControls, touchUI } from './input/touch';
 import { ObjectLayer } from './objects/ObjectLayer';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
@@ -40,6 +41,11 @@ const SPAWN_SPREAD = 1.2;
 /** Where a new spatial object appears relative to the Матия: to the side and a bit further away. */
 const NEW_OBJECT_SIDE = 1.5;
 const NEW_OBJECT_AHEAD = 0.9;
+/** Tap-to-walk: close enough to the tapped spot, metres. */
+const WALK_ARRIVE = 0.18;
+/** Tap-to-walk gives up when the Матия gets no closer than this over `WALK_STUCK_S` (a wall, a crate). */
+const WALK_PROGRESS = 0.05;
+const WALK_STUCK_S = 0.45;
 
 /**
  * One running subspace: 3D world + local Матия + remote Матии + network session.
@@ -73,6 +79,12 @@ export class GameSession {
   private selfUsername = '';
   private lastTrack: string | null = null;
   private chatSeq = 0;
+  /** Phone controls: where a tap sent the Матия, and the ring marking it on the floor. */
+  private walkTarget: { x: number; z: number; best: number; since: number } | null = null;
+  private readonly walkMarker: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
+  /** Phone controls: the run toggle (tap mode) and the joystick's current push. */
+  private touchRun = false;
+  private stick: { x: number; z: number; run: boolean } | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -115,7 +127,19 @@ export class GameSession {
       onClick: (x, y) => this.click(x, y),
       onWheel: (steps) => this.cameraCtl.zoom(steps),
       onHover: () => this.bump(),
+      onPinch: (scale) => {
+        this.bump();
+        this.cameraCtl.zoomScale(scale);
+      },
     });
+
+    this.walkMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.16, 0.22, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7482ee, transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    this.walkMarker.rotation.x = -Math.PI / 2;
+    this.walkMarker.visible = false;
+    this.engine.scene.add(this.walkMarker);
 
     this.music = new MusicPlayer(session.client, assets);
     this.wireNetwork();
@@ -218,7 +242,83 @@ export class GameSession {
       this.select(id);
       return;
     }
+    if (touchUI.get() && touchControls.get() === 'tap') {
+      // On a phone a tap on the floor walks there — unless it lands on something clickable.
+      const obj = id ? this.session.client.state.getObject(id) : undefined;
+      const clickable = obj?.rules.some((r) => r.enabled && r.trigger.type === 'click') ?? false;
+      const spot = clickable ? null : this.placementFromRay();
+      if (spot?.kind === 'floor') {
+        this.walkTo(spot.x, spot.z);
+        return;
+      }
+    }
     if (id) this.session.client.interact(id, 'click');
+  }
+
+  // ── phone controls ──────────────────────────────────────────
+  /** Tap-to-walk: head for a point on the floor until there or blocked. */
+  walkTo(x: number, z: number): void {
+    const d = Math.hypot(x - this.player.x, z - this.player.z);
+    this.walkTarget = { x, z, best: d, since: 0 };
+    this.walkMarker.position.set(x, 0.015, z);
+    this.walkMarker.visible = true;
+  }
+
+  private stopWalking(): void {
+    this.walkTarget = null;
+    this.walkMarker.visible = false;
+  }
+
+  /** The joystick's push, screen-relative (x right, z towards the camera, length ≤ 1); null = let go. */
+  setStick(stick: { x: number; z: number; run: boolean } | null): void {
+    this.stick = stick;
+    if (stick) {
+      this.stopWalking();
+      this.bump();
+    }
+  }
+
+  setTouchRun(run: boolean): void {
+    this.touchRun = run;
+  }
+
+  jump(): void {
+    this.bump();
+    this.player.jump();
+  }
+
+  /** What E does: use the nearest thing that can be used. */
+  interactNearest(): void {
+    if (this.stores.editor.get().active) return;
+    const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z);
+    if (target) this.session.client.interact(target.id, 'interact');
+  }
+
+  /** Turns the tap target or the joystick into the same screen-relative push the keys give. */
+  private updateTouchMove(dt: number, yaw: number): void {
+    const keysHeld = this.keys.isDown('up') || this.keys.isDown('down') || this.keys.isDown('left') || this.keys.isDown('right');
+    if (keysHeld || this.stores.editor.get().active) this.stopWalking();
+    const t = this.walkTarget;
+    if (t) {
+      const dx = t.x - this.player.x;
+      const dz = t.z - this.player.z;
+      const d = Math.hypot(dx, dz);
+      if (d < t.best - WALK_PROGRESS) {
+        t.best = d;
+        t.since = 0;
+      } else t.since += dt;
+      if (d < WALK_ARRIVE || t.since > WALK_STUCK_S) this.stopWalking();
+      else {
+        // World direction → the camera-relative axes LocalPlayer expects (the inverse of its turn).
+        const cos = Math.cos(yaw);
+        const sin = Math.sin(yaw);
+        this.player.touch = { x: (dx * cos - dz * sin) / d, z: (dx * sin + dz * cos) / d, run: this.touchRun };
+        const pulse = 1 + 0.08 * Math.sin(performance.now() / 160);
+        this.walkMarker.scale.set(pulse, pulse, 1);
+        return;
+      }
+    }
+    this.player.touch = this.stick;
   }
 
   private placementFromRay(): Placement | null {
@@ -241,10 +341,8 @@ export class GameSession {
     for (const code of this.keys.takePresses()) {
       this.bump();
       if (this.keys.matches(code, 'jump')) this.player.jump();
-      else if (this.keys.matches(code, 'interact') && !this.stores.editor.get().active) {
-        const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z);
-        if (target) this.session.client.interact(target.id, 'interact');
-      } else if (this.keys.matches(code, 'emote')) {
+      else if (this.keys.matches(code, 'interact')) this.interactNearest();
+      else if (this.keys.matches(code, 'emote')) {
         const profile = resolveProfile(this.character);
         const emote = profile.emotes[Number(code.slice(-1)) - 1];
         if (emote) this.emote(emote);
@@ -275,6 +373,7 @@ export class GameSession {
     if (this.keys.isDown('rotateRight')) cam.rotateBy(-CAMERA.keyYawSpeed * dt);
 
     this.player.enabled = !this.stores.editor.get().active;
+    this.updateTouchMove(dt, cam.viewYaw);
     const colliders = this.objects.colliders();
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
     const ground = this.player.groundY;
@@ -497,6 +596,8 @@ export class GameSession {
     this.remotes.dispose();
     this.avatar.dispose();
     this.roomView.dispose();
+    this.walkMarker.geometry.dispose();
+    this.walkMarker.material.dispose();
     this.textures.dispose();
     this.engine.dispose();
   }

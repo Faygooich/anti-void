@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
+import { CHANGELOG, changelogSeen, markChangelogSeen } from '../../config/changelog';
 import { IS_PAGES } from '../../config/target';
 import { CharacterStage } from '../../editor/character/CharacterStage';
 import { useI18n } from '../../i18n';
 import { createDefaultCharacter } from '../../model/character';
 import { useStore } from '../hooks';
+import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 
@@ -30,6 +32,34 @@ function GuestbookPreview() {
   );
 }
 
+/** The newest changelog entry, pinned to the top-right corner until it is closed. */
+function WhatsNew(props: { open: boolean; onClose(): void }) {
+  const { t, lang } = useI18n();
+  const { mounted, className } = usePresence(props.open);
+  const entry = CHANGELOG[0];
+  if (!mounted || !entry) return null;
+  const text = entry[lang];
+  const [y, m, d] = entry.date.split('-');
+  return (
+    <aside className={`card whats-new stack-sm ${className}`} aria-label={t('whatsNew')}>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div className="stack-sm grow" style={{ gap: 0 }}>
+          <span className="tiny muted">{t('updateOf', { date: `${d}.${m}.${y!.slice(2)}` })}</span>
+          <strong style={{ fontWeight: 600 }}>{text.title}</strong>
+        </div>
+        <Button variant="ghost" className="btn-icon whats-new-x" onClick={props.onClose} aria-label={t('close')} title={t('close')}>
+          ✕
+        </Button>
+      </div>
+      <div className="whats-new-list scroll small">
+        {text.paragraphs.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
 /** The hub: your Матия, your subspaces, entering someone else's by @id. */
 export function HomeScreen() {
   const app = useApp();
@@ -38,6 +68,12 @@ export function HomeScreen() {
   const dialog = useStore(app.dialog);
   const backend = useStore(app.backend);
   const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
+  const latest = CHANGELOG[0]?.id;
+  const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
+  const closeNews = () => {
+    if (latest) markChangelogSeen(latest);
+    setNewsOpen(false);
+  };
 
   return (
     <div className="screen">
@@ -72,6 +108,14 @@ export function HomeScreen() {
           <button type="button" className="link-btn" onClick={() => app.dialog.set({ kind: 'about' })}>
             {t('aboutMatia')}
           </button>
+          {latest && (
+            <>
+              <span className="muted">·</span>
+              <button type="button" className="link-btn" aria-expanded={newsOpen} onClick={() => (newsOpen ? closeNews() : setNewsOpen(true))}>
+                {t('whatsNew')}
+              </button>
+            </>
+          )}
           <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
@@ -100,6 +144,8 @@ export function HomeScreen() {
         {!IS_PAGES && <GuestbookPreview />}
         {IS_PAGES && <span className="tiny muted" style={{ maxWidth: 380, textAlign: 'center' }}>{t('pagesNote')}</span>}
       </div>
+
+      <WhatsNew open={newsOpen} onClose={closeNews} />
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
         <div className="stack">

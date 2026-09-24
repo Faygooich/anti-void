@@ -99,6 +99,12 @@ export class IsoCameraController {
     if (this.mode === 'follow') this.userDistance = this.distance.target;
   }
 
+  /** Pinch: multiply the distance directly, so the room follows the fingers. */
+  zoomScale(scale: number): void {
+    this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, CAMERA.maxDistance);
+    if (this.mode === 'follow') this.userDistance = this.distance.target;
+  }
+
   update(dt: number): void {
     if (!this.dragging && Math.abs(this.yawVelocity) > 1e-3) {
       // Gentle "throw": a flicked orbit keeps turning and eases out.

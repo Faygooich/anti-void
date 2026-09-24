@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { frameRect } from '../../game/rendering/sprite';
+import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
+import { useStore } from '../../ui/hooks';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { HitboxMode, HitRect, SubspaceObject } from '../../types/subspace';
 import { Button, Segmented } from '../../ui/primitives/controls';
@@ -18,6 +20,7 @@ const MIN_DRAG = 6;
  */
 export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject): void; update: ObjectUpdate; assets: AssetStore }) {
   const { t } = useI18n();
+  const touch = useStore(touchUI);
   const { obj, set, update, assets } = props;
   const url = useAssetUrl(assets, obj.sprite.assetId);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -150,7 +153,7 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
           onPointerUp={onUp}
         />
       </div>
-      <span className="tiny muted">{t(`hitboxHint_${hb.mode}`)}</span>
+      <span className="tiny muted">{t(touch && hb.mode === 'manual' ? 'hitboxHint_manualTouch' : `hitboxHint_${hb.mode}`)}</span>
       <div className="row-wrap">
         {hb.mode === 'auto' && (
           <Button size="sm" disabled={busy || !obj.sprite.assetId} onClick={() => void recompute('auto')}>
