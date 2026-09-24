@@ -328,11 +328,11 @@ const voidSpirit: MotionStyle = {
     // Always afloat: the contact shadow stays on the floor below, the legs follow the body.
     p.bodyY = 0.38 + 0.05 * Math.sin(m.time * 1.1);
     p.plantLegs = 0;
-    // Idle: meditating in the air — lotus seat: legs out to the sides with their images flipped
-    // end for end, so the feet tuck in by the hips and the knees point outward.
+    // Idle: meditating in the air — lotus seat: legs out to the sides with their images turned
+    // half a turn, so the feet tuck in by the hips and the knees point outward.
     arms(p, -0.55 + 0.04 * Math.sin(m.time), 0.55 - 0.04 * Math.sin(m.time), i);
-    p.legL = mix(p.legL, -1.35, i);
-    p.legR = mix(p.legR, 1.35, i);
+    p.legL = mix(p.legL, -0.95, i);
+    p.legR = mix(p.legR, 0.95, i);
     const lotus = i > 0.5 && p.frameState === 'idle';
     p.legLFlip = lotus;
     p.legRFlip = lotus;

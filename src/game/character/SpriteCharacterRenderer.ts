@@ -6,7 +6,7 @@ import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, flipRowsV, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { createSpriteMaterial, turnRows180, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
 import { computeLayout, type CharacterLayout } from './layout';
@@ -63,7 +63,7 @@ interface PartNode {
   frames: Record<FrameState, number[]>;
   flipX: boolean;
   shownFrame: number;
-  /** The image is shown upside down along the limb (a leg folded in the lotus: foot at the hip). */
+  /** The image is turned 180° along the limb (a leg folded in the lotus: foot at the hip). */
   flipV: boolean;
   /** Arms and legs: drawn on a strip that curves (see curveLimb). */
   limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number } | null;
@@ -335,7 +335,7 @@ export class SpriteCharacterRenderer {
         if (f === node.shownFrame) continue;
         node.shownFrame = f;
         setUvRect(node.mesh.geometry, anim.frames[f]!, node.flipX);
-        if (node.flipV) flipRowsV(node.mesh.geometry);
+        if (node.flipV) turnRows180(node.mesh.geometry);
         continue;
       }
       // An empty list means "cycle through the whole sheet"; one frame means a still image.
@@ -344,7 +344,7 @@ export class SpriteCharacterRenderer {
       if (frame === node.shownFrame) continue;
       node.shownFrame = frame;
       setFrameUV(node.mesh.geometry, frame, node.frameCount, node.flipX, node.vertical);
-      if (node.flipV) flipRowsV(node.mesh.geometry);
+      if (node.flipV) turnRows180(node.mesh.geometry);
     }
   }
 

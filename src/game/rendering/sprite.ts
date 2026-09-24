@@ -51,16 +51,19 @@ export interface UvRect {
   v1: number;
 }
 
-/** Turns a quad's or strip's image upside down along its length (the rows swap ends). */
-export function flipRowsV(geo: THREE.PlaneGeometry): void {
+/**
+ * Turns a quad's or strip's image half a turn (180°) along its length: the rows swap ends and the
+ * sides swap too, so it is rotated, not mirrored.
+ */
+export function turnRows180(geo: THREE.PlaneGeometry): void {
   const uv = geo.attributes.uv as THREE.BufferAttribute;
-  const rows = uv.count / 2;
-  for (let top = 0, bottom = rows - 1; top < bottom; top++, bottom--) {
-    for (let ix = 0; ix < 2; ix++) {
-      const a = uv.getY(top * 2 + ix);
-      uv.setY(top * 2 + ix, uv.getY(bottom * 2 + ix));
-      uv.setY(bottom * 2 + ix, a);
-    }
+  const n = uv.count;
+  // Vertex k and vertex n-1-k are opposite corners of the image (rows top-first, two per row).
+  for (let k = 0, j = n - 1; k < j; k++, j--) {
+    const x = uv.getX(k);
+    const y = uv.getY(k);
+    uv.setXY(k, uv.getX(j), uv.getY(j));
+    uv.setXY(j, x, y);
   }
   uv.needsUpdate = true;
 }

@@ -29,7 +29,7 @@ export interface Pose {
   armRScale: number;
   legLScale: number;
   legRScale: number;
-  /** Show a leg's image upside down along its length (lotus: the foot by the hip, the knee outside). */
+  /** Turn a leg's image 180° along its length (lotus: the foot by the hip, the knee outside). */
   legLFlip: boolean;
   legRFlip: boolean;
   /** Arm draw order: -1 behind the torso, 0 the part's own layer, 1 over the head. */
