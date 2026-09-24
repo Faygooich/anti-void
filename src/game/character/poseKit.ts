@@ -15,7 +15,7 @@ export interface Pt {
   y: number;
 }
 
-/** Draw-order overrides for an arm: behind the torso, automatic, over the head. */
+/** Draw-order overrides for an arm: behind the torso, or over the head (0 = its own layer). */
 export const BEHIND = -1;
 export const FRONT = 1;
 
@@ -188,18 +188,4 @@ export function behindBack(p: Pose, rig: Rig, F: number, k: number, which: 'both
 /** Hand flat on the chest. */
 export function handOnChest(p: Pose, rig: Rig, side: Side, F: number, k: number): void {
   reach(p, rig, side, chest(rig, F), F, k, { hint: { x: sideSign(side), y: -1 }, layer: FRONT });
-}
-
-/**
- * Default draw order for arms nobody placed explicitly: an arm reaching across the body (the far
- * arm pointing forward, an arm flung back over the head) goes behind the torso.
- */
-export function autoArmLayers(p: Pose): void {
-  const across = (angle: number, bend: number, s: number) => {
-    // Direction of the forearm, roughly where the hand is.
-    const a = angle + bend * 0.5;
-    return s * Math.sin(a) < -0.35;
-  };
-  if (p.armLLayer === 0 && across(p.armL, p.armLBend, -1)) p.armLLayer = BEHIND;
-  if (p.armRLayer === 0 && across(p.armR, p.armRBend, 1)) p.armRLayer = BEHIND;
 }

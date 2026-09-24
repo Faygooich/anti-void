@@ -7,7 +7,7 @@ import { CharacterAnimator, type MotionInput, type Pose } from './CharacterAnima
 import { face, hip, smallOfBack, solve } from './poseKit';
 import { arcPoint, DEFAULT_RIG } from './rig';
 
-const NUMERIC: (keyof Pose)[] = ['bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armR', 'legL', 'legR', 'armLBend', 'armRBend', 'legLBend', 'legRBend', 'armLScale', 'armRScale', 'legLScale', 'legRScale', 'tail', 'spin', 'figureRot', 'figurePivot', 'figureY'];
+const NUMERIC: (keyof Pose)[] = ['bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armR', 'legL', 'legR', 'armLBend', 'armRBend', 'legLBend', 'legRBend', 'armLScale', 'armRScale', 'legLScale', 'legRScale', 'tail', 'spin', 'figureRot', 'figurePivot', 'figureY', 'plantLegs'];
 
 function finitePose(p: Pose): boolean {
   return NUMERIC.every((k) => Number.isFinite(p[k] as number));

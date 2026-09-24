@@ -128,8 +128,8 @@ const tragic: MotionStyle = {
     p.headRot = mix(p.headRot, -F * 0.18, w);
     p.bodyY *= 1 - w;
     p.bodyRot = mix(p.bodyRot, 0.03 * m.s, w);
-    // Run: fleeing fate — arms flung up and back, head thrown back.
-    arms(p, -F * 2.3 + 0.12 * m.s, -F * 2.5 - 0.12 * m.s, r);
+    // Run: fleeing fate — arms flung up to the sky on both sides, head thrown back.
+    arms(p, -2.45 + 0.12 * m.s, 2.45 + 0.12 * m.s, r);
     p.headRot = mix(p.headRot, F * 0.3, r);
   },
 };
@@ -288,7 +288,8 @@ const student: MotionStyle = {
     p.legRBend = mix(p.legRBend, -1.55, r);
     p.armLBend = mix(p.armLBend, -F * 0.5, r);
     p.armRBend = mix(p.armRBend, -F * 0.5, r);
-    p.figureY = mix(p.figureY, -0.7 * m.rig.legL.length * 0.5, r);
+    // Splayed, curled legs are shorter: drop the hips so the feet stay on the floor.
+    p.figureY = mix(p.figureY, -0.17 * m.rig.legL.length, r);
     p.headRot = mix(p.headRot, F * 1.0, r);
     p.bodyY = mix(p.bodyY, 0.02 * Math.abs(s2), r);
   },
@@ -324,12 +325,13 @@ const voidSpirit: MotionStyle = {
     const i = still(m);
     const mv = clamp01(m.wb);
     const r = running(m);
-    // Always afloat: the contact shadow stays on the floor below.
+    // Always afloat: the contact shadow stays on the floor below, the legs follow the body.
     p.bodyY = 0.38 + 0.05 * Math.sin(m.time * 1.1);
-    // Idle: meditating in the air — legs folded, palms open to the sides.
+    p.plantLegs = 0;
+    // Idle: meditating in the air — lotus seat, knees out to the sides, palms open.
     arms(p, -0.55 + 0.04 * Math.sin(m.time), 0.55 - 0.04 * Math.sin(m.time), i);
-    p.legL = mix(p.legL, 1.3, i);
-    p.legR = mix(p.legR, -1.3, i);
+    p.legL = mix(p.legL, -1.35, i);
+    p.legR = mix(p.legR, 1.35, i);
     p.headRot = mix(p.headRot, 0.04 * Math.sin(m.time * 0.6), i);
     // Glide: no steps at all, legs trailing behind like a scarf.
     p.legL = mix(p.legL, -F * (0.3 + 0.06 * Math.sin(m.time * 3)), mv);

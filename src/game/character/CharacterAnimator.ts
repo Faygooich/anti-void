@@ -6,7 +6,6 @@ import { clamp } from '../../utils/timing';
 import { mix, smooth, TAU } from './animMath';
 import { EMOTES } from './emotes';
 import { MOTION_STYLES } from './motionStyles';
-import { autoArmLayers } from './poseKit';
 import { DEFAULT_RIG, type Rig } from './rig';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
@@ -30,7 +29,7 @@ export interface Pose {
   armRScale: number;
   legLScale: number;
   legRScale: number;
-  /** Arm draw order: -1 behind the torso, 0 automatic, 1 over the head. */
+  /** Arm draw order: -1 behind the torso, 0 the part's own layer, 1 over the head. */
   armLLayer: number;
   armRLayer: number;
   tail: number;
@@ -42,6 +41,8 @@ export interface Pose {
   figurePivot: number;
   /** Extra vertical offset of the whole figure; negative sinks it below the floor. */
   figureY: number;
+  /** 1 = legs stay upright when the torso tilts (standing on the floor); 0 = they follow it (floating). */
+  plantLegs: number;
   frameState: FrameState;
 }
 
@@ -252,12 +253,15 @@ export class CharacterAnimator {
       figureRot: 0,
       figurePivot: 0,
       figureY: 0,
+      plantLegs: 1,
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
     style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, moving, air, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
-    autoArmLayers(pose);
+    // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
+    pose.legL -= pose.bodyRot * pose.plantLegs;
+    pose.legR -= pose.bodyRot * pose.plantLegs;
     this.maybeIdleEmote(dt, moving);
     return pose;
   }

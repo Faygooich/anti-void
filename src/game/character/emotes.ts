@@ -304,7 +304,8 @@ export const EMOTES: Record<EmoteId, EmoteDef> = {
       handToFace(p, e.rig, 'R', e.F, e.k * (1 - seg(e.t, 1.2, 1.6)), 0.14);
       const fall = seg(e.t, 0.8, 1.6) * (1 - seg(e.t, 2.7, 3.4));
       lie(p, e.F * 1.4 * fall, e.k);
-      to(p, 'armL', -e.F * 1.3, fall * e.k);
+      // Lying on the back, one arm flung up dramatically (not into the floor).
+      to(p, 'armL', e.F * 1.2, fall * e.k);
       to(p, 'armR', e.F * 2.9, fall * e.k);
       to(p, 'headRot', e.F * 0.3, e.k);
     },
