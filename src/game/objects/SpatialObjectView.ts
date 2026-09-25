@@ -3,7 +3,7 @@ import { RENDER } from '../../config/render';
 import type { SpatialObject } from '../../types/subspace';
 import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
-import { ObjectView, STACK_GAP } from './ObjectView';
+import { LAYER_GAP, ObjectView, STACK_GAP } from './ObjectView';
 
 /** How far below its spot a new object starts before floating up. */
 const RISE_DISTANCE = 0.25;
@@ -45,13 +45,11 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.pz.target = o.position.z;
     const w = o.size.w * o.scale;
     this.shadow.scale.set(Math.max(0.3, w * 0.9), Math.max(0.2, w * 0.35), 1);
-    // Towards the viewer inside the pivot: overlapping sprites keep a stable order, no flicker.
-    this.mesh.position.z = this.stack * STACK_GAP;
-    // A fixed sprite can lie right on the floor or against a wall: it wins the depth tie.
-    const m = this.mesh.material;
-    m.polygonOffset = o.billboard === 'none';
-    m.polygonOffsetFactor = -1;
-    m.polygonOffsetUnits = -4;
+    // A fixed sprite can lie on the floor or against a wall: it wins the depth tie by bias, with only
+    // a hair per object under it. Billboards step towards the viewer instead: a stable order, no flicker.
+    const fixed = o.billboard === 'none';
+    this.mesh.position.z = fixed ? this.layer * LAYER_GAP : this.stack * STACK_GAP;
+    this.biasDepth(fixed);
   }
 
   protected frameUpdate(dt: number, camera: THREE.Camera): void {

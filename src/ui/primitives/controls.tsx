@@ -1,4 +1,4 @@
-import { useId, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 
 type Variant = 'default' | 'primary' | 'accent' | 'ghost';
 type Size = 'sm' | 'md' | 'big';
@@ -78,12 +78,76 @@ function round(v: number, step: number): number {
   return Number(v.toFixed(digits));
 }
 
+/** First number in a formatted slider label ("−45°", "×1.5", "+12 px") — what the value field edits. */
+function numberIn(text: string): number | null {
+  const m = text.replace(',', '.').replace('−', '-').match(/-?\d*\.?\d+/);
+  return m ? Number(m[0]) : null;
+}
+
+/**
+ * Range slider whose readout doubles as a number field: type a value in the same units the label shows
+ * (degrees, px, percent…) and it commits clamped on blur/Enter; Esc cancels, arrows nudge by one step.
+ */
 export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string }) {
   const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  // What the field showed on focus: leaving it untouched (or Esc) must not re-commit a rounded value.
+  const untouched = useRef<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  // Select the bare number right after focus swaps it in, before the next keystroke lands.
+  const selectAll = useRef(false);
+  useLayoutEffect(() => {
+    if (selectAll.current && draft !== null) {
+      selectAll.current = false;
+      field.current?.select();
+    }
+  });
+  const text = props.format ? props.format(props.value) : props.value.toFixed(2);
+  // Percent labels show value × 100, so typed numbers are scaled back.
+  const scale = text.trim().endsWith('%') ? 100 : 1;
+  const clamp = (v: number) => Math.min(props.max, Math.max(props.min, round(v, props.step)));
+  const commit = (s: string) => {
+    const n = numberIn(s);
+    if (s !== untouched.current && n !== null && Number.isFinite(n)) props.onChange(clamp(n / scale));
+    untouched.current = null;
+    setDraft(null);
+  };
   return (
     <div className="slider">
       <span id={id}>{props.label}</span>
-      <output>{props.format ? props.format(props.value) : props.value.toFixed(2)}</output>
+      <input
+        className="slider-value"
+        aria-labelledby={id}
+        inputMode="decimal"
+        value={draft ?? text}
+        ref={field}
+        onFocus={() => {
+          const initial = String(numberIn(text) ?? '');
+          untouched.current = initial;
+          selectAll.current = true;
+          setDraft(initial);
+        }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          const el = e.target as HTMLInputElement;
+          if (e.key === 'Enter') el.blur();
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setDraft(untouched.current);
+            el.value = untouched.current ?? '';
+            el.blur();
+          }
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            const next = clamp(props.value + (e.key === 'ArrowUp' ? props.step : -props.step));
+            props.onChange(next);
+            const shown = String(numberIn(props.format ? props.format(next) : next.toFixed(2)) ?? '');
+            untouched.current = shown;
+            setDraft(shown);
+          }
+        }}
+      />
       <input
         type="range"
         aria-labelledby={id}

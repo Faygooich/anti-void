@@ -10,6 +10,19 @@ import { WallObjectView } from './WallObjectView';
 
 type AnyView = WallObjectView | SpatialObjectView;
 
+/** Whether two objects lie on the same surface close enough that their sprites might overlap. */
+function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
+  // Generous reach: the full diagonal, whatever the anchor or rotation.
+  const reach = Math.hypot(a.size.w, a.size.h) * a.scale + Math.hypot(b.size.w, b.size.h) * b.scale;
+  if (a.kind === 'wall' && b.kind === 'wall') {
+    return a.wallId === b.wallId && Math.hypot(a.local.x - b.local.x, a.local.y - b.local.y) < reach / 2;
+  }
+  if (a.kind === 'spatial' && b.kind === 'spatial') {
+    return Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z) < reach;
+  }
+  return false;
+}
+
 /**
  * Keeps one view per object in sync with the Shared Subspace State: creates, updates and
  * removes views as versioned ops arrive, and answers picking/collision questions.
@@ -48,9 +61,19 @@ export class ObjectLayer {
     this.restack();
   }
 
-  /** Later objects in the list draw in front of earlier ones where they overlap. */
+  /**
+   * Later objects in the list draw in front of earlier ones where they overlap. The layer lifts an
+   * object only above the earlier objects on its surface that it could actually overlap, so things
+   * lying apart all stay right on the surface.
+   */
   private restack(): void {
-    this.state.subspace.objects.forEach((o, i) => this.views.get(o.id)?.setStack(i));
+    const placed: { o: SubspaceObject; layer: number }[] = [];
+    this.state.subspace.objects.forEach((o, i) => {
+      let layer = 0;
+      for (const p of placed) if (mayOverlap(p.o, o)) layer = Math.max(layer, p.layer + 1);
+      placed.push({ o, layer });
+      this.views.get(o.id)?.setStack(i, layer);
+    });
   }
 
   private applyOp(op: WorldOp): void {
@@ -66,6 +89,8 @@ export class ObjectLayer {
           this.create(op.object);
         } else if (view instanceof WallObjectView && op.object.kind === 'wall') view.apply(op.object);
         else if (view instanceof SpatialObjectView && op.object.kind === 'spatial') view.apply(op.object);
+        // It may have moved to another surface.
+        this.restack();
         break;
       }
       case 'objectDelete': {
@@ -97,6 +122,12 @@ export class ObjectLayer {
       v.update(dt, camera, fadeOf(v));
       if (!v.group.parent) this.removing.delete(v);
     }
+  }
+
+  /** Every view in the scene, fading-out ones included — depth-sorted with the Матии each frame. */
+  *drawables(): Iterable<AnyView> {
+    yield* this.views.values();
+    yield* this.removing;
   }
 
   setEditorMode(on: boolean): void {

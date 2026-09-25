@@ -13,10 +13,20 @@ const WHITE = new THREE.Color(0xffffff);
 /** Opacity of hidden objects while the owner edits (so they can still be found). */
 const GHOST_OPACITY = 0.3;
 /**
- * Objects that overlap are set apart by this much per place in the object list (later objects in
+ * Billboards that overlap are set apart by this much per place in the object list (later objects in
  * front), so two sprites never share a depth and never flicker against each other.
  */
 export const STACK_GAP = 0.004;
+/**
+ * Sprites lying on a surface touch it and win the depth tie by a depth-buffer bias instead of a
+ * gap: this much for the surface, plus a step per layer of objects under it.
+ */
+const DEPTH_BIAS = { base: 4, step: 2 } as const;
+/**
+ * Plus a hair of real distance per layer under it, for GPUs whose depth bias alone lets overlapping
+ * posters speckle. Ten posters piled on one spot add up to 0.01; an object lying alone gets none.
+ */
+export const LAYER_GAP = 0.001;
 
 /**
  * Shared behaviour of placed objects: sprite texture and frames (sheet or animated GIF), the
@@ -35,6 +45,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
   protected readonly pz = new Spring(0, softSpring);
   /** Position in the object list — decides who is in front when objects overlap. */
   protected stack = 0;
+  /** How many objects on its surface it may overlap lie under it — how far it lifts to lie on top. */
+  protected layer = 0;
   private texture: SpriteTexture | null = null;
   private textureKey = '';
   private unsub: (() => void) | null = null;
@@ -64,10 +76,19 @@ export abstract class ObjectView<T extends SubspaceObject> {
     return this.object;
   }
 
-  setStack(index: number): void {
-    if (index === this.stack) return;
+  setStack(index: number, layer: number): void {
+    if (index === this.stack && layer === this.layer) return;
     this.stack = index;
+    this.layer = layer;
     this.layout();
+  }
+
+  /** Lets a sprite lying flat on a wall or floor show over it (and over the ones under it) without a gap. */
+  protected biasDepth(on: boolean): void {
+    const m = this.mesh.material;
+    m.polygonOffset = on;
+    m.polygonOffsetFactor = -1;
+    m.polygonOffsetUnits = -(DEPTH_BIAS.base + DEPTH_BIAS.step * this.layer);
   }
 
   /** Apply new data from the shared state. */

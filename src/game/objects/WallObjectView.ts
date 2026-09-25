@@ -2,10 +2,8 @@ import * as THREE from 'three';
 import { surfaceFrame, surfacePoint } from '../../model/walls';
 import type { RoomDimensions, WallObject } from '../../types/subspace';
 import type { TextureCache } from '../rendering/TextureCache';
-import { ObjectView, STACK_GAP } from './ObjectView';
+import { LAYER_GAP, ObjectView } from './ObjectView';
 
-/** Gap that keeps a poster from z-fighting with its surface. */
-const SURFACE_GAP = 0.012;
 /** Distance a new poster floats in from before touching its surface. */
 const FLOAT_IN_DISTANCE = 0.35;
 
@@ -44,8 +42,10 @@ export class WallObjectView extends ObjectView<WallObject> {
   protected layout(): void {
     const o = this.object;
     const f = surfaceFrame(o.wallId, this.room);
-    // Each poster sits a hair further from the surface than the one before: overlaps never z-fight.
-    const p = surfacePoint(f, o.local.x, o.local.y, o.depthOffset + SURFACE_GAP + this.stack * STACK_GAP);
+    // On the surface (plus the chosen offset): the depth bias keeps it from z-fighting with the
+    // surface, and a hair per poster under it keeps overlaps in order.
+    const p = surfacePoint(f, o.local.x, o.local.y, o.depthOffset + this.layer * LAYER_GAP);
+    this.biasDepth(true);
     this.px.target = p.x;
     this.py.target = p.y;
     this.pz.target = p.z;

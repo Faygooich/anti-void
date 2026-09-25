@@ -516,9 +516,9 @@ export class GameSession {
       lift: this.player.y - ground,
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
-    this.orderMatias();
     this.markers.update(this.stores.editor.get().active);
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
+    this.orderDrawing();
 
     // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
     const targets = inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
@@ -580,13 +580,27 @@ export class GameSession {
     this.stores.firstPerson.set(on);
   }
 
-  /** Farther Матии draw first; each draws as one figure (see SpriteCharacterRenderer.setDrawOrder). */
-  private orderMatias(): void {
+  /**
+   * Farther things draw first, Матии and objects in one list: a see-through object in front of a
+   * Матия then blends over it instead of hiding it (objects drawn earlier wrote depth over the spot).
+   * Each Матия draws as one figure (see SpriteCharacterRenderer.setDrawOrder).
+   */
+  private orderDrawing(): void {
     const cam = this.engine.camera.position;
-    const list = [this.avatar, ...[...this.remotes.avatars.values()].map((a) => a.renderer)];
-    list.sort((a, b) => b.root.position.distanceToSquared(cam) - a.root.position.distanceToSquared(cam));
-    list.forEach((r, i) => r.setDrawOrder(i + 1));
+    const items = this.drawItems;
+    items.length = 0;
+    for (const r of [this.avatar, ...[...this.remotes.avatars.values()].map((a) => a.renderer)]) {
+      items.push({ dist: r.root.position.distanceToSquared(cam), set: (order) => r.setDrawOrder(order) });
+    }
+    for (const v of this.objects.drawables()) {
+      const dist = v.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam);
+      items.push({ dist, set: (order) => (v.group.renderOrder = order) });
+    }
+    items.sort((a, b) => b.dist - a.dist);
+    items.forEach((item, i) => item.set(i + 1));
   }
+  private readonly drawItems: { dist: number; set(order: number): void }[] = [];
+  private readonly drawPoint = new THREE.Vector3();
 
   /** Throttled: at most NET.moveSendHz, and only when something changed. */
   private sendMovement(dt: number): void {

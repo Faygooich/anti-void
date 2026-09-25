@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-26-exact-values',
+    date: '2026-09-26',
+    ru: {
+      title: 'Точные значения',
+      paragraphs: [
+        'Теперь рядом с любым ползунком можно вписать число вручную: поворот предмета в градусах, размер, прозрачность, громкость и всё остальное. Просто кликните по значению справа от названия.',
+        'Полупрозрачные предметы больше не прячут Матий, которые стоят за ними.',
+        'Постеры и предметы с нулевым отступом теперь лежат вплотную к стене и полу, без зазора.',
+      ],
+    },
+    en: {
+      title: 'Exact values',
+      paragraphs: [
+        'Every slider now lets you type a number: an object’s rotation in degrees, size, opacity, volume and the rest. Just click the value next to its name.',
+        'See-through objects no longer hide the Matias standing behind them.',
+        'Posters and objects with zero offset now lie flush against walls and floors, with no gap.',
+      ],
+    },
+  },
+  {
     id: '2026-09-25-spawn-point',
     date: '2026-09-25',
     ru: {
