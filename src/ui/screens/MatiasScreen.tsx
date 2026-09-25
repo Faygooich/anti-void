@@ -55,6 +55,9 @@ export function MatiasScreen() {
       <div className="card worlds float-in matias-layout" style={{ width: 'min(820px, 100%)' }}>
         <div className="stack" style={{ minWidth: 0 }}>
           <div className="row">
+            <Button size="sm" variant="ghost" onClick={() => app.home()}>
+              {t('back')}
+            </Button>
             <h2 className="h2 grow">{t('myMatias')}</h2>
           </div>
           <div className="world-list scroll">
@@ -63,15 +66,12 @@ export function MatiasScreen() {
               <MatiaRow key={m.id} character={m} active={m.id === active?.id} selected={m.id === selected} onSelect={() => setSelected(m.id)} onOpen={() => app.editMatia(m.id)} />
             ))}
           </div>
-          <div className="row-wrap">
+          <div className="row-wrap" style={{ justifyContent: 'center' }}>
             <Button variant="primary" onClick={() => app.createMatia()}>
               + {t('newMatia')}
             </Button>
             <Button variant="ghost" onClick={() => void importFile()}>
               {t('importMatia')}
-            </Button>
-            <Button variant="ghost" onClick={() => app.home()}>
-              {t('back')}
             </Button>
           </div>
         </div>
