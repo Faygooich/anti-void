@@ -148,6 +148,9 @@ export function WorldsScreen() {
       <DropOverlay active={dropping} hint={t('dropWorld')} />
       <div className="card stack worlds float-in" style={{ width: 'min(680px, 100%)' }}>
         <div className="row">
+          <Button size="sm" variant="ghost" onClick={() => app.home()}>
+            {t('back')}
+          </Button>
           <h2 className="h2 grow">{t('subspacesTitle')}</h2>
           <Button size="sm" variant="ghost" onClick={() => void app.refreshSubspaces()}>
             {t('refresh')}
@@ -220,9 +223,6 @@ export function WorldsScreen() {
           </Button>
           <Button size="sm" variant="ghost" className="btn-quiet-danger" disabled={!current || current.role !== 'owner'} onClick={() => setDeleting(current)}>
             {t('deleteSubspace')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => app.home()}>
-            {t('back')}
           </Button>
         </div>
       </div>
