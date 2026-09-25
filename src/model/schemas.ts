@@ -41,7 +41,7 @@ function defaultMusic(): SubspaceMusic {
 
 const finite = (min: number, max: number) => z.number().min(min).max(max);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
-const vec2 = z.object({ x: coord, y: coord });
+export const vec2 = z.object({ x: coord, y: coord });
 const vec3 = z.object({ x: coord, y: coord, z: coord });
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const name = z.string().max(NAME_MAX_LENGTH * 2);

@@ -24,6 +24,8 @@ import { LAMP_SPRITE, lampSprite } from './lampSprite';
 import { RoomAmbienceForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RuleBuilder } from './RuleBuilder';
+import { SpawnSection, useSpawn } from './SpawnSection';
+import { useCoordMarkers } from './useCoordMarkers';
 import { WindowSection } from './WindowSection';
 
 /** Owner edits are streamed to the authority at most this often while dragging sliders. */
@@ -182,6 +184,16 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
   const { obj, set, update, game } = props;
   const editor = useStore(game.stores.editor);
   const room = game.session.client.state.subspace.room;
+  const placingHere = editor.placing && editor.pickId === null;
+
+  // Where the open object stands: a dot in the air with a beam to the floor, or a ring on its surface.
+  useCoordMarkers(game, [
+    obj.kind === 'spatial'
+      ? obj.position.y > 0.05
+        ? { kind: 'space', x: obj.position.x, y: obj.position.y, z: obj.position.z, label: obj.name, tone: 'object' }
+        : { kind: 'floor', x: obj.position.x, z: obj.position.z, label: obj.name, tone: 'object' }
+      : { kind: 'surface', surface: obj.wallId, x: obj.local.x, y: obj.local.y, label: obj.name, tone: 'object' },
+  ]);
 
   const place = () => game.setPlacing((p) => {
     set(applyPlacement(obj, p));
@@ -190,7 +202,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
   return (
     <div className="stack-sm">
-      <BlinkieSection obj={obj} set={set} />
+      <BlinkieSection obj={obj} set={set} game={game} />
       {obj.kind === 'wall' && obj.cutout && <WindowSection obj={obj} set={set} update={update} assets={props.assets} />}
       <Section title={t('section_basic')} defaultOpen>
         <TextField label={t('objectName')} value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
@@ -229,8 +241,8 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
       </Section>
 
       <Section title={t('section_position')} defaultOpen>
-        <Button size="sm" variant={editor.placing ? 'accent' : 'default'} onClick={() => (editor.placing ? game.setPlacing(null) : place())}>
-          {editor.placing ? t('placeHint') : t('placeByClick')}
+        <Button size="sm" variant={placingHere ? 'accent' : 'default'} onClick={() => (placingHere ? game.setPlacing(null) : place())}>
+          {placingHere ? t('placeHint') : t('placeByClick')}
         </Button>
         {obj.kind === 'wall' ? (
           <>
@@ -308,7 +320,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
       </Section>
 
       <Section title={t('section_interaction')} right={obj.rules.length ? <span className="tiny muted">{obj.rules.length}</span> : undefined}>
-        <RuleBuilder rules={obj.rules} onChange={(rules) => set({ ...obj, rules })} assets={props.assets} />
+        <RuleBuilder rules={obj.rules} onChange={(rules) => set({ ...obj, rules })} assets={props.assets} game={game} obj={obj} />
       </Section>
     </div>
   );
@@ -328,6 +340,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
+  const spawn = useSpawn(game);
   const lastLocalEdit = useRef(0);
   const send = useMemo(() => debounce((o: SubspaceObject) => client.updateObject(o), SEND_DEBOUNCE_MS), [client]);
 
@@ -455,6 +468,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </div>
       ) : tab === 'room' ? (
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>
+          <SpawnSection game={game} edit={spawn} />
+          <hr className="divider" />
           <RoomSurfacesForm game={game} assets={props.assets} />
           <hr className="divider" />
           <strong className="small">{t('section_ambience')}</strong>

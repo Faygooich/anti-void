@@ -5,6 +5,7 @@ import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { GameSession } from '../../game/GameSession';
+import type { PickWhat } from '../../game/GameStores';
 import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
@@ -35,6 +36,12 @@ const CONTROLS_HINT_MS = 9000;
 const FIRST_PERSON_HINT_MS = 5000;
 
 const TOUCH_MODES: TouchMode[] = ['tap', 'joystick'];
+/** What to tell the user while a spot is being picked: [mouse, touch]. */
+const PICK_HINTS: Record<PickWhat, [MessageKey, MessageKey]> = {
+  any: ['placeHint', 'placeHintTouch'],
+  floor: ['pickFloorHint', 'pickFloorHintTouch'],
+  surface: ['pickSurfaceHint', 'pickSurfaceHintTouch'],
+};
 
 /** Phones only: fill the screen (hides the browser bars) and hold landscape where allowed. */
 function enterFullscreen(): void {
@@ -312,7 +319,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </div>
             )
           ) : editor.placing ? (
-            <div className="hint-pill float-in">{t(touch ? 'placeHintTouch' : 'placeHint')}</div>
+            <div className="hint-pill float-in">{t(PICK_HINTS[editor.pickWhat][touch ? 1 : 0])}</div>
           ) : music.blocked ? (
             <div className="hint-pill float-in tiny">{t(touch ? 'musicBlockedTouch' : 'musicBlocked')}</div>
           ) : firstPerson ? (

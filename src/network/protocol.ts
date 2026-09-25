@@ -9,8 +9,8 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
-import { ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, varValueSchema } from '../model/schemas';
-import type { CharacterData } from '../types/character';
+import { ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, varValueSchema, vec2 } from '../model/schemas';
+import type { CharacterData, Vec2 } from '../types/character';
 import type { VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
@@ -70,6 +70,8 @@ export type ClientMessage =
   | { type: 'MUSIC'; control: MusicControl }
   /** Floor, walls and ceiling: colours and tiled pictures. */
   | { type: 'SURFACES'; surfaces: RoomSurfaces }
+  /** Where Матии appear when they come in. */
+  | { type: 'SPAWN'; spawn: Vec2 }
   /** Fog, light and what floats in the air. */
   | { type: 'AMBIENCE'; ambience: RoomAmbience }
   | { type: 'MODERATE'; action: ModerationAction; target: RoomMember }
@@ -116,6 +118,7 @@ export type ServerMessage =
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
   | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
   | { type: 'SURFACES_UPDATE'; version: number; surfaces: RoomSurfaces }
+  | { type: 'SPAWN_UPDATE'; version: number; spawn: Vec2 }
   | { type: 'AMBIENCE_UPDATE'; version: number; ambience: RoomAmbience; fade: number }
   | { type: 'FX'; fx: Fx }
   | { type: 'ASSET_REQUEST'; ids: string[] }
@@ -219,6 +222,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('MUSIC'), control: musicControl }),
   z.object({ type: z.literal('SURFACES'), surfaces: roomSurfacesSchema }),
+  z.object({ type: z.literal('SPAWN'), spawn: vec2 }),
   z.object({ type: z.literal('AMBIENCE'), ambience: ambienceSchema }),
   z.object({ type: z.literal('MODERATE'), action: z.enum(['kick', 'ban', 'unban', 'makeEditor', 'removeEditor', 'mute', 'unmute']), target: member }),
   z.object({
@@ -295,6 +299,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
   z.object({ type: z.literal('SURFACES_UPDATE'), version, surfaces: roomSurfacesSchema }),
+  z.object({ type: z.literal('SPAWN_UPDATE'), version, spawn: vec2 }),
   z.object({ type: z.literal('AMBIENCE_UPDATE'), version, ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
   z.object({ type: z.literal('FX'), fx: fxSchema }),
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
@@ -369,6 +374,8 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'MUSIC_UPDATE', version: v, music: op.music };
     case 'surfacesSet':
       return { type: 'SURFACES_UPDATE', version: v, surfaces: op.surfaces };
+    case 'spawnSet':
+      return { type: 'SPAWN_UPDATE', version: v, spawn: op.spawn };
     case 'ambienceSet':
       return { type: 'AMBIENCE_UPDATE', version: v, ambience: op.ambience, fade: op.fade };
   }
@@ -391,6 +398,8 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'musicSet', music: msg.music }, version: msg.version };
     case 'SURFACES_UPDATE':
       return { op: { op: 'surfacesSet', surfaces: msg.surfaces }, version: msg.version };
+    case 'SPAWN_UPDATE':
+      return { op: { op: 'spawnSet', spawn: msg.spawn }, version: msg.version };
     case 'AMBIENCE_UPDATE':
       return { op: { op: 'ambienceSet', ambience: msg.ambience, fade: msg.fade }, version: msg.version };
     default:

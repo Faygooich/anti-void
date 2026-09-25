@@ -283,6 +283,14 @@ export class RoomAuthority {
         void this.collectAssets(session, surfaceAssetIds(msg.surfaces));
         this.commit({ op: 'surfacesSet', surfaces: msg.surfaces });
         break;
+      case 'SPAWN': {
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        // Never outside the room: nobody should come in through a wall.
+        const { width, depth } = this.state.subspace.room;
+        const clamp = (v: number, half: number) => Math.min(half, Math.max(-half, v));
+        this.commit({ op: 'spawnSet', spawn: { x: clamp(msg.spawn.x, width / 2), y: clamp(msg.spawn.y, depth / 2) } });
+        break;
+      }
       case 'AMBIENCE':
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         void this.collectAssets(session, ambienceAssetIds(msg.ambience));

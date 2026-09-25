@@ -10,6 +10,8 @@ export type SelectOption = { value: string; label: MessageKey } | { value: strin
 export type FieldSpec<T> = {
   key: Extract<keyof T, string>;
   label: MessageKey;
+  /** Shown only while this switch of the same step is on (a custom arrival's X and Z). */
+  when?: Extract<keyof T, string>;
 } & (
   | { kind: 'text'; multiline?: boolean; maxLength: number }
   | { kind: 'number'; min: number; max: number; step: number }

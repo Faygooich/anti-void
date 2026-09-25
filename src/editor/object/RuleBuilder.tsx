@@ -7,6 +7,9 @@ import { createRule } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { ActionType, ConditionType, InteractionAction, InteractionCondition, InteractionRule, TriggerType } from '../../types/interaction';
 import { Button, NumberField, Select, Toggle } from '../../ui/primitives/controls';
+import type { GameSession } from '../../game/GameSession';
+import type { SubspaceObject } from '../../types/subspace';
+import { ActionPoint, isPointAction } from './ActionPoint';
 import { FieldEditor } from './FieldEditor';
 
 // Registry entries are keyed by type; these helpers re-join what TypeScript splits per type.
@@ -18,7 +21,7 @@ function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onCh
   if (!props.specs.length) return null;
   return (
     <div className="stack-sm">
-      {props.specs.map((spec) => (
+      {props.specs.filter((spec) => !spec.when || (props.value as Record<string, unknown>)[spec.when]).map((spec) => (
         <FieldEditor key={spec.key} spec={spec} value={props.value} onChange={props.onChange} assets={props.assets} />
       ))}
     </div>
@@ -50,7 +53,7 @@ function Hint(props: { type: ActionType | ConditionType }) {
   return key ? <span className="tiny muted">{t(key)}</span> : null;
 }
 
-function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): void; onRemove(): void; assets: AssetStore }) {
+function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): void; onRemove(): void; assets: AssetStore; game: GameSession; obj: SubspaceObject }) {
   const { t } = useI18n();
   const { rule, onChange, assets } = props;
   const set = (patch: Partial<InteractionRule>) => onChange({ ...rule, ...patch });
@@ -126,6 +129,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
               </Button>
             </div>
             <Fields specs={fieldsOf(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={assets} />
+            {isPointAction(a) && <ActionPoint action={a} onChange={(v) => setAction(i, v)} game={props.game} obj={props.obj} />}
             <Hint type={a.type} />
           </div>
         ))}
@@ -142,7 +146,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
 }
 
 /** Visual Trigger → Conditions → Actions builder. Everything it produces is plain JSON. */
-export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: InteractionRule[]): void; assets: AssetStore }) {
+export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: InteractionRule[]): void; assets: AssetStore; game: GameSession; obj: SubspaceObject }) {
   const { t } = useI18n();
   const { rules, onChange } = props;
   return (
@@ -153,6 +157,8 @@ export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: I
           key={rule.id}
           rule={rule}
           assets={props.assets}
+          game={props.game}
+          obj={props.obj}
           onChange={(r) => onChange(rules.map((x, j) => (j === i ? r : x)))}
           onRemove={() => onChange(rules.filter((_, j) => j !== i))}
         />

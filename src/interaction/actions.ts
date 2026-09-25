@@ -214,8 +214,8 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [
       { key: 'handle', label: 'field_handle', kind: 'text', maxLength: 40 },
       { key: 'customArrival', label: 'field_customArrival', kind: 'boolean' },
-      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
-      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1, when: 'customArrival' },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1, when: 'customArrival' },
     ],
     execute: (a, ctx) => {
       const handle = normalizeHandle(a.handle) ?? '';

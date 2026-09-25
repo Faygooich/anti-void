@@ -4,7 +4,7 @@ import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
 import { ambienceAssetIds } from '../model/ambience';
-import type { CharacterData } from '../types/character';
+import type { CharacterData, Vec2 } from '../types/character';
 import type { TriggerType } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
@@ -148,6 +148,10 @@ export class RoomClient {
 
   setSurfaces(surfaces: RoomSurfaces): void {
     this.send({ type: 'SURFACES', surfaces });
+  }
+
+  setSpawn(spawn: Vec2): void {
+    this.send({ type: 'SPAWN', spawn });
   }
 
   setAmbience(ambience: RoomAmbience): void {

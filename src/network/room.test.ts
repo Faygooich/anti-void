@@ -209,6 +209,25 @@ describe('room authority over loopback links', () => {
     expect(owner.client.state.subspace.objects).toHaveLength(0);
   });
 
+  it('moves the spawn point for everyone, keeps it inside the room, and only for editors', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    owner.client.setSpawn({ x: 2.5, y: -1 });
+    await tick();
+    expect(guest.client.state.subspace.spawn).toEqual({ x: 2.5, y: -1 });
+    expect(authority.state.subspace.spawn).toEqual({ x: 2.5, y: -1 });
+    const { width, depth } = authority.state.subspace.room;
+    owner.client.setSpawn({ x: 50, y: -50 });
+    await tick();
+    expect(owner.client.state.subspace.spawn).toEqual({ x: width / 2, y: -depth / 2 });
+    guest.client.setSpawn({ x: 0, y: 0 });
+    await tick();
+    expect(guest.errors).toEqual(['forbidden']);
+    expect(owner.client.state.subspace.spawn).toEqual({ x: width / 2, y: -depth / 2 });
+  });
+
   it('asks for a resync on a version gap', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

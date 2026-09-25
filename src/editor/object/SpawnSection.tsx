@@ -1,0 +1,75 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { GameSession } from '../../game/GameSession';
+import { useI18n } from '../../i18n';
+import type { Vec2 } from '../../types/character';
+import { NumberField, Section } from '../../ui/primitives/controls';
+import { debounce } from '../../utils/timing';
+import { PickButton, useCoordMarkers } from './useCoordMarkers';
+
+/** Same pacing as the other room edits: typing streams, remote echoes of our own edits don't jump back. */
+const SEND_DEBOUNCE_MS = 90;
+const LOCAL_EDIT_GRACE_MS = 600;
+
+export interface SpawnEdit {
+  spawn: Vec2;
+  set(spawn: Vec2): void;
+}
+
+/**
+ * The room's spawn point as the editor sees it: follows the room, applies our own edits at once,
+ * and keeps its green marker in the room for as long as the editor is open.
+ */
+export function useSpawn(game: GameSession): SpawnEdit {
+  const { t } = useI18n();
+  const client = game.session.client;
+  const [spawn, setSpawn] = useState<Vec2>(() => client.state.subspace.spawn);
+  const lastLocalEdit = useRef(0);
+  const send = useMemo(() => debounce((s: Vec2) => client.setSpawn(s), SEND_DEBOUNCE_MS), [client]);
+
+  useEffect(() => {
+    const sync = () => {
+      if (Date.now() - lastLocalEdit.current < LOCAL_EDIT_GRACE_MS) return;
+      setSpawn(client.state.subspace.spawn);
+    };
+    const a = client.state.events.on('op', ({ op }) => (op.op === 'spawnSet' || op.op === 'roomUpdate') && sync());
+    const b = client.state.events.on('reset', sync);
+    return () => {
+      a();
+      b();
+      send.flush();
+    };
+  }, [client, send]);
+
+  useCoordMarkers(game, [{ kind: 'floor', x: spawn.x, z: spawn.y, label: t('marker_spawn'), tone: 'spawn' }]);
+
+  return {
+    spawn,
+    set: (next) => {
+      lastLocalEdit.current = Date.now();
+      setSpawn(next);
+      send(next);
+    },
+  };
+}
+
+/** Room tab: where Матии come in. Typed in, or picked with a click on the floor. */
+export function SpawnSection(props: { game: GameSession; edit: SpawnEdit }) {
+  const { t } = useI18n();
+  const { spawn, set } = props.edit;
+  const room = props.game.session.client.state.subspace.room;
+  return (
+    <Section title={t('section_spawn')} defaultOpen>
+      <PickButton game={props.game} what="floor" tone="spawn" label={t('setSpawn')} onPick={(p) => p.kind === 'floor' && set({ x: round(p.x), y: round(p.z) })} />
+      <div className="grid-2">
+        <NumberField label="X" value={spawn.x} min={-room.width / 2} max={room.width / 2} step={0.1} onChange={(x) => set({ ...spawn, x })} />
+        <NumberField label="Z" value={spawn.y} min={-room.depth / 2} max={room.depth / 2} step={0.1} onChange={(y) => set({ ...spawn, y })} />
+      </div>
+      <span className="tiny muted">{t('spawnHint')}</span>
+    </Section>
+  );
+}
+
+/** Picked spots are kept to centimetres so the fields read cleanly. */
+export function round(v: number): number {
+  return Math.round(v * 100) / 100;
+}

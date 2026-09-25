@@ -54,7 +54,13 @@ export interface EditorUiState {
   active: boolean;
   selectedId: string | null;
   placing: boolean;
+  /** Which pick button armed the current pick (null = the object's own "place by click"). */
+  pickId: string | null;
+  /** What the current pick takes, for the hint: any surface, only the floor, or one surface. */
+  pickWhat: PickWhat;
 }
+
+export type PickWhat = 'any' | 'floor' | 'surface';
 
 /** Screen-space positions of world things (names, bubbles), updated every frame without React. */
 export class ScreenAnchors {
@@ -84,7 +90,7 @@ export class GameStores {
   readonly interactHint = new Store<string | null>(null);
   readonly bubbles = new Store<Bubble[]>([]);
   readonly image = new Store<ShownImage | null>(null);
-  readonly editor = new Store<EditorUiState>({ active: false, selectedId: null, placing: false });
+  readonly editor = new Store<EditorUiState>({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   readonly anchors = new ScreenAnchors();
   /** Bumps on any user input — the HUD uses it to fade out when idle. */
   readonly activity = new Store(0);

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import type { AssetId } from '../types/assets';
 import type { ToggleMode, VarValue } from '../types/interaction';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
-import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, varValueSchema } from '../model/schemas';
+import type { Vec2 } from '../types/character';
+import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 
 /**
@@ -18,6 +19,8 @@ export type WorldOp =
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
   | { op: 'musicSet'; music: SubspaceMusic }
   | { op: 'surfacesSet'; surfaces: RoomSurfaces }
+  /** Where Матии appear when they come in: x, y = world x, z. */
+  | { op: 'spawnSet'; spawn: Vec2 }
   /** `fade`: seconds the change takes on screen for those in the room (0 = at once). */
   | { op: 'ambienceSet'; ambience: RoomAmbience; fade: number };
 
@@ -36,6 +39,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   }),
   z.object({ op: z.literal('musicSet'), music: musicSchema }),
   z.object({ op: z.literal('surfacesSet'), surfaces: roomSurfacesSchema }),
+  z.object({ op: z.literal('spawnSet'), spawn: vec2 }),
   z.object({ op: z.literal('ambienceSet'), ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
 ]);
 

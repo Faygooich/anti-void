@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-25-spawn-point',
+    date: '2026-09-25',
+    ru: {
+      title: 'Точка спавна',
+      paragraphs: [
+        'Теперь вы можете сами решить, где появляются гости вашего сабспейса. В редакторе откройте Комната → Точка спавна и кликните по полу или впишите координаты.',
+        'В редакторе все координаты видны прямо в комнате: где стоит объект, куда перенесёт Матию взаимодействие, куда приведёт Блинк. А любую такую точку можно указать кликом на сцене.',
+      ],
+    },
+    en: {
+      title: 'Spawn point',
+      paragraphs: [
+        'You can now choose where guests appear in your subspace. In the editor, open Room → Spawn point and click the floor or type in the coordinates.',
+        'In the editor every coordinate shows right in the room: where an object stands, where an interaction moves your Matia, where a Blinkie leads. And any such point can be picked with a click on the scene.',
+      ],
+    },
+  },
+  {
     id: '2026-09-25-ambience',
     date: '2026-09-25',
     ru: {

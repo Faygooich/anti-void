@@ -92,6 +92,9 @@ export class SharedSubspaceState {
       case 'surfacesSet':
         d.surfaces = op.surfaces;
         break;
+      case 'spawnSet':
+        d.spawn = { ...op.spawn };
+        break;
       case 'ambienceSet':
         d.ambience = op.ambience;
         break;

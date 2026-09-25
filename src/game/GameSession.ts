@@ -11,6 +11,7 @@ import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData, EmoteId } from '../types/character';
 import type { SurfaceId, WallId } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
+import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
 import { IsoCameraController } from './camera/IsoCameraController';
 import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
@@ -20,7 +21,7 @@ import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
-import { GameStores, type ChatLine } from './GameStores';
+import { GameStores, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
 import { PointerInput } from './input/PointerInput';
 import { touchControls, touchUI } from './input/touch';
@@ -93,6 +94,11 @@ export class GameSession {
   private sendAccumulator = 0;
   private expireAccumulator = 0;
   private placeHandler: ((p: Placement) => void) | null = null;
+  /** Which spots the armed pick takes (the rest are ignored), and the colour of its ghost. */
+  private placeAccept: (p: Placement) => boolean = () => true;
+  private placeTone: MarkerTone = 'ghost';
+  /** Editor pointers: where the coordinates in the open forms land in the room. */
+  private readonly markers: CoordMarkers;
   private character: CharacterData;
   readonly music: MusicPlayer;
   /** Your own @username, for the player list. */
@@ -126,7 +132,8 @@ export class GameSession {
     this.sky.set(state.subspace.surfaces.sky);
     this.objects = new ObjectLayer(this.textures, state);
     this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, prefersReducedMotion, assets);
-    this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group);
+    this.markers = new CoordMarkers(state.subspace.room);
+    this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group, this.markers.group);
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
     this.fader = new OcclusionFader(this.roomView, this.engine.camera);
@@ -152,7 +159,10 @@ export class GameSession {
       onDragEnd: () => this.cameraCtl.endDrag(),
       onClick: (x, y) => this.click(x, y),
       onWheel: (steps) => this.cameraCtl.zoom(steps),
-      onHover: () => this.bump(),
+      onHover: (x, y) => {
+        this.bump();
+        this.hoverPick(x, y);
+      },
       onPinch: (scale) => {
         this.bump();
         this.cameraCtl.zoomScale(scale);
@@ -171,6 +181,13 @@ export class GameSession {
     this.walkMarker.rotation.x = -Math.PI / 2;
     this.walkMarker.visible = false;
     this.engine.scene.add(this.walkMarker);
+
+    // Esc lets go of a spot being picked in the editor.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.placeHandler && this.stores.editor.get().active) this.setPlacing(null);
+    };
+    window.addEventListener('keydown', onKey);
+    this.unsubs.push(() => window.removeEventListener('keydown', onKey));
 
     this.music = new MusicPlayer(session.client, assets);
     this.wireNetwork();
@@ -233,13 +250,17 @@ export class GameSession {
       state.events.on('reset', () => {
         this.roomView.setSurfaces(state.subspace.surfaces);
         this.roomView.resize(state.subspace.room);
+        this.markers.setRoom(state.subspace.room);
         this.roomView.setWindows(windowShapes(state.subspace.objects));
         this.sky.set(state.subspace.surfaces.sky);
         this.ambience.setSkyColor(this.sky.color);
         this.ambience.setRoom(state.subspace.ambience, 0);
       }),
       state.events.on('op', ({ op }) => {
-        if (op.op === 'roomUpdate') this.roomView.resize(op.room);
+        if (op.op === 'roomUpdate') {
+          this.roomView.resize(op.room);
+          this.markers.setRoom(op.room);
+        }
         if (op.op === 'surfacesSet') {
           this.roomView.setSurfaces(op.surfaces);
           this.sky.set(op.surfaces.sky);
@@ -285,7 +306,7 @@ export class GameSession {
     const editor = this.stores.editor.get();
     if (editor.active && this.placeHandler) {
       const placement = this.placementFromRay();
-      if (placement) this.placeHandler(placement);
+      if (placement && this.placeAccept(placement)) this.placeHandler(placement);
       return;
     }
     const id = this.objects.pick(this.raycaster);
@@ -370,6 +391,14 @@ export class GameSession {
       }
     }
     this.player.touch = this.stick;
+  }
+
+  /** While a spot is being picked, a ghost marker follows the cursor over the spots it would take. */
+  private hoverPick(ndcX: number, ndcY: number): void {
+    if (!this.placeHandler || !this.stores.editor.get().active) return;
+    this.setRay(ndcX, ndcY);
+    const p = this.placementFromRay();
+    this.markers.setGhost(p && this.placeAccept(p) ? placementMarker(p, this.placeTone) : null);
   }
 
   private placementFromRay(): Placement | null {
@@ -488,6 +517,7 @@ export class GameSession {
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
     this.orderMatias();
+    this.markers.update(this.stores.editor.get().active);
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
 
     // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
@@ -620,7 +650,8 @@ export class GameSession {
     this.objects.setEditorMode(false);
     this.objects.setSelected(null);
     this.placeHandler = null;
-    this.stores.editor.set({ active: false, selectedId: null, placing: false });
+    this.markers.setGhost(null);
+    this.stores.editor.set({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   }
 
   select(id: string | null): void {
@@ -646,10 +677,22 @@ export class GameSession {
     return this.placementFromRay();
   }
 
-  /** The next click on a wall or the floor is reported to `handler` (null cancels). */
-  setPlacing(handler: ((p: Placement) => void) | null): void {
+  /**
+   * The next click on a wall or the floor is reported to `handler` (null cancels). `accept` limits
+   * which spots count (a spawn only on the floor); `tone` colours the ghost that follows the cursor;
+   * `id` tells the pick buttons which of them is armed, `what` picks the hint.
+   */
+  setPlacing(handler: ((p: Placement) => void) | null, opts: PickOptions = {}): void {
     this.placeHandler = handler;
-    this.stores.editor.update((e) => ({ ...e, placing: handler !== null }));
+    this.placeAccept = opts.accept ?? (() => true);
+    this.placeTone = opts.tone ?? 'ghost';
+    if (!handler) this.markers.setGhost(null);
+    this.stores.editor.update((e) => ({ ...e, placing: handler !== null, pickId: handler ? (opts.id ?? null) : null, pickWhat: opts.what ?? 'any' }));
+  }
+
+  /** Editor pointers published by `owner` (a form); null or [] takes them away. */
+  setMarkers(owner: string, list: CoordMarker[] | null): void {
+    this.markers.set(owner, list);
   }
 
   /** A sensible spot for a new object: in front of the Матия, or on the wall facing the camera. */
@@ -734,9 +777,22 @@ export class GameSession {
     this.roomView.dispose();
     this.ambience.dispose();
     this.sky.dispose();
+    this.markers.dispose();
     this.walkMarker.geometry.dispose();
     this.walkMarker.material.dispose();
     this.textures.dispose();
     this.engine.dispose();
   }
+}
+
+export interface PickOptions {
+  accept?: (p: Placement) => boolean;
+  tone?: MarkerTone;
+  id?: string;
+  what?: PickWhat;
+}
+
+/** The ghost marker for a spot under the cursor. */
+function placementMarker(p: Placement, tone: MarkerTone): CoordMarker {
+  return p.kind === 'floor' ? { kind: 'floor', x: p.x, z: p.z, label: '', tone } : { kind: 'surface', surface: p.wallId, x: p.x, y: p.y, label: '', tone };
 }

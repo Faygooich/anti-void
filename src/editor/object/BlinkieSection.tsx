@@ -4,8 +4,11 @@ import { useI18n } from '../../i18n';
 import { normalizeHandle } from '../../model/handle';
 import { blinkieAction } from '../../model/subspace';
 import type { InteractionAction } from '../../types/interaction';
+import type { GameSession } from '../../game/GameSession';
 import type { SubspaceObject } from '../../types/subspace';
 import { Note, NumberField, Section, TextField, Toggle } from '../../ui/primitives/controls';
+import { round } from './SpawnSection';
+import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
 
 type GoTo = Extract<InteractionAction, { type: 'goToSubspace' }>;
 
@@ -13,13 +16,15 @@ type GoTo = Extract<InteractionAction, { type: 'goToSubspace' }>;
 const LOOKUP_DELAY_MS = 450;
 
 /** A Blinkie's own settings: where it leads and where you come out. Edits its "go to" action in place. */
-export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void }) {
+export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
   const { t } = useI18n();
   const app = useApp();
   const { obj, set } = props;
   const action = blinkieAction(obj);
   const handle = action ? normalizeHandle(action.handle) : null;
   const [missing, setMissing] = useState<string | null>(null);
+  const arrival = useArrivalLabel(props.game, action?.handle ?? '');
+  useCoordMarkers(props.game, action?.customArrival ? [{ kind: 'floor', x: action.x, z: action.z, label: arrival.label, tone: 'arrival' }] : null);
 
   useEffect(() => {
     if (!handle) return;
@@ -50,10 +55,14 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
       )}
       <Toggle label={t('field_customArrival')} checked={action.customArrival} onChange={(customArrival) => edit({ customArrival })} />
       {action.customArrival && (
-        <div className="grid-2">
-          <NumberField label="X" value={action.x} min={-50} max={50} step={0.1} onChange={(x) => edit({ x })} />
-          <NumberField label="Z" value={action.z} min={-50} max={50} step={0.1} onChange={(z) => edit({ z })} />
-        </div>
+        <>
+          <PickButton game={props.game} what="floor" tone="arrival" onPick={(p) => p.kind === 'floor' && edit({ x: round(p.x), z: round(p.z) })} />
+          <div className="grid-2">
+            <NumberField label="X" value={action.x} min={-50} max={50} step={0.1} onChange={(x) => edit({ x })} />
+            <NumberField label="Z" value={action.z} min={-50} max={50} step={0.1} onChange={(z) => edit({ z })} />
+          </div>
+          {arrival.elsewhere && <span className="tiny muted">{t('arrivalOtherRoomHint')}</span>}
+        </>
       )}
       <span className="tiny muted">{t('blinkieArrivalHint')}</span>
     </Section>
