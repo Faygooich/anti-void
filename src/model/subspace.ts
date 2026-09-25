@@ -3,6 +3,7 @@ import type { SpriteSheet } from '../types/assets';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
 import type { RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
+import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 
 export function createEmptySubspace(name: string): SubspaceData {
@@ -18,6 +19,7 @@ export function createEmptySubspace(name: string): SubspaceData {
     spawn: { x: 0, y: 0 },
     music: createMusic(),
     surfaces: createSurfaces(),
+    ambience: createAmbience(),
   };
 }
 
@@ -143,6 +145,17 @@ export function createBlinkieObject(name: string, x: number, z: number): Spatial
   return o;
 }
 
+/** A standing lamp: glows in a darkened room; a click switches it on and off for everyone. */
+export function createLampObject(name: string, x: number, z: number, sprite: { assetId: string | null; width: number; height: number }): SpatialObject {
+  const o = createSpatialObject(name, x, z);
+  o.sprite = { ...emptySheet(sprite.width, sprite.height), assetId: sprite.assetId, pixelArt: true };
+  o.size = { w: 1.6 * (sprite.width / sprite.height), h: 1.6 };
+  o.collision = { enabled: true, width: 0.35, depth: 0.35 };
+  o.glow = createGlow();
+  o.rules = [{ id: newId('r_'), enabled: true, trigger: { type: 'click' }, conditions: [{ type: 'always' }], actions: [{ type: 'setGlow', mode: 'toggle', color: null, audience: 'all' }], cooldown: 0.3 }];
+  return o;
+}
+
 /** The "go to a subspace" action that makes an object a Blinkie, if it has one. */
 export function blinkieAction(obj: Readonly<SubspaceObject>): Extract<InteractionAction, { type: 'goToSubspace' }> | null {
   for (const r of obj.rules) for (const a of r.actions) if (a.type === 'goToSubspace') return a;
@@ -180,6 +193,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   for (const rule of obj.rules) {
     for (const a of rule.actions) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);
+      if (a.type === 'setParticles' && a.texture) ids.add(a.texture);
     }
   }
   return [...ids];
@@ -194,5 +208,6 @@ export function subspaceAssetIds(subspace: SubspaceData): string[] {
   for (const o of subspace.objects) for (const a of objectAssetIds(o)) ids.add(a);
   for (const a of musicAssetIds(subspace.music)) ids.add(a);
   for (const a of surfaceAssetIds(subspace.surfaces)) ids.add(a);
+  for (const a of ambienceAssetIds(subspace.ambience)) ids.add(a);
   return [...ids];
 }

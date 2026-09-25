@@ -12,8 +12,9 @@ import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
-import type { Hitbox, HitRect, MusicPlayback, MusicTrack, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
-import { REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
+import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
@@ -46,6 +47,7 @@ const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const name = z.string().max(NAME_MAX_LENGTH * 2);
 const iso = z.string().max(40);
 const id = z.string().min(1).max(64);
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
 
 export const varValueSchema: z.ZodType<VarValue> = z.union([z.number().min(-1e9).max(1e9), z.boolean(), z.string().max(200)]);
 const varName = z.string().min(1).max(LIMITS.maxVarName);
@@ -166,6 +168,9 @@ export const conditionSchema: z.ZodType<InteractionCondition> = z.discriminatedU
 const toggleMode = z.enum(['on', 'off', 'toggle']);
 const varOp = z.enum(['set', 'add', 'toggle']);
 const seconds = finite(0.2, 120);
+const unitRange = finite(0, 1);
+const fade = finite(0, 60);
+const audience = z.enum(['all', 'self']);
 
 export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('showText'), text: z.string().max(LIMITS.maxText), seconds }),
@@ -183,6 +188,25 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
   z.object({ type: z.literal('openGuestbook') }),
   z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord }),
   z.object({ type: z.literal('wait'), seconds: finite(0.1, 120) }),
+  z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: finite(0, 100), fade, audience }),
+  z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience }),
+  z.object({
+    type: z.literal('setParticles'),
+    kind: z.enum(PARTICLE_KINDS),
+    density: unitRange,
+    color: hexColor.nullable(),
+    speed: finite(0.1, 3),
+    wind: finite(-1, 1),
+    texture: assetId.nullable().default(null),
+    size: finite(0.2, 5).default(1),
+    fade,
+    audience,
+  }),
+  z.object({ type: z.literal('resetAmbience'), fade }),
+  z.object({ type: z.literal('setGlow'), mode: toggleMode, color: hexColor.nullable(), audience }),
+  z.object({ type: z.literal('flash'), color: hexColor, seconds: finite(0.05, 10), strength: unitRange, audience }),
+  z.object({ type: z.literal('lightning'), strikes: z.number().int().min(1).max(5), audience }),
+  z.object({ type: z.literal('shake'), strength: unitRange, seconds: finite(0.05, 10), audience }),
 ]);
 
 export const ruleSchema: z.ZodType<InteractionRule> = z.object({
@@ -202,6 +226,16 @@ export const hitboxSchema: z.ZodType<Hitbox> = z.object({
   rects: z.array(hitRectSchema).max(LIMITS.maxHitRects),
 });
 
+export const glowSchema: z.ZodType<ObjectGlow> = z.object({
+  on: z.boolean(),
+  color: hexColor,
+  radius: finite(0.2, 30),
+  intensity: finite(0, 2),
+  flicker: z.enum(GLOW_FLICKERS),
+  unlit: z.boolean(),
+  halo: z.boolean(),
+});
+
 const objectBase = {
   id: id,
   name: name,
@@ -217,6 +251,7 @@ const objectBase = {
   localVars: varRecord,
   // Objects from before hitboxes behave exactly as they used to: the whole sprite.
   hitbox: hitboxSchema.default({ mode: 'sprite', rects: [] }),
+  glow: glowSchema.optional(),
 };
 
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({
@@ -263,8 +298,6 @@ export const musicSchema: z.ZodType<SubspaceMusic> = z.object({
   playback: musicPlaybackSchema,
 });
 
-const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i);
-
 export const surfaceLookSchema: z.ZodType<SurfaceLook> = z.object({
   color: hexColor.nullable(),
   texture: assetId.nullable(),
@@ -298,6 +331,36 @@ export const roomSurfacesSchema: z.ZodType<RoomSurfaces> = z.object({
   sky: skySchema.default(defaultSky),
 });
 
+export const fogSchema: z.ZodType<AmbienceFog> = z.object({
+  mode: z.enum(['off', 'linear', 'dense']),
+  color: hexColor.nullable(),
+  near: finite(0, 100),
+  density: finite(0, 1),
+});
+
+export const lightSchema: z.ZodType<AmbienceLight> = z.object({
+  brightness: finite(0, 1),
+  tint: hexColor,
+  vignette: finite(0, 1),
+  sky: z.boolean(),
+});
+
+export const particlesSchema: z.ZodType<AmbienceParticles> = z.object({
+  kind: z.enum(PARTICLE_KINDS),
+  density: finite(0, 1),
+  color: hexColor.nullable(),
+  speed: finite(0.1, 3),
+  wind: finite(-1, 1),
+  texture: assetId.nullable().default(null),
+  size: finite(0.2, 5).default(1),
+});
+
+export const ambienceSchema: z.ZodType<RoomAmbience> = z.object({
+  fog: fogSchema.default(createFog),
+  light: lightSchema.default(createLight),
+  particles: particlesSchema.default(createParticles),
+});
+
 export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   id: id,
   name: name,
@@ -310,6 +373,8 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   music: musicSchema.default(defaultMusic),
   // Worlds from before painted surfaces keep their white box.
   surfaces: roomSurfacesSchema.default(defaultSurfaces),
+  // Rooms from before the ambience keep their clear, fully lit air.
+  ambience: ambienceSchema.default(createAmbience),
 });
 
 export const playerStateSchema: z.ZodType<PlayerState> = z.object({

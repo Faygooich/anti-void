@@ -5,7 +5,7 @@ import type { GameSession, Placement } from '../../game/GameSession';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { isFlatSurface } from '../../model/walls';
-import { createBlinkieObject, createGuestbookObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
+import { createBlinkieObject, createGuestbookObject, createLampObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
@@ -17,8 +17,11 @@ import { debounce } from '../../utils/timing';
 import { checkObjectSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
 import { BlinkieSection } from './BlinkieSection';
+import { GlowSection } from './GlowSection';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
+import { LAMP_SPRITE, lampSprite } from './lampSprite';
+import { RoomAmbienceForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RuleBuilder } from './RuleBuilder';
 import { WindowSection } from './WindowSection';
@@ -298,6 +301,8 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
       {obj.kind === 'wall' && !obj.cutout && <WindowSection obj={obj} set={set} update={update} assets={props.assets} />}
 
+      {!(obj.kind === 'wall' && obj.cutout) && <GlowSection obj={obj} set={set} />}
+
       <Section title={t('section_hitbox')}>
         <HitboxEditor obj={obj} set={set} update={update} assets={props.assets} />
       </Section>
@@ -370,10 +375,14 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (stored) client.updateObject(fn(stored));
   };
 
-  const create = (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie' | 'window') => {
+  const create = async (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie' | 'window' | 'lamp') => {
     const p = game.suggestPlacement(kind === 'wall' || kind === 'window' ? 'wall' : 'spatial');
+    // The lamp comes with a picture of its own, drawn here and stored like any upload.
+    const lamp = kind === 'lamp' && p.kind === 'floor' ? await lampSprite(props.assets).catch(() => null) : null;
     const obj =
-      p.kind === 'wall'
+      kind === 'lamp' && p.kind === 'floor'
+        ? createLampObject(t('lampObject'), p.x, p.z, { assetId: lamp, ...LAMP_SPRITE })
+        : p.kind === 'wall'
         ? kind === 'window'
           ? createWindowObject(t('windowObject'), p.wallId, p.x, p.y)
           : createWallObject(t('newPoster'), p.wallId, p.x, p.y)
@@ -417,20 +426,24 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       {choosing ? (
         <div className="stack stagger">
           {(['wall', 'spatial'] as const).map((k) => (
-            <button key={k} type="button" className="profile-card" onClick={() => create(k)}>
+            <button key={k} type="button" className="profile-card" onClick={() => void create(k)}>
               <strong>{t(`kind_${k}`)}</strong>
               <span className="small muted">{t(`kind_${k}Hint`)}</span>
             </button>
           ))}
-          <button type="button" className="profile-card" onClick={() => create('window')}>
+          <button type="button" className="profile-card" onClick={() => void create('window')}>
             <strong>{t('windowObject')}</strong>
             <span className="small muted">{t('windowObjectHint')}</span>
           </button>
-          <button type="button" className="profile-card" onClick={() => create('guestbook')}>
+          <button type="button" className="profile-card" onClick={() => void create('lamp')}>
+            <strong>{t('lampObject')}</strong>
+            <span className="small muted">{t('lampObjectHint')}</span>
+          </button>
+          <button type="button" className="profile-card" onClick={() => void create('guestbook')}>
             <strong>{t('guestbookObject')}</strong>
             <span className="small muted">{t('guestbookObjectHint')}</span>
           </button>
-          <button type="button" className="profile-card" onClick={() => create('blinkie')}>
+          <button type="button" className="profile-card" onClick={() => void create('blinkie')}>
             <strong>{t('blinkieObject')}</strong>
             <span className="small muted">{t('blinkieObjectHint')}</span>
           </button>
@@ -443,6 +456,9 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       ) : tab === 'room' ? (
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>
           <RoomSurfacesForm game={game} assets={props.assets} />
+          <hr className="divider" />
+          <strong className="small">{t('section_ambience')}</strong>
+          <RoomAmbienceForm game={game} assets={props.assets} />
         </div>
       ) : (
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>

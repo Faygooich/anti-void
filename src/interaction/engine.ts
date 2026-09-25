@@ -1,6 +1,6 @@
 import type { Fx, WorldOp } from '../core/ops';
 import type { InteractionAction, InteractionCondition, TriggerType, VarValue } from '../types/interaction';
-import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
 import { ACTIONS } from './actions';
 import { CONDITIONS } from './conditions';
 import { objectFloorPosition, type ActionContext, type ConditionContext, type InteractionPlayer } from './context';
@@ -9,6 +9,7 @@ export interface InteractionInput {
   object: SubspaceObject;
   room: RoomDimensions;
   vars: Readonly<Record<string, VarValue>>;
+  ambience: RoomAmbience;
   trigger: TriggerType;
   player: InteractionPlayer;
   /** Seconds; used for per-rule cooldowns. */
@@ -58,6 +59,8 @@ function createContext(input: ContinueInput): ActionContext {
     distance: Math.hypot(player.position.x - floor.x, player.position.z - floor.z),
     changedVars: new Set(),
     fx: [],
+    ambience: structuredClone(input.ambience),
+    ambienceFade: 0,
   };
 }
 
@@ -73,9 +76,10 @@ function runChain(ruleId: string, key: string, actions: InteractionAction[], ctx
   }
 }
 
-function finish(original: SubspaceObject, ctx: ActionContext, firedRules: string[], paused: PausedChain[]): InteractionResult {
+function finish(input: ContinueInput, ctx: ActionContext, firedRules: string[], paused: PausedChain[]): InteractionResult {
   const ops: WorldOp[] = [];
-  if (JSON.stringify(ctx.object) !== JSON.stringify(original)) ops.push({ op: 'objectUpdate', object: ctx.object });
+  if (JSON.stringify(ctx.object) !== JSON.stringify(input.object)) ops.push({ op: 'objectUpdate', object: ctx.object });
+  if (JSON.stringify(ctx.ambience) !== JSON.stringify(input.ambience)) ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade });
   for (const name of ctx.changedVars) {
     const value = ctx.vars[name];
     if (value !== undefined) ops.push({ op: 'varSet', name, value });
@@ -106,7 +110,7 @@ export function runInteraction(input: InteractionInput): InteractionResult {
   }
 
   if (!firedRules.length) return { ops: [], fx: [], firedRules, paused };
-  return finish(object, ctx, firedRules, paused);
+  return finish(input, ctx, firedRules, paused);
 }
 
 /** Picks a paused rule up where its `wait` left it, against the world as it is now. */
@@ -114,5 +118,5 @@ export function continueInteraction(input: ContinueInput, chain: PausedChain): I
   const ctx = createContext(input);
   const paused: PausedChain[] = [];
   runChain(chain.ruleId, chain.key, chain.actions, ctx, paused);
-  return finish(input.object, ctx, [chain.ruleId], paused);
+  return finish(input, ctx, [chain.ruleId], paused);
 }

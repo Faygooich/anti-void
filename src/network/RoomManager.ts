@@ -1,5 +1,6 @@
 import { NET } from '../config/net';
 import { createMusic, createSurfaces } from '../model/subspace';
+import { createAmbience } from '../model/ambience';
 import type { SubspaceData } from '../types/subspace';
 import { Store } from '../utils/emitter';
 import type { AssetRepository } from './assetTransfer';
@@ -81,5 +82,5 @@ export async function joinOverLink(link: Link, assets: AssetRepository, hello: H
 
 function emptyPlaceholder(): SubspaceData {
   const now = new Date(0).toISOString();
-  return { id: 'pending', name: '', createdAt: now, modifiedAt: now, room: { width: 12, depth: 12, height: 4.5 }, objects: [], variables: {}, spawn: { x: 0, y: 0 }, music: createMusic(), surfaces: createSurfaces() };
+  return { id: 'pending', name: '', createdAt: now, modifiedAt: now, room: { width: 12, depth: 12, height: 4.5 }, objects: [], variables: {}, spawn: { x: 0, y: 0 }, music: createMusic(), surfaces: createSurfaces(), ambience: createAmbience() };
 }

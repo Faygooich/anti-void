@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createAmbience } from '../model/ambience';
 import { createBlinkieObject, createSpatialObject } from '../model/subspace';
-import { objectSchema } from '../model/schemas';
+import { objectSchema, subspaceSchema } from '../model/schemas';
+import { createEmptySubspace } from '../model/subspace';
 import type { InteractionRule } from '../types/interaction';
 import { continueInteraction, runInteraction, type InteractionInput } from './engine';
 
@@ -17,6 +19,7 @@ const input = (object: ReturnType<typeof door>, extra: Partial<InteractionInput>
   object,
   room,
   vars: {},
+  ambience: createAmbience(),
   trigger: 'interact',
   player,
   now: 10,
@@ -135,15 +138,98 @@ describe('interaction engine', () => {
     expect(runInteraction(input(obj, { paused: new Set([chain.key]) })).firedRules).toEqual([]);
     expect(runInteraction(input(obj, { paused: new Set(['p:someone']) })).firedRules).toEqual(['p']);
 
-    const second = continueInteraction({ object: obj, room, vars: {}, player }, chain);
+    const second = continueInteraction({ object: obj, room, vars: {}, ambience: createAmbience(), player }, chain);
     const upd = second.ops[0];
     expect(upd?.op === 'objectUpdate' && upd.object.enabled).toBe(false);
     expect(second.fx).toEqual([]);
     expect(second.paused).toMatchObject([{ key: 'p:p1', delay: 2 }]);
 
-    const third = continueInteraction({ object: obj, room, vars: {}, player }, second.paused[0]!);
+    const third = continueInteraction({ object: obj, room, vars: {}, ambience: createAmbience(), player }, second.paused[0]!);
     expect(third.fx).toEqual([{ kind: 'text', objectId: obj.id, text: 'два', seconds: 1 }]);
     expect(third.paused).toEqual([]);
     expect(objectSchema.safeParse(obj).success).toBe(true);
+  });
+
+  it('ambience for everyone becomes one op with the longest fade; for oneself, a personal effect', () => {
+    const obj = door([
+      {
+        id: 'a',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [
+          { type: 'setLight', brightness: 0.2, tint: '#8899ff', vignette: 0.4, fade: 1, audience: 'all' },
+          { type: 'setFog', mode: 'dense', color: null, density: 0.6, near: 1, fade: 3, audience: 'all' },
+          { type: 'setParticles', kind: 'snow', density: 0.5, color: null, speed: 1, wind: 0, texture: null, size: 1, fade: 2, audience: 'self' },
+        ],
+        cooldown: 0,
+      },
+    ]);
+    const r = runInteraction(input(obj));
+    expect(r.ops).toHaveLength(1);
+    const op = r.ops[0]!;
+    if (op.op !== 'ambienceSet') throw new Error('expected ambienceSet');
+    expect(op.fade).toBe(3);
+    expect(op.ambience.light).toEqual({ brightness: 0.2, tint: '#8899ff', vignette: 0.4, sky: true });
+    expect(op.ambience.fog.mode).toBe('dense');
+    expect(op.ambience.particles.kind).toBe('none');
+    expect(r.fx).toEqual([{ kind: 'ambience', playerId: 'p1', fog: null, light: null, particles: expect.objectContaining({ kind: 'snow' }), fade: 2 }]);
+  });
+
+  it('a lamp switches in the object for everyone, and only as an effect for oneself', () => {
+    const obj = door([
+      { id: 'l', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'setGlow', mode: 'toggle', color: '#ff0000', audience: 'all' }], cooldown: 0 },
+    ]);
+    const upd = runInteraction(input(obj)).ops[0];
+    expect(upd?.op === 'objectUpdate' && upd.object.glow).toMatchObject({ on: true, color: '#ff0000' });
+    expect(objectSchema.safeParse(upd?.op === 'objectUpdate' ? upd.object : null).success).toBe(true);
+
+    obj.rules[0]!.actions = [{ type: 'setGlow', mode: 'off', color: null, audience: 'self' }];
+    const r = runInteraction(input(obj));
+    expect(r.ops).toEqual([]);
+    expect(r.fx).toEqual([{ kind: 'glow', playerId: 'p1', objectId: obj.id, mode: 'off', color: null }]);
+  });
+
+  it('screen effects go to everyone (null) or to the one player', () => {
+    const obj = door([
+      {
+        id: 's',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [
+          { type: 'lightning', strikes: 2, audience: 'all' },
+          { type: 'shake', strength: 0.5, seconds: 0.5, audience: 'self' },
+        ],
+        cooldown: 0,
+      },
+    ]);
+    expect(runInteraction(input(obj)).fx).toEqual([
+      { kind: 'lightning', playerId: null, strikes: 2 },
+      { kind: 'shake', playerId: 'p1', strength: 0.5, seconds: 0.5 },
+    ]);
+  });
+
+  it('"back to the room" only drops a personal ambience', () => {
+    const obj = door([
+      {
+        id: 'p',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [{ type: 'resetAmbience', fade: 1 }],
+        cooldown: 0,
+      },
+    ]);
+    const r = runInteraction(input(obj));
+    expect(r.ops).toEqual([]);
+    expect(r.fx).toEqual([{ kind: 'ambience', playerId: 'p1', fog: null, light: null, particles: null, fade: 1 }]);
+  });
+
+  it('a room saved before the ambience loads with clear, fully lit air', () => {
+    const old: Record<string, unknown> = { ...createEmptySubspace('old') };
+    delete old.ambience;
+    const parsed = subspaceSchema.parse(old);
+    expect(parsed.ambience).toEqual(createAmbience());
   });
 });

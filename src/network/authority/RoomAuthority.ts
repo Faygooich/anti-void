@@ -1,9 +1,10 @@
 import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic } from '../../core/music';
-import type { Fx, WorldOp } from '../../core/ops';
+import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { InteractionPlayer } from '../../interaction/context';
 import { continueInteraction, runInteraction, type InteractionResult, type PausedChain } from '../../interaction/engine';
+import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
 import { LIMITS } from '../../model/schemas';
@@ -282,6 +283,11 @@ export class RoomAuthority {
         void this.collectAssets(session, surfaceAssetIds(msg.surfaces));
         this.commit({ op: 'surfacesSet', surfaces: msg.surfaces });
         break;
+      case 'AMBIENCE':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        void this.collectAssets(session, ambienceAssetIds(msg.ambience));
+        this.commit({ op: 'ambienceSet', ambience: msg.ambience, fade: 0 });
+        break;
       case 'MUSIC': {
         // Anyone may report the end of a track; everything else is an editor's decision.
         if (msg.control.kind !== 'ended' && !this.canEdit(session)) return this.error(session, 'forbidden');
@@ -551,6 +557,7 @@ export class RoomAuthority {
       object,
       room: this.state.subspace.room,
       vars: this.state.subspace.variables,
+      ambience: this.state.subspace.ambience,
       trigger,
       player,
       now: (Date.now() - this.startTime) / 1000,
@@ -581,7 +588,7 @@ export class RoomAuthority {
       // A player who stayed is seen where they are now; one who left, where they last were.
       const session = this.players.get(player.id);
       const now = session?.info ? this.interactionPlayer(session, session.info) : player;
-      const result = continueInteraction({ object, room: this.state.subspace.room, vars: this.state.subspace.variables, player: now }, chain);
+      const result = continueInteraction({ object, room: this.state.subspace.room, vars: this.state.subspace.variables, ambience: this.state.subspace.ambience, player: now }, chain);
       this.apply(result, objectId, now);
     }, chain.delay * 1000);
     this.pauses.set(chain.key, timer);
@@ -590,8 +597,9 @@ export class RoomAuthority {
   /** Personal effects go to the triggering player only; the rest is shared with the room. */
   private routeFx(fx: Fx): void {
     const msg: ServerMessage = { type: 'FX', fx };
-    if (fx.kind === 'image' || fx.kind === 'teleport' || fx.kind === 'guestbook' || fx.kind === 'portal') {
-      const target = this.players.get(fx.playerId);
+    const playerId = fxTarget(fx);
+    if (playerId !== null) {
+      const target = this.players.get(playerId);
       if (target) this.send(target, msg);
     } else {
       this.broadcast(msg);

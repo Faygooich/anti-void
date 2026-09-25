@@ -135,6 +135,22 @@ export class ObjectLayer {
     return out;
   }
 
+  /** The middle of an object's picture in world space (where a lamp shines from). */
+  centerOf(id: string, target: THREE.Vector3): boolean {
+    const v = this.views.get(id);
+    if (!v) return false;
+    this.box.setFromObject(v.mesh);
+    if (this.box.isEmpty()) return false;
+    this.box.getCenter(target);
+    return true;
+  }
+
+  meshOf(id: string): THREE.Mesh | undefined {
+    return this.views.get(id)?.mesh;
+  }
+
+  private readonly box = new THREE.Box3();
+
   /** Top-centre of an object in world space (anchor for speech bubbles). */
   topOf(id: string, target: THREE.Vector3): boolean {
     const v = this.views.get(id);

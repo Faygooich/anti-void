@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-25-ambience',
+    date: '2026-09-25',
+    ru: {
+      title: 'Атмосфера комнаты',
+      paragraphs: [
+        'Теперь в комнату можно напустить тумана, приглушить свет, поменять его оттенок и запустить в воздух снег, дождь, светлячков, пузыри или свои картинки. Всё это — в редакторе, Комната → Атмосфера.',
+        'Любой объект может светиться, а в выборе объектов появилась готовая лампа.',
+        'Взаимодействия умеют менять туман и свет на ходу, включать лампы, устраивать вспышки, молнии и тряску — для всех в комнате или только для того, кто их запустил.',
+      ],
+    },
+    en: {
+      title: 'Room ambience',
+      paragraphs: [
+        'You can now fill a room with fog, dim the light, change its tint and set snow, rain, fireflies, bubbles or your own pictures floating in the air. It is all in the editor, Room → Ambience.',
+        'Any object can glow, and there is a ready-made lamp among the objects.',
+        'Interactions can change fog and light on the fly, switch lamps, and set off flashes, lightning and shakes — for everyone in the room or only for whoever triggered them.',
+      ],
+    },
+  },
+  {
     id: '2026-09-25-floor-ceiling',
     date: '2026-09-25',
     ru: {

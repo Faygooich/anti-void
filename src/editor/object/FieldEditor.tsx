@@ -64,6 +64,22 @@ function VarValueField(props: { label: string; value: VarValue; onChange(v: VarV
   );
 }
 
+/** A colour; with `auto`, a switch hands the choice back to the default (null). */
+export function ColorField(props: { label: string; value: string | null; auto?: string; onChange(v: string | null): void }) {
+  const { label, value, auto } = props;
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="row">
+        {auto && <Toggle label={auto} checked={value === null} onChange={(on) => props.onChange(on ? null : '#ffffff')} />}
+        {(value !== null || !auto) && (
+          <input type="color" className="color-input" aria-label={label} value={value ?? '#ffffff'} onChange={(e) => props.onChange(e.target.value)} />
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Renders one declarative FieldSpec of a trigger/condition/action. Values are read and written
  * by key, so every registry entry gets an editor for free.
@@ -94,5 +110,7 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <AssetField label={label} value={(current as string | null) ?? null} accept={spec.accept} assets={props.assets} onChange={set} />;
     case 'varValue':
       return <VarValueField label={label} value={current as VarValue} onChange={set} />;
+    case 'color':
+      return <ColorField label={label} value={(current as string | null) ?? null} auto={spec.auto ? t(spec.auto) : undefined} onChange={set} />;
   }
 }

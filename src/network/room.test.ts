@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCharacter } from '../model/character';
+import { createAmbience } from '../model/ambience';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
 import { sha256Hex } from '../utils/hash';
@@ -153,6 +154,47 @@ describe('room authority over loopback links', () => {
     owner.client.interact(obj.id, 'click');
     await tick(20);
     expect(texts).toEqual(['щёлк', 'щёлк']);
+    authority.close();
+  });
+
+  it('shares the ambience with everyone (late joiners too), and personal effects only with their player', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const night = { ...createAmbience(), light: { brightness: 0.2, tint: '#8899ff', vignette: 0.3, sky: true } };
+    guest.client.setAmbience(night);
+    await tick();
+    expect(guest.errors).toEqual(['forbidden']);
+
+    const obj = createSpatialObject('Выключатель', 0, 0);
+    obj.rules.push({
+      id: 'r',
+      enabled: true,
+      trigger: { type: 'click' },
+      conditions: [],
+      actions: [
+        { type: 'setLight', brightness: 0.2, tint: '#8899ff', vignette: 0.3, fade: 2, audience: 'all' },
+        { type: 'setFog', mode: 'dense', color: null, density: 0.8, near: 0, fade: 1, audience: 'self' },
+        { type: 'shake', strength: 0.4, seconds: 0.3, audience: 'self' },
+      ],
+      cooldown: 0,
+    });
+    owner.client.createObject(obj);
+    await tick();
+    const ownerFx: string[] = [];
+    const guestFx: string[] = [];
+    owner.client.events.on('fx', (f) => ownerFx.push(f.kind));
+    guest.client.events.on('fx', (f) => guestFx.push(f.kind));
+    guest.client.interact(obj.id, 'click');
+    await tick();
+    expect(guestFx).toEqual(['ambience', 'shake']);
+    expect(ownerFx).toEqual([]);
+    expect(owner.client.state.subspace.ambience.light.brightness).toBe(0.2);
+
+    const late = connect(authority, known[2]!);
+    await tick();
+    expect(late.client.state.subspace.ambience).toEqual(night);
     authority.close();
   });
 

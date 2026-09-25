@@ -3,7 +3,10 @@ import { CAMERA, RENDER } from '../config/render';
 
 export type Updater = (dt: number, time: number) => void;
 
-/** Full-screen pass that snaps the rendered picture to a grid of blocks centred on the screen. */
+/**
+ * Full-screen pass that snaps the rendered picture to a grid of blocks centred on the screen, and
+ * lays the room's vignette and one-off flashes over it.
+ */
 const MOSAIC_VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -17,6 +20,9 @@ uniform vec2 resolution;
 uniform float block;
 uniform vec3 washColor;
 uniform float wash;
+uniform float vignette;
+uniform vec3 flashColor;
+uniform float flash;
 varying vec2 vUv;
 void main() {
   vec2 p = vUv * resolution;
@@ -25,6 +31,9 @@ void main() {
   vec2 q = (floor((p - centre) / block) + 0.5) * block + centre;
   q = clamp(q, vec2(0.5), resolution - 0.5);
   vec3 color = texture2D(tScene, q / resolution).rgb;
+  vec2 e = (vUv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
+  color *= 1.0 - vignette * smoothstep(0.25, 0.95, length(e) * 1.25);
+  color = mix(color, flashColor, flash);
   gl_FragColor = vec4(mix(color, washColor, wash), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -53,6 +62,10 @@ export class Engine {
   /** Mosaic block size in CSS pixels (1 = sharp) and how far the picture melts into the background. */
   mosaic = 1;
   wash = 0;
+  /** The room's darkening towards the screen's edges, and a flash of colour over everything (0..1). */
+  vignette = 0;
+  flash = 0;
+  readonly flashColor = new THREE.Color(1, 1, 1);
   private post: MosaicPass | null = null;
   private readonly bufferSize = new THREE.Vector2();
 
@@ -104,7 +117,7 @@ export class Engine {
 
   private draw(): void {
     const block = Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
-    if (block <= 1 && this.wash <= 0) {
+    if (block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001) {
       if (this.post) this.disposePost();
       this.renderer.render(this.scene, this.camera);
       return;
@@ -119,12 +132,16 @@ export class Engine {
     (u.resolution!.value as THREE.Vector2).copy(size);
     u.block!.value = block;
     u.wash!.value = Math.min(1, this.wash);
+    u.vignette!.value = Math.min(1, this.vignette);
+    u.flash!.value = Math.min(1, this.flash);
+    (u.flashColor!.value as THREE.Color).copy(this.flashColor);
     this.renderer.render(post.scene, post.camera);
   }
 
   private createPost(): MosaicPass {
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    // Multisampled: a vignette may keep this pass on for a whole visit, and edges must stay smooth.
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4 });
     // sRGB storage keeps the 8-bit picture free of banding; sampling decodes it back to linear.
     target.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
@@ -136,6 +153,9 @@ export class Engine {
         block: { value: 1 },
         washColor: { value: new THREE.Color(RENDER.background) },
         wash: { value: 0 },
+        vignette: { value: 0 },
+        flashColor: { value: new THREE.Color(1, 1, 1) },
+        flash: { value: 0 },
       },
       depthTest: false,
       depthWrite: false,

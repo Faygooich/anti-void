@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { SpatialObject } from '../../types/subspace';
+import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
 import { ObjectView, STACK_GAP } from './ObjectView';
 
@@ -20,7 +21,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.pivot.add(this.mesh);
     this.shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: 0 }),
+      withAmbience(new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: 0 })),
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.renderOrder = -0.5;

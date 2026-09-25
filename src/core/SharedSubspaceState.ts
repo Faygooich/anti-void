@@ -92,6 +92,9 @@ export class SharedSubspaceState {
       case 'surfacesSet':
         d.surfaces = op.surfaces;
         break;
+      case 'ambienceSet':
+        d.ambience = op.ambience;
+        break;
     }
     d.modifiedAt = nowIso();
     this.reindex();

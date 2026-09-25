@@ -15,6 +15,8 @@ import { IsoCameraController } from './camera/IsoCameraController';
 import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
 import { Engine } from './Engine';
+import { AmbienceView } from './ambience/AmbienceView';
+import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
@@ -31,6 +33,8 @@ import { groundAt } from './room/collision';
 import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
+import { fxTarget } from '../core/ops';
+import { prefersReducedMotion } from '../ui/motion/spring';
 
 /**
  * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
@@ -70,6 +74,7 @@ export class GameSession {
   private readonly textures: TextureCache;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
+  private readonly ambience: AmbienceView;
   private readonly objects: ObjectLayer;
   private readonly cameraCtl: IsoCameraController;
   private readonly fader: OcclusionFader;
@@ -82,6 +87,7 @@ export class GameSession {
   private readonly fx: FxPlayer;
   private readonly raycaster = new THREE.Raycaster();
   private readonly tmp = new THREE.Vector3();
+  private readonly bufferSize = new THREE.Vector2();
   private readonly unsubs: (() => void)[] = [];
   private lastSent = '';
   private sendAccumulator = 0;
@@ -119,7 +125,8 @@ export class GameSession {
     this.sky = new SkyView(this.engine.scene, assets, this.engine.renderer.capabilities.maxTextureSize);
     this.sky.set(state.subspace.surfaces.sky);
     this.objects = new ObjectLayer(this.textures, state);
-    this.engine.scene.add(this.roomView.group, this.objects.group);
+    this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, prefersReducedMotion, assets);
+    this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group);
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
     this.fader = new OcclusionFader(this.roomView, this.engine.camera);
@@ -206,7 +213,10 @@ export class GameSession {
         this.refreshPlayers();
       }),
       client.events.on('fx', (fx) => {
-        if (fx.kind === 'guestbook') {
+        if (fx.kind === 'ambience' || fx.kind === 'glow' || fx.kind === 'flash' || fx.kind === 'lightning' || fx.kind === 'shake') {
+          const target = fxTarget(fx);
+          if (target === null || target === client.selfId) this.ambience.play(fx, state.subspace.objects);
+        } else if (fx.kind === 'guestbook') {
           if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
         } else if (fx.kind === 'portal') {
           if (fx.playerId === client.selfId && !this.inputLocked) this.stores.portal.set({ handle: fx.handle, arrival: fx.arrival });
@@ -225,13 +235,17 @@ export class GameSession {
         this.roomView.resize(state.subspace.room);
         this.roomView.setWindows(windowShapes(state.subspace.objects));
         this.sky.set(state.subspace.surfaces.sky);
+        this.ambience.setSkyColor(this.sky.color);
+        this.ambience.setRoom(state.subspace.ambience, 0);
       }),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') this.roomView.resize(op.room);
         if (op.op === 'surfacesSet') {
           this.roomView.setSurfaces(op.surfaces);
           this.sky.set(op.surfaces.sky);
+          this.ambience.setSkyColor(this.sky.color);
         }
+        if (op.op === 'ambienceSet') this.ambience.setRoom(op.ambience, op.fade);
         if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') this.roomView.setWindows(windowShapes(state.subspace.objects));
         if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
           const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
@@ -481,6 +495,7 @@ export class GameSession {
     if (cam.mode === 'editor') targets.push(cam.focus.clone().setY(0));
     this.fader.update(targets, this.avatar.height / 1.7);
     this.roomView.update(dt);
+    this.updateAmbience(dt);
 
     if (this.inputLocked) {
       // Veiled: nothing fires, and zones are looked at afresh once the veil lifts.
@@ -503,6 +518,27 @@ export class GameSession {
       this.expireAccumulator = 0;
       this.fx.expire(performance.now());
     }
+  }
+
+  /** Fog, light, lamps, particles and screen effects; the shake nudges the camera last of all. */
+  private updateAmbience(dt: number): void {
+    const cam = this.cameraCtl;
+    const camera = this.engine.camera;
+    const focus = this.tmp.copy(cam.focus).lerp(camera.position, cam.firstPersonBlend);
+    const frame = this.ambience.update(dt, {
+      room: this.session.client.state.subspace.room,
+      objects: this.session.client.state.subspace.objects,
+      camera,
+      focus,
+      viewHeight: this.engine.renderer.getDrawingBufferSize(this.bufferSize).y,
+      centre: (id, target) => this.objects.centerOf(id, target),
+      mesh: (id) => this.objects.meshOf(id),
+    });
+    this.engine.vignette = frame.vignette;
+    this.engine.flash = frame.flash;
+    this.engine.flashColor.copy(frame.flashColor);
+    this.sky.setDim(frame.skyDim);
+    camera.position.add(frame.shake);
   }
 
   /** Tells the HUD and the mouse when the camera steps into the eyes or back out. */
@@ -696,6 +732,7 @@ export class GameSession {
     this.remotes.dispose();
     this.avatar.dispose();
     this.roomView.dispose();
+    this.ambience.dispose();
     this.sky.dispose();
     this.walkMarker.geometry.dispose();
     this.walkMarker.material.dispose();

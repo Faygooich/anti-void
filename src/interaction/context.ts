@@ -1,7 +1,7 @@
 import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, VarOp, VarValue } from '../types/interaction';
-import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
 import { surfaceFrame, surfacePoint } from '../model/walls';
 
 /** Who triggered the interaction, as the authority knows them. */
@@ -27,6 +27,10 @@ export interface ActionContext extends ConditionContext {
   vars: Record<string, VarValue>;
   readonly changedVars: Set<string>;
   readonly fx: Fx[];
+  /** Working copy of the room's ambience; a change becomes one `ambienceSet` op. */
+  ambience: RoomAmbience;
+  /** The longest glide asked for by the actions that changed the ambience, seconds. */
+  ambienceFade: number;
 }
 
 export function applyVarOp(current: VarValue | undefined, op: VarOp, value: VarValue): VarValue {

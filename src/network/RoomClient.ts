@@ -3,11 +3,12 @@ import type { Fx } from '../core/ops';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
+import { ambienceAssetIds } from '../model/ambience';
 import type { CharacterData } from '../types/character';
 import type { TriggerType } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { MusicMode, MusicTrack, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import type { Link } from './link';
@@ -149,6 +150,10 @@ export class RoomClient {
     this.send({ type: 'SURFACES', surfaces });
   }
 
+  setAmbience(ambience: RoomAmbience): void {
+    this.send({ type: 'AMBIENCE', ambience });
+  }
+
   configureMusic(mode: MusicMode, volume: number, tracks: MusicTrack[]): void {
     this.send({ type: 'MUSIC_CONFIG', mode, volume, tracks });
   }
@@ -196,6 +201,7 @@ export class RoomClient {
       else if (op.op.op === 'objectCreate' || op.op.op === 'objectUpdate') void this.fetchAssets(objectAssetIds(op.op.object));
       else if (op.op.op === 'musicSet') void this.fetchAssets(musicAssetIds(op.op.music));
       else if (op.op.op === 'surfacesSet') void this.fetchAssets(surfaceAssetIds(op.op.surfaces));
+      else if (op.op.op === 'ambienceSet') void this.fetchAssets(ambienceAssetIds(op.op.ambience));
       return;
     }
     switch (msg.type) {

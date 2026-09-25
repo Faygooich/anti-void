@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { AssetId } from '../types/assets';
-import type { VarValue } from '../types/interaction';
-import type { RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
-import { LIMITS, musicSchema, objectSchema, roomSurfacesSchema, varValueSchema } from '../model/schemas';
+import type { ToggleMode, VarValue } from '../types/interaction';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
+import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, varValueSchema } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 
 /**
@@ -17,7 +17,12 @@ export type WorldOp =
   | { op: 'varSet'; name: string; value: VarValue }
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
   | { op: 'musicSet'; music: SubspaceMusic }
-  | { op: 'surfacesSet'; surfaces: RoomSurfaces };
+  | { op: 'surfacesSet'; surfaces: RoomSurfaces }
+  /** `fade`: seconds the change takes on screen for those in the room (0 = at once). */
+  | { op: 'ambienceSet'; ambience: RoomAmbience; fade: number };
+
+/** Longest ambience transition, seconds. */
+export const MAX_FADE = 60;
 
 export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectCreate'), object: objectSchema }),
@@ -31,6 +36,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   }),
   z.object({ op: z.literal('musicSet'), music: musicSchema }),
   z.object({ op: z.literal('surfacesSet'), surfaces: roomSurfacesSchema }),
+  z.object({ op: z.literal('ambienceSet'), ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
 ]);
 
 /**
@@ -45,9 +51,19 @@ export type Fx =
   | { kind: 'animOnce'; objectId: string }
   | { kind: 'guestbook'; playerId: string }
   /** A Blinkie sends this player to another subspace ("" = not set up yet); `arrival` null = its spawn point. */
-  | { kind: 'portal'; playerId: string; handle: string; arrival: { x: number; z: number } | null };
+  | { kind: 'portal'; playerId: string; handle: string; arrival: { x: number; z: number } | null }
+  /** A personal layer over the room's ambience for this player only; null parts keep the room's. */
+  | { kind: 'ambience'; playerId: string; fog: AmbienceFog | null; light: AmbienceLight | null; particles: AmbienceParticles | null; fade: number }
+  /** A lamp turned on or off (and maybe recoloured) for this player only. */
+  | { kind: 'glow'; playerId: string; objectId: string; mode: ToggleMode; color: string | null }
+  /** Short screen effects; `playerId` null = everyone in the room. */
+  | { kind: 'flash'; playerId: string | null; color: string; seconds: number; strength: number }
+  | { kind: 'lightning'; playerId: string | null; strikes: number }
+  | { kind: 'shake'; playerId: string | null; strength: number; seconds: number };
 
 const assetIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
+const pid = z.string().max(64);
 
 export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('text'), objectId: z.string().max(64), text: z.string().max(LIMITS.maxText), seconds: z.number().min(0).max(120) }),
@@ -62,4 +78,21 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
     handle: z.union([z.literal(''), z.string().regex(HANDLE_RE)]),
     arrival: z.object({ x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }).nullable(),
   }),
+  z.object({
+    kind: z.literal('ambience'),
+    playerId: pid,
+    fog: fogSchema.nullable(),
+    light: lightSchema.nullable(),
+    particles: particlesSchema.nullable(),
+    fade: z.number().min(0).max(MAX_FADE),
+  }),
+  z.object({ kind: z.literal('glow'), playerId: pid, objectId: pid, mode: z.enum(['on', 'off', 'toggle']), color: hex.nullable() }),
+  z.object({ kind: z.literal('flash'), playerId: pid.nullable(), color: hex, seconds: z.number().min(0.05).max(10), strength: z.number().min(0).max(1) }),
+  z.object({ kind: z.literal('lightning'), playerId: pid.nullable(), strikes: z.number().int().min(1).max(5) }),
+  z.object({ kind: z.literal('shake'), playerId: pid.nullable(), strength: z.number().min(0).max(1), seconds: z.number().min(0.05).max(10) }),
 ]);
+
+/** Whom an effect is for: one player, or everyone in the room (null). */
+export function fxTarget(fx: Fx): string | null {
+  return 'playerId' in fx ? fx.playerId : null;
+}

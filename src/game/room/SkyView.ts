@@ -26,6 +26,10 @@ export class SkyView {
   private generation = 0;
   private readonly unsubscribe: () => void;
   private disposed = false;
+  /** The sky's own colour, and what the room's light multiplies it by (see `setDim`). */
+  private readonly base = new THREE.Color(RENDER.background);
+  private readonly dim = new THREE.Color(1, 1, 1);
+  private readonly shown = new THREE.Color(RENDER.background);
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -51,13 +55,32 @@ export class SkyView {
       if (gen !== this.generation || this.disposed) return tex?.dispose();
       this.texture?.dispose();
       this.texture = tex;
-      this.scene.background = tex ?? color;
+      this.base.copy(color);
+      this.scene.background = tex ?? this.shown;
+      this.applyDim();
       this.scene.backgroundRotation.set(0, tex?.mapping === THREE.EquirectangularReflectionMapping ? PANORAMA_TURN : 0, 0);
     };
     // Whatever is shown stays until the new pictures are ready: never a flash of black.
     if (look.kind === 'panorama' && look.panorama) void this.panorama(look.panorama).then(show);
     else if (look.kind === 'cube' && Object.values(look.cube).some(Boolean)) void this.cube(look, color).then(show);
     else show(null);
+  }
+
+  /** The colour a fog takes when it has none of its own. */
+  get color(): THREE.Color {
+    return new THREE.Color(this.look?.color ?? RENDER.background);
+  }
+
+  /** Darkens (and tints) the sky with the room's light: a colour fully, a picture by brightness. */
+  setDim(dim: THREE.Color): void {
+    if (dim.equals(this.dim)) return;
+    this.dim.copy(dim);
+    this.applyDim();
+  }
+
+  private applyDim(): void {
+    this.shown.copy(this.base).multiply(this.dim);
+    this.scene.backgroundIntensity = 0.2126 * this.dim.r + 0.7152 * this.dim.g + 0.0722 * this.dim.b;
   }
 
   private async panorama(id: string): Promise<THREE.Texture | null> {

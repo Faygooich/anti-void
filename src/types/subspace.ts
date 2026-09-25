@@ -55,6 +55,30 @@ interface SubspaceObjectBase {
   rules: InteractionRule[];
   localVars: Record<string, VarValue>;
   hitbox: Hitbox;
+  /** Makes the object a lamp: a pool of light around it that shows in a darkened room. */
+  glow?: ObjectGlow;
+}
+
+export const GLOW_FLICKERS = ['none', 'candle', 'faulty', 'pulse'] as const;
+export type GlowFlicker = (typeof GLOW_FLICKERS)[number];
+
+/**
+ * An object's own light. Nothing in the room is really lit — the light is painted on: the room
+ * darkens by its ambience, and a lamp brightens what is near it back up (see game/ambience).
+ */
+export interface ObjectGlow {
+  on: boolean;
+  /** '#rrggbb'. */
+  color: string;
+  /** How far the light reaches, metres. */
+  radius: number;
+  /** 0..2: how strongly it brightens what it reaches. */
+  intensity: number;
+  flicker: GlowFlicker;
+  /** The object's own picture keeps its full brightness in the dark (a lamp's shade, a screen). */
+  unlit: boolean;
+  /** A soft halo around the object, seen in the dark. */
+  halo: boolean;
 }
 
 /**
@@ -183,6 +207,56 @@ export interface RoomSurfaces {
   sky: SkyLook;
 }
 
+/** `linear` fades from `near` to a far distance set by density; `dense` thickens with distance from the eye. */
+export type FogMode = 'off' | 'linear' | 'dense';
+
+export interface AmbienceFog {
+  mode: FogMode;
+  /** '#rrggbb', or null for the colour of the sky (dimmed with the room). */
+  color: string | null;
+  /** Metres from the eye where a linear fog begins. */
+  near: number;
+  /** 0..1. */
+  density: number;
+}
+
+export interface AmbienceLight {
+  /** 0..1; 1 is the room as painted, 0 is pitch dark (lamps still light it). */
+  brightness: number;
+  /** '#rrggbb' laid over everything: blue night, orange sunset, red alarm. White = none. */
+  tint: string;
+  /** 0..1 darkening towards the screen's edges. */
+  vignette: number;
+  /** Whether the sky around the room darkens and takes the tint too. */
+  sky: boolean;
+}
+
+export const PARTICLE_KINDS = ['none', 'dust', 'snow', 'rain', 'fireflies', 'ash', 'bubbles'] as const;
+export type ParticleKind = (typeof PARTICLE_KINDS)[number];
+
+export interface AmbienceParticles {
+  kind: ParticleKind;
+  /** 0..1 of the most there can be. */
+  density: number;
+  /** '#rrggbb', or null for the kind's own colour. */
+  color: string | null;
+  /** 0.1..3 times the kind's own speed. */
+  speed: number;
+  /** -1..1, sideways drift. */
+  wind: number;
+  /** An uploaded picture drawn instead of the kind's own shape (the kind still sets how it moves). */
+  texture: AssetId | null;
+  /** 0.2..5 times the kind's own size. */
+  size: number;
+}
+
+/** The air of the room: fog, how light it is, what floats in it. */
+export interface RoomAmbience {
+  fog: AmbienceFog;
+  light: AmbienceLight;
+  particles: AmbienceParticles;
+}
+
 export interface SubspaceData {
   id: string;
   name: string;
@@ -194,4 +268,5 @@ export interface SubspaceData {
   spawn: Vec2;
   music: SubspaceMusic;
   surfaces: RoomSurfaces;
+  ambience: RoomAmbience;
 }

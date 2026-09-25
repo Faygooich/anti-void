@@ -7,6 +7,7 @@ import type { RoomDimensions, RoomSurfaces, SurfaceId, SurfaceLook, WallId } fro
 import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
+import { withAmbience } from '../ambience/lightingChunk';
 import { loadImageCanvas } from './imageCanvas';
 import { WindowHoles, type WindowShape } from './windowHoles';
 
@@ -72,7 +73,7 @@ export class RoomView {
     const ids: SurfaceId[] = ['floor', 'ceiling', ...WALL_IDS];
     for (const id of ids) {
       const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, transparent: true });
-      material.onBeforeCompile = cutWindows;
+      withAmbience(material, cutWindows);
       const mesh = new THREE.Mesh(tintedPlane(id), material);
       mesh.name = `surface:${id}`;
       mesh.userData.surfaceId = id;

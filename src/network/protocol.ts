@@ -8,13 +8,13 @@
  */
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
-import { fxSchema, type Fx, type WorldOp } from '../core/ops';
-import { characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, varValueSchema } from '../model/schemas';
+import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
+import { ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, varValueSchema } from '../model/schemas';
 import type { CharacterData } from '../types/character';
 import type { VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { MusicMode, MusicTrack, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import type { TriggerType } from '../types/interaction';
 
 export { PROTOCOL_VERSION };
@@ -70,6 +70,8 @@ export type ClientMessage =
   | { type: 'MUSIC'; control: MusicControl }
   /** Floor, walls and ceiling: colours and tiled pictures. */
   | { type: 'SURFACES'; surfaces: RoomSurfaces }
+  /** Fog, light and what floats in the air. */
+  | { type: 'AMBIENCE'; ambience: RoomAmbience }
   | { type: 'MODERATE'; action: ModerationAction; target: RoomMember }
   | { type: 'SETTINGS'; patch: SettingsPatch }
   | { type: 'CHAT'; text: string }
@@ -114,6 +116,7 @@ export type ServerMessage =
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
   | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
   | { type: 'SURFACES_UPDATE'; version: number; surfaces: RoomSurfaces }
+  | { type: 'AMBIENCE_UPDATE'; version: number; ambience: RoomAmbience; fade: number }
   | { type: 'FX'; fx: Fx }
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
@@ -216,6 +219,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('MUSIC'), control: musicControl }),
   z.object({ type: z.literal('SURFACES'), surfaces: roomSurfacesSchema }),
+  z.object({ type: z.literal('AMBIENCE'), ambience: ambienceSchema }),
   z.object({ type: z.literal('MODERATE'), action: z.enum(['kick', 'ban', 'unban', 'makeEditor', 'removeEditor', 'mute', 'unmute']), target: member }),
   z.object({
     type: z.literal('SETTINGS'),
@@ -291,6 +295,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
   z.object({ type: z.literal('SURFACES_UPDATE'), version, surfaces: roomSurfacesSchema }),
+  z.object({ type: z.literal('AMBIENCE_UPDATE'), version, ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
   z.object({ type: z.literal('FX'), fx: fxSchema }),
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
@@ -364,6 +369,8 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'MUSIC_UPDATE', version: v, music: op.music };
     case 'surfacesSet':
       return { type: 'SURFACES_UPDATE', version: v, surfaces: op.surfaces };
+    case 'ambienceSet':
+      return { type: 'AMBIENCE_UPDATE', version: v, ambience: op.ambience, fade: op.fade };
   }
 }
 
@@ -384,6 +391,8 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'musicSet', music: msg.music }, version: msg.version };
     case 'SURFACES_UPDATE':
       return { op: { op: 'surfacesSet', surfaces: msg.surfaces }, version: msg.version };
+    case 'AMBIENCE_UPDATE':
+      return { op: { op: 'ambienceSet', ambience: msg.ambience, fade: msg.fade }, version: msg.version };
     default:
       return null;
   }

@@ -1,4 +1,5 @@
 import type { AssetId } from './assets';
+import type { FogMode, ParticleKind } from './subspace';
 
 /** Values stored in local (per object) and subspace-wide variables. */
 export type VarValue = number | boolean | string;
@@ -28,6 +29,8 @@ export type InteractionCondition =
 export type ConditionType = InteractionCondition['type'];
 
 export type ToggleMode = 'on' | 'off' | 'toggle';
+/** Who sees an ambience action: everyone in the room (and it stays), or only whoever set it off (until they leave). */
+export type Audience = 'all' | 'self';
 export type VarOp = 'set' | 'add' | 'toggle';
 
 export type InteractionAction =
@@ -47,7 +50,30 @@ export type InteractionAction =
   /** A Blinkie: carry the player to another subspace by its @id ("" = not set up yet). */
   | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number }
   /** Holds the rest of the rule's actions back for `seconds`. */
-  | { type: 'wait'; seconds: number };
+  | { type: 'wait'; seconds: number }
+  /** Ambience: `fade` seconds to glide into it. `color` null = the sky's colour. */
+  | { type: 'setFog'; mode: FogMode; color: string | null; density: number; near: number; fade: number; audience: Audience }
+  | { type: 'setLight'; brightness: number; tint: string; vignette: number; fade: number; audience: Audience }
+  /** `color` null = the kind's own colour; `texture` null = the kind's own shape. */
+  | {
+      type: 'setParticles';
+      kind: ParticleKind;
+      density: number;
+      color: string | null;
+      speed: number;
+      wind: number;
+      texture: AssetId | null;
+      size: number;
+      fade: number;
+      audience: Audience;
+    }
+  /** Takes a personal fog, light and particles off whoever set it off: back to the room's own. */
+  | { type: 'resetAmbience'; fade: number }
+  /** Turns the object's own light on or off; `color` null keeps its colour. */
+  | { type: 'setGlow'; mode: ToggleMode; color: string | null; audience: Audience }
+  | { type: 'flash'; color: string; seconds: number; strength: number; audience: Audience }
+  | { type: 'lightning'; strikes: number; audience: Audience }
+  | { type: 'shake'; strength: number; seconds: number; audience: Audience };
 
 export type ActionType = InteractionAction['type'];
 

@@ -5,6 +5,7 @@ import { BONE_ORDER, SKELETON } from '../../model/skeleton';
 import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
+import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type AnimPin, type MotionInput, type Pose } from './CharacterAnimator';
@@ -112,7 +113,7 @@ export class SpriteCharacterRenderer {
 
     this.shadow = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: RENDER.contactShadowOpacity }),
+      withAmbience(new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: RENDER.contactShadowOpacity })),
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.012;

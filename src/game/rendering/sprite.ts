@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteSheet } from '../../types/assets';
 
 /** Pixel size of a whole sheet of `count` frames: side by side, or stacked when vertical. */
@@ -68,11 +69,13 @@ export function setUvRect(geo: THREE.PlaneGeometry, r: UvRect, flipX: boolean): 
 }
 
 export function createSpriteMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
-  return new THREE.MeshBasicMaterial({
-    map,
-    transparent: true,
-    alphaTest: 0.02,
-    side: THREE.DoubleSide,
-    depthWrite: true,
-  });
+  return withAmbience(
+    new THREE.MeshBasicMaterial({
+      map,
+      transparent: true,
+      alphaTest: 0.02,
+      side: THREE.DoubleSide,
+      depthWrite: true,
+    }),
+  );
 }
