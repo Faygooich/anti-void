@@ -1,20 +1,6 @@
-/** Game keys, by `KeyboardEvent.code` so they work on any keyboard layout (ЙЦУКЕН included). */
-export const KEYS = {
-  up: ['KeyW', 'ArrowUp'],
-  down: ['KeyS', 'ArrowDown'],
-  left: ['KeyA', 'ArrowLeft'],
-  right: ['KeyD', 'ArrowRight'],
-  run: ['ShiftLeft', 'ShiftRight'],
-  jump: ['Space'],
-  interact: ['KeyE', 'Enter'],
-  rotateLeft: ['KeyZ'],
-  rotateRight: ['KeyC'],
-  zoomIn: ['Equal', 'NumpadAdd'],
-  zoomOut: ['Minus', 'NumpadSubtract'],
-  emote: ['Digit1', 'Digit2', 'Digit3', 'Digit4'],
-} as const;
+import { actionOf, keybinds, type KeyAction } from './keybinds';
 
-export type KeyAction = keyof typeof KEYS;
+export type { KeyAction };
 
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -35,7 +21,10 @@ export class Keyboard {
 
   private onDown = (e: KeyboardEvent) => {
     if (!this.enabled || isTyping(e.target)) return;
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    // A bound key is the game's, not the page's (no scrolling on Space or arrows, no Firefox
+    // quick find on "/"); Enter still presses a focused button, and Ctrl/Alt/⌘ stay the browser's.
+    const bound = !e.ctrlKey && !e.altKey && !e.metaKey && actionOf(e.code) !== null;
+    if (bound && e.code !== 'Enter' && e.code !== 'NumpadEnter') e.preventDefault();
     if (!e.repeat) this.pressed.push(e.code);
     this.held.add(e.code);
   };
@@ -49,7 +38,7 @@ export class Keyboard {
   };
 
   isDown(action: KeyAction): boolean {
-    return KEYS[action].some((c) => this.held.has(c));
+    return keybinds.get()[action].some((c) => c !== null && this.held.has(c));
   }
 
   /** Keys pressed since the last call (each reported once). */
@@ -60,7 +49,7 @@ export class Keyboard {
   }
 
   matches(code: string, action: KeyAction): boolean {
-    return (KEYS[action] as readonly string[]).includes(code);
+    return keybinds.get()[action].includes(code);
   }
 
   dispose(): void {

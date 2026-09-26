@@ -10,6 +10,8 @@ import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { KeysDialog } from '../KeysDialog';
+import { touchUI } from '../../game/input/touch';
 
 /** The last few entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -141,6 +143,8 @@ export function HomeScreen() {
   const backend = useStore(app.backend);
   const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
   const latest = CHANGELOG[0]?.id;
+  const touch = useStore(touchUI);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
   const closeNews = () => {
     if (latest) markChangelogSeen(latest);
@@ -180,6 +184,14 @@ export function HomeScreen() {
           <button type="button" className="link-btn" onClick={() => app.dialog.set({ kind: 'about' })}>
             {t('aboutMatia')}
           </button>
+          {!touch && (
+            <>
+              <span className="muted">·</span>
+              <button type="button" className="link-btn" onClick={() => setKeysOpen(true)}>
+                {t('keysMenu')}
+              </button>
+            </>
+          )}
           <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
@@ -215,6 +227,8 @@ export function HomeScreen() {
         </Button>
       )}
       <WhatsNew open={newsOpen} onClose={closeNews} />
+
+      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
         <div className="stack">

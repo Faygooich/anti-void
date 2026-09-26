@@ -6,6 +6,7 @@ import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
+import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
@@ -20,6 +21,7 @@ import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
 import { Button, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { KeysDialog } from '../KeysDialog';
 import { canManage } from '../../types/player';
 import { ChatPanel } from './game/ChatPanel';
 import { GuestbookDialog } from './game/GuestbookDialog';
@@ -53,6 +55,10 @@ const PICK_HINTS: Record<PickWhat, [MessageKey, MessageKey]> = {
   floor: ['pickFloorHint', 'pickFloorHintTouch'],
   surface: ['pickSurfaceHint', 'pickSurfaceHintTouch'],
 };
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
 
 /** Phones only: fill the screen (hides the browser bars) and hold landscape where allowed. */
 function enterFullscreen(): void {
@@ -106,6 +112,10 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const binds = useStore(keybinds);
+  /** The key written for an action in a hint ("E"), or "—" when it has none. */
+  const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '—';
   const [musicOpen, setMusicOpen] = useState(false);
   const [editorStart, setEditorStart] = useState<'choose' | 'list'>('choose');
   const [idle, setIdle] = useState(false);
@@ -145,10 +155,11 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     uiHidden.set(true);
   };
 
-  // F1 hides everything over the world and brings it back (not while editing: the editor is all interface).
+  // F1 (or its new key) hides everything over the world and brings it back (not while editing:
+  // the editor is all interface). A letter bound here still types into a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F1') return;
+      if (!isActionKey(e, 'hideUi') || (isTyping(e.target) && !/^F\d+$/.test(e.code))) return;
       e.preventDefault();
       if (uiHidden.get()) uiHidden.set(false);
       else if (!game.stores.editor.get().active) hideUi();
@@ -262,7 +273,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           hiddenHint && (
             <div className="hud">
               <div className="hud-bc">
-                <div className="hint-pill float-in tiny muted">{t('uiHiddenHint')}</div>
+                <div className="hint-pill float-in tiny muted">{t('uiHiddenHint', { key: keyOf('hideUi') })}</div>
               </div>
             </div>
           )
@@ -303,7 +314,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                 <div className={`card menu-pop ${emotePresence.className}`} style={{ width: 190 }}>
                   {emotes.slice(0, 4).map((e, i) => (
                     <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
-                      <span className="kbd">{i + 1}</span> {EMOTE_NAMES[e][lang]}
+                      <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
                     </Button>
                   ))}
                 </div>
@@ -354,8 +365,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   </Button>
                   <Button variant="ghost" onClick={hideUi}>
                     {t('hideUi')}
-                    {!touch && <span className="kbd menu-kbd">F1</span>}
+                    {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
                   </Button>
+                  {!touch && (
+                    <Button variant="ghost" onClick={closeMenu(() => setKeysOpen(true))}>
+                      {t('keysMenu')}
+                    </Button>
+                  )}
                   <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
                     {t('langSwitch')}
                   </Button>
@@ -403,7 +419,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </button>
             ) : (
               <div className="hint-pill float-in" key={hint}>
-                <span className="kbd">E</span> {hint}
+                <span className="kbd">{keyOf('interact')}</span> {hint}
               </div>
             )
           ) : editor.placing ? (
@@ -419,7 +435,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           ) : (
             showControls &&
             !editor.active && (
-              <div className="hint-pill float-in tiny muted">{t(touch ? (touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick') : 'controlsHint')}</div>
+              <div className="hint-pill float-in tiny muted">{touch
+                  ? t(touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick')
+                  : t('controlsHint', { walk: walkLabel(lang, binds), run: keyOf('run'), jump: keyOf('jump'), interact: keyOf('interact') })}</div>
             )
           )}
         </div>
@@ -438,6 +456,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}
+      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
       <SettingsDialog
         open={settingsOpen && isOwner}
         client={client}

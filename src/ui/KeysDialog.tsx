@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react';
+import { bindsAreDefault, keybinds, keyLabel, resetKeyBinds, setKeyBind, type KeyAction } from '../game/input/keybinds';
+import { useI18n } from '../i18n';
+import { useStore } from './hooks';
+import { Button } from './primitives/controls';
+import { Dialog } from './primitives/Dialog';
+
+const GROUPS: { id: 'move' | 'act' | 'camera' | 'ui'; actions: KeyAction[] }[] = [
+  { id: 'move', actions: ['up', 'down', 'left', 'right', 'run', 'jump'] },
+  { id: 'act', actions: ['interact', 'emote1', 'emote2', 'emote3', 'emote4'] },
+  { id: 'camera', actions: ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut'] },
+  { id: 'ui', actions: ['chat', 'hideUi'] },
+];
+
+type Slot = { action: KeyAction; slot: 0 | 1 };
+
+/**
+ * Menu → Keys (in a subspace and on the home screen, PC only): every game action with a main
+ * and a spare key. Click a slot, press the new key; a key taken from another action says so.
+ */
+export function KeysDialog(props: { open: boolean; onClose(): void }) {
+  const { t, lang } = useI18n();
+  const binds = useStore(keybinds);
+  const [capturing, setCapturing] = useState<Slot | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!props.open) {
+      setCapturing(null);
+      setNote(null);
+    }
+  }, [props.open]);
+
+  // While a slot listens, the key is the dialog's alone: it runs before the game, the chat and
+  // the dialog's own Esc (all on window), so pressing F1 or "/" here only binds it.
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (e.code === 'Escape') return setCapturing(null);
+      const code = e.code === 'Backspace' || e.code === 'Delete' ? null : e.code;
+      if (code === '' || code === 'Unidentified') return;
+      const from = setKeyBind(capturing.action, capturing.slot, code);
+      setNote(code && from ? t('keysTaken', { key: keyLabel(code, lang), action: t(`key_${from}`) }) : null);
+      setCapturing(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [capturing, t, lang]);
+
+  const slotButton = (action: KeyAction, slot: 0 | 1) => {
+    const code = binds[action][slot];
+    const listening = capturing?.action === action && capturing.slot === slot;
+    return (
+      <button
+        type="button"
+        className="key-slot"
+        data-listening={listening}
+        data-empty={!code}
+        aria-label={`${t(`key_${action}`)} — ${t(slot === 0 ? 'keysMain' : 'keysSpare')}`}
+        onClick={() => {
+          setNote(null);
+          setCapturing(listening ? null : { action, slot });
+        }}
+        onBlur={() => listening && setCapturing(null)}
+      >
+        {listening ? t('keysPress') : code ? keyLabel(code, lang) : t('keysEmpty')}
+      </button>
+    );
+  };
+
+  return (
+    <Dialog open={props.open} onClose={capturing ? undefined : props.onClose} label={t('keysTitle')} width={480}>
+      <div className="stack">
+        <div className="stack-sm">
+          <h2 className="h2">{t('keysTitle')}</h2>
+          <span className="tiny muted">{t('keysIntro')}</span>
+        </div>
+        <div className="keys-list scroll">
+          {GROUPS.map((g) => (
+            <section key={g.id} className="keys-group">
+              <div className="keys-row keys-head tiny muted">
+                <span>{t(`keysGroup_${g.id}`)}</span>
+                <span>{t('keysMain')}</span>
+                <span>{t('keysSpare')}</span>
+              </div>
+              {g.actions.map((a) => (
+                <div key={a} className="keys-row">
+                  <span className="small">{t(`key_${a}`)}</span>
+                  {slotButton(a, 0)}
+                  {slotButton(a, 1)}
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+        <div className="keys-note tiny" aria-live="polite">
+          {note}
+        </div>
+        <div className="row-wrap">
+          <Button variant="primary" onClick={props.onClose}>
+            {t('done')}
+          </Button>
+          <Button variant="ghost" disabled={bindsAreDefault(binds)} onClick={() => (resetKeyBinds(), setNote(null))}>
+            {t('keysReset')}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

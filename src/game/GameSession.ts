@@ -23,6 +23,7 @@ import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
 import { GameStores, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
+import type { KeyAction } from './input/keybinds';
 import { PointerInput } from './input/PointerInput';
 import { touchControls, touchUI } from './input/touch';
 import { ObjectLayer } from './objects/ObjectLayer';
@@ -52,6 +53,8 @@ export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'
 const FX_EXPIRE_MS = 250;
 /** How long the GIF worker may take to finish after the last frame before the recording counts as failed. */
 const GIF_ENCODE_TIMEOUT_MS = 60_000;
+/** Emote keys, in the order of the profile's emotes. */
+const EMOTE_KEYS: KeyAction[] = ['emote1', 'emote2', 'emote3', 'emote4'];
 const LABEL_LIFT = 0.25;
 /** Chat bubbles float this far above the head, clear of the name label. */
 const CHAT_LIFT = 0.65;
@@ -429,9 +432,9 @@ export class GameSession {
       this.bump();
       if (this.keys.matches(code, 'jump')) this.player.jump();
       else if (this.keys.matches(code, 'interact')) this.interactNearest();
-      else if (this.keys.matches(code, 'emote')) {
+      else if (EMOTE_KEYS.some((a) => this.keys.matches(code, a))) {
         const profile = resolveProfile(this.character);
-        const emote = profile.emotes[Number(code.slice(-1)) - 1];
+        const emote = profile.emotes[EMOTE_KEYS.findIndex((a) => this.keys.matches(code, a))];
         if (emote) this.emote(emote);
       } else if (this.keys.matches(code, 'zoomIn')) this.cameraCtl.zoom(-1);
       else if (this.keys.matches(code, 'zoomOut')) this.cameraCtl.zoom(1);

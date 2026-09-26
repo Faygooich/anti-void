@@ -13,6 +13,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-26-keys',
+    date: '2026-09-26',
+    ru: {
+      title: 'Свои клавиши',
+      paragraphs: [
+        'Теперь на компьютере вы можете переназначить любые клавиши управления под себя: Меню → Клавиши или ссылка «Клавиши» на главной.',
+        'У каждого действия есть основная и запасная клавиша — от ходьбы и прыжка до эмоций, чата и скрытия интерфейса. Всё запоминается на этом устройстве, а вернуть как было можно одной кнопкой.',
+      ],
+    },
+    en: {
+      title: 'Your own keys',
+      paragraphs: [
+        'On a computer you can now rebind any control key to suit you: Menu → Keys, or the Keys link on the home screen.',
+        'Every action has a main and a spare key — from walking and jumping to emotes, chat and hiding the interface. It is kept on this device, and one button brings the defaults back.',
+      ],
+    },
+  },
+  {
     id: '2026-09-26-screenshots',
     date: '2026-09-26',
     ru: {
