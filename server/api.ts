@@ -5,6 +5,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
+import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace } from '../src/model/subspace';
@@ -75,6 +76,8 @@ class RateLimiter {
 const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
 const MIN_PASSWORD = 6;
 const HOME_BOOK = 'home';
+/** How many public subspaces a list shows (the best ones by the chosen order). */
+const PUBLIC_LIST_SIZE = 100;
 
 export interface Api {
   handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
@@ -114,12 +117,21 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     access: r.access,
     hasPassword: r.hasPassword,
     objectCount: r.objectCount,
+    drawings: r.drawings,
+    visits: r.visits,
     modifiedAt: r.modifiedAt,
     online: rooms.online(r.id),
     openWhenAway: r.openWhenAway,
     ownerOnline: rooms.ownerOnline(r.id),
     role,
   });
+
+  const sortParam = (url: URL): SubspaceSort => {
+    const v = url.searchParams.get('sort');
+    return isSubspaceSort(v) ? v : DEFAULT_SUBSPACE_SORT;
+  };
+  /** Summaries in the chosen order (the online count is live, so ordering happens here, not in SQL). */
+  const ranked = (list: ReturnType<typeof summary>[], sort: SubspaceSort, limit = Infinity) => sortSubspaces(list, sort).slice(0, limit);
 
   const ownedRow = (user: User, id: string): SubspaceRow => {
     const row = db.subspaceRow(id);
@@ -261,15 +273,16 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { handle, available: !!handle && !db.handleTaken(handle) });
       }
       if (parts[1] === 'public' && method === 'GET') {
-        return send(res, 200, { subspaces: db.listPublic().map((r) => summary(r, 'guest')) });
+        return send(res, 200, { subspaces: ranked(db.listPublic().map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
       }
       const user = requireUser(req);
       if (!parts[1] && method === 'GET') {
+        const sort = sortParam(url);
         return send(res, 200, {
-          mine: db.listOwned(user.id).map((r) => summary(r, 'owner')),
-          shared: db.listShared(user.id).map((r) => summary(r, r.role)),
+          mine: ranked(db.listOwned(user.id).map((r) => summary(r, 'owner')), sort),
+          shared: ranked(db.listShared(user.id).map((r) => summary(r, r.role)), sort),
           // Your own public subspaces are listed too (as yours) — so you see what others see.
-          public: db.listPublic().map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')),
+          public: ranked(db.listPublic().map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')), sort, PUBLIC_LIST_SIZE),
         });
       }
       if (!parts[1] && method === 'POST') {

@@ -1,3 +1,4 @@
+import type { SubspaceSort } from '../model/ranking';
 import type { NetworkSession } from '../network/RoomManager';
 import type { CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
@@ -14,6 +15,10 @@ export interface SubspaceSummary {
   access: AccessMode;
   hasPassword: boolean;
   objectCount: number;
+  /** Different guests (not the owner) who left a drawing in the guestbook — there are no likes, this is its worth. */
+  drawings: number;
+  /** Different accounts (not the owner) that have ever been inside. */
+  visits: number;
   modifiedAt: string;
   /** People inside right now (server only; 0 when unknown). */
   online: number;
@@ -70,7 +75,8 @@ export interface Backend {
   activeMatiaId(): Promise<string | null>;
   setActiveMatia(id: string | null): Promise<void>;
 
-  listSubspaces(): Promise<SubspaceLists>;
+  /** Each list in the given order (the public one is the best of them by that order). */
+  listSubspaces(sort: SubspaceSort): Promise<SubspaceLists>;
   isHandleFree(handle: string): Promise<boolean>;
   /** A new, permanent subspace. `data` imports a world from a .subspace file. */
   createSubspace(name: string, handle: string, data: SubspaceData | null): Promise<SubspaceSummary>;

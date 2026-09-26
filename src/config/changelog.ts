@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-26-worth',
+    date: '2026-09-26',
+    ru: {
+      title: 'Ценность сабспейсов',
+      paragraphs: [
+        'Теперь рядом с каждым сабспейсом в списке видно его ценность: это число гостей, которые оставили рисунок в его гостевой книге. Лайков нет, есть только рисунки.',
+        'Ещё там показано, сколько человек заходило в сабспейс. Каждый аккаунт считается один раз.',
+        'Списки можно сортировать по ценности, по посещениям или по тому, где сейчас больше всего играют.',
+      ],
+    },
+    en: {
+      title: 'Subspace value',
+      paragraphs: [
+        'Every subspace in the list now shows its value: the number of guests who left a drawing in its guestbook. There are no likes, only drawings.',
+        'It also shows how many people have been inside. Each account counts once.',
+        'Lists can be sorted by value, by visits, or by where the most people are playing right now.',
+      ],
+    },
+  },
+  {
     id: '2026-09-26-keys',
     date: '2026-09-26',
     ru: {

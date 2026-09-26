@@ -63,6 +63,10 @@ export interface SubspaceRow {
   hasPassword: boolean;
   openWhenAway: boolean;
   objectCount: number;
+  /** Different guests (not the owner) who left a drawing in the guestbook — the subspace's worth. */
+  drawings: number;
+  /** Different accounts (not the owner) that have ever been inside. */
+  visits: number;
   createdAt: string;
   modifiedAt: string;
 }
@@ -151,6 +155,12 @@ CREATE TABLE IF NOT EXISTS guestbook_entries (
 );
 CREATE INDEX IF NOT EXISTS guestbook_book ON guestbook_entries(book_id, created_ms);
 CREATE INDEX IF NOT EXISTS guestbook_author ON guestbook_entries(book_id, author_id, created_ms);
+CREATE TABLE IF NOT EXISTS subspace_visits (
+  subspace_id TEXT NOT NULL REFERENCES subspaces(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  first_at TEXT NOT NULL,
+  PRIMARY KEY (subspace_id, user_id)
+);
 `;
 
 /** Columns added after the first release; added to older databases on start. */
@@ -195,6 +205,8 @@ interface SubspaceDbRow {
   chat_enabled: number;
   guestbook_enabled: number;
   object_count: number;
+  drawings: number;
+  visits: number;
   created_at: string;
   modified_at: string;
   data?: string;
@@ -212,12 +224,16 @@ function toRow(r: SubspaceDbRow): SubspaceRow {
     hasPassword: r.password !== null,
     openWhenAway: r.open_when_away !== 0,
     objectCount: r.object_count,
+    drawings: r.drawings,
+    visits: r.visits,
     createdAt: r.created_at,
     modifiedAt: r.modified_at,
   };
 }
 
-const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at`;
+const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at,
+  (SELECT COUNT(DISTINCT g.author_id) FROM guestbook_entries g WHERE g.book_id = s.id AND g.drawing IS NOT NULL AND g.author_id <> s.owner_id) AS drawings,
+  (SELECT COUNT(*) FROM subspace_visits v WHERE v.subspace_id = s.id AND v.user_id <> s.owner_id) AS visits`;
 /** Subspaces of an account under an active ban are hidden everywhere. */
 const OWNER_NOT_BANNED = `NOT EXISTS (SELECT 1 FROM account_bans ab WHERE ab.user_id = s.owner_id AND (ab.until IS NULL OR ab.until > ?))`;
 
@@ -440,6 +456,13 @@ export class AppDatabase {
     this.db.prepare('DELETE FROM guestbook_entries WHERE book_id = ? AND id = ?').run(bookId, id);
   }
 
+  /** Someone entered: counted once per account, ever. The owner's own visits don't count. */
+  recordVisit(subspaceId: string, userId: string): void {
+    this.db
+      .prepare(`INSERT OR IGNORE INTO subspace_visits(subspace_id, user_id, first_at) SELECT id, ?, ? FROM subspaces WHERE id = ? AND owner_id <> ?`)
+      .run(userId, now(), subspaceId, userId);
+  }
+
   guestbookLastPost(bookId: string, authorId: string): number | null {
     const r = this.db.prepare('SELECT MAX(created_ms) AS t FROM guestbook_entries WHERE book_id = ? AND author_id = ?').get(bookId, authorId) as { t: number | null };
     return r.t ?? null;
@@ -632,11 +655,12 @@ export class AppDatabase {
     return rows.map((r) => ({ ...toRow(r), role: r.is_editor ? 'editor' : 'guest' }));
   }
 
-  listPublic(limit = 100): SubspaceRow[] {
+  /** Every public subspace; the caller orders them (who is online is only known in memory). */
+  listPublic(): SubspaceRow[] {
     return (
       this.db
-        .prepare(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.access = 'public' AND ${OWNER_NOT_BANNED} ORDER BY s.modified_at DESC LIMIT ?`)
-        .all(Date.now(), limit) as unknown as SubspaceDbRow[]
+        .prepare(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.access = 'public' AND ${OWNER_NOT_BANNED}`)
+        .all(Date.now()) as unknown as SubspaceDbRow[]
     ).map(toRow);
   }
 

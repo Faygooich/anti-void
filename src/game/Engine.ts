@@ -80,6 +80,7 @@ export class Engine {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   private updaters: Updater[] = [];
+  private afterDraw: (() => void)[] = [];
   private frame = 0;
   private last = 0;
   private time = 0;
@@ -124,6 +125,14 @@ export class Engine {
     };
   }
 
+  /** Runs right after each frame is drawn, while the picture is still in the canvas (copying it out). */
+  addAfterDraw(fn: () => void): () => void {
+    this.afterDraw.push(fn);
+    return () => {
+      this.afterDraw = this.afterDraw.filter((f) => f !== fn);
+    };
+  }
+
   start(): void {
     if (this.running) return;
     this.running = true;
@@ -137,6 +146,7 @@ export class Engine {
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
       this.draw();
+      for (const f of this.afterDraw) f();
     };
     this.frame = requestAnimationFrame(loop);
   }

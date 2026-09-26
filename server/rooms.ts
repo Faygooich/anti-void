@@ -59,6 +59,7 @@ export class RoomRegistry {
         resolveMembers: async (names) => this.db.usersByName(names),
         claimHandle: async (handle) => !this.db.handleTaken(handle, id) && this.db.renameHandle(id, handle),
         onAccessChanged: (access, room) => this.db.saveAccess(id, room.name, access),
+        onMemberSeen: (m) => this.db.recordVisit(id, m.id),
         onWorldChanged: () => saveWorld(),
         onPlayersChanged: (n) => {
           console.log(`[@${authority.info.handle}] ${n} online`);

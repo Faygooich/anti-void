@@ -4,6 +4,7 @@ import type { SubspaceSummary } from '../../backend/types';
 import { IS_PAGES } from '../../config/target';
 import { useI18n, type MessageKey } from '../../i18n';
 import { normalizeHandle, suggestHandle } from '../../model/handle';
+import { sortSubspaces, type SubspaceSort } from '../../model/ranking';
 import { pickFile } from '../../utils/download';
 import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
@@ -12,6 +13,18 @@ import { Dialog } from '../primitives/Dialog';
 
 type Tab = 'mine' | 'shared' | 'public';
 const REFRESH_MS = 15_000;
+/** No order by name or date on purpose. Nobody else plays in the browser-only build, so no "playing now" there. */
+const SORTS: readonly SubspaceSort[] = IS_PAGES ? ['value', 'visits'] : ['value', 'visits', 'online'];
+
+/** A drawing on a page: the unit of a subspace's worth. */
+function DrawingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M7 15.5c1.6-3 3.2-4.5 4.6-2.6 1.3 1.8 2.8.6 5.4-3.4" />
+    </svg>
+  );
+}
 
 function when(iso: string, lang: 'ru' | 'en'): string {
   const d = new Date(iso);
@@ -118,13 +131,16 @@ export function WorldsScreen() {
   const app = useApp();
   const { t, lang } = useI18n();
   const lists = useStore(app.subspaces);
+  const storedSort = useStore(app.subspaceSort);
+  const sort = SORTS.includes(storedSort) ? storedSort : 'value';
   const pendingImport = useStore(app.pendingImport);
   const [tab, setTab] = useState<Tab>('mine');
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<SubspaceSummary | null>(null);
 
-  const rows = useMemo(() => lists?.[tab] ?? [], [lists, tab]);
+  // Sorted here too, so a new order shows at once; the server's answer then brings the best public ones.
+  const rows = useMemo(() => sortSubspaces(lists?.[tab] ?? [], sort), [lists, tab, sort]);
   // Keep who's online and who's home fresh while the list is open.
   useEffect(() => {
     const timer = setInterval(() => void app.refreshSubspaces(), REFRESH_MS);
@@ -167,6 +183,10 @@ export function WorldsScreen() {
             ]}
           />
         )}
+        <div className="row world-sort">
+          <span className="small muted">{t('sortBy')}</span>
+          <Segmented<SubspaceSort> value={sort} onChange={(v) => app.setSubspaceSort(v)} options={SORTS.map((v) => ({ value: v, label: t(`sort_${v}` as MessageKey) }))} />
+        </div>
 
         <div className="world-list scroll">
           {!lists && <span className="small muted">{t('loading')}</span>}
@@ -191,8 +211,11 @@ export function WorldsScreen() {
                   <span className="mono tiny muted">@{s.handle}</span>
                 </span>
                 <span className="tiny muted">
-                  {[s.owner && tab !== 'mine' ? `@${s.owner}` : '', t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
+                  {[s.owner && tab !== 'mine' ? `@${s.owner}` : '', t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
                 </span>
+              </span>
+              <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
+                <DrawingIcon /> {s.drawings}
               </span>
               {s.online > 0 && (
                 <span className="chip tiny">

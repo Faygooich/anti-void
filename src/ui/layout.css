@@ -610,6 +610,19 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+.world-sort {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.world-worth {
+  flex: none;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-ink);
+}
+.world-worth[data-zero] {
+  color: var(--muted);
+}
 .world-icon {
   width: 40px;
   height: 40px;

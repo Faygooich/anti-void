@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
 import { CHANGELOG, changelogSeen, markChangelogSeen, type ChangelogEntry } from '../../config/changelog';
 import { IS_PAGES } from '../../config/target';
-import { CharacterStage } from '../../editor/character/CharacterStage';
 import { useI18n } from '../../i18n';
 import { createDefaultCharacter } from '../../model/character';
+import { HomeMatia } from '../home/HomeMatia';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
@@ -146,22 +146,25 @@ export function HomeScreen() {
   const touch = useStore(touchUI);
   const [keysOpen, setKeysOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
+  const [newsSeen, setNewsSeen] = useState(() => latest === undefined || changelogSeen() === latest);
+  const portrait = useRef<HTMLCanvasElement>(null);
   const closeNews = () => {
     if (latest) markChangelogSeen(latest);
     setNewsOpen(false);
+    setNewsSeen(true);
   };
 
   return (
     <div className="screen">
       <div className="home stack-lg center stagger">
-        {app.persistence && <CharacterStage className="home-stage" character={character ?? ghost} assets={app.persistence.assets} demo="idle" emote={null} />}
+        {app.persistence && <HomeMatia className="home-stage" character={character ?? ghost} assets={app.persistence.assets} portrait={portrait} newsUnseen={!newsSeen} />}
         <div className="stack-sm center">
           <h1 className="title">{t('appName')}</h1>
           <span className="muted">{t('tagline')}</span>
         </div>
 
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
-          <span className="avatar" aria-hidden />
+          <canvas ref={portrait} className="avatar matia-portrait" width={48} height={48} aria-hidden />
           <span className="muted">{t('yourMatia')}:</span>
           <strong style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
           <span className="muted">›</span>

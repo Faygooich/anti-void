@@ -10,6 +10,7 @@ import type { Params } from '../i18n';
 import type { MessageKey } from '../i18n/ru';
 import { createDefaultCharacter } from '../model/character';
 import { normalizeHandle } from '../model/handle';
+import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, type SubspaceSort } from '../model/ranking';
 import type { Link } from '../network/link';
 import { RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { detectSameOriginServer, normalizeServerUrl, probeServer } from '../network/server/ServerConnection';
@@ -77,6 +78,16 @@ export interface PendingImport {
 }
 
 const tokenKey = (url: string) => `token:${url}`;
+const SUBSPACE_SORT_KEY = 'anti-void.subspaceSort';
+
+function loadSubspaceSort(): SubspaceSort {
+  try {
+    const v = localStorage.getItem(SUBSPACE_SORT_KEY);
+    return isSubspaceSort(v) ? v : DEFAULT_SUBSPACE_SORT;
+  } catch {
+    return DEFAULT_SUBSPACE_SORT;
+  }
+}
 
 /**
  * The application flow outside React: finding the server, signing in, the Матия library, the
@@ -92,6 +103,8 @@ export class AppController {
   /** The Матия you play as. */
   readonly character = new Store<CharacterData | null>(null);
   readonly subspaces = new Store<SubspaceLists | null>(null);
+  /** How the subspace lists are ordered (remembered on this device). */
+  readonly subspaceSort = new Store<SubspaceSort>(loadSubspaceSort());
   readonly pendingImport = new Store<PendingImport | null>(null);
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
@@ -446,9 +459,23 @@ export class AppController {
   }
 
   // ── subspaces ───────────────────────────────────────────────
+  setSubspaceSort(sort: SubspaceSort): void {
+    if (sort === this.subspaceSort.get()) return;
+    this.subspaceSort.set(sort);
+    try {
+      localStorage.setItem(SUBSPACE_SORT_KEY, sort);
+    } catch {
+      /* private mode: the choice lasts until reload */
+    }
+    void this.refreshSubspaces();
+  }
+
   async refreshSubspaces(): Promise<void> {
     try {
-      this.subspaces.set(await this.api.listSubspaces());
+      const sort = this.subspaceSort.get();
+      const lists = await this.api.listSubspaces(sort);
+      // A slower answer for an order that has since been changed must not overwrite the newer one.
+      if (sort === this.subspaceSort.get()) this.subspaces.set(lists);
     } catch (e) {
       this.fail(e);
     }

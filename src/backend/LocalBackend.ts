@@ -1,5 +1,6 @@
 import { STORAGE } from '../config/storage';
 import { normalizeHandle } from '../model/handle';
+import { drawingAuthors, sortSubspaces, type SubspaceSort } from '../model/ranking';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { defaultAccess, normalizeAccess, type AccessRecord } from '../network/authority/access';
 import { RoomAuthority } from '../network/authority/RoomAuthority';
@@ -25,6 +26,8 @@ interface LocalSubspaceRecord {
   access: AccessRecord;
   /** People who have been inside — the owner picks editors / whitelist from them. */
   visitors: RoomMember[];
+  /** Everyone who has ever been inside (the visit count; `visitors` keeps only the latest). Absent in older rows. */
+  seenIds?: string[];
   /** Newest first. Absent in rows saved before guestbooks existed. */
   guestbook?: GuestbookEntry[];
   savedAt: string;
@@ -120,14 +123,16 @@ export class LocalBackend implements Backend {
       openWhenAway: true,
       ownerOnline: false,
       objectCount: r.subspace.objects.length,
+      drawings: drawingAuthors(r.guestbook ?? [], this.account.id),
+      visits: new Set([...(r.seenIds ?? []), ...r.visitors.map((v) => v.id)]).size,
       modifiedAt: r.subspace.modifiedAt,
       online: 0,
       role: 'owner',
     };
   }
 
-  async listSubspaces(): Promise<SubspaceLists> {
-    const mine = (await this.records()).map((r) => this.summary(r)).sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+  async listSubspaces(sort: SubspaceSort): Promise<SubspaceLists> {
+    const mine = sortSubspaces((await this.records()).map((r) => this.summary(r)), sort);
     return { mine, shared: [], public: [] };
   }
 
@@ -203,7 +208,12 @@ export class LocalBackend implements Backend {
         },
         onMemberSeen: (m) => {
           if (m.id === this.account.id) return;
-          current = { ...current, visitors: [m, ...current.visitors.filter((v) => v.id !== m.id)].slice(0, 200) };
+          const seen = current.seenIds ?? current.visitors.map((v) => v.id);
+          current = {
+            ...current,
+            visitors: [m, ...current.visitors.filter((v) => v.id !== m.id)].slice(0, 200),
+            seenIds: seen.includes(m.id) ? seen : [...seen, m.id],
+          };
           saveWorld();
         },
         onWorldChanged: (subspace, version) => {

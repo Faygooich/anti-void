@@ -1,4 +1,5 @@
 import { characterAssetIds } from '../model/character';
+import type { SubspaceSort } from '../model/ranking';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { subspaceAssetIds } from '../model/subspace';
 import { joinOverLink, RoomJoinError, type NetworkSession } from '../network/RoomManager';
@@ -175,8 +176,8 @@ export class ServerBackend implements Backend {
     await this.api('/me', { method: 'PUT', body: JSON.stringify({ activeMatiaId: id }) });
   }
 
-  listSubspaces(): Promise<SubspaceLists> {
-    return this.api<SubspaceLists>('/subspaces');
+  listSubspaces(sort: SubspaceSort): Promise<SubspaceLists> {
+    return this.api<SubspaceLists>(`/subspaces?sort=${sort}`);
   }
 
   async isHandleFree(handle: string): Promise<boolean> {
