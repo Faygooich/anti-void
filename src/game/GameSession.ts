@@ -37,6 +37,8 @@ import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 import { fxTarget } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
+import type { GifWorkerIn } from './gif.worker';
+import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
 
 /** Render orders shared out among the Матии and standing objects: after surface objects (0), before faded walls (10). */
 const DRAW_SLOTS = { start: 1, span: 8 } as const;
@@ -48,6 +50,8 @@ const DRAW_SLOTS = { start: 1, span: 8 } as const;
 export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
+/** How long the GIF worker may take to finish after the last frame before the recording counts as failed. */
+const GIF_ENCODE_TIMEOUT_MS = 60_000;
 const LABEL_LIFT = 0.25;
 /** Chat bubbles float this far above the head, clear of the name label. */
 const CHAT_LIFT = 0.65;
@@ -656,6 +660,130 @@ export class GameSession {
       const id = b.anchor.slice('object:'.length);
       if (this.objects.topOf(id, this.tmp)) this.project(this.tmp.clone().setY(this.tmp.y + 0.1), b.anchor);
     }
+  }
+
+  // ── screenshots ─────────────────────────────────────────────
+  /** The size a screenshot at `scale` comes out at on this screen. */
+  screenshotSize(scale: ShotScale): { width: number; height: number; limited: boolean } {
+    const c = this.engine.canvas;
+    return shotSize(Math.max(1, c.clientWidth), Math.max(1, c.clientHeight), window.devicePixelRatio || 1, scale, this.engine.renderer.capabilities.maxTextureSize);
+  }
+
+  /**
+   * The current frame as a picture file, drawn again on this device at the chosen size (nothing
+   * leaves the browser). The walk ring and editor markers stay out of it.
+   */
+  async screenshot(opts: ShotOptions): Promise<Blob> {
+    const { width, height } = this.screenshotSize(opts.scale);
+    return canvasToBlob(this.captureFrame(width, height, opts.labels, opts.hideSelf), opts.format);
+  }
+
+  /** The size a GIF of `height` comes out at on this screen. */
+  gifSize(height: GifHeight): { width: number; height: number } {
+    const c = this.engine.canvas;
+    return gifSize(Math.max(1, c.clientWidth), Math.max(1, c.clientHeight), window.devicePixelRatio || 1, height);
+  }
+
+  /**
+   * Records a GIF of the next `seconds` while the game goes on (walk, chat, emote meanwhile).
+   * Frames are drawn on this device and encoded in a worker; `stop` ends it early and still
+   * delivers what was recorded. `onProgress` gets the seconds recorded so far.
+   */
+  recordGif(opts: GifOptions, onProgress: (seconds: number) => void): { done: Promise<Blob>; stop(): void } {
+    const { width, height } = this.gifSize(opts.height);
+    const worker = new Worker(new URL('./gif.worker.ts', import.meta.url), { type: 'module' });
+    const post = (m: GifWorkerIn, transfer: Transferable[] = []) => worker.postMessage(m, transfer);
+    post({ type: 'start', width, height });
+    const canvas = document.createElement('canvas');
+    const step = GIF_FRAME_MS / 1000;
+    let elapsed = 0;
+    let frames = 0;
+    let nextAt = 0;
+    let lastAt = 0;
+    let off: (() => void) | null = null;
+    let finish!: () => void;
+    const done = new Promise<Blob>((resolve, reject) => {
+      let watchdog = 0;
+      worker.onmessage = (e: MessageEvent<Uint8Array>) => {
+        clearTimeout(watchdog);
+        worker.terminate();
+        resolve(new Blob([e.data as Uint8Array<ArrayBuffer>], { type: 'image/gif' }));
+      };
+      worker.onerror = () => {
+        worker.terminate();
+        off?.();
+        reject(new Error('gif worker failed'));
+      };
+      finish = () => {
+        if (!off) return;
+        off();
+        off = null;
+        if (!frames) grab();
+        post({ type: 'finish', at: Math.max(elapsed, lastAt + step) * 1000 });
+        // A worker that never loaded says nothing at all in some browsers.
+        watchdog = window.setTimeout(() => {
+          worker.terminate();
+          reject(new Error('gif worker silent'));
+        }, GIF_ENCODE_TIMEOUT_MS);
+      };
+    });
+    const grab = () => {
+      const ctx = this.captureFrame(width, height, opts.labels, opts.hideSelf, canvas).getContext('2d');
+      if (!ctx) return;
+      const data = ctx.getImageData(0, 0, width, height).data.buffer;
+      post({ type: 'frame', data, at: elapsed * 1000 }, [data]);
+      lastAt = elapsed;
+      frames++;
+    };
+    // Runs after the game's own update each frame, so every GIF frame is a finished game frame.
+    off = this.engine.add((dt) => {
+      elapsed += dt;
+      if (elapsed >= nextAt) {
+        grab();
+        // On time when the game keeps up; after a slow frame, the next one a whole step later.
+        nextAt = Math.max(nextAt + step, elapsed + step / 2);
+      }
+      onProgress(Math.min(opts.seconds, elapsed));
+      if (elapsed >= opts.seconds) finish();
+    });
+    return { done, stop: () => finish() };
+  }
+
+  /** Draws the current frame at `width`×`height` (+ names and bubbles) into a canvas. */
+  private captureFrame(width: number, height: number, labels: boolean, hideSelf: boolean, into?: HTMLCanvasElement): HTMLCanvasElement {
+    const selfShown = this.avatar.root.visible;
+    const walkShown = this.walkMarker.visible;
+    const markersShown = this.markers.group.visible;
+    if (hideSelf) this.avatar.root.visible = false;
+    this.walkMarker.visible = false;
+    this.markers.group.visible = false;
+    this.ambience.sizeParticlesFor(height, this.engine.camera);
+    let canvas: HTMLCanvasElement;
+    try {
+      canvas = this.engine.capture(width, height, into);
+    } finally {
+      this.avatar.root.visible = selfShown;
+      this.walkMarker.visible = walkShown;
+      this.markers.group.visible = markersShown;
+    }
+    if (labels) drawLabels(canvas, this.shotLabels(hideSelf || !selfShown), width / Math.max(1, this.engine.canvas.clientWidth));
+    return canvas;
+  }
+
+  /** Names and speech bubbles where they stand on the screen right now. */
+  private shotLabels(skipSelf: boolean): ShotLabel[] {
+    const selfId = this.session.client.selfId;
+    const anchors = this.stores.anchors.points;
+    const out: ShotLabel[] = [];
+    for (const p of this.stores.players.get()) {
+      const a = anchors.get(`player:${p.id}`);
+      if (a?.visible && !(skipSelf && p.id === selfId)) out.push({ kind: 'name', x: a.x, y: a.y, text: p.name });
+    }
+    for (const b of this.stores.bubbles.get()) {
+      const a = anchors.get(b.anchor);
+      if (a?.visible && !(skipSelf && b.anchor === `chat:${selfId}`)) out.push({ kind: 'bubble', x: a.x, y: a.y, text: b.text });
+    }
+    return out;
   }
 
   // ── editor API (owner only) ─────────────────────────────────

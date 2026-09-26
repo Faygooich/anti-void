@@ -38,6 +38,32 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/**
+ * The same vignette and flash for one tile of a screenshot: `offset` and `size` place the tile in
+ * the whole picture (bottom-up, as GL counts), so the darkening follows the whole frame.
+ */
+const CAPTURE_FRAGMENT = /* glsl */ `
+uniform sampler2D tScene;
+uniform vec2 full;
+uniform vec2 offset;
+uniform vec2 size;
+uniform float vignette;
+uniform vec3 flashColor;
+uniform float flash;
+varying vec2 vUv;
+void main() {
+  vec3 color = texture2D(tScene, vUv).rgb;
+  vec2 uv = (offset + vUv * size) / full;
+  vec2 e = (uv - 0.5) * vec2(full.x / full.y, 1.0);
+  color *= 1.0 - vignette * smoothstep(0.25, 0.95, length(e) * 1.25);
+  color = mix(color, flashColor, flash);
+  gl_FragColor = vec4(color, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+/** Side of one screenshot tile, px: small enough for a phone's GPU memory, even multisampled. */
+const CAPTURE_TILE = 1024;
+
 interface MosaicPass {
   target: THREE.WebGLRenderTarget;
   scene: THREE.Scene;
@@ -172,6 +198,77 @@ export class Engine {
     post.target.dispose();
     post.material.dispose();
     post.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  }
+
+  /**
+   * Renders the current frame at `width`×`height` into a 2D canvas, tile by tile (each tile is a
+   * slice of the same camera view), so the picture can be far larger than the screen without a
+   * huge GPU buffer. The room's vignette and flash are kept; the portal mosaic and wash are not.
+   * `into` reuses a canvas (GIF frames).
+   */
+  capture(width: number, height: number, into?: HTMLCanvasElement): HTMLCanvasElement {
+    const out = into ?? document.createElement('canvas');
+    if (out.width !== width) out.width = width;
+    if (out.height !== height) out.height = height;
+    // Read back when a GIF frame is taken from it.
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('no 2d context');
+    const tile = Math.min(CAPTURE_TILE, this.renderer.capabilities.maxTextureSize);
+    const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false });
+    sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    const postTarget = new THREE.WebGLRenderTarget(tile, tile, { generateMipmaps: false });
+    postTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.ShaderMaterial({
+      vertexShader: MOSAIC_VERTEX,
+      fragmentShader: CAPTURE_FRAGMENT,
+      uniforms: {
+        tScene: { value: sceneTarget.texture },
+        full: { value: new THREE.Vector2(width, height) },
+        offset: { value: new THREE.Vector2() },
+        size: { value: new THREE.Vector2() },
+        vignette: { value: Math.min(1, this.vignette) },
+        flashColor: { value: this.flashColor.clone() },
+        flash: { value: Math.min(1, this.flash) },
+      },
+      depthTest: false,
+      depthWrite: false,
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+    const postScene = new THREE.Scene().add(quad);
+    const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const pixels = new Uint8Array(tile * tile * 4);
+    const u = material.uniforms;
+    try {
+      for (let y = 0; y < height; y += tile) {
+        for (let x = 0; x < width; x += tile) {
+          const w = Math.min(tile, width - x);
+          const h = Math.min(tile, height - y);
+          this.camera.setViewOffset(width, height, x, y, w, h);
+          sceneTarget.setSize(w, h);
+          postTarget.setSize(w, h);
+          this.renderer.setRenderTarget(sceneTarget);
+          this.renderer.render(this.scene, this.camera);
+          (u.offset!.value as THREE.Vector2).set(x, height - y - h);
+          (u.size!.value as THREE.Vector2).set(w, h);
+          this.renderer.setRenderTarget(postTarget);
+          this.renderer.render(postScene, postCamera);
+          this.renderer.readRenderTargetPixels(postTarget, 0, 0, w, h, pixels);
+          // GL rows go bottom-up; the canvas wants them top-down.
+          const image = ctx.createImageData(w, h);
+          const row = w * 4;
+          for (let r = 0; r < h; r++) image.data.set(pixels.subarray((h - 1 - r) * row, (h - r) * row), r * row);
+          ctx.putImageData(image, x, y);
+        }
+      }
+    } finally {
+      this.camera.clearViewOffset();
+      this.renderer.setRenderTarget(null);
+      sceneTarget.dispose();
+      postTarget.dispose();
+      material.dispose();
+      quad.geometry.dispose();
+    }
+    return out;
   }
 
   stop(): void {

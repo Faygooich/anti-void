@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-26-screenshots',
+    date: '2026-09-26',
+    ru: {
+      title: 'Скриншоты и GIF',
+      paragraphs: [
+        'Теперь вы можете сделать скриншот или записать GIF прямо в игре: Меню → Сделать скриншот. Снимок рисуется заново в высоком качестве, так что даже с телефона получается чёткая картинка.',
+        'Чтобы убрать с экрана весь интерфейс, нажмите F1 или выберите Меню → Скрыть интерфейс. На телефоне вернуть его можно кнопкой с глазом в углу.',
+        'Можно выбрать чёткость и длину GIF, оставить или убрать имена и реплики, а ещё снять комнату без своей Матии.',
+      ],
+    },
+    en: {
+      title: 'Screenshots and GIFs',
+      paragraphs: [
+        'You can now take a screenshot or record a GIF right in the game: Menu → Take a screenshot. The picture is drawn again in high quality, so even a phone gets a crisp image.',
+        'To clear the whole interface off the screen, press F1 or pick Menu → Hide interface. On a phone, the eye button in the corner brings it back.',
+        'Choose the sharpness and the GIF’s length, keep or drop names and speech, and even leave your own Matia out of the shot.',
+      ],
+    },
+  },
+  {
     id: '2026-09-26-exact-values',
     date: '2026-09-26',
     ru: {

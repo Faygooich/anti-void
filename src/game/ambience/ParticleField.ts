@@ -267,6 +267,11 @@ export class ParticleField {
     this.points.visible = this.opacity > 0.001 && n > 0;
   }
 
+  /** Resizes the points for a picture of another height (a screenshot); the next update puts it back. */
+  setPixelScale(pixelScale: number): void {
+    this.points.material.uniforms.uScale!.value = pixelScale;
+  }
+
   dispose(): void {
     this.points.geometry.dispose();
     this.points.material.dispose();

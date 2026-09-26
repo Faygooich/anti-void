@@ -315,6 +315,77 @@
   font-size: 13px;
   box-shadow: var(--shadow);
 }
+/* Interface hidden, on a phone: the one way back, barely there. */
+.ui-reveal {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink-soft);
+  opacity: 0.45;
+  cursor: pointer;
+  animation: float-in var(--dur-soft) var(--ease-soft) both;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+.ui-reveal:active {
+  opacity: 0.9;
+}
+.rec-pill {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.rec-dot[data-on='true'] {
+  background: var(--calm-error);
+  animation: rec-blink 1.2s ease-in-out infinite;
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot[data-on='true'] {
+    animation: none;
+  }
+}
+.menu-kbd {
+  margin-left: auto;
+  padding-left: 12px;
+}
+.shot-preview {
+  display: block;
+  width: 100%;
+  max-height: min(52vh, 360px);
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-sunk);
+}
 /* First person with the mouse held: what a click will press. */
 .crosshair {
   position: absolute;

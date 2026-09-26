@@ -40,6 +40,11 @@ export interface AmbienceScene {
 
 const WHITE = new THREE.Color(1, 1, 1);
 
+/** Pixels per metre at 1 m away, for a picture `viewHeight` px tall. */
+function particlePixelScale(viewHeight: number, camera: THREE.PerspectiveCamera): number {
+  return viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+}
+
 function luminance(c: THREE.Color): number {
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 }
@@ -173,7 +178,7 @@ export class AmbienceView {
 
     this.lamps.update(dt, scene.objects, scene.camera, scene.centre, scene.mesh, darkness);
 
-    const pixelScale = scene.viewHeight / (2 * Math.tan(THREE.MathUtils.degToRad(scene.camera.fov) / 2));
+    const pixelScale = particlePixelScale(scene.viewHeight, scene.camera);
     for (const f of this.fields) {
       f.setMap(f.textureId ? this.map(f.textureId) : null);
       f.update(dt, this.time, scene.room, pixelScale);
@@ -189,6 +194,11 @@ export class AmbienceView {
     this.frame.flashColor.copy(fx.flashColor);
     this.frame.shake.copy(fx.shake);
     return this.frame;
+  }
+
+  /** Sizes the particles for a picture `viewHeight` px tall (a screenshot) until the next update. */
+  sizeParticlesFor(viewHeight: number, camera: THREE.PerspectiveCamera): void {
+    for (const f of this.fields) f.setPixelScale(particlePixelScale(viewHeight, camera));
   }
 
   /** The loaded picture, or null while it loads (the shape shows meanwhile). */

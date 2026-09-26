@@ -13,6 +13,7 @@ import { resolveProfile } from '../../model/profiles';
 import type { NetworkSession } from '../../network/RoomManager';
 import type { CharacterData } from '../../types/character';
 import { pickFile } from '../../utils/download';
+import { Store } from '../../utils/emitter';
 import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
@@ -25,6 +26,7 @@ import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
 import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
+import { ScreenshotDialog, screenshotOpen } from './game/ScreenshotDialog';
 import { SettingsDialog } from './game/SettingsDialog';
 import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
@@ -34,6 +36,15 @@ import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 const CONTROLS_HINT_MS = 9000;
 /** How long the first-person hint stays once the mouse is held (or on a phone, after stepping in), ms. */
 const FIRST_PERSON_HINT_MS = 5000;
+
+/** How long "F1 — bring the interface back" stays after hiding it, ms. */
+const UI_HIDDEN_HINT_MS = 3000;
+
+/**
+ * Everything over the world hidden (F1 on a PC, or the menu), for screenshots or a quiet walk.
+ * Kept for the tab, so walking through a Blinkie doesn't bring the interface back.
+ */
+const uiHidden = new Store(false);
 
 const TOUCH_MODES: TouchMode[] = ['tap', 'joystick'];
 /** What to tell the user while a spot is being picked: [mouse, touch]. */
@@ -102,6 +113,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const menuPresence = usePresence(menu);
   const [emotesOpen, setEmotesOpen] = useState(false);
   const emotePresence = usePresence(emotesOpen);
+  const hidden = useStore(uiHidden);
+  const [hiddenHint, setHiddenHint] = useState(false);
   const canEdit = role !== 'guest';
   const isOwner = canManage(role);
   const emotes = resolveProfile(props.character).emotes;
@@ -124,6 +137,32 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     const timer = setTimeout(() => setFirstPersonHint(false), FIRST_PERSON_HINT_MS);
     return () => clearTimeout(timer);
   }, [firstPerson, pointerLocked, touch]);
+
+  const hideUi = () => {
+    setMenu(false);
+    setEmotesOpen(false);
+    setMusicOpen(false);
+    uiHidden.set(true);
+  };
+
+  // F1 hides everything over the world and brings it back (not while editing: the editor is all interface).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F1') return;
+      e.preventDefault();
+      if (uiHidden.get()) uiHidden.set(false);
+      else if (!game.stores.editor.get().active) hideUi();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [game]);
+
+  useEffect(() => {
+    setHiddenHint(hidden && !touch);
+    if (!hidden) return;
+    const timer = setTimeout(() => setHiddenHint(false), UI_HIDDEN_HINT_MS);
+    return () => clearTimeout(timer);
+  }, [hidden, touch]);
 
   const openEditor = (start: 'choose' | 'list') => {
     setMenu(false);
@@ -194,6 +233,48 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
   const quiet = idle && !menu && !editor.active && !musicOpen;
   const status = session.kind === 'server' ? 'online' : signaling;
+
+  if (hidden && !editor.active) {
+    return (
+      <>
+        <GuestbookDialog game={game} />
+        {touch ? (
+          <>
+            <button type="button" className="ui-reveal" onClick={() => uiHidden.set(false)} aria-label={t('showUi')} title={t('showUi')}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+            {/* The phone's way to use things stays, like the joystick. */}
+            {hint && (
+              <div className="hud">
+                <div className="hud-bc">
+                  <button type="button" className="hint-pill touch-use float-in" key={hint} onClick={() => game.interactNearest()}>
+                    {t('touchUse')}: {hint}
+                  </button>
+                </div>
+              </div>
+            )}
+            <TouchControls game={game} />
+          </>
+        ) : (
+          hiddenHint && (
+            <div className="hud">
+              <div className="hud-bc">
+                <div className="hint-pill float-in tiny muted">{t('uiHiddenHint')}</div>
+              </div>
+            </div>
+          )
+        )}
+        {image && (
+          <div className="image-overlay float-in" onClick={() => game.stores.image.set(null)}>
+            <img src={image.url} alt="" />
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <>
@@ -268,6 +349,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                       {t('hudManualConnect')}
                     </Button>
                   )}
+                  <Button variant="ghost" onClick={closeMenu(() => screenshotOpen.set(true))}>
+                    {t('takeScreenshot')}
+                  </Button>
+                  <Button variant="ghost" onClick={hideUi}>
+                    {t('hideUi')}
+                    {!touch && <span className="kbd menu-kbd">F1</span>}
+                  </Button>
                   <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
                     {t('langSwitch')}
                   </Button>
@@ -402,6 +490,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [game, setGame] = useState<GameSession | null>(null);
   const touch = useStore(touchUI);
+  const roomName = useStore(props.session.client.room).name;
   // Only where this room was entered; later renders must not rebuild the world over it.
   const arrivalRef = useRef(props.arrival);
 
@@ -429,6 +518,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     <div className="game">
       <canvas ref={canvasRef} className="world" />
       {game && <Hud game={game} session={props.session} character={props.character} />}
+      {game && <ScreenshotDialog game={game} roomName={roomName} />}
       {touch && <RotateHint />}
     </div>
   );
