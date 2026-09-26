@@ -610,9 +610,18 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.world-sort {
-  gap: 10px;
+.world-bar {
+  gap: 8px;
   flex-wrap: wrap;
+}
+.world-sort {
+  width: auto;
+  min-height: 30px;
+  margin-left: auto;
+  padding: 3px 8px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  cursor: pointer;
 }
 .world-worth {
   flex: none;

@@ -92,12 +92,6 @@ export interface MotionCtx {
   rig: Rig;
 }
 
-/**
- * A layer over the finished pose (after the gait, the style and the emote): the home screen's Матия
- * looks at the cursor, flinches from a poke or gets squeezed this way. `F` as in MotionCtx.
- */
-export type PoseOverlay = (pose: Pose, dt: number, ctx: { F: number; rig: Rig }) => void;
-
 export interface MotionStyle {
   /** Step frequency multipliers for walking and running. */
   walkStep?: number;
@@ -182,7 +176,6 @@ export class CharacterAnimator {
   private styles: StyleTable = GAME_STYLES;
   private pin: AnimPin | null = null;
   private lastPose: Pose | null = null;
-  private overlay: PoseOverlay | null = null;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -226,11 +219,6 @@ export class CharacterAnimator {
   /** Holds the clocks (see AnimPin); null lets them run again. */
   setPin(pin: AnimPin | null): void {
     this.pin = pin;
-  }
-
-  /** See PoseOverlay; null removes it. */
-  setOverlay(overlay: PoseOverlay | null): void {
-    this.overlay = overlay;
   }
 
   /** The pose of the last step. */
@@ -342,7 +330,6 @@ export class CharacterAnimator {
 
     style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, moving, air, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
-    this.overlay?.(pose, dt, { F, rig: this.rig });
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
     pose.legL -= pose.bodyRot * pose.plantLegs;
     pose.legR -= pose.bodyRot * pose.plantLegs;

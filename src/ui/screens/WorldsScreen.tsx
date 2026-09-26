@@ -172,20 +172,25 @@ export function WorldsScreen() {
             {t('refresh')}
           </Button>
         </div>
-        {!IS_PAGES && (
-          <Segmented<Tab>
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'mine', label: t('tab_mine') },
-              { value: 'shared', label: t('tab_shared') },
-              { value: 'public', label: t('tab_public') },
-            ]}
-          />
-        )}
-        <div className="row world-sort">
-          <span className="small muted">{t('sortBy')}</span>
-          <Segmented<SubspaceSort> value={sort} onChange={(v) => app.setSubspaceSort(v)} options={SORTS.map((v) => ({ value: v, label: t(`sort_${v}` as MessageKey) }))} />
+        <div className="row world-bar">
+          {!IS_PAGES && (
+            <Segmented<Tab>
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'mine', label: t('tab_mine') },
+                { value: 'shared', label: t('tab_shared') },
+                { value: 'public', label: t('tab_public') },
+              ]}
+            />
+          )}
+          <select className="input world-sort" value={sort} aria-label={t('sortBy')} title={t('sortBy')} onChange={(e) => app.setSubspaceSort(e.target.value as SubspaceSort)}>
+            {SORTS.map((v) => (
+              <option key={v} value={v}>
+                {t(`sort_${v}` as MessageKey)}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="world-list scroll">

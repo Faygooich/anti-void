@@ -178,8 +178,8 @@ async function scenario() {
   await owner.evaluate(() => window.__antiVoid.refreshSubspaces());
   await owner.waitForSelector('.world-sort');
   const ui = await owner.evaluate(() => ({
-    sorts: [...document.querySelectorAll('.world-sort .segmented button')].map((b) => b.textContent.trim()),
-    pressed: document.querySelector('.world-sort .segmented button[aria-pressed="true"]')?.textContent.trim(),
+    sorts: [...document.querySelectorAll('select.world-sort option')].map((o) => o.textContent.trim()),
+    pressed: document.querySelector('select.world-sort').selectedOptions[0]?.textContent.trim(),
   }));
   check(ui.sorts.join('|') === 'По ценности|По посещениям|Сейчас играют', `exactly three orders, none by name or date (${ui.sorts.join(', ')})`);
   check(ui.pressed === 'По ценности', 'by value is the default');
@@ -195,14 +195,14 @@ async function scenario() {
   check(r[0]?.name === 'Галерея' && r[0]?.worth === '2' && r[1]?.worth === '0', `the worth shows next to each subspace (${JSON.stringify(r)})`);
   check(/посещений: 2/.test(r[0]?.meta ?? '') && /посещений: 3/.test(r[1]?.meta ?? ''), 'and the visits in its line');
   await owner.screenshot({ path: `${OUT}/worth-value.png` });
-  await owner.evaluate(() => [...document.querySelectorAll('.world-sort button')].find((b) => b.textContent.includes('По посещениям')).click());
+  await owner.select('select.world-sort', 'visits');
   await sleep(700);
   r = await rows();
   check(r[0]?.name === 'Площадь', 'switching to "by visits" reorders the list');
-  check((await owner.evaluate(() => document.querySelector('.world-sort button[aria-pressed="true"]')?.textContent.trim())) === 'По посещениям', 'and marks it chosen');
+  check((await owner.evaluate(() => document.querySelector('select.world-sort').selectedOptions[0]?.textContent.trim())) === 'По посещениям', 'and marks it chosen');
   await owner.screenshot({ path: `${OUT}/worth-visits.png` });
   await owner.evaluate(() => [...document.querySelectorAll('.segmented button')].find((b) => b.textContent.includes('Публичные')).click());
-  await owner.evaluate(() => [...document.querySelectorAll('.world-sort button')].find((b) => b.textContent.includes('Сейчас играют')).click());
+  await owner.select('select.world-sort', 'online');
   await sleep(700);
   r = await rows();
   check(r[0]?.name === 'Площадь', 'the public tab by players now');
