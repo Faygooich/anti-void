@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-26-home-matia',
+    date: '2026-09-26',
+    ru: {
+      title: 'Живая Матия на главной',
+      paragraphs: [
+        'Теперь ваша Матия на главной живая: следит за курсором, отзывается на тычки и поглаживания, а если потянуть её за руку, растягивается. Её можно взять и бросить — она отскочит от краёв экрана и приземлится на кнопки или заголовок.',
+        'Пока вас нет, она скучает, засыпает и уходит погулять, а иногда сама выбирается посидеть на заголовке. Каждый характер ведёт себя по-своему.',
+        'Ваши другие Матии иногда заходят в гости. Нажмите на гостью, чтобы играть ею.',
+      ],
+    },
+    en: {
+      title: 'A living Matia on the home screen',
+      paragraphs: [
+        'Your Matia on the home screen is alive now: it follows the cursor, reacts to pokes and strokes, and stretches when you pull its arm. You can pick it up and throw it — it bounces off the edges of the screen and lands on the buttons or the title.',
+        'While you are away it gets bored, falls asleep and wanders off, and now and then it goes to sit on the title by itself. Every temperament does it its own way.',
+        'Your other Matias drop by now and then. Click a guest to play as it.',
+      ],
+    },
+  },
+  {
     id: '2026-09-26-worth',
     date: '2026-09-26',
     ru: {

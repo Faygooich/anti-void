@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import { resolveProfile } from '../../model/profiles';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
-import type { BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
+import type { AnimationProfile, BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
-import { CharacterAnimator, type AnimPin, type MotionInput, type Pose } from './CharacterAnimator';
+import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CharacterFx } from './CharacterFx';
 import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
@@ -106,6 +106,8 @@ export class SpriteCharacterRenderer {
   private readonly tmp = new THREE.Vector3();
   private character: CharacterData;
   private layoutCache: CharacterLayout;
+  /** Temperament numbers shown instead of the Матия's own (see setProfileOverride). */
+  private profileOverride: AnimationProfile | null = null;
 
   constructor(
     private readonly textures: TextureCache,
@@ -172,7 +174,7 @@ export class SpriteCharacterRenderer {
   setCharacter(character: CharacterData): void {
     this.character = character;
     this.layoutCache = computeLayout(character);
-    this.animator.setProfile(resolveProfile(character));
+    this.animator.setProfile(this.profileOverride ?? resolveProfile(character));
     this.animator.setArtForward(character.artFacing === 'left' ? -1 : 1);
     this.animator.setRig(computeRig(this.layoutCache));
     this.scaleGroup.scale.setScalar(character.proportions.height);
@@ -288,6 +290,34 @@ export class SpriteCharacterRenderer {
 
   playEmote(id: EmoteId): void {
     this.animator.playEmote(id);
+  }
+
+  /** The Матия's temperament with some numbers changed (a mood); null goes back to its own. */
+  setProfileOverride(profile: AnimationProfile | null): void {
+    this.profileOverride = profile;
+    this.animator.setProfile(profile ?? resolveProfile(this.character));
+  }
+
+  /** See PoseOverlay; null removes it. */
+  setOverlay(overlay: PoseOverlay | null): void {
+    this.animator.setOverlay(overlay);
+  }
+
+  /** Spawns a little effect over the Матия (a digit, a ripple), as an emote would. */
+  spawnFx(ev: CharacterFxEvent): void {
+    this.fx.spawn(ev, this.height);
+  }
+
+  /** The body part under a ray (the front-most one), or null. Mirrored parts count as themselves. */
+  pickPart(raycaster: THREE.Raycaster): BodyPartId | null {
+    const meshes = BONE_ORDER.filter((id) => this.nodes[id].joint.visible).map((id) => this.nodes[id].mesh);
+    this.root.updateMatrixWorld(true);
+    const hits = raycaster.intersectObjects(meshes, false);
+    if (!hits.length) return null;
+    // Parts sit a few millimetres apart in depth; the draw order says which one is in front.
+    const near = hits[0]!.distance;
+    const front = hits.filter((h) => h.distance - near < 0.05).sort((a, b) => b.object.renderOrder - a.object.renderOrder)[0]!;
+    return front.object.name.slice('part:'.length) as BodyPartId;
   }
 
   stopEmote(): void {

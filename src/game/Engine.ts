@@ -95,14 +95,18 @@ export class Engine {
   private post: MosaicPass | null = null;
   private readonly bufferSize = new THREE.Vector2();
 
-  constructor(readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  /** `transparent`: the page shows through wherever nothing is drawn (a layer over the page). */
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    opts: { transparent?: boolean } = {},
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !!opts.transparent, powerPreference: 'high-performance' });
     // Матии that dive into the floor are clipped at floor level (see SpriteCharacterRenderer).
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setClearColor(RENDER.background);
-    this.scene.background = new THREE.Color(RENDER.background);
+    this.renderer.setClearColor(RENDER.background, opts.transparent ? 0 : 1);
+    this.scene.background = opts.transparent ? null : new THREE.Color(RENDER.background);
 
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, CAMERA.near, CAMERA.far);
 
