@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { MAX_SHEET_FRAMES } from '../../config/character';
 import { SURFACE } from '../../config/render';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { RemovableSurface, RoomSurfaces, SkyFace, SkyLook, SurfaceLook, WallId } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
-import { Button, Section, Segmented, Slider, Toggle } from '../../ui/primitives/controls';
+import { Button, NumberField, Section, Segmented, Slider, Toggle } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
+import { isAnimatedGif } from './hitboxCompute';
 import { ImagePicker } from './ImagePicker';
 
 /** Same pacing as object edits: sliders stream, remote echoes of our own edits don't jump back. */
@@ -44,10 +46,41 @@ function LookEditor(props: { look: SurfaceLook; onChange(look: SurfaceLook): voi
           <Slider label={t('surfaceRepeat')} value={look.repeat} min={SURFACE.minRepeat} max={SURFACE.maxRepeat} step={1} format={(v) => `×${v}`} onChange={(repeat) => onChange({ ...look, repeat })} />
           <span className="tiny muted">{t(props.repeatHint)}</span>
           <Toggle label={t('pixelArt')} checked={look.pixelArt} onChange={(pixelArt) => onChange({ ...look, pixelArt })} />
+          <FramesEditor look={look} onChange={onChange} assets={props.assets} />
           {look.color && <span className="tiny muted">{t('surfaceTintHint')}</span>}
         </>
       )}
     </div>
+  );
+}
+
+/** An animated surface: a GIF plays by itself; any other picture can be a sheet of frames. */
+function FramesEditor(props: { look: SurfaceLook; onChange(look: SurfaceLook): void; assets: AssetStore }) {
+  const { t } = useI18n();
+  const { look, onChange } = props;
+  const [gif, setGif] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setGif(false);
+    if (look.texture) void isAnimatedGif(props.assets, look.texture).then((g) => alive && setGif(g));
+    return () => {
+      alive = false;
+    };
+  }, [props.assets, look.texture]);
+
+  if (gif) return <span className="tiny muted">{t('gifAnimated')}</span>;
+  const frames = look.frames ?? 1;
+  return (
+    <>
+      <NumberField label={t('sheetFrames')} value={frames} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => onChange({ ...look, frames: Math.round(v) })} />
+      {frames > 1 && (
+        <>
+          <Toggle label={t('sheetVertical')} checked={!!look.vertical} onChange={(vertical) => onChange({ ...look, vertical })} />
+          <Slider label={t('fps')} value={look.fps ?? SURFACE.defaultFps} min={1} max={30} step={1} format={String} onChange={(fps) => onChange({ ...look, fps })} />
+        </>
+      )}
+      <span className="tiny muted">{t('surfaceFramesHint')}</span>
+    </>
   );
 }
 

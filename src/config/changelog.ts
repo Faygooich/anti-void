@@ -19,16 +19,18 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Точные значения',
       paragraphs: [
         'Теперь рядом с любым ползунком можно вписать число вручную: поворот предмета в градусах, размер, прозрачность, громкость и всё остальное. Просто кликните по значению справа от названия.',
-        'Полупрозрачные предметы больше не прячут Матий, которые стоят за ними.',
+        'Полупрозрачные предметы больше не прячут Матий, постеры и ковры, которые находятся за ними.',
         'Постеры и предметы с нулевым отступом теперь лежат вплотную к стене и полу, без зазора.',
+        'Пол, стены и потолок теперь можно оживить: поставьте GIF или лист из нескольких кадров и укажите их число в Комната → Пол.',
       ],
     },
     en: {
       title: 'Exact values',
       paragraphs: [
         'Every slider now lets you type a number: an object’s rotation in degrees, size, opacity, volume and the rest. Just click the value next to its name.',
-        'See-through objects no longer hide the Matias standing behind them.',
+        'See-through objects no longer hide the Matias, posters and rugs behind them.',
         'Posters and objects with zero offset now lie flush against walls and floors, with no gap.',
+        'Floors, walls and ceilings can now come alive: set a GIF or a sheet of several frames and enter how many in Room → Floor.',
       ],
     },
   },

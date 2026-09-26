@@ -18,6 +18,10 @@ export const SURFACE = {
   maxRepeat: 32,
   /** Pictures are scaled down to this many pixels on the longer side before tiling. */
   textureMaxSide: 1024,
+  /** All frames of an animated surface picture together stay within this many pixels. */
+  animationPixelBudget: 8_000_000,
+  /** Speed of a sheet of frames until the editor picks one. */
+  defaultFps: 8,
 } as const;
 
 export const RENDER = {

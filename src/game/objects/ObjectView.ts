@@ -5,7 +5,8 @@ import { blinkieAction } from '../../model/subspace';
 import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
-import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { setUnlit } from '../ambience/lightingChunk';
+import { createSpriteGeometry, createSpriteMaterial, hasSoftAlpha, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 
 const SELECTED_TINT = new THREE.Color(0xdde6ff);
@@ -27,6 +28,10 @@ const DEPTH_BIAS = { base: 4, step: 2 } as const;
  * posters speckle. Ten posters piled on one spot add up to 0.01; an object lying alone gets none.
  */
 export const LAYER_GAP = 0.001;
+/** Texels at least this opaque are solid: they hide what's behind (write depth). */
+const SOLID_ALPHA = 0.95;
+/** Faded along with their surface: drawn after the faded surfaces (10). */
+const FADED_ORDER = 11;
 
 /**
  * Shared behaviour of placed objects: sprite texture and frames (sheet or animated GIF), the
@@ -36,6 +41,15 @@ export const LAYER_GAP = 0.001;
 export abstract class ObjectView<T extends SubspaceObject> {
   readonly group = new THREE.Group();
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /**
+   * Second pass of a see-through picture: the main pass draws only its solid texels (and writes
+   * depth), this one blends the rest without writing depth — so glass never hides what's behind it,
+   * whatever order things end up drawn in.
+   */
+  private readonly soft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private softPass = false;
+  /** Render orders this object draws in (see GameSession.orderDrawing); surface objects keep 0. */
+  private drawSlot = { start: 0, width: 1 };
   protected object: T;
   protected readonly appear = new Spring(0, softSpring);
   /** Vertical squash for the "crouch before settling" when an object is (re)placed. */
@@ -65,6 +79,10 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.mesh = new THREE.Mesh(createSpriteGeometry(), createSpriteMaterial(new THREE.Texture()));
     this.mesh.userData.objectId = object.id;
     this.group.add(this.mesh);
+    this.soft = new THREE.Mesh(this.mesh.geometry, createSpriteMaterial(new THREE.Texture()));
+    this.soft.material.depthWrite = false;
+    this.soft.visible = false;
+    this.mesh.add(this.soft);
     this.appear.target = 1;
   }
 
@@ -85,10 +103,16 @@ export abstract class ObjectView<T extends SubspaceObject> {
 
   /** Lets a sprite lying flat on a wall or floor show over it (and over the ones under it) without a gap. */
   protected biasDepth(on: boolean): void {
-    const m = this.mesh.material;
-    m.polygonOffset = on;
-    m.polygonOffsetFactor = -1;
-    m.polygonOffsetUnits = -(DEPTH_BIAS.base + DEPTH_BIAS.step * this.layer);
+    for (const m of [this.mesh.material, this.soft.material]) {
+      m.polygonOffset = on;
+      m.polygonOffsetFactor = -1;
+      m.polygonOffsetUnits = -(DEPTH_BIAS.base + DEPTH_BIAS.step * this.layer);
+    }
+  }
+
+  /** Standing objects are depth-sorted with the Матии each frame; each gets a slot of orders. */
+  setDrawOrder(start: number, width: number): void {
+    this.drawSlot = { start, width };
   }
 
   /** Apply new data from the shared state. */
@@ -157,12 +181,21 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const bareHole = this.isBareWindow() && !this.editorMode;
     m.opacity = bareHole ? 0 : Math.min(1, a * visibleTarget) * fade;
     m.transparent = true;
-    m.depthWrite = m.opacity > 0.95;
+    m.depthWrite = m.opacity > SOLID_ALPHA;
+    // A see-through picture: the main pass keeps only its solid texels, the soft pass the rest.
+    m.alphaTest = this.softPass ? SOLID_ALPHA : 0.02;
     // Faded with its wall: drawn after the wall so the room behind shows through both.
-    this.mesh.renderOrder = fade < 0.985 ? 11 : 0;
+    const faded = fade < 0.985;
+    this.mesh.renderOrder = faded ? FADED_ORDER : this.drawSlot.start;
     // Still there to click while invisible.
     this.mesh.visible = bareHole ? o.visible && a > 0.01 : m.opacity > 0.01;
     m.color.lerpColors(WHITE, SELECTED_TINT, this.selected && this.editorMode ? 1 : 0);
+    const sm = this.soft.material;
+    this.soft.visible = this.softPass && this.mesh.visible && !bareHole;
+    this.soft.renderOrder = (faded ? FADED_ORDER : this.drawSlot.start) + this.drawSlot.width / 2;
+    sm.opacity = m.opacity;
+    sm.color.copy(m.color);
+    setUnlit(sm, (m.userData.avUnlit as { value: number } | undefined)?.value === 1);
 
     const sq = this.squash.update(dt);
     const grow = 0.94 + 0.06 * a;
@@ -218,13 +251,19 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.texture?.release();
     const tex = blinkie !== null ? this.textures.acquireBlinkie(blinkie) : this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
     this.texture = tex;
-    this.mesh.material.map = tex.texture;
-    this.mesh.material.needsUpdate = true;
+    this.setMap(tex.texture);
     this.unsub = tex.onChange((t) => {
-      this.mesh.material.map = t;
-      this.mesh.material.needsUpdate = true;
+      this.setMap(t);
       this.shownFrame = -1; // a GIF atlas replaced the placeholder: frames are laid out differently
     });
+  }
+
+  private setMap(t: THREE.Texture): void {
+    for (const m of [this.mesh.material, this.soft.material]) {
+      m.map = t;
+      m.needsUpdate = true;
+    }
+    this.softPass = hasSoftAlpha(t);
   }
 
   dispose(): void {
@@ -232,6 +271,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.texture?.release();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
+    this.soft.material.dispose();
     this.group.removeFromParent();
   }
 }

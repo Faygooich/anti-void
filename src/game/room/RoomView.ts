@@ -8,20 +8,35 @@ import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
-import { loadImageCanvas } from './imageCanvas';
+import { decodeGif, frameAt, isGif } from '../rendering/gif';
 import { WindowHoles, type WindowShape } from './windowHoles';
 
 export interface Surface {
   id: SurfaceId;
   mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   opacity: Spring;
+  /** The picture's frames as this surface tiles them (its own clones), and which one shows. */
+  tiles: THREE.Texture[];
+  tileSource: TileSource | null;
+  shownFrame: number;
+  fps: number;
 }
 
-/** A picture ready for tiling: one GPU texture per picture, each surface tiles its own clone. */
+/**
+ * A picture ready for tiling: one GPU texture per frame, each surface tiles its own clones. A still
+ * picture is one frame; a sheet is cut into its frames; a GIF keeps its own frame times.
+ */
 interface TileSource {
-  texture: THREE.Texture;
-  /** Height / width of the picture. */
+  frames: THREE.Texture[];
+  /** Height / width of one frame. */
   aspect: number;
+  /** Per-frame display time of a GIF, ms; null for a sheet (played at the look's fps). */
+  delays: number[] | null;
+}
+
+/** Which picture, how filtered and how cut: one loaded source per key. */
+function sourceKey(look: SurfaceLook): string {
+  return `${look.texture}:${look.pixelArt ? 'n' : 'l'}:${Math.max(1, look.frames ?? 1)}${look.vertical ? 'v' : 'h'}`;
 }
 
 /** A surface's hole mask cuts its windows out, whatever the surface's own opacity. */
@@ -54,6 +69,7 @@ export class RoomView {
   private readonly holes: WindowHoles;
   private windows: WindowShape[] = [];
   private readonly holeKeys = new Map<SurfaceId, string>();
+  private clock = 0;
 
   constructor(
     dims: RoomDimensions,
@@ -78,7 +94,7 @@ export class RoomView {
       mesh.name = `surface:${id}`;
       mesh.userData.surfaceId = id;
       this.group.add(mesh);
-      this.surfaces.set(id, { id, mesh, opacity: new Spring(1, fadeSpring) });
+      this.surfaces.set(id, { id, mesh, opacity: new Spring(1, fadeSpring), tiles: [], tileSource: null, shownFrame: 0, fps: SURFACE.defaultFps });
     }
     this.layout();
   }
@@ -139,19 +155,31 @@ export class RoomView {
 
   /** Colours and pictures of every surface, with the tiles sized to the current room. */
   private paint(): void {
+    const used = new Set<string>();
     for (const s of this.surfaces.values()) {
       const look = surfaceLook(this.looks, s.id);
       const m = s.mesh.material;
       m.color.set(look.color ?? 0xffffff);
-      const source = look.texture ? this.source(look.texture, look.pixelArt) : null;
-      const old = m.map;
-      if (source) {
-        const tex = old?.source === source.texture.source ? old : source.texture.clone();
-        this.tile(tex, s.id, look, source.aspect);
-        m.map = tex;
-      } else m.map = null;
-      if (old && old !== m.map) old.dispose();
-      if (!!old !== !!m.map) m.needsUpdate = true;
+      if (look.texture) used.add(sourceKey(look));
+      const source = look.texture ? this.source(look) : null;
+      const hadMap = !!m.map;
+      if (source !== s.tileSource) {
+        for (const t of s.tiles) t.dispose();
+        s.tiles = source ? source.frames.map((f) => f.clone()) : [];
+        s.tileSource = source;
+        s.shownFrame = 0;
+      }
+      if (source) for (const t of s.tiles) this.tile(t, s.id, look, source.aspect);
+      s.fps = look.fps ?? SURFACE.defaultFps;
+      m.map = s.tiles[s.shownFrame] ?? null;
+      if (hadMap !== !!m.map) m.needsUpdate = true;
+    }
+    // Frames nobody shows any more (another picture, another frame count) leave the GPU.
+    for (const [key, src] of this.loaded) {
+      if (used.has(key)) continue;
+      for (const f of src.frames) f.dispose();
+      this.loaded.delete(key);
+      this.sources.delete(key);
     }
   }
 
@@ -168,16 +196,20 @@ export class RoomView {
   }
 
   /** The loaded picture, or null while it loads (the surface repaints once it is ready). */
-  private source(assetId: string, pixelArt: boolean): TileSource | null {
-    const key = `${assetId}:${pixelArt ? 'n' : 'l'}`;
+  private source(look: SurfaceLook): TileSource | null {
+    const key = sourceKey(look);
     const ready = this.loaded.get(key);
     if (ready) return ready;
     if (!this.sources.has(key)) {
-      const load = this.load(assetId, pixelArt).then((src) => {
-        if (src && !this.disposed) {
-          this.loaded.set(key, src);
-          this.paint();
+      const load: Promise<TileSource | null> = this.load(look.texture!, look.pixelArt, Math.max(1, look.frames ?? 1), !!look.vertical).then((src) => {
+        if (!src) return src;
+        // Dropped meanwhile (the editor moved on to another picture or frame count), or closed.
+        if (this.disposed || this.sources.get(key) !== load) {
+          for (const f of src.frames) f.dispose();
+          return null;
         }
+        this.loaded.set(key, src);
+        this.paint();
         return src;
       });
       this.sources.set(key, load);
@@ -185,14 +217,53 @@ export class RoomView {
     return null;
   }
 
-  private async load(assetId: string, pixelArt: boolean): Promise<TileSource | null> {
-    // Big photos are scaled down: a tiled floor never needs more, and memory stays small.
-    const canvas = await loadImageCanvas(this.assets, assetId, SURFACE.textureMaxSide, !pixelArt);
-    if (canvas === 'missing') {
+  private async load(assetId: string, pixelArt: boolean, count: number, vertical: boolean): Promise<TileSource | null> {
+    const blob = await this.assets.getBlob(assetId);
+    if (!blob) {
       this.waiting.add(assetId);
       return null;
     }
-    if (!canvas) return null; // undecodable: the surface keeps its colour
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const gif = isGif(bytes) ? decodeGif(bytes) : null;
+    if (gif) {
+      const size = frameSize(gif.width, gif.height, gif.frames.length);
+      const full = document.createElement('canvas');
+      full.width = gif.width;
+      full.height = gif.height;
+      const ctx = full.getContext('2d')!;
+      const frames = gif.frames.map((rgba) => {
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), gif.width, gif.height), 0, 0);
+        return this.frameTexture(full, { x: 0, y: 0, w: gif.width, h: gif.height }, size, pixelArt);
+      });
+      return { frames, aspect: gif.height / gif.width, delays: gif.delays };
+    }
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(blob);
+    } catch {
+      return null; // undecodable: the surface keeps its colour
+    }
+    // A sheet is cut into equal frames, side by side or top to bottom. Big photos are scaled
+    // down: a tiled floor never needs more, and memory stays small.
+    const w = vertical ? bitmap.width : bitmap.width / count;
+    const h = vertical ? bitmap.height / count : bitmap.height;
+    const size = frameSize(w, h, count);
+    const frames: THREE.Texture[] = [];
+    for (let i = 0; i < count; i++) {
+      frames.push(this.frameTexture(bitmap, { x: vertical ? 0 : i * w, y: vertical ? i * h : 0, w, h }, size, pixelArt));
+    }
+    bitmap.close();
+    return { frames, aspect: h / w, delays: null };
+  }
+
+  /** One frame (the `from` part of the picture) on its own canvas of `size`, set up for tiling. */
+  private frameTexture(src: CanvasImageSource, from: { x: number; y: number; w: number; h: number }, size: { w: number; h: number }, pixelArt: boolean): THREE.Texture {
+    const canvas = document.createElement('canvas');
+    canvas.width = size.w;
+    canvas.height = size.h;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = !pixelArt;
+    ctx.drawImage(src, from.x, from.y, from.w, from.h, 0, 0, size.w, size.h);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
@@ -207,7 +278,7 @@ export class RoomView {
     }
     // Mipmaps keep many small tiles calm at a distance instead of shimmering.
     texture.generateMipmaps = true;
-    return { texture, aspect: canvas.height / canvas.width };
+    return texture;
   }
 
   private layoutWall(id: WallId): void {
@@ -219,9 +290,18 @@ export class RoomView {
     mesh.rotation.set(0, Math.atan2(f.normal.x, f.normal.z), 0);
   }
 
-  /** Eases every surface towards its target opacity. */
+  /** Eases every surface towards its target opacity and plays animated pictures. */
   update(dt: number): void {
+    this.clock += dt;
     for (const s of this.surfaces.values()) {
+      if (s.tiles.length > 1 && s.tileSource) {
+        const d = s.tileSource.delays;
+        const frame = d ? frameAt(d, this.clock) : Math.floor(this.clock * s.fps) % s.tiles.length;
+        if (frame !== s.shownFrame) {
+          s.shownFrame = frame;
+          s.mesh.material.map = s.tiles[frame]!;
+        }
+      }
       const o = Math.min(1, Math.max(0, s.opacity.update(dt)));
       const m = s.mesh.material;
       m.opacity = o;
@@ -239,12 +319,21 @@ export class RoomView {
     this.holes.dispose();
     for (const s of this.surfaces.values()) {
       s.mesh.geometry.dispose();
-      s.mesh.material.map?.dispose();
+      for (const t of s.tiles) t.dispose();
       s.mesh.material.alphaMap?.dispose();
       s.mesh.material.dispose();
     }
-    for (const src of this.loaded.values()) src.texture.dispose();
+    for (const src of this.loaded.values()) for (const f of src.frames) f.dispose();
   }
+}
+
+/**
+ * Size of one frame on the GPU: no bigger than a still picture, and all frames of an animation
+ * together within the pixel budget.
+ */
+function frameSize(w: number, h: number, count: number): { w: number; h: number } {
+  const k = Math.min(1, SURFACE.textureMaxSide / Math.max(w, h), Math.sqrt(SURFACE.animationPixelBudget / count / (w * h)));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 
 /** A unit plane with per-vertex tint: flat for floor/ceiling, a soft foot shade for walls. */

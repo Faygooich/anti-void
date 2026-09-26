@@ -185,7 +185,7 @@ export class StudioStage {
       if (!g) {
         const r = new SpriteCharacterRenderer(this.textures, main.data);
         r.setOpacity(ONION_OPACITY);
-        r.setDrawOrder(-1);
+        r.setDrawOrder(-1, 1);
         this.engine.scene.add(r.root);
         g = { r, pin };
         this.ghosts.push(g);

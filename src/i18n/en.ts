@@ -261,6 +261,7 @@ export const en: Record<MessageKey, string> = {
   surfaceRepeatHint: 'How many times the picture fits across the room’s width. The number of repeats does not affect speed.',
   surfaceRepeatHintWall: 'How many times the picture fits along this wall.',
   surfaceTintHint: 'The colour tints the picture. Reset the colour to see it as it is.',
+  surfaceFramesHint: 'If the picture is a sheet of several frames, enter how many: the surface comes alive. A GIF animates by itself.',
   surfaceOwnWallHint: 'All walls look the same, but any wall can get its own finish:',
   surfaceOwnWall: '{wall} wall — own finish',
   surfaceRemoveWalls: 'Remove all walls',

@@ -179,6 +179,13 @@ export interface SurfaceLook {
   /** How many times the picture fits across the room's width (or the wall's length). */
   repeat: number;
   pixelArt: boolean;
+  /**
+   * The picture is a sheet of this many frames (side by side, or top to bottom when `vertical`),
+   * played in a loop at `fps`. Absent in older rooms = one still picture. A GIF plays by itself.
+   */
+  frames?: number;
+  vertical?: boolean;
+  fps?: number;
 }
 
 /** Faces of a sky cube, named by where they are seen: behind which wall, above, below. */

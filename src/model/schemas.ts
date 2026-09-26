@@ -303,6 +303,9 @@ export const surfaceLookSchema: z.ZodType<SurfaceLook> = z.object({
   texture: assetId.nullable(),
   repeat: z.number().int().min(SURFACE.minRepeat).max(SURFACE.maxRepeat),
   pixelArt: z.boolean(),
+  frames: z.number().int().min(1).max(MAX_SHEET_FRAMES).optional(),
+  vertical: z.boolean().optional(),
+  fps: finite(0.5, 60).optional(),
 });
 
 function defaultSky(): SkyLook {

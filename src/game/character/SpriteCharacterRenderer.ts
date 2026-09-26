@@ -24,6 +24,10 @@ const LAYER_DEPTH = 0.02;
 const TIE_DEPTH = 0.0025;
 /** Two Матии standing in one spot get slightly different depths, so they never flicker. */
 const INSTANCE_DEPTH_JITTER = 0.03;
+/** Part layers run -MAX_LAYER..MAX_LAYER (see the character schema). */
+const MAX_LAYER = 20;
+/** Draw-order ranks inside one Матия: every layer × every bone. */
+const PART_RANKS = (2 * MAX_LAYER + 1) * BONE_ORDER.length;
 /** Rows of the strip an arm or leg is drawn on, so it can curve smoothly. */
 const LIMB_ROWS = 12;
 const LIMBS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
@@ -120,8 +124,6 @@ export class SpriteCharacterRenderer {
     this.shadow.renderOrder = -1000;
 
     this.root.add(this.shadow, this.scaleGroup, this.fx.group);
-    // A Group's renderOrder keeps this Матия's parts together when sorting (see `setDrawOrder`).
-    this.root.renderOrder = 1;
     this.scaleGroup.add(this.billboard);
     this.billboard.add(this.lift);
     this.lift.position.z = Math.random() * INSTANCE_DEPTH_JITTER;
@@ -236,7 +238,15 @@ export class SpriteCharacterRenderer {
     const index = BONE_ORDER.indexOf(id);
     // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
     node.mesh.position.z = layer * LAYER_DEPTH + index * TIE_DEPTH;
-    node.mesh.renderOrder = layer * BONE_ORDER.length + index;
+    this.orderPart(node, id);
+  }
+
+  /** The part's place inside this Матия's slot: back layers first, then bone order. */
+  private orderPart(node: PartNode, id: BodyPartId): void {
+    if (Number.isNaN(node.shownLayer)) return;
+    const layer = Math.max(-MAX_LAYER, Math.min(MAX_LAYER, node.shownLayer));
+    const rank = (layer + MAX_LAYER) * BONE_ORDER.length + BONE_ORDER.indexOf(id);
+    node.mesh.renderOrder = this.drawSlot.start + (this.drawSlot.width * (rank + 1)) / (PART_RANKS + 1);
   }
 
   private curve(node: PartNode, bend: number, scale: number): void {
@@ -265,10 +275,16 @@ export class SpriteCharacterRenderer {
     node.mesh.position.y = cy - (cx * s + cy * c);
   }
 
-  /** Several Матии: the caller orders them back to front so they draw as whole figures. */
-  setDrawOrder(order: number): void {
-    this.root.renderOrder = order;
+  /**
+   * The span of render orders this Матия's parts draw in. The game hands out back-to-front slots
+   * to Матии and standing objects, so each Матия draws as one whole figure in its place.
+   */
+  setDrawOrder(start: number, width: number): void {
+    if (start === this.drawSlot.start && width === this.drawSlot.width) return;
+    this.drawSlot = { start, width };
+    for (const id of BONE_ORDER) this.orderPart(this.nodes[id], id);
   }
+  private drawSlot = { start: 1, width: 1 };
 
   playEmote(id: EmoteId): void {
     this.animator.playEmote(id);

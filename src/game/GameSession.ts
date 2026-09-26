@@ -26,6 +26,7 @@ import { Keyboard } from './input/Keyboard';
 import { PointerInput } from './input/PointerInput';
 import { touchControls, touchUI } from './input/touch';
 import { ObjectLayer } from './objects/ObjectLayer';
+import { SpatialObjectView } from './objects/SpatialObjectView';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
 import { TriggerDetector } from './player/TriggerDetector';
@@ -36,6 +37,9 @@ import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 import { fxTarget } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
+
+/** Render orders shared out among the Матии and standing objects: after surface objects (0), before faded walls (10). */
+const DRAW_SLOTS = { start: 1, span: 8 } as const;
 
 /**
  * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
@@ -581,25 +585,28 @@ export class GameSession {
   }
 
   /**
-   * Farther things draw first, Матии and objects in one list: a see-through object in front of a
-   * Матия then blends over it instead of hiding it (objects drawn earlier wrote depth over the spot).
-   * Each Матия draws as one figure (see SpriteCharacterRenderer.setDrawOrder).
+   * Farther things draw first, Матии and standing objects in one list, each in its own slot of
+   * render orders between the solid room (-1, then objects lying on surfaces at 0) and the faded
+   * walls (10): a see-through object in front of a Матия then blends over it, and each Матия draws
+   * as one whole figure.
    */
   private orderDrawing(): void {
     const cam = this.engine.camera.position;
     const items = this.drawItems;
     items.length = 0;
     for (const r of [this.avatar, ...[...this.remotes.avatars.values()].map((a) => a.renderer)]) {
-      items.push({ dist: r.root.position.distanceToSquared(cam), set: (order) => r.setDrawOrder(order) });
+      items.push({ dist: r.root.position.distanceToSquared(cam), set: (start, width) => r.setDrawOrder(start, width) });
     }
     for (const v of this.objects.drawables()) {
+      if (!(v instanceof SpatialObjectView)) continue;
       const dist = v.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam);
-      items.push({ dist, set: (order) => (v.group.renderOrder = order) });
+      items.push({ dist, set: (start, width) => v.setDrawOrder(start, width) });
     }
     items.sort((a, b) => b.dist - a.dist);
-    items.forEach((item, i) => item.set(i + 1));
+    const width = DRAW_SLOTS.span / Math.max(1, items.length);
+    items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
-  private readonly drawItems: { dist: number; set(order: number): void }[] = [];
+  private readonly drawItems: { dist: number; set(start: number, width: number): void }[] = [];
   private readonly drawPoint = new THREE.Vector3();
 
   /** Throttled: at most NET.moveSendHz, and only when something changed. */

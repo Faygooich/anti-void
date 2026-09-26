@@ -79,3 +79,46 @@ export function createSpriteMaterial(map: THREE.Texture): THREE.MeshBasicMateria
     }),
   );
 }
+
+/** Share of a picture's visible pixels that may be see-through before it counts as translucent. */
+const SOFT_SHARE = 0.01;
+/** Pictures are checked at most this big on a side (once per image). */
+const SOFT_SCAN_SIDE = 512;
+const softImages = new WeakMap<object, boolean>();
+
+/**
+ * Whether a texture has see-through pixels worth their own pass (glass, haze, soft shadows), not
+ * just a cut-out edge. Checked once per image; anything unreadable counts as translucent.
+ */
+export function hasSoftAlpha(texture: THREE.Texture): boolean {
+  const img = texture.image as (CanvasImageSource & { width: number; height: number }) | null;
+  if (!img || !img.width || !img.height) return false;
+  const known = softImages.get(img);
+  if (known !== undefined) return known;
+  let soft = true;
+  try {
+    const k = Math.min(1, SOFT_SCAN_SIDE / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * k));
+    const h = Math.max(1, Math.round(img.height * k));
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const c = cv.getContext('2d', { willReadFrequently: true })!;
+    c.imageSmoothingEnabled = false;
+    c.drawImage(img, 0, 0, w, h);
+    const data = c.getImageData(0, 0, w, h).data;
+    let visible = 0;
+    let partial = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      const a = data[i]!;
+      if (a < 8) continue;
+      visible++;
+      if (a < 235) partial++;
+    }
+    soft = partial > visible * SOFT_SHARE;
+  } catch {
+    // Unreadable (cross-origin): the extra pass is harmless.
+  }
+  softImages.set(img, soft);
+  return soft;
+}
