@@ -1115,6 +1115,7 @@ textarea.pf-inline {
   z-index: 7;
   width: min(320px, calc(100vw - 40px));
   max-height: min(600px, calc(100vh - 200px));
+  overscroll-behavior: contain;
   overflow: auto;
   padding: 14px;
   background: var(--surface-solid);
@@ -1165,4 +1166,10 @@ textarea.pf-inline {
 .pf-frame[data-pixelated],
 .pf-avatar-matia.pixelated img {
   image-rendering: pixelated;
+}
+/* A panel with its own blur is a layer of its own: while the avatar's popover is open, its
+   panel goes above «О себе» and the rest, so nothing below covers the popover. */
+.pf-panel:has(.pf-pop) {
+  position: relative;
+  z-index: 8;
 }

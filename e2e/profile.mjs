@@ -536,6 +536,13 @@ if (STEP === null || STEP === 6) {
   check(zoom > 1.3, `the wheel zooms in (${zoom.toFixed(2)}×)`);
   check(!img.o.startsWith('50% 50%'), `dragging moves the picture (${img.o})`);
   check(!!(await page.$('.pf-pop-avatar')), 'dragging does not close the panel');
+  // Nothing covers the panel: the points along its bottom edge are the panel itself.
+  const covered = await page.$eval('.pf-pop-avatar', (pop) => {
+    const r = pop.getBoundingClientRect();
+    return [0.2, 0.5, 0.8].some((f) => [8, r.height / 2, r.height - 8].some((dy) => !pop.contains(document.elementFromPoint(r.left + r.width * f, r.top + dy))));
+  });
+  check(!covered, 'nothing below covers the avatar panel');
+  await shot('6-00-avatar-panel');
 
   // The frame: an animated GIF, resized by its corner.
   await nextFile(page, { name: 'ring.gif', type: 'image/gif', bytes: testGif('ring') });

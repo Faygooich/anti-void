@@ -303,6 +303,27 @@ function Popover(props: { onClose(): void; className: string; children: React.Re
       removeEventListener('keydown', esc, true);
     };
   }, []);
+  // It fits between its top and the save bar (or the window's bottom): the window scrolls to
+  // show it, and what doesn't fit scrolls inside it.
+  useLayoutEffect(() => {
+    const pop = root.current;
+    const win = pop?.closest('.dialog');
+    if (!pop || !win) return;
+    const fit = () => {
+      const bar = win.querySelector('.pf-savebar');
+      const bottom = Math.min(win.getBoundingClientRect().bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
+      pop.style.maxHeight = `${Math.max(160, bottom - pop.getBoundingClientRect().top)}px`;
+    };
+    const top = pop.getBoundingClientRect().top - win.getBoundingClientRect().top;
+    if (top > win.clientHeight * 0.45) win.scrollBy({ top: top - 24 });
+    fit();
+    win.addEventListener('scroll', fit);
+    addEventListener('resize', fit);
+    return () => {
+      win.removeEventListener('scroll', fit);
+      removeEventListener('resize', fit);
+    };
+  }, []);
   return (
     <div ref={root} className={`card pf-pop ${props.className}`} role="dialog" onClick={(e) => e.stopPropagation()}>
       {props.children}
