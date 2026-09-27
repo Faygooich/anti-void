@@ -64,6 +64,12 @@ export abstract class ObjectView<T extends SubspaceObject> {
   private texture: SpriteTexture | null = null;
   private textureKey = '';
   private unsub: (() => void) | null = null;
+  /** How the shown texture is cut into frames (it can lag behind the data, see `bindTexture`). */
+  private sheet = { frames: 1, vertical: false };
+  /** A new picture still loading: the old one stays on screen until it is in. */
+  private pending: { texture: SpriteTexture; key: string; sheet: { frames: number; vertical: boolean }; unsub: () => void } | null = null;
+  /** Pictures this object's rules can switch to, loaded ahead so the switch is instant. */
+  private preloaded = new Map<string, SpriteTexture>();
   private clock = 0;
   private onceUntil = -1;
   private shownFrame = -1;
@@ -222,12 +228,12 @@ export abstract class ObjectView<T extends SubspaceObject> {
       setUvRect(this.mesh.geometry, anim.frames[frame]!, this.object.flipX);
       return;
     }
-    const count = s.assetId ? s.frameCount : 1;
+    const count = this.sheet.frames;
     let frame = 0;
     if (count > 1 && playing) frame = Math.floor(this.clock * s.fps) % count;
     if (frame === this.shownFrame) return;
     this.shownFrame = frame;
-    setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, s.vertical);
+    setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, this.sheet.vertical);
   }
 
   private isBareWindow(): boolean {
@@ -235,6 +241,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
   }
 
   private bindTexture(): void {
+    this.preloadRuleSprites();
     const s = this.object.sprite;
     const shape = this.isBareWindow() ? 'window' : this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
@@ -244,18 +251,65 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const blinkie = goTo ? (normalizeHandle(goTo.handle) ?? '') : null;
     const face = blinkie !== null ? `blinkie:${blinkie}` : (s.assetId ?? shape);
     const key = `${face}|${s.pixelArt}|${size.w}x${size.h}|${this.object.flipX}|${frames}|${!!s.vertical}`;
+    if (key === this.pending?.key) return;
+    this.dropPending();
     if (key === this.textureKey) return;
+    const tex = blinkie !== null ? this.textures.acquireBlinkie(blinkie) : this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
+    const sheet = { frames, vertical: !!s.vertical };
+    if (!tex.ready && this.texture?.ready) {
+      // Swapping to a picture that is not loaded yet: keep showing the old one rather than
+      // blinking to the blank placeholder, and switch the moment the new one is in.
+      const unsub = tex.onChange(() => {
+        if (this.pending?.texture === tex) this.promote(tex, key, sheet);
+      });
+      this.pending = { texture: tex, key, sheet, unsub };
+      return;
+    }
+    this.promote(tex, key, sheet);
+  }
+
+  private promote(tex: SpriteTexture, key: string, sheet: { frames: number; vertical: boolean }): void {
+    if (this.pending?.texture === tex) {
+      this.pending.unsub();
+      this.pending = null;
+    }
     this.textureKey = key;
+    this.sheet = sheet;
     this.shownFrame = -1;
     this.unsub?.();
     this.texture?.release();
-    const tex = blinkie !== null ? this.textures.acquireBlinkie(blinkie) : this.textures.acquire(s.assetId, s.pixelArt, shape, size.w, size.h);
     this.texture = tex;
     this.setMap(tex.texture);
     this.unsub = tex.onChange((t) => {
       this.setMap(t);
       this.shownFrame = -1; // a GIF atlas replaced the placeholder: frames are laid out differently
     });
+  }
+
+  private dropPending(): void {
+    if (!this.pending) return;
+    this.pending.unsub();
+    this.pending.texture.release();
+    this.pending = null;
+  }
+
+  /** Holds the pictures of this object's "change sprite" actions, so switching to them never waits. */
+  private preloadRuleSprites(): void {
+    const pixelArt = this.object.sprite.pixelArt;
+    const wanted = new Set<string>();
+    for (const rule of this.object.rules) {
+      for (const a of rule.actions) if (a.type === 'setSprite' && a.assetId) wanted.add(`${a.assetId}|${pixelArt}`);
+    }
+    for (const [k, tex] of this.preloaded) {
+      if (wanted.has(k)) continue;
+      tex.release();
+      this.preloaded.delete(k);
+    }
+    for (const k of wanted) {
+      if (this.preloaded.has(k)) continue;
+      const assetId = k.slice(0, k.lastIndexOf('|'));
+      this.preloaded.set(k, this.textures.acquire(assetId, pixelArt, 'thing', 1, 1));
+    }
   }
 
   private setMap(t: THREE.Texture): void {
@@ -269,6 +323,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
   dispose(): void {
     this.unsub?.();
     this.texture?.release();
+    this.dropPending();
+    for (const tex of this.preloaded.values()) tex.release();
+    this.preloaded.clear();
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.soft.material.dispose();

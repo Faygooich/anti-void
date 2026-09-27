@@ -21,6 +21,10 @@ interface Entry {
   anim: AtlasAnimation | null;
   refs: number;
   listeners: Set<Listener>;
+  /** The real picture is in (false while an asset still shows its placeholder). */
+  ready: boolean;
+  /** Pending disposal after the last user let go (see RELEASE_GRACE_MS). */
+  disposeTimer: ReturnType<typeof setTimeout> | null;
 }
 
 /**
@@ -31,6 +35,8 @@ interface Entry {
 export interface SpriteTexture {
   readonly texture: THREE.Texture;
   readonly anim: AtlasAnimation | null;
+  /** False while an asset is still loading and `texture` is its placeholder. */
+  readonly ready: boolean;
   onChange(listener: Listener): () => void;
   release(): void;
 }
@@ -38,6 +44,11 @@ export interface SpriteTexture {
 /** Atlases stay within this size on either side (and within WebGL limits everywhere). */
 const ATLAS_MAX_SIDE = 4096;
 const ATLAS_PAD = 2;
+/**
+ * A texture nobody uses any more is kept this long before it is disposed, so a sprite swapped
+ * back and forth (a rule's "change sprite") does not reload — and blink — every time.
+ */
+const RELEASE_GRACE_MS = 60_000;
 
 /**
  * Shared, reference-counted textures. One GPU texture per (asset, filtering) pair no matter how
@@ -64,10 +75,14 @@ export class TextureCache {
 
   acquire(assetId: string | null, pixelArt: boolean, shape: PlaceholderShape, frameW: number, frameH: number): SpriteTexture {
     const key = assetId ? `a:${assetId}:${pixelArt ? 'n' : 'l'}` : `p:${shape}:${frameW}x${frameH}`;
-    return this.handle(key, () => {
-      if (assetId) void this.loadInto(key, assetId); // awaits before touching the entry, which exists by then
-      return this.placeholder(shape, frameW, frameH);
-    });
+    return this.handle(
+      key,
+      () => {
+        if (assetId) void this.loadInto(key, assetId); // awaits before touching the entry, which exists by then
+        return this.placeholder(shape, frameW, frameH);
+      },
+      !assetId,
+    );
   }
 
   /** The painted 88×31 button of a Blinkie that has no picture of its own. */
@@ -79,11 +94,15 @@ export class TextureCache {
     });
   }
 
-  private handle(key: string, make: () => THREE.Texture): SpriteTexture {
+  private handle(key: string, make: () => THREE.Texture, ready = true): SpriteTexture {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { texture: make(), anim: null, refs: 0, listeners: new Set() };
+      entry = { texture: make(), anim: null, refs: 0, listeners: new Set(), ready, disposeTimer: null };
       this.entries.set(key, entry);
+    }
+    if (entry.disposeTimer) {
+      clearTimeout(entry.disposeTimer);
+      entry.disposeTimer = null;
     }
     entry.refs += 1;
     const e = entry;
@@ -95,6 +114,9 @@ export class TextureCache {
       get anim() {
         return e.anim;
       },
+      get ready() {
+        return e.ready;
+      },
       onChange: (l) => {
         e.listeners.add(l);
         return () => e.listeners.delete(l);
@@ -103,10 +125,13 @@ export class TextureCache {
         if (released) return;
         released = true;
         e.refs -= 1;
-        if (e.refs <= 0) {
+        if (e.refs > 0 || e.disposeTimer) return;
+        e.disposeTimer = setTimeout(() => {
+          e.disposeTimer = null;
+          if (e.refs > 0 || this.entries.get(key) !== e) return;
           e.texture.dispose();
           this.entries.delete(key);
-        }
+        }, RELEASE_GRACE_MS);
       },
     };
   }
@@ -121,7 +146,10 @@ export class TextureCache {
 
   dispose(): void {
     this.unsubscribe();
-    for (const e of this.entries.values()) e.texture.dispose();
+    for (const e of this.entries.values()) {
+      if (e.disposeTimer) clearTimeout(e.disposeTimer);
+      e.texture.dispose();
+    }
     this.entries.clear();
     this.shadow?.dispose();
   }
@@ -184,6 +212,7 @@ export class TextureCache {
     const old = current.texture;
     current.texture = tex;
     current.anim = anim;
+    current.ready = true;
     for (const l of current.listeners) l(tex);
     old.dispose();
   }
