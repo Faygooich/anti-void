@@ -18,6 +18,7 @@ import { startAssetGc } from './assetGc';
 import { backupSettingsFromEnv, startDailyBackup } from './backup';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
+import { errorPage, pickLang } from './errorPages';
 import { FsAssetRepository } from './fsAssets';
 import { RoomRegistry } from './rooms';
 import { wsLink } from './wsLink';
@@ -67,33 +68,40 @@ const isFile = (file: string) => stat(file).then(
   () => false,
 );
 
+/** An error as a page in the game's look (the browser's own plain text for HEAD). */
+function sendError(req: IncomingMessage, res: ServerResponse, status: number): void {
+  const html = errorPage(status, pickLang(req.headers['accept-language']));
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(req.method === 'HEAD' ? undefined : html);
+}
+
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
   let rel: string;
   try {
     rel = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
   } catch {
     // "//" isn't a path to URL, "%E0" isn't UTF-8: nothing to serve either way.
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Bad request');
+    sendError(req, res, 400);
     return;
   }
   const file = path.resolve(SERVER.staticDir, rel);
   // Refuse anything that resolves outside the static directory.
   if (file !== SERVER.staticDir && !file.startsWith(SERVER.staticDir + path.sep)) {
-    res.writeHead(403).end();
+    sendError(req, res, 403);
     return;
   }
   const st = await stat(file).catch(() => null);
   const target = st?.isDirectory() ? path.join(file, 'index.html') : file;
   if (!st || !(await isFile(target))) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end(
-      'Not found. Run `npm run build` first so the server has a game to serve.',
-    );
+    if (rel === 'index.html') console.error('No game to serve: run `npm run build` first.');
+    sendError(req, res, 404);
     return;
   }
   const ext = path.extname(target).toLowerCase();
   const headers: Record<string, string | number> = {
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    // Pages and the service worker are checked every time; hashed assets never change.
+    'Cache-Control': ext === '.html' || rel === 'sw.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
   };
   let body = target;
   if (PRECOMPRESSED.has(ext)) {
@@ -113,7 +121,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
   const stream = createReadStream(body);
   stream.on('error', (err) => {
     console.error('Serving', body, 'failed:', err.message);
-    if (!res.headersSent) res.writeHead(500).end();
+    if (!res.headersSent) sendError(req, res, 500);
     else res.destroy();
   });
   stream.once('open', () => {
