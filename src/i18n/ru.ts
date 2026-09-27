@@ -5,7 +5,6 @@
 export const ru = {
   appName: 'Анти-пустота',
   appNameAlt: 'Anti-void',
-  tagline: 'Пустая белая комната ждёт вашу Матию.',
   langSwitch: 'English',
 
   // home

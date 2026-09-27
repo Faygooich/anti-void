@@ -166,10 +166,7 @@ export function HomeScreen() {
     <div className="screen">
       <div className="home stack-lg center stagger">
         {app.persistence && <HomeMatia className="home-stage" character={character ?? ghost} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} />}
-        <div className="stack-sm center">
-          <h1 className="title">{t('appName')}</h1>
-          <span className="muted">{t('tagline')}</span>
-        </div>
+        <h1 className="title">{t('appName')}</h1>
 
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
           {app.persistence && <MatiaAvatar character={character} assets={app.persistence.assets} className="matia-chip-avatar" />}
