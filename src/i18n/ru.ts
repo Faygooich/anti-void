@@ -225,7 +225,7 @@ export const ru = {
   wallFade: 'Какие стены прятать',
   wallFade_blocking: 'Только заслоняющие Матию',
   wallFade_front1: 'Одну перед камерой',
-  wallFade_front: 'Две-три и потолок',
+  wallFade_front: 'Стены перед камерой',
   wallFade_walls: 'Все стены',
   wallFade_all: 'Все стены и потолок',
   wallFadeOpacity: 'Спрятанные видно на',

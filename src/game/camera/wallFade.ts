@@ -5,7 +5,7 @@ import { Store } from '../../utils/emitter';
  * Which room surfaces step aside for the camera — the player's own choice, kept on this device:
  * - `blocking`: only those actually hiding the Матия (the default);
  * - `front1`: the one wall facing the camera;
- * - `front`: the two or three walls facing it, and the ceiling as one more of them;
+ * - `front`: the walls facing it (two, or one head-on) with the ceiling, which faces it from above;
  * - `walls`: all four walls;
  * - `all`: all the walls and the ceiling.
  */

@@ -215,7 +215,7 @@ export const en: Record<MessageKey, string> = {
   wallFade: 'Which walls to hide',
   wallFade_blocking: 'Only those hiding the Matia',
   wallFade_front1: 'The one facing the camera',
-  wallFade_front: 'Two or three, and the ceiling',
+  wallFade_front: 'Walls facing the camera',
   wallFade_walls: 'All walls',
   wallFade_all: 'All walls and the ceiling',
   wallFadeOpacity: 'Hidden ones show at',
