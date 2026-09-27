@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
 import { CHANGELOG, changelogSeen, markChangelogSeen, type ChangelogEntry } from '../../config/changelog';
@@ -214,13 +214,7 @@ export function HomeScreen() {
                 {t('homeGuestbook')}
               </button>
               <span className="muted">·</span>
-              <button type="button" className="link-btn" onClick={() => app.openProfile(backend.account.username)} title={t('myProfile')}>
-                @{backend.account.username}
-              </button>
-              <span className="muted">·</span>
-              <button type="button" className="link-btn" onClick={() => app.openAccount()}>
-                {t('account')}
-              </button>
+              <NickMenu username={backend.account.username} />
               {backend.account.role !== 'user' && (
                 <>
                   <span className="muted">·</span>
@@ -275,5 +269,46 @@ export function HomeScreen() {
         </div>
       </Dialog>
     </div>
+  );
+}
+
+/** Your @nick on the main page: a small menu — your profile or the account settings. */
+function NickMenu(props: { username: string }) {
+  const app = useApp();
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
+  const root = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    addEventListener('pointerdown', away);
+    addEventListener('keydown', esc);
+    return () => {
+      removeEventListener('pointerdown', away);
+      removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const pick = (go: () => void) => {
+    setOpen(false);
+    go();
+  };
+  return (
+    <span ref={root} className="nick-menu">
+      <button type="button" className="link-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        @{props.username}
+      </button>
+      {presence.mounted && (
+        <div className={`card menu-pop nick-menu-pop ${presence.className}`} role="menu">
+          <Button variant="ghost" role="menuitem" onClick={() => pick(() => app.openProfile(props.username))}>
+            {t('myProfile')}
+          </Button>
+          <Button variant="ghost" role="menuitem" onClick={() => pick(() => app.openAccount())}>
+            {t('account')}
+          </Button>
+        </div>
+      )}
+    </span>
   );
 }

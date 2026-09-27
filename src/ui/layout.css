@@ -279,6 +279,20 @@
   flex-direction: column;
   gap: 2px;
 }
+/* The @nick on the main page: profile or account. */
+.nick-menu {
+  position: relative;
+  display: inline-block;
+}
+.menu-pop.nick-menu-pop {
+  right: auto;
+  left: 50%;
+  width: 180px;
+  margin-left: -90px;
+  z-index: 5;
+  /* Over the main buttons: nothing should show through. */
+  background: var(--surface-solid);
+}
 .menu-pop .btn {
   justify-content: flex-start;
   border-radius: var(--radius-sm);

@@ -309,12 +309,16 @@ if (STEP === null || STEP === 4) {
 
   await page.evaluate(() => window.__antiVoid.home());
   await sleep(600);
-  await shot('4-05-home-footer');
   await clickText('@demo_owner');
-  check((await profileOf()) === 'demo_owner', 'your @nick on the main page opens your profile');
+  await shot('4-05-home-nick-menu');
+  const items = await page.evaluate(() => [...document.querySelectorAll('.nick-menu-pop button')].map((b) => b.textContent.trim()));
+  check(items.join('|') === 'Мой профиль|Аккаунт', 'your @nick on the main page opens a menu: «Мой профиль» / «Аккаунт»');
+  await clickText('Мой профиль', '.nick-menu-pop button');
+  check((await profileOf()) === 'demo_owner', '«Мой профиль» opens your profile');
   await closeProfile();
-  await clickText('Аккаунт');
-  check((await screen()) === 'account', '«Аккаунт» next to it opens the account settings');
+  await clickText('@demo_owner');
+  await clickText('Аккаунт', '.nick-menu-pop button');
+  check((await screen()) === 'account', '«Аккаунт» opens the account settings');
 
   await guestCtx.close();
 }
