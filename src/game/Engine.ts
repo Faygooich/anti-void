@@ -23,6 +23,7 @@ uniform float wash;
 uniform float vignette;
 uniform vec3 flashColor;
 uniform float flash;
+uniform float keepAlpha;
 varying vec2 vUv;
 void main() {
   vec2 p = vUv * resolution;
@@ -30,11 +31,13 @@ void main() {
   // Every pixel of a block takes the colour at the block's middle.
   vec2 q = (floor((p - centre) / block) + 0.5) * block + centre;
   q = clamp(q, vec2(0.5), resolution - 0.5);
-  vec3 color = texture2D(tScene, q / resolution).rgb;
+  vec4 texel = texture2D(tScene, q / resolution);
+  vec3 color = texel.rgb;
   vec2 e = (vUv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
   color *= 1.0 - vignette * smoothstep(0.25, 0.95, length(e) * 1.25);
   color = mix(color, flashColor, flash);
-  gl_FragColor = vec4(mix(color, washColor, wash), 1.0);
+  // A see-through layer keeps its alpha: an opaque pass would paint the page under it black.
+  gl_FragColor = vec4(mix(color, washColor, wash), mix(1.0, texel.a, keepAlpha));
   #include <colorspace_fragment>
 }`;
 
@@ -96,10 +99,13 @@ export class Engine {
   private readonly bufferSize = new THREE.Vector2();
 
   /** `transparent`: the page shows through wherever nothing is drawn (a layer over the page). */
+  private readonly transparent: boolean;
+
   constructor(
     readonly canvas: HTMLCanvasElement,
     opts: { transparent?: boolean } = {},
   ) {
+    this.transparent = !!opts.transparent;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !!opts.transparent, powerPreference: 'high-performance' });
     // Матии that dive into the floor are clipped at floor level (see SpriteCharacterRenderer).
     this.renderer.localClippingEnabled = true;
@@ -146,7 +152,9 @@ export class Engine {
   }
 
   private draw(): void {
-    const block = Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
+    // A see-through layer stays sharp at mosaic 1: on a phone (pixel ratio 2) the pass would
+    // otherwise run every frame for nothing.
+    const block = this.transparent && this.mosaic <= 1 ? 1 : Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
     if (block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001) {
       if (this.post) this.disposePost();
       this.renderer.render(this.scene, this.camera);
@@ -186,6 +194,7 @@ export class Engine {
         vignette: { value: 0 },
         flashColor: { value: new THREE.Color(1, 1, 1) },
         flash: { value: 0 },
+        keepAlpha: { value: this.transparent ? 1 : 0 },
       },
       depthTest: false,
       depthWrite: false,
