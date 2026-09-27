@@ -2,6 +2,8 @@ import type { CodeMotionStyleId } from '../../types/character';
 import { bump, clamp01, hash, mix, smooth } from './animMath';
 import type { MotionCtx, MotionStyle, Pose } from './CharacterAnimator';
 import { ahead, armTo, behindBack, FRONT, handOnHip, handToFace, reach, step } from './poseKit';
+import * as GP from './emoteKit/grandpa';
+import { click } from './emoteKit/mime';
 
 /*
  * Gaits of the temperaments that numbers can't express. Each style runs after the numeric gait
@@ -34,21 +36,29 @@ const sleepy: MotionStyle = {
     const i = still(m);
     const w = walking(m);
     const r = running(m);
-    // Idle: as if in bed — head resting on an invisible pillow, deep slow breathing.
+    // Idle: as if in bed — head resting on an invisible pillow (tipped back, the same way for either
+    // facing), deep slow breathing; the head follows each breath a little late.
     const breath = Math.sin(m.time * 1.1);
-    p.headRot = mix(p.headRot, 0.28 + 0.03 * breath, i) + mix(0, -F * 0.2, w + r);
+    p.headRot = mix(p.headRot, F * (0.28 + 0.03 * Math.sin(m.time * 1.1 - 0.7)), i) + mix(0, -F * 0.2, w + r);
     p.squash += 0.025 * breath * i;
     arms(p, -0.05 + 0.02 * breath, 0.05 - 0.02 * breath, i);
     p.bodyRot += 0.04 * Math.sin(m.time * 0.5) * i;
-    // Walk: shuffling in slippers — feet barely leave the floor, no bounce.
+    // Walk: shuffling in slippers — feet barely leave the floor, no bounce; the heavy head lolls
+    // from side to side a beat behind the steps.
     p.legL *= mix(1, 0.35, w);
     p.legR *= mix(1, 0.35, w);
     p.bodyY *= 1 - w;
+    p.headRot += 0.05 * Math.sin(m.phase - 0.9) * w;
+    p.bodyRot += 0.02 * Math.sin(m.phase - 0.3) * w;
     // Run without waking: limp arms dangling behind, head lolling.
     const lag = Math.sin(m.phase - 1.2);
     arms(p, -F * 0.35 + 0.15 * lag, -F * 0.35 - 0.15 * lag, r);
     p.headRot += 0.15 * Math.sin(m.phase * 0.5) * r;
     p.bodyY *= 1 - 0.6 * r;
+    // Jump like a rag doll: the limp arms float up and the head lolls back while in the air.
+    armTo(p, 'L', p.armL - 0.45, 0, m.air);
+    armTo(p, 'R', p.armR + 0.45, 0, m.air);
+    p.headRot += F * 0.15 * m.air;
   },
 };
 
@@ -70,13 +80,17 @@ const drained: MotionStyle = {
     arms(p, -0.02, 0.02, i);
     // Walk: a zombie after a shift — limp arms, heavy steps, head down.
     arms(p, -0.04 + 0.06 * p.legL, 0.04 + 0.06 * p.legR, w);
-    p.headRot = mix(p.headRot, -F * 0.25 + 0.06 * m.s, w);
+    p.headRot = mix(p.headRot, -F * 0.25 + 0.06 * Math.sin(m.phase - 0.7), w); // lags the step: a heavy head
     p.bodyY = mix(p.bodyY, 0.012 * Math.abs(m.s), w);
     p.bodyRot += -F * 0.08 * w;
     // Run through effort: bent forward, head bobbing hard, arms swinging heavily.
     p.bodyRot += -F * 0.22 * r;
-    p.headRot += -F * 0.12 * Math.abs(m.s) * r;
+    p.headRot += -F * 0.12 * Math.sin(m.phase - 0.5) ** 2 * r;
     p.squash -= 0.03 * r;
+    // A jump costs everything: folded forward in the air, arms dangling, the head hanging.
+    p.bodyRot += -F * 0.14 * m.air;
+    p.headRot += -F * 0.12 * m.air;
+    arms(p, F * 0.3, F * 0.35, 0.8 * m.air);
   },
 };
 
@@ -88,9 +102,11 @@ const sleepwalker: MotionStyle = {
     const F = m.F;
     const i = still(m);
     // Arms always stretched forward, never swinging.
-    const out = 1 - m.air;
-    armTo(p, 'L', F * 1.45 + 0.02 * Math.sin(m.time * 0.8), 0, out);
-    armTo(p, 'R', F * 1.5 + 0.02 * Math.sin(m.time * 0.8 + 1), 0, out);
+    // The hands feel their way: each drifts on its own slow period, a little more while standing.
+    const feel = 1 + 1.5 * i;
+    // Even in a jump the arms stay out, only floating up a little.
+    armTo(p, 'L', F * (1.45 + 0.03 * feel * Math.sin(m.time * 0.8) + 0.2 * m.air), 0, 1);
+    armTo(p, 'R', F * (1.5 + 0.03 * feel * Math.sin(m.time * 0.61 + 1) + 0.15 * m.air), 0, 1);
     // Idle: searching — head tipped back, slowly turning this way and that.
     p.headRot = mix(p.headRot, F * 0.14 + 0.13 * Math.sin(m.time * 0.45), i);
     p.bodyRot += 0.03 * Math.sin(m.time * 0.6) * i;
@@ -112,13 +128,21 @@ const tragic: MotionStyle = {
   apply(p, m) {
     const F = m.F;
     const i = still(m);
-    const w = walking(m);
-    const r = running(m);
-    // Idle: heavy sighs every few seconds; now and then the back of the hand goes to the brow.
-    const sigh = every(m.time, 4.2, 1.6);
+    // Walk → run eased (smoothstep of the run blend): the arms fly up without a jolt.
+    const rs = smooth(m.run);
+    const w = clamp01(m.wb) * (1 - rs);
+    const r = clamp01(m.wb) * rs;
+    // Idle: heavy sighs every few seconds (sin² pulses: they start and end at rest); now and then
+    // the back of the hand goes to the brow and stays a moment.
+    const pulse = (period: number, len: number, offset: number) => {
+      const u = clamp01(((m.time + offset) % period) / len);
+      return Math.sin(Math.PI * u) ** 2;
+    };
+    const sigh = pulse(4.2, 1.6, 0);
     p.squash += 0.05 * sigh * i;
-    p.headRot += F * 0.18 * sigh * i;
-    const brow = every(m.time, 9.5, 2.4, 3);
+    p.headRot += F * (0.18 * sigh - 0.06 * pulse(4.2, 1.6, -0.25)) * i;
+    const bu = clamp01(((m.time + 3) % 9.5) / 2.4);
+    const brow = smooth(bu / 0.3) * (1 - smooth((bu - 0.7) / 0.3));
     handToFace(p, m.rig, 'R', F, brow * i, 0.14);
     // Walk: a funeral march — slow, solemn, hands folded in front, head bowed.
     // Hands folded over the belly.
@@ -140,12 +164,18 @@ const butler: MotionStyle = {
   runStep: 2.4,
   apply(p, m) {
     const F = m.F;
-    // Hands behind the back, spine like a string, always.
-    behindBack(p, m.rig, F, 1 - m.air);
+    // Hands behind the back, spine like a string, always — even in a jump (letting the arms out
+    // there popped them through the torso's draw order).
+    behindBack(p, m.rig, F, 1);
     const mv = clamp01(m.wb);
-    // Idle: only breathing moves; the body barely stirs.
+    // Idle: only breathing moves; the body barely stirs. Every ~8 s he quietly straightens up.
     p.bodyRot *= 0.15;
     p.headRot *= 0.2;
+    const tall = Math.sin(Math.PI * clamp01(((m.time + 2) % 8.3) / 1.4)) ** 2 * (1 - mv);
+    p.squash += 0.012 * tall;
+    p.headRot += F * 0.035 * tall;
+    // Running: the same small steps, only quicker, with a correct little forward lean.
+    p.bodyRot -= F * 0.06 * running(m);
     // Moving: small even steps, the torso dead still — only the legs work.
     p.legL *= mix(1, 0.55, mv);
     p.legR *= mix(1, 0.55, mv);
@@ -175,11 +205,16 @@ const diva: MotionStyle = {
     p.bodyRot += 0.12 * m.s * w;
     p.headRot = mix(p.headRot, F * 0.12 - 0.05 * m.s, w);
     arms(p, -0.1 - 0.15 * m.s, 0.1 + 0.15 * m.s, w);
-    // Run: "ah, the heels" — tiny rapid steps, elbows in, hands flapping at the shoulders.
+    // Run: "ah, the heels" — tiny rapid steps, arms held out to the sides for balance, wrists
+    // flapping a little with each step, chin still up.
     p.legL *= mix(1, 0.4, r);
     p.legR *= mix(1, 0.4, r);
-    armTo(p, 'L', -0.4 + 0.12 * m.s, F * 1.5, r);
-    armTo(p, 'R', 0.4 - 0.12 * m.s, F * 1.5, r);
+    armTo(p, 'L', -0.75 + 0.04 * m.s, F * (0.35 + 0.1 * m.s), r);
+    armTo(p, 'R', 0.75 + 0.04 * m.s, F * (0.35 - 0.1 * m.s), r);
+    p.headRot = mix(p.headRot, F * 0.15, r);
+    // Heels keep the torso quiet: its sway would whip the outstretched hands.
+    p.bodyRot *= mix(1, 0.4, r);
+    p.bodyY *= mix(1, 0.5, r);
   },
 };
 
@@ -192,10 +227,13 @@ const mime: MotionStyle = {
     const i = still(m);
     const w = walking(m);
     const r = running(m);
-    // Idle: a living-statue mannequin — frozen, one part twitches every couple of seconds.
+    // Idle: a living-statue mannequin — frozen; every 2.3 s one part clicks (≈0.1 s, a tiny
+    // overshoot) into a new angle, holds it, and 1.1 s later clicks back. Crisp like a mime, but
+    // never a one-frame jump.
     const beat = Math.floor(m.time / 2.3);
+    const u = m.time - beat * 2.3;
     const part = Math.floor(hash(beat) * 4);
-    const tw = bump(m.time % 2.3, 0, 0.5) > 0 ? Math.sign(hash(beat + 7) - 0.5) * 0.3 : 0;
+    const tw = Math.sign(hash(beat + 7) - 0.5) * 0.3 * (click(u, 0.05) - click(u, 1.15));
     const frozen = ['armL', 'armR', 'headRot', 'bodyRot'] as const;
     arms(p, -0.35, 0.35, i);
     p.headRot = mix(p.headRot, 0, i);
@@ -203,13 +241,17 @@ const mime: MotionStyle = {
     p.squash = mix(p.squash, 1, i);
     const key = frozen[part]!;
     p[key] += tw * (key === 'bodyRot' ? 0.3 : 1) * i;
-    // Walk: cartoon tiptoe — a leg rises high, hangs, and sets down softly.
-    const tip = Math.sign(m.s) * Math.pow(Math.abs(m.s), 0.5);
-    p.legL = mix(p.legL, F * 0.45 * Math.max(0, tip), w);
-    p.legR = mix(p.legR, F * 0.45 * Math.max(0, -tip), w);
-    p.bodyY = mix(p.bodyY, 0.05 * Math.abs(m.s), w);
+    // Walk: cartoon tiptoe — a leg rises high, hangs, and sets down softly (smoothstep on each
+    // half-step: zero speed at the floor and at the top); a little rise on the lifted toe.
+    const liftL = smooth(Math.max(0, m.s));
+    const liftR = smooth(Math.max(0, -m.s));
+    const tip = liftL - liftR;
+    p.legL = mix(p.legL, F * 0.45 * liftL, w);
+    p.legR = mix(p.legR, F * 0.45 * liftR, w);
+    p.bodyY = mix(p.bodyY, 0.05 * (liftL + liftR), w);
     armTo(p, 'L', F * 0.5 + 0.2 * tip, 0, w);
     armTo(p, 'R', F * 0.55 - 0.2 * tip, 0, w);
+    p.headRot = mix(p.headRot, -F * 0.04 * (liftL + liftR), w);
     // Run: riding an invisible bicycle — hands on the bars, legs pedalling in circles.
     const bars = ahead(m.rig, F, 0.7, -0.35);
     reach(p, m.rig, 'L', bars, F, r, { layer: FRONT });
@@ -232,6 +274,7 @@ const slowmo: MotionStyle = {
   apply(p, m) {
     const F = m.F;
     const i = still(m);
+    const w = walking(m);
     const r = running(m);
     // Idle: underwater — every part drifts, each lagging behind the previous one.
     const t = m.time * 0.55;
@@ -239,17 +282,24 @@ const slowmo: MotionStyle = {
     p.headRot = mix(p.headRot, 0.08 * Math.sin(t - 1.4), i);
     p.bodyRot = mix(p.bodyRot, 0.05 * Math.sin(t - 0.4), i);
     p.tail = mix(p.tail, 0.25 * Math.sin(t - 2), i);
-    // Walk: long strides with inertia; arms and head follow late.
+    // Walk: long strides with inertia; the arms swing late, the hands trailing, the head later still.
     const lag = Math.sin(m.phase - 0.9);
     p.legL *= 1 + 0.4 * clamp01(m.wb);
     p.legR *= 1 + 0.4 * clamp01(m.wb);
     p.headRot += 0.05 * lag * clamp01(m.wb);
-    // Run: heroic slow motion — huge strides, sweeping arms, all at a third of the speed.
+    const sw = Math.sin(m.phase - 0.5);
+    armTo(p, 'L', -0.08 - F * 0.3 * sw, F * 0.15 * Math.cos(m.phase - 0.5), w);
+    armTo(p, 'R', 0.08 + F * 0.3 * sw, -F * 0.15 * Math.cos(m.phase - 0.5), w);
+    // Run: heroic slow motion — huge strides, sweeping arms trailing the legs (the forward hand
+    // curling a little), all at a third of the speed.
+    const rs = Math.sin(m.phase - 0.35);
     p.legL = mix(p.legL, F * 0.8 * m.s, r);
     p.legR = mix(p.legR, -F * 0.8 * m.s, r);
-    arms(p, -F * 1.1 * m.s - 0.2, F * 1.1 * m.s + 0.2, r);
+    armTo(p, 'L', -F * 1.1 * rs - 0.2, F * 0.35 * Math.max(0, -rs), r);
+    armTo(p, 'R', F * 1.1 * rs + 0.2, F * 0.35 * Math.max(0, rs), r);
     p.bodyRot = mix(p.bodyRot, -F * 0.2 + 0.05 * lag, r);
-    p.bodyY = mix(p.bodyY, 0.07 * Math.abs(m.s), r);
+    p.bodyY = mix(p.bodyY, 0.07 * m.s * m.s, r);
+    p.headRot = mix(p.headRot, -F * 0.06 + 0.04 * lag, r);
     p.tail += 0.4 * lag * r;
   },
 };
@@ -276,16 +326,16 @@ const student: MotionStyle = {
     p.bodyRot = mix(p.bodyRot, 0, w);
     p.headRot = mix(p.headRot, 0, w);
     p.bodyY = mix(p.bodyY, 0, w);
-    // Run: a creepy spider — bent double, arms reaching down and stepping like extra legs.
-    const hitch = hash(Math.floor(m.time * 3)) > 0.8 ? 0 : 1; // micro-freezes
-    const ph = m.phase * hitch + (1 - hitch) * Math.floor(m.phase);
+    // Run: a creepy spider — bent double, arms reaching down and stepping like extra legs. (The
+    // old hash "micro-freezes" jumped the phase; the scuttle is fast enough to be creepy alone.)
+    const ph = m.phase;
     const s2 = Math.sin(ph);
     p.bodyRot = mix(p.bodyRot, -F * 1.0, r);
     arms(p, F * 1.0 + 0.55 * s2, F * 1.0 - 0.55 * s2, r);
     p.legL = mix(p.legL, -1.2 + 0.3 * Math.sin(ph), r);
-    p.legLBend = mix(p.legLBend, 1.55, r);
+    p.legLBend = mix(p.legLBend, 1.4, r);
     p.legR = mix(p.legR, 1.2 + 0.3 * Math.sin(ph + PI), r);
-    p.legRBend = mix(p.legRBend, -1.55, r);
+    p.legRBend = mix(p.legRBend, -1.4, r);
     p.armLBend = mix(p.armLBend, -F * 0.5, r);
     p.armRBend = mix(p.armRBend, -F * 0.5, r);
     // Splayed, curled legs are shorter: drop the hips so the feet stay on the floor.
@@ -308,13 +358,17 @@ const counter: MotionStyle = {
     const tri = (2 / PI) * Math.asin(tick);
     p.headRot = mix(p.headRot, 0.12 * tri, i);
     p.armR = mix(p.armR, F * (0.55 + 0.12 * Math.abs(tick)), i);
-    // Walk and run: a waltz — ONE-two-three, the first beat of each bar rises and turns.
-    const beat = Math.floor(m.phase / PI) % 3;
-    const acc = beat === 0 ? 1 : 0.25;
-    p.bodyY = mix(p.bodyY, Math.abs(m.s) * 0.07 * acc, mv);
-    p.bodyRot = mix(p.bodyRot, 0.12 * Math.sin(m.phase / 3), mv);
-    p.headRot = mix(p.headRot, -0.1 * Math.sin(m.phase / 3), mv);
-    arms(p, -0.35 - 0.12 * Math.sin(m.phase / 3), 0.35 - 0.12 * Math.sin(m.phase / 3), mv);
+    // Walk and run: a waltz — ONE-two-three, the first beat of each bar rises and turns. The
+    // accent is a smooth swell peaking mid-way through the bar's first step (no switch between
+    // beats); the head answers the body's sway a little late, the arms later still.
+    const bar = m.phase / (3 * PI);
+    const acc = 0.2 + 0.8 * (0.5 + 0.5 * Math.cos(2 * PI * (bar - 1 / 6))) ** 2;
+    const sway = Math.sin(m.phase / 3);
+    p.bodyY = mix(p.bodyY, Math.abs(m.s) * 0.075 * acc, mv);
+    p.bodyRot = mix(p.bodyRot, 0.12 * sway, mv);
+    p.headRot = mix(p.headRot, -0.1 * Math.sin(m.phase / 3 - 0.45), mv);
+    const swayArms = Math.sin(m.phase / 3 - 0.7);
+    arms(p, -0.35 - 0.12 * swayArms, 0.35 - 0.12 * swayArms, mv);
   },
 };
 
@@ -375,8 +429,10 @@ const fidget: MotionStyle = {
     const target = (hash(glance) - 0.5) * 0.45;
     const snap = smooth(((m.time % 0.9) / 0.9) * 8);
     p.headRot = mix(p.headRot, mix((hash(glance - 1) - 0.5) * 0.45, target, snap), i);
-    // Walk: bouncy, and every couple of seconds a hand shoots out — "oh, look!"
-    const point = every(m.time, 2.2, 0.7);
+    // Walk: bouncy, and every couple of seconds a hand shoots out — "oh, look!" — out in 0.15 s,
+    // held, back in 0.2 s (eased at both ends, so it neither starts nor stops with a jolt).
+    const pt = m.time % 2.2;
+    const point = smooth(pt / 0.15) * (1 - smooth((pt - 0.5) / 0.2));
     p.bodyY += 0.05 * Math.abs(m.s) * w;
     armTo(p, 'R', F * 1.7, 0, point * w);
     // The pointing arm is drawn over the head, like a hand shooting up in front of the face.
@@ -396,29 +452,69 @@ const grandpa: MotionStyle = {
   apply(p, m) {
     const F = m.F;
     const i = still(m);
-    const w = walking(m);
     const r = running(m);
-    // Hunched: the spine bends forward, the head juts out.
+    const rig = m.rig;
+    // The hand on the side he looks toward holds the (invisible) cane; the other stays clasped at
+    // the small of his back whatever he does.
+    const a = GP.lead(F);
+    const len = rig.armR.length;
+    // Hunched: the spine bends forward, the head juts out (tipped back to look ahead).
     p.bodyRot += -F * 0.18;
-    // Idle: hands behind the back, shaking the head in quiet disapproval now and then.
+    // Idle: hands behind the back, a slow breath, and now and then a quiet "tut-tut" head shake.
     const shake = every(m.time, 6, 1.6) * Math.sin(m.time * 9);
-    behindBack(p, m.rig, F, i);
-    p.headRot = mix(p.headRot, F * 0.14 + 0.07 * shake, i);
-    // Walk: leaning on an invisible cane that plants with every step.
-    const len = m.rig.armR.length;
-    const cane = { x: m.rig.armR.x + F * (0.42 + 0.1 * Math.sin(m.phase)) * len, y: m.rig.armR.y - 0.78 * len };
-    reach(p, m.rig, 'R', cane, F, w, { hint: { x: -F * 0.5, y: -1 } });
-    behindBack(p, m.rig, F, w, 'L');
-    p.bodyRot += -F * 0.08 * w;
-    p.headRot = mix(p.headRot, F * 0.12, w);
-    p.legL *= mix(1, 0.6, w);
-    p.legR *= mix(1, 0.6, w);
-    // Run: an old man's jog — elbows tucked, tiny shuffling steps, barely faster than walking.
-    armTo(p, 'L', F * 0.35 + 0.15 * m.s, F * 0.9, r);
-    armTo(p, 'R', F * 0.35 - 0.15 * m.s, F * 0.9, r);
+    const breath = Math.sin(m.time * 1.3);
+    behindBack(p, rig, F, 1);
+    p.headRot = mix(p.headRot, F * (0.14 + 0.015 * breath) + 0.07 * shake, i);
+    p.squash += 0.012 * breath * i;
+    // Moving off, the cane hand leaves the back by way of his side, clear of the torso, and only
+    // there changes its draw layer; stopping, it goes back the same way.
+    // Moving off it takes 0.3 s (the settle clock); a standing jump doesn't move it.
+    const mv = Math.min(1 - m.settle, clamp01(m.wb * 5));
+    const outW = smooth(clamp01(mv * 2));
+    const useW = smooth(clamp01(mv * 2 - 1));
+    GP.limb(p, a, F * 0.7, 0, outW);
+    // Walk: the cane plants ahead, stays on the floor while the body passes it (the hand slides
+    // back), then lifts and swings forward in an arc; the body leans onto it as it plants.
+    const u = (((m.phase / (2 * PI)) % 1) + 1) % 1;
+    const PLANT = 0.62;
+    let cx: number;
+    let lift = 0;
+    let lean = 0;
+    if (u < PLANT) {
+      cx = 1 - (2 * u) / PLANT;
+      lean = Math.sin((Math.PI * u) / PLANT);
+    } else {
+      // Hermite swing from back to front, leaving and arriving at the planted speed.
+      const s = (u - PLANT) / (1 - PLANT);
+      const d = (-2 / PLANT) * (1 - PLANT);
+      const s2 = s * s;
+      const s3 = s2 * s;
+      cx = -(2 * s3 - 3 * s2 + 1) + (s3 - 2 * s2 + s) * d + (-2 * s3 + 3 * s2) + (s3 - s2) * d;
+      lift = Math.sin(Math.PI * s);
+    }
+    const shoulder = a === 'R' ? rig.armR : rig.armL;
+    const cane = { x: shoulder.x + F * (0.42 + 0.2 * cx) * len, y: shoulder.y - (0.8 - 0.14 * lift) * len };
+    const w = useW * (1 - r);
+    reach(p, rig, a, cane, F, w, { hint: { x: -F * 0.5, y: -1 } });
+    p.bodyRot += -F * (0.08 + 0.025 * lean) * mv * (1 - r);
+    p.headRot = mix(p.headRot, F * 0.12 - F * 0.025 * Math.cos(2 * m.phase - 1), walking(m));
+    p.legL *= mix(1, 0.6, walking(m));
+    p.legR *= mix(1, 0.6, walking(m));
+    // Run: an old man's hurry — bent further forward, one hand still on his back, the other
+    // elbow pumping, tiny shuffling steps, the head bobbing a beat behind them.
+    GP.limb(p, a, F * (0.4 + 0.2 * m.s), F * (0.9 - 0.15 * m.s), useW * r);
+    p.bodyRot += -F * 0.12 * r;
+    const bob = Math.sin(m.phase - 0.6);
+    p.headRot = mix(p.headRot, F * 0.16 - F * 0.04 * bob * bob, r);
     p.legL *= mix(1, 0.35, r);
     p.legR *= mix(1, 0.35, r);
     p.bodyY = mix(p.bodyY, 0.015 * Math.abs(m.s), r);
+    GP.freedLayer(p, a, 1, 0, useW > 0.02);
+    // Jumping: a stiff little hop — the legs barely tuck.
+    p.legL *= 1 - 0.85 * m.air;
+    p.legR *= 1 - 0.85 * m.air;
+    p.legLBend *= 1 - 0.85 * m.air;
+    p.legRBend *= 1 - 0.85 * m.air;
   },
 };
 

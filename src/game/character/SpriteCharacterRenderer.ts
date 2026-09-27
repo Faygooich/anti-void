@@ -12,7 +12,7 @@ import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInpu
 import { CharacterFx } from './CharacterFx';
 import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
-import { arcPoint, computeRig, limbLength, type Rig } from './rig';
+import { arcPoint, ARM_TIE, armOnTop, computeRig, DEFAULT_RIG, limbLength, type Rig } from './rig';
 import type { StyleTable } from './styleTable';
 
 /** Depth step between layers inside the billboard, metres — enough to sort, too small to see. */
@@ -106,6 +106,10 @@ export class SpriteCharacterRenderer {
   private readonly tmp = new THREE.Vector3();
   private character: CharacterData;
   private layoutCache: CharacterLayout;
+  /** This Матия's rig, for the arms' draw order. */
+  private armRig: Rig = DEFAULT_RIG;
+  /** Which arm is drawn over the other while they share a layer (see armOnTop). */
+  private armTop: 'L' | 'R' = 'R';
   /** Temperament numbers shown instead of the Матия's own (see setProfileOverride). */
   private profileOverride: AnimationProfile | null = null;
 
@@ -176,7 +180,8 @@ export class SpriteCharacterRenderer {
     this.layoutCache = computeLayout(character);
     this.animator.setProfile(this.profileOverride ?? resolveProfile(character));
     this.animator.setArtForward(character.artFacing === 'left' ? -1 : 1);
-    this.animator.setRig(computeRig(this.layoutCache));
+    this.armRig = computeRig(this.layoutCache);
+    this.animator.setRig(this.armRig);
     this.scaleGroup.scale.setScalar(character.proportions.height);
     const layout = this.layoutCache;
     for (const id of BONE_ORDER) {
@@ -461,9 +466,14 @@ export class SpriteCharacterRenderer {
     const torsoLayer = n.torso.layer;
     const headLayer = n.head.layer;
     const armLayer = (id: BodyPartId, o: number) =>
-      this.placeLayer(id, o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer);
-    armLayer('leftArm', pose.armLLayer);
-    armLayer('rightArm', pose.armRLayer);
+      o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer;
+    const layerL = armLayer('leftArm', pose.armLLayer);
+    const layerR = armLayer('rightArm', pose.armRLayer);
+    // Sharing a layer, the arm whose hand crosses the other's shoulder goes on top.
+    if (layerL === layerR) this.armTop = armOnTop(this.armRig, pose, this.armTop);
+    const tie = layerL === layerR ? (this.armTop === 'L' ? ARM_TIE : -ARM_TIE) : 0;
+    this.placeLayer('leftArm', layerL + tie);
+    this.placeLayer('rightArm', layerR - tie);
     n.tail.joint.rotation.z = pose.tail;
   }
 

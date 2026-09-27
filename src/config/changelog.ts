@@ -13,6 +13,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-09-27-animations',
+    date: '2026-09-27',
+    ru: {
+      title: 'Новые анимации Матий',
+      paragraphs: [
+        'Эмоции и походки всех характеров переделаны: движения стали плавнее и живее, у жестов появились замах, пауза на главной позе и мягкое завершение.',
+        'Некоторые эмоции придуманы заново — например, «Лицом в стол» и «Спокойной ночи».',
+        'Руки больше не перекрывают друг друга неправильно, а локти не выламываются, и многое другое.',
+      ],
+    },
+    en: {
+      title: 'New Matia animations',
+      paragraphs: [
+        'Emotes and gaits of every temperament have been redone: motion is smoother and livelier, gestures now wind up, hold on the main pose and settle softly.',
+        'Some emotes are new ideas altogether — like Face on the desk and Good night.',
+        'Arms no longer overlap each other the wrong way, elbows no longer bend out of shape, and much more.',
+      ],
+    },
+  },
+  {
     id: '2026-09-26-home-matia',
     date: '2026-09-26',
     ru: {

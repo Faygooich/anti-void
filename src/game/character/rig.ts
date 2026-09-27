@@ -69,3 +69,41 @@ export function arcPoint(length: number, bend: number, d: number): { x: number; 
   if (Math.abs(k) < 1e-6) return { x: 0, y: -d, angle: 0 };
   return { x: (1 - Math.cos(angle)) / k, y: -Math.sin(angle) / k, angle };
 }
+
+/** How far apart the two arms are drawn (in layers) when they share one: less than half a layer. */
+export const ARM_TIE = 0.25;
+
+interface ArmPose {
+  armL: number;
+  armR: number;
+  armLBend: number;
+  armRBend: number;
+  armLScale: number;
+  armRScale: number;
+}
+
+/** The hand of an arm, torso space. */
+function handOf(limb: LimbRig, angle: number, bend: number, scale: number): { x: number; y: number } {
+  const len = limb.length * scale;
+  const q = arcPoint(len, bend, len);
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return { x: limb.x + q.x * c - q.y * s, y: limb.y + q.x * s + q.y * c };
+}
+
+/**
+ * Which arm is drawn over the other when both are on the same layer. Where arms cross, a hand is
+ * always in front of the other arm's root: an arm whose hand is over the other arm's shoulder goes
+ * on top (arms held out ahead, a hand reaching across). Otherwise the order stays as it was
+ * (`prev`) — arms swinging past each other, or apart, never swap mid-overlap. The renderer and
+ * the anim-lab both use this, in torso space, so the order is the same.
+ */
+export function armOnTop(rig: Rig, pose: ArmPose, prev: 'L' | 'R' = 'R'): 'L' | 'R' {
+  const hl = handOf(rig.armL, pose.armL, pose.armLBend, pose.armLScale);
+  const hr = handOf(rig.armR, pose.armR, pose.armRBend, pose.armRScale);
+  const dL = Math.hypot(hl.x - rig.armR.x, hl.y - rig.armR.y);
+  const dR = Math.hypot(hr.x - rig.armL.x, hr.y - rig.armL.y);
+  const near = 0.55 * Math.min(rig.armL.length, rig.armR.length);
+  if (dL < near || dR < near) return dL < dR ? 'L' : 'R';
+  return prev;
+}
