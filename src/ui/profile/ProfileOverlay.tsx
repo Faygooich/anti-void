@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { shareLink } from '../../app/links';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
@@ -10,17 +10,25 @@ import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
 import { copyText, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
-import { Button, Note, Section, Segmented, Slider } from '../primitives/controls';
+import { Button, Note, Segmented, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { backgroundStyle, hardToRead, PALETTES, themeVars } from './looks';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
+/** Editing in place: the draft and how to change it. */
+interface Editing {
+  onChange(p: ProfileData): void;
+  pickImage(): Promise<string | null>;
+  uploading: boolean;
+}
+
 /**
  * A player's profile: a big window over whatever is on screen (the room under it keeps going).
  * Steam-like: their background under the whole window, the avatar (with a frame) on the left,
- * the name, @nick, status and "since" next to it, the rest below on see-through panels. Your
- * own has «Редактировать»: a panel on the right, the profile changing live on the left.
+ * the name, @nick, status and "since" next to it, the rest below on see-through panels.
+ * Your own is edited right where it is: the texts are typed in place, a click on the avatar or
+ * on the background opens its little panel, and a bar at the bottom saves or cancels.
  */
 export function ProfileOverlay() {
   const app = useApp();
@@ -30,10 +38,13 @@ export function ProfileOverlay() {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [draft, setDraft] = useState<ProfileData | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [askClose, setAskClose] = useState(false);
 
   const username = open?.username ?? null;
   useEffect(() => {
     setDraft(null);
+    setAskClose(false);
     if (!username) return;
     let alive = true;
     setLoaded(null);
@@ -45,6 +56,7 @@ export function ProfileOverlay() {
 
   const view = loaded && loaded.username === username ? loaded.view : undefined;
   const own = !!username && backend?.account.username === username;
+  const dirty = !!draft && !!view && view !== 'error' && JSON.stringify(draft) !== JSON.stringify(view.profile);
 
   const save = async () => {
     if (!draft || !view || view === 'error') return;
@@ -54,12 +66,41 @@ export function ProfileOverlay() {
     if (!saved) return;
     setLoaded({ username: view.username, view: { ...view, profile: saved } });
     setDraft(null);
+    setAskClose(false);
     app.notify('profileSaved');
+  };
+  const cancel = () => {
+    setDraft(null);
+    setAskClose(false);
+  };
+  const close = () => {
+    if (dirty) setAskClose(true);
+    else app.closeProfile();
+  };
+
+  /** Picks a picture (PNG, WebP, JPEG or GIF) and returns its asset id. */
+  const pickImage = async (): Promise<string | null> => {
+    if (!app.persistence) return null;
+    const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
+    if (!file) return null;
+    setUploading(true);
+    try {
+      const info = await inspectImage(file);
+      if (!info.ok) {
+        if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
+        else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
+        else app.notify('imageUnreadable', undefined, 'error');
+        return null;
+      }
+      return (await app.persistence.assets.importFile(file, file.name, 'image')).id;
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
-    <Dialog open={!!open} onClose={() => app.closeProfile()} label={t('profileTitle')} width={draft ? 1220 : 900}>
-      <button type="button" className="profile-close" aria-label={t('close')} onClick={() => app.closeProfile()}>
+    <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
+      <button type="button" className="profile-close" aria-label={t('close')} onClick={close}>
         ✕
       </button>
       {view === undefined && <span className="muted pf-pad">{t('loading')}</span>}
@@ -74,49 +115,111 @@ export function ProfileOverlay() {
         </div>
       )}
       {view && view !== 'error' && app.persistence && (
-        <div className={draft ? 'profile-layout editing' : 'profile-layout'}>
-          <ProfilePage view={view} profile={draft ?? view.profile} assets={app.persistence.assets} own={own} editing={!!draft} onEdit={() => setDraft(structuredClone(view.profile))} />
+        <>
+          <ProfilePage
+            view={view}
+            profile={draft ?? view.profile}
+            assets={app.persistence.assets}
+            own={own}
+            editing={draft ? { onChange: setDraft, pickImage, uploading } : null}
+            onEdit={() => setDraft(structuredClone(view.profile))}
+          />
           {draft && (
-            <ProfileEditor username={view.username} draft={draft} assets={app.persistence.assets} onChange={setDraft} busy={saving} onSave={() => void save()} onCancel={() => setDraft(null)} />
+            <div className="pf-savebar" role="toolbar">
+              {askClose ? (
+                <>
+                  <span className="small grow">{t('profileUnsaved')}</span>
+                  <Button size="sm" variant="primary" disabled={saving || uploading} onClick={() => void save()}>
+                    {t('save')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => (cancel(), app.closeProfile())}>
+                    {t('profileDiscard')}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <span className="tiny muted grow">{t('profileEditHint')}</span>
+                  <Button size="sm" variant="primary" disabled={saving || uploading} onClick={() => void save()}>
+                    {t('save')}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={saving} onClick={cancel}>
+                    {t('cancel')}
+                  </Button>
+                </>
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
     </Dialog>
   );
 }
 
-function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: boolean; onEdit(): void }) {
+type Pop = 'avatar' | 'look' | null;
+
+function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void }) {
   const app = useApp();
   const { t, lang } = useI18n();
-  const { view, profile } = props;
+  const { view, profile, editing } = props;
   const serverUrl = useStore(app.serverUrl);
   const [copied, setCopied] = useState(false);
+  const [pop, setPop] = useState<Pop>(null);
   const bgUrl = useAssetUrl(props.assets, profile.background.kind === 'image' ? profile.background.asset : null);
   const bg = backgroundStyle(profile.background, bgUrl);
   const since = new Date(view.createdAt).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  useEffect(() => {
+    if (!editing) setPop(null);
+  }, [editing]);
   const copyLink = async () => {
     if (await copyText(shareLink(view.username, serverUrl))) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     }
   };
+  const set = <K extends keyof ProfileData>(key: K, value: ProfileData[K]) => editing?.onChange({ ...profile, [key]: value });
+  /** A click on the background itself (not on a panel) opens «Фон и цвета». */
+  const onBackdrop = (e: React.MouseEvent) => {
+    if (!editing) return;
+    const el = e.target as HTMLElement;
+    if (el.classList.contains('pf-theme') || el.classList.contains('pf-card')) setPop(pop === 'look' ? null : 'look');
+  };
   return (
-    <div className="pf-theme" style={themeVars(profile)}>
+    <div className="pf-theme" data-editing={!!editing || undefined} style={themeVars(profile)} onClick={onBackdrop}>
       {bg && <div className="pf-bg" style={bg} aria-hidden />}
       {profile.background.kind === 'image' && profile.background.dim > 0 && <div className="pf-dim" style={{ opacity: profile.background.dim }} aria-hidden />}
       <article className="pf-card">
+        {editing && (
+          <button type="button" className="pf-look-chip" onClick={() => setPop(pop === 'look' ? null : 'look')}>
+            {t('profileLookButton')}
+          </button>
+        )}
         <header className="profile-head pf-panel">
-          <ProfileAvatar view={view} profile={profile} assets={props.assets} />
+          <div className="pf-avatar-anchor">
+            <ProfileAvatar view={view} profile={profile} assets={props.assets} editing={editing} onOpen={() => setPop(pop === 'avatar' ? null : 'avatar')} />
+            {editing && pop === 'avatar' && (
+              <Popover onClose={() => setPop(null)} className="pf-pop-avatar">
+                <AvatarControls profile={profile} editing={editing} />
+              </Popover>
+            )}
+          </div>
           <div className="profile-id">
-            <h2 className="profile-name">{profile.displayName || `@${view.username}`}</h2>
-            {profile.displayName && <span className="mono pf-muted small">@{view.username}</span>}
-            {profile.status && <p className="profile-status">{profile.status}</p>}
+            {editing ? (
+              <InlineText className="profile-name" value={profile.displayName} max={PROFILE_LIMITS.displayName} placeholder={`@${view.username}`} title={t('profileFieldNameHint')} onChange={(v) => set('displayName', v)} />
+            ) : (
+              <h2 className="profile-name">{profile.displayName || `@${view.username}`}</h2>
+            )}
+            {(profile.displayName || editing) && <span className="mono pf-muted small">@{view.username}</span>}
+            {editing ? (
+              <InlineText className="profile-status" value={profile.status} max={PROFILE_LIMITS.status} placeholder={t('profileStatusPlaceholder')} onChange={(v) => set('status', v)} />
+            ) : (
+              profile.status && <p className="profile-status">{profile.status}</p>
+            )}
             <span className="tiny pf-muted">{t('profileSince', { date: since })}</span>
             <div className="row-wrap profile-actions">
               <Button size="sm" onClick={() => void copyLink()}>
                 {copied ? t('copied') : t('profileCopyLink')}
               </Button>
-              {props.own && !props.editing && (
+              {props.own && !editing && (
                 <Button size="sm" variant="primary" onClick={props.onEdit}>
                   {t('profileEdit')}
                 </Button>
@@ -126,210 +229,336 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
         </header>
         <section className="profile-section pf-panel">
           <h3 className="h3">{t('profileAbout')}</h3>
-          {/* User text: always a text node, never HTML. */}
-          {profile.about ? <p className="profile-about">{profile.about}</p> : <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>}
+          {editing ? (
+            <InlineText className="profile-about" multiline value={profile.about} max={PROFILE_LIMITS.about} placeholder={t('profileAboutPlaceholder')} onChange={(v) => set('about', v)} />
+          ) : profile.about ? (
+            /* User text: always a text node, never HTML. */
+            <p className="profile-about">{profile.about}</p>
+          ) : (
+            <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>
+          )}
         </section>
+        {editing && pop === 'look' && (
+          <Popover onClose={() => setPop(null)} className="pf-pop-look">
+            <LookControls profile={profile} editing={editing} />
+          </Popover>
+        )}
       </article>
     </div>
   );
 }
 
-/** The avatar: a picture of their own (square or round, zoomed and moved) or the Матия's portrait, with the frame over it. */
-function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets: AssetStore }) {
-  const { avatar, frame } = props.profile;
-  const url = useAssetUrl(props.assets, avatar.asset);
-  const frameUrl = useAssetUrl(props.assets, frame.asset);
-  const origin = `${50 + avatar.x * 50}% ${50 + avatar.y * 50}%`;
+/** Text typed right where it shows, in the same look; the count appears while typing. */
+function InlineText(props: { className: string; value: string; max: number; placeholder: string; multiline?: boolean; title?: string; onChange(v: string): void }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  // The field grows with its text, like the paragraph it stands in for.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
   return (
-    <div className="pf-avatar" data-shape={avatar.shape}>
-      <div className="pf-avatar-clip">
-        {avatar.asset ? (
-          url && <img src={url} alt="" style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
-        ) : (
-          <MatiaAvatar character={props.view.matia} assets={props.assets} className="pf-avatar-matia" />
-        )}
-      </div>
-      {frameUrl && <img className="pf-frame" src={frameUrl} alt="" style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
+    <span className="pf-inline-wrap">
+      {props.multiline ? (
+        <textarea ref={area} className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} rows={3} onChange={(e) => props.onChange(e.target.value)} />
+      ) : (
+        <input className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} title={props.title} onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))} />
+      )}
+      <span className="pf-count tiny">
+        {props.value.length}/{props.max}
+      </span>
+    </span>
+  );
+}
+
+/** A small panel next to what it edits; a click elsewhere or Esc closes it (not the window). */
+function Popover(props: { onClose(): void; className: string; children: React.ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  const close = useRef(props.onClose);
+  close.current = props.onClose;
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      const el = e.target as HTMLElement;
+      // Its own opener toggles it; a click inside keeps it.
+      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-look-chip')) return;
+      close.current();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      close.current();
+    };
+    // Registered after the opening click has finished.
+    const id = setTimeout(() => addEventListener('pointerdown', away), 0);
+    addEventListener('keydown', esc, true);
+    return () => {
+      clearTimeout(id);
+      removeEventListener('pointerdown', away);
+      removeEventListener('keydown', esc, true);
+    };
+  }, []);
+  return (
+    <div ref={root} className={`card pf-pop ${props.className}`} role="dialog" onClick={(e) => e.stopPropagation()}>
+      {props.children}
     </div>
   );
 }
 
-function ProfileEditor(props: { username: string; draft: ProfileData; assets: AssetStore; onChange(p: ProfileData): void; busy: boolean; onSave(): void; onCancel(): void }) {
-  const app = useApp();
-  const { t, lang } = useI18n();
-  const { draft } = props;
-  const [uploading, setUploading] = useState(false);
-  const set = <K extends keyof ProfileData>(key: K, value: ProfileData[K]) => props.onChange({ ...draft, [key]: value });
-  const patch = <K extends 'avatar' | 'frame' | 'background' | 'colors'>(key: K, value: Partial<ProfileData[K]>) => props.onChange({ ...draft, [key]: { ...draft[key], ...value } });
+/**
+ * The avatar: a picture of their own (square or round, zoomed and moved) or the Матия's
+ * portrait, with the frame over it. While editing, the picture is dragged and zoomed with the
+ * wheel or two fingers, the frame resized by its corner, and a click opens its panel.
+ */
+function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; editing: Editing | null; onOpen(): void }) {
+  const { avatar, frame } = props.profile;
+  const url = useAssetUrl(props.assets, avatar.asset);
+  const frameUrl = useAssetUrl(props.assets, frame.asset);
+  const box = useRef<HTMLDivElement>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const origin = `${50 + avatar.x * 50}% ${50 + avatar.y * 50}%`;
+  const frameExtra = frame.asset ? (frame.scale - 1) / 2 : 0;
 
-  /** Picks a picture (PNG, WebP, JPEG or GIF) and returns its asset id. */
-  const pickImage = async (): Promise<string | null> => {
-    const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-    if (!file) return null;
-    setUploading(true);
-    try {
-      const info = await inspectImage(file);
-      if (!info.ok) {
-        if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
-        else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
-        else app.notify('imageUnreadable', undefined, 'error');
-        return null;
-      }
-      return (await props.assets.importFile(file, file.name, 'image')).id;
-    } finally {
-      setUploading(false);
-    }
+  const patchAvatar = (v: Partial<ProfileData['avatar']>) => {
+    const p = latest.current.profile;
+    latest.current.editing?.onChange({ ...p, avatar: { ...p.avatar, ...v } });
   };
+
+  // Wheel zoom needs a listener that may cancel the page's scroll.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !props.editing || !avatar.asset) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const z = latest.current.profile.avatar.zoom;
+      patchAvatar({ zoom: Math.min(4, Math.max(1, z * Math.exp(-e.deltaY * 0.0015))) });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!props.editing, avatar.asset]);
+
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ moved: boolean; startX: number; startY: number; x: number; y: number; zoom: number; dist: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!props.editing) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointers.current.values()];
+    const dist = pts.length === 2 ? Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y) : 0;
+    gesture.current = { moved: gesture.current?.moved ?? false, startX: e.clientX, startY: e.clientY, x: avatar.x, y: avatar.y, zoom: avatar.zoom, dist };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    if (!g || !pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pts = [...pointers.current.values()];
+    if (pts.length === 2 && g.dist > 0) {
+      g.moved = true;
+      const d = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
+      if (avatar.asset) patchAvatar({ zoom: Math.min(4, Math.max(1, (g.zoom * d) / g.dist)) });
+      return;
+    }
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (!g.moved && Math.hypot(dx, dy) < 4) return;
+    g.moved = true;
+    if (!avatar.asset) return;
+    const half = (box.current?.clientWidth ?? 148) / 2;
+    // Dragging right shows more of the left: the picture follows the finger.
+    patchAvatar({ x: Math.min(1, Math.max(-1, g.x - dx / half / g.zoom)), y: Math.min(1, Math.max(-1, g.y - dy / half / g.zoom)) });
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size > 0) return;
+    const g = gesture.current;
+    gesture.current = null;
+    if (g && !g.moved) props.onOpen();
+  };
+
+  /** The frame's corner handle: its distance from the middle sets the size. */
+  const resizeFrame = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    const el = box.current;
+    if (!el) return;
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const move = (ev: PointerEvent) => {
+      const half = Math.max(Math.abs(ev.clientX - cx), Math.abs(ev.clientY - cy));
+      const p = latest.current.profile;
+      latest.current.editing?.onChange({ ...p, frame: { ...p.frame, scale: Math.min(1.6, Math.max(1, (half * 2) / r.width)) } });
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  };
+
+  return (
+    <div
+      ref={box}
+      className="pf-avatar"
+      data-shape={avatar.shape}
+      data-editing={!!props.editing || undefined}
+      style={{ ['--frame-extra' as string]: frameExtra }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+    >
+      <div className="pf-avatar-clip">
+        {avatar.asset ? (
+          url && <img src={url} alt="" draggable={false} style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
+        ) : (
+          <MatiaAvatar character={props.view.matia} assets={props.assets} className="pf-avatar-matia" />
+        )}
+      </div>
+      {frameUrl && <img className="pf-frame" src={frameUrl} alt="" draggable={false} style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
+      {props.editing && frameUrl && <span className="pf-frame-handle" style={{ right: `${-frameExtra * 100}%`, bottom: `${-frameExtra * 100}%` }} onPointerDown={resizeFrame} aria-hidden />}
+      {props.editing && <span className="pf-avatar-edit" aria-hidden>✎</span>}
+    </div>
+  );
+}
+
+function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
+  const { t } = useI18n();
+  const { profile, editing } = props;
+  const patch = <K extends 'avatar' | 'frame'>(key: K, value: Partial<ProfileData[K]>) => editing.onChange({ ...profile, [key]: { ...profile[key], ...value } });
   const upload = (apply: (id: string) => void) => async () => {
-    const id = await pickImage();
+    const id = await editing.pickImage();
     if (id) apply(id);
   };
-
-  const bg = draft.background;
-  const colors = draft.colors;
   return (
-    <aside className="profile-editor stack">
-      <h3 className="h3">{t('profileEditTitle')}</h3>
-      <div className="profile-editor-scroll stack">
-        <Section title={t('profileSecText')} defaultOpen>
-          <div className="stack">
-            <Counted label={t('profileFieldName')} value={draft.displayName} max={PROFILE_LIMITS.displayName} placeholder={`@${props.username}`} onChange={(v) => set('displayName', v)} />
-            <span className="tiny muted" style={{ marginTop: -6 }}>
-              {t('profileFieldNameHint')}
-            </span>
-            <Counted label={t('profileFieldStatus')} value={draft.status} max={PROFILE_LIMITS.status} onChange={(v) => set('status', v)} />
-            <Counted label={t('profileFieldAbout')} value={draft.about} max={PROFILE_LIMITS.about} multiline onChange={(v) => set('about', v)} />
-          </div>
-        </Section>
+    <div className="stack-sm">
+      <span className="h3">{t('profileSecAvatar')}</span>
+      <div className="row-wrap">
+        <Button size="sm" disabled={editing.uploading} onClick={upload((id) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0 }))}>
+          {profile.avatar.asset ? t('profileReplacePicture') : t('profilePickPicture')}
+        </Button>
+        {profile.avatar.asset && (
+          <Button size="sm" variant="ghost" onClick={() => patch('avatar', { asset: null })}>
+            {t('profileUseMatia')}
+          </Button>
+        )}
+      </div>
+      <Segmented
+        value={profile.avatar.shape}
+        options={[
+          { value: 'square', label: t('profileShapeSquare') },
+          { value: 'circle', label: t('profileShapeCircle') },
+        ]}
+        onChange={(v) => patch('avatar', { shape: v })}
+      />
+      {profile.avatar.asset && (
+        <>
+          <span className="tiny muted">{t('profileAvatarDragHint')}</span>
+          <Slider label={t('profileZoom')} value={profile.avatar.zoom} min={1} max={4} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('avatar', { zoom: v })} />
+        </>
+      )}
+      <hr className="divider" />
+      <span className="h3">{t('profileSecFrame')}</span>
+      <div className="row-wrap">
+        <Button size="sm" disabled={editing.uploading} onClick={upload((id) => patch('frame', { asset: id }))}>
+          {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
+        </Button>
+        {profile.frame.asset && (
+          <Button size="sm" variant="ghost" onClick={() => patch('frame', { asset: null })}>
+            {t('remove')}
+          </Button>
+        )}
+      </div>
+      <span className="tiny muted">{profile.frame.asset ? t('profileFrameDragHint') : t('profileFrameHint')}</span>
+      {profile.frame.asset && <Slider label={t('profileFrameSize')} value={profile.frame.scale} min={1} max={1.6} step={0.01} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('frame', { scale: v })} />}
+    </div>
+  );
+}
 
-        <Section title={t('profileSecAvatar')}>
-          <div className="stack">
-            <div className="row-wrap">
-              <Button size="sm" disabled={uploading} onClick={upload((id) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0 }))}>
-                {draft.avatar.asset ? t('profileReplacePicture') : t('profilePickPicture')}
-              </Button>
-              {draft.avatar.asset && (
-                <Button size="sm" variant="ghost" onClick={() => patch('avatar', { asset: null })}>
-                  {t('profileUseMatia')}
-                </Button>
-              )}
-            </div>
-            <span className="tiny muted">{t('profileAvatarHint')}</span>
-            <Segmented
-              value={draft.avatar.shape}
-              options={[
-                { value: 'square', label: t('profileShapeSquare') },
-                { value: 'circle', label: t('profileShapeCircle') },
-              ]}
-              onChange={(v) => patch('avatar', { shape: v })}
-            />
-            {draft.avatar.asset && (
-              <>
-                <Slider label={t('profileZoom')} value={draft.avatar.zoom} min={1} max={4} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('avatar', { zoom: v })} />
-                <Slider label={t('profileShiftX')} value={draft.avatar.x} min={-1} max={1} step={0.01} onChange={(v) => patch('avatar', { x: v })} />
-                <Slider label={t('profileShiftY')} value={draft.avatar.y} min={-1} max={1} step={0.01} onChange={(v) => patch('avatar', { y: v })} />
-              </>
-            )}
+function LookControls(props: { profile: ProfileData; editing: Editing }) {
+  const { t, lang } = useI18n();
+  const { profile, editing } = props;
+  const patch = <K extends 'background' | 'colors'>(key: K, value: Partial<ProfileData[K]>) => editing.onChange({ ...profile, [key]: { ...profile[key], ...value } });
+  const bg = profile.background;
+  const colors = profile.colors;
+  return (
+    <div className="stack-sm">
+      <span className="h3">{t('profileSecBackground')}</span>
+      <Segmented
+        value={bg.kind}
+        options={[
+          { value: 'none', label: t('profileBgNone') },
+          { value: 'color', label: t('profileBgColor') },
+          { value: 'gradient', label: t('profileBgGradient') },
+          { value: 'image', label: t('profileBgImage') },
+        ]}
+        onChange={(v) => patch('background', { kind: v })}
+      />
+      {(bg.kind === 'color' || bg.kind === 'gradient') && (
+        <div className="row-wrap">
+          <ColorField label={bg.kind === 'gradient' ? t('profileColorFrom') : t('profileBgColor')} value={bg.color} onChange={(v) => v && patch('background', { color: v })} />
+          {bg.kind === 'gradient' && <ColorField label={t('profileColorTo')} value={bg.color2} onChange={(v) => v && patch('background', { color2: v })} />}
+        </div>
+      )}
+      {bg.kind === 'gradient' && <Slider label={t('profileAngle')} value={bg.angle} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch('background', { angle: v })} />}
+      {bg.kind === 'image' && (
+        <>
+          <div className="row-wrap">
+            <Button
+              size="sm"
+              disabled={editing.uploading}
+              onClick={async () => {
+                const id = await editing.pickImage();
+                if (id) patch('background', { asset: id });
+              }}
+            >
+              {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
+            </Button>
           </div>
-        </Section>
-
-        <Section title={t('profileSecFrame')}>
-          <div className="stack">
-            <div className="row-wrap">
-              <Button size="sm" disabled={uploading} onClick={upload((id) => patch('frame', { asset: id }))}>
-                {draft.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
-              </Button>
-              {draft.frame.asset && (
-                <Button size="sm" variant="ghost" onClick={() => patch('frame', { asset: null })}>
-                  {t('remove')}
-                </Button>
-              )}
-            </div>
-            <span className="tiny muted">{t('profileFrameHint')}</span>
-            {draft.frame.asset && <Slider label={t('profileFrameSize')} value={draft.frame.scale} min={1} max={1.6} step={0.01} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('frame', { scale: v })} />}
-          </div>
-        </Section>
-
-        <Section title={t('profileSecBackground')}>
-          <div className="stack">
-            <Segmented
-              value={bg.kind}
-              options={[
-                { value: 'none', label: t('profileBgNone') },
-                { value: 'color', label: t('profileBgColor') },
-                { value: 'gradient', label: t('profileBgGradient') },
-                { value: 'image', label: t('profileBgImage') },
-              ]}
-              onChange={(v) => patch('background', { kind: v })}
-            />
-            {(bg.kind === 'color' || bg.kind === 'gradient') && (
-              <div className="row-wrap">
-                <ColorField label={bg.kind === 'gradient' ? t('profileColorFrom') : t('profileBgColor')} value={bg.color} onChange={(v) => v && patch('background', { color: v })} />
-                {bg.kind === 'gradient' && <ColorField label={t('profileColorTo')} value={bg.color2} onChange={(v) => v && patch('background', { color2: v })} />}
-              </div>
-            )}
-            {bg.kind === 'gradient' && <Slider label={t('profileAngle')} value={bg.angle} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch('background', { angle: v })} />}
-            {bg.kind === 'image' && (
-              <>
-                <div className="row-wrap">
-                  <Button size="sm" disabled={uploading} onClick={upload((id) => patch('background', { asset: id }))}>
-                    {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
-                  </Button>
-                </div>
-                <Segmented
-                  value={bg.fit}
-                  options={[
-                    { value: 'cover', label: t('profileFitCover') },
-                    { value: 'tile', label: t('profileFitTile') },
-                  ]}
-                  onChange={(v) => patch('background', { fit: v })}
-                />
-                <Slider label={t('profileDim')} value={bg.dim} min={0} max={0.8} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('background', { dim: v })} />
-                <Slider label={t('profileBlur')} value={bg.blur} min={0} max={20} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch('background', { blur: v })} />
-              </>
-            )}
-          </div>
-        </Section>
-
-        <Section title={t('profileSecColors')}>
-          <div className="stack">
-            <span className="tiny muted">{t('profilePalettes')}</span>
-            <div className="pf-palettes">
-              {PALETTES.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="pf-palette"
-                  style={{
-                    background: p.background.kind === 'gradient' ? `linear-gradient(${p.background.angle}deg, ${p.background.color}, ${p.background.color2})` : (p.background.color ?? '#f4f3f0'),
-                    color: p.colors.text ?? '#2c2a27',
-                  }}
-                  onClick={() => props.onChange({ ...draft, background: { ...draft.background, ...p.background }, colors: { ...p.colors } })}
-                >
-                  <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#7482ee' }} />
-                  {p.name[lang]}
-                </button>
-              ))}
-            </div>
-            <div className="row-wrap">
-              <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch('colors', { text: v })} />
-              <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch('colors', { accent: v })} />
-              <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch('colors', { panel: v })} />
-            </div>
-            <Slider label={t('profilePanelOpacity')} value={colors.panelOpacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('colors', { panelOpacity: v })} />
-            {hardToRead(draft) && <Note tone="error">{t('profileHardToRead')}</Note>}
-          </div>
-        </Section>
+          <span className="tiny muted">{t('profileBgHint')}</span>
+          <Segmented
+            value={bg.fit}
+            options={[
+              { value: 'cover', label: t('profileFitCover') },
+              { value: 'tile', label: t('profileFitTile') },
+            ]}
+            onChange={(v) => patch('background', { fit: v })}
+          />
+          <Slider label={t('profileDim')} value={bg.dim} min={0} max={0.8} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('background', { dim: v })} />
+          <Slider label={t('profileBlur')} value={bg.blur} min={0} max={20} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch('background', { blur: v })} />
+        </>
+      )}
+      <hr className="divider" />
+      <span className="h3">{t('profileSecColors')}</span>
+      <div className="pf-palettes">
+        {PALETTES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className="pf-palette"
+            style={{
+              background: p.background.kind === 'gradient' ? `linear-gradient(${p.background.angle}deg, ${p.background.color}, ${p.background.color2})` : (p.background.color ?? '#f4f3f0'),
+              color: p.colors.text ?? '#2c2a27',
+            }}
+            onClick={() => editing.onChange({ ...profile, background: { ...profile.background, ...p.background }, colors: { ...p.colors } })}
+          >
+            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#7482ee' }} />
+            {p.name[lang]}
+          </button>
+        ))}
       </div>
       <div className="row-wrap">
-        <Button variant="primary" disabled={props.busy || uploading} onClick={props.onSave}>
-          {t('save')}
-        </Button>
-        <Button variant="ghost" disabled={props.busy} onClick={props.onCancel}>
-          {t('cancel')}
-        </Button>
+        <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch('colors', { text: v })} />
+        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch('colors', { accent: v })} />
+        <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch('colors', { panel: v })} />
       </div>
-    </aside>
+      <Slider label={t('profilePanelOpacity')} value={colors.panelOpacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('colors', { panelOpacity: v })} />
+      {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
+    </div>
   );
 }
 
@@ -348,22 +577,5 @@ function ColorField(props: { label: string; value: string | null; fallback?: str
         </button>
       )}
     </span>
-  );
-}
-
-/** A text field with "12/80" under it. */
-function Counted(props: { label: string; value: string; max: number; placeholder?: string; multiline?: boolean; onChange(v: string): void }) {
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      {props.multiline ? (
-        <textarea className="input profile-textarea" value={props.value} maxLength={props.max} rows={7} onChange={(e) => props.onChange(e.target.value)} />
-      ) : (
-        <input className="input" value={props.value} maxLength={props.max} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))} />
-      )}
-      <span className="tiny muted profile-count">
-        {props.value.length}/{props.max}
-      </span>
-    </label>
   );
 }

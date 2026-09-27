@@ -807,21 +807,29 @@ span.user-chip:focus-visible {
 .pf-theme .h3 {
   color: inherit;
 }
-.pf-theme .btn-primary {
+.pf-panel .btn-primary {
   background: var(--pf-accent);
   border-color: var(--pf-accent);
   color: #fff;
 }
-.pf-theme .btn:not(.btn-primary) {
+.pf-panel .btn:not(.btn-primary) {
   color: var(--pf-text);
   border-color: color-mix(in srgb, var(--pf-text) 22%, transparent);
   background: color-mix(in srgb, var(--pf-panel) 60%, transparent);
 }
 /* The avatar and the frame over it. */
 .pf-avatar {
+  --pf-avatar-size: 148px;
   position: relative;
-  width: 148px;
-  height: 148px;
+  width: var(--pf-avatar-size);
+  height: var(--pf-avatar-size);
+  flex: none;
+  /* A frame larger than the avatar sticks out by this much on every side. */
+  margin: calc(var(--pf-avatar-size) * var(--frame-extra, 0));
+  touch-action: none;
+}
+.pf-avatar-anchor {
+  position: relative;
   flex: none;
 }
 .pf-avatar-clip {
@@ -904,21 +912,6 @@ span.user-chip:focus-visible {
   background: none;
   cursor: pointer;
 }
-.profile-layout {
-  display: grid;
-}
-.profile-layout.editing {
-  grid-template-columns: minmax(0, 1fr) 340px;
-  align-items: stretch;
-  /* Each side scrolls on its own; the window itself doesn't. */
-  height: calc(100vh - 42px);
-}
-.dialog:has(.profile-layout.editing) {
-  overflow: hidden;
-}
-.profile-layout.editing .pf-theme {
-  overflow: auto;
-}
 .pf-card {
   display: flex;
   flex-direction: column;
@@ -963,30 +956,6 @@ span.user-chip:focus-visible {
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
-.profile-editor {
-  /* Clear of the ✕ in the window's corner. */
-  padding: 54px 18px 18px;
-  background: var(--bg);
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.profile-editor-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  margin: 0 -6px;
-  padding: 0 6px;
-}
-.profile-textarea {
-  resize: vertical;
-  min-height: 140px;
-  font: inherit;
-  line-height: 1.5;
-}
-.profile-count {
-  align-self: flex-end;
-}
 @media (max-width: 760px) {
   /* On a phone the profile is the whole screen. */
   .dialog:has(.profile-close) {
@@ -1000,13 +969,6 @@ span.user-chip:focus-visible {
   .dialog-backdrop:has(.profile-close) {
     padding: 0;
   }
-  .profile-layout.editing {
-    grid-template-columns: minmax(0, 1fr);
-    height: auto;
-  }
-  .dialog:has(.profile-layout.editing) {
-    overflow: hidden auto;
-  }
   .profile-head {
     flex-direction: column;
     align-items: center;
@@ -1017,10 +979,184 @@ span.user-chip:focus-visible {
     align-items: center;
   }
   .pf-avatar {
-    width: 120px;
-    height: 120px;
+    --pf-avatar-size: 120px;
   }
   .pf-theme {
     padding: 56px 12px 16px;
   }
+}
+
+/* ── editing a profile in place ─────────────────────────── */
+.pf-theme[data-editing] .pf-card {
+  padding-top: 42px;
+  cursor: default;
+}
+.pf-theme[data-editing] {
+  cursor: pointer;
+}
+.pf-theme[data-editing] .pf-panel {
+  cursor: default;
+}
+.pf-look-chip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--pf-text) 45%, transparent);
+  background: var(--pf-panel);
+  color: var(--pf-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pf-card {
+  position: relative;
+}
+.pf-avatar[data-editing] {
+  cursor: grab;
+}
+.pf-avatar[data-editing]:active {
+  cursor: grabbing;
+}
+.pf-avatar[data-editing] .pf-avatar-clip {
+  outline: 2px dashed color-mix(in srgb, var(--pf-text) 45%, transparent);
+  outline-offset: 3px;
+}
+.pf-avatar-edit {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--pf-accent);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: 2;
+}
+.pf-frame-handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  transform: translate(50%, 50%);
+  border-radius: 50%;
+  background: var(--pf-accent);
+  border: 2px solid #fff;
+  box-shadow: var(--shadow);
+  cursor: nwse-resize;
+  z-index: 2;
+}
+.pf-inline-wrap {
+  position: relative;
+  display: block;
+}
+.pf-inline {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 8px;
+  border: 1px dashed color-mix(in srgb, var(--pf-text) 38%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  outline: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.pf-inline.profile-name {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+textarea.pf-inline {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow: hidden;
+  min-height: 5em;
+}
+.pf-inline::placeholder {
+  color: color-mix(in srgb, var(--pf-text) 45%, transparent);
+}
+.pf-inline:hover {
+  background: color-mix(in srgb, var(--pf-text) 5%, transparent);
+}
+.pf-inline:focus {
+  border-style: solid;
+  border-color: var(--pf-accent);
+  background: color-mix(in srgb, var(--pf-text) 6%, transparent);
+}
+.pf-count {
+  position: absolute;
+  right: 8px;
+  bottom: -18px;
+  color: color-mix(in srgb, var(--pf-text) 55%, transparent);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.pf-inline-wrap:focus-within .pf-count {
+  opacity: 1;
+}
+/* The window grows to fit an open panel, so it never hides under the save bar. */
+.pf-theme:has(.pf-pop-look) {
+  min-height: min(720px, calc(100vh - 42px));
+}
+.pf-theme:has(.pf-pop-avatar) {
+  min-height: min(640px, calc(100vh - 42px));
+}
+.pf-pop {
+  position: absolute;
+  z-index: 7;
+  width: min(320px, calc(100vw - 40px));
+  max-height: min(600px, calc(100vh - 200px));
+  overflow: auto;
+  padding: 14px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  cursor: default;
+  animation: fade-in var(--dur-soft) var(--ease-soft) both;
+}
+.pf-pop-avatar {
+  top: calc(100% + 12px);
+  left: 0;
+}
+.pf-pop-look {
+  top: 40px;
+  left: 0;
+  width: min(360px, calc(100vw - 40px));
+}
+.pf-savebar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -64px 16px 12px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lift);
+}
+.pf-theme:has(+ .pf-savebar) {
+  padding-bottom: 76px;
+}
+@media (max-width: 760px) {
+  .pf-savebar {
+    border-radius: var(--radius);
+    flex-wrap: wrap;
+  }
+  .pf-savebar .grow {
+    flex-basis: 100%;
+  }
+}
+.pf-color .link-btn {
+  font-size: 11px;
 }

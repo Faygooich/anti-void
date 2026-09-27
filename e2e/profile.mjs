@@ -159,6 +159,13 @@ if (STEP === null || STEP === 2) {
   await shot('2-03-next-visit');
 }
 
+/** Signs in as a test account of its own (made on first use), so runs never touch what a person tries on the demo. */
+async function signInTest(username) {
+  await openAuth();
+  const r = await page.evaluate((u) => window.__antiVoid.authenticate('login', u, 'secret-pass'), username);
+  if (r) await page.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), username);
+  await page.waitForFunction(() => !['auth', 'boot', 'connecting'].includes(window.__antiVoid.screen.get().name), { timeout: 20000 });
+}
 async function signIn(username) {
   await openAuth();
   await typeInto('input[autocomplete="username"]', username);
@@ -280,7 +287,7 @@ if (STEP === null || STEP === 4) {
   await clickText('Профиль', '.menu-pop button');
   check((await profileOf()) === guestName, 'the player menu has «Профиль» and it opens the profile');
   await closeProfile();
-  await clickText('Демо', '.players button.chip');
+  await page.evaluate(() => [...document.querySelectorAll('.players button.chip')].find((b) => b.textContent.includes('вы')).click());
   await sleep(400);
   const selfMenu = await page.evaluate(() => [...document.querySelectorAll('.menu-pop button')].map((b) => b.textContent.trim()));
   check(selfMenu.includes('Профиль') && !selfMenu.some((x) => x.includes('чат')), 'your own chip opens a menu with just «Профиль»');
@@ -324,42 +331,58 @@ if (STEP === null || STEP === 4) {
   await guestCtx.close();
 }
 
-// ── step 5: the profile window, name / status / about ──
+// ── step 5: the profile window, name / status / about, typed in place ──
 if (STEP === null || STEP === 5) {
   log('== step 5: the profile window');
-  await signIn('demo_owner');
+  await signInTest('e2e_owner');
   await ensureMatia(page, 'Демо');
-  await page.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
-  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
   // Start from an empty profile each run.
-  await page.evaluate(() => window.__antiVoid.saveProfile({ displayName: '', status: '', about: '' }));
-  await page.evaluate(() => window.__antiVoid.closeProfile());
-  await sleep(400);
-  await page.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
-  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
-  check((await text()).includes('Расскажите о себе'), 'an empty own profile invites to tell about yourself');
+  const reset = await page.evaluate(() => window.__antiVoid.saveProfile({}));
+  if (!reset) log('  (could not reset the profile)');
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  const invites = await page.waitForFunction(() => document.querySelector('.pf-card') && document.body.innerText.includes('Расскажите о себе'), { timeout: 15000 }).then(() => true, () => false);
+  if (!invites) await shot('5-xx-not-empty');
+  check(invites, 'an empty own profile invites to tell about yourself');
   await shot('5-01-own-empty');
 
   await clickText('Редактировать');
-  await typeInto('.profile-editor input', 'Хозяйка сада 🌱', 0);
-  await typeInto('.profile-editor input', 'делаю сад из пикселей', 1);
-  await typeInto('.profile-editor textarea', 'Привет! Я строю комнаты.');
+  check(!(await page.$('.profile-editor')) && (await page.$('.pf-inline.profile-name')) !== null, 'editing happens in the profile itself, no side panel');
+  await typeInto('.pf-inline.profile-name', 'Хозяйка сада 🌱');
+  await typeInto('.pf-inline.profile-status', 'делаю сад из пикселей');
+  await page.click('.pf-inline.profile-about');
+  await page.keyboard.type('Привет! Я строю комнаты.');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Заходите в @demo_owner_space.');
   await sleep(300);
-  check((await page.$eval('.profile-name', (e) => e.textContent)) === 'Хозяйка сада 🌱', 'the name changes live while editing');
+  check((await page.$eval('.pf-inline.profile-name', (e) => e.value)) === 'Хозяйка сада 🌱', 'the name is typed where it shows');
   await shot('5-02-editing');
-  await clickText('Сохранить');
-  const saved5 = await page.waitForFunction(() => !document.querySelector('.profile-editor') && document.body.innerText.includes('Профиль сохранён'), { timeout: 10000 }).then(() => true, () => false);
-  check(saved5, 'saving says so');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved5 = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 10000 }).then(() => true, () => false);
+  check(saved5, 'the bar at the bottom saves');
 
-  await visit('/@demo_owner');
+  await visit('/@e2e_owner');
   await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
   const t5 = await text();
   check(t5.includes('Хозяйка сада 🌱') && t5.includes('делаю сад из пикселей') && (await page.$eval('.profile-about', (e) => e.textContent)) === ['Привет! Я строю комнаты.', '', 'Заходите в @demo_owner_space.'].join(String.fromCharCode(10)), 'after a reload the profile is as saved, paragraphs kept');
   check(t5.includes('На Анти-пустоте с'), 'it tells since when the player is here');
   await shot('5-03-own-saved');
+
+  // Closing with changes asks first.
+  await clickText('Редактировать');
+  await typeInto('.pf-inline.profile-status', 'черновик, который не сохранится');
+  await page.waitForFunction(() => document.querySelector('.pf-inline.profile-status')?.value.startsWith('черновик'), { timeout: 5000 });
+  await page.click('.profile-close');
+  const asked = await page.waitForFunction(() => document.body.innerText.includes('Сохранить изменения профиля?'), { timeout: 3000 }).then(() => true, () => false);
+  check(asked && !!(await profileOf()), 'closing with changes asks first');
+  await shot('5-04-ask-on-close');
+  await clickText('Не сохранять', '.pf-savebar button');
+  await sleep(400);
+  check(!(await profileOf()), '«Не сохранять» closes it');
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  check((await text()).includes('делаю сад из пикселей'), '…and the old status stays');
+  await closeProfile();
 
   const guestCtx = await browser.createBrowserContext();
   const guest = await guestCtx.newPage();
@@ -368,35 +391,46 @@ if (STEP === null || STEP === 5) {
   await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
   await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `peek_${tag}`);
   await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
-  await guest.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
   await guest.waitForFunction(() => document.body.innerText.includes('делаю сад из пикселей'), { timeout: 15000 });
   const gt = await guest.evaluate(() => document.body.innerText);
   check(!gt.includes('Редактировать'), 'another player sees it without «Редактировать»');
   await guest.bringToFront();
   await sleep(900);
-  await guest.screenshot({ path: `${OUT}/5-04-guest-phone.png` });
+  await guest.screenshot({ path: `${OUT}/5-05-guest-phone.png` });
   const bad = await guest.evaluate(() => fetch('/api/me/profile', { method: 'PUT', body: '{}' }).then((r) => r.status));
   check(bad === 401, 'saving a profile needs an account');
   await guestCtx.close();
 }
 
-/** A small animated GIF (a dot circling on a gradient) as bytes. */
-function testGif() {
+/** Small animated GIFs as bytes: 'dot' (an avatar), 'ring' (a frame, transparent middle), 'bg' (moving stripes). */
+function testGif(kind) {
   const { GIFEncoder, quantize, applyPalette } = gifenc;
   const gif = GIFEncoder();
-  const size = 96;
+  const [w, h] = kind === 'bg' ? [320, 200] : kind === 'ring' ? [128, 128] : [96, 96];
   for (let f = 0; f < 8; f++) {
-    const rgba = new Uint8Array(size * size * 4);
-    const cx = size / 2 + Math.cos((f / 8) * Math.PI * 2) * 26;
-    const cy = size / 2 + Math.sin((f / 8) * Math.PI * 2) * 26;
-    for (let y = 0; y < size; y++)
-      for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4;
-        const dot = (x - cx) ** 2 + (y - cy) ** 2 < 14 ** 2;
-        rgba.set(dot ? [255, 214, 90, 255] : [60 + x, 90, 160 + y / 2, 255], i);
+    const rgba = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (kind === 'dot') {
+          const cx = w / 2 + Math.cos((f / 8) * Math.PI * 2) * 26;
+          const cy = h / 2 + Math.sin((f / 8) * Math.PI * 2) * 26;
+          rgba.set((x - cx) ** 2 + (y - cy) ** 2 < 14 ** 2 ? [255, 214, 90, 255] : [60 + x, 90, 160 + y / 2, 255], i);
+        } else if (kind === 'ring') {
+          const r = Math.hypot(x - w / 2, y - h / 2);
+          const a = Math.atan2(y - h / 2, x - w / 2) + (f / 8) * Math.PI * 2;
+          const inRing = r < w / 2 - 1 && r > w / 2 - 14;
+          rgba.set(inRing ? (Math.sin(a * 6) > 0 ? [255, 150, 200, 255] : [150, 120, 255, 255]) : [0, 0, 0, 0], i);
+        } else {
+          const band = Math.floor((x + y + f * 10) / 20) % 2;
+          rgba.set(band ? [40, 30, 80, 255] : [70, 40, 110, 255], i);
+        }
       }
-    const palette = quantize(rgba, 64);
-    gif.writeFrame(applyPalette(rgba, palette), size, size, { palette, delay: 90 });
+    const palette = quantize(rgba, 64, { format: kind === 'ring' ? 'rgba4444' : 'rgb565', oneBitAlpha: kind === 'ring' });
+    const index = applyPalette(rgba, palette, kind === 'ring' ? 'rgba4444' : 'rgb565');
+    const transparentIndex = kind === 'ring' ? palette.findIndex((c) => c[3] === 0) : -1;
+    gif.writeFrame(index, w, h, { palette, delay: 90, transparent: transparentIndex >= 0, transparentIndex: Math.max(0, transparentIndex) });
   }
   gif.finish();
   return [...gif.bytes()];
@@ -419,54 +453,14 @@ async function nextFile(p, file) {
         return click.call(this);
       };
     }
-    let blob;
-    if (f.bytes) blob = new Blob([new Uint8Array(f.bytes)], { type: f.type });
-    else {
-      // Drawn here: a frame (a ring with a transparent middle) or a background picture.
-      const c = document.createElement('canvas');
-      c.width = f.w;
-      c.height = f.h;
-      const g = c.getContext('2d');
-      if (f.draw === 'frame') {
-        const grad = g.createLinearGradient(0, 0, f.w, f.h);
-        grad.addColorStop(0, '#ffb3d1');
-        grad.addColorStop(1, '#8f7bff');
-        g.fillStyle = grad;
-        g.beginPath();
-        g.arc(f.w / 2, f.h / 2, f.w / 2 - 2, 0, Math.PI * 2);
-        g.arc(f.w / 2, f.h / 2, f.w / 2 - 22, 0, Math.PI * 2, true);
-        g.fill();
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2;
-          g.fillStyle = '#fff6b0';
-          g.beginPath();
-          g.arc(f.w / 2 + Math.cos(a) * (f.w / 2 - 12), f.h / 2 + Math.sin(a) * (f.h / 2 - 12), 7, 0, Math.PI * 2);
-          g.fill();
-        }
-      } else {
-        for (let y = 0; y < f.h; y += 40)
-          for (let x = 0; x < f.w; x += 40) {
-            g.fillStyle = `hsl(${(x + y) / 6 + 200}, 60%, ${30 + ((x / 40 + y / 40) % 2) * 8}%)`;
-            g.fillRect(x, y, 40, 40);
-          }
-      }
-      blob = await new Promise((res) => c.toBlob(res, 'image/png'));
-    }
-    window.__nextFile = new File([blob], f.name, { type: f.type });
+    window.__nextFile = new File([new Blob([new Uint8Array(f.bytes)], { type: f.type })], f.name, { type: f.type });
   }, file);
 }
-/** Opens a closed section of the profile editor by its title. */
-const openEditorSection = (title) =>
-  page.evaluate((t) => {
-    const b = [...document.querySelectorAll('.profile-editor .section > button')].find((x) => x.textContent.trim().startsWith(t));
-    if (b && b.getAttribute('aria-expanded') !== 'true') b.click();
-    return !!b;
-  }, title);
-/** Sets a slider of the editor (by its label) through its number field. */
+/** Sets a slider of an edit popover (by its label). */
 const setSlider = (label, value) =>
   page.evaluate(
     (l, v) => {
-      const field = [...document.querySelectorAll('.profile-editor .slider, .profile-editor label')].find((x) => x.textContent.includes(l));
+      const field = [...document.querySelectorAll('.pf-pop .slider')].find((x) => x.textContent.includes(l));
       const range = field?.querySelector('input[type="range"]');
       if (!range) return false;
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, String(v));
@@ -477,80 +471,125 @@ const setSlider = (label, value) =>
     label,
     value,
   );
+const setColor = (label, value) =>
+  page.evaluate(
+    (l, v) => {
+      const input = [...document.querySelectorAll('.pf-pop .pf-color')].find((x) => x.textContent.includes(l)).querySelector('input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, v);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    },
+    label,
+    value,
+  );
+const center = (sel) => page.$eval(sel, (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+/** Two screenshots of an element a moment apart differ: it animates. */
+async function animates(p, sel) {
+  const el = await p.$(sel);
+  const a = Buffer.from(await el.screenshot({ encoding: 'base64' }), 'base64');
+  for (const wait of [250, 330, 410]) {
+    await sleep(wait);
+    if (!a.equals(Buffer.from(await el.screenshot({ encoding: 'base64' }), 'base64'))) return true;
+  }
+  return false;
+}
 
-// ── step 6: avatar, frame, background, colours ──
+// ── step 6: avatar, frame, background, colours — edited in place ──
 if (STEP === null || STEP === 6) {
   log('== step 6: the look of a profile');
-  await signIn('demo_owner');
+  await signInTest('e2e_owner');
   await ensureMatia(page, 'Демо');
   // Start from the plain look each run (the text stays).
   await page.evaluate(async () => {
     const a = window.__antiVoid;
-    const v = await a.loadProfile('demo_owner');
+    const v = await a.loadProfile('e2e_owner');
     await a.saveProfile({ displayName: v.profile.displayName, status: v.profile.status, about: v.profile.about });
   });
-  await page.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
   await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
   await clickText('Редактировать');
 
-  await openEditorSection('Аватарка');
-  await nextFile(page, { name: 'dot.gif', type: 'image/gif', bytes: testGif() });
-  await clickText('Выбрать картинку', '.profile-editor button');
+  // A click on the avatar opens its panel.
+  let c = await center('.pf-avatar');
+  await page.mouse.click(c.x, c.y);
+  await page.waitForFunction(() => document.querySelector('.pf-pop-avatar'), { timeout: 5000 });
+  check(true, 'a click on the avatar opens its panel next to it');
+  await nextFile(page, { name: 'dot.gif', type: 'image/gif', bytes: testGif('dot') });
+  await clickText('Выбрать картинку', '.pf-pop-avatar button');
   await page.waitForFunction(() => document.querySelector('.pf-avatar-clip img'), { timeout: 10000 });
   check(true, 'an animated GIF becomes the avatar');
-  await clickText('Круг', '.profile-editor button');
-  await setSlider('Масштаб', 1.4);
-  await setSlider('Сдвиг по горизонтали', 0.3);
-  const shape = await page.$eval('.pf-avatar', (e) => e.dataset.shape);
-  const transform = await page.$eval('.pf-avatar-clip img', (e) => e.style.transform);
-  check(shape === 'circle' && transform.includes('1.4'), 'round, zoomed and moved');
+  await sleep(300);
+  await clickText('Круг', '.pf-pop-avatar button');
+  await page.waitForFunction(() => document.querySelector('.pf-avatar')?.dataset.shape === 'circle', { timeout: 3000 }).catch(() => null);
 
-  await openEditorSection('Рамка');
-  await nextFile(page, { name: 'frame.png', type: 'image/png', draw: 'frame', w: 256, h: 256 });
-  await clickText('Выбрать картинку', '.profile-editor .section[data-open="true"] button');
-  await page.waitForFunction(() => document.querySelector('.pf-frame'), { timeout: 10000 });
-  await setSlider('Размер рамки', 1.3);
-  check((await page.$eval('.pf-frame', (e) => e.style.width)) === '130%', 'a frame sits over it, 1.3× its size');
+  // Drag and wheel right on the avatar.
+  c = await center('.pf-avatar');
+  await page.evaluate(() => document.querySelector('.pf-avatar').dispatchEvent(new WheelEvent('wheel', { deltaY: -250, bubbles: true, cancelable: true })));
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 30, c.y + 12, { steps: 6 });
+  await page.mouse.up();
+  await sleep(200);
+  const img = await page.$eval('.pf-avatar-clip img', (e) => ({ t: e.style.transform, o: e.style.objectPosition }));
+  const zoom = Number(/scale\(([\d.]+)\)/.exec(img.t)?.[1] ?? 1);
+  check((await page.$eval('.pf-avatar', (e) => e.dataset.shape)) === 'circle', 'round');
+  check(zoom > 1.3, `the wheel zooms in (${zoom.toFixed(2)}×)`);
+  check(!img.o.startsWith('50% 50%'), `dragging moves the picture (${img.o})`);
+  check(!!(await page.$('.pf-pop-avatar')), 'dragging does not close the panel');
 
-  await openEditorSection('Цвета');
+  // The frame: an animated GIF, resized by its corner.
+  await nextFile(page, { name: 'ring.gif', type: 'image/gif', bytes: testGif('ring') });
+  await clickText('Выбрать картинку', '.pf-pop-avatar button');
+  await page.waitForFunction(() => document.querySelector('.pf-frame') && document.querySelector('.pf-frame-handle'), { timeout: 10000 });
+  const h = await center('.pf-frame-handle');
+  await page.mouse.move(h.x, h.y);
+  await page.mouse.down();
+  await page.mouse.move(h.x + 20, h.y + 20, { steps: 5 });
+  await page.mouse.up();
+  await sleep(200);
+  const fw = parseFloat(await page.$eval('.pf-frame', (e) => e.style.width));
+  check(fw > 125, `dragging the frame's corner makes it bigger (${fw.toFixed(0)}%)`);
+  const gap = await page.evaluate(() => document.querySelector('.profile-id').getBoundingClientRect().left - document.querySelector('.pf-frame').getBoundingClientRect().right);
+  check(gap >= 0, `the name panel stays clear of the frame (${gap.toFixed(0)} px)`);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check(!(await page.$('.pf-pop-avatar')) && !!(await profileOf()), 'Esc closes the panel, not the profile');
+
+  // Background and colours: the chip, or a click on the background itself.
+  await clickText('Фон и цвета', '.pf-look-chip');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-look'), { timeout: 5000 });
   await clickText('Ночь', '.pf-palettes button');
   await sleep(300);
   check((await page.$eval('.pf-theme', (e) => getComputedStyle(e).color)) === 'rgb(236, 235, 255)', 'the «Ночь» look recolours the text');
   check(!(await text()).includes('Текст плохо читается'), 'a ready-made look reads well');
   await shot('6-01-night');
   await clickText('Светлая', '.pf-palettes button');
-  await page.evaluate(() => {
-    const input = [...document.querySelectorAll('.pf-color')].find((x) => x.textContent.includes('Текст')).querySelector('input');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#eeeeee');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await setColor('Текст', '#eeeeee');
   await sleep(300);
   check((await text()).includes('Текст плохо читается'), 'pale text on a light panel is warned about');
   await shot('6-02-warning');
-
-  await openEditorSection('Фон');
-  await clickText('Картинка', '.profile-editor .segmented button');
-  await nextFile(page, { name: 'bg.png', type: 'image/png', draw: 'bg', w: 640, h: 400 });
-  await clickText('Выбрать картинку', '.profile-editor .section[data-open="true"] button');
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  // Between the head and «О себе»: the background itself.
+  const tr = await page.$eval('.profile-head', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom + 7 }; });
+  await page.mouse.click(tr.x, tr.y);
+  await page.waitForFunction(() => document.querySelector('.pf-pop-look'), { timeout: 5000 });
+  check(true, 'a click on the background itself opens «Фон и цвета»');
+  await clickText('Картинка', '.pf-pop-look .segmented button');
+  await nextFile(page, { name: 'bg.gif', type: 'image/gif', bytes: testGif('bg') });
+  await clickText('Выбрать картинку', '.pf-pop-look button');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.pf-bg') ?? document.body).backgroundImage.startsWith('url('), { timeout: 10000 });
-  await setSlider('Затемнение', 0.35);
-  await page.evaluate(() => {
-    const input = [...document.querySelectorAll('.pf-color')].find((x) => x.textContent.includes('Текст')).querySelector('input');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#fff8ec');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    const panel = [...document.querySelectorAll('.pf-color')].find((x) => x.textContent.includes('Плашки')).querySelector('input');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(panel, '#1d1a2e');
-    panel.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  await setSlider('Затемнение', 0.2);
+  await setColor('Текст', '#fff8ec');
+  await setColor('Плашки', '#1d1a2e');
   await setSlider('Плотность плашек', 0.6);
   await sleep(400);
-  await shot('6-03-editing-picture-bg');
-  await clickText('Сохранить');
-  const saved = await page.waitForFunction(() => !document.querySelector('.profile-editor') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
-  if (!saved) await shot('6-xx-not-saved');
+  await shot('6-03-editing-look');
+  await page.keyboard.press('Escape');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
   check(saved, 'saved with its pictures');
 
-  // Another player on a fresh device: the pictures come from the server.
+  // Another player on a fresh device: the pictures come from the server, and the GIFs move.
   const guestCtx = await browser.createBrowserContext();
   const guest = await guestCtx.newPage();
   await guest.setViewport({ width: 1280, height: 800 });
@@ -558,11 +597,13 @@ if (STEP === null || STEP === 6) {
   await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
   await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `look_${tag}`);
   await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
-  await guest.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
   await guest.waitForFunction(() => document.querySelector('.pf-avatar-clip img') && document.querySelector('.pf-frame') && getComputedStyle(document.querySelector('.pf-bg')).backgroundImage.startsWith('url('), { timeout: 20000 });
-  check(true, 'another player sees the GIF avatar, the frame and the picture background');
+  check(true, 'another player sees the avatar, the frame and the picture background');
   await guest.bringToFront();
   await sleep(1200);
+  check(await animates(guest, '.pf-frame'), 'the GIF frame moves');
+  check(await animates(guest, '.pf-bg'), 'the GIF background moves');
   await guest.screenshot({ path: `${OUT}/6-04-guest-view.png` });
   await guestCtx.close();
 
