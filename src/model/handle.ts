@@ -39,6 +39,16 @@ function translit(s: string): string {
   return out;
 }
 
+/**
+ * Names nobody can newly take — neither a player nor a subspace — so no one can pass for the
+ * site itself. Whoever already holds one keeps it.
+ */
+export const RESERVED_NAMES: ReadonlySet<string> = new Set([
+  'admin', 'administrator', 'admins', 'moderator', 'moderators', 'mod', 'mods', 'staff', 'team',
+  'support', 'help', 'official', 'system', 'root', 'server', 'api', 'anti_void', 'antivoid', 'antipustota',
+  'home', 'profile', 'settings', 'login', 'register', 'everyone', 'here', 'null', 'undefined',
+]);
+
 /** Account logins follow the same shape (3–24 chars) so @username and @subspace look alike. */
 export const USERNAME_RE = /^[a-z][a-z0-9_]{2,23}$/;
 

@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import { RESERVED_NAMES } from '../src/model/handle';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
@@ -361,6 +362,7 @@ export class AppDatabase {
   async createUser(username: string, password: string): Promise<User | null> {
     const hash = await hashPassword(password);
     const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: this.roleFor(username, 'user') };
+    if (this.usernameTaken(username)) return null;
     try {
       this.stmt('INSERT INTO users(id, username, password, created_at) VALUES (?, ?, ?, ?)').run(user.id, username, hash, user.createdAt);
     } catch {
@@ -386,6 +388,16 @@ export class AppDatabase {
     return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role) } : null;
   }
 
+  /**
+   * Players and subspaces share one @name space: a login can't be another player's, a subspace's
+   * @id or a reserved name (see RESERVED_NAMES).
+   */
+  usernameTaken(username: string, exceptUserId: string | null = null): boolean {
+    const u = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
+    if (u) return u.id !== exceptUserId;
+    return RESERVED_NAMES.has(username) || !!this.stmt('SELECT 1 FROM subspaces WHERE handle = ?').get(username);
+  }
+
   userByName(username: string): User | null {
     const r = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
     return r ? this.user(r.id) : null;
@@ -402,6 +414,7 @@ export class AppDatabase {
 
   /** False when the new name is taken. Lists that cache the name are updated too. */
   renameUser(userId: string, username: string): boolean {
+    if (this.usernameTaken(username, userId)) return false;
     try {
       this.tx(() => {
         this.stmt('UPDATE users SET username = ? WHERE id = ?').run(username, userId);
@@ -682,9 +695,11 @@ export class AppDatabase {
   }
 
   // ── subspaces ───────────────────────────────────────────────
+  /** Taken by another subspace, by a player's login (one @name space) or reserved. */
   handleTaken(handle: string, exceptId: string | null = null): boolean {
     const r = this.stmt('SELECT id FROM subspaces WHERE handle = ?').get(handle) as { id: string } | undefined;
-    return !!r && r.id !== exceptId;
+    if (r) return r.id !== exceptId;
+    return RESERVED_NAMES.has(handle) || !!this.stmt('SELECT 1 FROM users WHERE username = ?').get(handle);
   }
 
   countOwned(userId: string): number {
@@ -693,6 +708,7 @@ export class AppDatabase {
 
   createSubspace(ownerId: string, handle: string, subspace: SubspaceData): SubspaceRow | null {
     const t = now();
+    if (this.handleTaken(handle)) return null;
     try {
       this
         .stmt(
@@ -766,6 +782,7 @@ export class AppDatabase {
 
   /** Atomically moves a subspace to a new @handle. False when another subspace has it. */
   renameHandle(id: string, handle: string): boolean {
+    if (this.handleTaken(handle, id)) return false;
     try {
       return Number(this.stmt('UPDATE subspaces SET handle = ? WHERE id = ?').run(handle, id).changes) > 0;
     } catch {

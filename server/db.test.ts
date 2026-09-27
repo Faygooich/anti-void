@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createEmptySubspace } from '../src/model/subspace';
 import { AppDatabase, SESSION_TTL_MS } from './db';
 
 describe('sessions', () => {
@@ -81,6 +82,33 @@ describe('play history', () => {
 
     expect(db.prunePlays(t0 + 31 * 24 * 3600_000)).toBe(2);
     expect(db.playHistory(user.id)).toEqual([]);
+    db.close();
+  });
+});
+
+describe('one @name space for players and subspaces', () => {
+  const room = (name: string) => ({ ...createEmptySubspace(name), id: `s_${name}` });
+
+  it('a subspace @id cannot be a login or a reserved name, and back', async () => {
+    const db = new AppDatabase(':memory:');
+    const alice = (await db.createUser('alice_p', 'secret-pass'))!;
+    const bob = (await db.createUser('bob_p', 'secret-pass'))!;
+    expect(db.handleTaken('alice_p')).toBe(true);
+    expect(db.createSubspace(bob.id, 'alice_p', room('a'))).toBeNull();
+    expect(db.handleTaken('support')).toBe(true);
+    expect(db.createSubspace(bob.id, 'support', room('b'))).toBeNull();
+
+    const garden = db.createSubspace(bob.id, 'garden', room('garden'))!;
+    expect(db.renameHandle(garden.id, 'alice_p')).toBe(false);
+    expect(db.renameHandle(garden.id, 'garden_2')).toBe(true);
+
+    expect(await db.createUser('garden_2', 'secret-pass')).toBeNull();
+    expect(await db.createUser('admin', 'secret-pass')).toBeNull();
+    expect(db.renameUser(alice.id, 'garden_2')).toBe(false);
+    expect(db.renameUser(alice.id, 'bob_p')).toBe(false);
+    expect(db.renameUser(alice.id, 'alice_new')).toBe(true);
+    // The old login is free again, for a subspace too.
+    expect(db.renameHandle(garden.id, 'alice_p')).toBe(true);
     db.close();
   });
 });
