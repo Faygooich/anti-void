@@ -6,6 +6,7 @@
  * Unknown keys are stripped; numbers must be finite and within sane bounds.
  */
 import { z } from 'zod';
+import { CUSTOM_PARTICLES } from './particles';
 import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/character';
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
@@ -141,6 +142,7 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   customProfile: animationProfileSchema.nullable(),
   // Files and rows from before the facing setting: the default art looks to the right.
   artFacing: z.enum(['left', 'right']).default('right'),
+  particles: z.partialRecord(z.enum(CUSTOM_PARTICLES), assetId).optional(),
 });
 
 const radius = finite(0.1, 50);
@@ -173,14 +175,23 @@ const fade = finite(0, 60);
 const audience = z.enum(['all', 'self']);
 
 export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('showText'), text: z.string().max(LIMITS.maxText), seconds }),
+  z.object({
+    type: z.literal('showText'),
+    text: z.string().max(LIMITS.maxText),
+    seconds,
+    atPoint: z.boolean().optional(),
+    relative: z.boolean().optional(),
+    x: coord.optional(),
+    y: coord.optional(),
+    z: coord.optional(),
+  }),
   z.object({ type: z.literal('playAnimation'), mode: z.enum(['play', 'stop', 'toggle', 'once']) }),
   z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES) }),
   z.object({ type: z.literal('setVisibility'), mode: toggleMode }),
   z.object({ type: z.literal('setCollision'), mode: toggleMode }),
   z.object({ type: z.literal('setEnabled'), mode: toggleMode }),
   z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord }),
-  z.object({ type: z.literal('moveMatia'), x: coord, z: coord }),
+  z.object({ type: z.literal('moveMatia'), x: coord, z: coord, relative: z.boolean().optional() }),
   z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1) }),
   z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds }),
   z.object({ type: z.literal('setLocalVar'), name: varName, op: varOp, value: varValueSchema }),
@@ -261,6 +272,7 @@ export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   local: vec2,
   depthOffset: finite(0, 5),
   cutout: z.object({ mask: assetId.nullable(), invert: z.boolean() }).optional(),
+  pivot: z.object({ x: finite(0, 1), y: finite(0, 1) }).optional(),
 });
 
 export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
@@ -271,6 +283,9 @@ export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
   billboard: z.enum(['full', 'yaw', 'none']),
   tilt: z.object({ x: finite(-3600, 3600), z: finite(-3600, 3600) }).default({ x: 0, z: 0 }),
   collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50) }),
+  shadow: z
+    .object({ on: z.boolean(), opacity: finite(0, 1), width: finite(0, 10), depth: finite(0, 10), x: finite(-20, 20), z: finite(-20, 20) })
+    .optional(),
 });
 
 export const objectSchema: z.ZodType<SubspaceObject> = z.union([wallObjectSchema, spatialObjectSchema]);

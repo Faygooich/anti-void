@@ -88,7 +88,9 @@ async function signUp(page, username, matia) {
 
 /** Creates a Blinkie through the real menu and form, leading to `target`. */
 async function makeBlinkie(page, target, arrival) {
-  await clickText(page, 'Создать объект');
+  await clickText(page, 'Редактор');
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+  await sleep(250);
   await clickText(page, 'Блинк', '.profile-card');
   await waitText(page, 'Куда ведёт');
   await typeInto(page, 'Куда ведёт', `@${target}`);

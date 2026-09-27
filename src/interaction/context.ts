@@ -31,6 +31,7 @@ export interface ActionContext extends ConditionContext {
   ambience: RoomAmbience;
   /** The longest glide asked for by the actions that changed the ambience, seconds. */
   ambienceFade: number;
+  readonly room: RoomDimensions;
 }
 
 export function applyVarOp(current: VarValue | undefined, op: VarOp, value: VarValue): VarValue {
@@ -63,6 +64,12 @@ export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValu
     case 'lte':
       return x <= y;
   }
+}
+
+/** The object's own point in the world: a standing one's position, a surface one's centre. */
+export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions): { x: number; y: number; z: number } {
+  if (object.kind === 'spatial') return { ...object.position };
+  return surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
 }
 
 /** Where an object stands on the floor plan — distances and proximity are measured from here. */

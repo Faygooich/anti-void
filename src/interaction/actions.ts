@@ -4,7 +4,7 @@ import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/sub
 import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
 import { normalizeHandle } from '../model/handle';
-import { applyVarOp, type ActionContext } from './context';
+import { applyVarOp, objectFloorPosition, objectWorldPoint, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, type FieldSpec } from './fields';
 
 type ActionOf<T extends ActionType> = Extract<InteractionAction, { type: T }>;
@@ -47,10 +47,23 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   showText: {
     type: 'showText',
     label: 'action_showText',
-    create: () => ({ type: 'showText', text: '', seconds: 4 }),
-    fields: [{ key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 }, secondsField],
+    create: () => ({ type: 'showText', text: '', seconds: 4, atPoint: false, relative: true, x: 0, y: 2, z: 0 }),
+    fields: [
+      { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
+      secondsField,
+      { key: 'atPoint', label: 'field_atPoint', kind: 'boolean' },
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean', when: 'atPoint' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+      { key: 'y', label: 'field_y', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+    ],
     execute: (a, ctx) => {
-      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text, seconds: a.seconds });
+      let at: { x: number; y: number; z: number } | undefined;
+      if (a.atPoint) {
+        const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
+        at = { x: base.x + (a.x ?? 0), y: base.y + (a.y ?? 0), z: base.z + (a.z ?? 0) };
+      }
+      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text, seconds: a.seconds, ...(at ? { at } : {}) });
     },
   },
   playAnimation: {
@@ -140,13 +153,15 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   moveMatia: {
     type: 'moveMatia',
     label: 'action_moveMatia',
-    create: () => ({ type: 'moveMatia', x: 0, z: 0 }),
+    create: () => ({ type: 'moveMatia', x: 0, z: 0, relative: false }),
     fields: [
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean' },
       { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
       { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
     ],
     execute: (a, ctx) => {
-      ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: a.x, z: a.z });
+      const base = a.relative ? objectFloorPosition(ctx.object, ctx.room) : { x: 0, z: 0 };
+      ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: base.x + a.x, z: base.z + a.z });
     },
   },
   playSound: {

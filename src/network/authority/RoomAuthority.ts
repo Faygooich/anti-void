@@ -345,6 +345,13 @@ export class RoomAuthority {
         this.collect(session, ambienceAssetIds(msg.ambience));
         this.commit({ op: 'ambienceSet', ambience: msg.ambience, fade: 0 });
         break;
+      case 'VAR_SET': {
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        const vars = this.state.subspace.variables;
+        if (!(msg.name in vars) && Object.keys(vars).length >= LIMITS.maxVars) return;
+        this.commit({ op: 'varSet', name: msg.name, value: msg.value });
+        break;
+      }
       case 'MUSIC':
         this.music(session, info, msg.control);
         break;

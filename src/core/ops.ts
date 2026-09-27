@@ -48,7 +48,8 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
  * versioned: a late joiner simply never sees an old speech bubble.
  */
 export type Fx =
-  | { kind: 'text'; objectId: string; text: string; seconds: number }
+  /** A line over the object, or at the world point `at`. */
+  | { kind: 'text'; objectId: string; text: string; seconds: number; at?: { x: number; y: number; z: number } }
   | { kind: 'image'; playerId: string; assetId: AssetId | null; seconds: number }
   | { kind: 'sound'; objectId: string; assetId: AssetId | null; volume: number }
   | { kind: 'teleport'; playerId: string; x: number; z: number }
@@ -70,7 +71,13 @@ const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
 const pid = z.string().max(64);
 
 export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('text'), objectId: z.string().max(64), text: z.string().max(LIMITS.maxText), seconds: z.number().min(0).max(120) }),
+  z.object({
+    kind: z.literal('text'),
+    objectId: z.string().max(64),
+    text: z.string().max(LIMITS.maxText),
+    seconds: z.number().min(0).max(120),
+    at: z.object({ x: z.number().min(-200).max(200), y: z.number().min(-200).max(200), z: z.number().min(-200).max(200) }).optional(),
+  }),
   z.object({ kind: z.literal('image'), playerId: z.string().max(64), assetId: assetIdSchema.nullable(), seconds: z.number().min(0).max(120) }),
   z.object({ kind: z.literal('sound'), objectId: z.string().max(64), assetId: assetIdSchema.nullable(), volume: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }),

@@ -4,16 +4,23 @@ import type { FieldSpec } from '../../interaction/fields';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { VarValue } from '../../types/interaction';
 import { DropZone } from '../../ui/dnd';
-import { Button, NumberField, Select, TextField, Toggle } from '../../ui/primitives/controls';
+import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
 
-function parseVarValue(text: string): VarValue {
-  const t = text.trim();
-  if (t === 'true') return true;
-  if (t === 'false') return false;
-  if (t !== '' && Number.isFinite(Number(t))) return Number(t);
-  return text;
+type VarKind = 'number' | 'text' | 'bool';
+
+function varKind(v: VarValue): VarKind {
+  return typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'number' : 'text';
+}
+
+/** The same value as another type: "1"/"да"/"true" become true, a non-number becomes 0. */
+function convertVar(v: VarValue, to: VarKind): VarValue {
+  if (to === 'text') return String(v);
+  if (to === 'number') return typeof v === 'boolean' ? Number(v) : Number.isFinite(Number(v)) && String(v).trim() !== '' ? Number(v) : 0;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return v !== 0;
+  return ['true', 'да', 'yes', '1'].includes(v.trim().toLowerCase());
 }
 
 function AssetField(props: { label: string; value: string | null; accept: 'image' | 'audio'; assets: AssetStore; onChange(id: string | null): void }) {
@@ -46,21 +53,50 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
   );
 }
 
-function VarValueField(props: { label: string; value: VarValue; onChange(v: VarValue): void }) {
+/** A variable's value with its type chosen explicitly: a number, text, or yes/no (a switch). */
+export function VarValueField(props: { label: string; value: VarValue; onChange(v: VarValue): void }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<string | null>(null);
+  const kind = varKind(props.value);
+  const commit = () => {
+    if (draft === null) return;
+    if (kind === 'number') {
+      const n = Number(draft.replace(',', '.'));
+      props.onChange(Number.isFinite(n) ? n : 0);
+    } else props.onChange(draft);
+    setDraft(null);
+  };
   return (
-    <label className="field">
+    <div className="field">
       <span>{props.label}</span>
-      <input
-        className="input"
-        value={draft ?? String(props.value)}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== null) props.onChange(parseVarValue(draft));
-          setDraft(null);
-        }}
-      />
-    </label>
+      <div className="stack-sm">
+        <Segmented<VarKind>
+          value={kind}
+          onChange={(k) => {
+            setDraft(null);
+            props.onChange(convertVar(props.value, k));
+          }}
+          options={[
+            { value: 'number', label: t('varType_number') },
+            { value: 'text', label: t('varType_text') },
+            { value: 'bool', label: t('varType_bool') },
+          ]}
+        />
+        {kind === 'bool' ? (
+          <Toggle label={props.value ? t('varTrue') : t('varFalse')} checked={props.value === true} onChange={props.onChange} />
+        ) : (
+          <input
+            className="input"
+            aria-label={props.label}
+            inputMode={kind === 'number' ? 'decimal' : undefined}
+            value={draft ?? String(props.value)}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => e.key === 'Enter' && commit()}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 

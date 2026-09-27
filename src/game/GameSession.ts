@@ -178,6 +178,11 @@ export class GameSession {
         this.bump();
         this.cameraCtl.zoomScale(scale);
       },
+      canPan: () => this.cameraCtl.mode === 'editor',
+      onPan: (dx, dy) => {
+        this.bump();
+        this.cameraCtl.pan(dx, dy);
+      },
       onLook: (dx, dy) => {
         this.bump();
         this.cameraCtl.mouseLook(dx, dy);
@@ -499,7 +504,17 @@ export class GameSession {
     if (this.keys.isDown('rotateLeft')) cam.rotateBy(CAMERA.keyYawSpeed * dt);
     if (this.keys.isDown('rotateRight')) cam.rotateBy(-CAMERA.keyYawSpeed * dt);
 
-    this.player.enabled = !this.stores.editor.get().active && !this.inputLocked;
+    const editing = this.stores.editor.get().active;
+    this.player.enabled = !editing && !this.inputLocked;
+    // In the editor the Матия stands still: the movement keys slide the camera instead.
+    if (editing) {
+      const kx = (this.keys.isDown('right') ? 1 : 0) - (this.keys.isDown('left') ? 1 : 0);
+      const kz = (this.keys.isDown('up') ? 1 : 0) - (this.keys.isDown('down') ? 1 : 0);
+      if (kx || kz) {
+        cam.panKeys(kx, kz, dt);
+        this.bump();
+      }
+    }
     this.updateTouchMove(dt, cam.viewYaw);
     const colliders = this.objects.colliders();
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
@@ -535,7 +550,7 @@ export class GameSession {
     // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
     const targets = inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
     if (cam.mode === 'editor') targets.push(cam.focus.clone().setY(0));
-    this.fader.update(targets, this.avatar.height / 1.7);
+    this.fader.update(targets, this.avatar.height / 1.7, inHead);
     this.roomView.update(dt);
     this.updateAmbience(dt);
 
@@ -659,6 +674,10 @@ export class GameSession {
           const r = a.renderer.root.position;
           this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + CHAT_LIFT, r.z), b.anchor);
         }
+        continue;
+      }
+      if (b.point) {
+        this.project(new THREE.Vector3(b.point.x, b.point.y, b.point.z), b.anchor);
         continue;
       }
       const id = b.anchor.slice('object:'.length);
@@ -791,6 +810,12 @@ export class GameSession {
   }
 
   // ── editor API (owner only) ─────────────────────────────────
+  /** Freezes the editor camera where it is (or lets it go again). */
+  setCameraLocked(locked: boolean): void {
+    this.cameraCtl.locked = locked;
+    this.stores.cameraLocked.set(locked);
+  }
+
   enterEditor(): void {
     const focus = { x: this.player.x * 0.5, z: this.player.z * 0.5 };
     this.cameraCtl.enterEditor(focus);
@@ -799,6 +824,7 @@ export class GameSession {
   }
 
   exitEditor(): void {
+    this.setCameraLocked(false);
     this.cameraCtl.exitEditor();
     this.objects.setEditorMode(false);
     this.objects.setSelected(null);

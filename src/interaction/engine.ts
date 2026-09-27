@@ -68,6 +68,7 @@ function createContext(input: ContinueInput): ActionContext {
     fx: [],
     ambience: structuredClone(input.ambience),
     ambienceFade: 0,
+    room: input.room,
   };
 }
 

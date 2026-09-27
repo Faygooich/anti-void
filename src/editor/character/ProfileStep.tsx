@@ -2,11 +2,13 @@ import { useI18n } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { BUILTIN_PROFILES, resolveProfile } from '../../model/profiles';
 import type { CharacterData, EmoteId } from '../../types/character';
+import type { AssetStore } from '../../storage/AssetStore';
 import { Button } from '../../ui/primitives/controls';
+import { ParticleSlots } from './ParticleSlots';
 import type { CharacterUpdate } from './PartPanel';
 
 /** "Какой характер у Матии?" — temperament cards; the live preview shows the choice at once. */
-export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void }) {
+export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void; assets: AssetStore }) {
   const { t, lang } = useI18n();
   const active = resolveProfile(props.character);
   return (
@@ -39,6 +41,7 @@ export function ProfileStep(props: { character: CharacterData; update: Character
           ))}
         </div>
       </div>
+      <ParticleSlots character={props.character} update={props.update} assets={props.assets} />
     </div>
   );
 }

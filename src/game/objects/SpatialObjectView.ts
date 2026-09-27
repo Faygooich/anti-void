@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RENDER } from '../../config/render';
+import { DEFAULT_SHADOW } from '../../model/subspace';
 import type { SpatialObject } from '../../types/subspace';
 import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
@@ -44,7 +44,10 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.py.target = o.position.y;
     this.pz.target = o.position.z;
     const w = o.size.w * o.scale;
-    this.shadow.scale.set(Math.max(0.3, w * 0.9), Math.max(0.2, w * 0.35), 1);
+    const sh = o.shadow ?? DEFAULT_SHADOW;
+    this.shadow.scale.set(Math.max(0.3, w * 0.9) * sh.width || 1e-3, Math.max(0.2, w * 0.35) * sh.depth || 1e-3, 1);
+    this.shadow.position.x = sh.x;
+    this.shadow.position.z = sh.z;
     // A fixed sprite can lie on the floor or against a wall: it wins the depth tie by bias, with only
     // a hair per object under it. Billboards step towards the viewer instead: a stable order, no flicker.
     const fixed = o.billboard === 'none';
@@ -59,7 +62,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.group.position.set(this.px.update(dt), 0, this.pz.update(dt));
     this.pivot.position.y = y - rise;
     this.shadow.position.y = 0.01 + this.stack * 0.0005;
-    this.shadow.material.opacity = this.mesh.material.opacity * RENDER.contactShadowOpacity * Math.max(0, 1 - y / 1.5);
+    const sh = o.shadow ?? DEFAULT_SHADOW;
+    this.shadow.material.opacity = sh.on ? this.mesh.material.opacity * sh.opacity * Math.max(0, 1 - y / 1.5) : 0;
     this.shadow.visible = this.shadow.material.opacity > 0.005;
 
     if (o.billboard === 'full') {

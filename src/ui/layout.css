@@ -558,6 +558,73 @@
 .object-list-item[aria-pressed='true'] {
   background: var(--surface-sunk);
 }
+/* A temperament's particle with a slot for the owner's own picture. */
+.particle-slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+}
+.particle-face {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--surface-sunk);
+  font-size: 18px;
+  font-weight: 800;
+}
+.particle-face img {
+  max-width: 28px;
+  max-height: 28px;
+  object-fit: contain;
+}
+
+/* Nine-point pivot grid, like the anchor picker in Figma. */
+.pivot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 22px);
+  grid-template-rows: repeat(3, 22px);
+  flex: none;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.pivot-dot {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.pivot-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition: transform var(--dur-soft) var(--ease-soft), background var(--dur-soft) var(--ease-soft);
+}
+.pivot-dot:hover::after {
+  transform: scale(1.4);
+}
+.pivot-dot[data-on='true']::after {
+  width: 10px;
+  height: 10px;
+  background: var(--accent);
+}
+.pivot-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
 .rule {
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);

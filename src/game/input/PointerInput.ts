@@ -10,6 +10,13 @@ export interface PointerHandlers {
   onHover?(ndcX: number, ndcY: number): void;
   /** Two fingers: distance scale since the last move (< 1 = fingers apart = come closer). */
   onPinch?(scale: number): void;
+  /**
+   * A sliding drag: the right or middle mouse button, Shift with the left one, or two fingers
+   * moving together. Pixels since the last move.
+   */
+  onPan?(dx: number, dy: number): void;
+  /** Whether a mouse press may start a pan now (otherwise every button orbits as usual). */
+  canPan?(): boolean;
   /** Mouse held by pointer lock: raw movement in pixels. */
   onLook?(dx: number, dy: number): void;
   /** Pointer lock was taken or given back (Esc, leaving first person). */
@@ -21,12 +28,14 @@ const TOUCH_SLOP = 10;
 
 /** Splits canvas pointer input into orbit drags, clicks, wheel zoom and (on touch) pinch zoom. */
 export class PointerInput {
-  private down: { x: number; y: number; id: number; slop: number; noClick: boolean } | null = null;
+  private down: { x: number; y: number; id: number; slop: number; noClick: boolean; pan: boolean } | null = null;
   private last = { x: 0, y: 0, t: 0 };
   private dragging = false;
   /** Fingers on the canvas, for pinch; a mouse never lands here. */
   private fingers = new Map<number, { x: number; y: number }>();
   private pinch: number | null = null;
+  /** Where the two fingers' middle was on the last move. */
+  private mid: { x: number; y: number } | null = null;
   /** First person: a mouse click takes the pointer lock, then the mouse turns the head. */
   private lookMode = false;
 
@@ -70,14 +79,22 @@ export class PointerInput {
     return [((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1];
   }
 
+  /** The middle between the first two fingers, or null with fewer than two. */
+  private fingerMid(): { x: number; y: number } | null {
+    const [a, b] = [...this.fingers.values()];
+    return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null;
+  }
+
   private fingerSpread(): number {
     const [a, b] = [...this.fingers.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
   }
 
   private onDown = (e: PointerEvent) => {
-    if (e.button !== 0 && e.button !== 2) return;
+    if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
     if (this.locked) return;
+    // The middle button would start the browser's autoscroll.
+    if (e.button === 1) e.preventDefault();
     // The first click in first person only grabs the mouse; it doesn't press anything. Should the
     // lock be refused, the press still drags the head around like a finger does.
     const grab = this.lookMode && e.pointerType === 'mouse' && e.button === 0 && typeof this.el.requestPointerLock === 'function';
@@ -90,11 +107,13 @@ export class PointerInput {
         this.down = null;
         this.dragging = false;
         this.pinch = this.fingerSpread();
+        this.mid = this.fingerMid();
         this.el.setPointerCapture(e.pointerId);
         return;
       }
     }
-    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, slop: e.pointerType === 'touch' ? TOUCH_SLOP : CAMERA.clickSlop, noClick: grab };
+    const pan = e.pointerType === 'mouse' && !!this.handlers.canPan?.() && (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && !grab));
+    this.down = { x: e.clientX, y: e.clientY, id: e.pointerId, slop: e.pointerType === 'touch' ? TOUCH_SLOP : CAMERA.clickSlop, noClick: grab || pan, pan };
     this.last = { x: e.clientX, y: e.clientY, t: performance.now() };
     this.dragging = false;
     this.el.setPointerCapture(e.pointerId);
@@ -111,6 +130,9 @@ export class PointerInput {
         const spread = this.fingerSpread();
         if (spread > 0 && this.pinch > 0) this.handlers.onPinch?.(this.pinch / spread);
         this.pinch = spread;
+        const mid = this.fingerMid();
+        if (mid && this.mid) this.handlers.onPan?.(mid.x - this.mid.x, mid.y - this.mid.y);
+        this.mid = mid;
         return;
       }
     }
@@ -123,9 +145,12 @@ export class PointerInput {
     if (!this.dragging && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > this.down.slop) {
       this.dragging = true;
       this.el.style.cursor = 'grabbing';
-      this.handlers.onDragStart();
+      if (!this.down.pan) this.handlers.onDragStart();
     }
-    if (this.dragging) {
+    if (this.dragging && this.down.pan) {
+      this.handlers.onPan?.(e.clientX - this.last.x, e.clientY - this.last.y);
+      this.last = { x: e.clientX, y: e.clientY, t: performance.now() };
+    } else if (this.dragging) {
       const now = performance.now();
       this.handlers.onDrag(e.clientX - this.last.x, e.clientY - this.last.y, (now - this.last.t) / 1000);
       this.last = { x: e.clientX, y: e.clientY, t: now };
@@ -145,12 +170,15 @@ export class PointerInput {
     }
     if (this.fingers.delete(e.pointerId) && this.pinch !== null) {
       // The pinch ends when a finger lifts; the one left behind doesn't start a drag.
-      if (this.fingers.size < 2) this.pinch = null;
+      if (this.fingers.size < 2) {
+        this.pinch = null;
+        this.mid = null;
+      }
       return;
     }
     if (!this.down || e.pointerId !== this.down.id) return;
     if (this.dragging) {
-      this.handlers.onDragEnd();
+      if (!this.down.pan) this.handlers.onDragEnd();
     } else if (e.type === 'pointerup' && e.button === 0 && !this.down.noClick) {
       const [x, y] = this.ndc(e);
       this.handlers.onClick(x, y);

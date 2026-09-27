@@ -172,7 +172,9 @@ const clickText = async (text, selector = 'button') => {
   );
   await sleep(600);
 };
-await clickText('Создать объект');
+await clickText('Редактор');
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+await sleep(250);
 await sleep(1500);
 const onCeiling = await page.evaluate(() => {
   const g = window.__antiVoid.game;

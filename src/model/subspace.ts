@@ -1,7 +1,7 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
-import type { RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, SurfaceId, WallObject } from '../types/subspace';
+import type { ObjectShadow, RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceId, SurfaceLook, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
@@ -78,8 +78,12 @@ export function createWallObject(name: string, wallId: SurfaceId, x: number, y: 
     wallId,
     local: { x, y },
     depthOffset: 0.02,
+    pivot: { x: 0.5, y: 0 },
   };
 }
+
+/** The contact shadow of an object that has no settings of its own (every older one). */
+export const DEFAULT_SHADOW: ObjectShadow = { on: true, opacity: 0.16, width: 1, depth: 1, x: 0, z: 0 };
 
 export function createSpatialObject(name: string, x: number, z: number): SpatialObject {
   return {

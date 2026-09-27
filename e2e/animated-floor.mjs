@@ -85,7 +85,7 @@ const clickText = async (text, selector = 'button') => {
   await sleep(700);
 };
 await clickText('Меню');
-await clickText('Объекты', '.menu-pop button');
+await clickText('Редактор');
 await clickText('Комната');
 await sleep(800);
 const form = await page.evaluate(() => [...document.querySelectorAll('.field > span, .toggle > span, .slider > span')].map((e) => e.textContent.trim()).filter((t) => /кадр/i.test(t)));

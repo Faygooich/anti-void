@@ -74,6 +74,8 @@ export type ClientMessage =
   | { type: 'SPAWN'; spawn: Vec2 }
   /** Fog, light and what floats in the air. */
   | { type: 'AMBIENCE'; ambience: RoomAmbience }
+  /** An editor sets a subspace variable by hand (the variables panel of the object editor). */
+  | { type: 'VAR_SET'; name: string; value: VarValue }
   | { type: 'MODERATE'; action: ModerationAction; target: RoomMember }
   | { type: 'SETTINGS'; patch: SettingsPatch }
   | { type: 'CHAT'; text: string }
@@ -224,6 +226,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('SURFACES'), surfaces: roomSurfacesSchema }),
   z.object({ type: z.literal('SPAWN'), spawn: vec2 }),
   z.object({ type: z.literal('AMBIENCE'), ambience: ambienceSchema }),
+  z.object({ type: z.literal('VAR_SET'), name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({ type: z.literal('MODERATE'), action: z.enum(['kick', 'ban', 'unban', 'makeEditor', 'removeEditor', 'mute', 'unmute']), target: member }),
   z.object({
     type: z.literal('SETTINGS'),

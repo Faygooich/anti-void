@@ -262,7 +262,9 @@ async function serverScenario() {
   check(lib.length === 1 && lib[0].facing === 'left', `Матия stored in the library: ${JSON.stringify(lib)}`);
 
   log('== objects: GIF poster, sheet re-split, AUTO hitbox, a rule');
-  await clickText(host, 'Создать объект');
+  await clickText(host, 'Редактор');
+  await host.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+  await sleep(250);
   await clickText(host, 'Настенный', '.profile-card');
   await waitText(host, 'Название');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'blink.gif'));
@@ -370,7 +372,9 @@ async function serverScenario() {
   await guest.waitForFunction(() => window.__antiVoid.screen.get().session.client.role.get() === 'editor', { timeout: 10000 });
   check(true, 'guest became a co-editor');
   await guest.bringToFront();
-  await clickText(guest, 'Создать объект');
+  await clickText(guest, 'Редактор');
+  await guest.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+  await sleep(250);
   await clickText(guest, 'Настенный', '.profile-card');
   await sleep(1200);
   await clickText(guest, 'Готово');

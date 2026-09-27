@@ -18,6 +18,8 @@ export interface WindowShape {
   h: number;
   /** Degrees, clockwise as seen from inside the room (like the object's own turn). */
   rotation: number;
+  /** What it turns around, in its frame (0,0 bottom-left); the centre for older windows. */
+  pivot: { x: number; y: number };
   flipX: boolean;
   mask: string | null;
   invert: boolean;
@@ -36,6 +38,7 @@ export function windowShapes(objects: readonly SubspaceObject[]): WindowShape[] 
       w: o.size.w * o.scale,
       h: o.size.h * o.scale,
       rotation: o.rotation,
+      pivot: o.pivot ?? { x: 0.5, y: 0.5 },
       flipX: o.flipX,
       mask: o.cutout.mask,
       invert: o.cutout.invert,
@@ -134,8 +137,12 @@ export class WindowHoles {
       const h = s.h * ppm;
       ctx.save();
       // The canvas is the surface seen from inside: x from its left end, y down from the top.
-      ctx.translate((s.x + length / 2) * ppm, (bottom + height - s.y) * ppm);
+      // Turned around the pivot, then back to the centre to draw.
+      const ox = (s.pivot.x - 0.5) * w;
+      const oy = (s.pivot.y - 0.5) * h;
+      ctx.translate((s.x + length / 2) * ppm + ox, (bottom + height - s.y) * ppm - oy);
       ctx.rotate((s.rotation * Math.PI) / 180);
+      ctx.translate(-ox, oy);
       ctx.scale(s.flipX ? -1 : 1, 1);
       if (hole) {
         ctx.imageSmoothingEnabled = !s.pixelArt;

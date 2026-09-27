@@ -73,10 +73,16 @@ export function NumberField(props: { label: string; value: number; onChange(v: n
   );
 }
 
+/** Values are kept to thousandths at least (coordinates in millimetres), finer if the step is. */
+const PRECISION = 0.001;
+
 function round(v: number, step: number): number {
-  const digits = Math.max(0, Math.min(4, Math.ceil(-Math.log10(step))));
+  const digits = Math.max(0, Math.min(4, Math.ceil(-Math.log10(Math.min(step, PRECISION)))));
   return Number(v.toFixed(digits));
 }
+
+/** A slider's plain readout: up to three decimals, no trailing zeros. */
+const plain = (v: number) => String(round(v, PRECISION));
 
 /** First number in a formatted slider label ("−45°", "×1.5", "+12 px") — what the value field edits. */
 function numberIn(text: string): number | null {
@@ -102,7 +108,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
       field.current?.select();
     }
   });
-  const text = props.format ? props.format(props.value) : props.value.toFixed(2);
+  const text = props.format ? props.format(props.value) : plain(props.value);
   // Percent labels show value × 100, so typed numbers are scaled back.
   const scale = text.trim().endsWith('%') ? 100 : 1;
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, round(v, props.step)));
@@ -142,7 +148,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
             e.preventDefault();
             const next = clamp(props.value + (e.key === 'ArrowUp' ? props.step : -props.step));
             props.onChange(next);
-            const shown = String(numberIn(props.format ? props.format(next) : next.toFixed(2)) ?? '');
+            const shown = String(numberIn(props.format ? props.format(next) : plain(next)) ?? '');
             untouched.current = shown;
             setDraft(shown);
           }

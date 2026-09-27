@@ -79,7 +79,7 @@ await page.evaluate(async () => {
 
 // The editor, room tab: the spawn marker stands at the Матия's feet, the spawn section is open.
 await clickText('Меню');
-await clickText('Объекты', '.menu-pop button');
+await clickText('Редактор');
 await sleep(1500);
 await clickText('Комната');
 await sleep(800);

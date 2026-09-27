@@ -60,7 +60,7 @@ await page.evaluate(async () => {
 });
 await page.screenshot({ path: `${OUT}/texture-leaves.png` });
 await page.screenshot({ path: `${OUT}/texture-leaves-zoom.png`, clip: { x: 440, y: 250, width: 400, height: 300 } });
-await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Создать объект')?.click());
+await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Редактор')?.click());
 await sleep(1200);
 await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Комната')?.click());
 await sleep(600);

@@ -97,6 +97,11 @@ export interface WallObject extends SubspaceObjectBase {
   local: Vec2;
   /** Distance from the surface, metres. */
   depthOffset: number;
+  /**
+   * The point it turns around, in its frame: (0,0) bottom-left, (1,1) top-right. `local` stays the
+   * picture's centre either way. Absent in older rooms = the centre.
+   */
+  pivot?: Vec2;
   /** Makes the object a window: it cuts a hole in its surface. The object's own picture is the frame. */
   cutout?: WindowCut;
 }
@@ -125,6 +130,21 @@ export interface SpatialObject extends SubspaceObjectBase {
    */
   tilt: { x: number; z: number };
   collision: { enabled: boolean; width: number; depth: number };
+  /** The soft spot under it on the floor. Absent in older rooms = the default one. */
+  shadow?: ObjectShadow;
+}
+
+/** An object's contact shadow: a soft oval on the floor under it that fades as it rises. */
+export interface ObjectShadow {
+  on: boolean;
+  /** 0..1, how dark its middle is. */
+  opacity: number;
+  /** Multiplies the default size (from the object's width): across and front-to-back. */
+  width: number;
+  depth: number;
+  /** Shift from under the object, metres (world x and z). */
+  x: number;
+  z: number;
 }
 
 export type SubspaceObject = WallObject | SpatialObject;

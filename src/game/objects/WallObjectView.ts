@@ -8,6 +8,7 @@ import { LAYER_GAP, ObjectView } from './ObjectView';
 const FLOAT_IN_DISTANCE = 0.35;
 
 const basis = new THREE.Matrix4();
+const CENTRE = { x: 0.5, y: 0.5 } as const;
 const axis = { right: new THREE.Vector3(), up: new THREE.Vector3(), normal: new THREE.Vector3() };
 
 /** A poster/picture/sign lying flat in a surface's plane — a wall, the floor or the ceiling. Never billboards. */
@@ -18,7 +19,6 @@ export class WallObjectView extends ObjectView<WallObject> {
     private room: RoomDimensions,
   ) {
     super(textures, object);
-    this.setAnchor(0.5, 0.5);
     this.init();
   }
 
@@ -31,8 +31,9 @@ export class WallObjectView extends ObjectView<WallObject> {
     return this.object.wallId;
   }
 
+  /** The quad hangs from its pivot, so turning it turns around that point. */
   protected anchor(): { x: number; y: number } {
-    return { x: 0.5, y: 0.5 };
+    return this.object.pivot ?? CENTRE;
   }
 
   protected placementKey(o: WallObject): string {
@@ -41,6 +42,8 @@ export class WallObjectView extends ObjectView<WallObject> {
 
   protected layout(): void {
     const o = this.object;
+    const pv = this.anchor();
+    this.setAnchor(pv.x, pv.y);
     const f = surfaceFrame(o.wallId, this.room);
     // On the surface (plus the chosen offset): the depth bias keeps it from z-fighting with the
     // surface, and a hair per poster under it keeps overlaps in order.
@@ -60,5 +63,8 @@ export class WallObjectView extends ObjectView<WallObject> {
     // While appearing, the poster drifts in along the surface normal and settles on it.
     const drift = (1 - Math.min(1, this.appear.value)) * FLOAT_IN_DISTANCE;
     this.group.position.set(this.px.update(dt) + n.x * drift, this.py.update(dt) + n.y * drift, this.pz.update(dt) + n.z * drift);
+    // `local` is the picture's centre: the pivot sits off it by its share of the (scaled) size.
+    const pv = this.anchor();
+    this.mesh.position.set((pv.x - 0.5) * this.mesh.scale.x, (pv.y - 0.5) * this.mesh.scale.y, 0);
   }
 }

@@ -10,6 +10,12 @@ export type CameraMode = 'follow' | 'editor';
 const THROW_DECAY = 5;
 /** FOV changes smaller than this don't rebuild the projection. */
 const FOV_EPSILON = 1e-3;
+/** Editor pan: metres per dragged pixel, per metre of camera distance (the room follows the hand). */
+const PAN_PER_PX = 0.0016;
+/** Editor pan with the keys: metres per second, per metre of camera distance. */
+const PAN_KEY_SPEED = 0.35;
+/** The free editor focus stays within this far of the room's centre. */
+const PAN_LIMIT = 60;
 
 /**
  * Pseudo-isometric orbit camera: narrow FOV, high pitch. Follows Матия softly; orbit and zoom
@@ -24,6 +30,11 @@ const FOV_EPSILON = 1e-3;
  */
 export class IsoCameraController {
   mode: CameraMode = 'follow';
+  /**
+   * Editor only: the camera is frozen where it is — no orbit, zoom, pan, and no glide to the
+   * selected object — so the room can be worked on without it drifting.
+   */
+  locked = false;
   private yaw = new Spring(CAMERA.defaultYaw, cameraSpring);
   private pitch = new Spring(CAMERA.defaultPitch, cameraSpring);
   private distance = new Spring(CAMERA.defaultDistance, cameraSpring);
@@ -104,9 +115,40 @@ export class IsoCameraController {
     this.pitch.target = clamp(this.pitch.target + 0.08, CAMERA.minPitch, CAMERA.maxPitch);
   }
 
+  /** Frozen by the editor's lock: input and glides leave it alone. */
+  private get frozen(): boolean {
+    return this.mode === 'editor' && this.locked;
+  }
+
+  /**
+   * Editor: slide the free focus over the room, as if dragging the floor — right drags it right,
+   * down pulls the far side closer. Speed grows with the distance, so it keeps under the hand.
+   */
+  pan(dxPx: number, dyPx: number): void {
+    if (this.mode !== 'editor' || this.frozen) return;
+    const k = PAN_PER_PX * this.distance.value;
+    this.panBy(-dxPx * k, dyPx * k);
+  }
+
+  /** Editor: pan with the movement keys; `x` right, `z` towards the far side, each -1..1. */
+  panKeys(x: number, z: number, dt: number): void {
+    if (this.mode !== 'editor' || this.frozen || (x === 0 && z === 0)) return;
+    const k = PAN_KEY_SPEED * this.distance.value * dt;
+    this.panBy(x * k, z * k);
+  }
+
+  /** Moves the focus `right` metres to the screen's right and `ahead` metres away from the camera. */
+  private panBy(right: number, ahead: number): void {
+    const yaw = this.yaw.value;
+    const dx = Math.cos(yaw) * right - Math.sin(yaw) * ahead;
+    const dz = -Math.sin(yaw) * right - Math.cos(yaw) * ahead;
+    this.fx.target = clamp(this.fx.target + dx, -PAN_LIMIT, PAN_LIMIT);
+    this.fz.target = clamp(this.fz.target + dz, -PAN_LIMIT, PAN_LIMIT);
+  }
+
   /** Editor mode: glide the free focus towards something (e.g. the selected object). */
   lookAt(x: number, y: number, z: number): void {
-    if (this.mode !== 'editor') return;
+    if (this.mode !== 'editor' || this.frozen) return;
     this.fx.target = x;
     this.fy.target = y;
     this.fz.target = z;
@@ -114,16 +156,19 @@ export class IsoCameraController {
 
   exitEditor(): void {
     this.mode = 'follow';
+    this.yawVelocity = 0;
     this.distance.target = this.userDistance;
     this.pitch.target = clamp(this.pitch.target - 0.08, CAMERA.minPitch, CAMERA.maxPitch);
   }
 
   beginDrag(): void {
+    if (this.frozen) return;
     this.dragging = true;
     this.yawVelocity = 0;
   }
 
   drag(dxPx: number, dyPx: number, dt: number): void {
+    if (this.frozen) return;
     if (this.firstPersonOn) {
       this.look(dxPx * FIRST_PERSON.dragSpeed, dyPx * FIRST_PERSON.dragSpeed);
       return;
@@ -150,11 +195,12 @@ export class IsoCameraController {
   }
 
   rotateBy(radians: number): void {
+    if (this.frozen) return;
     this.yaw.target += radians;
   }
 
   zoom(steps: number): void {
-    if (this.overscrolled(steps)) return;
+    if (this.frozen || this.overscrolled(steps)) return;
     const next = this.distance.target * Math.pow(CAMERA.zoomStep, steps);
     this.distance.target = clamp(next, CAMERA.minDistance, CAMERA.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
@@ -162,6 +208,7 @@ export class IsoCameraController {
 
   /** Pinch: multiply the distance directly, so the room follows the fingers. */
   zoomScale(scale: number): void {
+    if (this.frozen) return;
     if (scale > 0 && this.overscrolled(Math.log(scale) / Math.log(CAMERA.zoomStep))) return;
     this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, CAMERA.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;

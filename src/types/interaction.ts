@@ -34,14 +34,19 @@ export type Audience = 'all' | 'self';
 export type VarOp = 'set' | 'add' | 'toggle';
 
 export type InteractionAction =
-  | { type: 'showText'; text: string; seconds: number }
+  /**
+   * Over the object, or — `atPoint` — at a point: `relative` measures x/y/z from the object,
+   * otherwise from the room's centre on the floor. Older rules have none of these: over the object.
+   */
+  | { type: 'showText'; text: string; seconds: number; atPoint?: boolean; relative?: boolean; x?: number; y?: number; z?: number }
   | { type: 'playAnimation'; mode: 'play' | 'stop' | 'toggle' | 'once' }
   | { type: 'setSprite'; assetId: AssetId | null; frameCount: number }
   | { type: 'setVisibility'; mode: ToggleMode }
   | { type: 'setCollision'; mode: ToggleMode }
   | { type: 'setEnabled'; mode: ToggleMode }
   | { type: 'moveObject'; relative: boolean; x: number; y: number; z: number }
-  | { type: 'moveMatia'; x: number; z: number }
+  /** `relative`: x/z measured from the object (older rules: from the room's centre). */
+  | { type: 'moveMatia'; x: number; z: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
   | { type: 'showImage'; assetId: AssetId | null; seconds: number }
   | { type: 'setLocalVar'; name: string; op: VarOp; value: VarValue }

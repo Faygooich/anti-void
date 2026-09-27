@@ -26,6 +26,9 @@ import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RuleBuilder } from './RuleBuilder';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { useCoordMarkers } from './useCoordMarkers';
+import { PivotPicker, withAnchor } from './PivotPicker';
+import { ShadowSection } from './ShadowSection';
+import { VariablesSection } from './VariablesSection';
 import { WindowSection } from './WindowSection';
 
 /** Owner edits are streamed to the authority at most this often while dragging sliders. */
@@ -236,6 +239,12 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
         ) : (
           <Slider label={t('rotation')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
         )}
+        <PivotPicker
+          label={obj.kind === 'spatial' ? t('anchorPoint') : t('pivotPoint')}
+          hint={obj.kind === 'spatial' ? t('anchorPointHint') : t('pivotPointHint')}
+          value={obj.kind === 'spatial' ? obj.anchor : (obj.pivot ?? { x: 0.5, y: 0.5 })}
+          onChange={(v) => set(withAnchor(obj, v))}
+        />
         <Toggle label={t('flip')} checked={obj.flipX} onChange={(flipX) => set({ ...obj, flipX })} />
         <Toggle label={t('pixelArt')} checked={obj.sprite.pixelArt} onChange={(pixelArt) => set({ ...obj, sprite: { ...obj.sprite, pixelArt } })} />
       </Section>
@@ -276,7 +285,6 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
               <NumberField label="Y" value={obj.position.y} min={0} max={room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
               <NumberField label="Z" value={obj.position.z} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
             </div>
-            <Slider label={t('anchorY')} value={obj.anchor.y} min={0} max={1} step={0.01} onChange={(y) => set({ ...obj, anchor: { ...obj.anchor, y } })} />
           </>
         )}
       </Section>
@@ -315,6 +323,8 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
       {!(obj.kind === 'wall' && obj.cutout) && <GlowSection obj={obj} set={set} />}
 
+      {obj.kind === 'spatial' && <ShadowSection obj={obj} set={set} />}
+
       <Section title={t('section_hitbox')}>
         <HitboxEditor obj={obj} set={set} update={update} assets={props.assets} />
       </Section>
@@ -322,6 +332,8 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
       <Section title={t('section_interaction')} right={obj.rules.length ? <span className="tiny muted">{obj.rules.length}</span> : undefined}>
         <RuleBuilder rules={obj.rules} onChange={(rules) => set({ ...obj, rules })} assets={props.assets} game={game} obj={obj} />
       </Section>
+
+      <VariablesSection obj={obj} set={set} game={game} />
     </div>
   );
 }
@@ -336,6 +348,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const { game } = props;
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
+  const cameraLocked = useStore(game.stores.cameraLocked);
   const [choosing, setChoosing] = useState(props.startWith === 'choose');
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
@@ -423,6 +436,19 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </h2>
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
+        </Button>
+      </div>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <span className="tiny muted grow">{cameraLocked ? t('cameraLockedHint') : t(touch ? 'cameraPanHintTouch' : 'cameraPanHint')}</span>
+        <Button
+          size="sm"
+          variant={cameraLocked ? 'accent' : 'default'}
+          aria-pressed={cameraLocked}
+          title={cameraLocked ? t('cameraUnlock') : t('cameraLock')}
+          onClick={() => game.setCameraLocked(!cameraLocked)}
+          style={{ flex: 'none' }}
+        >
+          {cameraLocked ? t('cameraLocked') : t('cameraFreeze')}
         </Button>
       </div>
       {!choosing && (

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { particleKey, type ParticleKey } from '../../model/particles';
+import type { SpriteTexture } from '../rendering/TextureCache';
 import type { CharacterFxEvent } from './CharacterAnimator';
 
 const GLYPH_SECONDS = 1.2;
@@ -58,6 +60,17 @@ interface Item {
   age: number;
   x: number;
   y: number;
+  /** Width and height against the square a drawn glyph fills (an own picture keeps its shape). */
+  aspect: { w: number; h: number };
+}
+
+/** A picture fitted into the unit square, keeping its proportions. */
+function fit(tex: THREE.Texture): { w: number; h: number } {
+  const img = tex.image as { width?: number; height?: number } | undefined;
+  const w = img?.width ?? 1;
+  const h = img?.height ?? 1;
+  if (!w || !h) return { w: 1, h: 1 };
+  return w >= h ? { w: 1, h: h / w } : { w: w / h, h: 1 };
 }
 
 /**
@@ -67,6 +80,12 @@ interface Item {
 export class CharacterFx {
   readonly group = new THREE.Group();
   private items: Item[] = [];
+  /** The owner's own pictures for some particles; a picture not loaded yet leaves the drawn one. */
+  private images = new Map<ParticleKey, SpriteTexture>();
+
+  setImages(images: Map<ParticleKey, SpriteTexture>): void {
+    this.images = images;
+  }
 
   /** `height` is the top of the head above the feet. */
   spawn(ev: CharacterFxEvent, height: number): void {
@@ -75,18 +94,18 @@ export class CharacterFx {
       old.sprite.removeFromParent();
       old.sprite.material.dispose();
     }
-    const material = new THREE.SpriteMaterial({
-      map: ev.kind === 'glyph' ? glyphTexture(ev.text) : ringTexture(),
-      transparent: true,
-      depthWrite: false,
-    });
+    const key = particleKey(ev);
+    const own = key ? this.images.get(key) : undefined;
+    const map = own?.ready ? own.texture : ev.kind === 'glyph' ? glyphTexture(ev.text) : ringTexture();
+    const material = new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false });
+    const aspect = own?.ready ? fit(map) : { w: 1, h: 1 };
     const sprite = new THREE.Sprite(material);
     sprite.renderOrder = 10_000;
     const x = ev.kind === 'glyph' ? (Math.random() - 0.5) * 0.3 : 0;
     const y = ev.kind === 'glyph' ? height + 0.2 : height * 0.55;
     sprite.position.set(x, y, 0);
     this.group.add(sprite);
-    this.items.push({ sprite, kind: ev.kind, age: 0, x, y });
+    this.items.push({ sprite, kind: ev.kind, age: 0, x, y, aspect });
   }
 
   update(dt: number): void {
@@ -98,10 +117,12 @@ export class CharacterFx {
       if (it.kind === 'glyph') {
         const pop = Math.min(1, it.age / 0.12);
         it.sprite.position.y = it.y + GLYPH_RISE * (1 - (1 - u) * (1 - u));
-        it.sprite.scale.setScalar(GLYPH_SIZE * (0.6 + 0.4 * pop));
+        const s = GLYPH_SIZE * (0.6 + 0.4 * pop);
+        it.sprite.scale.set(s * it.aspect.w, s * it.aspect.h, 1);
         it.sprite.material.opacity = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
       } else {
-        it.sprite.scale.setScalar(RING_SIZE.from + (RING_SIZE.to - RING_SIZE.from) * (1 - (1 - u) * (1 - u)));
+        const s = RING_SIZE.from + (RING_SIZE.to - RING_SIZE.from) * (1 - (1 - u) * (1 - u));
+        it.sprite.scale.set(s * it.aspect.w, s * it.aspect.h, 1);
         it.sprite.material.opacity = 1 - u;
       }
     }

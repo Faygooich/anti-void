@@ -69,7 +69,7 @@ export function SpawnSection(props: { game: GameSession; edit: SpawnEdit }) {
   );
 }
 
-/** Picked spots are kept to centimetres so the fields read cleanly. */
+/** Picked spots are kept to millimetres so the fields read cleanly. */
 export function round(v: number): number {
-  return Math.round(v * 100) / 100;
+  return Math.round(v * 1000) / 1000;
 }

@@ -70,5 +70,6 @@ export function characterAssetIds(character: CharacterData): string[] {
     const a = character.parts[id].sprite.assetId;
     if (a) ids.add(a);
   }
+  for (const a of Object.values(character.particles ?? {})) if (a) ids.add(a);
   return [...ids];
 }

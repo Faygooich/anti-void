@@ -177,6 +177,11 @@ export interface CharacterData {
    * Матия always faces where it walks, whichever way the artist drew it.
    */
   artFacing: ArtFacing;
+  /**
+   * Pictures the owner put in place of the temperament's particles (see model/particles), keyed
+   * by the particle ("z", "♥", "ring"…). Absent or missing a key: the drawn default.
+   */
+  particles?: Partial<Record<string, string>>;
 }
 
 export type ArtFacing = 'left' | 'right';

@@ -4,6 +4,7 @@ import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
+import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../../game/camera/wallFade';
 import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
@@ -20,7 +21,7 @@ import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd'
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
-import { Button, Slider } from '../primitives/controls';
+import { Button, Select, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { canManage } from '../../types/player';
@@ -122,6 +123,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const touchMode = useStore(touchControls);
   const contrast = useStore(chatContrast);
   const fpsCap = useStore(frameRate);
+  const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
   const pointerLocked = useStore(game.stores.pointerLocked);
   const [firstPersonHint, setFirstPersonHint] = useState(false);
@@ -345,18 +347,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               {t('music')}
             </Button>
             {canEdit && (
-              <Button variant="primary" onClick={() => openEditor('choose')}>
-                {t('createObject')}
+              <Button variant="primary" onClick={() => openEditor(client.state.subspace.objects.length ? 'list' : 'choose')}>
+                {t('editor')}
               </Button>
             )}
             <div style={{ position: 'relative' }}>
               {menuPresence.mounted && (
                 <div className={`card menu-pop ${menuPresence.className}`}>
-                  {canEdit && (
-                    <Button variant="ghost" onClick={() => openEditor('list')}>
-                      {t('editObjects')}
-                    </Button>
-                  )}
                   {isOwner && (
                     <Button variant="ghost" onClick={closeMenu(() => setSettingsOpen(true))}>
                       {t('roomSettings')}
@@ -404,6 +401,23 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                         </button>
                       ))}
                     </div>
+                  </div>
+                  <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                    <Select<WallFadeMode>
+                      label={t('wallFade')}
+                      value={walls.mode}
+                      options={WALL_FADE_MODES.map((m) => ({ value: m, label: t(`wallFade_${m}`) }))}
+                      onChange={(mode) => setWallFade({ ...walls, mode })}
+                    />
+                    <Slider
+                      label={t('wallFadeOpacity')}
+                      value={walls.opacity}
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      format={(v) => `${Math.round(v * 100)}%`}
+                      onChange={(opacity) => setWallFade({ ...walls, opacity })}
+                    />
                   </div>
                   {touch && (
                     <>

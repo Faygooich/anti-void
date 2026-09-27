@@ -39,9 +39,10 @@ export class FxPlayer {
     const now = performance.now();
     switch (fx.kind) {
       case 'text': {
-        const bubble = { id: ++this.seq, anchor: `object:${fx.objectId}`, text: fx.text, until: now + fx.seconds * 1000 };
-        // One bubble per object at a time: a new line replaces the old one.
-        this.stores.bubbles.update((list) => [...list.filter((b) => b.anchor !== bubble.anchor), bubble]);
+        const bubble = { id: ++this.seq, anchor: `${fx.at ? 'point' : 'object'}:${fx.objectId}`, text: fx.text, until: now + fx.seconds * 1000, point: fx.at };
+        // One line per object at a time (over it or at its point): a new one replaces the old one.
+        const mine = new Set([`object:${fx.objectId}`, `point:${fx.objectId}`]);
+        this.stores.bubbles.update((list) => [...list.filter((b) => !mine.has(b.anchor)), bubble]);
         break;
       }
       case 'image':

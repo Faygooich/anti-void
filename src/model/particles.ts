@@ -1,0 +1,37 @@
+import type { AnimationProfile, EmoteId } from '../types/character';
+
+/**
+ * The little effects over a Матия that its owner can swap for pictures of their own: the glyphs
+ * its emotes let out (a sleepy "z", the Diva's hearts and sparkles, a "!" or "?") and the Void
+ * Spirit's ripple ring. The Counter's digits and signs stay text — they are what it counts.
+ */
+export const CUSTOM_PARTICLES = ['z', '…', '♥', '✦', '!', '?', '♪', 'ring'] as const;
+export type ParticleKey = (typeof CUSTOM_PARTICLES)[number];
+
+/** Which of those each emote lets out (kept honest by a test against game/character/emotes.ts). */
+export const EMOTE_PARTICLES: Partial<Record<EmoteId, readonly ParticleKey[]>> = {
+  goodNight: ['z'],
+  faceDesk: ['…'],
+  airKiss: ['♥'],
+  paparazzi: ['✦'],
+  mindPalace: ['!'],
+  dissolve: ['ring'],
+  dive: ['ring'],
+  ripple: ['ring'],
+  forgotWhy: ['!', '?'],
+  pardon: ['?'],
+  radioExercise: ['♪'],
+};
+
+/** The particles a temperament shows, in the order above; empty when it has none. */
+export function profileParticles(profile: Pick<AnimationProfile, 'emotes' | 'idleGags'>): ParticleKey[] {
+  const found = new Set<ParticleKey>();
+  for (const e of [...profile.emotes, ...(profile.idleGags ?? [])]) for (const k of EMOTE_PARTICLES[e] ?? []) found.add(k);
+  return CUSTOM_PARTICLES.filter((k) => found.has(k));
+}
+
+/** The particle an effect event is, when it is one that can be swapped. */
+export function particleKey(ev: { kind: 'glyph'; text: string } | { kind: 'ring' }): ParticleKey | null {
+  if (ev.kind === 'ring') return 'ring';
+  return (CUSTOM_PARTICLES as readonly string[]).includes(ev.text) ? (ev.text as ParticleKey) : null;
+}

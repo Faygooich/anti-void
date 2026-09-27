@@ -9,6 +9,7 @@ import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
+import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
 import { CharacterFx } from './CharacterFx';
 import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
@@ -99,6 +100,8 @@ export class SpriteCharacterRenderer {
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
   private readonly fx = new CharacterFx();
+  /** The owner's particle pictures, held while this character shows them. */
+  private particleImages = new Map<ParticleKey, { assetId: string; texture: SpriteTexture }>();
   /** Cuts the figure at the floor while an emote sinks it below (stairs down, diving). */
   private readonly floorClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly floorClipList = [this.floorClip];
@@ -183,6 +186,7 @@ export class SpriteCharacterRenderer {
     this.armRig = computeRig(this.layoutCache);
     this.animator.setRig(this.armRig);
     this.scaleGroup.scale.setScalar(character.proportions.height);
+    this.bindParticles(character);
     const layout = this.layoutCache;
     for (const id of BONE_ORDER) {
       const part = layout.parts[id];
@@ -306,6 +310,22 @@ export class SpriteCharacterRenderer {
   /** See PoseOverlay; null removes it. */
   setOverlay(overlay: PoseOverlay | null): void {
     this.animator.setOverlay(overlay);
+  }
+
+  /** Takes hold of the owner's particle pictures (and lets go of those no longer used). */
+  private bindParticles(character: CharacterData): void {
+    const want = character.particles ?? {};
+    for (const [key, held] of [...this.particleImages]) {
+      if (want[key] === held.assetId) continue;
+      held.texture.release();
+      this.particleImages.delete(key);
+    }
+    for (const key of CUSTOM_PARTICLES) {
+      const assetId = want[key];
+      if (!assetId || this.particleImages.has(key)) continue;
+      this.particleImages.set(key, { assetId, texture: this.textures.acquire(assetId, false, 'thing', 1, 1) });
+    }
+    this.fx.setImages(new Map([...this.particleImages].map(([k, v]) => [k, v.texture])));
   }
 
   /** Spawns a little effect over the Матия (a digit, a ripple), as an emote would. */
@@ -508,6 +528,8 @@ export class SpriteCharacterRenderer {
       node.mesh.material.dispose();
     }
     this.fx.dispose();
+    for (const held of this.particleImages.values()) held.texture.release();
+    this.particleImages.clear();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     this.root.removeFromParent();

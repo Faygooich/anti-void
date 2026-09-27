@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import { OCCLUSION } from '../../config/render';
-import type { SurfaceId } from '../../types/subspace';
+import { wallFrame } from '../../model/walls';
+import { WALL_IDS, type SurfaceId } from '../../types/subspace';
 import type { RoomView } from '../room/RoomView';
+import { wallFade } from './wallFade';
 
 /**
- * Makes walls and the ceiling step aside: rays go from the camera to a few points on the
- * watched targets (Матия's feet, body, head); any room surface hit before a target fades out on
- * its own spring and comes back once it no longer blocks the view. Only the surfaces actually in
- * the way fade — never the whole room.
+ * Makes walls and the ceiling step aside. By default rays go from the camera to a few points on
+ * the watched targets (Матия's feet, body, head); any room surface hit before a target fades out
+ * on its own spring and comes back once it no longer blocks the view. The player can instead
+ * choose a fixed set (see `wallFade`): the wall facing the camera, the two or three facing it with
+ * the ceiling, all walls, or all walls and the ceiling — and how see-through they get.
  */
 export class OcclusionFader {
   private raycaster = new THREE.Raycaster();
@@ -20,7 +23,15 @@ export class OcclusionFader {
     private readonly camera: THREE.Camera,
   ) {}
 
-  update(targets: readonly THREE.Vector3[], heightScale: number): void {
+  /** `inHead`: looking out of the Матия's eyes — nothing steps aside then. */
+  update(targets: readonly THREE.Vector3[], heightScale: number, inHead = false): void {
+    const { mode, opacity } = wallFade.get();
+    const faded = inHead ? new Set<SurfaceId>() : mode === 'blocking' ? this.blocking(targets, heightScale) : this.chosen(mode);
+    for (const s of this.room.surfaces.values()) s.opacity.target = faded.has(s.id) ? opacity : 1;
+  }
+
+  /** The surfaces in the way between the camera and the targets. */
+  private blocking(targets: readonly THREE.Vector3[], heightScale: number): Set<SurfaceId> {
     const blocking = new Set<SurfaceId>();
     const origin = this.camera.position;
     // Surfaces taken away are never in the way.
@@ -42,6 +53,33 @@ export class OcclusionFader {
         }
       }
     }
-    for (const s of this.room.surfaces.values()) s.opacity.target = blocking.has(s.id) ? OCCLUSION.fadedOpacity : 1;
+    return blocking;
+  }
+
+  /** A fixed set, by where the camera looks from (seen from the room's centre). */
+  private chosen(mode: Exclude<ReturnType<typeof wallFade.get>['mode'], 'blocking'>): Set<SurfaceId> {
+    const out = new Set<SurfaceId>();
+    if (mode === 'walls' || mode === 'all') {
+      for (const w of WALL_IDS) out.add(w);
+      if (mode === 'all') out.add('ceiling');
+      return out;
+    }
+    const dims = this.room.dimensions;
+    const cam = this.camera.position;
+    // How squarely each wall faces the camera: its outward normal against the way to the camera.
+    const facing = WALL_IDS.map((w) => {
+      const n = wallFrame(w, dims).normal;
+      return { w, dot: -(n.x * cam.x + n.z * cam.z) };
+    }).sort((a, b) => b.dot - a.dot);
+    if (mode === 'front1') {
+      out.add(facing[0]!.w);
+      return out;
+    }
+    // Any wall turned towards the camera (two, or one when looking straight at it) — never fewer
+    // than the most facing one — and the ceiling counts as one more.
+    for (const f of facing) if (f.dot > 1e-3) out.add(f.w);
+    out.add(facing[0]!.w);
+    out.add('ceiling');
+    return out;
   }
 }

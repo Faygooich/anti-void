@@ -17,6 +17,8 @@ export interface Bubble {
   anchor: string;
   text: string;
   until: number;
+  /** A line shown at a point of the room rather than over its object. */
+  point?: { x: number; y: number; z: number };
 }
 
 export interface ShownImage {
@@ -92,6 +94,8 @@ export class GameStores {
   readonly image = new Store<ShownImage | null>(null);
   readonly editor = new Store<EditorUiState>({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   readonly anchors = new ScreenAnchors();
+  /** The editor camera is frozen in place. */
+  readonly cameraLocked = new Store(false);
   /** Bumps on any user input — the HUD uses it to fade out when idle. */
   readonly activity = new Store(0);
   /** The chat window's lines (only what happened while you were here — nothing is stored). */

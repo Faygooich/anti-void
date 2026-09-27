@@ -69,7 +69,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             <PartPanel key={partId} character={character} partId={partId} update={update} assets={app.persistence.assets} />
           </div>
         ) : (
-          <ProfileStep character={character} update={update} onEmote={playEmote} />
+          <ProfileStep character={character} update={update} onEmote={playEmote} assets={app.persistence.assets} />
         )}
       </aside>
 

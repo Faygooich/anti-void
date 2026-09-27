@@ -18,7 +18,13 @@ export function objectColliders(o: SpatialObject): Aabb[] {
     const hw = (o.collision.width * o.scale) / 2;
     const hd = depth / 2;
     if (hw <= 0 || hd <= 0) return [];
-    return [{ minX: o.position.x - hw, maxX: o.position.x + hw, minZ: o.position.z - hd, maxZ: o.position.z + hd, minY: bottom, maxY: bottom + h, id: o.id }];
+    // The box sits under the picture's middle, which is off the position when the anchor is not
+    // centred across (only a fixed sprite has a known across; a turning one stays centred).
+    const along = o.billboard === 'none' ? (0.5 - o.anchor.x) * w : 0;
+    const a = (o.rotation * Math.PI) / 180;
+    const cx = o.position.x + along * Math.cos(a);
+    const cz = o.position.z - along * Math.sin(a);
+    return [{ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd, minY: bottom, maxY: bottom + h, id: o.id }];
   }
   // Sprites that turn to the camera are treated as lying along x; fixed ones use their rotation.
   const angle = o.billboard === 'none' ? (o.rotation * Math.PI) / 180 : 0;
@@ -26,9 +32,10 @@ export function objectColliders(o: SpatialObject): Aabb[] {
   const sin = Math.sin(angle);
   const out: Aabb[] = [];
   for (const r of o.hitbox.rects) {
-    let x0 = (r.x - o.anchor.x) * w;
-    let x1 = (r.x + r.w - o.anchor.x) * w;
-    if (o.flipX) [x0, x1] = [-x1, -x0];
+    // A flipped picture is mirrored inside its quad (the quad itself stays where the anchor puts it).
+    const u0 = o.flipX ? 1 - r.x - r.w : r.x;
+    const x0 = (u0 - o.anchor.x) * w;
+    const x1 = (u0 + r.w - o.anchor.x) * w;
     const corners = [
       [x0, -depth / 2],
       [x1, -depth / 2],
@@ -67,11 +74,11 @@ function tiltedColliders(o: SpatialObject, w: number, h: number, depth: number):
   };
   const parts =
     o.hitbox.mode === 'sprite' || !o.hitbox.rects.length
-      ? [{ x0: (-o.collision.width * o.scale) / 2, x1: (o.collision.width * o.scale) / 2, y0: -o.anchor.y * h, y1: (1 - o.anchor.y) * h, d: depth }]
+      ? [{ x0: (-o.collision.width * o.scale) / 2 + (0.5 - o.anchor.x) * w, x1: (o.collision.width * o.scale) / 2 + (0.5 - o.anchor.x) * w, y0: -o.anchor.y * h, y1: (1 - o.anchor.y) * h, d: depth }]
       : o.hitbox.rects.map((r) => {
-          let x0 = (r.x - o.anchor.x) * w;
-          let x1 = (r.x + r.w - o.anchor.x) * w;
-          if (o.flipX) [x0, x1] = [-x1, -x0];
+          const u0 = o.flipX ? 1 - r.x - r.w : r.x;
+          const x0 = (u0 - o.anchor.x) * w;
+          const x1 = (u0 + r.w - o.anchor.x) * w;
           return { x0, x1, y0: (r.y - o.anchor.y) * h, y1: (r.y + r.h - o.anchor.y) * h, d: depth };
         });
   const out: Aabb[] = [];

@@ -5,7 +5,7 @@ import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
 import { ambienceAssetIds } from '../model/ambience';
 import type { CharacterData, Vec2 } from '../types/character';
-import type { TriggerType } from '../types/interaction';
+import type { TriggerType, VarValue } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
 import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
@@ -154,6 +154,10 @@ export class RoomClient {
 
   setSpawn(spawn: Vec2): void {
     this.send({ type: 'SPAWN', spawn });
+  }
+
+  setVariable(name: string, value: VarValue): void {
+    this.send({ type: 'VAR_SET', name, value });
   }
 
   setAmbience(ambience: RoomAmbience): void {
