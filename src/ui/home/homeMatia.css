@@ -4,13 +4,14 @@
 }
 
 /*
- * Over the page and the "What's new" card (30), under dialogs (40) and toasts (50). It lets every
+ * Over the page, under every window: the "What's new" card (30), dialogs (40) and toasts (50) —
+ * it sits in the home .screen, the stacking context the card and the dialogs share. It lets every
  * click through; the Матия's own presses are caught by the controller.
  */
 .home-matia-layer {
   position: fixed;
   inset: 0;
-  z-index: 35;
+  z-index: 20;
   pointer-events: none;
 }
 .home-matia-layer canvas {

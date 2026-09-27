@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isActionKey, type KeyAction } from '../../game/input/keybinds';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -62,6 +62,12 @@ export function HomeMatia(props: {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const ctrlRef = useRef<HomeMatiaController | null>(null);
+  /*
+   * The layer lives in the screen, not in <body>: a fixed .screen is a stacking context of its own,
+   * so only there does its z-index sit under the screen's windows ("What's new", dialogs).
+   */
+  const [layerHost, setLayerHost] = useState<Element | null>(null);
+  useLayoutEffect(() => setLayerHost(hostRef.current?.closest('.screen') ?? document.body), []);
   const initial = useRef(props.character);
   const news = useRef(props.newsUnseen);
   news.current = props.newsUnseen;
@@ -101,7 +107,7 @@ export function HomeMatia(props: {
       ctrl.dispose();
       ctrlRef.current = null;
     };
-  }, [props.assets]);
+  }, [props.assets, layerHost]);
 
   useEffect(() => {
     ctrlRef.current?.setCharacter(props.character);
@@ -114,12 +120,13 @@ export function HomeMatia(props: {
   return (
     <div ref={hostRef} className={`home-matia ${props.className ?? ''}`}>
       {/* The Матия is drawn on a layer over the whole page; this box is only its home in the layout. */}
-      {createPortal(
-        <div className="home-matia-layer" aria-hidden>
-          <canvas ref={canvasRef} />
-        </div>,
-        document.body,
-      )}
+      {layerHost &&
+        createPortal(
+          <div className="home-matia-layer" aria-hidden>
+            <canvas ref={canvasRef} />
+          </div>,
+          layerHost,
+        )}
     </div>
   );
 }

@@ -879,9 +879,15 @@ export class HomeMatiaController {
     html.toggle('hm-grabbing', grabbing);
   }
 
+  /** A window (the "What's new" card, a dialog, a toast) covers the Матия at this point. */
+  private covered(x: number, y: number): boolean {
+    return !!document.elementFromPoint(x, y)?.closest('.whats-new, .whats-new-btn, .dialog-backdrop, .toasts');
+  }
+
   private onDown(e: PointerEvent): void {
     this.pointer = { x: e.clientX, y: e.clientY };
     this.activity();
+    if (this.covered(e.clientX, e.clientY)) return;
     const part = this.partAt(e.clientX, e.clientY);
     const guest = part ? null : this.guestAt(e.clientX, e.clientY);
     const nearHand = !part && !guest && this.highFive.up;
@@ -906,7 +912,7 @@ export class HomeMatiaController {
     this.activity();
     const p = this.press;
     if (!p || p.id !== e.pointerId) {
-      const over = !!this.partAt(e.clientX, e.clientY) || !!this.guestAt(e.clientX, e.clientY);
+      const over = !this.covered(e.clientX, e.clientY) && (!!this.partAt(e.clientX, e.clientY) || !!this.guestAt(e.clientX, e.clientY));
       if (over !== this.hovering) {
         this.hovering = over;
         this.setCursor(over, false);
