@@ -56,8 +56,11 @@ export interface SettingsPatch {
 
 export type ModerationAction = 'kick' | 'ban' | 'unban' | 'makeEditor' | 'removeEditor' | 'mute' | 'unmute';
 
-/** Why someone was shown out: by the owner, banned here, the rules changed, or the account itself was banned. */
-export type KickReason = 'kick' | 'ban' | 'access' | 'account';
+/**
+ * Why someone was shown out: by the owner, banned here, the rules changed, the account itself was
+ * banned, or the same account came into this room from another tab or device.
+ */
+export type KickReason = 'kick' | 'ban' | 'access' | 'account' | 'elsewhere';
 
 export interface ChatMessage {
   id: string;

@@ -219,7 +219,7 @@ export function WorldsScreen() {
                 {s.name.slice(0, 1).toUpperCase()}
               </span>
               <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
-                <span className="row" style={{ gap: 8 }}>
+                <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
                   <strong className="ellipsis" style={{ fontWeight: 600 }}>
                     {s.name}
                   </strong>

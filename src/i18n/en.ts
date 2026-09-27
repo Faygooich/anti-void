@@ -673,6 +673,7 @@ export const en: Record<MessageKey, string> = {
   staff_user: '',
   role_admin: 'admin',
   kicked_account: 'Your account was banned by the administration.',
+  kicked_elsewhere: 'You came into this subspace from another tab or device.',
 
   // admin
   admin: 'Admin',

@@ -151,6 +151,8 @@ textarea {
   position: fixed;
   inset: 0;
   display: grid;
+  /* One column no wider than the screen: an unbreakable row inside a card must not widen it past a phone. */
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding: 24px;
   overflow: auto;

@@ -438,6 +438,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         )}
 
+        {/* On a PC the controls line is long: it waits at the top, clear of the buttons and the chat below. */}
+        {!touch && showControls && !editor.active && !firstPerson && (
+          <div className="hud-tc">
+            <div className="hint-pill float-in tiny muted">{t('controlsHint', { walk: walkLabel(lang, binds), run: keyOf('run'), jump: keyOf('jump'), interact: keyOf('interact') })}</div>
+          </div>
+        )}
+
         <div className="hud-bc">
           {hint && !editor.active ? (
             touch ? (
@@ -460,12 +467,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </div>
             )
           ) : (
+            touch &&
             showControls &&
-            !editor.active && (
-              <div className="hint-pill float-in tiny muted">{touch
-                  ? t(touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick')
-                  : t('controlsHint', { walk: walkLabel(lang, binds), run: keyOf('run'), jump: keyOf('jump'), interact: keyOf('interact') })}</div>
-            )
+            !editor.active && <div className="hint-pill float-in tiny muted">{t(touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick')}</div>
           )}
         </div>
       </div>

@@ -690,6 +690,7 @@ export const ru = {
   staff_user: '',
   role_admin: 'админ',
   kicked_account: 'Аккаунт заблокирован администрацией.',
+  kicked_elsewhere: 'Вы зашли в этот сабспейс с другой вкладки или устройства.',
 
   // admin
   admin: 'Админка',

@@ -394,8 +394,9 @@ export class RoomAuthority {
       this.error(session, admission.code);
       return;
     }
-    const previous = this.players.get(member.id);
-    if (previous) previous.link.close(); // the same person reconnecting from another tab
+    // The same person from another tab or device: the old one is told why it goes, so it leaves
+    // instead of taking the link drop for a blip and rejoining (which would push this one out).
+    if (this.players.has(member.id)) this.kick(member.id, 'elsewhere');
     if (this.players.size >= NET.maxPlayers && admission.role === 'guest') return this.error(session, 'roomFull');
     session.member = member;
 

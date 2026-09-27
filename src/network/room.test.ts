@@ -139,6 +139,17 @@ describe('room authority over loopback links', () => {
     expect(fx).toContain('text');
   });
 
+  it('shows the older tab of the same account out with a reason, so it does not rejoin', async () => {
+    const { authority } = room();
+    const first = connect(authority, OWNER);
+    await tick();
+    const second = connect(authority, OWNER);
+    await tick(80);
+    expect(first.kicked).toEqual(['elsewhere']);
+    expect(second.kicked).toEqual([]);
+    expect(second.client.role.get()).toBe('owner');
+  });
+
   it('runs the actions after a pause later, and ignores the rule while it waits', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

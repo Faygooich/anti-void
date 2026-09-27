@@ -41,9 +41,9 @@ function shortDate(iso: string): string {
   return `${d}.${m}.${y!.slice(2)}`;
 }
 
-/** "26w39a · 27.09.26" for a versioned update, the date alone for the older ones. */
+/** "26w39a" for a versioned update (the version already says when), the date for the older ones. */
 function updateLabel(e: ChangelogEntry): string {
-  return e.version ? `${e.version} · ${shortDate(e.date)}` : shortDate(e.date);
+  return e.version ?? shortDate(e.date);
 }
 
 /** "24 сентября 2026" / "September 24, 2026" — a day heading in the history. */

@@ -248,6 +248,19 @@
   left: 50%;
   bottom: 18px;
   transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 32px));
+  text-align: center;
+  pointer-events: none;
+}
+/* The controls line on a PC: top centre, between "Your Matia" and the players, never over buttons. */
+.hud-tc {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: max(240px, calc(100vw - 2 * 240px));
+  text-align: center;
   pointer-events: none;
 }
 .players {
