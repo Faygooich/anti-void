@@ -668,8 +668,26 @@ export class AppDatabase {
     return (this.db.prepare('SELECT kind FROM subspace_members WHERE subspace_id = ? AND user_id = ?').all(subspaceId, userId) as { kind: MemberKind }[]).map((r) => r.kind);
   }
 
-  stats(): { users: number; subspaces: number } {
+  stats(): { users: number; subspaces: number; matias: number; guestbook: number } {
     const n = (sql: string) => (this.db.prepare(sql).get() as { n: number }).n;
-    return { users: n('SELECT COUNT(*) AS n FROM users'), subspaces: n('SELECT COUNT(*) AS n FROM subspaces') };
+    return {
+      users: n('SELECT COUNT(*) AS n FROM users'),
+      subspaces: n('SELECT COUNT(*) AS n FROM subspaces'),
+      matias: n('SELECT COUNT(*) AS n FROM matias'),
+      guestbook: n('SELECT COUNT(*) AS n FROM guestbook_entries'),
+    };
+  }
+
+  /** A consistent copy of the whole database in one file (WAL included), taken while the server runs. */
+  snapshotTo(file: string): void {
+    this.db.prepare('VACUUM INTO ?').run(file);
+  }
+
+  getMeta(key: string): string | null {
+    return (this.db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null;
+  }
+
+  setMeta(key: string, value: string): void {
+    this.db.prepare('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(key, value);
   }
 }

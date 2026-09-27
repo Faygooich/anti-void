@@ -14,6 +14,7 @@ import { APP_VERSION } from '../src/config/app';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
 import { createApi } from './api';
+import { backupSettingsFromEnv, startDailyBackup } from './backup';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
 import { FsAssetRepository } from './fsAssets';
@@ -106,6 +107,9 @@ http.listen(SERVER.port, SERVER.host, () => {
   console.log(`Anti-void server ${APP_VERSION}: ${stats.users} account(s), ${stats.subspaces} subspace(s), data in ${SERVER.dataDir}`);
   console.log(`  local:   http://localhost:${SERVER.port}`);
   for (const line of lanAddresses()) console.log(`  network: ${line}`);
+  const backup = backupSettingsFromEnv();
+  if (backup) startDailyBackup(db, SERVER.dataDir, backup);
+  else console.log('  backup:  off (set BACKUP_TELEGRAM_TOKEN and BACKUP_TELEGRAM_CHAT)');
 });
 
 const shutdown = () => {
