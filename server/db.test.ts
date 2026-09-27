@@ -112,3 +112,31 @@ describe('one @name space for players and subspaces', () => {
     db.close();
   });
 });
+
+describe('separateRoomsFromLogins', () => {
+  it('moves a subspace off a login, retargets portals and links, tells the owner once', async () => {
+    const db = new AppDatabase(':memory:');
+    const raw = (db as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    const fay = (await db.createUser('fay', 'secret-pass'))!;
+    const home = db.createSubspace(fay.id, 'fay_home', { ...createEmptySubspace('Home'), id: 's_home' })!;
+    const portal = { ...createEmptySubspace('Hall'), id: 's_hall' };
+    portal.objects = [{ ...(await import('../src/model/subspace')).createBlinkieObject('door', 0, 0) }];
+    (portal.objects[0]!.rules[0]!.actions[0] as { handle: string }).handle = '@Fay';
+    db.createSubspace(fay.id, 'hall', portal);
+    db.createSubspace(fay.id, 'fay_space', { ...createEmptySubspace('Taken'), id: 's_taken' });
+    // Before the rule: a subspace with a player's login.
+    raw.prepare('UPDATE subspaces SET handle = ? WHERE id = ?').run('fay', home.id);
+    raw.prepare(`INSERT INTO guestbook_entries(id, book_id, author_id, username, matia_name, text, portrait, drawing, link, created_at, created_ms)
+      VALUES ('g1', 's_hall', ?, 'fay', 'F', 'hi', NULL, NULL, 'fay', '2026-01-01', 0)`).run(fay.id);
+
+    expect(db.separateRoomsFromLogins()).toEqual([{ id: 's_home', from: 'fay', to: 'fay_space_2' }]);
+    expect(db.subspaceRow('s_home')!.handle).toBe('fay_space_2');
+    const hall = JSON.parse((raw.prepare("SELECT data FROM subspaces WHERE id = 's_hall'") as unknown as { get(): { data: string } }).get().data);
+    expect(hall.objects[0].rules[0].actions[0].handle).toBe('fay_space_2');
+    expect(db.guestbookGet('s_hall', 'g1')?.link).toBe('fay_space_2');
+    expect(db.separateRoomsFromLogins()).toEqual([]);
+    expect(db.takeRenameNotices(fay.id)).toEqual([{ from: 'fay', to: 'fay_space_2', name: 'Home' }]);
+    expect(db.takeRenameNotices(fay.id)).toEqual([]);
+    db.close();
+  });
+});

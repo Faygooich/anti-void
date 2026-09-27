@@ -273,6 +273,11 @@ export class ServerBackend implements Backend {
     this.account.username = user.username;
   }
 
+  /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
+  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[] }> {
+    return this.api('/me/notices');
+  }
+
   async logoutEverywhere(): Promise<void> {
     await this.accountCall('/me/logout-all', {});
   }

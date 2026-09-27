@@ -22,7 +22,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback<Push>((text, tone = 'info') => {
     const id = Date.now() + Math.random();
     setItems((list) => [...list.slice(-3), { id, text, tone, leaving: false }]);
-    const ms = tone === 'error' ? SHOW_MS * 1.6 : SHOW_MS;
+    // A long message stays long enough to be read (about 15 characters a second).
+    const ms = Math.max(tone === 'error' ? SHOW_MS * 1.6 : SHOW_MS, text.length * 65);
     setTimeout(() => setItems((list) => list.map((t) => (t.id === id ? { ...t, leaving: true } : t))), ms);
     setTimeout(() => setItems((list) => list.filter((t) => t.id !== id)), ms + EXIT_MS);
   }, []);

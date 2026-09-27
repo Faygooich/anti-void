@@ -215,6 +215,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'me') {
       const user = requireUser(req);
       if (method === 'GET' && !parts[1]) return send(res, 200, { user });
+      if (method === 'GET' && parts[1] === 'notices') return send(res, 200, { renamed: db.takeRenameNotices(user.id) });
       if (method === 'POST' && parts[1] === 'password') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));

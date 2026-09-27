@@ -200,6 +200,14 @@ CREATE TABLE IF NOT EXISTS play_sessions (
 );
 CREATE INDEX IF NOT EXISTS play_user ON play_sessions(user_id, started_ms);
 CREATE INDEX IF NOT EXISTS play_room ON play_sessions(user_id, subspace_id, ended_ms);
+CREATE TABLE IF NOT EXISTS handle_renames (
+  subspace_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  old_handle TEXT NOT NULL,
+  new_handle TEXT NOT NULL,
+  at TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 /** Columns added after the first release; added to older databases on start. */
@@ -210,6 +218,25 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
   ['users', 'last_ip', 'TEXT'],
 ];
+
+/** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
+function retargetPortals(node: unknown, renamed: ReadonlyMap<string, string>): boolean {
+  let changed = false;
+  if (Array.isArray(node)) {
+    for (const x of node) changed = retargetPortals(x, renamed) || changed;
+  } else if (node && typeof node === 'object') {
+    const o = node as Record<string, unknown>;
+    if (o.type === 'goToSubspace' && typeof o.handle === 'string') {
+      const to = renamed.get(o.handle.trim().replace(/^@+/, '').toLowerCase());
+      if (to) {
+        o.handle = to;
+        changed = true;
+      }
+    }
+    for (const v of Object.values(o)) changed = retargetPortals(v, renamed) || changed;
+  }
+  return changed;
+}
 
 const now = () => new Date().toISOString();
 /** "a_b" → "%a\_b%": `_` and `%` are ordinary characters in names, not SQL wildcards. */
@@ -325,6 +352,51 @@ export class AppDatabase {
       if (!cols.some((c) => c.name === column)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     }
     this.stmt('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run('schema', String(SCHEMA_VERSION));
+    for (const r of this.separateRoomsFromLogins()) console.log(`Subspace @${r.from} is now @${r.to}: a player has that name`);
+  }
+
+  /**
+   * Players and subspaces share one @name space. A subspace whose @id is a player's login (from
+   * before that rule) moves to "<id>_space" (or _space_2…); portals, Blinkies and guestbook
+   * "visit back" links follow it, and its owner is told once (takeRenameNotices).
+   */
+  separateRoomsFromLogins(): { id: string; from: string; to: string }[] {
+    const clashes = this.db.prepare('SELECT s.id, s.handle, s.owner_id FROM subspaces s JOIN users u ON u.username = s.handle').all() as {
+      id: string;
+      handle: string;
+      owner_id: string;
+    }[];
+    if (!clashes.length) return [];
+    const done: { id: string; from: string; to: string }[] = [];
+    this.tx(() => {
+      for (const c of clashes) {
+        let to = '';
+        for (let i = 1; !to || this.handleTaken(to); i++) {
+          const suffix = i === 1 ? '_space' : `_space_${i}`;
+          to = c.handle.slice(0, 32 - suffix.length) + suffix;
+        }
+        this.stmt('UPDATE subspaces SET handle = ? WHERE id = ?').run(to, c.id);
+        this.stmt('UPDATE guestbook_entries SET link = ? WHERE link = ?').run(to, c.handle);
+        this.stmt('INSERT INTO handle_renames(subspace_id, owner_id, old_handle, new_handle, at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.owner_id, c.handle, to, now());
+        done.push({ id: c.id, from: c.handle, to });
+      }
+      const renamed = new Map(done.map((d) => [d.from, d.to]));
+      for (const r of this.db.prepare('SELECT id, data FROM subspaces').all() as { id: string; data: string }[]) {
+        const data: unknown = JSON.parse(r.data);
+        if (retargetPortals(data, renamed)) this.stmt('UPDATE subspaces SET data = ? WHERE id = ?').run(JSON.stringify(data), r.id);
+      }
+    });
+    return done;
+  }
+
+  /** The owner's subspaces moved to a new @id and not yet told about; each is returned once. */
+  takeRenameNotices(ownerId: string): { from: string; to: string; name: string }[] {
+    const rows = this.stmt(
+      `SELECT r.old_handle AS "from", r.new_handle AS "to", COALESCE(s.name, '') AS name FROM handle_renames r
+       LEFT JOIN subspaces s ON s.id = r.subspace_id WHERE r.owner_id = ? AND r.seen = 0 ORDER BY r.at`,
+    ).all(ownerId) as { from: string; to: string; name: string }[];
+    if (rows.length) this.stmt('UPDATE handle_renames SET seen = 1 WHERE owner_id = ?').run(ownerId);
+    return rows;
   }
 
   private roleFor(username: string, stored: string | null | undefined): UserRole {

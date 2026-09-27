@@ -320,6 +320,10 @@ export class AppController {
     if (join) this.requestEnter(join, null);
     else this.screen.set({ name: 'home' });
     if (this.draft) this.dialog.set({ kind: 'draft' });
+    if (backend instanceof ServerBackend) {
+      const notices = await backend.takeNotices().catch(() => null);
+      for (const r of notices?.renamed ?? []) this.notify('handleRenamedNotice', { from: r.from, to: r.to });
+    }
   }
 
   private get api(): Backend {

@@ -582,6 +582,7 @@ export const en: Record<MessageKey, string> = {
   roomHandleHintPages: 'Tell a friend this @id — they can enter while your tab is open. The @id always leads to this same subspace.',
   handleRules: 'Latin letters, digits and _, 4–32 characters, starting with a letter — like on Telegram.',
   handleFree: 'Available ✓',
+  handleRenamedNotice: 'Your subspace @{from} is now @{to}: a player name and a room @id can no longer be the same.',
   handleInvalid: 'That @id won’t work: Latin letters, digits and _, 4–32 characters, starting with a letter.',
   handlePlaceholder: '@my_room',
   createAndEnter: 'Create and enter',
