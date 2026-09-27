@@ -4,7 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RESERVED_NAMES } from '../src/model/handle';
-import { readProfile, type ProfileData } from '../src/model/profile';
+import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
@@ -987,6 +987,12 @@ export class AppDatabase {
   }
 
   /** Portraits and drawings in every guestbook (the main page's and every subspace's). */
+  /** Pictures that profiles show (avatar, frame, background…). */
+  profileAssetIds(): string[] {
+    const rows = this.stmt('SELECT data FROM profiles').all() as { data: string }[];
+    return rows.flatMap((r) => profileAssetIds(readProfile(JSON.parse(r.data))));
+  }
+
   guestbookAssetIds(): string[] {
     const rows = this.stmt('SELECT portrait, drawing FROM guestbook_entries WHERE portrait IS NOT NULL OR drawing IS NOT NULL').all() as {
       portrait: string | null;

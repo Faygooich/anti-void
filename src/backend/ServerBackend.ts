@@ -9,7 +9,7 @@ import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
-import type { ProfileData, ProfileView } from '../model/profile';
+import { profileAssetIds, profileSchema, type ProfileData, type ProfileView } from '../model/profile';
 
 export interface ServerUser {
   id: string;
@@ -284,7 +284,10 @@ export class ServerBackend implements Backend {
     }
   }
 
-  async saveProfile(profile: ProfileData): Promise<ProfileData> {
+  async saveProfile(input: ProfileData): Promise<ProfileData> {
+    // Whatever is left out takes its default, as on the server.
+    const profile = profileSchema.parse(input);
+    await this.upload(profileAssetIds(profile));
     const r = await this.api<{ profile: ProfileData }>('/me/profile', { method: 'PUT', body: JSON.stringify(profile) });
     return r.profile;
   }

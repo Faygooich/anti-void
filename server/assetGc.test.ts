@@ -23,13 +23,14 @@ function source(over: Partial<{ subspaces: { id: string; data: string }[]; matia
     subspaceDataRows: () => over.subspaces ?? [{ id: 's_1', data: JSON.stringify(world(id('a'))) }],
     matiaDataRows: () => over.matias ?? [{ userId: 'u_1', id: matia.id, data: JSON.stringify(matia) }],
     guestbookAssetIds: () => over.guestbook ?? [id('c')],
+    profileAssetIds: () => [id('f')],
   };
 }
 
 describe('collectAssetRefs', () => {
-  it('gathers subspaces, Матии, guestbooks and live rooms', () => {
+  it('gathers subspaces, Матии, guestbooks, profiles and live rooms', () => {
     const refs = collectAssetRefs(source(), [world(id('d'))]);
-    expect([...refs].sort()).toEqual([id('a'), id('b'), id('c'), id('d')]);
+    expect([...refs].sort()).toEqual([id('a'), id('b'), id('c'), id('d'), id('f')]);
   });
 
   it('throws when any row does not parse', () => {

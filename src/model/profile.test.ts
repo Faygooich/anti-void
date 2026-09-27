@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProfile, profileSchema, readProfile } from './profile';
+import { emptyProfile, profileAssetIds, profileSchema, readProfile } from './profile';
 
 describe('profile', () => {
   it('fills what is missing and cleans the text', () => {
     expect(readProfile(null)).toEqual(emptyProfile());
     expect(readProfile({ status: 42 })).toEqual(emptyProfile());
     const p = profileSchema.parse({ displayName: '  Фай  \n гуч ', status: 'делаю\nсад', about: 'раз\r\n\r\n\r\n\r\nдва  \nтри' });
-    expect(p).toEqual({ displayName: 'Фай гуч', status: 'делаю сад', about: 'раз\n\nдва\nтри' });
+    expect(p).toMatchObject({ displayName: 'Фай гуч', status: 'делаю сад', about: 'раз\n\nдва\nтри' });
+  });
+
+  it('keeps looks in range and lists the files it uses', () => {
+    const a = 'a'.repeat(64);
+    const p = profileSchema.parse({ avatar: { asset: a, zoom: 9, x: -3 }, frame: { asset: 'b'.repeat(64), scale: 0.2 }, background: { kind: 'image', asset: 'c'.repeat(64), color: '#ABCDEF' }, colors: { text: '#FFFFFF', panelOpacity: 2 } });
+    expect(p.avatar).toMatchObject({ zoom: 4, x: -1, shape: 'square' });
+    expect(p.frame.scale).toBe(1);
+    expect(p.background.color).toBe('#abcdef');
+    expect(p.colors).toMatchObject({ text: '#ffffff', accent: null, panelOpacity: 1 });
+    expect(profileAssetIds(p)).toEqual([a, 'b'.repeat(64), 'c'.repeat(64)]);
+    expect(profileSchema.safeParse({ avatar: { asset: '../etc' } }).success).toBe(false);
+    expect(profileSchema.safeParse({ colors: { text: 'red; x' } }).success).toBe(false);
   });
 
   it('cuts to the limits', () => {

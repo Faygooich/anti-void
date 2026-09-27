@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptySubspace } from '../src/model/subspace';
+import { emptyProfile } from '../src/model/profile';
 import { AppDatabase, SESSION_TTL_MS } from './db';
 
 describe('sessions', () => {
@@ -145,8 +146,8 @@ describe('profiles', () => {
   it('read as empty until saved, and keep what was saved', async () => {
     const db = new AppDatabase(':memory:');
     const u = (await db.createUser('prof_user', 'secret-pass'))!;
-    expect(db.profile(u.id)).toEqual({ displayName: '', status: '', about: '' });
-    db.saveProfile(u.id, { displayName: 'Фай', status: 'сад', about: 'раз\nдва' });
+    expect(db.profile(u.id)).toEqual(emptyProfile());
+    db.saveProfile(u.id, { ...emptyProfile(), displayName: 'Фай', status: 'сад', about: 'раз\nдва' });
     expect(db.profile(u.id).about).toBe('раз\nдва');
     expect(db.activeMatia(u.id)).toBeNull();
     db.close();

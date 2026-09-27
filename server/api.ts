@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { profileSchema, type ProfileView } from '../src/model/profile';
+import { profileAssetIds, profileSchema, type ProfileView } from '../src/model/profile';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -218,6 +218,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (method === 'GET' && !parts[1]) return send(res, 200, { user });
       if (method === 'PUT' && parts[1] === 'profile') {
         const profile = await readJson(req, profileSchema, 64 * 1024);
+        // Pictures are uploaded before the profile that shows them.
+        for (const a of profileAssetIds(profile)) if (!(await assets.has(a))) throw new HttpError(400, 'invalid');
         db.saveProfile(user.id, profile);
         return send(res, 200, { profile });
       }

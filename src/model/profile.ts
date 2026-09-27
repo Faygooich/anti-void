@@ -33,15 +33,66 @@ const paragraphs = (max: number) =>
         .slice(0, max),
     );
 
+const assetId = z.string().regex(/^[0-9a-f]{64}$/);
+const hex = z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase());
+const num = (min: number, max: number, dflt: number) => z.number().finite().transform((v) => Math.min(max, Math.max(min, v))).default(dflt);
+
+/** A picture of your own instead of the Матия's portrait: square or round, zoomed and moved inside. */
+export const profileAvatarSchema = z.object({
+  asset: assetId.nullable().default(null),
+  shape: z.enum(['square', 'circle']).default('square'),
+  zoom: num(1, 4, 1),
+  /** -1…1: which part of the picture is in the middle. */
+  x: num(-1, 1, 0),
+  y: num(-1, 1, 0),
+});
+
+/** A frame over the avatar (a picture with a transparent middle), `scale` times its size. */
+export const profileFrameSchema = z.object({
+  asset: assetId.nullable().default(null),
+  scale: num(1, 1.6, 1.2),
+});
+
+/** Under the whole window. */
+export const profileBackgroundSchema = z.object({
+  kind: z.enum(['none', 'color', 'gradient', 'image']).default('none'),
+  color: hex.default('#f4f3f0'),
+  color2: hex.default('#d9dcf7'),
+  angle: num(0, 360, 160),
+  asset: assetId.nullable().default(null),
+  fit: z.enum(['cover', 'tile']).default('cover'),
+  /** 0…0.8: darkens the picture so the text on it stays readable. */
+  dim: num(0, 0.8, 0),
+  blur: num(0, 20, 0),
+});
+
+/** null: the game's own colour. */
+export const profileColorsSchema = z.object({
+  text: hex.nullable().default(null),
+  accent: hex.nullable().default(null),
+  panel: hex.nullable().default(null),
+  /** How solid the panels over the background are. */
+  panelOpacity: num(0, 1, 0.82),
+});
+
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
   status: line(PROFILE_LIMITS.status).default(''),
   about: paragraphs(PROFILE_LIMITS.about).default(''),
+  avatar: profileAvatarSchema.default(() => profileAvatarSchema.parse({})),
+  frame: profileFrameSchema.default(() => profileFrameSchema.parse({})),
+  background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
+  colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
 });
 
 export type ProfileData = z.infer<typeof profileSchema>;
 
 export const emptyProfile = (): ProfileData => profileSchema.parse({});
+
+/** Every uploaded file a profile uses (kept by the server's asset clean-up). */
+export function profileAssetIds(p: ProfileData): string[] {
+  return [p.avatar.asset, p.frame.asset, p.background.asset].filter((a): a is string => !!a);
+}
 
 /** A stored document (maybe older or damaged) as a complete profile. */
 export function readProfile(raw: unknown): ProfileData {
