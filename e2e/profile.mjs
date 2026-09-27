@@ -517,6 +517,7 @@ if (STEP === null || STEP === 6) {
   await clickText('Выбрать картинку', '.pf-pop-avatar button');
   await page.waitForFunction(() => document.querySelector('.pf-avatar-clip img'), { timeout: 10000 });
   check(true, 'an animated GIF becomes the avatar');
+  check((await page.$eval('.pf-avatar-clip img', (e) => getComputedStyle(e).imageRendering)) === 'pixelated', 'a small (96 px) picture is shown with crisp pixels at once');
   await sleep(300);
   await clickText('Круг', '.pf-pop-avatar button');
   await page.waitForFunction(() => document.querySelector('.pf-avatar')?.dataset.shape === 'circle', { timeout: 3000 }).catch(() => null);
@@ -546,6 +547,11 @@ if (STEP === null || STEP === 6) {
   await page.mouse.move(h.x + 20, h.y + 20, { steps: 5 });
   await page.mouse.up();
   await sleep(200);
+  check((await page.$eval('.pf-frame', (e) => getComputedStyle(e).imageRendering)) === 'pixelated', 'so is a small frame');
+  await page.evaluate(() => [...document.querySelectorAll('.pf-pop-avatar .toggle')].at(-1).querySelector('input').click());
+  await sleep(200);
+  check((await page.$eval('.pf-frame', (e) => getComputedStyle(e).imageRendering)) !== 'pixelated', '«Пиксели без сглаживания» switches it off');
+  await page.evaluate(() => [...document.querySelectorAll('.pf-pop-avatar .toggle')].at(-1).querySelector('input').click());
   const fw = parseFloat(await page.$eval('.pf-frame', (e) => e.style.width));
   check(fw > 125, `dragging the frame's corner makes it bigger (${fw.toFixed(0)}%)`);
   const gap = await page.evaluate(() => document.querySelector('.profile-id').getBoundingClientRect().left - document.querySelector('.pf-frame').getBoundingClientRect().right);
@@ -578,6 +584,7 @@ if (STEP === null || STEP === 6) {
   await nextFile(page, { name: 'bg.gif', type: 'image/gif', bytes: testGif('bg') });
   await clickText('Выбрать картинку', '.pf-pop-look button');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.pf-bg') ?? document.body).backgroundImage.startsWith('url('), { timeout: 10000 });
+  check((await page.$eval('.pf-bg', (e) => getComputedStyle(e).imageRendering)) !== 'pixelated', 'a big (320 px) background stays smooth');
   await setSlider('Затемнение', 0.2);
   await setColor('Текст', '#fff8ec');
   await setColor('Плашки', '#1d1a2e');

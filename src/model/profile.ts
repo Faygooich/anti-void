@@ -45,12 +45,15 @@ export const profileAvatarSchema = z.object({
   /** -1…1: which part of the picture is in the middle. */
   x: num(-1, 1, 0),
   y: num(-1, 1, 0),
+  /** Pixel art: scaled without smoothing, every pixel a crisp square. */
+  pixelated: z.boolean().default(false),
 });
 
 /** A frame over the avatar (a picture with a transparent middle), `scale` times its size. */
 export const profileFrameSchema = z.object({
   asset: assetId.nullable().default(null),
   scale: num(1, 1.6, 1.2),
+  pixelated: z.boolean().default(false),
 });
 
 /** Under the whole window. */
@@ -64,6 +67,7 @@ export const profileBackgroundSchema = z.object({
   /** 0…0.8: darkens the picture so the text on it stays readable. */
   dim: num(0, 0.8, 0),
   blur: num(0, 20, 0),
+  pixelated: z.boolean().default(false),
 });
 
 /** null: the game's own colour. */
@@ -88,6 +92,9 @@ export const profileSchema = z.object({
 export type ProfileData = z.infer<typeof profileSchema>;
 
 export const emptyProfile = (): ProfileData => profileSchema.parse({});
+
+/** A picture this small (its longer side) is most likely pixel art: shown without smoothing at first. */
+export const PIXEL_ART_MAX_SIDE = 256;
 
 /** Every uploaded file a profile uses (kept by the server's asset clean-up). */
 export function profileAssetIds(p: ProfileData): string[] {

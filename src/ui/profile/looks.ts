@@ -72,6 +72,7 @@ export function backgroundStyle(bg: Background, imageUrl: string | null): CSSPro
       backgroundSize: bg.fit === 'tile' ? 'auto' : 'cover',
       backgroundRepeat: bg.fit === 'tile' ? 'repeat' : 'no-repeat',
       backgroundPosition: 'center',
+      imageRendering: bg.pixelated ? 'pixelated' : undefined,
       filter: bg.blur ? `blur(${bg.blur}px)` : undefined,
       // A blurred edge would show the window through; grow past it.
       inset: bg.blur ? -bg.blur * 2 : 0,

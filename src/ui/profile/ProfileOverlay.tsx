@@ -5,21 +5,25 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { PROFILE_LIMITS, type ProfileData, type ProfileView } from '../../model/profile';
+import { PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type ProfileData, type ProfileView } from '../../model/profile';
+import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
 import { copyText, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
-import { Button, Note, Segmented, Slider } from '../primitives/controls';
+import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { backgroundStyle, hardToRead, PALETTES, themeVars } from './looks';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
+/** A picked picture: its asset id and whether it looks like pixel art. */
+type Picked = { id: string; pixelated: boolean };
+
 /** Editing in place: the draft and how to change it. */
 interface Editing {
   onChange(p: ProfileData): void;
-  pickImage(): Promise<string | null>;
+  pickImage(): Promise<Picked | null>;
   uploading: boolean;
 }
 
@@ -78,8 +82,8 @@ export function ProfileOverlay() {
     else app.closeProfile();
   };
 
-  /** Picks a picture (PNG, WebP, JPEG or GIF) and returns its asset id. */
-  const pickImage = async (): Promise<string | null> => {
+  /** Picks a picture (PNG, WebP, JPEG or GIF): its asset id, and pixel art when it is small. */
+  const pickImage = async (): Promise<Picked | null> => {
     if (!app.persistence) return null;
     const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
     if (!file) return null;
@@ -92,7 +96,8 @@ export function ProfileOverlay() {
         else app.notify('imageUnreadable', undefined, 'error');
         return null;
       }
-      return (await app.persistence.assets.importFile(file, file.name, 'image')).id;
+      const meta = await app.persistence.assets.importFile(file, file.name, 'image');
+      return { id: meta.id, pixelated: Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE };
     } finally {
       setUploading(false);
     }
@@ -414,12 +419,12 @@ function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets:
     >
       <div className="pf-avatar-clip">
         {avatar.asset ? (
-          url && <img src={url} alt="" draggable={false} style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
+          url && <img src={url} alt="" draggable={false} data-pixelated={avatar.pixelated || undefined} style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
         ) : (
-          <MatiaAvatar character={props.view.matia} assets={props.assets} className="pf-avatar-matia" />
+          <MatiaAvatar character={props.view.matia} assets={props.assets} className={props.view.matia && spriteSourcePart(props.view.matia, 'head').sprite.pixelArt ? 'pf-avatar-matia pixelated' : 'pf-avatar-matia'} />
         )}
       </div>
-      {frameUrl && <img className="pf-frame" src={frameUrl} alt="" draggable={false} style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
+      {frameUrl && <img className="pf-frame" src={frameUrl} alt="" draggable={false} data-pixelated={frame.pixelated || undefined} style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
       {props.editing && frameUrl && <span className="pf-frame-handle" style={{ right: `${-frameExtra * 100}%`, bottom: `${-frameExtra * 100}%` }} onPointerDown={resizeFrame} aria-hidden />}
       {props.editing && <span className="pf-avatar-edit" aria-hidden>✎</span>}
     </div>
@@ -430,15 +435,15 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
   const { t } = useI18n();
   const { profile, editing } = props;
   const patch = <K extends 'avatar' | 'frame'>(key: K, value: Partial<ProfileData[K]>) => editing.onChange({ ...profile, [key]: { ...profile[key], ...value } });
-  const upload = (apply: (id: string) => void) => async () => {
-    const id = await editing.pickImage();
-    if (id) apply(id);
+  const upload = (apply: (picked: Picked) => void) => async () => {
+    const picked = await editing.pickImage();
+    if (picked) apply(picked);
   };
   return (
     <div className="stack-sm">
       <span className="h3">{t('profileSecAvatar')}</span>
       <div className="row-wrap">
-        <Button size="sm" disabled={editing.uploading} onClick={upload((id) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0 }))}>
+        <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))}>
           {profile.avatar.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
         {profile.avatar.asset && (
@@ -458,13 +463,14 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
       {profile.avatar.asset && (
         <>
           <span className="tiny muted">{t('profileAvatarDragHint')}</span>
+          <Toggle label={t('profilePixelated')} checked={profile.avatar.pixelated} onChange={(v) => patch('avatar', { pixelated: v })} />
           <Slider label={t('profileZoom')} value={profile.avatar.zoom} min={1} max={4} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('avatar', { zoom: v })} />
         </>
       )}
       <hr className="divider" />
       <span className="h3">{t('profileSecFrame')}</span>
       <div className="row-wrap">
-        <Button size="sm" disabled={editing.uploading} onClick={upload((id) => patch('frame', { asset: id }))}>
+        <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))}>
           {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
         {profile.frame.asset && (
@@ -474,6 +480,7 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         )}
       </div>
       <span className="tiny muted">{profile.frame.asset ? t('profileFrameDragHint') : t('profileFrameHint')}</span>
+      {profile.frame.asset && <Toggle label={t('profilePixelated')} checked={profile.frame.pixelated} onChange={(v) => patch('frame', { pixelated: v })} />}
       {profile.frame.asset && <Slider label={t('profileFrameSize')} value={profile.frame.scale} min={1} max={1.6} step={0.01} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('frame', { scale: v })} />}
     </div>
   );
@@ -512,14 +519,15 @@ function LookControls(props: { profile: ProfileData; editing: Editing }) {
               size="sm"
               disabled={editing.uploading}
               onClick={async () => {
-                const id = await editing.pickImage();
-                if (id) patch('background', { asset: id });
+                const picked = await editing.pickImage();
+                if (picked) patch('background', { asset: picked.id, pixelated: picked.pixelated });
               }}
             >
               {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
             </Button>
           </div>
           <span className="tiny muted">{t('profileBgHint')}</span>
+          {bg.asset && <Toggle label={t('profilePixelated')} checked={bg.pixelated} onChange={(v) => patch('background', { pixelated: v })} />}
           <Segmented
             value={bg.fit}
             options={[

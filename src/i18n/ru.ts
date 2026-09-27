@@ -609,6 +609,7 @@ export const ru = {
   profileFieldNameHint: 'Любые буквы и эмодзи. Пусто — показывается @ник.',
   profileSaved: 'Профиль сохранён',
   profileSecAvatar: 'Аватарка',
+  profilePixelated: 'Пиксели без сглаживания',
   profileBgHint: 'Картинка или GIF — GIF будет двигаться.',
   profileEditHint: 'Нажмите на аватарку, текст или фон, чтобы изменить.',
   profileUnsaved: 'Сохранить изменения профиля?',

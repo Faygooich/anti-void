@@ -593,6 +593,7 @@ export const en: Record<MessageKey, string> = {
   profileFieldNameHint: 'Any letters and emoji. Empty shows your @name.',
   profileSaved: 'Profile saved',
   profileSecAvatar: 'Avatar',
+  profilePixelated: 'Crisp pixels (no smoothing)',
   profileBgHint: 'A picture or a GIF — a GIF will move.',
   profileEditHint: 'Click the avatar, a text or the background to change it.',
   profileUnsaved: 'Save the changes to your profile?',

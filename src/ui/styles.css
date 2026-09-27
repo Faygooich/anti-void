@@ -1160,3 +1160,9 @@ textarea.pf-inline {
 .pf-color .link-btn {
   font-size: 11px;
 }
+/* Pixel art in a profile: every pixel a crisp square, at any size. */
+.pf-avatar-clip img[data-pixelated],
+.pf-frame[data-pixelated],
+.pf-avatar-matia.pixelated img {
+  image-rendering: pixelated;
+}
