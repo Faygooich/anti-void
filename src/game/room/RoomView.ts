@@ -8,7 +8,7 @@ import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
-import { decodeGif, frameAt, isGif } from '../rendering/gif';
+import { decodeGifAsync, frameAt, isGif } from '../rendering/gif';
 import { WindowHoles, type WindowShape } from './windowHoles';
 
 export interface Surface {
@@ -224,7 +224,7 @@ export class RoomView {
       return null;
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const gif = isGif(bytes) ? decodeGif(bytes) : null;
+    const gif = isGif(bytes) ? await decodeGifAsync(bytes) : null;
     if (gif) {
       const size = frameSize(gif.width, gif.height, gif.frames.length);
       const full = document.createElement('canvas');

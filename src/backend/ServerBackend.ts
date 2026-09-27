@@ -125,6 +125,8 @@ export class ServerBackend implements Backend {
       if (!res?.ok) return null;
       return { mime: res.headers.get('Content-Type') ?? 'application/octet-stream', bytes: new Uint8Array(await res.arrayBuffer()) };
     };
+    // The local cache only drops what the server can hand back later.
+    assets.remoteHas = async (id) => (await fetch(`${url}/api/assets/${id}`, { method: 'HEAD' }).catch(() => null))?.ok ?? false;
   }
 
   private async api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -271,6 +273,7 @@ export class ServerBackend implements Backend {
   async logout(): Promise<void> {
     await this.api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     this.assets.remote = null;
+    this.assets.remoteHas = null;
   }
 }
 

@@ -77,6 +77,25 @@ export interface PendingImport {
   name: string;
 }
 
+/** Getting back into a room after the server link dropped (a network blip, a redeploy). */
+const RECONNECT = {
+  firstDelayMs: 1000,
+  maxDelayMs: 10_000,
+  /** Given up after this long, ms. */
+  giveUpMs: 60_000,
+  /** No word from the server this long (pings go every 3 s) means the link is dead, ms. */
+  silentMs: 20_000,
+};
+
+/** Answers that mean the room won't take you back: no point in trying again. */
+const REJOIN_FATAL = new Set<string>(['banned', 'notAllowed', 'roomNotFound', 'unauthorized', 'wrongPassword', 'passwordRequired', 'version', 'forbidden']);
+
+/** One running reconnect: which dead session it replaces and its pending retry. */
+interface Rejoin {
+  session: NetworkSession;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
 const tokenKey = (url: string) => `token:${url}`;
 const SUBSPACE_SORT_KEY = 'anti-void.subspaceSort';
 
@@ -111,6 +130,13 @@ export class AppController {
   game: GameSession | null = null;
   readonly portalPassword = new Store<PortalPasswordAsk | null>(null);
   private portalling = false;
+  /** Server edition: the link dropped and the room is being entered again behind the game. */
+  readonly reconnecting = new Store(false);
+  private rejoin: Rejoin | null = null;
+  /** Passwords typed for rooms this session (by @id), so a reconnect gets back in on its own. */
+  private roomPasswords = new Map<string, string>();
+  /** Where you last stood in the current room, as last sent to it. */
+  private lastSpot = new WeakMap<NetworkSession, Arrival>();
   persistence!: Persistence;
   private draft: { character: CharacterData; editor: EditorState | null } | null = null;
   private joinParam: string | null = null;
@@ -118,6 +144,14 @@ export class AppController {
   defaultName = 'Матия';
 
   private booting: Promise<void> | null = null;
+
+  constructor() {
+    // Leaving the game in any way ends a reconnect in progress.
+    this.screen.subscribe(() => {
+      const s = this.screen.get();
+      if (this.rejoin && (s.name !== 'game' || s.session !== this.rejoin.session)) this.stopRejoin();
+    });
+  }
 
   /** Idempotent: React StrictMode mounts effects twice in development. */
   boot(): Promise<void> {
@@ -263,6 +297,8 @@ export class AppController {
   async logout(): Promise<void> {
     const b = this.backend.get();
     const url = this.serverUrl.get();
+    this.stopRejoin();
+    this.roomPasswords.clear();
     await b?.logout();
     if (url) await this.persistence.kv.delete('meta', tokenKey(url));
     this.backend.set(null);
@@ -565,6 +601,7 @@ export class AppController {
     this.screen.set({ name: 'connecting', label: 'connecting' });
     try {
       const session = await this.api.enter(target, character, password);
+      this.rememberPassword(session, password);
       this.enterGame(session, character);
     } catch (err) {
       this.failEnter(err, target);
@@ -640,6 +677,7 @@ export class AppController {
         return;
       }
       this.persistence.flush();
+      this.rememberPassword(result.session, password);
       from.session.close();
       this.enterGame(result.session, character, arrival);
       await settleFrames();
@@ -675,13 +713,45 @@ export class AppController {
         void this.logout();
       } else this.leaveGame();
     });
-    const offClosed = client.events.on('closed', () => {
+    // A socket can die without a word (a half-open link after a blip): a server that stops
+    // answering pings for a while counts as gone. Time in a hidden tab doesn't count.
+    let heard = Date.now();
+    const alive = () => (heard = Date.now());
+    const offHeard = [client.events.on('ping', alive), client.events.on('playerMove', alive), client.events.on('assets', alive)];
+    let watchdog: ReturnType<typeof setInterval> | null = null;
+    const stopWatchdog = () => {
+      if (watchdog) clearInterval(watchdog);
+      watchdog = null;
+    };
+    const dropped = () => {
+      stopWatchdog();
+      // A server link that drops by itself is picked up again behind the running game.
+      if (session.kind === 'server' && this.startRejoin(session)) return;
       this.notify(session.kind === 'p2p' ? 'hostLeft' : 'connectionLost', undefined, 'error');
       this.leaveGame();
-    });
+    };
+    const offClosed = client.events.on('closed', dropped);
+    if (session.kind === 'server') {
+      watchdog = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return void alive();
+        if (Date.now() - heard < RECONNECT.silentMs) return;
+        offClosed();
+        client.close();
+        dropped();
+      }, 1000);
+    }
+    // The spot last sent to the room is where a reconnect puts you back.
+    const sendMove = client.sendMove.bind(client);
+    client.sendMove = (s) => {
+      this.lastSpot.set(session, { x: s.position.x, z: s.position.z });
+      sendMove(s);
+    };
     session.onClose(() => {
       offClosed();
       offKicked();
+      for (const off of offHeard) off();
+      stopWatchdog();
+      if (this.rejoin?.session === session) this.stopRejoin();
     });
     // Share links point at this room from now on.
     const url = new URL(location.href);
@@ -690,8 +760,81 @@ export class AppController {
     this.screen.set({ name: 'game', session, character, arrival });
   }
 
+  private rememberPassword(session: NetworkSession, password: string | null): void {
+    const handle = session.client.room.get().handle;
+    if (password && handle) this.roomPasswords.set(handle, password);
+  }
+
+  /**
+   * The server link dropped by itself: keep the game on screen and knock again, with growing
+   * pauses, until the room takes you back (then the new session replaces the dead one, as a Blinkie
+   * does) or it's clear it won't. Returns false when there is nothing to reconnect to.
+   */
+  private startRejoin(session: NetworkSession): boolean {
+    const s = this.screen.get();
+    const room = session.client.room.get();
+    const target = room.handle || room.id;
+    if (s.name !== 'game' || s.session !== session || !target) return false;
+    this.stopRejoin();
+    const job: Rejoin = { session, timer: null };
+    this.rejoin = job;
+    this.reconnecting.set(true);
+    const started = Date.now();
+    let delay = RECONNECT.firstDelayMs;
+    const attempt = async () => {
+      job.timer = null;
+      if (this.rejoin !== job) return;
+      const character = this.character.get() ?? s.character;
+      let next: NetworkSession;
+      try {
+        next = await this.api.enter(target, character, this.roomPasswords.get(room.handle) ?? null);
+      } catch (err) {
+        if (this.rejoin !== job) return;
+        const code = err instanceof RoomJoinError || err instanceof BackendError ? err.code : 'unreachable';
+        if (REJOIN_FATAL.has(code) || Date.now() - started + delay > RECONNECT.giveUpMs) return this.giveUpRejoin(code, room.handle);
+        job.timer = setTimeout(() => void attempt(), delay);
+        delay = Math.min(delay * 2, RECONNECT.maxDelayMs);
+        return;
+      }
+      // Left, logged out or carried off by a Blinkie meanwhile: this session isn't wanted.
+      if (this.rejoin !== job) return next.close();
+      this.stopRejoin();
+      this.persistence.flush();
+      const arrival = this.lastSpot.get(session) ?? s.arrival ?? null;
+      session.close();
+      this.enterGame(next, character, arrival);
+      this.notify('reconnected');
+    };
+    job.timer = setTimeout(() => void attempt(), delay);
+    delay = Math.min(delay * 2, RECONNECT.maxDelayMs);
+    return true;
+  }
+
+  private stopRejoin(): void {
+    const job = this.rejoin;
+    if (!job) return;
+    if (job.timer) clearTimeout(job.timer);
+    this.rejoin = null;
+    this.reconnecting.set(false);
+  }
+
+  /** The room won't take you back (or never answered): out to the menu, as before. */
+  private giveUpRejoin(code: string, handle: string): void {
+    this.stopRejoin();
+    if (code === 'unauthorized') {
+      const s = this.screen.get();
+      if (s.name === 'game') s.session.close();
+      void this.logout();
+      return;
+    }
+    const key: MessageKey = code === 'version' ? 'reconnectUpdated' : REJOIN_FATAL.has(code) ? (JOIN_ERROR_KEYS[code] ?? 'connectionLost') : 'connectionLost';
+    this.notify(key, { handle: `@${handle}` }, 'error');
+    this.leaveGame();
+  }
+
   leaveGame(): void {
     const s = this.screen.get();
+    this.stopRejoin();
     this.persistence.flush();
     if (s.name === 'game') s.session.close();
     const url = new URL(location.href);

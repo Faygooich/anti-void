@@ -43,6 +43,13 @@ export const RENDER = {
   wallFootShade: 0.955,
   /** Anisotropy for smooth (non pixel-art) sprites viewed at grazing angles. */
   anisotropy: 4,
+  /**
+   * How long the flash/vignette/mosaic pass outlives its last use, ms: flashes and lightning come
+   * in bursts, and rebuilding its buffer and shader for each one is a hitch.
+   */
+  postKeepMs: 3000,
+  /** Slack for requestAnimationFrame jitter under a frame-rate cap, ms: 60 Hz must not drop to 30. */
+  frameSlackMs: 2,
   /** Faint outline drawn around the placeholder creature so white stays readable on white. */
   placeholderOutline: 'rgba(120, 112, 104, 0.28)',
   placeholderShade: 'rgba(120, 112, 104, 0.07)',

@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
+/** On Amvera the persistent volume is mounted at /data — and requests arrive through its envoy proxy. */
+const onAmvera = existsSync('/data');
+
 /** Server settings, all overridable through environment variables. */
 export const SERVER = {
   port: Number(process.env.PORT ?? 8080),
@@ -11,7 +14,7 @@ export const SERVER = {
    * persistent volume at /data (Amvera) that is used automatically — everything else in the
    * container is wiped on every deploy.
    */
-  dataDir: path.resolve(process.env.DATA_DIR ?? (existsSync('/data') ? '/data' : 'server-data')),
+  dataDir: path.resolve(process.env.DATA_DIR ?? (onAmvera ? '/data' : 'server-data')),
   /** The built game (npm run build). */
   staticDir: path.resolve(process.env.STATIC_DIR ?? 'dist'),
   saveDebounceMs: 1500,
@@ -27,4 +30,10 @@ export const SERVER = {
     .filter(Boolean),
   /** Origins allowed to use the API from another site (e.g. a GitHub Pages build). */
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
+  /**
+   * How many reverse proxies in front of the server append to X-Forwarded-For (TRUST_PROXY).
+   * With 0 the socket address is the client; behind a proxy it would be the proxy for everyone,
+   * so rate limits and IP bans would hit the whole site. Amvera (envoy): 1.
+   */
+  trustProxy: Math.max(0, Math.floor(Number(process.env.TRUST_PROXY ?? (onAmvera ? 1 : 0)) || 0)),
 } as const;

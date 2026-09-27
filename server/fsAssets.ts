@@ -1,11 +1,11 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AssetRepository } from '../src/network/assetTransfer';
 import { SHA256_HEX } from '../src/utils/hash';
 
 /** Content-addressed asset store on disk: `<dir>/<sha256>` + `<sha256>.mime`. */
 export class FsAssetRepository implements AssetRepository {
-  constructor(private readonly dir: string) {}
+  constructor(readonly dir: string) {}
 
   async init(): Promise<void> {
     await mkdir(this.dir, { recursive: true });
@@ -17,12 +17,29 @@ export class FsAssetRepository implements AssetRepository {
     return path.join(this.dir, id);
   }
 
+  /**
+   * Also refreshes the file's mtime: whoever asks is usually about to reference it (an upload
+   * skipped because the server has it already), so the orphan GC's grace period starts again.
+   */
   async has(id: string): Promise<boolean> {
     try {
       await stat(this.file(id));
-      return true;
     } catch {
       return false;
+    }
+    const t = new Date();
+    await utimes(this.file(id), t, t).catch(() => undefined);
+    return true;
+  }
+
+  /** Where an asset is and what it is, for streaming it without reading it into memory. */
+  async locate(id: string): Promise<{ file: string; mime: string; size: number } | null> {
+    try {
+      const file = this.file(id);
+      const [st, mime] = await Promise.all([stat(file), readFile(file + '.mime', 'utf8')]);
+      return st.isFile() ? { file, mime: mime.trim(), size: st.size } : null;
+    } catch {
+      return null;
     }
   }
 

@@ -42,6 +42,9 @@ export class ObjectLayer {
     this.unsubs.push(
       state.events.on('reset', () => this.rebuild()),
       state.events.on('op', ({ op }) => this.applyOp(op)),
+      // Objects edited in place would keep the same list: drop the colliders on every change anyway.
+      state.events.on('reset', () => (this.colliderCache = null)),
+      state.events.on('op', () => (this.colliderCache = null)),
     );
   }
 
@@ -159,10 +162,19 @@ export class ObjectLayer {
     return null;
   }
 
-  /** Solid footprints of spatial objects for Матия collision (and "touch" triggers). */
-  colliders(): Aabb[] {
+  /** The last colliders and the object list they were built from (the state replaces the list on every change). */
+  private colliderCache: { objects: readonly SubspaceObject[]; boxes: readonly Aabb[] } | null = null;
+
+  /**
+   * Solid footprints of spatial objects for Матия collision (and "touch" triggers). Built once per
+   * change of the world, not every frame; callers must not modify the result.
+   */
+  colliders(): readonly Aabb[] {
+    const objects = this.state.subspace.objects;
+    if (this.colliderCache?.objects === objects) return this.colliderCache.boxes;
     const out: Aabb[] = [];
-    for (const o of this.state.subspace.objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
+    for (const o of objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
+    this.colliderCache = { objects, boxes: out };
     return out;
   }
 

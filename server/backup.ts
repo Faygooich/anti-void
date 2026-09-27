@@ -164,7 +164,7 @@ export async function runBackup(db: AppDatabase, dataDir: string, settings: Back
   const { day, minutes } = moscowClock(now);
   const snapshot = path.join(tmpdir(), `anti-void-backup-${process.pid}-${now}.db`);
   try {
-    db.snapshotTo(snapshot);
+    await db.snapshotTo(snapshot);
     const dbFile: BackupFile = { name: DB_FILE, size: (await stat(snapshot)).size, read: () => readFile(snapshot) };
     const files = [dbFile, ...(await listFiles(dataDir))];
     const parts = splitIntoParts(files, PART_LIMIT_BYTES);

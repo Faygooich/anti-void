@@ -1,4 +1,4 @@
-import { decompressFrames, parseGIF } from 'gifuct-js';
+import { decompressFrame, parseGIF, type ParsedFrame, type ParsedGif } from 'gifuct-js';
 
 /** Frames beyond this are merged (their delays add up) so memory stays bounded. */
 const MAX_FRAMES = 96;
@@ -14,6 +14,9 @@ export interface DecodedGif {
   delays: number[];
 }
 
+/** A picture block of a parsed GIF (gifuct-js doesn't export the type). */
+type GifFrame = Parameters<typeof decompressFrame>[0];
+
 /** True for GIF87a / GIF89a bytes. */
 export function isGif(bytes: Uint8Array): boolean {
   return bytes.length > 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38;
@@ -22,26 +25,34 @@ export function isGif(bytes: Uint8Array): boolean {
 /**
  * Decodes an animated GIF into whole frames. GIF frames are patches over the previous picture,
  * with a disposal rule each; this replays them exactly (pure JS, no DOM) so every frame can be
- * drawn on its own. Returns null for undecodable data or single-frame GIFs.
+ * drawn on its own. Frames are decompressed one at a time and only the sampled ones are kept, so
+ * a long GIF costs one patch plus the kept frames. Returns null for undecodable data or
+ * single-frame GIFs. Blocks the thread it runs on: the game uses {@link decodeGifAsync}.
  */
 export function decodeGif(bytes: Uint8Array): DecodedGif | null {
-  let raw;
+  let gif: ParsedGif;
   try {
-    const gif = parseGIF(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
-    raw = { gif, frames: decompressFrames(gif, true) };
+    gif = parseGIF(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
   } catch {
     return null;
   }
-  const width = raw.gif.lsd.width;
-  const height = raw.gif.lsd.height;
-  if (!width || !height || raw.frames.length < 2 || width * height > 4096 * 4096) return null;
+  const width = gif.lsd.width;
+  const height = gif.lsd.height;
+  const images = gif.frames.filter((f): f is GifFrame => 'image' in f && !!f.image);
+  if (!width || !height || images.length < 2 || width * height > 4096 * 4096) return null;
 
   const canvas = new Uint8ClampedArray(width * height * 4);
   const frames: Uint8ClampedArray[] = [];
   const delays: number[] = [];
-  const step = Math.ceil(raw.frames.length / MAX_FRAMES);
+  const step = Math.ceil(images.length / MAX_FRAMES);
 
-  raw.frames.forEach((f, i) => {
+  for (let i = 0; i < images.length; i++) {
+    let f: ParsedFrame;
+    try {
+      f = decompressFrame(images[i]!, gif.gct, true);
+    } catch {
+      return null;
+    }
     const { left, top, width: fw, height: fh } = f.dims;
     const previous = f.disposalType === 3 ? canvas.slice() : null;
     // GIF transparency is binary: transparent patch pixels keep what is underneath.
@@ -72,8 +83,64 @@ export function decodeGif(bytes: Uint8Array): DecodedGif | null {
     } else if (previous) {
       canvas.set(previous);
     }
-  });
+  }
   return { width, height, frames, delays };
+}
+
+/** A request to the decoding worker and its answer (frames come back transferred). */
+export interface GifDecodeRequest {
+  id: number;
+  bytes: Uint8Array;
+}
+export interface GifDecodeResponse {
+  id: number;
+  gif: DecodedGif | null;
+}
+
+let worker: Worker | null | undefined;
+let nextId = 1;
+const waiting = new Map<number, { bytes: Uint8Array; resolve(gif: DecodedGif | null): void }>();
+
+/** The shared decoding worker, or null where there is none (tests, old browsers, a failed start). */
+function decoder(): Worker | null {
+  if (worker !== undefined) return worker;
+  worker = null;
+  if (typeof Worker === 'undefined') return null;
+  try {
+    const w = new Worker(new URL('./gifDecode.worker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<GifDecodeResponse>) => {
+      const job = waiting.get(e.data.id);
+      waiting.delete(e.data.id);
+      job?.resolve(e.data.gif);
+    };
+    // A broken worker: finish what it held on this thread and never use it again.
+    w.onerror = () => {
+      worker = null;
+      w.terminate();
+      const jobs = [...waiting.values()];
+      waiting.clear();
+      for (const job of jobs) job.resolve(decodeGif(job.bytes));
+    };
+    worker = w;
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+
+/**
+ * {@link decodeGif} off the main thread, so a long GIF doesn't freeze the page; falls back to the
+ * main thread where workers are unavailable. The same result either way.
+ */
+export function decodeGifAsync(bytes: Uint8Array): Promise<DecodedGif | null> {
+  const w = decoder();
+  if (!w) return Promise.resolve(decodeGif(bytes));
+  return new Promise((resolve) => {
+    const id = nextId++;
+    // Copied, not transferred: the fallback may still need the bytes.
+    waiting.set(id, { bytes, resolve });
+    w.postMessage({ id, bytes } satisfies GifDecodeRequest);
+  });
 }
 
 /** Which frame shows at time `t` (seconds) for a looping animation with these delays. */

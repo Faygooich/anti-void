@@ -1,5 +1,5 @@
 import { NET, PROTOCOL_VERSION } from '../../config/net';
-import { configureMusic, controlMusic } from '../../core/music';
+import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes } from '../../core/music';
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { InteractionPlayer } from '../../interaction/context';
@@ -12,18 +12,16 @@ import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from
 import type { CharacterData } from '../../types/character';
 import type { TriggerType } from '../../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
-import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
+import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
 import type { SubspaceData } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
 import { decodeChunk, opMessage, parseClientMessage, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
+import { RateLimits, type RateKind } from './rateLimit';
 
 const KICK_CLOSE_DELAY_MS = 300;
-/** Chat flood guard: at most this many messages per window. */
-const CHAT_BURST = 5;
-const CHAT_WINDOW_MS = 5000;
 /** One guestbook entry per person per this long. */
 export const GUESTBOOK_COOLDOWN_MS = 10 * 60_000;
 
@@ -71,8 +69,13 @@ interface Session {
   trusted: RoomMember | null;
   /** Who this is, once HELLO is accepted (with the server's staff flag). */
   member: RoomMember | null;
-  /** Recent chat send times, for the flood guard. */
-  chatTimes: number[];
+  /** Flood guards (chat, interactions, moves, snapshots…), see RATE_RULES. */
+  limits: RateLimits;
+  /** When the link opened, and when anything last came from it (authority clock). */
+  openedAt: number;
+  lastSeen: number;
+  /** A character update held back by the flood guard, sent when it allows. */
+  characterTimer: ReturnType<typeof setTimeout> | null;
   /** Set once HELLO is accepted. */
   info: PlayerInfo | null;
   character: CharacterData | null;
@@ -112,6 +115,10 @@ export class RoomAuthority {
   private readonly assets: AssetRepository;
   private readonly now: () => number;
   private queue: Promise<void> = Promise.resolve();
+  /** Looks for silent connections while anyone is connected. */
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  /** Guests' reports that the playing track ended. */
+  private endedVotes: EndedVotes | null = null;
 
   constructor(opts: AuthorityOptions) {
     this.room = { ...opts.room };
@@ -152,7 +159,10 @@ export class RoomAuthority {
       link,
       trusted,
       member: null,
-      chatTimes: [],
+      limits: new RateLimits(),
+      openedAt: this.now(),
+      lastSeen: this.now(),
+      characterTimer: null,
       info: null,
       character: null,
       state: null,
@@ -162,14 +172,16 @@ export class RoomAuthority {
       receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
     };
     this.sessions.add(session);
+    this.sweepTimer ??= setInterval(() => this.sweep(), NET.idleSweepMs);
     link.onMessage = (data) => {
+      session.lastSeen = this.now();
       if (typeof data === 'string') {
         if (data.length > NET.maxMessageBytes) return this.strike(session);
         const msg = parseClientMessage(data);
         if (!msg) return this.strike(session);
         this.handle(session, msg);
       } else {
-        void this.handleChunk(session, data);
+        this.detach(this.handleChunk(session, data), 'asset upload');
       }
     };
     link.onClose = () => this.drop(session);
@@ -178,15 +190,52 @@ export class RoomAuthority {
   close(): void {
     for (const timer of this.pauses.values()) clearTimeout(timer);
     this.pauses.clear();
+    this.stopSweep();
     for (const s of [...this.sessions]) s.link.close();
     this.sessions.clear();
     this.players.clear();
+  }
+
+  /**
+   * Nothing tells us about a half-open connection (a phone that lost the network): it would stay
+   * "online", hold a place and keep the room loaded. Clients PING every few seconds, so a silent
+   * one is gone; so is a connection that never introduces itself.
+   */
+  private sweep(): void {
+    const now = this.now();
+    for (const s of [...this.sessions]) {
+      const silent = now - s.lastSeen > NET.peerTimeoutMs;
+      const nameless = !s.info && now - s.openedAt > NET.helloTimeoutMs;
+      if (!silent && !nameless) continue;
+      this.hooks.log?.(`dropping peer ${s.info?.id ?? '?'}: ${silent ? 'silent' : 'no HELLO'}`);
+      // Leave at once: closing a dead socket may take long to be reported.
+      this.drop(s);
+      s.link.close();
+    }
+  }
+
+  private stopSweep(): void {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    this.sweepTimer = null;
+  }
+
+  /** Runs an async task nobody waits for: a failure (disk, database) is logged, never thrown at the process. */
+  private detach(task: Promise<unknown>, what: string): void {
+    task.catch((err: unknown) => this.hooks.log?.(`${what} failed: ${String(err)}`));
+  }
+
+  /** Applies a flood guard: false when the message should be dropped (gross abuse is a strike). */
+  private allow(session: Session, kind: RateKind): boolean {
+    const verdict = session.limits.check(kind, this.now());
+    if (verdict === 'abuse') this.strike(session);
+    return verdict === 'ok';
   }
 
   /** Commits an op from the authority's own side. */
   commit(op: WorldOp): void {
     const v = this.state.commit(op);
     if (v === null) return;
+    if (op.op === 'musicSet') this.endedVotes = null;
     this.broadcast(opMessage(op, v));
     this.hooks.onWorldChanged?.(this.state.subspace, v);
   }
@@ -242,13 +291,14 @@ export class RoomAuthority {
   }
 
   private handle(session: Session, msg: ClientMessage): void {
-    if (msg.type === 'HELLO') return void this.hello(session, msg);
+    if (msg.type === 'HELLO') return this.detach(this.hello(session, msg), 'hello');
     if (msg.type === 'PING') return this.send(session, { type: 'PONG', t: msg.t, now: this.now() });
     const info = session.info;
     if (!info) return this.strike(session);
 
     switch (msg.type) {
       case 'PLAYER_MOVE':
+        if (!this.allow(session, 'move')) return;
         session.state = msg.s;
         this.broadcast({ type: 'PLAYER_MOVE', playerId: info.id, s: msg.s }, session);
         break;
@@ -256,8 +306,7 @@ export class RoomAuthority {
         session.character = msg.character;
         info.name = msg.character.name;
         info.characterId = msg.character.id;
-        this.broadcast({ type: 'CHARACTER_DATA', playerId: info.id, character: msg.character }, session);
-        void this.collectAssets(session, characterAssetIds(msg.character));
+        this.shareCharacter(session);
         break;
       case 'INTERACTION':
         this.interaction(session, info, msg.objectId, msg.trigger);
@@ -274,13 +323,13 @@ export class RoomAuthority {
       case 'MUSIC_CONFIG': {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         const music = configureMusic(this.state.subspace.music, msg, this.now());
-        void this.collectAssets(session, musicAssetIds(music));
+        this.collect(session, musicAssetIds(music));
         this.commit({ op: 'musicSet', music });
         break;
       }
       case 'SURFACES':
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
-        void this.collectAssets(session, surfaceAssetIds(msg.surfaces));
+        this.collect(session, surfaceAssetIds(msg.surfaces));
         this.commit({ op: 'surfacesSet', surfaces: msg.surfaces });
         break;
       case 'SPAWN': {
@@ -293,16 +342,12 @@ export class RoomAuthority {
       }
       case 'AMBIENCE':
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
-        void this.collectAssets(session, ambienceAssetIds(msg.ambience));
+        this.collect(session, ambienceAssetIds(msg.ambience));
         this.commit({ op: 'ambienceSet', ambience: msg.ambience, fade: 0 });
         break;
-      case 'MUSIC': {
-        // Anyone may report the end of a track; everything else is an editor's decision.
-        if (msg.control.kind !== 'ended' && !this.canEdit(session)) return this.error(session, 'forbidden');
-        const music = controlMusic(this.state.subspace.music, msg.control, this.now());
-        if (music) this.commit({ op: 'musicSet', music });
+      case 'MUSIC':
+        this.music(session, info, msg.control);
         break;
-      }
       case 'MODERATE':
         this.serial(() => this.moderate(session, msg.action, msg.target));
         break;
@@ -313,7 +358,8 @@ export class RoomAuthority {
         this.chat(session, info, msg.text);
         break;
       case 'GUESTBOOK_OPEN':
-        void this.sendGuestbook(session);
+        if (!this.allow(session, 'guestbookOpen')) return;
+        this.detach(this.sendGuestbook(session), 'guestbook');
         break;
       case 'GUESTBOOK_POST':
         this.serial(() => this.postGuestbook(session, info, msg.entry));
@@ -322,12 +368,15 @@ export class RoomAuthority {
         this.serial(() => this.deleteGuestbook(session, info, msg.id));
         break;
       case 'ASSET_REQUEST':
-        for (const id of msg.ids) void this.serveAsset(session, id);
+        if (!this.allow(session, 'assetRequest')) return;
+        for (const id of msg.ids) this.detach(this.serveAsset(session, id), 'asset download');
         break;
       case 'ASSET_MISSING':
         this.sourceGone(session, msg.id);
         break;
       case 'RESYNC':
+        // Old clients ask once per missed op: the extra requests are just ignored, no strikes.
+        if (!this.allow(session, 'resync')) return;
         this.sendRoomState(session);
         break;
     }
@@ -364,7 +413,30 @@ export class RoomAuthority {
     // Editors are where the world's images come from.
     const ids = characterAssetIds(msg.character);
     if (info.role !== 'guest') ids.push(...subspaceAssetIds(this.state.subspace));
-    void this.collectAssets(session, ids);
+    this.collect(session, ids);
+  }
+
+  /**
+   * Relays a player's new look. Under the flood guard the latest look is held back and sent as
+   * soon as the guard allows, so the room never keeps a stale one.
+   */
+  private shareCharacter(session: Session): void {
+    if (session.characterTimer) return; // already waiting; the latest look goes out then
+    const verdict = session.limits.check('character', this.now());
+    if (verdict === 'abuse') this.strike(session);
+    if (verdict !== 'ok') {
+      const wait = session.limits.get('character').waitMs(this.now());
+      session.characterTimer = setTimeout(() => {
+        session.characterTimer = null;
+        if (this.sessions.has(session)) this.shareCharacter(session);
+      }, wait + 1);
+      return;
+    }
+    const info = session.info;
+    const character = session.character;
+    if (!info || !character) return;
+    this.broadcast({ type: 'CHARACTER_DATA', playerId: info.id, character }, session);
+    this.collect(session, characterAssetIds(character));
   }
 
   /** Lists show the latest Матия name for people without an account name (P2P). */
@@ -387,7 +459,7 @@ export class RoomAuthority {
     this.state.reset(subspace, this.state.version + 1);
     for (const s of this.players.values()) this.sendRoomState(s);
     this.hooks.onWorldChanged?.(this.state.subspace, this.state.version);
-    void this.collectAssets(session, subspaceAssetIds(subspace));
+    this.collect(session, subspaceAssetIds(subspace));
   }
 
   private sendRoomState(session: Session): void {
@@ -495,7 +567,7 @@ export class RoomAuthority {
       info.role = role;
       this.send(s, { type: 'ROLE', role });
       this.broadcast({ type: 'PLAYER_UPDATE', player: info }, s);
-      if (role !== 'guest') void this.collectAssets(s, subspaceAssetIds(this.state.subspace));
+      if (role !== 'guest') this.collect(s, subspaceAssetIds(this.state.subspace));
     }
   }
 
@@ -506,9 +578,7 @@ export class RoomAuthority {
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, LIMITS.maxChat);
     if (!text) return;
     const t = this.now();
-    session.chatTimes = session.chatTimes.filter((x) => t - x < CHAT_WINDOW_MS);
-    if (session.chatTimes.length >= CHAT_BURST) return this.error(session, 'tooFast');
-    session.chatTimes.push(t);
+    if (session.limits.check('chat', t) !== 'ok') return this.error(session, 'tooFast');
     // Not stored anywhere: whoever is in the room sees it, like a real conversation.
     this.broadcast({ type: 'CHAT', message: { id: `c${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: { id: info.id, name: info.name, username: info.username }, text, at: t } });
   }
@@ -541,9 +611,9 @@ export class RoomAuthority {
       createdAt: new Date(this.now()).toISOString(),
     });
     // The pictures come from the author, like any other asset of the room.
-    void this.collectAssets(session, [draft.portrait, draft.drawing].filter((x): x is string => !!x));
+    this.collect(session, [draft.portrait, draft.drawing].filter((x): x is string => !!x));
     result(null);
-    for (const s of this.players.values()) void this.sendGuestbook(s);
+    for (const s of this.players.values()) this.detach(this.sendGuestbook(s), 'guestbook');
   }
 
   private async deleteGuestbook(session: Session, info: PlayerInfo, id: string): Promise<void> {
@@ -553,11 +623,12 @@ export class RoomAuthority {
     if (!entry) return;
     if (entry.authorId !== info.id && !this.manages(session)) return this.error(session, 'forbidden');
     await store.remove(id);
-    for (const s of this.players.values()) void this.sendGuestbook(s);
+    for (const s of this.players.values()) this.detach(this.sendGuestbook(s), 'guestbook');
   }
 
   // ── world ───────────────────────────────────────────────────
   private interaction(session: Session, info: PlayerInfo, objectId: string, trigger: TriggerType): void {
+    if (session.limits.check('interact', this.now()) !== 'ok') return;
     const object = this.state.getObject(objectId);
     if (!object) return;
     const player = this.interactionPlayer(session, info);
@@ -620,11 +691,11 @@ export class RoomAuthority {
     switch (msg.type) {
       case 'OBJECT_CREATE':
         op = { op: 'objectCreate', object: msg.object };
-        void this.collectAssets(session, objectAssetIds(msg.object));
+        this.collect(session, objectAssetIds(msg.object));
         break;
       case 'OBJECT_UPDATE':
         op = { op: 'objectUpdate', object: msg.object };
-        void this.collectAssets(session, objectAssetIds(msg.object));
+        this.collect(session, objectAssetIds(msg.object));
         break;
       case 'OBJECT_DELETE':
         op = { op: 'objectDelete', id: msg.id };
@@ -636,7 +707,37 @@ export class RoomAuthority {
     this.commit(op);
   }
 
+  // ── music ───────────────────────────────────────────────────
+  /**
+   * Anyone may report the end of a track; everything else is an editor's decision. An editor's
+   * report moves the music on at once, a guest's only when most of the room heard the end too.
+   */
+  private music(session: Session, info: PlayerInfo, control: MusicControl): void {
+    const editor = this.canEdit(session);
+    if (control.kind !== 'ended' && !editor) return this.error(session, 'forbidden');
+    const current = this.state.subspace.music;
+    const music = controlMusic(current, control, this.now());
+    if (!music) return;
+    if (control.kind === 'ended' && !editor) {
+      this.endedVotes = voteEnded(this.endedVotes, current.playback, info.id);
+      if (!endedAgreed(this.endedVotes, current.playback, this.playerIds())) return;
+    }
+    this.commit({ op: 'musicSet', music });
+  }
+
+  /** Someone left: the guests still here may now be the majority that heard the end. */
+  private recountEnded(): void {
+    const pb = this.state.subspace.music.playback;
+    if (!pb.trackId || !endedAgreed(this.endedVotes, pb, this.playerIds())) return;
+    const music = controlMusic(this.state.subspace.music, { kind: 'ended', trackId: pb.trackId }, this.now());
+    if (music) this.commit({ op: 'musicSet', music });
+  }
+
   // ── assets ──────────────────────────────────────────────────
+  private collect(session: Session, ids: string[]): void {
+    this.detach(this.collectAssets(session, ids), 'asset check');
+  }
+
   /** Makes sure the authority ends up with every asset a peer references, asking that peer. */
   private async collectAssets(session: Session, ids: string[]): Promise<void> {
     // Register the session as a source of every asset before the first await, so a request that
@@ -665,6 +766,7 @@ export class RoomAuthority {
       await sendAsset(session.link, id, asset.mime, asset.bytes);
       return;
     }
+    if (!this.sessions.has(session)) return; // left while we looked
     const sources = [...(this.assetSources.get(id) ?? [])].filter((s) => s !== session && this.sessions.has(s));
     if (!sources.length) return this.send(session, { type: 'ASSET_MISSING', id });
     let waiters = this.assetWaiters.get(id);
@@ -689,10 +791,16 @@ export class RoomAuthority {
       this.hooks.log?.(`asset ${result.id.slice(0, 8)} failed checksum`);
       return this.sourceGone(session, result.id);
     }
-    await this.assets.put(result.id, result.mime, result.bytes);
     const waiters = this.assetWaiters.get(result.id);
     this.assetWaiters.delete(result.id);
-    for (const w of waiters ?? []) if (this.sessions.has(w)) void this.serveAsset(w, result.id);
+    try {
+      await this.assets.put(result.id, result.mime, result.bytes);
+    } catch (err) {
+      // Could not keep it (disk full…): whoever waits hears it is missing rather than waiting forever.
+      for (const w of waiters ?? []) if (this.sessions.has(w)) this.send(w, { type: 'ASSET_MISSING', id: result.id });
+      throw err;
+    }
+    for (const w of waiters ?? []) if (this.sessions.has(w)) this.detach(this.serveAsset(w, result.id), 'asset download');
   }
 
   private sourceGone(session: Session, id: string): void {
@@ -715,15 +823,23 @@ export class RoomAuthority {
 
   private drop(session: Session): void {
     if (!this.sessions.delete(session)) return;
+    if (session.characterTimer) clearTimeout(session.characterTimer);
+    session.characterTimer = null;
+    if (!this.sessions.size) this.stopSweep();
     for (const [id, sources] of this.assetSources) {
       if (sources.delete(session) && session.expectedUploads.has(id)) this.sourceGone(session, id);
+      if (!sources.size) this.assetSources.delete(id);
     }
-    for (const waiters of this.assetWaiters.values()) waiters.delete(session);
+    for (const [id, waiters] of this.assetWaiters) {
+      waiters.delete(session);
+      if (!waiters.size) this.assetWaiters.delete(id);
+    }
     const info = session.info;
     if (info && this.players.get(info.id) === session) {
       this.players.delete(info.id);
       this.broadcast({ type: 'PLAYER_LEAVE', playerId: info.id });
       this.hooks.onPlayersChanged?.(this.players.size);
+      this.recountEnded();
     }
   }
 }

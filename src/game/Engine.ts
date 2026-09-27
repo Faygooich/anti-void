@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
+import { frameInterval } from './frameRate';
 
 export type Updater = (dt: number, time: number) => void;
 
@@ -85,6 +86,8 @@ export class Engine {
   private updaters: Updater[] = [];
   private frame = 0;
   private last = 0;
+  /** The frame-rate cap's clock: when the last capped frame was due, ms. */
+  private pace = 0;
   private time = 0;
   private running = false;
   private resizeObserver: ResizeObserver;
@@ -96,6 +99,8 @@ export class Engine {
   flash = 0;
   readonly flashColor = new THREE.Color(1, 1, 1);
   private post: MosaicPass | null = null;
+  /** When the post pass was last needed (performance.now, ms); it is kept a while after that. */
+  private postUsedAt = 0;
   private readonly bufferSize = new THREE.Vector2();
 
   /** `transparent`: the page shows through wherever nothing is drawn (a layer over the page). */
@@ -137,10 +142,18 @@ export class Engine {
   start(): void {
     if (this.running) return;
     this.running = true;
-    this.last = performance.now();
+    this.last = this.pace = performance.now();
     const loop = (now: number) => {
       if (!this.running) return;
       this.frame = requestAnimationFrame(loop);
+      // Under a cap, skip animation frames until the next one is due; the clock advances in whole
+      // intervals (never past now), so 144 Hz averages out to the cap and 60 Hz under 60 draws every frame.
+      const interval = frameInterval();
+      if (interval > 0) {
+        const since = now - this.pace;
+        if (since < interval - RENDER.frameSlackMs) return;
+        this.pace = Math.min(now, this.pace + Math.max(1, Math.floor((since + RENDER.frameSlackMs) / interval)) * interval);
+      } else this.pace = now;
       // Clamp: after a background tab the first frame must not teleport everything.
       const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
       this.last = now;
@@ -155,11 +168,14 @@ export class Engine {
     // A see-through layer stays sharp at mosaic 1: on a phone (pixel ratio 2) the pass would
     // otherwise run every frame for nothing.
     const block = this.transparent && this.mosaic <= 1 ? 1 : Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
+    const now = performance.now();
     if (block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001) {
-      if (this.post) this.disposePost();
+      // Flashes come in bursts: the pass waits a while before it is let go.
+      if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
       this.renderer.render(this.scene, this.camera);
       return;
     }
+    this.postUsedAt = now;
     const post = (this.post ??= this.createPost());
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
     if (post.target.width !== size.x || post.target.height !== size.y) post.target.setSize(size.x, size.y);

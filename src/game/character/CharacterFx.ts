@@ -6,6 +6,8 @@ const GLYPH_RISE = 0.5;
 const GLYPH_SIZE = 0.32;
 const RING_SECONDS = 1.1;
 const RING_SIZE = { from: 0.25, to: 1.4 } as const;
+/** Effects over one Матия at once; poked or clicked fast, the oldest make way. */
+const MAX_ITEMS = 12;
 
 /** Shared canvas textures: a handful of glyphs, drawn once each. */
 const textures = new Map<string, THREE.CanvasTexture>();
@@ -68,6 +70,11 @@ export class CharacterFx {
 
   /** `height` is the top of the head above the feet. */
   spawn(ev: CharacterFxEvent, height: number): void {
+    while (this.items.length >= MAX_ITEMS) {
+      const old = this.items.shift()!;
+      old.sprite.removeFromParent();
+      old.sprite.material.dispose();
+    }
     const material = new THREE.SpriteMaterial({
       map: ev.kind === 'glyph' ? glyphTexture(ev.text) : ringTexture(),
       transparent: true,

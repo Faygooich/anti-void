@@ -94,6 +94,8 @@ export function HomeMatia(props: {
     // A handle for the e2e scenario (only when the clock is sped up for testing).
     if (clock !== 1) (window as unknown as { __homeMatia?: HomeMatiaController }).__homeMatia = ctrl;
     const onKey = (e: KeyboardEvent) => {
+      // A held key repeats ~30 times a second: that would restart the emote over and over.
+      if (e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (document.querySelector('[role="dialog"]')) return;

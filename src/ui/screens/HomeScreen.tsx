@@ -41,6 +41,11 @@ function shortDate(iso: string): string {
   return `${d}.${m}.${y!.slice(2)}`;
 }
 
+/** "26w39a · 27.09.26" for a versioned update, the date alone for the older ones. */
+function updateLabel(e: ChangelogEntry): string {
+  return e.version ? `${e.version} · ${shortDate(e.date)}` : shortDate(e.date);
+}
+
 /** "24 сентября 2026" / "September 24, 2026" — a day heading in the history. */
 function longDate(iso: string, lang: string): string {
   const text = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${iso}T12:00:00`));
@@ -70,6 +75,7 @@ function ChangelogHistory() {
                 <div key={e.id} className="changelog-row" data-open={open}>
                   <button type="button" className="changelog-row-head" aria-expanded={open} onClick={() => setOpenId(open ? null : e.id)}>
                     <span className="grow">{text.title}</span>
+                    {e.version && <span className="tiny muted">{e.version}</span>}
                     <span className="changelog-chev" aria-hidden>
                       ›
                     </span>
@@ -110,7 +116,7 @@ function WhatsNew(props: { open: boolean; onClose(): void }) {
             <strong style={{ fontWeight: 600 }}>{t('changelogHistory')}</strong>
           ) : (
             <>
-              <span className="tiny muted">{t('updateOf', { date: shortDate(entry.date) })}</span>
+              <span className="tiny muted">{t('updateOf', { date: updateLabel(entry) })}</span>
               <strong style={{ fontWeight: 600 }}>{text.title}</strong>
             </>
           )}

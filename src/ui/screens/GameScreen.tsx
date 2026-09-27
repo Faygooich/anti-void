@@ -4,6 +4,7 @@ import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
+import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
@@ -70,6 +71,21 @@ function enterFullscreen(): void {
     .catch(() => undefined);
 }
 
+/** The link to the server dropped and the room is being entered again; the world keeps running. */
+function ReconnectPill(props: { show: boolean }) {
+  const { t } = useI18n();
+  const { mounted, className } = usePresence(props.show);
+  if (!mounted) return null;
+  return (
+    <div className="reconnect-wrap" role="status">
+      <div className={`reconnect-pill ${className}`}>
+        <span className="spinner" aria-hidden />
+        <span className="small">{t('reconnecting')}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Phones held upright see this over the subspace: the room is played in landscape. */
 function RotateHint() {
   const { t } = useI18n();
@@ -105,6 +121,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
   const contrast = useStore(chatContrast);
+  const fpsCap = useStore(frameRate);
   const firstPerson = useStore(game.stores.firstPerson);
   const pointerLocked = useStore(game.stores.pointerLocked);
   const [firstPersonHint, setFirstPersonHint] = useState(false);
@@ -378,6 +395,16 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   <div style={{ padding: '4px 8px' }}>
                     <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
                   </div>
+                  <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                    <span className="tiny muted">{t('frameRate')}</span>
+                    <div className="segmented">
+                      {FRAME_RATE_CAPS.map((c) => (
+                        <button key={c} type="button" aria-pressed={fpsCap === c} onClick={() => setFrameRate(c)}>
+                          {t(`frameRate_${c}`)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {touch && (
                     <>
                       <hr className="divider" />
@@ -512,6 +539,13 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
   const roomName = useStore(props.session.client.room).name;
   // Only where this room was entered; later renders must not rebuild the world over it.
   const arrivalRef = useRef(props.arrival);
+  // A reconnect brings a new session into the same room, and with it where you stood.
+  const sessionRef = useRef(props.session);
+  if (sessionRef.current !== props.session) {
+    sessionRef.current = props.session;
+    arrivalRef.current = props.arrival;
+  }
+  const reconnecting = useStore(app.reconnecting);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -538,6 +572,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
       <canvas ref={canvasRef} className="world" />
       {game && <Hud game={game} session={props.session} character={props.character} />}
       {game && <ScreenshotDialog game={game} roomName={roomName} />}
+      <ReconnectPill show={reconnecting} />
       {touch && <RotateHint />}
     </div>
   );

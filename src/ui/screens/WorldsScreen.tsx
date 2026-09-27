@@ -141,10 +141,20 @@ export function WorldsScreen() {
 
   // Sorted here too, so a new order shows at once; the server's answer then brings the best public ones.
   const rows = useMemo(() => sortSubspaces(lists?.[tab] ?? [], sort), [lists, tab, sort]);
-  // Keep who's online and who's home fresh while the list is open.
+  // Keep who's online and who's home fresh while the list is open — not in a hidden tab, which
+  // catches up once it is shown again.
   useEffect(() => {
-    const timer = setInterval(() => void app.refreshSubspaces(), REFRESH_MS);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (!document.hidden) void app.refreshSubspaces();
+    }, REFRESH_MS);
+    const onVisible = () => {
+      if (!document.hidden) void app.refreshSubspaces();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [app]);
   const current = rows.find((r) => r.id === selected) ?? null;
   useEffect(() => {

@@ -9,6 +9,17 @@ export const NET = {
   interpolationDelayMs: 120,
   maxExtrapolationMs: 250,
   pingIntervalMs: 3000,
+  /**
+   * A player silent this long (no PING, no anything — a phone that lost the network) is dropped.
+   * Generous: a tab hidden for a while may have its 3 s PING timer throttled to once a minute.
+   */
+  peerTimeoutMs: 75_000,
+  /** A connection that has not said HELLO this long after opening is closed. */
+  helloTimeoutMs: 15_000,
+  /** How often the authority looks for silent connections. */
+  idleSweepMs: 5000,
+  /** After asking for a full snapshot, wait this long for it before asking again. */
+  resyncRetryMs: 5000,
   connectTimeoutMs: 15000,
   chunkSize: 16 * 1024,
   /** Pause sending asset chunks while the channel buffer is above this. */

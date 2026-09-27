@@ -1,14 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NET, PROTOCOL_VERSION } from '../config/net';
 import { createDefaultCharacter } from '../model/character';
 import { createAmbience } from '../model/ambience';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
+import type { PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
+import type { MusicTrack, SubspaceData } from '../types/subspace';
 import { sha256Hex } from '../utils/hash';
 import { defaultAccess, type AccessRecord } from './authority/access';
 import type { AuthorityHooks } from './authority/RoomAuthority';
 import { RoomAuthority } from './authority/RoomAuthority';
 import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
+import { opMessage, type ClientMessage, type ServerMessage } from './protocol';
 import { RoomClient } from './RoomClient';
 
 class MemoryAssets implements AssetRepository {
@@ -55,10 +59,23 @@ function hooks(saved: { access?: AccessRecord } = {}): AuthorityHooks {
   };
 }
 
-function room(access: AccessRecord = defaultAccess(OWNER.id), saved: { access?: AccessRecord } = {}) {
+function room(access: AccessRecord = defaultAccess(OWNER.id), saved: { access?: AccessRecord } = {}, opts: { now?: () => number; subspace?: SubspaceData } = {}) {
   const assets = new MemoryAssets();
-  const authority = new RoomAuthority({ room: { id: 's_test', handle: 'test_room', name: 'Test' }, subspace: createEmptySubspace('test'), assets, access, hooks: hooks(saved) });
+  const authority = new RoomAuthority({ room: { id: 's_test', handle: 'test_room', name: 'Test' }, subspace: opts.subspace ?? createEmptySubspace('test'), assets, access, hooks: hooks(saved), now: opts.now });
   return { authority, assets };
+}
+
+/** A hand-driven peer: sends exactly what the test says (no PINGs), records what comes back. */
+function rawPeer(authority: RoomAuthority, member: RoomMember | null) {
+  const [a, c] = createLoopbackPair();
+  authority.addPeer(a, member);
+  const received: ServerMessage[] = [];
+  c.onMessage = (d) => {
+    if (typeof d === 'string') received.push(JSON.parse(d) as ServerMessage);
+  };
+  const send = (msg: ClientMessage) => c.send(JSON.stringify(msg));
+  const hello = () => send({ type: 'HELLO', proto: PROTOCOL_VERSION, playerId: 'raw', token: null, room: 'test_room', password: null, character: createDefaultCharacter(member?.username ?? 'raw') });
+  return { link: c, received, send, hello };
 }
 
 /** A client over a loopback link; `member` = an identity the host vouches for (like a server account). */
@@ -151,6 +168,7 @@ describe('room authority over loopback links', () => {
     expect(owner.client.state.getObject(obj.id)?.localVars.n).toBeUndefined();
     await tick(120);
     expect(owner.client.state.getObject(obj.id)?.localVars.n).toBe(1);
+    await tick(150); // past the minimum cooldown between two firings
     owner.client.interact(obj.id, 'click');
     await tick(20);
     expect(texts).toEqual(['щёлк', 'щёлк']);
@@ -490,5 +508,210 @@ describe('chat, hospitality, staff and guestbooks', () => {
     guest.client.interact(blinkie.id, 'interact');
     await tick();
     expect(seen).toEqual([{ who: 'guest', fx: { kind: 'portal', playerId: guest.client.selfId, handle: 'friends_place', arrival: null } }]);
+  });
+});
+
+describe('dead connections', () => {
+  it('drops players that fell silent and connections that never said HELLO', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    try {
+      const { authority } = room(defaultAccess(OWNER.id), {}, { now: () => Date.now() });
+      const owner = connect(authority, OWNER); // pings every few seconds
+      const ghost = rawPeer(authority, known[1]!); // a phone that lost the network after joining
+      ghost.hello();
+      const nameless = rawPeer(authority, known[2]!);
+      await vi.advanceTimersByTimeAsync(50);
+      expect(authority.playerCount).toBe(2);
+      const left: string[] = [];
+      owner.client.events.on('playerLeave', (e) => left.push(e.playerId));
+
+      await vi.advanceTimersByTimeAsync(NET.helloTimeoutMs + NET.idleSweepMs);
+      expect(nameless.link.closed).toBe(true);
+      expect(ghost.link.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(NET.peerTimeoutMs);
+      expect(ghost.link.closed).toBe(true);
+      expect(left).toEqual(['u_guest']);
+      expect(authority.playerIds()).toEqual([OWNER.id]);
+
+      // Nothing keeps ticking once the room is closed.
+      authority.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('flood guards', () => {
+  const still: PlayerState = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, facing: 1, motion: 'idle', emote: null };
+
+  it('answers one RESYNC per 2 s and quietly ignores the rest', async () => {
+    let clock = 1_000_000;
+    const { authority } = room(defaultAccess(OWNER.id), {}, { now: () => clock });
+    const peer = rawPeer(authority, OWNER);
+    peer.hello();
+    await tick();
+    const snapshots = () => peer.received.filter((m) => m.type === 'ROOM_STATE').length;
+    expect(snapshots()).toBe(1);
+    for (let i = 0; i < 50; i++) peer.send({ type: 'RESYNC' });
+    await tick();
+    expect(snapshots()).toBe(2);
+    expect(peer.link.closed).toBe(false); // an old client asking once per missed op is not punished
+    clock += 2000;
+    peer.send({ type: 'RESYNC' });
+    await tick();
+    expect(snapshots()).toBe(3);
+    authority.close();
+  });
+
+  it('relays at most 30 moves a second, and drops a peer that floods far beyond', async () => {
+    let clock = 1_000_000;
+    const { authority } = room(defaultAccess(OWNER.id), {}, { now: () => clock });
+    const owner = connect(authority, OWNER);
+    const mover = connect(authority, known[1]!);
+    await tick();
+    let moves = 0;
+    owner.client.events.on('playerMove', () => (moves += 1));
+    for (let i = 0; i < 50; i++) mover.client.sendMove(still);
+    await tick();
+    expect(moves).toBe(30);
+    clock += 1000;
+    mover.client.sendMove(still);
+    await tick();
+    expect(moves).toBe(31);
+    expect(authority.playerCount).toBe(2);
+
+    clock += 1000;
+    for (let i = 0; i < 300; i++) mover.client.sendMove(still);
+    await tick();
+    expect(authority.playerIds()).toEqual([OWNER.id]);
+    authority.close();
+  });
+
+  it('holds back a flood of character updates but always relays the latest one', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const dresser = connect(authority, known[1]!);
+    await tick();
+    const names: string[] = [];
+    owner.client.events.on('character', (c) => names.push(c.character.name));
+    for (let i = 0; i < 6; i++) dresser.client.updateCharacter(createDefaultCharacter(`v${i}`));
+    await tick();
+    expect(names).toEqual(['v0', 'v1']);
+    await tick(1100);
+    expect(names).toEqual(['v0', 'v1', 'v5']);
+    authority.close();
+  });
+});
+
+describe('the client resyncs once per gap', () => {
+  it('asks for one snapshot after a missed delta, not one per following op', async () => {
+    const [a, c] = createLoopbackPair();
+    const asked: string[] = [];
+    a.onMessage = (d) => {
+      if (typeof d === 'string') asked.push((JSON.parse(d) as ClientMessage).type);
+    };
+    const client = new RoomClient(c, new MemoryAssets(), { playerId: 'x', token: null, room: 'test_room', password: null, character: createDefaultCharacter('x') }, createEmptySubspace('x'));
+    client.join();
+    const snapshot = (version: number) =>
+      a.send(JSON.stringify({ type: 'ROOM_STATE', room: { id: 's_test', handle: 'test_room', name: 'Test' }, selfId: 'p_self', version, subspace: createEmptySubspace('s'), players: [], role: 'guest', now: Date.now() }));
+    const create = (version: number) => a.send(JSON.stringify(opMessage({ op: 'objectCreate', object: createSpatialObject(`o${version}`, 0, 0) }, version)));
+    const resyncs = () => asked.filter((t) => t === 'RESYNC').length;
+    snapshot(1);
+    await tick();
+    for (let v = 3; v < 9; v++) create(v); // version 2 was lost
+    await tick();
+    expect(resyncs()).toBe(1);
+    snapshot(8);
+    await tick();
+    create(10); // another gap after the snapshot: asked again
+    await tick();
+    expect(resyncs()).toBe(2);
+    client.close();
+  });
+});
+
+describe('skipping music', () => {
+  const tracks: MusicTrack[] = ['t1', 't2', 't3'].map((id) => ({ id, name: id, source: { kind: 'url' as const, url: `https://example.com/${id}.mp3` } }));
+  const guests: RoomMember[] = [known[1]!, known[2]!];
+
+  /** A room already playing t1, a minute in (well past the stale-report guard). */
+  function playing() {
+    const clock = { t: 1_000_000 };
+    const subspace = createEmptySubspace('test');
+    subspace.music = { playing: true, mode: 'list', volume: 1, tracks, playback: { trackId: 't1', startedAt: clock.t - 60_000, pausedAt: null } };
+    const { authority } = room(defaultAccess(OWNER.id), {}, { now: () => clock.t, subspace });
+    return { authority, clock, track: () => authority.state.subspace.music.playback.trackId };
+  }
+
+  it("an editor's report moves on at once", async () => {
+    const { authority, track } = playing();
+    const owner = connect(authority, OWNER);
+    connect(authority, guests[0]!);
+    await tick();
+    owner.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    await tick();
+    expect(track()).toBe('t2');
+    authority.close();
+  });
+
+  it('a guest alone in the room moves on by themselves', async () => {
+    const { authority, track } = playing();
+    const guest = connect(authority, guests[0]!);
+    await tick();
+    guest.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    await tick();
+    expect(track()).toBe('t2');
+    authority.close();
+  });
+
+  it('with two guests one report is not enough, both are', async () => {
+    const { authority, track } = playing();
+    const a = connect(authority, guests[0]!);
+    const b = connect(authority, guests[1]!);
+    await tick();
+    a.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    a.client.controlMusic({ kind: 'ended', trackId: 't1' }); // repeating it changes nothing
+    await tick();
+    expect(track()).toBe('t1');
+    b.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    await tick();
+    expect(track()).toBe('t2');
+    authority.close();
+  });
+
+  it('forgets the reports when the playback changes', async () => {
+    const { authority, clock, track } = playing();
+    const owner = connect(authority, OWNER);
+    const a = connect(authority, guests[0]!);
+    const b = connect(authority, guests[1]!);
+    await tick();
+    a.client.controlMusic({ kind: 'ended', trackId: 't1' }); // 1 of 3
+    await tick();
+    owner.client.controlMusic({ kind: 'play', trackId: 't1' }); // restarted: a fresh playback
+    await tick();
+    clock.t += 5000;
+    b.client.controlMusic({ kind: 'ended', trackId: 't1' }); // 1 of 3 again, not 2
+    await tick();
+    expect(track()).toBe('t1');
+    expect(authority.state.subspace.music.playback.startedAt).toBe(clock.t - 5000);
+    a.client.controlMusic({ kind: 'ended', trackId: 't1' }); // 2 of 3
+    await tick();
+    expect(track()).toBe('t2');
+    authority.close();
+  });
+
+  it('when a guest who has not heard the end leaves, the ones who did are the majority', async () => {
+    const { authority, track } = playing();
+    const a = connect(authority, guests[0]!);
+    const b = connect(authority, guests[1]!);
+    await tick();
+    a.client.controlMusic({ kind: 'ended', trackId: 't1' });
+    await tick();
+    expect(track()).toBe('t1');
+    b.client.close();
+    await tick();
+    expect(track()).toBe('t2');
+    authority.close();
   });
 });

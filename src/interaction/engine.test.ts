@@ -4,7 +4,7 @@ import { createBlinkieObject, createSpatialObject } from '../model/subspace';
 import { objectSchema, subspaceSchema } from '../model/schemas';
 import { createEmptySubspace } from '../model/subspace';
 import type { InteractionRule } from '../types/interaction';
-import { continueInteraction, runInteraction, type InteractionInput } from './engine';
+import { continueInteraction, MIN_RULE_COOLDOWN, runInteraction, type InteractionInput } from './engine';
 
 const room = { width: 12, depth: 12, height: 4.5 };
 const player = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
@@ -91,6 +91,14 @@ describe('interaction engine', () => {
     expect(runInteraction(input(obj, { cooldowns, now: 1 })).firedRules).toHaveLength(1);
     expect(runInteraction(input(obj, { cooldowns, now: 2 })).firedRules).toHaveLength(0);
     expect(runInteraction(input(obj, { cooldowns, now: 3.5 })).firedRules).toHaveLength(1);
+  });
+
+  it('never fires a rule faster than the minimum cooldown, even at cooldown 0', () => {
+    const obj = door([{ id: 'z', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'playSound', assetId: null, volume: 1 }], cooldown: 0 }]);
+    const cooldowns = new Map<string, number>();
+    const fired = [1, 1.05, 1.1, 1.2].map((now) => runInteraction(input(obj, { cooldowns, now })).firedRules.length);
+    expect(fired).toEqual([1, 0, 0, 0]);
+    expect(runInteraction(input(obj, { cooldowns, now: 1 + MIN_RULE_COOLDOWN })).firedRules).toHaveLength(1);
   });
 
   it('checks the distance condition against the object position', () => {

@@ -14,6 +14,7 @@ import { APP_VERSION } from '../src/config/app';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
 import { createApi } from './api';
+import { startAssetGc } from './assetGc';
 import { backupSettingsFromEnv, startDailyBackup } from './backup';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
@@ -34,57 +35,136 @@ const MIME: Record<string, string> = {
   '.webmanifest': 'application/manifest+json',
 };
 
+/** The build writes `.br` and `.gz` next to these (vite.config.ts); served when the browser takes them. */
+const PRECOMPRESSED = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest']);
+const ENCODINGS = [
+  ['br', '.br'],
+  ['gzip', '.gz'],
+] as const;
+/** A connection that hasn't said HELLO by then is dropped. */
+const HELLO_TIMEOUT_MS = 15_000;
+const DAY_MS = 24 * 3600_000;
+
 const assets = new FsAssetRepository(path.join(SERVER.dataDir, 'assets'));
 const db = new AppDatabase(path.join(SERVER.dataDir, 'anti-void.db'), SERVER.admins);
 const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs);
 const api = createApi(db, rooms, assets);
 
+/** Encodings the request accepts ("br;q=0" means no). */
+function acceptedEncodings(req: IncomingMessage): Set<string> {
+  const out = new Set<string>();
+  const header = req.headers['accept-encoding'];
+  for (const part of (Array.isArray(header) ? header.join(',') : (header ?? '')).split(',')) {
+    const [name, ...params] = part.trim().toLowerCase().split(';');
+    const q = params.map((p) => /^\s*q=([\d.]+)\s*$/.exec(p)?.[1]).find((v) => v !== undefined);
+    if (name && (q === undefined || Number(q) > 0)) out.add(name);
+  }
+  return out;
+}
+
+const isFile = (file: string) => stat(file).then(
+  (st) => st.isFile(),
+  () => false,
+);
+
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url ?? '/', 'http://x');
-  const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+  let rel: string;
+  try {
+    rel = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
+  } catch {
+    // "//" isn't a path to URL, "%E0" isn't UTF-8: nothing to serve either way.
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Bad request');
+    return;
+  }
   const file = path.resolve(SERVER.staticDir, rel);
   // Refuse anything that resolves outside the static directory.
   if (file !== SERVER.staticDir && !file.startsWith(SERVER.staticDir + path.sep)) {
     res.writeHead(403).end();
     return;
   }
-  try {
-    const st = await stat(file);
-    const target = st.isDirectory() ? path.join(file, 'index.html') : file;
-    const ext = path.extname(target).toLowerCase();
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] ?? 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
-    });
-    createReadStream(target).pipe(res);
-  } catch {
+  const st = await stat(file).catch(() => null);
+  const target = st?.isDirectory() ? path.join(file, 'index.html') : file;
+  if (!st || !(await isFile(target))) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end(
       'Not found. Run `npm run build` first so the server has a game to serve.',
     );
+    return;
   }
+  const ext = path.extname(target).toLowerCase();
+  const headers: Record<string, string | number> = {
+    'Content-Type': MIME[ext] ?? 'application/octet-stream',
+    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
+  };
+  let body = target;
+  if (PRECOMPRESSED.has(ext)) {
+    headers.Vary = 'Accept-Encoding';
+    const accepted = acceptedEncodings(req);
+    for (const [encoding, suffix] of ENCODINGS) {
+      if (accepted.has(encoding) && (await isFile(target + suffix))) {
+        headers['Content-Encoding'] = encoding;
+        body = target + suffix;
+        break;
+      }
+    }
+  }
+  const size = (await stat(body).catch(() => null))?.size;
+  if (size !== undefined) headers['Content-Length'] = size;
+  // Headers go out only once the file is open, so a file gone in between (a rebuild) is still a clean error.
+  const stream = createReadStream(body);
+  stream.on('error', (err) => {
+    console.error('Serving', body, 'failed:', err.message);
+    if (!res.headersSent) res.writeHead(500).end();
+    else res.destroy();
+  });
+  stream.once('open', () => {
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') {
+      stream.destroy();
+      res.end();
+    } else stream.pipe(res);
+  });
+  res.on('close', () => stream.destroy());
 }
 
+/** Last line of defence: a request that fails unexpectedly gets a 500, never an unhandled rejection. */
+const guarded = (handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>) => (req: IncomingMessage, res: ServerResponse) => {
+  handler(req, res).catch((err: unknown) => {
+    console.error(`${req.method} ${req.url} failed:`, err);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Server error');
+    else res.destroy();
+  });
+};
+const handleApi = guarded((req, res) => api.handle(req, res));
+const handleStatic = guarded(serveStatic);
+
 const http = createServer((req, res) => {
-  if (req.url?.startsWith('/api/')) return void api.handle(req, res);
-  void serveStatic(req, res);
+  if (req.url?.startsWith('/api/')) return handleApi(req, res);
+  handleStatic(req, res);
 });
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 8 * 1024 * 1024 });
 
 wss.on('connection', (socket) => {
   const link = wsLink(socket);
-  const reply = (msg: ServerMessage) => link.send(JSON.stringify(msg));
+  // A refused HELLO ends the connection: the ERROR goes out first, then the close frame.
+  const refuse = (msg: ServerMessage) => {
+    link.send(JSON.stringify(msg));
+    link.close();
+  };
+  const helloTimer = setTimeout(() => link.close(), HELLO_TIMEOUT_MS);
+  socket.once('close', () => clearTimeout(helloTimer));
   // Until HELLO says who this is and which room, the router owns the link.
   link.onMessage = (data) => {
     if (typeof data !== 'string') return link.close();
     const msg = parseClientMessage(data);
     if (!msg || msg.type !== 'HELLO') return link.close();
-    if (msg.proto !== PROTOCOL_VERSION) return reply({ type: 'ERROR', code: 'version' });
+    if (msg.proto !== PROTOCOL_VERSION) return refuse({ type: 'ERROR', code: 'version' });
     const user = api.userFromToken(msg.token);
-    if (!user) return reply({ type: 'ERROR', code: 'unauthorized' });
+    if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
     // Staff status comes from the account, never from anything the client says.
     const member = { id: user.id, username: user.username, staff: user.role !== 'user' };
-    if (!rooms.join(msg.room, link, member)) return reply({ type: 'ERROR', code: 'roomNotFound' });
+    if (!rooms.join(msg.room, link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });
+    clearTimeout(helloTimer);
     link.onMessage?.(data); // replay the HELLO into the room
   };
 });
@@ -107,10 +187,24 @@ http.listen(SERVER.port, SERVER.host, () => {
   console.log(`Anti-void server ${APP_VERSION}: ${stats.users} account(s), ${stats.subspaces} subspace(s), data in ${SERVER.dataDir}`);
   console.log(`  local:   http://localhost:${SERVER.port}`);
   for (const line of lanAddresses()) console.log(`  network: ${line}`);
+  if (SERVER.trustProxy) console.log(`  proxy:   client addresses from X-Forwarded-For (${SERVER.trustProxy} trusted hop(s))`);
   const backup = backupSettingsFromEnv();
   if (backup) startDailyBackup(db, SERVER.dataDir, backup);
   else console.log('  backup:  off (set BACKUP_TELEGRAM_TOKEN and BACKUP_TELEGRAM_CHAT)');
+  startAssetGc(db, () => rooms.liveSubspaces(), assets.dir);
 });
+
+// Sessions unused for SESSION_TTL_MS are signed out: now and once a day.
+const pruneSessions = () => {
+  try {
+    const n = db.pruneSessions();
+    if (n) console.log(`Signed out ${n} expired session(s)`);
+  } catch (err) {
+    console.error('Pruning sessions failed:', err);
+  }
+};
+pruneSessions();
+setInterval(pruneSessions, DAY_MS).unref();
 
 const shutdown = () => {
   rooms.flushAll();
@@ -119,3 +213,15 @@ const shutdown = () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// A stray rejection is a bug to log, not a reason to take every room down with it.
+process.on('unhandledRejection', (reason) => console.error('Unhandled rejection:', reason));
+// After an uncaught exception the process state is unknown: save what the rooms hold, then exit.
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception, saving and exiting:', err);
+  try {
+    rooms.flushAll();
+    db.close();
+  } finally {
+    process.exit(1);
+  }
+});

@@ -36,6 +36,13 @@ export interface InteractionResult {
   paused: PausedChain[];
 }
 
+/**
+ * The shortest pause between two firings of a rule by one player, whatever the rule says: with
+ * a cooldown of 0 a held-down or hammered key would otherwise fire it as fast as the key repeats,
+ * stacking sounds, flashes and world changes until the room lags.
+ */
+export const MIN_RULE_COOLDOWN = 0.25;
+
 export type ContinueInput = Omit<InteractionInput, 'trigger' | 'now' | 'cooldowns' | 'paused'>;
 
 // The registries are keyed by the discriminant, so these casts only re-join what TS splits apart.
@@ -102,7 +109,7 @@ export function runInteraction(input: InteractionInput): InteractionResult {
     const key = `${rule.id}:${player.id}`;
     if (input.paused?.has(key)) continue;
     const last = cooldowns.get(key);
-    if (last !== undefined && now - last < rule.cooldown) continue;
+    if (last !== undefined && now - last < Math.max(MIN_RULE_COOLDOWN, rule.cooldown)) continue;
     if (!rule.conditions.every((c) => evaluate(c, ctx))) continue;
     cooldowns.set(key, now);
     firedRules.push(rule.id);

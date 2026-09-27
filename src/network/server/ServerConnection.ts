@@ -46,6 +46,46 @@ export async function detectSameOriginServer(): Promise<string | null> {
   return (await probeServer(location.origin, 1500)) ? location.origin : null;
 }
 
+/**
+ * WebSocket → Link. A class, not an object literal: Rollup took the literal's `onClose: null` for
+ * a constant and dropped the `onClose?.()` calls from the production bundle, so a lost server
+ * went unnoticed. It does not guess instance fields like that.
+ */
+class SocketLink implements Link {
+  closed = false;
+  onMessage: Link['onMessage'] = null;
+  onClose: Link['onClose'] = null;
+
+  constructor(private readonly socket: WebSocket) {
+    socket.addEventListener('message', (e: MessageEvent<string | ArrayBuffer>) => this.onMessage?.(e.data));
+    socket.addEventListener('close', () => this.gone());
+  }
+
+  get bufferedAmount(): number {
+    return this.socket.bufferedAmount;
+  }
+
+  send(data: string | ArrayBuffer): void {
+    if (!this.closed && this.socket.readyState === WebSocket.OPEN) this.socket.send(data);
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.socket.close();
+    this.gone();
+  }
+
+  drain(): Promise<void> {
+    return pollDrain(this);
+  }
+
+  private gone(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.onClose?.();
+  }
+}
+
 export function connectServer(origin: string): Promise<Link> {
   const wsUrl = origin.replace(/^http/, 'ws') + '/ws';
   return new Promise((resolve, reject) => {
@@ -55,35 +95,13 @@ export function connectServer(origin: string): Promise<Link> {
       socket.close();
       reject(new Error('timeout'));
     }, NET.connectTimeoutMs);
-    const link: Link & { closed: boolean } = {
-      closed: false,
-      get bufferedAmount() {
-        return socket.bufferedAmount;
-      },
-      onMessage: null,
-      onClose: null,
-      send(data) {
-        if (!link.closed && socket.readyState === WebSocket.OPEN) socket.send(data);
-      },
-      close() {
-        if (link.closed) return;
-        link.closed = true;
-        socket.close();
-        link.onClose?.();
-      },
-      drain: () => pollDrain(link),
-    };
+    const link = new SocketLink(socket);
     socket.addEventListener('open', () => {
       clearTimeout(timer);
       resolve(link);
     });
-    socket.addEventListener('message', (e: MessageEvent<string | ArrayBuffer>) => link.onMessage?.(e.data));
     socket.addEventListener('close', () => {
       clearTimeout(timer);
-      if (!link.closed) {
-        link.closed = true;
-        link.onClose?.();
-      }
       reject(new Error('closed'));
     });
   });

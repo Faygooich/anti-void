@@ -135,20 +135,28 @@ export class AmbienceView {
     }
   }
 
-  /** One field per kind: a new kind fades in while the old one fades out. */
+  /**
+   * One field per kind: a new kind fades in while the old one fades out. A kind still fading out
+   * comes back on the field it had — switching back and forth fast must not stack up new fields.
+   */
   private syncParticles(fade: number): void {
     const p = this.mixer.effective.particles;
     const seconds = Math.max(MIN_PARTICLE_FADE, fade);
     let current: ParticleField | undefined;
     for (const f of this.fields) {
-      if (f.kind === p.kind && f.target > 0) current = f;
-      else {
-        f.target = 0;
-        f.fadeOver(seconds);
-      }
+      if (f.kind === p.kind && (!current || f.opacity > current.opacity)) current = f;
+    }
+    for (const f of this.fields) {
+      if (f === current) continue;
+      f.target = 0;
+      f.fadeOver(seconds);
     }
     if (p.kind === 'none') return;
     if (current) {
+      if (current.target === 0) {
+        current.target = 1;
+        current.fadeOver(seconds);
+      }
       current.apply(p);
       return;
     }

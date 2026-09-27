@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
@@ -12,6 +13,7 @@ import { createEmptySubspace } from '../src/model/subspace';
 import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
+import { clientIp } from './ip';
 import type { RoomRegistry } from './rooms';
 
 class HttpError extends Error {
@@ -30,6 +32,23 @@ const banInfo = (ban: AccountBan) => ({ reason: ban.reason, until: ban.until });
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+/** Pipes a file into an already started response; a read error cuts the response off instead of crashing. */
+function streamFile(file: string, res: ServerResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const stream = createReadStream(file);
+    stream.on('error', (err) => {
+      console.error('Reading', file, 'failed:', err.message);
+      res.destroy();
+      resolve();
+    });
+    res.on('close', () => {
+      stream.destroy();
+      resolve();
+    });
+    stream.pipe(res);
+  });
 }
 
 async function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
@@ -151,7 +170,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     const url = new URL(req.url ?? '/', 'http://x');
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
     const method = req.method ?? 'GET';
-    const ip = req.socket.remoteAddress ?? '?';
+    const ip = clientIp(req, SERVER.trustProxy);
 
     // ── info ──
     if (parts[0] === 'info' && method === 'GET') {
@@ -249,10 +268,16 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const id = parts[1];
       if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpError(400, 'invalid');
       if (method === 'GET' || method === 'HEAD') {
-        const asset = await assets.get(id);
+        const asset = await assets.locate(id);
         if (!asset) throw new HttpError(404, 'notFound');
-        res.writeHead(200, { 'Content-Type': asset.mime || 'application/octet-stream', 'Content-Length': asset.bytes.length, 'Cache-Control': 'public, max-age=31536000, immutable' });
-        return void res.end(method === 'HEAD' ? undefined : Buffer.from(asset.bytes));
+        // Content-addressed: the id is the content hash, so it is the ETag too.
+        const etag = `"${id}"`;
+        const headers = { 'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag };
+        const match = req.headers['if-none-match'];
+        if (match && match.split(',').some((t) => t.trim().replace(/^W\//, '') === etag || t.trim() === '*')) return void res.writeHead(304, headers).end();
+        res.writeHead(200, { ...headers, 'Content-Type': asset.mime || 'application/octet-stream', 'Content-Length': asset.size });
+        if (method === 'HEAD') return void res.end();
+        return streamFile(asset.file, res);
       }
       if (method === 'PUT') {
         requireUser(req);

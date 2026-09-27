@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
-import { decodeGif, frameAt, isGif, type DecodedGif } from './gif';
+import { decodeGifAsync, frameAt, isGif, type DecodedGif } from './gif';
 import { paintBlinkie } from './blinkie';
 import { paintPlaceholder, paintShadow, type PlaceholderShape } from './placeholders';
 import type { UvRect } from './sprite';
@@ -158,7 +158,8 @@ export class TextureCache {
       return;
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const gif = isGif(bytes) ? decodeGif(bytes) : null;
+    const gif = isGif(bytes) ? await decodeGifAsync(bytes) : null;
+    if (gif && !this.entries.has(key)) return;
     let tex: THREE.Texture;
     let anim: AtlasAnimation | null = null;
     if (gif) {

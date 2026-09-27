@@ -2,6 +2,7 @@ import { normalizeHandle } from '../src/model/handle';
 import { RoomAuthority } from '../src/network/authority/RoomAuthority';
 import type { Link } from '../src/network/link';
 import type { RoomMember } from '../src/types/room';
+import type { SubspaceData } from '../src/types/subspace';
 import { debounce, type Debounced } from '../src/utils/timing';
 import { hashPassword, verifyPassword, type AppDatabase } from './db';
 import type { FsAssetRepository } from './fsAssets';
@@ -130,6 +131,11 @@ export class RoomRegistry {
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.authority.close();
     this.rooms.delete(id);
+  }
+
+  /** The running copy of every loaded subspace — newer than the database until the debounced save. */
+  liveSubspaces(): Readonly<SubspaceData>[] {
+    return [...this.rooms.values()].map((r) => r.authority.state.subspace);
   }
 
   flushAll(): void {

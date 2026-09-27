@@ -3,7 +3,10 @@
  * closes it, and comes back once when a newer entry is added. Give each entry a fresh `id`.
  */
 export interface ChangelogEntry {
+  /** The version for versioned updates (so every session adding to it finds the same entry). */
   id: string;
+  /** The game version the update ships as: `26w39a` = 2026, week 39, first build of the week. */
+  version?: string;
   /** ISO date of the update. */
   date: string;
   /** A headline and a few short paragraphs. */
@@ -12,6 +15,35 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    id: '26w39a',
+    version: '26w39a',
+    date: '2026-09-27',
+    ru: {
+      title: 'Переезд на новый хостинг',
+      paragraphs: [
+        'Анти-пустота переехала на новый, более мощный хостинг. Сама игра теперь весит примерно вчетверо меньше и открывается заметно быстрее, особенно с телефона.',
+        'Если связь пропала или сервер перезапускается, игра больше не выкидывает вас в меню: сверху появится «Переподключение…», и через несколько секунд вы окажетесь в той же комнате на том же месте. Раньше в такой момент игра просто молча замирала.',
+        'В Меню появилась настройка «Частота кадров»: 30, 60 или без лимита. По умолчанию стоит 60 — так телефоны и ноутбуки меньше греются и дольше держат заряд.',
+        'Частые нажатия E и клики по предметам больше не заставляют игру лагать: звуки не накладываются друг на друга до бесконечности, тряска экрана не уносит камеру, а вспышки и молнии не вызывают подёргиваний. Правило предмета теперь срабатывает не чаще четырёх раз в секунду, даже если в нём стоит пауза 0.',
+        'Музыку в комнате гость больше не может переключать в одиночку: трек сменится, когда он закончится у большинства. Хозяин и соавторы управляют музыкой как раньше.',
+        'Большие GIF больше не подвешивают игру при загрузке, а игроки, у которых пропала связь, не висят в комнате «онлайн» и не занимают место. Игра бережнее хранит картинки на вашем устройстве: давно не нужные удаляются и при надобности скачиваются снова.',
+        'Сервер стал устойчивее: исправлены ошибки, из-за которых он мог перезапуститься и выкинуть всех из комнат, добавлена защита от флуда. Если вы не заходили в Анти-пустоту 90 дней, войти в аккаунт нужно будет заново.',
+      ],
+    },
+    en: {
+      title: 'Moving to a new host',
+      paragraphs: [
+        'Anti-void has moved to a new, more powerful host. The game itself is now about four times lighter and opens noticeably faster, especially on a phone.',
+        'If the connection drops or the server restarts, the game no longer throws you out to the menu: "Reconnecting…" shows up at the top, and a few seconds later you are back in the same room at the same spot. Before, the game would simply freeze silently at such a moment.',
+        'The Menu has a new Frame rate setting: 30, 60 or unlimited. It is 60 by default, so phones and laptops run cooler and last longer on battery.',
+        'Pressing E or clicking objects over and over no longer makes the game lag: sounds do not pile up endlessly, screen shakes do not carry the camera away, and flashes and lightning do not cause stutters. An object’s rule now fires at most four times a second, even with a cooldown of 0.',
+        'A guest can no longer skip the room’s music alone: a track changes once it has ended for most people in the room. The owner and co-editors control the music as before.',
+        'Large GIFs no longer freeze the game while loading, and players who lost their connection no longer stay "online" in a room taking up a place. The game is more careful with pictures stored on your device: ones not needed for a long time are removed and downloaded again when needed.',
+        'The server is more stable: bugs that could restart it and throw everyone out of their rooms are fixed, and there is flood protection. If you have not visited Anti-void for 90 days, you will need to sign in again.',
+      ],
+    },
+  },
   {
     id: '2026-09-27-animations',
     date: '2026-09-27',

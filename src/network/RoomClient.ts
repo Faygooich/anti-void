@@ -66,6 +66,8 @@ export class RoomClient {
   private receiver = new AssetReceiver((id) => this.pending.has(id));
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private closedByUs = false;
+  /** When the pending RESYNC was sent (null: none pending) — one snapshot request at a time. */
+  private resyncSentAt: number | null = null;
 
   constructor(
     private readonly link: Link,
@@ -201,7 +203,7 @@ export class RoomClient {
   private handle(msg: ServerMessage): void {
     const op = messageOp(msg);
     if (op) {
-      if (!this.state.applyRemote(op.op, op.version)) this.send({ type: 'RESYNC' });
+      if (!this.state.applyRemote(op.op, op.version)) this.requestResync();
       else if (op.op.op === 'objectCreate' || op.op.op === 'objectUpdate') void this.fetchAssets(objectAssetIds(op.op.object));
       else if (op.op.op === 'musicSet') void this.fetchAssets(musicAssetIds(op.op.music));
       else if (op.op.op === 'surfacesSet') void this.fetchAssets(surfaceAssetIds(op.op.surfaces));
@@ -210,6 +212,7 @@ export class RoomClient {
     }
     switch (msg.type) {
       case 'ROOM_STATE': {
+        this.resyncSentAt = null;
         this.selfId = msg.selfId;
         this.room.set(msg.room);
         this.role.set(msg.role);
@@ -290,6 +293,17 @@ export class RoomClient {
         break;
       }
     }
+  }
+
+  /**
+   * After a missed delta every following one fails too: ask for one snapshot and wait for it
+   * (asking again only if it never comes), instead of one snapshot per op.
+   */
+  private requestResync(): void {
+    const now = Date.now();
+    if (this.resyncSentAt !== null && now - this.resyncSentAt < NET.resyncRetryMs) return;
+    this.resyncSentAt = now;
+    this.send({ type: 'RESYNC' });
   }
 
   /** Requests only assets not cached locally and not already on their way. */

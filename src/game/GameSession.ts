@@ -428,7 +428,8 @@ export class GameSession {
   private handleKeys(): void {
     const presses = this.keys.takePresses();
     if (this.inputLocked) return;
-    for (const code of presses) {
+    // A frame that came late (a stalled tab, a long GC) may hold several presses of one key: they count once.
+    for (const code of new Set(presses)) {
       this.bump();
       if (this.keys.matches(code, 'jump')) this.player.jump();
       else if (this.keys.matches(code, 'interact')) this.interactNearest();

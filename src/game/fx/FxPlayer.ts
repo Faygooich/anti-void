@@ -4,6 +4,17 @@ import type { GameStores } from '../GameStores';
 
 const CHIME_NOTES = [659.25, 987.77];
 const CHIME_SECONDS = 0.9;
+/** Sounds of one object playing at once: a new one past this cuts the oldest short. */
+const VOICES_PER_SOURCE = 2;
+/** Sounds playing at once in the whole room. */
+const MAX_VOICES = 8;
+
+interface Voice {
+  source: string;
+  /** performance.now() when it is over by itself. */
+  until: number;
+  stop(): void;
+}
 
 /**
  * Plays presentation effects of interactions: speech bubbles over objects, images, sounds.
@@ -12,6 +23,9 @@ const CHIME_SECONDS = 0.9;
 export class FxPlayer {
   private audio: AudioContext | null = null;
   private seq = 0;
+  /** Oldest first. */
+  private voices: Voice[] = [];
+  private disposed = false;
 
   constructor(
     private readonly stores: GameStores,
@@ -37,7 +51,7 @@ export class FxPlayer {
         });
         break;
       case 'sound':
-        void this.sound(fx.assetId, fx.volume);
+        void this.sound(fx.objectId, fx.assetId, fx.volume);
         break;
       case 'teleport':
         if (fx.playerId === this.selfId()) this.teleport(fx.x, fx.z);
@@ -56,25 +70,73 @@ export class FxPlayer {
     if (img && img.until <= now) this.stores.image.set(null);
   }
 
-  private async sound(assetId: string | null, volume: number): Promise<void> {
+  private async sound(objectId: string, assetId: string | null, volume: number): Promise<void> {
+    const source = `${objectId}|${assetId ?? ''}`;
     if (assetId) {
       const url = await this.assets.url(assetId);
+      if (this.disposed) return;
       if (url) {
         const el = new Audio(url);
         el.volume = volume;
-        void el.play().catch(() => undefined);
+        const voice: Voice = {
+          source,
+          until: Infinity,
+          stop: () => {
+            el.pause();
+            el.removeAttribute('src');
+            el.load();
+          },
+        };
+        el.addEventListener('ended', () => this.drop(voice), { once: true });
+        el.addEventListener('error', () => this.drop(voice), { once: true });
+        this.addVoice(voice);
+        void el.play().catch(() => this.drop(voice));
         return;
       }
     }
-    this.chime(volume);
+    this.chime(source, volume);
+  }
+
+  /**
+   * Makes room for a new sound: hammering a key must not pile up copies of the same sound (each
+   * one a decoder and an output stream) until the page stutters.
+   */
+  private addVoice(voice: Voice): void {
+    const now = performance.now();
+    this.voices = this.voices.filter((v) => v.until > now);
+    const same = this.voices.filter((v) => v.source === voice.source);
+    if (same.length >= VOICES_PER_SOURCE) this.drop(same[0]!);
+    if (this.voices.length >= MAX_VOICES) this.drop(this.voices[0]!);
+    this.voices.push(voice);
+  }
+
+  private drop(voice: Voice): void {
+    const i = this.voices.indexOf(voice);
+    if (i < 0) return;
+    this.voices.splice(i, 1);
+    voice.stop();
   }
 
   /** A soft two-note chime — the default sound when no file is chosen. */
-  private chime(volume: number): void {
+  private chime(source: string, volume: number): void {
     try {
       this.audio ??= new AudioContext();
       const ctx = this.audio;
       const t0 = ctx.currentTime;
+      const oscs: OscillatorNode[] = [];
+      this.addVoice({
+        source,
+        until: performance.now() + (0.12 * (CHIME_NOTES.length - 1) + CHIME_SECONDS) * 1000,
+        stop: () => {
+          for (const o of oscs) {
+            try {
+              o.stop();
+            } catch {
+              /* already stopped */
+            }
+          }
+        },
+      });
       CHIME_NOTES.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -87,6 +149,7 @@ export class FxPlayer {
         osc.connect(gain).connect(ctx.destination);
         osc.start(start);
         osc.stop(start + CHIME_SECONDS);
+        oscs.push(osc);
       });
     } catch {
       /* audio unavailable */
@@ -94,6 +157,9 @@ export class FxPlayer {
   }
 
   dispose(): void {
+    this.disposed = true;
+    for (const v of this.voices) v.stop();
+    this.voices = [];
     void this.audio?.close();
   }
 }

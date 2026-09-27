@@ -19,6 +19,12 @@ const ATTACK = 0.035;
 const LIGHTNING = '#f2f5ff';
 /** Metres the camera moves at full shake strength. */
 const SHAKE_REACH = 0.22;
+/**
+ * Effects kept at once: triggered over and over they would pile up, and shakes add up — past
+ * this the oldest go (the newest flash or storm is what shows anyway).
+ */
+const MAX_FLASHES = 24;
+const MAX_SHAKES = 4;
 
 /** What the screen effects add this frame. */
 export interface ScreenFxFrame {
@@ -72,6 +78,8 @@ export class ScreenFx {
 
   update(dt: number): ScreenFxFrame {
     this.time += dt;
+    if (this.flashes.length > MAX_FLASHES) this.flashes.splice(0, this.flashes.length - MAX_FLASHES);
+    if (this.shakes.length > MAX_SHAKES) this.shakes.splice(0, this.shakes.length - MAX_SHAKES);
     const f = this.frame;
     f.flash = 0;
     f.boost = 0;
@@ -96,6 +104,8 @@ export class ScreenFx {
       f.shake.y += k * 0.6 * Math.sin(t * 61.7 + 4.1);
       f.shake.z += k * Math.sin(t * 47.3 + 2.7);
     }
+    // Several shakes at once feel stronger, never further than one at full strength.
+    if (f.shake.length() > SHAKE_REACH) f.shake.setLength(SHAKE_REACH);
     return f;
   }
 }

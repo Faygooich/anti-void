@@ -1,5 +1,5 @@
 import type { MusicControl } from '../types/room';
-import type { MusicMode, MusicTrack, SubspaceMusic } from '../types/subspace';
+import type { MusicMode, MusicPlayback, MusicTrack, SubspaceMusic } from '../types/subspace';
 
 /**
  * Background music as pure state transitions. The authority applies these with its own clock and
@@ -78,4 +78,30 @@ export function controlMusic(music: SubspaceMusic, control: MusicControl, now: n
       return start(music, id, now);
     }
   }
+}
+
+/**
+ * Guests' "track ended" reports for one playback (a track started at a moment). An editor's
+ * report moves the music on at once; guests' only when most of the room heard the end, so one
+ * guest can't skip every song.
+ */
+export interface EndedVotes {
+  trackId: string | null;
+  startedAt: number;
+  voters: Set<string>;
+}
+
+/** Records a guest's report; reports about an earlier playback are forgotten. */
+export function voteEnded(votes: EndedVotes | null, playback: MusicPlayback, voterId: string): EndedVotes {
+  const same = votes && votes.trackId === playback.trackId && votes.startedAt === playback.startedAt;
+  const next: EndedVotes = same ? votes : { trackId: playback.trackId, startedAt: playback.startedAt, voters: new Set() };
+  next.voters.add(voterId);
+  return next;
+}
+
+/** True when strictly more than half of the players present reported the end of this playback. */
+export function endedAgreed(votes: EndedVotes | null, playback: MusicPlayback, present: readonly string[]): boolean {
+  if (!votes || votes.trackId !== playback.trackId || votes.startedAt !== playback.startedAt || !present.length) return false;
+  const count = present.filter((id) => votes.voters.has(id)).length;
+  return count * 2 > present.length;
 }
