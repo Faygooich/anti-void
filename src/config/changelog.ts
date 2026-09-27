@@ -16,6 +16,35 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w39b',
+    version: '26w39b',
+    date: '2026-09-27',
+    ru: {
+      title: 'Большое обновление редактора',
+      paragraphs: [
+        'Кнопка «Создать объект» стала кнопкой «Редактор», а «Объекты» из меню убраны: всё теперь в одном месте. В редакторе камера больше не привязана к Матии. Двигайте её правой кнопкой мыши, клавишами WASD или двумя пальцами, а кнопка «Заморозить камеру» удержит её на месте, пока вы работаете.',
+        'Объекты можно вращать вокруг любой из девяти точек, как якорь в Figma: новые поворачиваются от середины нижнего края. Координаты теперь точны до тысячных, а у каждого объекта появилась своя настройка тени.',
+        '«Показать текст» умеет вывести надпись в любой точке комнаты: по координатам комнаты или относительно объекта. «Переместить Матию» тоже может считать место от объекта.',
+        'В редакторе видны переменные объекта и сабспейса. Они меняются вживую, и их можно поправить руками. Для значения переменной теперь явно выбирается тип: число, текст или да/нет. Время до повторного срабатывания правила теперь называется «Перезарядка».',
+        'В Меню → «Какие стены прятать» можно выбрать, какие стены становятся прозрачными (одна перед камерой, две-три вместе с потолком, все), и насколько.',
+        'Если у характера вашей Матии есть частицы (сердечки Дивы, «z» Сони, рябь Духа Пустоты), в редакторе Матии их можно заменить своими картинками. Их увидят все.',
+        'Портреты в гостевых книгах теперь загружаются у всех, а «Сменить спрайт» больше не мигает белой заготовкой.',
+      ],
+    },
+    en: {
+      title: 'A big editor update',
+      paragraphs: [
+        'The “Create object” button is now “Editor”, and “Objects” has left the menu: everything is in one place. In the editor the camera is no longer tied to your Matia. Move it with the right mouse button, the WASD keys or two fingers, and “Freeze camera” keeps it still while you work.',
+        'Objects can turn around any of nine points, like an anchor in Figma: new ones turn from the middle of their bottom edge. Coordinates are now precise to thousandths, and every object has its own shadow settings.',
+        '“Show text” can put its line anywhere in the room: by the room’s coordinates or relative to the object. “Move Matia” can count its spot from the object too.',
+        'The editor shows the object’s and the subspace’s variables. They change live, and you can set them by hand. A variable’s value now has an explicit type: number, text or yes/no. The wait before a rule can fire again is now called “Cooldown”.',
+        'In Menu → “Which walls to hide” choose which walls turn see-through (the one facing the camera, two or three with the ceiling, all of them) and how much.',
+        'If your Matia’s temperament has particles (the Diva’s hearts, the Sleepy one’s “z”, the Void Spirit’s ripple), you can swap them for pictures of your own in the Matia editor. Everyone will see them.',
+        'Guestbook portraits now load for everyone, and “Change sprite” no longer blinks to a blank placeholder.',
+      ],
+    },
+  },
+  {
     id: '26w39a',
     version: '26w39a',
     date: '2026-09-27',
