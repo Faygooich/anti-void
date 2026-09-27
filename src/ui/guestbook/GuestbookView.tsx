@@ -7,6 +7,7 @@ import type { CharacterData } from '../../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
 import { DropZone } from '../dnd';
 import { Button, Note, Select, Toggle } from '../primitives/controls';
+import { UserLink } from '../profile/UserLink';
 import { DrawingPad, type DrawingPadHandle } from './DrawingPad';
 import { renderPortrait } from './portrait';
 
@@ -28,7 +29,7 @@ function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: bo
       <div className="stack-sm grow" style={{ minWidth: 0, gap: 4 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <strong>{e.matiaName || e.username}</strong>
-          {e.username && <span className="tiny muted">@{e.username}</span>}
+          <UserLink username={e.username} />
           <span className="tiny muted grow">{when(e.createdAt, lang)}</span>
           {props.canDelete && (
             <button type="button" className="link-btn tiny btn-quiet-danger" onClick={props.onDelete}>

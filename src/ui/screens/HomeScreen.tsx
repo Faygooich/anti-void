@@ -214,8 +214,12 @@ export function HomeScreen() {
                 {t('homeGuestbook')}
               </button>
               <span className="muted">·</span>
-              <button type="button" className="link-btn" onClick={() => app.openAccount()} title={t('account')}>
+              <button type="button" className="link-btn" onClick={() => app.openProfile(backend.account.username)} title={t('myProfile')}>
                 @{backend.account.username}
+              </button>
+              <span className="muted">·</span>
+              <button type="button" className="link-btn" onClick={() => app.openAccount()}>
+                {t('account')}
               </button>
               {backend.account.role !== 'user' && (
                 <>

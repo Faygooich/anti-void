@@ -10,6 +10,7 @@ import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { UserLink } from '../profile/UserLink';
 
 type Tab = 'mine' | 'shared' | 'public';
 const REFRESH_MS = 15_000;
@@ -224,9 +225,10 @@ export function WorldsScreen() {
                     {s.name}
                   </strong>
                   <span className="mono tiny muted">@{s.handle}</span>
+                  {s.owner && tab !== 'mine' && <UserLink username={s.owner} nested />}
                 </span>
                 <span className="tiny muted">
-                  {[s.owner && tab !== 'mine' ? `@${s.owner}` : '', t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
+                  {[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
                 </span>
               </span>
               <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>

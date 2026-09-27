@@ -5,6 +5,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented, Select, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { UserLink } from '../profile/UserLink';
 
 type Tab = 'users' | 'subspaces';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
@@ -251,7 +252,7 @@ export function AdminScreen() {
               <div key={u.id} className="world-row" style={{ cursor: 'default' }}>
                 <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
                   <span className="row" style={{ gap: 8 }}>
-                    <strong>@{u.username}</strong>
+                    <UserLink username={u.username} />
                     {u.role !== 'user' && <span className="chip tiny">{t(`staff_${u.role}` as MessageKey)}</span>}
                     {u.ban && <span className="chip tiny" style={{ color: 'var(--calm-error)' }}>{t('adminBanned')}</span>}
                   </span>
@@ -314,7 +315,7 @@ export function AdminScreen() {
                     )}
                   </span>
                   <span className="tiny muted">
-                    @{s.owner} · {t(`access_${s.access}` as MessageKey)}
+                    <UserLink username={s.owner} /> · {t(`access_${s.access}` as MessageKey)}
                     {s.hasPassword ? ` · ${t('withPassword')}` : ''} · {t('objectsCount', { count: s.objectCount })} · {t('visitsCount', { count: s.visits })}
                   </span>
                   {s.online > 0 && (

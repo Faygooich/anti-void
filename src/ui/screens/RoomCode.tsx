@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { shareLink } from '../../app/links';
 import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
 import { copyText } from '../hooks';
@@ -6,12 +7,7 @@ import { Button } from '../primitives/controls';
 
 /** Link that opens the game straight into a subspace (and on this server, if any). */
 export function joinLink(handle: string, serverUrl: string | null): string {
-  const url = new URL(location.href);
-  url.search = '';
-  url.hash = '';
-  url.searchParams.set('join', `@${handle}`);
-  if (serverUrl && serverUrl !== location.origin) url.searchParams.set('server', serverUrl);
-  return url.toString();
+  return shareLink(handle, serverUrl);
 }
 
 function useCopied(): [boolean, (text: string) => void] {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useApp } from '../../../app/App';
+import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { isActionKey, keybinds, primaryLabel } from '../../../game/input/keybinds';
@@ -21,6 +23,7 @@ function isTyping(target: EventTarget | null): boolean {
  */
 export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const { t, lang } = useI18n();
+  const app = useApp();
   const { game } = props;
   const lines = useStore(game.stores.chat);
   const mutes = useStore(game.stores.chatMutes);
@@ -78,7 +81,14 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     if (mutes.has(l.authorId)) return null;
     return (
       <div key={l.id} className="chat-line">
-        <strong title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong> {l.text}
+        {l.username && !IS_PAGES ? (
+          <button type="button" className="chat-name" title={`@${l.username}`} onClick={() => app.openProfile(l.username)}>
+            {l.name}:
+          </button>
+        ) : (
+          <strong title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
+        )}{' '}
+        {l.text}
       </div>
     );
   };

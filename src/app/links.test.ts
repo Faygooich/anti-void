@@ -16,3 +16,12 @@ describe('links to players and subspaces', () => {
     expect(addressFor(null, 'https://anti-void.ru/@garden?e2e=1#x')).toBe('https://anti-void.ru/?e2e=1');
   });
 });
+
+describe('share links', () => {
+  it('are /@name with only ?server= when the server is elsewhere', async () => {
+    const { shareLink } = await import('./links');
+    Object.assign(globalThis, { location: new URL('https://anti-void.ru/@garden?e2e=1') });
+    expect(shareLink('garden', 'https://anti-void.ru')).toBe('https://anti-void.ru/@garden');
+    expect(shareLink('garden', 'https://other.example')).toBe('https://anti-void.ru/@garden?server=https%3A%2F%2Fother.example');
+  });
+});

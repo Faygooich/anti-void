@@ -895,6 +895,20 @@ button.matia-chip {
 .chat-line strong {
   font-weight: 600;
 }
+/* The author's Матия name opens their profile. */
+.chat-name {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-underline-offset: 2px;
+}
+.chat-name:hover {
+  text-decoration: underline;
+}
 .chat-system {
   opacity: calc(0.72 + 0.23 * var(--chat-contrast, 0));
   font-style: italic;

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useApp } from '../../../app/App';
+import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { PlayerListItem } from '../../../game/GameStores';
 import { touchUI } from '../../../game/input/touch';
@@ -15,6 +17,7 @@ import { Dialog } from '../../primitives/Dialog';
  */
 export function PlayersPanel(props: { game: GameSession }) {
   const { t } = useI18n();
+  const app = useApp();
   const { game } = props;
   const client = game.session.client;
   const players = useStore(game.stores.players);
@@ -45,14 +48,21 @@ export function PlayersPanel(props: { game: GameSession }) {
       {(!touch || listOpen) && (
         <div className="players stagger">
           {players.map((p) => (
-            <PlayerChip key={p.id} player={p} open={open === p.id} manageable={!p.isSelf} onToggle={() => setOpen(open === p.id ? null : p.id)}>
+            <PlayerChip key={p.id} player={p} open={open === p.id} manageable={!p.isSelf || (!!p.username && !IS_PAGES)} onToggle={() => setOpen(open === p.id ? null : p.id)}>
               <span className="tiny muted" style={{ padding: '2px 10px' }}>
                 {label(p)}
               </span>
-              <Button variant="ghost" onClick={() => (game.stores.toggleChatMute(p.id), setOpen(null))}>
-                {chatMutes.has(p.id) ? t('chatUnmuteLocal') : t('chatMuteLocal')}
-              </Button>
-              {isManager && p.role !== 'owner' && p.role !== 'admin' && (
+              {p.username && !IS_PAGES && (
+                <Button variant="ghost" onClick={() => (app.openProfile(p.username), setOpen(null))}>
+                  {t('profileMenuItem')}
+                </Button>
+              )}
+              {!p.isSelf && (
+                <Button variant="ghost" onClick={() => (game.stores.toggleChatMute(p.id), setOpen(null))}>
+                  {chatMutes.has(p.id) ? t('chatUnmuteLocal') : t('chatMuteLocal')}
+                </Button>
+              )}
+              {isManager && !p.isSelf && p.role !== 'owner' && p.role !== 'admin' && (
                 <>
                   <hr className="divider" />
                   {settings?.mutes.some((m) => m.id === p.id) ? (

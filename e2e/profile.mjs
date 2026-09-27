@@ -33,7 +33,13 @@ const check = (cond, what) => {
     log('  ✗', what);
   }
 };
-const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
+/** Screens and menus fade in: a picture taken at once can be empty. */
+const shot = async (name) => {
+  // A second player's tab in front leaves this one unpainted.
+  await page.bringToFront();
+  await sleep(900);
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+};
 const text = () => page.evaluate(() => document.body.innerText);
 const screen = () => page.evaluate(() => window.__antiVoid.screen.get().name);
 
@@ -218,6 +224,99 @@ if (STEP === null || STEP === 3) {
 
   const r = await fetch(new URL('/@demo_owner_space/', BASE), { redirect: 'manual' });
   check(r.status === 301 && r.headers.get('location') === '/@demo_owner_space', '/@name/ redirects to /@name');
+}
+
+/** Makes a Матия for the signed-in account if it has none. */
+async function ensureMatia(p, name) {
+  if (await p.evaluate(() => window.__antiVoid.matias.get().length)) return;
+  await p.evaluate(async (n) => {
+    const a = window.__antiVoid;
+    a.createMatia({ kind: 'home' });
+    await new Promise((res) => setTimeout(res, 400));
+    await a.finishMatia({ ...a.screen.get().character, name: n }, { kind: 'home' });
+  }, name);
+}
+const profileOf = (p = page) => p.evaluate(() => window.__antiVoid.profile.get()?.username ?? null);
+const closeProfile = async () => {
+  await page.evaluate(() => window.__antiVoid.closeProfile());
+  await sleep(500);
+};
+
+// ── step 4: share links and clickable nicks ──
+if (STEP === null || STEP === 4) {
+  log('== step 4: nicks open profiles, links are /@name');
+  await signIn('demo_owner');
+  await ensureMatia(page, 'Демо');
+
+  const guestName = `guest_${tag}`;
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), guestName);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await ensureMatia(guest, 'Гостья');
+  await guest.evaluate(() => window.__antiVoid.postHomeGuestbook({ text: 'Привет из гостевой!', portrait: null, drawing: null, link: null }));
+
+  await visit('/@demo_owner_space');
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game', { timeout: 30000 });
+  await guest.evaluate(() => window.__antiVoid.requestEnter('@demo_owner_space', null));
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game, { timeout: 30000 });
+  await sleep(1500);
+  await guest.evaluate(() => window.__antiVoid.game.sendChat('Привет! Нажми на моё имя'));
+  await page.waitForFunction(() => document.querySelector('.chat-name'), { timeout: 15000 });
+  await sleep(500);
+  await shot('4-01-chat');
+  await page.evaluate(() => [...document.querySelectorAll('.chat-name')].find((b) => b.textContent.includes('Гостья')).click());
+  await sleep(500);
+  check((await profileOf()) === guestName, 'clicking a Матия name in chat opens that player’s profile');
+  await closeProfile();
+
+  await clickText('Гостья', '.players button.chip');
+  await sleep(400);
+  await shot('4-02-player-menu');
+  await clickText('Профиль', '.menu-pop button');
+  check((await profileOf()) === guestName, 'the player menu has «Профиль» and it opens the profile');
+  await closeProfile();
+  await clickText('Демо', '.players button.chip');
+  await sleep(400);
+  const selfMenu = await page.evaluate(() => [...document.querySelectorAll('.menu-pop button')].map((b) => b.textContent.trim()));
+  check(selfMenu.includes('Профиль') && !selfMenu.some((x) => x.includes('чат')), 'your own chip opens a menu with just «Профиль»');
+  await clickText('Профиль', '.menu-pop button');
+  check((await profileOf()) === 'demo_owner', '…which opens your own profile');
+  await closeProfile();
+
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+  await guest.evaluate(() => window.__antiVoid.leaveGame());
+  await sleep(800);
+  await clickText('Публичные');
+  await sleep(800);
+  await shot('4-03-worlds-owner');
+  await page.evaluate(() => [...document.querySelectorAll('span.user-chip')].find((c) => c.textContent === '@faygooich').click());
+  await sleep(400);
+  check((await profileOf()) === 'faygooich', 'the owner chip in the public room list opens the owner’s profile');
+  check((await screen()) === 'worlds', '…without entering the room');
+  await closeProfile();
+
+  await page.evaluate(() => window.__antiVoid.openGuestbook());
+  await page.waitForFunction((g) => [...document.querySelectorAll('.user-chip')].some((c) => c.textContent === `@${g}`), { timeout: 15000 }, guestName);
+  await shot('4-04-guestbook');
+  await page.evaluate((g) => [...document.querySelectorAll('.user-chip')].find((c) => c.textContent === `@${g}`).click(), guestName);
+  await sleep(400);
+  check((await profileOf()) === guestName, 'a nick in the guestbook opens the profile');
+  await closeProfile();
+
+  await page.evaluate(() => window.__antiVoid.home());
+  await sleep(600);
+  await shot('4-05-home-footer');
+  await clickText('@demo_owner');
+  check((await profileOf()) === 'demo_owner', 'your @nick on the main page opens your profile');
+  await closeProfile();
+  await clickText('Аккаунт');
+  check((await screen()) === 'account', '«Аккаунт» next to it opens the account settings');
+
+  await guestCtx.close();
 }
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
