@@ -140,3 +140,15 @@ describe('separateRoomsFromLogins', () => {
     db.close();
   });
 });
+
+describe('profiles', () => {
+  it('read as empty until saved, and keep what was saved', async () => {
+    const db = new AppDatabase(':memory:');
+    const u = (await db.createUser('prof_user', 'secret-pass'))!;
+    expect(db.profile(u.id)).toEqual({ displayName: '', status: '', about: '' });
+    db.saveProfile(u.id, { displayName: 'Фай', status: 'сад', about: 'раз\nдва' });
+    expect(db.profile(u.id).about).toBe('раз\nдва');
+    expect(db.activeMatia(u.id)).toBeNull();
+    db.close();
+  });
+});

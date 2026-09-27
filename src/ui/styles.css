@@ -744,3 +744,138 @@ span.user-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ── player profile ─────────────────────────────────────── */
+.profile-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  z-index: 2;
+}
+.profile-close:hover {
+  background: var(--surface-sunk);
+  color: var(--ink);
+}
+.dialog:has(.profile-close) {
+  position: relative;
+  /* A page of its own over the game: nothing from behind shows through. */
+  background: var(--surface-solid);
+}
+.profile-layout {
+  display: grid;
+  gap: 22px;
+}
+.profile-layout.editing {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+}
+.pf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+.profile-head {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+  padding-right: 36px;
+}
+.world-icon.profile-avatar {
+  width: 148px;
+  height: 148px;
+  border-radius: 18px;
+  font-size: 52px;
+  flex: none;
+}
+.profile-id {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 4px;
+}
+.profile-name {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.profile-status {
+  margin: 6px 0 2px;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.profile-actions {
+  margin-top: 10px;
+}
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.profile-about {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.profile-editor {
+  /* Clear of the ✕ in the window's corner. */
+  margin-top: 34px;
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+}
+.profile-textarea {
+  resize: vertical;
+  min-height: 140px;
+  font: inherit;
+  line-height: 1.5;
+}
+.profile-count {
+  align-self: flex-end;
+}
+@media (max-width: 760px) {
+  /* On a phone the profile is the whole screen. */
+  .dialog:has(.profile-close) {
+    width: 100% !important;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border: 0;
+    padding: 20px 16px 28px;
+  }
+  .dialog-backdrop:has(.profile-close) {
+    padding: 0;
+  }
+  .profile-layout.editing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profile-head {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-right: 0;
+  }
+  .profile-id {
+    align-items: center;
+  }
+  .world-icon.profile-avatar {
+    width: 120px;
+    height: 120px;
+  }
+}

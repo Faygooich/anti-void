@@ -9,6 +9,7 @@ import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
+import type { ProfileData, ProfileView } from '../model/profile';
 
 export interface ServerUser {
   id: string;
@@ -271,6 +272,21 @@ export class ServerBackend implements Backend {
   async changeUsername(username: string, password: string): Promise<void> {
     const { user } = await this.accountCall<{ user: ServerUser }>('/me/username', { username, password });
     this.account.username = user.username;
+  }
+
+  /** A player's profile; null when there is no such player. */
+  async fetchProfile(username: string): Promise<ProfileView | null> {
+    try {
+      return await this.api<ProfileView>(`/users/${encodeURIComponent(username)}/profile`);
+    } catch (err) {
+      if (err instanceof BackendError && err.code === 'server') return null;
+      throw err;
+    }
+  }
+
+  async saveProfile(profile: ProfileData): Promise<ProfileData> {
+    const r = await this.api<{ profile: ProfileData }>('/me/profile', { method: 'PUT', body: JSON.stringify(profile) });
+    return r.profile;
   }
 
   /** What anti-void.ru/@name is: a player (profile) or a subspace; null when neither (or no answer). */

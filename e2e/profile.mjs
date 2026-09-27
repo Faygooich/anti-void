@@ -323,6 +323,62 @@ if (STEP === null || STEP === 4) {
   await guestCtx.close();
 }
 
+// ── step 5: the profile window, name / status / about ──
+if (STEP === null || STEP === 5) {
+  log('== step 5: the profile window');
+  await signIn('demo_owner');
+  await ensureMatia(page, 'Демо');
+  await page.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  // Start from an empty profile each run.
+  await page.evaluate(() => window.__antiVoid.saveProfile({ displayName: '', status: '', about: '' }));
+  await page.evaluate(() => window.__antiVoid.closeProfile());
+  await sleep(400);
+  await page.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  check((await text()).includes('Расскажите о себе'), 'an empty own profile invites to tell about yourself');
+  await shot('5-01-own-empty');
+
+  await clickText('Редактировать');
+  await typeInto('.profile-editor input', 'Хозяйка сада 🌱', 0);
+  await typeInto('.profile-editor input', 'делаю сад из пикселей', 1);
+  await typeInto('.profile-editor textarea', 'Привет! Я строю комнаты.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Заходите в @demo_owner_space.');
+  await sleep(300);
+  check((await page.$eval('.profile-name', (e) => e.textContent)) === 'Хозяйка сада 🌱', 'the name changes live while editing');
+  await shot('5-02-editing');
+  await clickText('Сохранить');
+  await page.waitForFunction(() => !document.querySelector('.profile-editor'), { timeout: 10000 });
+  check((await text()).includes('Профиль сохранён'), 'saving says so');
+
+  await visit('/@demo_owner');
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  const t5 = await text();
+  check(t5.includes('Хозяйка сада 🌱') && t5.includes('делаю сад из пикселей') && (await page.$eval('.profile-about', (e) => e.textContent)) === ['Привет! Я строю комнаты.', '', 'Заходите в @demo_owner_space.'].join(String.fromCharCode(10)), 'after a reload the profile is as saved, paragraphs kept');
+  check(t5.includes('На Анти-пустоте с'), 'it tells since when the player is here');
+  await shot('5-03-own-saved');
+
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 390, height: 844 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `peek_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await guest.evaluate(() => window.__antiVoid.openProfile('demo_owner'));
+  await guest.waitForFunction(() => document.body.innerText.includes('делаю сад из пикселей'), { timeout: 15000 });
+  const gt = await guest.evaluate(() => document.body.innerText);
+  check(!gt.includes('Редактировать'), 'another player sees it without «Редактировать»');
+  await guest.bringToFront();
+  await sleep(900);
+  await guest.screenshot({ path: `${OUT}/5-04-guest-phone.png` });
+  const bad = await guest.evaluate(() => fetch('/api/me/profile', { method: 'PUT', body: '{}' }).then((r) => r.status));
+  check(bad === 401, 'saving a profile needs an account');
+  await guestCtx.close();
+}
+
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 await browser.close();
 log(failures ? `${failures} FAILED` : 'all passed');

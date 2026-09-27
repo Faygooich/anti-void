@@ -4,6 +4,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RESERVED_NAMES } from '../src/model/handle';
+import { readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
@@ -200,6 +201,11 @@ CREATE TABLE IF NOT EXISTS play_sessions (
 );
 CREATE INDEX IF NOT EXISTS play_user ON play_sessions(user_id, started_ms);
 CREATE INDEX IF NOT EXISTS play_room ON play_sessions(user_id, subspace_id, ended_ms);
+CREATE TABLE IF NOT EXISTS profiles (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS handle_renames (
   subspace_id TEXT NOT NULL,
   owner_id TEXT NOT NULL,
@@ -741,6 +747,31 @@ export class AppDatabase {
 
   deleteSession(token: string): void {
     this.stmt('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  }
+
+  // ── profiles ────────────────────────────────────────────────
+  profile(userId: string): ProfileData {
+    const r = this.stmt('SELECT data FROM profiles WHERE user_id = ?').get(userId) as { data: string } | undefined;
+    return readProfile(r ? JSON.parse(r.data) : null);
+  }
+
+  saveProfile(userId: string, profile: ProfileData): void {
+    this
+      .stmt('INSERT INTO profiles(user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
+      .run(userId, JSON.stringify(profile), now());
+  }
+
+  /** The Матия the player plays as now (else their latest one). */
+  activeMatia(userId: string): CharacterData | null {
+    const r = this
+      .stmt(
+        `SELECT m.data FROM matias m JOIN users u ON u.id = m.user_id WHERE m.user_id = ?
+         ORDER BY (m.id = u.active_matia) DESC, m.modified_at DESC LIMIT 1`,
+      )
+      .get(userId) as { data: string } | undefined;
+    if (!r) return null;
+    const parsed = characterSchema.safeParse(JSON.parse(r.data));
+    return parsed.success ? parsed.data : null;
   }
 
   // ── Матии ───────────────────────────────────────────────────

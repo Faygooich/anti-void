@@ -6,6 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
+import { profileSchema, type ProfileView } from '../src/model/profile';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -215,6 +216,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'me') {
       const user = requireUser(req);
       if (method === 'GET' && !parts[1]) return send(res, 200, { user });
+      if (method === 'PUT' && parts[1] === 'profile') {
+        const profile = await readJson(req, profileSchema, 64 * 1024);
+        db.saveProfile(user.id, profile);
+        return send(res, 200, { profile });
+      }
       if (method === 'GET' && parts[1] === 'notices') return send(res, 200, { renamed: db.takeRenameNotices(user.id) });
       if (method === 'POST' && parts[1] === 'password') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
@@ -290,6 +296,15 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         await assets.put(id, mime, new Uint8Array(bytes));
         return send(res, 200, { ok: true });
       }
+    }
+
+    // ── profiles (signed-in players only) ──
+    if (parts[0] === 'users' && parts[1] && parts[2] === 'profile' && method === 'GET') {
+      requireUser(req);
+      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
+      if (!owner) throw new HttpError(404, 'notFound');
+      const view: ProfileView = { username: owner.username, createdAt: owner.createdAt, role: owner.role, matia: db.activeMatia(owner.id), profile: db.profile(owner.id) };
+      return send(res, 200, view);
     }
 
     // ── anti-void.ru/@name: a player or a subspace ──

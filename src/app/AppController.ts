@@ -3,6 +3,7 @@ import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, ServerBackend, ty
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
+import type { ProfileData, ProfileView } from '../model/profile';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
@@ -608,6 +609,30 @@ export class AppController {
       }
     }
     this.requestEnter(target, null);
+  }
+
+  /** A player's profile to show; null: no such player; 'error': no answer. */
+  async loadProfile(username: string): Promise<ProfileView | null | 'error'> {
+    const b = this.server;
+    if (!b) return 'error';
+    try {
+      return await b.fetchProfile(username);
+    } catch (err) {
+      if (err instanceof BackendError && err.code === 'unauthorized') this.fail(err);
+      return 'error';
+    }
+  }
+
+  /** Saves your own profile: the saved (cleaned) version, or null after an error toast. */
+  async saveProfile(profile: ProfileData): Promise<ProfileData | null> {
+    const b = this.server;
+    if (!b) return null;
+    try {
+      return await b.saveProfile(profile);
+    } catch (err) {
+      this.fail(err);
+      return null;
+    }
   }
 
   /** Opens a player's profile over whatever is on screen; the address becomes /@username. */
