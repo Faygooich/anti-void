@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { profileAssetIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { MAX_FONT_BYTES, profileAssetIds, profileSchema, type ProfileView } from '../src/model/profile';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -294,7 +294,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const bytes = await readBody(req, MAX_ASSET_BYTES);
         if (createHash('sha256').update(bytes).digest('hex') !== id) throw new HttpError(400, 'checksum');
         const mime = String(req.headers['content-type'] ?? 'application/octet-stream').split(';')[0]!;
-        if (!/^(image|audio)\//.test(mime)) throw new HttpError(415, 'unsupported');
+        if (!/^(image|audio)\//.test(mime) && !/^font\/(ttf|otf|woff2?)$/.test(mime)) throw new HttpError(415, 'unsupported');
+        if (mime.startsWith('font/') && bytes.length > MAX_FONT_BYTES) throw new HttpError(413, 'tooLarge');
         await assets.put(id, mime, new Uint8Array(bytes));
         return send(res, 200, { ok: true });
       }

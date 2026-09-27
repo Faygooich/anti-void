@@ -21,6 +21,15 @@ describe('profile', () => {
     expect(profileSchema.safeParse({ colors: { text: 'red; x' } }).success).toBe(false);
   });
 
+  it('knows its fonts, and their files', () => {
+    const f = 'e'.repeat(64);
+    const p = profileSchema.parse({ fonts: { name: 'p:press-start-2p', about: `f:${f}` } });
+    expect(p.fonts).toEqual({ name: 'p:press-start-2p', caption: 'default', status: 'default', heading: 'default', about: `f:${f}` });
+    expect(profileAssetIds(p)).toEqual([f]);
+    expect(profileSchema.safeParse({ fonts: { name: 'Comic Sans; }' } }).success).toBe(false);
+    expect(profileSchema.safeParse({ fonts: { name: 'f:../x' } }).success).toBe(false);
+  });
+
   it('cuts to the limits', () => {
     const p = profileSchema.parse({ status: 'а'.repeat(100), about: 'б'.repeat(1500) });
     expect(p.status).toHaveLength(80);

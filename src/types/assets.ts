@@ -1,7 +1,7 @@
 /** Content address of a binary asset: lowercase SHA-256 hex of its bytes. */
 export type AssetId = string;
 
-export type AssetKind = 'image' | 'audio';
+export type AssetKind = 'image' | 'audio' | 'font';
 
 /** Metadata of a user file. The bytes live in IndexedDB / inside `.subspace`, never on a server. */
 export interface SpriteAsset {

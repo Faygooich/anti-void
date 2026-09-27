@@ -5,7 +5,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type ProfileData, type ProfileView } from '../../model/profile';
+import { fontRefAsset, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type FontRef, type ProfileData, type ProfileFontField, type ProfileView } from '../../model/profile';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
@@ -13,6 +13,7 @@ import { copyText, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
 import { backgroundStyle, hardToRead, PALETTES, themeVars } from './looks';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
@@ -24,6 +25,8 @@ type Picked = { id: string; pixelated: boolean };
 interface Editing {
   onChange(p: ProfileData): void;
   pickImage(): Promise<Picked | null>;
+  /** Picks a font file of your own: its asset id. */
+  pickFont(): Promise<string | null>;
   uploading: boolean;
 }
 
@@ -103,6 +106,29 @@ export function ProfileOverlay() {
     }
   };
 
+  /** Picks a font file (.ttf, .otf, .woff, .woff2) the browser can really use. */
+  const pickFont = async (): Promise<string | null> => {
+    if (!app.persistence) return null;
+    const file = await pickFile('.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2');
+    if (!file) return null;
+    if (file.size > MAX_FONT_BYTES) {
+      app.notify('fontTooBig', { mb: Math.round(MAX_FONT_BYTES / 1024 / 1024) }, 'error');
+      return null;
+    }
+    setUploading(true);
+    try {
+      if (!(await isUsableFont(file))) {
+        app.notify('fontUnreadable', undefined, 'error');
+        return null;
+      }
+      const meta = await app.persistence.assets.importFile(file, file.name, 'font');
+      await registerFileFont(app.persistence.assets, meta.id);
+      return meta.id;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
       <button type="button" className="profile-close" aria-label={t('close')} onClick={close}>
@@ -126,7 +152,7 @@ export function ProfileOverlay() {
             profile={draft ?? view.profile}
             assets={app.persistence.assets}
             own={own}
-            editing={draft ? { onChange: setDraft, pickImage, uploading } : null}
+            editing={draft ? { onChange: setDraft, pickImage, pickFont, uploading } : null}
             onEdit={() => setDraft(structuredClone(view.profile))}
           />
           {draft && (
@@ -160,7 +186,7 @@ export function ProfileOverlay() {
   );
 }
 
-type Pop = 'avatar' | 'look' | null;
+type Pop = 'avatar' | 'look' | `font:${ProfileFontField}` | null;
 
 function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void }) {
   const app = useApp();
@@ -170,6 +196,7 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
   const [copied, setCopied] = useState(false);
   const [pop, setPop] = useState<Pop>(null);
   const bgUrl = useAssetUrl(props.assets, profile.background.kind === 'image' ? profile.background.asset : null);
+  useProfileFonts(profile, props.assets);
   const bg = backgroundStyle(profile.background, bgUrl);
   const since = new Date(view.createdAt).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   useEffect(() => {
@@ -189,7 +216,7 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
     if (el.classList.contains('pf-theme') || el.classList.contains('pf-card')) setPop(pop === 'look' ? null : 'look');
   };
   return (
-    <div className="pf-theme" data-editing={!!editing || undefined} style={themeVars(profile)} onClick={onBackdrop}>
+    <div className="pf-theme" data-editing={!!editing || undefined} style={{ ...themeVars(profile), ...fontVars(profile) }} onClick={onBackdrop}>
       {bg && <div className="pf-bg" style={bg} aria-hidden />}
       {profile.background.kind === 'image' && profile.background.dim > 0 && <div className="pf-dim" style={{ opacity: profile.background.dim }} aria-hidden />}
       <article className="pf-card">
@@ -209,17 +236,27 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
           </div>
           <div className="profile-id">
             {editing ? (
-              <InlineText className="profile-name" value={profile.displayName} max={PROFILE_LIMITS.displayName} placeholder={`@${view.username}`} title={t('profileFieldNameHint')} onChange={(v) => set('displayName', v)} />
+              <FontRow field="name" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+                <InlineText className="profile-name" value={profile.displayName} max={PROFILE_LIMITS.displayName} placeholder={`@${view.username}`} title={t('profileFieldNameHint')} onChange={(v) => set('displayName', v)} />
+              </FontRow>
             ) : (
               <h2 className="profile-name">{profile.displayName || `@${view.username}`}</h2>
             )}
-            {(profile.displayName || editing) && <span className="mono pf-muted small">@{view.username}</span>}
             {editing ? (
-              <InlineText className="profile-status" value={profile.status} max={PROFILE_LIMITS.status} placeholder={t('profileStatusPlaceholder')} onChange={(v) => set('status', v)} />
+              <FontRow field="caption" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+                <span className="pf-caption pf-muted small">@{view.username}</span>
+              </FontRow>
+            ) : (
+              profile.displayName && <span className="pf-caption pf-muted small">@{view.username}</span>
+            )}
+            {editing ? (
+              <FontRow field="status" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+                <InlineText className="profile-status" value={profile.status} max={PROFILE_LIMITS.status} placeholder={t('profileStatusPlaceholder')} onChange={(v) => set('status', v)} />
+              </FontRow>
             ) : (
               profile.status && <p className="profile-status">{profile.status}</p>
             )}
-            <span className="tiny pf-muted">{t('profileSince', { date: since })}</span>
+            <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
             <div className="row-wrap profile-actions">
               <Button size="sm" onClick={() => void copyLink()}>
                 {copied ? t('copied') : t('profileCopyLink')}
@@ -233,9 +270,17 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
           </div>
         </header>
         <section className="profile-section pf-panel">
-          <h3 className="h3">{t('profileAbout')}</h3>
           {editing ? (
-            <InlineText className="profile-about" multiline value={profile.about} max={PROFILE_LIMITS.about} placeholder={t('profileAboutPlaceholder')} onChange={(v) => set('about', v)} />
+            <FontRow field="heading" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+              <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
+            </FontRow>
+          ) : (
+            <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
+          )}
+          {editing ? (
+            <FontRow field="about" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+              <InlineText className="profile-about" multiline value={profile.about} max={PROFILE_LIMITS.about} placeholder={t('profileAboutPlaceholder')} onChange={(v) => set('about', v)} />
+            </FontRow>
           ) : profile.about ? (
             /* User text: always a text node, never HTML. */
             <p className="profile-about">{profile.about}</p>
@@ -286,7 +331,7 @@ function Popover(props: { onClose(): void; className: string; children: React.Re
     const away = (e: PointerEvent) => {
       const el = e.target as HTMLElement;
       // Its own opener toggles it; a click inside keeps it.
-      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-look-chip')) return;
+      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-look-chip, .pf-font-chip')) return;
       close.current();
     };
     const esc = (e: KeyboardEvent) => {
@@ -606,5 +651,79 @@ function ColorField(props: { label: string; value: string | null; fallback?: str
         </button>
       )}
     </span>
+  );
+}
+
+/** Each text's font as a CSS variable on the profile (unset: the game's own). */
+function fontVars(p: ProfileData): React.CSSProperties {
+  const out: Record<string, string> = {};
+  for (const [field, ref] of Object.entries(p.fonts)) {
+    const stack = fontStack(ref);
+    if (stack) out[`--pf-font-${field}`] = stack;
+  }
+  return out;
+}
+
+/** A text being edited with its «Аа» button, which opens the font list for that text. */
+function FontRow(props: { field: ProfileFontField; pop: Pop; setPop(p: Pop): void; profile: ProfileData; editing: Editing; children: React.ReactNode }) {
+  const { t } = useI18n();
+  const key = `font:${props.field}` as const;
+  const open = props.pop === key;
+  return (
+    <div className="pf-font-row" data-field={props.field}>
+      <div className="pf-font-row-main">{props.children}</div>
+      <button type="button" className="pf-font-chip" title={t(`profileFont_${props.field}`)} aria-expanded={open} onClick={() => props.setPop(open ? null : key)}>
+        Аа
+      </button>
+      {open && (
+        <Popover onClose={() => props.setPop(null)} className="pf-pop-font">
+          <FontPicker field={props.field} profile={props.profile} editing={props.editing} />
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/** Every font shown in itself; a click picks it for this one text. */
+function FontPicker(props: { field: ProfileFontField; profile: ProfileData; editing: Editing }) {
+  const { t } = useI18n();
+  const { field, profile, editing } = props;
+  const current = profile.fonts[field];
+  useEffect(() => {
+    for (const g of FONT_GROUPS) for (const f of g.fonts) void loadPreset(f.id);
+  }, []);
+  const choose = (ref: FontRef) => editing.onChange({ ...profile, fonts: { ...profile.fonts, [field]: ref } });
+  const own = fontRefAsset(current);
+  const item = (ref: FontRef, label: string, stack: string | null) => (
+    <button key={ref} type="button" className="pf-font-item" aria-pressed={current === ref} style={{ fontFamily: stack ?? 'var(--font)' }} onClick={() => choose(ref)}>
+      <span className="pf-font-name">{label}</span>
+      <span className="pf-font-sample">Абв 12</span>
+    </button>
+  );
+  return (
+    <div className="stack-sm">
+      <span className="h3">{t(`profileFont_${field}`)}</span>
+      <div className="pf-font-list">
+        {item('default', t('profileFontDefault'), null)}
+        {own && item(current, t('profileFontOwn'), fontStack(current))}
+        {FONT_GROUPS.map((g) => (
+          <div key={g.id} className="pf-font-group">
+            <span className="tiny muted">{t(`profileFontGroup_${g.id}`)}</span>
+            {g.fonts.map((f) => item(`p:${f.id}`, f.family, fontStack(`p:${f.id}`)))}
+          </div>
+        ))}
+      </div>
+      <Button
+        size="sm"
+        disabled={editing.uploading}
+        onClick={async () => {
+          const id = await editing.pickFont();
+          if (id) choose(`f:${id}`);
+        }}
+      >
+        {t('profileFontUpload')}
+      </Button>
+      <span className="tiny muted">{t('profileFontUploadHint')}</span>
+    </div>
   );
 }

@@ -12,6 +12,8 @@ const AUDIO_BY_EXT: Record<string, string> = {
   webm: 'audio/webm',
 };
 
+const FONT_BY_EXT: Record<string, string> = { ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' };
+
 const IMAGE_BY_EXT: Record<string, string> = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif' };
 
 function ext(name: string): string {
@@ -36,11 +38,21 @@ export function sniffAudioMime(b: Uint8Array): string | null {
   return null;
 }
 
+/** Recognises font files by their first bytes; null when it isn't one. */
+export function sniffFontMime(b: Uint8Array): string | null {
+  if (starts(b, [0x00, 0x01, 0x00, 0x00]) || starts(b, ascii('true'))) return 'font/ttf';
+  if (starts(b, ascii('OTTO'))) return 'font/otf';
+  if (starts(b, ascii('wOFF'))) return 'font/woff';
+  if (starts(b, ascii('wOF2'))) return 'font/woff2';
+  return null;
+}
+
 /**
  * The MIME type to store an uploaded file under. Browsers give `.webm` as video/webm and often
  * nothing at all for `.opus`, `.flac` or `.m4a`; other players then couldn't tell it's audio.
  */
-export function uploadMime(kind: 'image' | 'audio', type: string, name: string, bytes: Uint8Array): string {
+export function uploadMime(kind: 'image' | 'audio' | 'font', type: string, name: string, bytes: Uint8Array): string {
+  if (kind === 'font') return sniffFontMime(bytes) ?? FONT_BY_EXT[ext(name)] ?? 'font/ttf';
   if (kind === 'audio') return type.startsWith('audio/') ? type : (sniffAudioMime(bytes) ?? AUDIO_BY_EXT[ext(name)] ?? 'audio/mpeg');
   return type.startsWith('image/') ? type : (IMAGE_BY_EXT[ext(name)] ?? (type || 'application/octet-stream'));
 }

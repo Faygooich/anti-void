@@ -1173,3 +1173,103 @@ textarea.pf-inline {
   position: relative;
   z-index: 8;
 }
+/* Each text of a profile in its own font (unset: the game's). */
+.pf-theme .profile-name {
+  font-family: var(--pf-font-name, var(--font));
+}
+.pf-theme .pf-caption {
+  font-family: var(--pf-font-caption, var(--font));
+}
+.pf-theme .profile-status {
+  font-family: var(--pf-font-status, var(--font));
+}
+.pf-theme .pf-heading {
+  font-family: var(--pf-font-heading, var(--font));
+}
+.pf-theme .profile-about {
+  font-family: var(--pf-font-about, var(--font));
+}
+.pf-font-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.pf-font-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.pf-font-chip {
+  flex: none;
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 7px;
+  border: 1px dashed color-mix(in srgb, var(--pf-text) 38%, transparent);
+  background: transparent;
+  color: var(--pf-text);
+  font: 600 12px/1.4 var(--font);
+  cursor: pointer;
+  opacity: 0.75;
+}
+.pf-font-chip:hover,
+.pf-font-chip[aria-expanded='true'] {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--pf-accent);
+}
+.pf-pop-font {
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(330px, calc(100vw - 40px));
+}
+.pf-font-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pf-font-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+}
+.pf-font-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-font-item:hover {
+  background: var(--surface-sunk);
+}
+.pf-font-item[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pf-font-sample {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* A font without a bold of its own is shown as it is, not smeared into a fake bold. */
+.pf-theme {
+  font-synthesis: none;
+}
+.pf-font-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-font-sample {
+  flex: none;
+}

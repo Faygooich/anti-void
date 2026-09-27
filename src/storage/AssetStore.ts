@@ -148,8 +148,8 @@ export class AssetStore implements AssetRepository {
 
   async put(id: string, mime: string, bytes: Uint8Array): Promise<void> {
     // Older uploads may carry video/webm or application/octet-stream for a song: trust the bytes.
-    let kind: AssetKind = mime.startsWith('audio/') ? 'audio' : 'image';
-    if (!mime.startsWith('audio/') && !mime.startsWith('image/')) {
+    let kind: AssetKind = mime.startsWith('audio/') ? 'audio' : mime.startsWith('font/') ? 'font' : 'image';
+    if (!mime.startsWith('audio/') && !mime.startsWith('image/') && !mime.startsWith('font/')) {
       const audio = sniffAudioMime(bytes);
       if (audio) {
         kind = 'audio';

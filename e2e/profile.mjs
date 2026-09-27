@@ -1,7 +1,7 @@
 // Player profile and one @name space, in the real game with the server edition.
 //   npm run build && DATA_DIR=<copy of server-data> PORT=8095 node dist-server/server.mjs
 //   BASE=http://localhost:8095/ node e2e/profile.mjs          HEADED=1 to watch, STEP=1 to run one part
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import gifenc from 'gifenc';
 import puppeteer from 'puppeteer-core';
 
@@ -22,7 +22,8 @@ const browser = await puppeteer.launch({
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
 const errors = [];
-page.on('pageerror', (e) => errors.push(e.message));
+// The fake font of step 7 is refused on purpose; Firefox says so on the console.
+page.on('pageerror', (e) => !/downloadable font: .*"pf-probe"/.test(e.message) && errors.push(e.message));
 if (process.env.DEBUG) page.on('console', (m) => log('console', m.type(), m.text()));
 if (process.env.DEBUG) page.on('requestfailed', (r) => log('failed', r.url(), r.failure()?.errorText));
 
@@ -623,6 +624,91 @@ if (STEP === null || STEP === 6) {
 
   const bad = await page.evaluate(() => window.__antiVoid.saveProfile({ avatar: { asset: 'f'.repeat(64) } }));
   check(bad === null, 'a profile pointing at a picture nobody uploaded is refused');
+}
+
+// ── step 7: a font for every text ──
+if (STEP === null || STEP === 7) {
+  log('== step 7: fonts');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ ...v.profile, displayName: 'Шрифтовая', status: 'пишу пикселями и от руки', about: 'Этот текст — моим собственным шрифтом.', fonts: {} });
+  });
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  await clickText('Редактировать');
+
+  const pickFont = async (field, family) => {
+    await page.$eval(`.pf-font-row[data-field="${field}"] .pf-font-chip`, (b) => b.click());
+    await page.waitForFunction(() => document.querySelector('.pf-pop-font'), { timeout: 5000 });
+    await clickText(family, '.pf-pop-font .pf-font-item');
+    await sleep(200);
+  };
+  const family = (sel) => page.$eval(sel, (e) => getComputedStyle(e).fontFamily);
+  const fontReady = (fam) => page.evaluate(async (f) => { await document.fonts.ready; return document.fonts.check(`16px "${f}"`, 'Абв'); }, fam);
+
+  await pickFont('name', 'Press Start 2P');
+  await shot('7-01-font-list');
+  check((await family('.pf-inline.profile-name')).includes('Press Start 2P'), 'the name takes «Press Start 2P» (pixel)');
+  await page.keyboard.press('Escape');
+  await pickFont('status', 'Caveat');
+  await page.keyboard.press('Escape');
+  await pickFont('heading', 'Lora');
+  await page.keyboard.press('Escape');
+  await pickFont('caption', 'Times New Roman');
+  await page.keyboard.press('Escape');
+  check((await family('.pf-inline.profile-status')).includes('Caveat'), 'the status takes «Caveat» (handwritten)');
+  check((await family('.pf-heading')).includes('Lora'), 'the «О себе» heading takes «Lora» (serif)');
+  check((await family('.pf-caption')).includes('Times New Roman'), 'the captions take «Times New Roman» (classic)');
+  check((await fontReady('Press Start 2P')) && (await fontReady('Caveat')), 'the ready-made fonts are loaded, Cyrillic included');
+
+  // A file that isn't a font is refused.
+  await page.$eval('.pf-font-row[data-field="about"] .pf-font-chip', (b) => b.click());
+  await page.waitForFunction(() => document.querySelector('.pf-pop-font'), { timeout: 5000 });
+  await nextFile(page, { name: 'fake.ttf', type: 'font/ttf', bytes: [...Buffer.from('not a font at all, just text')] });
+  await clickText('Загрузить свой шрифт', '.pf-pop-font button');
+  await page.waitForFunction(() => document.body.innerText.includes('Браузер не смог прочитать этот шрифт'), { timeout: 5000 }).catch(() => null);
+  check((await text()).includes('Браузер не смог прочитать этот шрифт'), 'a file that is not a font is refused');
+  // A real one: Lobster's Cyrillic, as a file of our own.
+  const own = [...readFileSync('node_modules/@fontsource/lobster/files/lobster-cyrillic-400-normal.woff2')];
+  await nextFile(page, { name: 'my-font.woff2', type: 'font/woff2', bytes: own });
+  await clickText('Загрузить свой шрифт', '.pf-pop-font button');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.pf-inline.profile-about')).fontFamily.includes('pf-font-'), { timeout: 10000 }).catch(() => null);
+  const aboutFam = await family('.pf-inline.profile-about');
+  check(aboutFam.includes('pf-font-'), `the «О себе» text takes the uploaded font (${aboutFam.split(',')[0]})`);
+  check((await text()).includes('Свой шрифт'), '«Свой шрифт» is in the list');
+  await shot('7-02-own-font');
+  await page.keyboard.press('Escape');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved7 = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(saved7, 'saved with its fonts');
+  await shot('7-03-saved');
+
+  // Another player on a fresh device gets the same fonts, the uploaded one from the server.
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `fonts_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await guest.waitForFunction(() => document.querySelector('.profile-about'), { timeout: 15000 });
+  const seen = await guest.waitForFunction(
+    async () => {
+      const fam = getComputedStyle(document.querySelector('.profile-about')).fontFamily.split(',')[0].replace(/"/g, '').trim();
+      await document.fonts.ready;
+      return fam.startsWith('pf-font-') && document.fonts.check(`16px "${fam}"`, 'Абв') && getComputedStyle(document.querySelector('.profile-name')).fontFamily.includes('Press Start 2P');
+    },
+    { timeout: 20000 },
+  ).then(() => true, () => false);
+  check(seen, 'another player sees every font, the uploaded one included');
+  await guest.bringToFront();
+  await sleep(1200);
+  await guest.screenshot({ path: `${OUT}/7-04-guest-view.png` });
+  await guestCtx.close();
 }
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);

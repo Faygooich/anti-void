@@ -79,6 +79,34 @@ export const profileColorsSchema = z.object({
   panelOpacity: num(0, 1, 0.82),
 });
 
+/**
+ * A font: 'default' (the game's own), 'p:<id>' (one of the ready-made or classic fonts) or
+ * 'f:<asset>' (a font file of your own).
+ */
+const fontRef = z.string().regex(/^(default|p:[a-z0-9-]{1,40}|f:[0-9a-f]{64})$/);
+export type FontRef = string;
+
+/** Each text of a profile has its own font. */
+export const PROFILE_FONT_FIELDS = ['name', 'caption', 'status', 'heading', 'about'] as const;
+export type ProfileFontField = (typeof PROFILE_FONT_FIELDS)[number];
+export const profileFontsSchema = z.object({
+  name: fontRef.default('default'),
+  /** @nick and «На Анти-пустоте с …». */
+  caption: fontRef.default('default'),
+  status: fontRef.default('default'),
+  /** Titles of the blocks («О себе»…). */
+  heading: fontRef.default('default'),
+  about: fontRef.default('default'),
+});
+
+/** The uploaded file behind a font reference, if it is one. */
+export function fontRefAsset(ref: FontRef): string | null {
+  return ref.startsWith('f:') ? ref.slice(2) : null;
+}
+
+/** A font file of your own: up to this many bytes. */
+export const MAX_FONT_BYTES = 4 * 1024 * 1024;
+
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
   status: line(PROFILE_LIMITS.status).default(''),
@@ -87,6 +115,7 @@ export const profileSchema = z.object({
   frame: profileFrameSchema.default(() => profileFrameSchema.parse({})),
   background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
+  fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
 });
 
 export type ProfileData = z.infer<typeof profileSchema>;
@@ -98,7 +127,7 @@ export const PIXEL_ART_MAX_SIDE = 256;
 
 /** Every uploaded file a profile uses (kept by the server's asset clean-up). */
 export function profileAssetIds(p: ProfileData): string[] {
-  return [p.avatar.asset, p.frame.asset, p.background.asset].filter((a): a is string => !!a);
+  return [p.avatar.asset, p.frame.asset, p.background.asset, ...Object.values(p.fonts).map(fontRefAsset)].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
 }
 
 /** A stored document (maybe older or damaged) as a complete profile. */
