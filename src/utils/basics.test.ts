@@ -49,7 +49,6 @@ describe('Матия in Russian', () => {
     expect(ru.loadMatia).toBe('Загрузить Матию');
     expect(ru.editMatia).toBe('Редактор Матии');
     expect(ru.noMatia).toBe('Нет Матии');
-    expect(ru.aboutMatia).toBe('Рассказать о Матии');
     expect(Object.keys(en).sort()).toEqual(Object.keys(ru).sort());
   });
 });

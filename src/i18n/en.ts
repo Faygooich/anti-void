@@ -12,9 +12,6 @@ export const en: Record<MessageKey, string> = {
   loadMatia: 'Load a Matia',
   editMatia: 'Matia editor',
   loadSubspace: 'Load a subspace',
-  aboutMatia: 'About Matia',
-  aboutMatiaText:
-    'A Matia is you in Anti-void: a sprite creature made of a head, a torso, arms, legs and a tail. Draw its parts, pick a temperament, and play together with other people’s Matias.',
 
   draftFound: 'A Matia draft was found',
   draftFoundText: 'You didn’t finish creating your Matia. Everything so far is saved on this device.',
@@ -512,7 +509,6 @@ export const en: Record<MessageKey, string> = {
   serverBad: 'No answer. Start npm run server and check the address and port.',
   serverHint: 'Address of the computer running the Anti-void server.',
   objectsCount: '{count} objects',
-  declensionLine: 'one Matia · many Matias',
 
   // account & server
   serverNeeded: 'Anti-void lives on a server. Enter the server address — `npm run server` prints it.',

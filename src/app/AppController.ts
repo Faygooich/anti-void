@@ -69,7 +69,7 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
   ownerAway: 'join_ownerAway',
 };
 
-export type DialogState = { kind: 'draft' } | { kind: 'about' } | null;
+export type DialogState = { kind: 'draft' } | null;
 
 export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'error') => void;
 

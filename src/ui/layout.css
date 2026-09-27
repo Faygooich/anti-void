@@ -287,8 +287,10 @@
 .menu-pop.nick-menu-pop {
   right: auto;
   left: 50%;
-  width: 180px;
-  margin-left: -90px;
+  width: 132px;
+  margin-left: -66px;
+  padding: 4px;
+  bottom: calc(100% + 6px);
   z-index: 5;
   /* Over the main buttons: nothing should show through. */
   background: var(--surface-solid);

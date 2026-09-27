@@ -144,7 +144,7 @@ function WhatsNew(props: { open: boolean; onClose(): void }) {
 /** The hub: your Матия, your subspaces, entering someone else's by @id. */
 export function HomeScreen() {
   const app = useApp();
-  const { t, lang, setLang, matias } = useI18n();
+  const { t, lang, setLang } = useI18n();
   const character = useStore(app.character);
   const myMatias = useStore(app.matias);
   const others = useMemo(() => myMatias.filter((m) => m.id !== character?.id), [myMatias, character]);
@@ -188,22 +188,14 @@ export function HomeScreen() {
         </div>
 
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <button type="button" className="link-btn" onClick={() => app.openMatias()}>
-            {t('myMatias')}
-          </button>
-          <span className="muted">·</span>
-          <button type="button" className="link-btn" onClick={() => app.dialog.set({ kind: 'about' })}>
-            {t('aboutMatia')}
-          </button>
           {!touch && (
             <>
-              <span className="muted">·</span>
               <button type="button" className="link-btn" onClick={() => setKeysOpen(true)}>
                 {t('keysMenu')}
               </button>
+              <span className="muted">·</span>
             </>
           )}
-          <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
           </button>
@@ -256,18 +248,6 @@ export function HomeScreen() {
         </div>
       </Dialog>
 
-      <Dialog open={dialog?.kind === 'about'} onClose={() => app.closeDialog()} label={t('aboutMatia')}>
-        <div className="stack">
-          <h2 className="h2">{t('aboutMatia')}</h2>
-          <p style={{ margin: 0 }}>{t('aboutMatiaText')}</p>
-          <p className="small muted" style={{ margin: 0 }}>
-            {t('declensionLine')} — {matias(1)}, {matias(3)}, {matias(5)}
-          </p>
-          <div>
-            <Button onClick={() => app.closeDialog()}>{t('close')}</Button>
-          </div>
-        </div>
-      </Dialog>
     </div>
   );
 }
@@ -301,10 +281,10 @@ function NickMenu(props: { username: string }) {
       </button>
       {presence.mounted && (
         <div className={`card menu-pop nick-menu-pop ${presence.className}`} role="menu">
-          <Button variant="ghost" role="menuitem" onClick={() => pick(() => app.openProfile(props.username))}>
+          <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openProfile(props.username))}>
             {t('myProfile')}
           </Button>
-          <Button variant="ghost" role="menuitem" onClick={() => pick(() => app.openAccount())}>
+          <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openAccount())}>
             {t('account')}
           </Button>
         </div>
