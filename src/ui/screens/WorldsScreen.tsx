@@ -233,8 +233,8 @@ export function WorldsScreen() {
                 <DrawingIcon /> {s.drawings}
               </span>
               {s.online > 0 && (
-                <span className="chip tiny">
-                  <span className="dot" data-status="online" /> {s.online}
+                <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
+                  <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
                 </span>
               )}
               {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}

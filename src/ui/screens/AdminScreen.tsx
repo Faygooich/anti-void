@@ -1,13 +1,110 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
-import type { AdminUser } from '../../backend/ServerBackend';
-import type { SubspaceSummary } from '../../backend/types';
+import type { AdminPlace, AdminPlay, AdminStats, AdminSubspace, AdminUser } from '../../backend/ServerBackend';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented, Select, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 
 type Tab = 'users' | 'subspaces';
+type T = (k: MessageKey, p?: Record<string, string | number>) => string;
+
+/** While the admin screen is open, who plays where is refreshed this often. */
+const LIVE_REFRESH_MS = 15_000;
+
+function placeText(p: AdminPlace, t: T): string {
+  if (p.deleted) return t('adminPlaceDeleted');
+  if (p.hidden) return t('adminPlaceHidden');
+  return `@${p.handle}`;
+}
+
+/** "1 ч 20 мин" / "5 мин". */
+function durationText(ms: number, t: T): string {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  return min < 60 ? t('dur_min', { n: min }) : t('dur_hm', { h: Math.floor(min / 60), m: min % 60 });
+}
+
+function agoText(at: number, now: number, t: T): string {
+  const min = Math.floor((now - at) / 60_000);
+  if (min < 1) return t('ago_now');
+  if (min < 60) return t('ago_min', { n: min });
+  if (min < 24 * 60) return t('ago_hour', { n: Math.floor(min / 60) });
+  return t('ago_day', { n: Math.floor(min / (24 * 60)) });
+}
+
+const locale = (lang: 'ru' | 'en') => (lang === 'ru' ? 'ru-RU' : 'en-GB');
+
+/** Where and when a player has been over the last 30 days, grouped by day. */
+function HistoryDialog(props: { user: AdminUser | null; onClose(): void; onEnter(id: string): void }) {
+  const app = useApp();
+  const { t, lang } = useI18n();
+  const [plays, setPlays] = useState<AdminPlay[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setPlays(null);
+    setFailed(false);
+    const u = props.user;
+    const api = app.adminApi();
+    if (!u || !api) return;
+    let alive = true;
+    api.adminPlays(u.id).then(
+      (p) => alive && setPlays(p),
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [app, props.user]);
+  const now = Date.now();
+  const days = new Map<string, AdminPlay[]>();
+  for (const p of plays ?? []) {
+    const day = new Date(p.startedAt).toLocaleDateString(locale(lang), { weekday: 'short', day: 'numeric', month: 'long' });
+    days.set(day, [...(days.get(day) ?? []), p]);
+  }
+  const time = (ms: number) => new Date(ms).toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+  const length = (p: AdminPlay) => (p.endedAt ?? now) - p.startedAt;
+  return (
+    <Dialog open={props.user !== null} onClose={props.onClose} label={t('adminHistory')}>
+      {props.user && (
+        <div className="stack">
+          <h2 className="h2">{t('adminHistoryTitle', { name: `@${props.user.username}` })}</h2>
+          <span className="tiny muted">{t('adminHistoryNote')}</span>
+          {failed && <Note tone="error">{t('somethingWrong')}</Note>}
+          {!plays && !failed && <span className="small muted">{t('loading')}</span>}
+          {plays && plays.length === 0 && <span className="small muted">{t('adminHistoryEmpty')}</span>}
+          <div className="stack-sm scroll" style={{ maxHeight: '55vh', gap: 10 }}>
+            {[...days].map(([day, list]) => (
+              <div key={day} className="stack-sm" style={{ gap: 2 }}>
+                <strong className="small">
+                  {day} · {durationText(list.reduce((sum, p) => sum + length(p), 0), t)}
+                </strong>
+                {list.map((p) => (
+                  <span key={p.startedAt} className="row small" style={{ gap: 8 }}>
+                    <span className="mono tiny muted" style={{ minWidth: 96 }}>
+                      {time(p.startedAt)}–{p.endedAt === null ? t('adminNow') : time(p.endedAt)}
+                    </span>
+                    {p.endedAt === null && <span className="dot" data-status="online" />}
+                    {p.place.id && !p.place.deleted ? (
+                      <Button size="sm" variant="ghost" title={p.place.name ?? ''} onClick={() => props.onEnter(p.place.id!)}>
+                        {placeText(p.place, t)}
+                      </Button>
+                    ) : (
+                      <span className="muted">{placeText(p.place, t)}</span>
+                    )}
+                    <span className="tiny muted">{durationText(length(p), t)}</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+          <Button variant="ghost" onClick={props.onClose}>
+            {t('close')}
+          </Button>
+        </div>
+      )}
+    </Dialog>
+  );
+}
 
 /** Ban lengths offered to staff, in minutes (null = forever). */
 const DURATIONS: { value: string; minutes: number | null; label: MessageKey }[] = [
@@ -67,9 +164,12 @@ export function AdminScreen() {
   const [tab, setTab] = useState<Tab>('users');
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
-  const [subspaces, setSubspaces] = useState<SubspaceSummary[]>([]);
+  const [history, setHistory] = useState<AdminUser | null>(null);
+  const [subspaces, setSubspaces] = useState<AdminSubspace[]>([]);
   const [banning, setBanning] = useState<AdminUser | null>(null);
-  const [deleting, setDeleting] = useState<SubspaceSummary | null>(null);
+  const [deleting, setDeleting] = useState<AdminSubspace | null>(null);
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [onlyPlaying, setOnlyPlaying] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const isAdmin = backend?.account.role === 'admin';
 
@@ -77,7 +177,8 @@ export function AdminScreen() {
     const api = app.adminApi();
     if (!api) return;
     try {
-      if (tab === 'users') setUsers(await api.adminUsers(query));
+      void api.adminStats().then(setStats, () => {});
+      if (tab === 'users') setUsers((await api.adminUsers(query)).users);
       else setSubspaces(await api.adminSubspaces(query));
     } catch {
       setError('somethingWrong');
@@ -88,6 +189,15 @@ export function AdminScreen() {
     const timer = setTimeout(() => void load(), 200);
     return () => clearTimeout(timer);
   }, [load]);
+  // Who plays where changes all the time: keep it fresh while the screen is visible.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, LIVE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+  const now = Date.now();
+  const shownUsers = onlyPlaying ? users.filter((u) => u.playingIn.length > 0) : users;
 
   const act = async (fn: () => Promise<void>) => {
     setError(null);
@@ -104,6 +214,7 @@ export function AdminScreen() {
       <div className="card stack worlds float-in" style={{ width: 'min(760px, 100%)' }}>
         <div className="row">
           <h2 className="h2 grow">{t('admin')}</h2>
+
           <Button size="sm" variant="ghost" onClick={() => app.home()}>
             {t('back')}
           </Button>
@@ -119,12 +230,24 @@ export function AdminScreen() {
           />
           <input className="input grow" value={query} placeholder={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
         </div>
+        {stats && (
+          <div className="row-wrap" style={{ gap: 6 }}>
+            <span className="chip tiny" title={t('adminPlayersOnlineHint')}>
+              {stats.playersOnline > 0 && <span className="dot" data-status="online" />} {t('adminPlayersOnline', { count: stats.playersOnline })}
+            </span>
+            <span className="chip tiny">{t('adminStatRooms', { count: stats.liveRooms })}</span>
+            <span className="chip tiny">{t('adminStatActive', { count: stats.activeUsers })}</span>
+            <span className="chip tiny">{t('adminStatNew', { count: stats.newUsers })}</span>
+            <span className="chip tiny muted">{t('adminStatTotal', { users: stats.users, subspaces: stats.subspaces })}</span>
+          </div>
+        )}
+        {tab === 'users' && <Toggle label={t('adminOnlyPlaying')} checked={onlyPlaying} onChange={setOnlyPlaying} />}
         {error && <Note tone="error">{t(error)}</Note>}
 
         <div className="world-list scroll">
-          {(tab === 'users' ? users : subspaces).length === 0 && <span className="small muted">{t('adminNothing')}</span>}
+          {(tab === 'users' ? shownUsers : subspaces).length === 0 && <span className="small muted">{t('adminNothing')}</span>}
           {tab === 'users' &&
-            users.map((u) => (
+            shownUsers.map((u) => (
               <div key={u.id} className="world-row" style={{ cursor: 'default' }}>
                 <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
                   <span className="row" style={{ gap: 8 }}>
@@ -132,15 +255,34 @@ export function AdminScreen() {
                     {u.role !== 'user' && <span className="chip tiny">{t(`staff_${u.role}` as MessageKey)}</span>}
                     {u.ban && <span className="chip tiny" style={{ color: 'var(--calm-error)' }}>{t('adminBanned')}</span>}
                   </span>
+                  <span className="tiny row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    {u.playingIn.length > 0 ? (
+                      <>
+                        <span className="dot" data-status="online" />
+                        <span>{t('adminPlayingIn', { place: u.playingIn.map((p) => placeText(p, t)).join(', ') })}</span>
+                      </>
+                    ) : (
+                      <span className="muted">{u.lastPlayedAt === null ? t('adminNeverPlayed') : t('adminLastPlayed', { ago: agoText(u.lastPlayedAt, now, t) })}</span>
+                    )}
+                    {u.weekMs > 0 && <span className="muted">· {t('adminWeek', { time: durationText(u.weekMs, t) })}</span>}
+                  </span>
                   <span className="tiny muted">
-                    {[t('adminSubspacesCount', { count: u.subspaces }), u.ban ? `${u.ban.reason} · ${banUntilText(u.ban.until, lang, t)}` : ''].filter(Boolean).join(' · ')}
+                    {[t('adminSubspacesCount', { count: u.subspaces }), t('adminJoined', { date: new Date(u.createdAt).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric' }) }), u.ban ? `${u.ban.reason} · ${banUntilText(u.ban.until, lang, t)}` : ''].filter(Boolean).join(' · ')}
                   </span>
                 </span>
+                <Button size="sm" variant="ghost" onClick={() => setHistory(u)}>
+                  {t('adminHistory')}
+                </Button>
                 {u.role !== 'admin' && u.id !== backend?.account.id && (
                   <span className="row-wrap" style={{ gap: 4 }}>
                     {isAdmin && (
                       <Button size="sm" variant="ghost" onClick={() => void act(() => app.adminApi()!.adminSetModerator(u.id, u.role !== 'moderator'))}>
                         {u.role === 'moderator' ? t('adminDemote') : t('adminPromote')}
+                      </Button>
+                    )}
+                    {u.playingIn.length > 0 && (isAdmin || u.role === 'user') && (
+                      <Button size="sm" variant="ghost" title={t('adminKickHint')} onClick={() => void act(() => app.adminApi()!.adminKick(u.id))}>
+                        {t('adminKick')}
                       </Button>
                     )}
                     {u.ban ? (
@@ -165,10 +307,19 @@ export function AdminScreen() {
                   <span className="row" style={{ gap: 8 }}>
                     <strong className="ellipsis">{s.name}</strong>
                     <span className="mono tiny muted">@{s.handle}</span>
+                    {s.online > 0 && (
+                      <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
+                        <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
+                      </span>
+                    )}
                   </span>
                   <span className="tiny muted">
-                    @{s.owner} · {t(`access_${s.access}` as MessageKey)} · {t('objectsCount', { count: s.objectCount })}
+                    @{s.owner} · {t(`access_${s.access}` as MessageKey)}
+                    {s.hasPassword ? ` · ${t('withPassword')}` : ''} · {t('objectsCount', { count: s.objectCount })} · {t('visitsCount', { count: s.visits })}
                   </span>
+                  {s.online > 0 && (
+                    <span className="tiny">{s.players ? t('adminInside', { names: s.players.map((n) => `@${n}`).join(', ') }) : t('adminInsideHidden')}</span>
+                  )}
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => app.requestEnter(s.id, null)}>
                   {t('play')}
@@ -181,6 +332,14 @@ export function AdminScreen() {
         </div>
       </div>
 
+      <HistoryDialog
+        user={history}
+        onClose={() => setHistory(null)}
+        onEnter={(id) => {
+          setHistory(null);
+          app.requestEnter(id, null);
+        }}
+      />
       <BanDialog
         user={banning}
         onClose={() => setBanning(null)}

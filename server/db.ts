@@ -46,6 +46,23 @@ export interface AdminUserRow {
   createdAt: string;
   ban: AccountBan | null;
   subspaces: number;
+  /** When the account was last inside a subspace (ms), or null if never since logging began. */
+  lastPlayedAt: number | null;
+  /** Time spent inside subspaces over the last 7 days, ms. */
+  weekMs: number;
+}
+
+/** One stay of an account in a subspace (the admin's play history). */
+export interface PlaySessionRow {
+  subspaceId: string;
+  /** null when the subspace has since been deleted. */
+  handle: string | null;
+  name: string | null;
+  access: AccessMode | null;
+  hasPassword: boolean;
+  startedAt: number;
+  /** null while the stay goes on. */
+  endedAt: number | null;
 }
 
 export interface StoredMatia {
@@ -85,6 +102,11 @@ const SCHEMA_VERSION = 2;
 export const SESSION_TTL_MS = 90 * 24 * 3600_000;
 /** last_seen is written at most this often, so active sessions don't cost a write per request. */
 const SESSION_TOUCH_MS = 3600_000;
+/** Play history is kept this long. */
+export const PLAY_HISTORY_MS = 30 * 24 * 3600_000;
+/** Leaving and coming back to the same subspace within this long continues the same stay (a dropped connection). */
+const PLAY_REJOIN_MS = 2 * 60_000;
+const WEEK_MS = 7 * 24 * 3600_000;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -167,6 +189,16 @@ CREATE TABLE IF NOT EXISTS subspace_visits (
   first_at TEXT NOT NULL,
   PRIMARY KEY (subspace_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS play_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  subspace_id TEXT NOT NULL,
+  started_ms INTEGER NOT NULL,
+  seen_ms INTEGER NOT NULL,
+  ended_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS play_user ON play_sessions(user_id, started_ms);
+CREATE INDEX IF NOT EXISTS play_room ON play_sessions(user_id, subspace_id, ended_ms);
 `;
 
 /** Columns added after the first release; added to older databases on start. */
@@ -425,14 +457,96 @@ export class AppDatabase {
     this.stmt('UPDATE users SET role = ? WHERE id = ?').run(on ? 'moderator' : 'user', userId);
   }
 
-  listUsers(query: string, limit = 200): AdminUserRow[] {
+  /** Accounts, the most recently playing first. */
+  listUsers(query: string, limit = 200, nowMs = Date.now()): AdminUserRow[] {
+    const weekAgo = nowMs - WEEK_MS;
     const rows = this
       .stmt(
-        `SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM subspaces s WHERE s.owner_id = u.id) AS n
-         FROM users u WHERE u.username LIKE ? ESCAPE '\\' ORDER BY u.created_at DESC LIMIT ?`,
+        `SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM subspaces s WHERE s.owner_id = u.id) AS n,
+           (SELECT MAX(COALESCE(p.ended_ms, p.seen_ms)) FROM play_sessions p WHERE p.user_id = u.id) AS last_ms,
+           (SELECT COALESCE(SUM(MIN(COALESCE(p.ended_ms, ?), ?) - MAX(p.started_ms, ?)), 0) FROM play_sessions p
+              WHERE p.user_id = u.id AND COALESCE(p.ended_ms, ?) > ?) AS week_ms
+         FROM users u WHERE u.username LIKE ? ESCAPE '\\' ORDER BY last_ms IS NULL, last_ms DESC, u.created_at DESC LIMIT ?`,
       )
-      .all(likePattern(query), limit) as { id: string; username: string; role: string; created_at: string; n: number }[];
-    return rows.map((r) => ({ id: r.id, username: r.username, role: this.roleFor(r.username, r.role), createdAt: r.created_at, ban: this.activeBan(r.id), subspaces: r.n }));
+      .all(nowMs, nowMs, weekAgo, nowMs, weekAgo, likePattern(query), limit) as {
+      id: string;
+      username: string;
+      role: string;
+      created_at: string;
+      n: number;
+      last_ms: number | null;
+      week_ms: number;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      role: this.roleFor(r.username, r.role),
+      createdAt: r.created_at,
+      ban: this.activeBan(r.id),
+      subspaces: r.n,
+      lastPlayedAt: r.last_ms,
+      weekMs: Math.max(0, r.week_ms),
+    }));
+  }
+
+  // ── play history (who was in which subspace, when) ──────────
+  /** An account came into a subspace; returns the stay's id. A stay left moments ago is picked up again. */
+  playStart(userId: string, subspaceId: string, nowMs = Date.now()): number {
+    const recent = this
+      .stmt('SELECT id FROM play_sessions WHERE user_id = ? AND subspace_id = ? AND ended_ms >= ? ORDER BY ended_ms DESC LIMIT 1')
+      .get(userId, subspaceId, nowMs - PLAY_REJOIN_MS) as { id: number } | undefined;
+    if (recent) {
+      this.stmt('UPDATE play_sessions SET ended_ms = NULL, seen_ms = ? WHERE id = ?').run(nowMs, recent.id);
+      return recent.id;
+    }
+    return Number(this.stmt('INSERT INTO play_sessions(user_id, subspace_id, started_ms, seen_ms) VALUES (?, ?, ?, ?)').run(userId, subspaceId, nowMs, nowMs).lastInsertRowid);
+  }
+
+  playEnd(id: number, nowMs = Date.now()): void {
+    this.stmt('UPDATE play_sessions SET ended_ms = ?, seen_ms = ? WHERE id = ? AND ended_ms IS NULL').run(nowMs, nowMs, id);
+  }
+
+  /** Every stay still going is confirmed up to now — so after a crash it ends about when the server did. */
+  playTouchOpen(nowMs = Date.now()): void {
+    this.stmt('UPDATE play_sessions SET seen_ms = ? WHERE ended_ms IS NULL').run(nowMs);
+  }
+
+  /** On start: stays the previous run never closed end when they were last confirmed. */
+  playCloseDangling(): number {
+    return Number(this.stmt('UPDATE play_sessions SET ended_ms = seen_ms WHERE ended_ms IS NULL').run().changes);
+  }
+
+  /** Forgets finished stays older than PLAY_HISTORY_MS; returns how many. */
+  prunePlays(nowMs = Date.now()): number {
+    return Number(this.stmt('DELETE FROM play_sessions WHERE ended_ms IS NOT NULL AND ended_ms < ?').run(nowMs - PLAY_HISTORY_MS).changes);
+  }
+
+  /** An account's stays, the newest first. */
+  playHistory(userId: string, limit = 300): PlaySessionRow[] {
+    const rows = this
+      .stmt(
+        `SELECT p.subspace_id, s.handle, s.name, s.access, s.password IS NOT NULL AS has_password, p.started_ms, p.ended_ms
+         FROM play_sessions p LEFT JOIN subspaces s ON s.id = p.subspace_id
+         WHERE p.user_id = ? ORDER BY p.started_ms DESC LIMIT ?`,
+      )
+      .all(userId, limit) as {
+      subspace_id: string;
+      handle: string | null;
+      name: string | null;
+      access: string | null;
+      has_password: number;
+      started_ms: number;
+      ended_ms: number | null;
+    }[];
+    return rows.map((r) => ({
+      subspaceId: r.subspace_id,
+      handle: r.handle,
+      name: r.name,
+      access: r.access as AccessMode | null,
+      hasPassword: r.has_password === 1,
+      startedAt: r.started_ms,
+      endedAt: r.ended_ms,
+    }));
   }
 
   listAllSubspaces(query: string, limit = 300): SubspaceRow[] {
@@ -697,6 +811,15 @@ export class AppDatabase {
 
   memberKinds(subspaceId: string, userId: string): MemberKind[] {
     return (this.stmt('SELECT kind FROM subspace_members WHERE subspace_id = ? AND user_id = ?').all(subspaceId, userId) as { kind: MemberKind }[]).map((r) => r.kind);
+  }
+
+  /** New accounts and accounts that played, over the last 7 days. */
+  weekStats(nowMs = Date.now()): { newUsers: number; activeUsers: number } {
+    const weekAgo = nowMs - WEEK_MS;
+    return {
+      newUsers: (this.stmt('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?').get(new Date(weekAgo).toISOString()) as { n: number }).n,
+      activeUsers: (this.stmt('SELECT COUNT(DISTINCT user_id) AS n FROM play_sessions WHERE COALESCE(ended_ms, ?) > ?').get(nowMs, weekAgo) as { n: number }).n,
+    };
   }
 
   stats(): { users: number; subspaces: number; matias: number; guestbook: number } {

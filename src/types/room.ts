@@ -60,7 +60,7 @@ export type ModerationAction = 'kick' | 'ban' | 'unban' | 'makeEditor' | 'remove
  * Why someone was shown out: by the owner, banned here, the rules changed, the account itself was
  * banned, or the same account came into this room from another tab or device.
  */
-export type KickReason = 'kick' | 'ban' | 'access' | 'account' | 'elsewhere';
+export type KickReason = 'kick' | 'ban' | 'access' | 'account' | 'elsewhere' | 'staff';
 
 export interface ChatMessage {
   id: string;

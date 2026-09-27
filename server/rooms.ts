@@ -4,13 +4,24 @@ import type { Link } from '../src/network/link';
 import type { RoomMember } from '../src/types/room';
 import type { SubspaceData } from '../src/types/subspace';
 import { debounce, type Debounced } from '../src/utils/timing';
-import { hashPassword, verifyPassword, type AppDatabase } from './db';
+import { hashPassword, verifyPassword, type AppDatabase, type SubspaceRow } from './db';
 import type { FsAssetRepository } from './fsAssets';
 
 interface LiveRoom {
   authority: RoomAuthority;
   saveWorld: Debounced<[]>;
   idleTimer: ReturnType<typeof setTimeout> | null;
+  /** Account id → its open play_sessions row, for everyone inside now. */
+  stays: Map<string, number>;
+}
+
+/** Where an account is playing right now. */
+export interface LivePlace {
+  id: string;
+  handle: string;
+  name: string;
+  access: SubspaceRow['access'];
+  hasPassword: boolean;
 }
 
 /**
@@ -64,6 +75,7 @@ export class RoomRegistry {
         onWorldChanged: () => saveWorld(),
         onPlayersChanged: (n) => {
           console.log(`[@${authority.info.handle}] ${n} online`);
+          this.syncStays(id);
           this.scheduleUnload(id, n);
         },
         log: (m) => console.log(`[@${authority.info.handle}] ${m}`),
@@ -76,7 +88,7 @@ export class RoomRegistry {
         },
       },
     });
-    this.rooms.set(id, { authority, saveWorld, idleTimer: null });
+    this.rooms.set(id, { authority, saveWorld, idleTimer: null, stays: new Map() });
     this.scheduleUnload(id, 0);
     return authority;
   }
@@ -87,6 +99,61 @@ export class RoomRegistry {
     if (!authority) return false;
     authority.addPeer(link, member);
     return true;
+  }
+
+  /** Opens a stay for everyone who came in and closes it for everyone who left. */
+  private syncStays(id: string): void {
+    const live = this.rooms.get(id);
+    if (!live) return;
+    const inside = new Set(live.authority.playerIds());
+    for (const [userId, stay] of live.stays) {
+      if (inside.has(userId)) continue;
+      this.db.playEnd(stay);
+      live.stays.delete(userId);
+    }
+    for (const userId of inside) if (!live.stays.has(userId)) live.stays.set(userId, this.db.playStart(userId, id));
+  }
+
+  private endStays(live: LiveRoom): void {
+    for (const stay of live.stays.values()) this.db.playEnd(stay);
+    live.stays.clear();
+  }
+
+  /** The subspaces each account is inside right now (usually one; several tabs can make more). */
+  whereIsEveryone(): Map<string, LivePlace[]> {
+    const out = new Map<string, LivePlace[]>();
+    for (const live of this.rooms.values()) {
+      const a = live.authority;
+      const place: LivePlace = { id: a.info.id, handle: a.info.handle, name: a.info.name, access: a.accessRecord.access, hasPassword: !!a.accessRecord.passwordHash };
+      for (const userId of live.stays.keys()) out.set(userId, [...(out.get(userId) ?? []), place]);
+    }
+    return out;
+  }
+
+  /** Staff sent an account out of every subspace it is in; returns how many. */
+  kickEverywhere(userId: string): number {
+    let n = 0;
+    for (const live of this.rooms.values()) {
+      if (!live.authority.hasPlayer(userId)) continue;
+      live.authority.kick(userId, 'staff');
+      n++;
+    }
+    return n;
+  }
+
+  /** Account ids inside a subspace right now. */
+  playerIdsIn(id: string): string[] {
+    return [...(this.rooms.get(id)?.stays.keys() ?? [])];
+  }
+
+  /** Subspaces loaded right now. */
+  get liveRooms(): number {
+    return this.rooms.size;
+  }
+
+  /** Accounts inside any subspace right now. */
+  get playersOnline(): number {
+    return new Set([...this.rooms.values()].flatMap((r) => [...r.stays.keys()])).size;
   }
 
   private scheduleUnload(id: string, players: number): void {
@@ -102,6 +169,7 @@ export class RoomRegistry {
     const live = this.rooms.get(id);
     if (!live || live.authority.playerCount > 0) return;
     live.saveWorld.flush();
+    this.endStays(live);
     live.authority.close();
     this.rooms.delete(id);
   }
@@ -129,6 +197,7 @@ export class RoomRegistry {
     if (!live) return;
     live.saveWorld.cancel();
     if (live.idleTimer) clearTimeout(live.idleTimer);
+    this.endStays(live);
     live.authority.close();
     this.rooms.delete(id);
   }
@@ -140,5 +209,10 @@ export class RoomRegistry {
 
   flushAll(): void {
     for (const live of this.rooms.values()) live.saveWorld.flush();
+  }
+
+  /** Shutting down: every stay ends now. */
+  endAllStays(): void {
+    for (const live of this.rooms.values()) this.endStays(live);
   }
 }

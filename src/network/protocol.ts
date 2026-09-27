@@ -283,7 +283,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('SETTINGS'), settings: roomSettingsSchema }),
   z.object({ type: z.literal('SETTINGS_RESULT'), ok: z.boolean(), error: errorCode.nullable() }),
   z.object({ type: z.literal('ROLE'), role }),
-  z.object({ type: z.literal('KICKED'), reason: z.enum(['kick', 'ban', 'access', 'account', 'elsewhere']) }),
+  z.object({ type: z.literal('KICKED'), reason: z.enum(['kick', 'ban', 'access', 'account', 'elsewhere', 'staff']) }),
   z.object({
     type: z.literal('CHAT'),
     message: z.object({ id: pid, from: z.object({ id: pid, name: z.string().max(64), username: z.string().max(40) }), text: z.string().max(LIMITS.maxChat), at: z.number() }),

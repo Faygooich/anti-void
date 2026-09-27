@@ -50,3 +50,37 @@ describe('snapshotTo', () => {
     }
   });
 });
+
+describe('play history', () => {
+  it('records stays, joins a quick reconnect, closes what a crash left and sums the week', async () => {
+    const db = new AppDatabase(':memory:');
+    const user = (await db.createUser('player', 'secret-pass'))!;
+    const t0 = Date.now() - 3600_000;
+    const a = db.playStart(user.id, 's_room1', t0);
+    db.playEnd(a, t0 + 10 * 60_000);
+    // Back within two minutes: the same stay goes on.
+    expect(db.playStart(user.id, 's_room1', t0 + 11 * 60_000)).toBe(a);
+    db.playEnd(a, t0 + 20 * 60_000);
+    // Much later, elsewhere, and the server dies mid-stay.
+    const b = db.playStart(user.id, 's_room2', t0 + 40 * 60_000);
+    db.playTouchOpen(t0 + 45 * 60_000);
+    expect(db.playCloseDangling()).toBe(1);
+
+    const history = db.playHistory(user.id);
+    expect(history.map((p) => [p.subspaceId, p.startedAt, p.endedAt])).toEqual([
+      ['s_room2', t0 + 40 * 60_000, t0 + 45 * 60_000],
+      ['s_room1', t0, t0 + 20 * 60_000],
+    ]);
+    expect(history[0]!.handle).toBeNull(); // no such subspace: shown as deleted
+    expect(b).not.toBe(a);
+
+    const row = db.listUsers('player', 10, t0 + 50 * 60_000)[0]!;
+    expect(row.lastPlayedAt).toBe(t0 + 45 * 60_000);
+    expect(row.weekMs).toBe(25 * 60_000);
+    expect(db.weekStats(t0 + 50 * 60_000)).toEqual({ newUsers: 1, activeUsers: 1 });
+
+    expect(db.prunePlays(t0 + 31 * 24 * 3600_000)).toBe(2);
+    expect(db.playHistory(user.id)).toEqual([]);
+    db.close();
+  });
+});

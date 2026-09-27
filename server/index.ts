@@ -214,7 +214,23 @@ const pruneSessions = () => {
 pruneSessions();
 setInterval(pruneSessions, DAY_MS).unref();
 
+// Play history for the admin: stays a crash left open end when last confirmed; open ones are
+// confirmed every minute; stays older than 30 days are forgotten daily.
+const closed = db.playCloseDangling();
+if (closed) console.log(`Closed ${closed} play stay(s) left open by the previous run`);
+setInterval(() => db.playTouchOpen(), 60_000).unref();
+const prunePlays = () => {
+  try {
+    db.prunePlays();
+  } catch (err) {
+    console.error('Pruning play history failed:', err);
+  }
+};
+prunePlays();
+setInterval(prunePlays, DAY_MS).unref();
+
 const shutdown = () => {
+  rooms.endAllStays();
   rooms.flushAll();
   db.close();
   process.exit(0);

@@ -342,11 +342,39 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── admin (staff) ──
     if (parts[0] === 'admin') {
       const staff = requireStaff(req);
+      // Where someone plays: moderators see only public subspaces without a password by name.
+      const place = (p: { id: string; handle: string | null; name: string | null; access: SubspaceRow['access'] | null; hasPassword: boolean }) =>
+        p.handle === null
+          ? { id: p.id, handle: null, name: null, hidden: false, deleted: true }
+          : staff.role !== 'admin' && (p.access !== 'public' || p.hasPassword)
+            ? { id: null, handle: null, name: null, hidden: true, deleted: false }
+            : { id: p.id, handle: p.handle, name: p.name, hidden: false, deleted: false };
       if (parts[1] === 'users' && !parts[2] && method === 'GET') {
-        return send(res, 200, { users: db.listUsers(url.searchParams.get('q') ?? '') });
+        const where = rooms.whereIsEveryone();
+        const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => ({ ...u, playingIn: (where.get(u.id) ?? []).map(place) }));
+        // Those playing now come first; the database already put the rest by last play.
+        users.sort((a, b) => Number(b.playingIn.length > 0) - Number(a.playingIn.length > 0));
+        return send(res, 200, { users, playersOnline: rooms.playersOnline });
+      }
+      if (parts[1] === 'users' && parts[2] && parts[3] === 'plays' && method === 'GET') {
+        if (!db.user(parts[2])) throw new HttpError(404, 'notFound');
+        return send(res, 200, {
+          plays: db.playHistory(parts[2]).map((p) => ({ place: place({ ...p, id: p.subspaceId }), startedAt: p.startedAt, endedAt: p.endedAt })),
+        });
       }
       if (parts[1] === 'subspaces' && method === 'GET') {
-        return send(res, 200, { subspaces: db.listAllSubspaces(url.searchParams.get('q') ?? '').map((r) => summary(r, 'guest')) });
+        const nameOf = (id: string) => db.user(id)?.username ?? id;
+        return send(res, 200, {
+          subspaces: db.listAllSubspaces(url.searchParams.get('q') ?? '').map((r) => ({
+            ...summary(r, 'guest'),
+            // Who is inside: moderators don't see it for closed or password subspaces.
+            players: staff.role !== 'admin' && (r.access !== 'public' || r.hasPassword) ? null : rooms.playerIdsIn(r.id).map(nameOf),
+          })),
+        });
+      }
+      if (parts[1] === 'stats' && method === 'GET') {
+        const all = db.stats();
+        return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, liveRooms: rooms.liveRooms, ...db.weekStats() });
       }
       if (parts[1] === 'users' && parts[2] && method === 'POST') {
         const target = db.user(parts[2]);
@@ -360,6 +388,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           rooms.accountBanned(target.id);
           console.log(`[admin] @${staff.username} banned @${target.username}${until ? ` until ${new Date(until).toISOString()}` : ' permanently'}${body.ip ? ' (+IP)' : ''}`);
           return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'kick') {
+          const n = rooms.kickEverywhere(target.id);
+          if (n) console.log(`[admin] @${staff.username} sent @${target.username} out of ${n} subspace(s)`);
+          return send(res, 200, { ok: true, kicked: n });
         }
         if (parts[3] === 'unban') {
           db.unbanUser(target.id);

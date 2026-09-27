@@ -56,6 +56,44 @@ export interface AdminUser {
   createdAt: string;
   ban: BanInfo | null;
   subspaces: number;
+  /** When the account was last inside a subspace (ms), null if never since the history began. */
+  lastPlayedAt: number | null;
+  /** Time inside subspaces over the last 7 days, ms. */
+  weekMs: number;
+  /** Subspaces the account is inside right now. */
+  playingIn: AdminPlace[];
+}
+
+/** A subspace in the admin's play info: hidden from moderators when private or behind a password. */
+export interface AdminPlace {
+  id: string | null;
+  handle: string | null;
+  name: string | null;
+  hidden: boolean;
+  deleted: boolean;
+}
+
+/** A subspace in the admin's list: who is inside (null when hidden from a moderator). */
+export interface AdminSubspace extends SubspaceSummary {
+  players: string[] | null;
+}
+
+/** The numbers on top of the admin screen. */
+export interface AdminStats {
+  users: number;
+  subspaces: number;
+  playersOnline: number;
+  liveRooms: number;
+  newUsers: number;
+  activeUsers: number;
+}
+
+/** One stay of a player in a subspace. */
+export interface AdminPlay {
+  place: AdminPlace;
+  startedAt: number;
+  /** null while it goes on. */
+  endedAt: number | null;
 }
 
 async function call<T>(url: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: T & { error?: string } }> {
@@ -250,12 +288,24 @@ export class ServerBackend implements Backend {
   }
 
   // ── admin ───────────────────────────────────────────────────
-  async adminUsers(query: string): Promise<AdminUser[]> {
-    return (await this.api<{ users: AdminUser[] }>(`/admin/users?q=${encodeURIComponent(query)}`)).users;
+  async adminUsers(query: string): Promise<{ users: AdminUser[]; playersOnline: number }> {
+    return this.api<{ users: AdminUser[]; playersOnline: number }>(`/admin/users?q=${encodeURIComponent(query)}`);
   }
 
-  async adminSubspaces(query: string): Promise<SubspaceSummary[]> {
-    return (await this.api<{ subspaces: SubspaceSummary[] }>(`/admin/subspaces?q=${encodeURIComponent(query)}`)).subspaces;
+  async adminPlays(userId: string): Promise<AdminPlay[]> {
+    return (await this.api<{ plays: AdminPlay[] }>(`/admin/users/${encodeURIComponent(userId)}/plays`)).plays;
+  }
+
+  async adminSubspaces(query: string): Promise<AdminSubspace[]> {
+    return (await this.api<{ subspaces: AdminSubspace[] }>(`/admin/subspaces?q=${encodeURIComponent(query)}`)).subspaces;
+  }
+
+  async adminStats(): Promise<AdminStats> {
+    return this.api<AdminStats>('/admin/stats');
+  }
+
+  async adminKick(userId: string): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/kick`, {});
   }
 
   async adminBan(userId: string, reason: string, minutes: number | null, ip: boolean): Promise<void> {
