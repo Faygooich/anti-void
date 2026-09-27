@@ -470,6 +470,16 @@ export class AppDatabase {
     return RESERVED_NAMES.has(username) || !!this.stmt('SELECT 1 FROM subspaces WHERE handle = ?').get(username);
   }
 
+  /** What anti-void.ru/@name opens: a player's profile, else a subspace (whose owner isn't banned). */
+  resolveName(name: string): { kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string } | null {
+    const key = name.trim().replace(/^@+/, '').toLowerCase();
+    if (this.stmt('SELECT 1 FROM users WHERE username = ?').get(key)) return { kind: 'user', username: key };
+    const r = this.stmt(`SELECT s.id, s.handle FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.handle = ? AND ${OWNER_NOT_BANNED}`).get(key, Date.now()) as
+      | { id: string; handle: string }
+      | undefined;
+    return r ? { kind: 'room', id: r.id, handle: r.handle } : null;
+  }
+
   userByName(username: string): User | null {
     const r = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
     return r ? this.user(r.id) : null;

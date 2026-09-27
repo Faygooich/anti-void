@@ -273,6 +273,13 @@ export class ServerBackend implements Backend {
     this.account.username = user.username;
   }
 
+  /** What anti-void.ru/@name is: a player (profile) or a subspace; null when neither (or no answer). */
+  async resolveName(name: string): Promise<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string } | null> {
+    return this.api<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string }>(
+      `/resolve/${encodeURIComponent(name.replace(/^@+/, ''))}`,
+    ).catch(() => null);
+  }
+
   /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
   async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[] }> {
     return this.api('/me/notices');

@@ -152,6 +152,74 @@ if (STEP === null || STEP === 2) {
   await shot('2-03-next-visit');
 }
 
+async function signIn(username) {
+  await openAuth();
+  await typeInto('input[autocomplete="username"]', username);
+  await typeInto('input[type="password"]', 'secret-pass', 0);
+  await pressButton('Войти');
+  await page.waitForFunction(() => !['auth', 'boot', 'connecting'].includes(window.__antiVoid.screen.get().name), { timeout: 20000 });
+}
+/** Opens an address and waits until the game has settled (signed in by the saved session). */
+async function visit(path) {
+  const url = new URL(path, BASE);
+  url.searchParams.set('e2e', '1');
+  await page.goto(url.toString());
+  await page.waitForFunction(() => window.__antiVoid?.serverUrl.get() && !['boot', 'connecting'].includes(window.__antiVoid.screen.get().name), { timeout: 60000 });
+  await sleep(1500);
+}
+/** The address without the test's own ?e2e=1. */
+const path = () => page.evaluate(() => location.pathname + location.search.replace(/[?&]e2e=1/, '').replace(/^&/, '?'));
+
+// ── step 3: anti-void.ru/@name ──
+if (STEP === null || STEP === 3) {
+  log('== step 3: /@name opens a profile or a subspace');
+  await signIn('demo_owner');
+  if (!(await page.evaluate(() => window.__antiVoid.matias.get().length))) {
+    await page.evaluate(async () => {
+      const a = window.__antiVoid;
+      a.createMatia({ kind: 'home' });
+      await new Promise((res) => setTimeout(res, 400));
+      await a.finishMatia({ ...a.screen.get().character, name: 'Демо' }, { kind: 'home' });
+    });
+  }
+
+  await page.goto(new URL('/@nobody_here_x', BASE).toString());
+  check((await text()).includes('Нет ни игрока, ни сабспейса @nobody_here_x'), '/@nobody_here_x is a 404 page naming it');
+  await shot('3-01-404');
+
+  await visit('/@FayGooich');
+  check((await page.evaluate(() => window.__antiVoid.profile.get()?.username)) === 'faygooich', '/@FayGooich opens the profile of @faygooich');
+  check((await path()) === '/@faygooich', 'the address is /@faygooich');
+  await shot('3-02-profile-link');
+  await page.keyboard.press('Escape');
+  await sleep(600);
+  check(!(await page.evaluate(() => window.__antiVoid.profile.get())) && (await path()) === '/', 'closing it leaves the main page at /');
+
+  await visit('/@demo_owner_space');
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game', { timeout: 30000 });
+  check((await path()) === '/@demo_owner_space', '/@demo_owner_space enters the room, address kept');
+  await sleep(1500);
+  await page.evaluate(() => window.__antiVoid.openProfile('faygooich'));
+  await sleep(600);
+  check((await path()) === '/@faygooich', 'a profile opened in the room shows /@faygooich');
+  await shot('3-03-profile-over-room');
+  await page.goBack();
+  await sleep(800);
+  check(!(await page.evaluate(() => window.__antiVoid.profile.get())), 'browser Back closes the profile');
+  check((await screen()) === 'game' && (await path()) === '/@demo_owner_space', '…and the room is still there at /@demo_owner_space');
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+  await sleep(500);
+  check((await path()) === '/', 'leaving the room sets the address to /');
+
+  await visit('/?join=@demo_owner_space');
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game', { timeout: 30000 });
+  check((await path()) === '/@demo_owner_space', 'an old ?join= link becomes /@demo_owner_space');
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+
+  const r = await fetch(new URL('/@demo_owner_space/', BASE), { redirect: 'manual' });
+  check(r.status === 301 && r.headers.get('location') === '/@demo_owner_space', '/@name/ redirects to /@name');
+}
+
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
 await browser.close();
 log(failures ? `${failures} FAILED` : 'all passed');

@@ -17,4 +17,9 @@ describe('error pages', () => {
     expect(errorPage(418, 'ru')).toContain('Что-то сломалось');
     expect(errorPage(500, 'ru')).toContain('location.reload()');
   });
+
+  it('names the missing @name of a /@name link, escaped', () => {
+    expect(errorPage(404, 'ru', 'nobody')).toContain('Нет ни игрока, ни сабспейса @nobody.');
+    expect(errorPage(404, 'en', 'a<b')).toContain('@a&lt;b');
+  });
 });

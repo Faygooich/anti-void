@@ -2,6 +2,7 @@ import { LocalBackend, localAccountId } from '../backend/LocalBackend';
 import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, ServerBackend, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { IS_PAGES } from '../config/target';
+import { addressFor, linkTarget } from './links';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
@@ -125,6 +126,9 @@ export class AppController {
   /** How the subspace lists are ordered (remembered on this device). */
   readonly subspaceSort = new Store<SubspaceSort>(loadSubspaceSort());
   readonly pendingImport = new Store<PendingImport | null>(null);
+  /** The player profile open over the screen (a big window), or null. */
+  readonly profile = new Store<{ username: string } | null>(null);
+  private profilePushed = false;
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
@@ -164,7 +168,10 @@ export class AppController {
     if (!this.persistence.persistent) this.notify('storageUnavailable', undefined, 'error');
     this.draft = await this.persistence.loadDraft();
     const params = new URLSearchParams(location.search);
-    this.joinParam = params.get('join');
+    this.joinParam = linkTarget(location);
+    // An older ?join=@name link shows as anti-void.ru/@name.
+    if (this.joinParam && params.has('join') && !IS_PAGES) history.replaceState(null, '', addressFor(normalizeHandle(this.joinParam) ?? this.joinParam.replace(/^@+/, '')));
+    addEventListener('popstate', () => this.onHistoryBack());
 
     if (IS_PAGES) {
       const secret = await this.persistence.playerId();
@@ -317,7 +324,7 @@ export class AppController {
     await this.refreshMatias().catch(() => this.notify('serverBad', undefined, 'error'));
     const join = this.joinParam;
     this.joinParam = null;
-    if (join) this.requestEnter(join, null);
+    if (join) await this.openLink(join);
     else this.screen.set({ name: 'home' });
     if (this.draft) this.dialog.set({ kind: 'draft' });
     if (backend instanceof ServerBackend) {
@@ -588,6 +595,54 @@ export class AppController {
     }
   }
 
+  // ── links and profiles ──────────────────────────────────────
+  /** anti-void.ru/@name: a player's profile over the main page, else the subspace. */
+  private async openLink(target: string): Promise<void> {
+    const b = this.backend.get();
+    if (b instanceof ServerBackend && !/^s_/i.test(target.trim())) {
+      const found = await b.resolveName(target);
+      if (found?.kind === 'user') {
+        this.screen.set({ name: 'home' });
+        this.openProfile(found.username, false);
+        return;
+      }
+    }
+    this.requestEnter(target, null);
+  }
+
+  /** Opens a player's profile over whatever is on screen; the address becomes /@username. */
+  openProfile(username: string, addHistory = true): void {
+    const was = this.profile.get();
+    if (was?.username === username) return;
+    this.profile.set({ username });
+    // "Back" in the browser closes a profile opened in the game; one opened by a link has nothing behind it.
+    this.profilePushed = addHistory && !was ? true : !!was && this.profilePushed;
+    if (this.profilePushed && !was) history.pushState({ profile: username }, '', addressFor(username));
+    else history.replaceState(history.state, '', addressFor(username));
+  }
+
+  closeProfile(): void {
+    if (!this.profile.get()) return;
+    this.profile.set(null);
+    if (this.profilePushed) {
+      this.profilePushed = false;
+      history.back();
+    } else history.replaceState(null, '', addressFor(this.roomHandle()));
+  }
+
+  private onHistoryBack(): void {
+    if (!this.profile.get()) return;
+    this.profile.set(null);
+    this.profilePushed = false;
+    history.replaceState(null, '', addressFor(this.roomHandle()));
+  }
+
+  /** The @id of the subspace you are in, or null. */
+  private roomHandle(): string | null {
+    const s = this.screen.get();
+    return s.name === 'game' ? s.session.client.room.get().handle || null : null;
+  }
+
   // ── rooms ───────────────────────────────────────────────────
   /** Enter by id or @handle (what someone typed, a link, or a row in the list). */
   requestEnter(target: string, password: string | null): MessageKey | null {
@@ -757,10 +812,8 @@ export class AppController {
       stopWatchdog();
       if (this.rejoin?.session === session) this.stopRejoin();
     });
-    // Share links point at this room from now on.
-    const url = new URL(location.href);
-    url.searchParams.set('join', `@${client.room.get().handle}`);
-    history.replaceState(null, '', url);
+    // The address points at this room from now on (a profile open on top keeps its own).
+    if (!this.profile.get()) history.replaceState(null, '', addressFor(client.room.get().handle));
     this.screen.set({ name: 'game', session, character, arrival });
   }
 
@@ -841,9 +894,7 @@ export class AppController {
     this.stopRejoin();
     this.persistence.flush();
     if (s.name === 'game') s.session.close();
-    const url = new URL(location.href);
-    url.searchParams.delete('join');
-    history.replaceState(null, '', url);
+    if (!this.profile.get()) history.replaceState(null, '', addressFor(null));
     this.openWorlds();
   }
 

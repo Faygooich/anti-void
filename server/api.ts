@@ -292,6 +292,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
     }
 
+    // ── anti-void.ru/@name: a player or a subspace ──
+    if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
+      const found = db.resolveName(decodeURIComponent(parts[1]));
+      if (!found) throw new HttpError(404, 'notFound');
+      return send(res, 200, found);
+    }
+
     // ── subspaces ──
     if (parts[0] === 'subspaces') {
       if (parts[1] === 'check' && method === 'GET') {

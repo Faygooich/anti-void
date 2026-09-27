@@ -42,8 +42,15 @@ export function pickLang(acceptLanguage: string | undefined): Lang {
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-export function errorPage(status: number, lang: Lang): string {
-  const copy = (COPY[status] ?? COPY[500]!)[lang];
+/** The 404 text for anti-void.ru/@name when there is neither such a player nor such a subspace. */
+const NO_NAME: Record<Lang, (name: string) => string> = {
+  ru: (name) => `Нет ни игрока, ни сабспейса @${name}. Возможно, его переименовали или в ссылке опечатка.`,
+  en: (name) => `There is no player or subspace @${name}. It may have been renamed, or the link is mistyped.`,
+};
+
+export function errorPage(status: number, lang: Lang, missingName?: string): string {
+  const base = (COPY[status] ?? COPY[500]!)[lang];
+  const copy = missingName ? { ...base, text: NO_NAME[lang](missingName) } : base;
   const reload = status >= 500;
   const href = reload ? '' : '/';
   return `<!doctype html>

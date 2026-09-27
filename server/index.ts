@@ -69,8 +69,8 @@ const isFile = (file: string) => stat(file).then(
 );
 
 /** An error as a page in the game's look (the browser's own plain text for HEAD). */
-function sendError(req: IncomingMessage, res: ServerResponse, status: number): void {
-  const html = errorPage(status, pickLang(req.headers['accept-language']));
+function sendError(req: IncomingMessage, res: ServerResponse, status: number, missingName?: string): void {
+  const html = errorPage(status, pickLang(req.headers['accept-language']), missingName);
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : html);
 }
@@ -83,6 +83,18 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     // "//" isn't a path to URL, "%E0" isn't UTF-8: nothing to serve either way.
     sendError(req, res, 400);
     return;
+  }
+  // anti-void.ru/@name: a player's profile or a subspace — the game opens it; neither is a 404.
+  const at = /^@([A-Za-z0-9_]{1,40})\/?$/.exec(rel);
+  if (at) {
+    const name = at[1]!.toLowerCase();
+    if (!db.resolveName(name)) return sendError(req, res, 404, name);
+    // The page's files are relative ("./assets/…"), so "/@name/" would look for them under /@name/.
+    if (rel.endsWith('/')) {
+      res.writeHead(301, { Location: `/@${at[1]}${new URL(req.url ?? '/', 'http://x').search}` }).end();
+      return;
+    }
+    rel = 'index.html';
   }
   const file = path.resolve(SERVER.staticDir, rel);
   // Refuse anything that resolves outside the static directory.
