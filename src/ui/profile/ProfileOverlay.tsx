@@ -209,7 +209,7 @@ export function ProfileOverlay() {
 }
 
 /** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
-type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `room-add:${string}` | `room-cover:${string}` | null;
+type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | null;
 
 const BAR_TABS = ['background', 'colors', 'panels'] as const;
 type BarTab = (typeof BAR_TABS)[number];
@@ -869,9 +869,13 @@ function fontVars(p: ProfileData): React.CSSProperties {
 }
 
 /** A text being edited with its «Аа» button, which opens the font list for that text. */
-function FontRow(props: { field: ProfileFontField; pop: Pop; setPop(p: Pop): void; profile: ProfileData; editing: Editing; children: React.ReactNode }) {
+/**
+ * `scope` tells apart texts sharing one font (every block heading): only the «Аа» pressed opens
+ * its list, though the font it picks is theirs together.
+ */
+function FontRow(props: { field: ProfileFontField; scope?: string; pop: Pop; setPop(p: Pop): void; profile: ProfileData; editing: Editing; children: React.ReactNode }) {
   const { t } = useI18n();
-  const key = `font:${props.field}` as const;
+  const key: Pop = props.scope ? `font:${props.field}:${props.scope}` : `font:${props.field}`;
   const open = props.pop === key;
   const [chip, setChip] = useState<HTMLElement | null>(null);
   return (
@@ -1062,7 +1066,7 @@ function AboutBlock(props: BlocksProps) {
   return (
     <>
       {editing ? (
-        <FontRow field="heading" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+        <FontRow field="heading" scope="about" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
           <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
         </FontRow>
       ) : (
@@ -1173,7 +1177,7 @@ function RoomsHeading(props: BlocksProps & { block: RoomsBlock; title: string })
   const { editing, profile, block } = props;
   if (!editing) return <h3 className="h3 pf-heading">{props.title}</h3>;
   return (
-    <FontRow field="heading" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+    <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
       <InlineText
         className="h3 pf-heading"
         value={block.title}

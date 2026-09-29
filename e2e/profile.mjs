@@ -829,6 +829,12 @@ if (STEP === null || STEP === 8) {
   await clickText('Выбрать картинку', '.pf-pop-cover button');
   const towerCover = await page.waitForFunction(() => !![...document.querySelectorAll('.pf-room')].find((c) => c.textContent.includes('Башня'))?.querySelector('.pf-room-cover img'), { timeout: 15000 }).then(() => true, () => false);
   check(towerCover, 'a picture of its own becomes the tower’s cover');
+  // Two headings share a font, but «Аа» opens one list only — the one pressed.
+  await page.keyboard.press('Escape');
+  await page.$eval('.pf-block[data-block="rooms"] .pf-font-row[data-field="heading"] .pf-font-chip', (b) => b.click());
+  await sleep(300);
+  check((await page.$$('.pf-pop-font')).length === 1, 'one «Аа» opens one font list, not every heading’s');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   // Drag the showcase above «О себе» by its handle.
   const handle = await page.$eval('.pf-block[data-block="rooms"] .pf-block-handle', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
