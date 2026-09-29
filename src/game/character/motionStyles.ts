@@ -393,6 +393,8 @@ const voidSpirit: MotionStyle = {
     p.legRTurn = -PI * lotus;
     p.legLX = -m.rig.legL.x * lotus;
     p.legRX = -m.rig.legR.x * lotus;
+    // The crossed legs lie in front of the body once they are drawn in.
+    if (lotus > 0.3) p.legLLayer = p.legRLayer = 1;
     p.headRot = mix(p.headRot, 0.04 * Math.sin(m.time * 0.6), i);
     // Glide: no steps at all, legs trailing behind like a scarf.
     p.legL = mix(p.legL, -F * (0.3 + 0.06 * Math.sin(m.time * 3)), mv);

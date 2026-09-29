@@ -494,6 +494,10 @@ export class SpriteCharacterRenderer {
     const tie = layerL === layerR ? (this.armTop === 'L' ? ARM_TIE : -ARM_TIE) : 0;
     this.placeLayer('leftArm', layerL + tie);
     this.placeLayer('rightArm', layerR - tie);
+    // Legs over the torso (lotus): just above it, but still under the arms.
+    const legLayer = (id: BodyPartId, o: number) => (o > 0 ? Math.max(torsoLayer, n[id].layer) + 0.25 : n[id].layer);
+    this.placeLayer('leftLeg', legLayer('leftLeg', pose.legLLayer));
+    this.placeLayer('rightLeg', legLayer('rightLeg', pose.legRLayer));
     n.tail.joint.rotation.z = pose.tail;
   }
 

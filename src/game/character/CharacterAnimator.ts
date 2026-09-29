@@ -41,6 +41,9 @@ export interface Pose {
   /** Arm draw order: -1 behind the torso, 0 the part's own layer, 1 over the head. */
   armLLayer: number;
   armRLayer: number;
+  /** Leg draw order: 0 the part's own layer, 1 over the torso (lotus: the crossed legs lie in front of the body). */
+  legLLayer: number;
+  legRLayer: number;
   tail: number;
   /** Multiplier on the facing scale, used by the spin emote. */
   spin: number;
@@ -331,6 +334,8 @@ export class CharacterAnimator {
       legRX: 0,
       armLLayer: 0,
       armRLayer: 0,
+      legLLayer: 0,
+      legRLayer: 0,
       tail: Math.sin(this.idleT * 1.6) * 0.12 * A + s * 0.15 * wb,
       spin: 1,
       figureRot: 0,
