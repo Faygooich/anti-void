@@ -45,12 +45,31 @@ export interface PlayerSnapshot {
 }
 
 /** What the admin asks of the authority: /hide, /say and /sayall. */
-export type AdminRequest = { action: 'hide'; on: boolean } | { action: 'announce'; text: string; all: boolean };
+export type AdminRequest =
+  | { action: 'hide'; on: boolean }
+  | { action: 'announce'; text: string; all: boolean }
+  /** /goto @nick and /pull @nick: to the player, or the player here — in any running subspace. */
+  | { action: 'goto' | 'pull'; username: string };
+
+/** Where someone is sent: a subspace and a spot in it (a Blinkie's arrival, in effect). */
+export interface AdminDestination {
+  handle: string;
+  arrival: { x: number; z: number };
+}
+
+/** The authority's answer to /goto and /pull. */
+export type AdminResult =
+  | ({ kind: 'goto'; username: string } & AdminDestination)
+  | { kind: 'pulled'; username: string }
+  | { kind: 'error'; error: 'notFound' | 'self' | 'staff'; username: string };
 
 const adminRequestSchema: z.ZodType<AdminRequest> = z.discriminatedUnion('action', [
   z.object({ action: z.literal('hide'), on: z.boolean() }),
   z.object({ action: z.literal('announce'), text: z.string().min(1).max(LIMITS.maxChat), all: z.boolean() }),
+  z.object({ action: z.enum(['goto', 'pull']), username: z.string().min(1).max(40) }),
 ]);
+
+const destinationSchema = z.object({ handle: z.string().min(1).max(64), arrival: z.object({ x: z.number().finite(), z: z.number().finite() }) });
 
 /** The admin's announcement, shown as a banner over the game. */
 export interface Announcement {
@@ -153,7 +172,10 @@ export type ServerMessage =
   | { type: 'PLAYERS_PING'; pings: Record<string, number> }
   /** The admin's own state as the authority keeps it: invisible or not. */
   | { type: 'ADMIN_STATE'; hidden: boolean }
-  | { type: 'ANNOUNCE'; announcement: Announcement };
+  | { type: 'ANNOUNCE'; announcement: Announcement }
+  | { type: 'ADMIN_RESULT'; result: AdminResult }
+  /** The admin's /pull: go there now (a Blinkie without a Blinkie). */
+  | ({ type: 'SUMMONED'; by: string } & AdminDestination);
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -340,6 +362,15 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
   z.object({ type: z.literal('ADMIN_STATE'), hidden: z.boolean() }),
+  z.object({
+    type: z.literal('ADMIN_RESULT'),
+    result: z.discriminatedUnion('kind', [
+      destinationSchema.extend({ kind: z.literal('goto'), username: z.string().max(40) }),
+      z.object({ kind: z.literal('pulled'), username: z.string().max(40) }),
+      z.object({ kind: z.literal('error'), error: z.enum(['notFound', 'self', 'staff']), username: z.string().max(40) }),
+    ]),
+  }),
+  destinationSchema.extend({ type: z.literal('SUMMONED'), by: z.string().max(40) }),
   z.object({
     type: z.literal('ANNOUNCE'),
     announcement: z.object({ id: pid, text: z.string().min(1).max(LIMITS.maxChat), from: z.object({ name: z.string().max(80), username: z.string().max(40) }), all: z.boolean() }),

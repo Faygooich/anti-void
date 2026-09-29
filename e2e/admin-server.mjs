@@ -151,6 +151,13 @@ await guest.click('.announce');
 await sleep(600);
 check((await banner(guest)) === null, 'a click puts it away');
 // The admin goes to another subspace: /sayall still reaches the guest.
+const leave = async (page) => {
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+  // The worlds list loads on its own: going on before it settles would let it replace the next game.
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'worlds', { timeout: 30000 });
+  await sleep(2500);
+};
+await leave(admin);
 await admin.evaluate((h) => window.__antiVoid.createSubspace('Вторая', h, null), `adm2_${sfx}`);
 await admin.waitForFunction((h) => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game?.session.client.room.get().handle === h, { timeout: 40000 }, `adm2_${sfx}`);
 await sleep(1500);
@@ -162,6 +169,47 @@ check(far?.includes('Всем привет из другой комнаты') &&
 await guest.screenshot({ path: `${OUT}/10-sayall-guest.png` });
 await sleep(16000);
 check((await banner(guest)) === null, 'the banner goes away by itself');
+
+// ── /goto and /pull across subspaces ──
+const where = (page) =>
+  page.evaluate(() => {
+    const g = window.__antiVoid.game;
+    return { handle: g.session.client.room.get().handle, x: g.player.x, z: g.player.z };
+  });
+// A room left 20 s ago (the reload above was a kick "elsewhere" for the old link) must not end this game.
+check((await admin.evaluate(() => window.__antiVoid.screen.get().name)) === 'game', 'the admin is still in the second subspace');
+// The second subspace is shut to everyone: a pull still gets the guest in.
+await admin.evaluate(() => window.__antiVoid.game.session.client.updateSettings({ access: 'private' }));
+await sleep(500);
+await guest.evaluate(() => window.__antiVoid.game.teleport(2, -2));
+await sleep(600);
+await say(admin, `/goto @guest_${sfx}`);
+await admin.waitForFunction((h) => window.__antiVoid.game?.session.client.room.get().handle === h, { timeout: 20000 }, handle).catch(() => {});
+await sleep(1500);
+let a = await where(admin);
+let g = await where(guest);
+log('after /goto', a, g);
+check(a.handle === handle && Math.hypot(a.x - g.x, a.z - g.z) < 1, "/goto takes the admin into the guest's subspace, right beside them");
+await admin.screenshot({ path: `${OUT}/11-goto-admin.png` });
+// Back to the shut one, then pull the guest over.
+await leave(admin);
+await admin.evaluate((h) => window.__antiVoid.requestEnter(h, null), `adm2_${sfx}`);
+await waitScreen(admin, 'game', 40000);
+await sleep(1500);
+await admin.evaluate(() => window.__antiVoid.game.teleport(-3, 3));
+await sleep(600);
+await say(admin, `/pull @guest_${sfx}`);
+await guest.waitForFunction((h) => window.__antiVoid.game?.session.client.room.get().handle === h, { timeout: 20000 }, `adm2_${sfx}`).catch(() => {});
+await sleep(1500);
+a = await where(admin);
+g = await where(guest);
+log('after /pull', a, g);
+check(g.handle === `adm2_${sfx}` && Math.hypot(a.x - g.x, a.z - g.z) < 1, '/pull brings the guest into the shut subspace, next to the admin');
+check((await chatLines(guest)).some((l) => l.includes('позвал вас к себе')), 'the guest is told who called them');
+check((await chatLines(admin)).some((l) => l.includes('идёт к вам')), 'the admin is told they are coming');
+await guest.screenshot({ path: `${OUT}/12-pull-guest.png` });
+await say(admin, '/pull @nobody_here');
+check((await chatLines(admin)).some((l) => l.includes('сейчас нигде не играет')), 'someone not playing is named so');
 
 check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
 for (const b of browsers) await b.close();

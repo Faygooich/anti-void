@@ -83,6 +83,17 @@ export class RoomRegistry {
         announceAll: (a) => {
           for (const live of this.rooms.values()) live.authority.announce(a);
         },
+        findPlayer: (username) => {
+          for (const live of this.rooms.values()) {
+            const found = live.authority.locate(username);
+            if (found) return found;
+          }
+          return null;
+        },
+        summon: (target, dest, by) => {
+          this.rooms.get(dest.roomId)?.authority.grantPass(target.id);
+          this.rooms.get(target.roomId)?.authority.summonPlayer(target.id, { handle: dest.handle, arrival: dest.arrival }, by);
+        },
         guestbook: {
           list: async (limit) => this.db.guestbookList(id, limit),
           get: async (entryId) => this.db.guestbookGet(id, entryId),

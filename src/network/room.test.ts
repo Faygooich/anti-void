@@ -616,6 +616,86 @@ describe('chat, hospitality, staff and guestbooks', () => {
     authority.close();
   });
 
+  it("the admin's /goto and /pull reach another subspace, and a pull lets its player in once", async () => {
+    const rooms: RoomAuthority[] = [];
+    const make = (handle: string, access: AccessRecord) => {
+      const authority: RoomAuthority = new RoomAuthority({
+        room: { id: `s_${handle}`, handle, name: handle },
+        subspace: createEmptySubspace(handle),
+        assets: new MemoryAssets(),
+        access,
+        hooks: {
+          ...hooks(),
+          findPlayer: (u) => rooms.map((r) => r.locate(u)).find((f) => f) ?? null,
+          summon: (target, dest, by) => {
+            rooms.find((r) => r.info.id === dest.roomId)?.grantPass(target.id);
+            rooms.find((r) => r.info.id === target.roomId)?.summonPlayer(target.id, { handle: dest.handle, arrival: dest.arrival }, by);
+          },
+        },
+      });
+      rooms.push(authority);
+      return authority;
+    };
+    const cafe = make('cafe', defaultAccess(OWNER.id));
+    // The admin's own subspace is shut to everyone.
+    const lair = make('lair', { ...defaultAccess('u_admin'), access: 'private' });
+    const say = (peer: ReturnType<typeof rawPeer>, handle: string, name: string) =>
+      peer.send({ type: 'HELLO', proto: PROTOCOL_VERSION, playerId: name, token: null, room: handle, password: null, character: createDefaultCharacter(name) });
+    const guestMember = { id: 'u_guest', username: 'Guest' };
+    const guest = rawPeer(cafe, guestMember);
+    say(guest, 'cafe', 'guest');
+    const mod = rawPeer(cafe, { id: 'u_mod', username: 'mod', staff: true, rank: 'moderator' });
+    say(mod, 'cafe', 'mod');
+    const admin = rawPeer(lair, { id: 'u_admin', username: 'faygooich', staff: true, rank: 'admin' });
+    say(admin, 'lair', 'faygooich');
+    await tick();
+    const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 2, y: 0, z: -1 } } });
+    admin.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -3, y: 0, z: 4 } } });
+    await tick();
+    const result = () => {
+      const m = admin.received.filter((x) => x.type === 'ADMIN_RESULT').at(-1);
+      return m?.type === 'ADMIN_RESULT' ? m.result : null;
+    };
+
+    admin.send({ type: 'ADMIN', cmd: { action: 'goto', username: '@guest' } });
+    await tick();
+    expect(result()).toEqual({ kind: 'goto', username: 'guest', handle: 'cafe', arrival: { x: 2, z: -1 } });
+    for (const [username, error] of [['nobody', 'notFound'], ['faygooich', 'self']] as const) {
+      admin.send({ type: 'ADMIN', cmd: { action: 'goto', username } });
+      await tick();
+      expect(result()).toEqual({ kind: 'error', error, username });
+    }
+    admin.send({ type: 'ADMIN', cmd: { action: 'pull', username: 'mod' } });
+    await tick();
+    expect(result()).toEqual({ kind: 'error', error: 'staff', username: 'mod' });
+    expect(mod.received.some((m) => m.type === 'SUMMONED')).toBe(false);
+
+    admin.send({ type: 'ADMIN', cmd: { action: 'pull', username: 'guest' } });
+    await tick();
+    expect(result()).toEqual({ kind: 'pulled', username: 'guest' });
+    expect(guest.received.at(-1)).toEqual({ type: 'SUMMONED', by: 'faygooich', handle: 'lair', arrival: { x: -3, z: 4 } });
+    // Through the shut door, once.
+    const pulled = rawPeer(lair, guestMember);
+    say(pulled, 'lair', 'guest');
+    await tick();
+    expect(pulled.received.some((m) => m.type === 'ROOM_STATE')).toBe(true);
+    pulled.link.close();
+    await tick();
+    const again = rawPeer(lair, guestMember);
+    say(again, 'lair', 'guest');
+    await tick();
+    expect(again.received).toContainEqual({ type: 'ERROR', code: 'notAllowed' });
+
+    // Nobody else may ask.
+    guest.send({ type: 'ADMIN', cmd: { action: 'pull', username: 'faygooich' } });
+    mod.send({ type: 'ADMIN', cmd: { action: 'goto', username: 'guest' } });
+    await tick();
+    expect(guest.received.at(-1)).toEqual({ type: 'ERROR', code: 'forbidden' });
+    expect(mod.received.at(-1)).toEqual({ type: 'ERROR', code: 'forbidden' });
+    for (const r of rooms) r.close();
+  });
+
   it('staff get the owner powers anywhere and cannot be moderated', async () => {
     const access = { ...defaultAccess(OWNER.id), access: 'private' as const };
     const { authority } = room(access);

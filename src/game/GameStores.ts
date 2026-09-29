@@ -50,7 +50,20 @@ export interface ChatLine {
 }
 
 /** The admin's own notes about the commands (nobody else sees them). */
-export type AdminNote = 'adminOn' | 'adminOff' | 'adminSize' | 'announce' | 'adminHelp' | 'adminUsage' | 'adminUnknown' | 'adminSoon';
+export type AdminNote =
+  | 'adminOn'
+  | 'adminOff'
+  | 'adminSize'
+  | 'announce'
+  | 'adminHelp'
+  | 'adminUsage'
+  | 'adminUnknown'
+  | 'adminGoto'
+  | 'adminPulled'
+  | 'adminErr_notFound'
+  | 'adminErr_self'
+  | 'adminErr_staff'
+  | 'summoned';
 
 const MUTES_KEY = 'anti-void.chatMutes';
 

@@ -12,7 +12,7 @@ import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces,
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import type { Link } from './link';
-import { decodeChunk, messageOp, parseServerMessage, type Announcement, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
+import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
   ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
@@ -25,6 +25,8 @@ export interface RoomClientEvents extends Record<string, unknown> {
   kicked: KickReason;
   chat: ChatMessage;
   announce: Announcement;
+  adminResult: AdminResult;
+  summoned: AdminDestination & { by: string };
   guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
@@ -128,6 +130,11 @@ export class RoomClient {
   /** The admin's /hide (the authority ignores it from anyone else). */
   setHidden(on: boolean): void {
     this.send({ type: 'ADMIN', cmd: { action: 'hide', on } });
+  }
+
+  /** The admin's /goto and /pull. */
+  adminTravel(action: 'goto' | 'pull', username: string): void {
+    this.send({ type: 'ADMIN', cmd: { action, username } });
   }
 
   /** The admin's /say (this room) and /sayall (every room). */
@@ -317,6 +324,12 @@ export class RoomClient {
         this.events.emit('ping', rtt);
         break;
       }
+      case 'ADMIN_RESULT':
+        this.events.emit('adminResult', msg.result);
+        break;
+      case 'SUMMONED':
+        this.events.emit('summoned', { handle: msg.handle, arrival: msg.arrival, by: msg.by });
+        break;
       case 'ANNOUNCE':
         this.events.emit('announce', msg.announcement);
         break;

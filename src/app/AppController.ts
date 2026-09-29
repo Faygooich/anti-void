@@ -880,6 +880,8 @@ export class AppController {
   private enterGame(session: NetworkSession, character: CharacterData, arrival: Arrival | null = null): void {
     const client = session.client;
     const offKicked = client.events.on('kicked', (reason) => {
+      // The link is closed now: its silence is no news any more.
+      stopWatchdog();
       this.notify(`kicked_${reason}` as MessageKey, undefined, 'error');
       // A banned account is signed out everywhere: its session is gone.
       if (reason === 'account') {
@@ -899,6 +901,9 @@ export class AppController {
     };
     const dropped = () => {
       stopWatchdog();
+      // A room left behind long ago (a kick that closed only the link) must not end the game you are in now.
+      const s = this.screen.get();
+      if (s.name !== 'game' || s.session !== session) return session.close();
       // A server link that drops by itself is picked up again behind the running game.
       if (session.kind === 'server' && this.startRejoin(session)) return;
       this.notify(session.kind === 'p2p' ? 'hostLeft' : 'connectionLost', undefined, 'error');

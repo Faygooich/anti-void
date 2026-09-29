@@ -78,6 +78,8 @@ const WALK_STUCK_S = 0.45;
 let carryFirstPerson = false;
 /** The admin's modes and size stay on through a Blinkie too, until switched off. */
 let carryAdmin: { modes: readonly AdminMode[]; scale: number } = { modes: [], scale: 1 };
+/** Who pulled you here (/pull), told in the next room's chat. */
+let carrySummonedBy: string | null = null;
 
 /**
  * One running subspace: 3D world + local Матия + remote Матии + network session.
@@ -247,6 +249,19 @@ export class GameSession {
         this.remotes.setInfo(info);
         this.refreshPlayers();
       }),
+      client.events.on('adminResult', (r) => {
+        if (r.kind === 'error') return this.note(`adminErr_${r.error}`, `@${r.username}`);
+        if (r.kind === 'pulled') return this.note('adminPulled', `@${r.username}`);
+        this.note('adminGoto', `@${r.username}`);
+        this.stores.portal.set({ handle: r.handle, arrival: r.arrival });
+      }),
+      // The admin's /pull: off to the admin, the way a Blinkie takes you.
+      client.events.on('summoned', (s) => {
+        // Into another room the note travels along: this chat goes away with this room.
+        if (s.handle === client.room.get().handle) this.system('summoned', `@${s.by}`);
+        else carrySummonedBy = `@${s.by}`;
+        this.stores.portal.set({ handle: s.handle, arrival: s.arrival });
+      }),
       client.events.on('announce', (a) => {
         this.stores.announcement.set(a);
         this.system('announce', a.text);
@@ -311,6 +326,8 @@ export class GameSession {
     // The first snapshot arrived before this session existed.
     for (const p of client.initialPlayers) this.remotes.upsert(p.info, p.character, p.state);
     this.refreshPlayers();
+    if (carrySummonedBy) this.system('summoned', carrySummonedBy);
+    carrySummonedBy = null;
   }
 
   private refreshPlayers(): void {
@@ -1020,9 +1037,9 @@ export class GameSession {
         return this.note('adminSize', String(c.scale));
       case 'say':
         return this.session.client.announce(c.text, c.all);
-      default:
-        // The rest need the server: they arrive step by step.
-        return this.note('adminSoon', c.kind);
+      case 'goto':
+      case 'pull':
+        return this.session.client.adminTravel(c.kind, c.username);
     }
   }
 

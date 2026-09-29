@@ -18,7 +18,7 @@ import type { SubspaceData } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
-import { decodeChunk, opMessage, parseClientMessage, type AdminRequest, type Announcement, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeChunk, opMessage, parseClientMessage, type AdminDestination, type AdminRequest, type Announcement, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
 import { RateLimits, type RateKind } from './rateLimit';
 
@@ -38,6 +38,19 @@ export interface GuestbookStore {
 }
 
 /** Host-specific persistence and identity services (server database, or the host tab's IndexedDB). */
+/** Someone found by @username for /goto and /pull: where they are and whether they are staff. */
+export interface FoundPlayer {
+  roomId: string;
+  handle: string;
+  id: string;
+  x: number;
+  z: number;
+  staff: boolean;
+}
+
+/** How long a /pull pass lets its player in (the trip takes a second or two). */
+const PASS_MS = 30_000;
+
 export interface AuthorityHooks {
   verifyPassword(password: string, hash: string): Promise<boolean>;
   hashPassword(password: string): Promise<string>;
@@ -52,6 +65,10 @@ export interface AuthorityHooks {
   onPlayersChanged?(count: number): void;
   /** The admin's /sayall: hand it to every running subspace (without it, only this one hears). */
   announceAll?(announcement: Announcement): void;
+  /** The admin's /goto and /pull: find a player in any running subspace (without it, only here). */
+  findPlayer?(username: string): FoundPlayer | null;
+  /** /pull: let them into the admin's subspace once, and send them there. */
+  summon?(target: FoundPlayer, dest: AdminDestination & { roomId: string }, by: string): void;
   log?(message: string): void;
   guestbook?: GuestbookStore;
 }
@@ -125,6 +142,8 @@ export class RoomAuthority {
   /** Looks for silent connections while anyone is connected. */
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Players the admin pulled in: they get in once, whatever the rules, until the time runs out. */
+  private readonly passes = new Map<string, number>();
   /** Guests' reports that the playing track ended. */
   private endedVotes: EndedVotes | null = null;
 
@@ -457,7 +476,8 @@ export class RoomAuthority {
     // Untrusted peers are known by a hash of their secret: the id others see can't be replayed.
     const member: RoomMember = session.trusted ?? { id: `p_${(await sha256Hex(new TextEncoder().encode(msg.playerId))).slice(0, 24)}`, username: '' };
     if (!this.sessions.has(session)) return;
-    const admission = await admit(this.access, member, msg.password, (p, h) => this.hooks.verifyPassword(p, h), this.ownerPresent());
+    const passed = this.takePass(member.id);
+    const admission = passed ? ({ ok: true, role: roleOf(this.access, member) } as const) : await admit(this.access, member, msg.password, (p, h) => this.hooks.verifyPassword(p, h), this.ownerPresent());
     if (!this.sessions.has(session) || session.info) return;
     if (!admission.ok) {
       this.error(session, admission.code);
@@ -679,7 +699,53 @@ export class RoomAuthority {
         else this.announce(announcement);
         return;
       }
+      case 'goto':
+      case 'pull': {
+        const username = cmd.username.replace(/^@+/, '');
+        const reply = (result: Extract<ServerMessage, { type: 'ADMIN_RESULT' }>['result']) => this.send(session, { type: 'ADMIN_RESULT', result });
+        const found = this.hooks.findPlayer ? this.hooks.findPlayer(username) : this.locate(username);
+        if (!found) return reply({ kind: 'error', error: 'notFound', username });
+        if (found.id === info.id) return reply({ kind: 'error', error: 'self', username });
+        if (cmd.action === 'goto') return reply({ kind: 'goto', username, handle: found.handle, arrival: { x: found.x, z: found.z } });
+        // Staff decide for themselves where they are.
+        if (found.staff) return reply({ kind: 'error', error: 'staff', username });
+        const here = session.state?.position ?? { x: this.state.subspace.spawn.x, z: this.state.subspace.spawn.y };
+        const dest = { roomId: this.room.id, handle: this.room.handle, arrival: { x: here.x, z: here.z } };
+        const by = info.username || info.name;
+        this.hooks.log?.(`@${by} pulls @${username} from @${found.handle}`);
+        if (this.hooks.summon) this.hooks.summon(found, dest, by);
+        else this.summonPlayer(found.id, dest, by);
+        return reply({ kind: 'pulled', username });
+      }
     }
+  }
+
+  /** Someone inside by @username (for /goto and /pull). */
+  locate(username: string): FoundPlayer | null {
+    const want = username.toLowerCase();
+    for (const s of this.players.values()) {
+      if (!s.info || s.info.username.toLowerCase() !== want) continue;
+      const p = s.state?.position ?? { x: this.state.subspace.spawn.x, z: this.state.subspace.spawn.y };
+      return { roomId: this.room.id, handle: this.room.handle, id: s.info.id, x: p.x, z: p.z, staff: !!s.member?.staff };
+    }
+    return null;
+  }
+
+  /** /pull: this player may come in once, shortly, past every rule. */
+  grantPass(playerId: string): void {
+    this.passes.set(playerId, this.now() + PASS_MS);
+  }
+
+  private takePass(playerId: string): boolean {
+    const until = this.passes.get(playerId);
+    this.passes.delete(playerId);
+    return until !== undefined && until >= this.now();
+  }
+
+  /** /pull: tells the player to go (their client walks through as if by a Blinkie). */
+  summonPlayer(playerId: string, dest: AdminDestination, by: string): void {
+    const s = this.players.get(playerId);
+    if (s) this.send(s, { type: 'SUMMONED', by, ...dest });
   }
 
   /** Shows an announcement to everyone inside (invisible admins included). */
