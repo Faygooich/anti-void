@@ -99,12 +99,14 @@ npm run e2e          # сквозной сценарий в Firefox (см. e2e/s
 
 ### Amvera Cloud
 
-В репозитории лежит `amvera.yml`: Node 24, сборка `npm run build && npm run build:server`, запуск `node dist-server/server.mjs` на порту 8080. Постоянное хранилище смонтировано в `/data`, и сервер сам кладёт туда базу и ассеты, поэтому данные переживают передеплой. Деплой:
+Запуск `node dist-server/server.mjs` на порту 8080, Node 24. Постоянное хранилище смонтировано в `/data`, и сервер сам кладёт туда базу и ассеты, поэтому данные переживают передеплой. Деплой:
 
 ```bash
 git remote add amvera https://git.msk0.amvera.ru/cozzybug/anti-void
-git push amvera main:master     # Amvera собирает ветку master
+node tools/deploy.mjs           # собрать main здесь и выложить; node tools/deploy.mjs <коммит> — другой исходник
 ```
+
+Пока Amvera собирает пуш, сервер стоит, а полная сборка там (`npm install`, проверка типов, vite, esbuild) идёт около пяти минут. Поэтому `tools/deploy.mjs` собирает всё локально во временном worktree и пушит в `master` коммит поверх исходника: в нём есть `dist/`, `dist-server/server.mjs`, `amvera.yml` без сборки и `package.json` без зависимостей. Amvera остаётся только перезапустить сервер, и сайт лежит несколько секунд. После пуша скрипт следит за `/api/info` (там есть время запуска сервера) и пишет, сколько сайт был недоступен. `amvera.yml` в `main` — запасной вариант с полной сборкой на Amvera.
 
 Админы по умолчанию — `@faygooich` (переменная `ADMINS` задаётся в настройках приложения Amvera).
 

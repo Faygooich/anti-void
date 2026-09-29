@@ -100,6 +100,8 @@ const MIN_PASSWORD = 6;
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
+/** When this server process started — /api/info shows it, so a deploy can tell the new server is up. */
+const STARTED = new Date().toISOString();
 
 export interface Api {
   handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
@@ -180,7 +182,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── info ──
     if (parts[0] === 'info' && method === 'GET') {
       const stats = db.stats();
-      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, rooms: rooms.size, ...stats });
+      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, ...stats });
     }
 
     // ── auth ──

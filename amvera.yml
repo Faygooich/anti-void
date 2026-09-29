@@ -1,4 +1,6 @@
-# Amvera Cloud: `git push amvera main:master` builds and starts the server edition.
+# Amvera Cloud. Deploys go through `node tools/deploy.mjs`: it builds here and pushes a commit
+# with the built game and its own amvera.yml that builds nothing, so the site is down for
+# seconds, not the ~5 minutes a build on Amvera takes. This file is that full build on Amvera.
 meta:
   environment: node
   toolchain:
