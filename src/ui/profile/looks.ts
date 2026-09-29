@@ -62,6 +62,24 @@ export function themeVars(p: ProfileData): CSSProperties {
   };
 }
 
+/** The panels' look as CSS variables (the style itself is a data attribute on the page). */
+export function panelVars(p: ProfileData['panels'], imageUrl: string | null): CSSProperties {
+  const out: Record<string, string> = {
+    '--pf-radius': `${p.radius}px`,
+    '--pf-border-w': `${p.borderWidth}px`,
+    '--pf-shadow': p.shadow === 'soft' ? '0 12px 32px rgba(0, 0, 0, 0.2)' : p.shadow === 'hard' ? `6px 6px 0 ${p.borderColor ?? 'rgba(0, 0, 0, 0.55)'}` : '0 0 transparent',
+  };
+  if (p.borderColor) out['--pf-border-c'] = p.borderColor;
+  if (p.image.asset && imageUrl) {
+    out['--pf-img'] = `url("${imageUrl}")`;
+    out['--pf-img-slice'] = `${p.image.slice}${p.image.fill ? ' fill' : ''}`;
+    out['--pf-img-w'] = `${p.image.width}px`;
+    out['--pf-img-repeat'] = p.image.repeat;
+    out['--pf-img-render'] = p.image.pixelated ? 'pixelated' : 'auto';
+  }
+  return out;
+}
+
 /** The background layer's style; the picture's blob: URL comes from the caller. */
 export function backgroundStyle(bg: Background, imageUrl: string | null): CSSProperties | null {
   if (bg.kind === 'color') return { background: bg.color };

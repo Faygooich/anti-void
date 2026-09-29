@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { shareLink } from '../../app/links';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { fontRefAsset, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type FontRef, type ProfileData, type ProfileFontField, type ProfileView } from '../../model/profile';
+import { fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type FontRef, type ProfileData, type ProfileFontField, type ProfileView } from '../../model/profile';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
@@ -14,7 +15,7 @@ import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
-import { backgroundStyle, hardToRead, PALETTES, themeVars } from './looks';
+import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
@@ -47,11 +48,14 @@ export function ProfileOverlay() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [askClose, setAskClose] = useState(false);
+  /** The bottom bar's open panel: background, colours or panels. */
+  const [tab, setTab] = useState<BarTab | null>(null);
 
   const username = open?.username ?? null;
   useEffect(() => {
     setDraft(null);
     setAskClose(false);
+    setTab(null);
     if (!username) return;
     let alive = true;
     setLoaded(null);
@@ -74,11 +78,13 @@ export function ProfileOverlay() {
     setLoaded({ username: view.username, view: { ...view, profile: saved } });
     setDraft(null);
     setAskClose(false);
+    setTab(null);
     app.notify('profileSaved');
   };
   const cancel = () => {
     setDraft(null);
     setAskClose(false);
+    setTab(null);
   };
   const close = () => {
     if (dirty) setAskClose(true);
@@ -129,6 +135,8 @@ export function ProfileOverlay() {
     }
   };
 
+  const editing: Editing | null = draft ? { onChange: setDraft, pickImage, pickFont, uploading } : null;
+
   return (
     <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
       <button type="button" className="profile-close" aria-label={t('close')} onClick={close}>
@@ -152,7 +160,7 @@ export function ProfileOverlay() {
             profile={draft ?? view.profile}
             assets={app.persistence.assets}
             own={own}
-            editing={draft ? { onChange: setDraft, pickImage, pickFont, uploading } : null}
+            editing={editing}
             onEdit={() => setDraft(structuredClone(view.profile))}
           />
           {draft && (
@@ -169,7 +177,12 @@ export function ProfileOverlay() {
                 </>
               ) : (
                 <>
-                  <span className="tiny muted grow">{t('profileEditHint')}</span>
+                  {BAR_TABS.map((id) => (
+                    <button key={id} type="button" className="pf-bar-tab" aria-pressed={tab === id} onClick={() => setTab(tab === id ? null : id)}>
+                      {t(`profileBar_${id}`)}
+                    </button>
+                  ))}
+                  <span className="grow" />
                   <Button size="sm" variant="primary" disabled={saving || uploading} onClick={() => void save()}>
                     {t('save')}
                   </Button>
@@ -177,6 +190,13 @@ export function ProfileOverlay() {
                     {t('cancel')}
                   </Button>
                 </>
+              )}
+              {tab && !askClose && (
+                <Popover onClose={() => setTab(null)} className="pf-pop-bar">
+                  {tab === 'background' && <BackgroundControls profile={draft} editing={editing!} />}
+                  {tab === 'colors' && <ColorsControls profile={draft} editing={editing!} />}
+                  {tab === 'panels' && <PanelControls profile={draft} editing={editing!} />}
+                </Popover>
               )}
             </div>
           )}
@@ -186,7 +206,13 @@ export function ProfileOverlay() {
   );
 }
 
-type Pop = 'avatar' | 'look' | `font:${ProfileFontField}` | null;
+type Pop = 'avatar' | `font:${ProfileFontField}` | null;
+
+const BAR_TABS = ['background', 'colors', 'panels'] as const;
+type BarTab = (typeof BAR_TABS)[number];
+
+/** Where popovers of the page go: a layer over the whole card, so no panel clips or covers them. */
+const PopLayer = createContext<HTMLElement | null>(null);
 
 function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void }) {
   const app = useApp();
@@ -195,6 +221,9 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
   const serverUrl = useStore(app.serverUrl);
   const [copied, setCopied] = useState(false);
   const [pop, setPop] = useState<Pop>(null);
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+  const [avatarAnchor, setAvatarAnchor] = useState<HTMLElement | null>(null);
+  const panelUrl = useAssetUrl(props.assets, profile.panels.image.asset);
   const bgUrl = useAssetUrl(props.assets, profile.background.kind === 'image' ? profile.background.asset : null);
   useProfileFonts(profile, props.assets);
   const bg = backgroundStyle(profile.background, bgUrl);
@@ -209,27 +238,25 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
     }
   };
   const set = <K extends keyof ProfileData>(key: K, value: ProfileData[K]) => editing?.onChange({ ...profile, [key]: value });
-  /** A click on the background itself (not on a panel) opens «Фон и цвета». */
-  const onBackdrop = (e: React.MouseEvent) => {
-    if (!editing) return;
-    const el = e.target as HTMLElement;
-    if (el.classList.contains('pf-theme') || el.classList.contains('pf-card')) setPop(pop === 'look' ? null : 'look');
-  };
+  const panels = profile.panels;
   return (
-    <div className="pf-theme" data-editing={!!editing || undefined} style={{ ...themeVars(profile), ...fontVars(profile) }} onClick={onBackdrop}>
+    <PopLayer.Provider value={layer}>
+    <div
+      className="pf-theme"
+      data-editing={!!editing || undefined}
+      data-panel-style={panels.style}
+      data-panel-image={panels.image.asset && panelUrl ? '' : undefined}
+      data-panel-blur={panels.blur ? undefined : 'off'}
+      style={{ ...themeVars(profile), ...fontVars(profile), ...panelVars(panels, panelUrl) }}
+    >
       {bg && <div className="pf-bg" style={bg} aria-hidden />}
       {profile.background.kind === 'image' && profile.background.dim > 0 && <div className="pf-dim" style={{ opacity: profile.background.dim }} aria-hidden />}
       <article className="pf-card">
-        {editing && (
-          <button type="button" className="pf-look-chip" onClick={() => setPop(pop === 'look' ? null : 'look')}>
-            {t('profileLookButton')}
-          </button>
-        )}
         <header className="profile-head pf-panel">
-          <div className="pf-avatar-anchor">
+          <div className="pf-avatar-anchor" ref={setAvatarAnchor}>
             <ProfileAvatar view={view} profile={profile} assets={props.assets} editing={editing} onOpen={() => setPop(pop === 'avatar' ? null : 'avatar')} />
             {editing && pop === 'avatar' && (
-              <Popover onClose={() => setPop(null)} className="pf-pop-avatar">
+              <Popover onClose={() => setPop(null)} className="pf-pop-avatar" anchor={avatarAnchor}>
                 <AvatarControls profile={profile} editing={editing} />
               </Popover>
             )}
@@ -242,13 +269,7 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
             ) : (
               <h2 className="profile-name">{profile.displayName || `@${view.username}`}</h2>
             )}
-            {editing ? (
-              <FontRow field="caption" pop={pop} setPop={setPop} profile={profile} editing={editing}>
-                <span className="pf-caption pf-muted small">@{view.username}</span>
-              </FontRow>
-            ) : (
-              profile.displayName && <span className="pf-caption pf-muted small">@{view.username}</span>
-            )}
+            {profile.displayName && <span className="pf-caption pf-muted small">@{view.username}</span>}
             {editing ? (
               <FontRow field="status" pop={pop} setPop={setPop} profile={profile} editing={editing}>
                 <InlineText className="profile-status" value={profile.status} max={PROFILE_LIMITS.status} placeholder={t('profileStatusPlaceholder')} onChange={(v) => set('status', v)} />
@@ -256,17 +277,37 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
             ) : (
               profile.status && <p className="profile-status">{profile.status}</p>
             )}
-            <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
-            <div className="row-wrap profile-actions">
-              <Button size="sm" onClick={() => void copyLink()}>
-                {copied ? t('copied') : t('profileCopyLink')}
-              </Button>
-              {props.own && !editing && (
-                <Button size="sm" variant="primary" onClick={props.onEdit}>
-                  {t('profileEdit')}
+            {editing ? (
+              <FontRow field="caption" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+                <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
+              </FontRow>
+            ) : (
+              <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
+            )}
+            {editing ? (
+              <FontRow field="buttons" pop={pop} setPop={setPop} profile={profile} editing={editing}>
+                {/* A preview for the font: while editing, these buttons do nothing. */}
+                <div className="row-wrap profile-actions" aria-hidden>
+                  <Button size="sm" tabIndex={-1}>
+                    {t('profileCopyLink')}
+                  </Button>
+                  <Button size="sm" variant="primary" tabIndex={-1}>
+                    {t('profileEdit')}
+                  </Button>
+                </div>
+              </FontRow>
+            ) : (
+              <div className="row-wrap profile-actions">
+                <Button size="sm" onClick={() => void copyLink()}>
+                  {copied ? t('copied') : t('profileCopyLink')}
                 </Button>
-              )}
-            </div>
+                {props.own && (
+                  <Button size="sm" variant="primary" onClick={props.onEdit}>
+                    {t('profileEdit')}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </header>
         <section className="profile-section pf-panel">
@@ -288,13 +329,10 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
             <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>
           )}
         </section>
-        {editing && pop === 'look' && (
-          <Popover onClose={() => setPop(null)} className="pf-pop-look">
-            <LookControls profile={profile} editing={editing} />
-          </Popover>
-        )}
+        <div className="pf-pop-layer" ref={setLayer} />
       </article>
     </div>
+    </PopLayer.Provider>
   );
 }
 
@@ -311,9 +349,9 @@ function InlineText(props: { className: string; value: string; max: number; plac
   return (
     <span className="pf-inline-wrap">
       {props.multiline ? (
-        <textarea ref={area} className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} rows={3} onChange={(e) => props.onChange(e.target.value)} />
+        <textarea ref={area} className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} rows={1} onChange={(e) => props.onChange(e.target.value)} />
       ) : (
-        <input className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} title={props.title} onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))} />
+        <input className={`pf-inline ${props.className}`} size={1} value={props.value} maxLength={props.max} placeholder={props.placeholder} title={props.title} onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))} />
       )}
       <span className="pf-count tiny">
         {props.value.length}/{props.max}
@@ -322,8 +360,13 @@ function InlineText(props: { className: string; value: string; max: number; plac
   );
 }
 
-/** A small panel next to what it edits; a click elsewhere or Esc closes it (not the window). */
-function Popover(props: { onClose(): void; className: string; children: React.ReactNode }) {
+/**
+ * A small panel next to what it edits; a click elsewhere or Esc closes it (not the window). With
+ * an `anchor` it goes into the page's popover layer just below it (`align` 'end': right edges
+ * lined up); without one it stays where it is rendered (the bottom bar) and opens upwards.
+ */
+function Popover(props: { onClose(): void; className: string; anchor?: HTMLElement | null; align?: 'start' | 'end'; children: React.ReactNode }) {
+  const layer = useContext(PopLayer);
   const root = useRef<HTMLDivElement>(null);
   const close = useRef(props.onClose);
   close.current = props.onClose;
@@ -331,7 +374,7 @@ function Popover(props: { onClose(): void; className: string; children: React.Re
     const away = (e: PointerEvent) => {
       const el = e.target as HTMLElement;
       // Its own opener toggles it; a click inside keeps it.
-      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-look-chip, .pf-font-chip')) return;
+      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab')) return;
       close.current();
     };
     const esc = (e: KeyboardEvent) => {
@@ -350,30 +393,53 @@ function Popover(props: { onClose(): void; className: string; children: React.Re
   }, []);
   // It fits between its top and the save bar (or the window's bottom): the window scrolls to
   // show it, and what doesn't fit scrolls inside it.
+  const anchored = !!props.anchor && !!layer;
   useLayoutEffect(() => {
     const pop = root.current;
     const win = pop?.closest('.dialog');
     if (!pop || !win) return;
+    const place = () => {
+      if (!anchored || !props.anchor || !layer) return;
+      const a = props.anchor.getBoundingClientRect();
+      const l = layer.getBoundingClientRect();
+      const left = props.align === 'end' ? a.right - l.left - pop.offsetWidth : a.left - l.left;
+      pop.style.left = `${Math.max(0, Math.min(left, l.width - pop.offsetWidth))}px`;
+      pop.style.top = `${a.bottom - l.top + 10}px`;
+    };
     const fit = () => {
       const bar = win.querySelector('.pf-savebar');
-      const bottom = Math.min(win.getBoundingClientRect().bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
+      const w = win.getBoundingClientRect();
+      if (!anchored) {
+        // Opens upwards from the bar: as tall as the window above it allows.
+        pop.style.maxHeight = `${Math.max(160, (bar ? bar.getBoundingClientRect().top : w.bottom) - w.top - 18)}px`;
+        return;
+      }
+      const bottom = Math.min(w.bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
       pop.style.maxHeight = `${Math.max(160, bottom - pop.getBoundingClientRect().top)}px`;
     };
-    const top = pop.getBoundingClientRect().top - win.getBoundingClientRect().top;
-    if (top > win.clientHeight * 0.45) win.scrollBy({ top: top - 24 });
+    place();
+    if (anchored) {
+      const top = pop.getBoundingClientRect().top - win.getBoundingClientRect().top;
+      if (top > win.clientHeight * 0.45) win.scrollBy({ top: top - 24 });
+    }
     fit();
     win.addEventListener('scroll', fit);
     addEventListener('resize', fit);
+    // The anchor can grow while it is open (a frame added to the avatar): follow it.
+    const follow = new ResizeObserver(() => (place(), fit()));
+    if (anchored && props.anchor) follow.observe(props.anchor);
     return () => {
       win.removeEventListener('scroll', fit);
       removeEventListener('resize', fit);
+      follow.disconnect();
     };
-  }, []);
-  return (
-    <div ref={root} className={`card pf-pop ${props.className}`} role="dialog" onClick={(e) => e.stopPropagation()}>
+  }, [anchored, layer, props.anchor, props.align]);
+  const node = (
+    <div ref={root} className={`card pf-pop ${props.className}`} data-anchored={anchored || undefined} role="dialog" onClick={(e) => e.stopPropagation()}>
       {props.children}
     </div>
   );
+  return anchored && layer ? createPortal(node, layer) : node;
 }
 
 /**
@@ -552,12 +618,11 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
   );
 }
 
-function LookControls(props: { profile: ProfileData; editing: Editing }) {
-  const { t, lang } = useI18n();
+function BackgroundControls(props: { profile: ProfileData; editing: Editing }) {
+  const { t } = useI18n();
   const { profile, editing } = props;
-  const patch = <K extends 'background' | 'colors'>(key: K, value: Partial<ProfileData[K]>) => editing.onChange({ ...profile, [key]: { ...profile[key], ...value } });
+  const patch = (value: Partial<ProfileData['background']>) => editing.onChange({ ...profile, background: { ...profile.background, ...value } });
   const bg = profile.background;
-  const colors = profile.colors;
   return (
     <div className="stack-sm">
       <span className="h3">{t('profileSecBackground')}</span>
@@ -569,15 +634,15 @@ function LookControls(props: { profile: ProfileData; editing: Editing }) {
           { value: 'gradient', label: t('profileBgGradient') },
           { value: 'image', label: t('profileBgImage') },
         ]}
-        onChange={(v) => patch('background', { kind: v })}
+        onChange={(v) => patch({ kind: v })}
       />
       {(bg.kind === 'color' || bg.kind === 'gradient') && (
         <div className="row-wrap">
-          <ColorField label={bg.kind === 'gradient' ? t('profileColorFrom') : t('profileBgColor')} value={bg.color} onChange={(v) => v && patch('background', { color: v })} />
-          {bg.kind === 'gradient' && <ColorField label={t('profileColorTo')} value={bg.color2} onChange={(v) => v && patch('background', { color2: v })} />}
+          <ColorField label={bg.kind === 'gradient' ? t('profileColorFrom') : t('profileBgColor')} value={bg.color} onChange={(v) => v && patch({ color: v })} />
+          {bg.kind === 'gradient' && <ColorField label={t('profileColorTo')} value={bg.color2} onChange={(v) => v && patch({ color2: v })} />}
         </div>
       )}
-      {bg.kind === 'gradient' && <Slider label={t('profileAngle')} value={bg.angle} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch('background', { angle: v })} />}
+      {bg.kind === 'gradient' && <Slider label={t('profileAngle')} value={bg.angle} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch({ angle: v })} />}
       {bg.kind === 'image' && (
         <>
           <div className="row-wrap">
@@ -586,27 +651,37 @@ function LookControls(props: { profile: ProfileData; editing: Editing }) {
               disabled={editing.uploading}
               onClick={async () => {
                 const picked = await editing.pickImage();
-                if (picked) patch('background', { asset: picked.id, pixelated: picked.pixelated });
+                if (picked) patch({ asset: picked.id, pixelated: picked.pixelated });
               }}
             >
               {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
             </Button>
           </div>
           <span className="tiny muted">{t('profileBgHint')}</span>
-          {bg.asset && <Toggle label={t('profilePixelated')} checked={bg.pixelated} onChange={(v) => patch('background', { pixelated: v })} />}
+          {bg.asset && <Toggle label={t('profilePixelated')} checked={bg.pixelated} onChange={(v) => patch({ pixelated: v })} />}
           <Segmented
             value={bg.fit}
             options={[
               { value: 'cover', label: t('profileFitCover') },
               { value: 'tile', label: t('profileFitTile') },
             ]}
-            onChange={(v) => patch('background', { fit: v })}
+            onChange={(v) => patch({ fit: v })}
           />
-          <Slider label={t('profileDim')} value={bg.dim} min={0} max={0.8} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('background', { dim: v })} />
-          <Slider label={t('profileBlur')} value={bg.blur} min={0} max={20} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch('background', { blur: v })} />
+          <Slider label={t('profileDim')} value={bg.dim} min={0} max={0.8} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch({ dim: v })} />
+          <Slider label={t('profileBlur')} value={bg.blur} min={0} max={20} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ blur: v })} />
         </>
       )}
-      <hr className="divider" />
+    </div>
+  );
+}
+
+function ColorsControls(props: { profile: ProfileData; editing: Editing }) {
+  const { t, lang } = useI18n();
+  const { profile, editing } = props;
+  const patch = (value: Partial<ProfileData['colors']>) => editing.onChange({ ...profile, colors: { ...profile.colors, ...value } });
+  const colors = profile.colors;
+  return (
+    <div className="stack-sm">
       <span className="h3">{t('profileSecColors')}</span>
       <div className="pf-palettes">
         {PALETTES.map((p) => (
@@ -626,12 +701,97 @@ function LookControls(props: { profile: ProfileData; editing: Editing }) {
         ))}
       </div>
       <div className="row-wrap">
-        <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch('colors', { text: v })} />
-        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch('colors', { accent: v })} />
-        <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch('colors', { panel: v })} />
+        <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch({ text: v })} />
+        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch({ accent: v })} />
+        <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch({ panel: v })} />
       </div>
-      <Slider label={t('profilePanelOpacity')} value={colors.panelOpacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch('colors', { panelOpacity: v })} />
+      <Slider label={t('profilePanelOpacity')} value={colors.panelOpacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch({ panelOpacity: v })} />
       {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
+    </div>
+  );
+}
+
+/** How the panels look: a style, its fine tuning, and a 9-slice picture of your own. */
+function PanelControls(props: { profile: ProfileData; editing: Editing }) {
+  const { t } = useI18n();
+  const { profile, editing } = props;
+  const panels = profile.panels;
+  const patch = (value: Partial<ProfileData['panels']>) => editing.onChange({ ...profile, panels: { ...panels, ...value } });
+  const patchImage = (value: Partial<ProfileData['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
+  const img = panels.image;
+  const tunable = panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
+  return (
+    <div className="stack-sm">
+      <span className="h3">{t('profileSecPanels')}</span>
+      <div className="pf-panel-styles">
+        {PANEL_STYLES.map((style) => (
+          <button key={style} type="button" className="pf-panel-style" aria-pressed={panels.style === style} onClick={() => patch({ style })}>
+            <span className="pf-panel-sample" data-panel-style={style} aria-hidden />
+            {t(`profilePanelStyle_${style}`)}
+          </button>
+        ))}
+      </div>
+      {tunable && !img.asset && <Slider label={t('profilePanelRadius')} value={panels.radius} min={0} max={32} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ radius: v })} />}
+      {panels.style !== 'none' && !img.asset && (
+        <>
+          <Slider label={t('profilePanelBorder')} value={panels.borderWidth} min={0} max={8} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ borderWidth: v })} />
+          <div className="row-wrap">
+            <ColorField label={t('profilePanelBorderColor')} value={panels.borderColor} fallback="#2c2a27" onChange={(v) => patch({ borderColor: v })} />
+          </div>
+        </>
+      )}
+      {panels.style !== 'none' && (
+        <>
+          <span className="tiny muted">{t('profilePanelShadow')}</span>
+          <Segmented
+            value={panels.shadow}
+            options={[
+              { value: 'none', label: t('profileShadowNone') },
+              { value: 'soft', label: t('profileShadowSoft') },
+              { value: 'hard', label: t('profileShadowHard') },
+            ]}
+            onChange={(v) => patch({ shadow: v })}
+          />
+          <Toggle label={t('profilePanelBlur')} checked={panels.blur} onChange={(v) => patch({ blur: v })} />
+        </>
+      )}
+      <hr className="divider" />
+      <span className="h3">{t('profilePanelImage')}</span>
+      <div className="row-wrap">
+        <Button
+          size="sm"
+          disabled={editing.uploading}
+          onClick={async () => {
+            const picked = await editing.pickImage();
+            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated });
+          }}
+        >
+          {img.asset ? t('profileReplacePicture') : t('profilePickPicture')}
+        </Button>
+        {img.asset && (
+          <Button size="sm" variant="ghost" onClick={() => patchImage({ asset: null })}>
+            {t('remove')}
+          </Button>
+        )}
+      </div>
+      <span className="tiny muted">{t('profilePanelImageHint')}</span>
+      {img.asset && (
+        <>
+          <Slider label={t('profilePanelSlice')} value={img.slice} min={1} max={128} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patchImage({ slice: v })} />
+          <Slider label={t('profilePanelSliceWidth')} value={img.width} min={1} max={96} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patchImage({ width: v })} />
+          <Segmented
+            value={img.repeat}
+            options={[
+              { value: 'stretch', label: t('profileRepeatStretch') },
+              { value: 'repeat', label: t('profileRepeatRepeat') },
+              { value: 'round', label: t('profileRepeatRound') },
+            ]}
+            onChange={(v) => patchImage({ repeat: v })}
+          />
+          <Toggle label={t('profilePanelFill')} checked={img.fill} onChange={(v) => patchImage({ fill: v })} />
+          <Toggle label={t('profilePixelated')} checked={img.pixelated} onChange={(v) => patchImage({ pixelated: v })} />
+        </>
+      )}
     </div>
   );
 }
@@ -669,14 +829,15 @@ function FontRow(props: { field: ProfileFontField; pop: Pop; setPop(p: Pop): voi
   const { t } = useI18n();
   const key = `font:${props.field}` as const;
   const open = props.pop === key;
+  const [chip, setChip] = useState<HTMLElement | null>(null);
   return (
-    <div className="pf-font-row" data-field={props.field}>
-      <div className="pf-font-row-main">{props.children}</div>
-      <button type="button" className="pf-font-chip" title={t(`profileFont_${props.field}`)} aria-expanded={open} onClick={() => props.setPop(open ? null : key)}>
+    <div className="pf-font-row" data-field={props.field} data-open={open || undefined}>
+      {props.children}
+      <button ref={setChip} type="button" className="pf-font-chip" title={t(`profileFont_${props.field}`)} aria-expanded={open} onClick={() => props.setPop(open ? null : key)}>
         Аа
       </button>
       {open && (
-        <Popover onClose={() => props.setPop(null)} className="pf-pop-font">
+        <Popover onClose={() => props.setPop(null)} className="pf-pop-font" anchor={chip} align="end">
           <FontPicker field={props.field} profile={props.profile} editing={props.editing} />
         </Popover>
       )}

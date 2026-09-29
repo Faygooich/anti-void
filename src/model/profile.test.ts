@@ -24,10 +24,19 @@ describe('profile', () => {
   it('knows its fonts, and their files', () => {
     const f = 'e'.repeat(64);
     const p = profileSchema.parse({ fonts: { name: 'p:press-start-2p', about: `f:${f}` } });
-    expect(p.fonts).toEqual({ name: 'p:press-start-2p', caption: 'default', status: 'default', heading: 'default', about: `f:${f}` });
+    expect(p.fonts).toEqual({ name: 'p:press-start-2p', caption: 'default', status: 'default', heading: 'default', about: `f:${f}`, buttons: 'default' });
     expect(profileAssetIds(p)).toEqual([f]);
     expect(profileSchema.safeParse({ fonts: { name: 'Comic Sans; }' } }).success).toBe(false);
     expect(profileSchema.safeParse({ fonts: { name: 'f:../x' } }).success).toBe(false);
+  });
+
+  it('keeps panel looks in range, with their picture', () => {
+    const a = 'd'.repeat(64);
+    const p = profileSchema.parse({ panels: { style: 'retro', radius: 99, borderWidth: -2, shadow: 'hard', image: { asset: a, slice: 0, width: 500 } } });
+    expect(p.panels).toMatchObject({ style: 'retro', radius: 32, borderWidth: 0, shadow: 'hard', blur: true });
+    expect(p.panels.image).toMatchObject({ asset: a, slice: 1, width: 96, repeat: 'stretch', fill: true });
+    expect(profileAssetIds(p)).toContain(a);
+    expect(profileSchema.safeParse({ panels: { style: 'glass' } }).success).toBe(false);
   });
 
   it('cuts to the limits', () => {

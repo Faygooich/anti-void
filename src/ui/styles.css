@@ -796,7 +796,9 @@ span.user-chip:focus-visible {
 }
 .pf-panel {
   background: var(--pf-panel);
-  border-radius: var(--radius);
+  border-radius: var(--pf-radius, var(--radius));
+  border: var(--pf-border-w, 0px) solid var(--pf-border-c, color-mix(in srgb, var(--pf-text) 55%, transparent));
+  box-shadow: var(--pf-shadow, none);
   padding: 20px;
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -831,6 +833,8 @@ span.user-chip:focus-visible {
 .pf-avatar-anchor {
   position: relative;
   flex: none;
+  /* Its box takes in the avatar's frame room, so the panel opens below the frame. */
+  display: flex;
 }
 .pf-avatar-clip {
   position: absolute;
@@ -987,29 +991,6 @@ span.user-chip:focus-visible {
 }
 
 /* ── editing a profile in place ─────────────────────────── */
-.pf-theme[data-editing] .pf-card {
-  padding-top: 42px;
-  cursor: default;
-}
-.pf-theme[data-editing] {
-  cursor: pointer;
-}
-.pf-theme[data-editing] .pf-panel {
-  cursor: default;
-}
-.pf-look-chip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px dashed color-mix(in srgb, var(--pf-text) 45%, transparent);
-  background: var(--pf-panel);
-  color: var(--pf-text);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
 .pf-card {
   position: relative;
 }
@@ -1055,41 +1036,8 @@ span.user-chip:focus-visible {
   position: relative;
   display: block;
 }
-.pf-inline {
-  display: block;
-  width: 100%;
-  margin: 0;
-  padding: 2px 8px;
-  border: 1px dashed color-mix(in srgb, var(--pf-text) 38%, transparent);
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  resize: none;
-  outline: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.pf-inline.profile-name {
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 1.25;
-}
-textarea.pf-inline {
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow: hidden;
-  min-height: 5em;
-}
 .pf-inline::placeholder {
   color: color-mix(in srgb, var(--pf-text) 45%, transparent);
-}
-.pf-inline:hover {
-  background: color-mix(in srgb, var(--pf-text) 5%, transparent);
-}
-.pf-inline:focus {
-  border-style: solid;
-  border-color: var(--pf-accent);
-  background: color-mix(in srgb, var(--pf-text) 6%, transparent);
 }
 .pf-count {
   position: absolute;
@@ -1104,12 +1052,6 @@ textarea.pf-inline {
   opacity: 1;
 }
 /* The window grows to fit an open panel, so it never hides under the save bar. */
-.pf-theme:has(.pf-pop-look) {
-  min-height: min(720px, calc(100vh - 42px));
-}
-.pf-theme:has(.pf-pop-avatar) {
-  min-height: min(640px, calc(100vh - 42px));
-}
 .pf-pop {
   position: absolute;
   z-index: 7;
@@ -1122,15 +1064,6 @@ textarea.pf-inline {
   color: var(--ink);
   cursor: default;
   animation: fade-in var(--dur-soft) var(--ease-soft) both;
-}
-.pf-pop-avatar {
-  top: calc(100% + 12px);
-  left: 0;
-}
-.pf-pop-look {
-  top: 40px;
-  left: 0;
-  width: min(360px, calc(100vw - 40px));
 }
 .pf-savebar {
   position: sticky;
@@ -1169,10 +1102,6 @@ textarea.pf-inline {
 }
 /* A panel with its own blur is a layer of its own: while the avatar's popover is open, its
    panel goes above «О себе» and the rest, so nothing below covers the popover. */
-.pf-panel:has(.pf-pop) {
-  position: relative;
-  z-index: 8;
-}
 /* Each text of a profile in its own font (unset: the game's). */
 .pf-theme .profile-name {
   font-family: var(--pf-font-name, var(--font));
@@ -1188,39 +1117,6 @@ textarea.pf-inline {
 }
 .pf-theme .profile-about {
   font-family: var(--pf-font-about, var(--font));
-}
-.pf-font-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-.pf-font-row-main {
-  flex: 1;
-  min-width: 0;
-}
-.pf-font-chip {
-  flex: none;
-  margin-top: 2px;
-  padding: 2px 7px;
-  border-radius: 7px;
-  border: 1px dashed color-mix(in srgb, var(--pf-text) 38%, transparent);
-  background: transparent;
-  color: var(--pf-text);
-  font: 600 12px/1.4 var(--font);
-  cursor: pointer;
-  opacity: 0.75;
-}
-.pf-font-chip:hover,
-.pf-font-chip[aria-expanded='true'] {
-  opacity: 1;
-  border-style: solid;
-  border-color: var(--pf-accent);
-}
-.pf-pop-font {
-  top: calc(100% + 6px);
-  right: 0;
-  width: min(330px, calc(100vw - 40px));
 }
 .pf-font-list {
   display: flex;
@@ -1272,4 +1168,248 @@ textarea.pf-inline {
 }
 .pf-font-sample {
   flex: none;
+}
+
+/* ── editing without moving anything ────────────────────── */
+/* A text being edited keeps the exact size and place of the text it stands for: the dashed
+   line is an outline (drawn over, takes no room), the font and margins come from its class. */
+:where(.pf-inline) {
+  font: inherit;
+}
+.pf-inline {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  resize: none;
+  outline: 1px dashed color-mix(in srgb, var(--pf-text) 40%, transparent);
+  outline-offset: 4px;
+  border-radius: 3px;
+  transition: outline-color 0.15s ease, background-color 0.15s ease;
+}
+textarea.pf-inline {
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+/* A one-line field is exactly one line of its text tall (browsers give inputs their own). */
+input.pf-inline {
+  height: 1lh;
+  min-width: 0;
+}
+.pf-inline::placeholder {
+  color: color-mix(in srgb, var(--pf-text) 45%, transparent);
+}
+.pf-inline:hover {
+  background: color-mix(in srgb, var(--pf-text) 5%, transparent);
+}
+.pf-inline:focus {
+  outline: 2px solid var(--pf-accent);
+}
+/* The «Аа» sits over the text's right end and shows on hover (always on touch screens). */
+.pf-font-row {
+  position: relative;
+  /* Its text is laid out as it would be without the wrapper (a flex item, its own line height). */
+  display: flex;
+  flex-direction: column;
+}
+.pf-font-chip {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  z-index: 2;
+  padding: 1px 7px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--pf-text) 30%, transparent);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: 600 12px/1.5 var(--font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.pf-font-row:hover .pf-font-chip,
+.pf-font-row:focus-within .pf-font-chip,
+.pf-font-row[data-open] .pf-font-chip {
+  opacity: 1;
+}
+.pf-font-row[data-field='about'] .pf-font-chip {
+  top: 0;
+  transform: none;
+}
+@media (hover: none) {
+  .pf-font-chip {
+    opacity: 0.9;
+  }
+}
+.pf-theme .profile-actions .btn {
+  font-family: var(--pf-font-buttons, var(--font));
+}
+/* Popovers of the page: a layer over the whole card, placed next to their anchor. */
+.pf-pop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.pf-pop-layer > * {
+  pointer-events: auto;
+}
+.pf-theme:has(.pf-pop[data-anchored]) {
+  min-height: min(640px, calc(100vh - 42px));
+}
+/* The bottom bar: background, colours, panels — each opens upwards. */
+.pf-bar-tab {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pf-bar-tab:hover {
+  background: var(--surface-sunk);
+}
+.pf-bar-tab[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.pf-pop-bar {
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(380px, calc(100vw - 40px));
+}
+
+/* ── panel styles ───────────────────────────────────────── */
+.pf-theme[data-panel-blur='off'] .pf-panel {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* Pixel: square, a thick border drawn as four shadows, so every corner is one pixel step in. */
+.pf-theme[data-panel-style='pixel'] .pf-panel {
+  --pf-px: max(var(--pf-border-w, 0px), 4px);
+  --pf-px-c: var(--pf-border-c, var(--pf-text));
+  border: 0;
+  border-radius: 0;
+  margin: var(--pf-px);
+  box-shadow:
+    0 calc(-1 * var(--pf-px)) 0 0 var(--pf-px-c),
+    0 var(--pf-px) 0 0 var(--pf-px-c),
+    calc(-1 * var(--pf-px)) 0 0 0 var(--pf-px-c),
+    var(--pf-px) 0 0 0 var(--pf-px-c),
+    var(--pf-shadow, 0 0 transparent);
+}
+/* Retro window: a raised bevel and a title bar over the block's heading. */
+.pf-theme[data-panel-style='retro'] .pf-panel {
+  border-radius: 0;
+  border: 2px solid;
+  border-color: color-mix(in srgb, #fff 85%, var(--pf-panel)) color-mix(in srgb, #000 70%, var(--pf-panel)) color-mix(in srgb, #000 70%, var(--pf-panel)) color-mix(in srgb, #fff 85%, var(--pf-panel));
+  box-shadow: inset -1px -1px 0 rgba(0, 0, 0, 0.28), inset 1px 1px 0 rgba(255, 255, 255, 0.5), var(--pf-shadow, 0 0 transparent);
+  padding: 14px;
+}
+.pf-theme[data-panel-style='retro'] .profile-section .pf-heading {
+  margin: -12px -12px 4px;
+  padding: 3px 8px;
+  background: linear-gradient(90deg, var(--pf-accent), color-mix(in srgb, var(--pf-accent) 45%, #fff));
+  color: #fff;
+  font-size: 13px;
+}
+/* Notebook: a squared sheet with a red margin line. */
+.pf-theme[data-panel-style='notebook'] .pf-panel {
+  background:
+    linear-gradient(90deg, transparent 34px, rgba(214, 84, 84, 0.5) 34px, rgba(214, 84, 84, 0.5) 35px, transparent 35px),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pf-accent) 22%, transparent) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--pf-accent) 22%, transparent) 0 1px, transparent 1px 22px),
+    var(--pf-panel);
+  border-radius: min(var(--pf-radius, 4px), 6px);
+  padding-left: 48px;
+}
+/* Outline: only a line, the background shows through. */
+.pf-theme[data-panel-style='outline'] .pf-panel {
+  background: transparent;
+  border-width: max(var(--pf-border-w, 0px), 2px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* No panels: the text right on the background. */
+.pf-theme[data-panel-style='none'] .pf-panel {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* A 9-slice picture of your own around every panel: corners kept, edges stretched or repeated. */
+.pf-theme[data-panel-image] .pf-panel {
+  border-radius: 0;
+  clip-path: none;
+  border-style: solid;
+  border-width: var(--pf-img-w);
+  border-image-source: var(--pf-img);
+  border-image-slice: var(--pf-img-slice);
+  border-image-width: var(--pf-img-w);
+  border-image-repeat: var(--pf-img-repeat);
+  image-rendering: var(--pf-img-render, auto);
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* The style picker's little samples. */
+.pf-panel-styles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.pf-panel-style {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pf-panel-style[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.pf-panel-sample {
+  width: 64px;
+  height: 34px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+}
+.pf-panel-sample[data-panel-style='pixel'] {
+  border-radius: 0;
+  border: 3px solid #2c2a27;
+  clip-path: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px));
+}
+.pf-panel-sample[data-panel-style='retro'] {
+  border-radius: 0;
+  background: linear-gradient(#1d3fa8, #4e7fe0) top / 100% 8px no-repeat, #d4d0c8;
+  border: 2px solid;
+  border-color: #fff #404040 #404040 #fff;
+}
+.pf-panel-sample[data-panel-style='notebook'] {
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent 12px, rgba(214, 84, 84, 0.6) 12px, rgba(214, 84, 84, 0.6) 13px, transparent 13px), repeating-linear-gradient(0deg, rgba(116, 130, 238, 0.35) 0 1px, transparent 1px 7px), #fff;
+}
+.pf-panel-sample[data-panel-style='outline'] {
+  background: transparent;
+  border: 2px solid #2c2a27;
+}
+.pf-panel-sample[data-panel-style='none'] {
+  background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.06) 0 4px, transparent 4px 8px);
+  border: 1px dashed rgba(0, 0, 0, 0.25);
 }

@@ -87,7 +87,7 @@ const fontRef = z.string().regex(/^(default|p:[a-z0-9-]{1,40}|f:[0-9a-f]{64})$/)
 export type FontRef = string;
 
 /** Each text of a profile has its own font. */
-export const PROFILE_FONT_FIELDS = ['name', 'caption', 'status', 'heading', 'about'] as const;
+export const PROFILE_FONT_FIELDS = ['name', 'caption', 'status', 'heading', 'about', 'buttons'] as const;
 export type ProfileFontField = (typeof PROFILE_FONT_FIELDS)[number];
 export const profileFontsSchema = z.object({
   name: fontRef.default('default'),
@@ -97,6 +97,36 @@ export const profileFontsSchema = z.object({
   /** Titles of the blocks («О себе»…). */
   heading: fontRef.default('default'),
   about: fontRef.default('default'),
+  /** «Ссылка на профиль», «Редактировать». */
+  buttons: fontRef.default('default'),
+});
+
+/** How the panels (the head, «О себе», later blocks) look. */
+export const PANEL_STYLES = ['modern', 'pixel', 'retro', 'notebook', 'outline', 'none'] as const;
+export type PanelStyle = (typeof PANEL_STYLES)[number];
+
+/** A picture of your own drawn around every panel, 9-slice: corners kept, edges stretched or repeated. */
+export const profilePanelImageSchema = z.object({
+  asset: assetId.nullable().default(null),
+  /** How far in from the picture's edges the corners go, in its own pixels. */
+  slice: num(1, 256, 16),
+  /** How thick the drawn border is, in screen pixels. */
+  width: num(1, 96, 16),
+  repeat: z.enum(['stretch', 'round', 'repeat']).default('stretch'),
+  /** The picture's middle fills the panel too. */
+  fill: z.boolean().default(true),
+  pixelated: z.boolean().default(false),
+});
+
+export const profilePanelsSchema = z.object({
+  style: z.enum(PANEL_STYLES).default('modern'),
+  radius: num(0, 32, 14),
+  borderWidth: num(0, 8, 0),
+  borderColor: hex.nullable().default(null),
+  shadow: z.enum(['none', 'soft', 'hard']).default('none'),
+  /** The background seen through a panel is blurred. */
+  blur: z.boolean().default(true),
+  image: profilePanelImageSchema.default(() => profilePanelImageSchema.parse({})),
 });
 
 /** The uploaded file behind a font reference, if it is one. */
@@ -116,6 +146,7 @@ export const profileSchema = z.object({
   background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
+  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
 });
 
 export type ProfileData = z.infer<typeof profileSchema>;
@@ -127,7 +158,7 @@ export const PIXEL_ART_MAX_SIDE = 256;
 
 /** Every uploaded file a profile uses (kept by the server's asset clean-up). */
 export function profileAssetIds(p: ProfileData): string[] {
-  return [p.avatar.asset, p.frame.asset, p.background.asset, ...Object.values(p.fonts).map(fontRefAsset)].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
+  return [p.avatar.asset, p.frame.asset, p.background.asset, p.panels.image.asset, ...Object.values(p.fonts).map(fontRefAsset)].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
 }
 
 /** A stored document (maybe older or damaged) as a complete profile. */

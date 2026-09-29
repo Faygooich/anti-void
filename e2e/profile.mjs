@@ -369,8 +369,24 @@ if (STEP === null || STEP === 5) {
   check(t5.includes('На Анти-пустоте с'), 'it tells since when the player is here');
   await shot('5-03-own-saved');
 
-  // Closing with changes asks first.
+  // Entering editing moves nothing.
+  const rects = () =>
+    page.evaluate(() =>
+      ['.profile-head', '.pf-avatar', '.profile-name', '.profile-status', '.profile-about', '.profile-section'].map((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect();
+        return [sel, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+      }),
+    );
+  const before = await rects();
   await clickText('Редактировать');
+  await sleep(300);
+  const after = await rects();
+  const moved = before.filter((b, i) => b.slice(1).some((v, k) => Math.abs(v - after[i][k + 1]) > 1)).map((b) => b[0]);
+  if (moved.length) log(JSON.stringify(before), JSON.stringify(after));
+  check(moved.length === 0, `entering editing moves nothing${moved.length ? ' (moved: ' + moved.join(', ') + ')' : ''}`);
+  await shot('5-04-edit-same-place');
+
+  // Closing with changes asks first.
   await typeInto('.pf-inline.profile-status', 'черновик, который не сохранится');
   await page.waitForFunction(() => document.querySelector('.pf-inline.profile-status')?.value.startsWith('черновик'), { timeout: 5000 });
   await page.click('.profile-close');
@@ -568,9 +584,14 @@ if (STEP === null || STEP === 6) {
   await sleep(300);
   check(!(await page.$('.pf-pop-avatar')) && !!(await profileOf()), 'Esc closes the panel, not the profile');
 
-  // Background and colours: the chip, or a click on the background itself.
-  await clickText('Фон и цвета', '.pf-look-chip');
-  await page.waitForFunction(() => document.querySelector('.pf-pop-look'), { timeout: 5000 });
+  // A click on the background itself opens nothing.
+  const tr = await page.$eval('.profile-head', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom + 7 }; });
+  await page.mouse.click(tr.x, tr.y);
+  await sleep(300);
+  check(!(await page.$('.pf-pop')), 'a click on the background opens nothing');
+  // Colours: a tab of the bottom bar.
+  await clickText('Цвета', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-bar'), { timeout: 5000 });
   await clickText('Ночь', '.pf-palettes button');
   await sleep(300);
   check((await page.$eval('.pf-theme', (e) => getComputedStyle(e).color)) === 'rgb(236, 235, 255)', 'the «Ночь» look recolours the text');
@@ -581,19 +602,17 @@ if (STEP === null || STEP === 6) {
   await sleep(300);
   check((await text()).includes('Текст плохо читается'), 'pale text on a light panel is warned about');
   await shot('6-02-warning');
-  await page.keyboard.press('Escape');
-  await sleep(200);
-  // Between the head and «О себе»: the background itself.
-  const tr = await page.$eval('.profile-head', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom + 7 }; });
-  await page.mouse.click(tr.x, tr.y);
-  await page.waitForFunction(() => document.querySelector('.pf-pop-look'), { timeout: 5000 });
-  check(true, 'a click on the background itself opens «Фон и цвета»');
-  await clickText('Картинка', '.pf-pop-look .segmented button');
+  await clickText('Фон', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-bar')?.textContent.includes('Градиент'), { timeout: 5000 });
+  check(true, '«Фон» switches the bar panel to the background');
+  await clickText('Картинка', '.pf-pop-bar .segmented button');
   await nextFile(page, { name: 'bg.gif', type: 'image/gif', bytes: testGif('bg') });
-  await clickText('Выбрать картинку', '.pf-pop-look button');
+  await clickText('Выбрать картинку', '.pf-pop-bar button');
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.pf-bg') ?? document.body).backgroundImage.startsWith('url('), { timeout: 10000 });
   check((await page.$eval('.pf-bg', (e) => getComputedStyle(e).imageRendering)) !== 'pixelated', 'a big (320 px) background stays smooth');
   await setSlider('Затемнение', 0.2);
+  await clickText('Цвета', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-bar .pf-palettes'), { timeout: 5000 });
   await setColor('Текст', '#fff8ec');
   await setColor('Плашки', '#1d1a2e');
   await setSlider('Плотность плашек', 0.6);
@@ -659,6 +678,9 @@ if (STEP === null || STEP === 7) {
   await page.keyboard.press('Escape');
   await pickFont('caption', 'Times New Roman');
   await page.keyboard.press('Escape');
+  await pickFont('buttons', 'Pixelify Sans');
+  await page.keyboard.press('Escape');
+  check((await family('.profile-actions .btn')).includes('Pixelify Sans'), 'the buttons take «Pixelify Sans»');
   check((await family('.pf-inline.profile-status')).includes('Caveat'), 'the status takes «Caveat» (handwritten)');
   check((await family('.pf-heading')).includes('Lora'), 'the «О себе» heading takes «Lora» (serif)');
   check((await family('.pf-caption')).includes('Times New Roman'), 'the captions take «Times New Roman» (classic)');
@@ -709,6 +731,55 @@ if (STEP === null || STEP === 7) {
   await sleep(1200);
   await guest.screenshot({ path: `${OUT}/7-04-guest-view.png` });
   await guestCtx.close();
+}
+
+// ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
+if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
+  log('== step 7b: panels');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  await clickText('Редактировать');
+  await clickText('Плашки', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-bar .pf-panel-styles'), { timeout: 5000 });
+  const panelLook = () => page.$eval('.profile-section.pf-panel', (e) => { const c = getComputedStyle(e); return { radius: c.borderTopLeftRadius, border: c.borderTopWidth, style: c.borderTopStyle, clip: c.clipPath, bg: c.backgroundColor, bimg: c.borderImageSource }; });
+  for (const [label, id] of [['Пиксельные', 'pixel'], ['Ретро-окно', 'retro'], ['Тетрадь', 'notebook'], ['Рамка', 'outline'], ['Без плашек', 'none'], ['Современные', 'modern']]) {
+    await clickText(label, '.pf-panel-style');
+    await sleep(250);
+    const look = await panelLook();
+    const ok =
+      id === 'pixel' ? look.radius === '0px' && look.border === '0px' :
+      id === 'retro' ? look.radius === '0px' && look.border === '2px' :
+      id === 'notebook' ? parseFloat(look.radius) <= 6 :
+      id === 'outline' ? look.bg === 'rgba(0, 0, 0, 0)' && parseFloat(look.border) >= 2 :
+      id === 'none' ? look.bg === 'rgba(0, 0, 0, 0)' && look.border === '0px' :
+      look.radius === '14px';
+    check(ok, `panel style «${label}»`);
+    if (id !== 'modern') await shot(`7b-style-${id}`);
+  }
+  await clickText('Жёсткая', '.pf-pop-bar button');
+  await sleep(200);
+  check((await page.$eval('.profile-section.pf-panel', (e) => getComputedStyle(e).boxShadow)).includes('6px 6px'), 'a hard retro shadow');
+  // A 9-slice frame of your own (the ring GIF stands in for one).
+  await nextFile(page, { name: 'panel.gif', type: 'image/gif', bytes: testGif('ring') });
+  await clickText('Выбрать картинку', '.pf-pop-bar button');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.profile-section.pf-panel')).borderImageSource.startsWith('url('), { timeout: 10000 }).catch(() => null);
+  check((await panelLook()).bimg.startsWith('url('), 'the panel frame picture goes around every panel (border-image)');
+  await setSlider('Толщина рамки', 24);
+  await sleep(200);
+  check((await panelLook()).border === '24px', 'its thickness follows the slider');
+  await shot('7b-nine-slice');
+  await page.keyboard.press('Escape');
+  await clickText('Сохранить', '.pf-savebar button');
+  const savedP = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(savedP, 'saved with its panels');
+  // Back to plain panels for the other steps.
+  await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ ...v.profile, panels: {} });
+  });
 }
 
 check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
