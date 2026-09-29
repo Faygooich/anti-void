@@ -239,6 +239,31 @@ describe('room authority over loopback links', () => {
     expect(owner.client.state.subspace.objects).toHaveLength(0);
   });
 
+  it('reorders objects for everyone, clamps the place to the list, and only for editors', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    for (const name of ['a', 'b', 'c']) owner.client.createObject(createSpatialObject(name, 0, 0));
+    await tick();
+    const names = () => guest.client.state.subspace.objects.map((o) => o.name);
+    const idOf = (name: string) => owner.client.state.subspace.objects.find((o) => o.name === name)!.id;
+    owner.client.moveObject(idOf('a'), 2);
+    await tick();
+    expect(names()).toEqual(['b', 'c', 'a']);
+    owner.client.moveObject(idOf('a'), 0);
+    await tick();
+    expect(names()).toEqual(['a', 'b', 'c']);
+    owner.client.moveObject(idOf('b'), 99);
+    await tick();
+    expect(names()).toEqual(['a', 'c', 'b']);
+    expect(authority.state.subspace.objects.map((o) => o.name)).toEqual(['a', 'c', 'b']);
+    guest.client.moveObject(idOf('b'), 0);
+    await tick();
+    expect(guest.errors).toEqual(['forbidden']);
+    expect(names()).toEqual(['a', 'c', 'b']);
+  });
+
   it('moves the spawn point for everyone, keeps it inside the room, and only for editors', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

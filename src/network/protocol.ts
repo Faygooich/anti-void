@@ -103,6 +103,8 @@ export type ClientMessage =
   | { type: 'OBJECT_CREATE'; object: SubspaceObject }
   | { type: 'OBJECT_UPDATE'; object: SubspaceObject }
   | { type: 'OBJECT_DELETE'; id: string }
+  /** Drag in the editor's object list: the object goes to `index` (later ones draw over earlier ones). */
+  | { type: 'OBJECT_MOVE'; id: string; index: number }
   | { type: 'ROOM_UPDATE'; name: string; room: RoomDimensions }
   /** The owner loads a whole different world into the running room (same @id, same guests). */
   | { type: 'ROOM_REPLACE'; subspace: SubspaceData }
@@ -157,6 +159,7 @@ export type ServerMessage =
   | { type: 'OBJECT_CREATE'; version: number; object: SubspaceObject }
   | { type: 'OBJECT_UPDATE'; version: number; object: SubspaceObject }
   | { type: 'OBJECT_DELETE'; version: number; id: string }
+  | { type: 'OBJECT_MOVE'; version: number; id: string; index: number }
   | { type: 'VARS_UPDATE'; version: number; name: string; value: VarValue }
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
   | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
@@ -191,6 +194,7 @@ export interface ChunkHeader {
 const pid = z.string().min(1).max(64);
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
+const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects);
 const room = z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) });
 const triggerType = z.enum(['click', 'interact', 'touch', 'proximity', 'enterArea', 'leaveArea']);
 const errorCode = z.enum([
@@ -265,6 +269,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('OBJECT_CREATE'), object: objectSchema }),
   z.object({ type: z.literal('OBJECT_UPDATE'), object: objectSchema }),
   z.object({ type: z.literal('OBJECT_DELETE'), id: pid }),
+  z.object({ type: z.literal('OBJECT_MOVE'), id: pid, index: objectIndex }),
   z.object({ type: z.literal('ROOM_UPDATE'), name: z.string().max(64), room }),
   z.object({ type: z.literal('ROOM_REPLACE'), subspace: subspaceSchema }),
   z.object({
@@ -349,6 +354,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('OBJECT_CREATE'), version, object: objectSchema }),
   z.object({ type: z.literal('OBJECT_UPDATE'), version, object: objectSchema }),
   z.object({ type: z.literal('OBJECT_DELETE'), version, id: pid }),
+  z.object({ type: z.literal('OBJECT_MOVE'), version, id: pid, index: objectIndex }),
   z.object({ type: z.literal('VARS_UPDATE'), version, name: z.string().min(1).max(40), value: varValueSchema }),
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
@@ -435,6 +441,8 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'OBJECT_UPDATE', version: v, object: op.object };
     case 'objectDelete':
       return { type: 'OBJECT_DELETE', version: v, id: op.id };
+    case 'objectMove':
+      return { type: 'OBJECT_MOVE', version: v, id: op.id, index: op.index };
     case 'varSet':
       return { type: 'VARS_UPDATE', version: v, name: op.name, value: op.value };
     case 'roomUpdate':
@@ -459,6 +467,8 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'objectUpdate', object: msg.object }, version: msg.version };
     case 'OBJECT_DELETE':
       return { op: { op: 'objectDelete', id: msg.id }, version: msg.version };
+    case 'OBJECT_MOVE':
+      return { op: { op: 'objectMove', id: msg.id, index: msg.index }, version: msg.version };
     case 'VARS_UPDATE':
       return { op: { op: 'varSet', name: msg.name, value: msg.value }, version: msg.version };
     case 'ROOM_UPDATE':

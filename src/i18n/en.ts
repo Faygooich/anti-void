@@ -428,6 +428,7 @@ export const en: Record<MessageKey, string> = {
   windowMaskHint: 'Where the mask is transparent, the surface disappears. For a picture without transparency, black becomes the hole.',
   windowFrameHint: 'The frame is the object’s sprite (under Basics). Without one only the hole shows (and a dashed outline while editing).',
   noObjects: 'Empty so far. Completely.',
+  objectDragHint: 'Drag to change the order. An object lower in the list is drawn over the ones above it where they overlap',
   newObject: 'Object',
   newPoster: 'Poster',
   addObject: 'New object',

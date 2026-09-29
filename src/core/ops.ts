@@ -15,6 +15,8 @@ export type WorldOp =
   | { op: 'objectCreate'; object: SubspaceObject }
   | { op: 'objectUpdate'; object: SubspaceObject }
   | { op: 'objectDelete'; id: string }
+  /** Moves an object to `index` in the list (clamped); later objects draw over earlier ones. */
+  | { op: 'objectMove'; id: string; index: number }
   | { op: 'varSet'; name: string; value: VarValue }
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
   | { op: 'musicSet'; music: SubspaceMusic }
@@ -31,6 +33,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectCreate'), object: objectSchema }),
   z.object({ op: z.literal('objectUpdate'), object: objectSchema }),
   z.object({ op: z.literal('objectDelete'), id: z.string().min(1).max(64) }),
+  z.object({ op: z.literal('objectMove'), id: z.string().min(1).max(64), index: z.number().int().min(0).max(LIMITS.maxObjects) }),
   z.object({ op: z.literal('varSet'), name: z.string().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({
     op: z.literal('roomUpdate'),

@@ -1076,6 +1076,56 @@ button.matia-chip {
 .object-list-item[data-drop-after] {
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+/* useDragSort: the dragged row follows the pointer, the rows it passes step aside. */
+[data-sort-row] {
+  position: relative;
+  transition:
+    transform 180ms var(--ease-soft),
+    background var(--dur-soft) var(--ease-soft);
+}
+[data-sort-row][data-sort-dragging] {
+  z-index: 2;
+  transition: none;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-lift);
+  cursor: grabbing;
+}
+[data-sort-row][data-sort-settling] {
+  transition: none;
+}
+body[data-drag-sort],
+body[data-drag-sort] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-pressed='true']) {
+  background: transparent;
+}
+.object-list-grip {
+  display: inline-flex;
+  flex: none;
+  margin: -6px -6px -6px -2px;
+  padding: 6px;
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+.object-list-item:hover .object-list-grip,
+.object-list-item[data-sort-dragging] .object-list-grip {
+  opacity: 1;
+}
+@media (hover: none) {
+  .object-list-grip {
+    opacity: 0.8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sort-row] {
+    transition: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .drop-hint,
   .drop-overlay {

@@ -16,6 +16,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w40c',
+    version: '26w40c',
+    date: '2026-09-30',
+    ru: {
+      title: 'Порядок объектов',
+      paragraphs: [
+        'Объекты в редакторе теперь можно менять местами. Перетащите строку в списке «Объекты сабспейса» мышью, а на телефоне — за точки справа от названия. Порядок решает, кто кого закрывает: объект ниже в списке рисуется поверх тех, что выше, там, где они накладываются друг на друга.',
+      ],
+    },
+    en: {
+      title: 'Object order',
+      paragraphs: [
+        'You can now reorder objects in the editor. Drag a row in the «Subspace objects» list with the mouse, or on a phone by the dots to the right of its name. The order decides what covers what: an object lower in the list is drawn over the ones above it where they overlap.',
+      ],
+    },
+  },
+  {
     id: '26w40b',
     version: '26w40b',
     date: '2026-09-29',

@@ -105,6 +105,9 @@ export class ObjectLayer {
         this.restack();
         break;
       }
+      case 'objectMove':
+        this.restack();
+        break;
       case 'roomUpdate':
         for (const v of this.views.values()) if (v instanceof WallObjectView) v.setRoom(op.room);
         break;

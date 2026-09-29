@@ -12,7 +12,9 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
+import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
+import { useDragSort } from '../../ui/useDragSort';
 import { Button, Note, NumberField, Section, Select, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { debounce } from '../../utils/timing';
@@ -429,6 +431,17 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (stored) client.updateObject(fn(stored));
   };
 
+  // Dragging a row reorders the room's objects; later ones draw over earlier ones where they meet.
+  // The list takes the new order at once, before the authority confirms it.
+  const sort = useDragSort(objects.length, (from, to) => {
+    const moved = objects[from];
+    if (!moved) return;
+    const next = objects.filter((o) => o.id !== moved.id);
+    next.splice(to, 0, moved);
+    setObjects(next);
+    client.moveObject(moved.id, to);
+  });
+
   const create = async (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie' | 'window' | 'lamp') => {
     const p = game.suggestPlacement(kind === 'wall' || kind === 'window' ? 'wall' : 'spatial');
     // The lamp comes with a picture of its own, drawn here and stored like any upload.
@@ -533,11 +546,16 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>
           <div className="stack-sm">
             {objects.length === 0 && <span className="small muted">{t('noObjects')}</span>}
-            {objects.map((o) => (
-              <button key={o.id} type="button" className="object-list-item" aria-pressed={o.id === editor.selectedId} onClick={() => game.select(o.id)}>
+            {objects.map((o, i) => (
+              <button key={o.id} type="button" className="object-list-item" aria-pressed={o.id === editor.selectedId} onClick={() => game.select(o.id)} {...sort.rowProps(i)}>
                 <span className="dot" style={{ background: o.visible ? 'var(--accent)' : 'var(--line-strong)' }} />
                 <span className="grow">{o.name}</span>
                 <span className="tiny muted">{t(`kind_${o.kind}`)}</span>
+                {objects.length > 1 && (
+                  <span className="object-list-grip" title={t('objectDragHint')} {...sort.handleProps(i)}>
+                    <Icon name="grip" />
+                  </span>
+                )}
               </button>
             ))}
             <div className="row-wrap">

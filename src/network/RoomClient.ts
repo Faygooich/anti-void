@@ -198,6 +198,11 @@ export class RoomClient {
     this.send({ type: 'MUSIC', control });
   }
 
+  /** Puts an object at `index` in the room's list: later objects draw over earlier ones. */
+  moveObject(id: string, index: number): void {
+    this.send({ type: 'OBJECT_MOVE', id, index });
+  }
+
   moderate(action: ModerationAction, target: RoomMember): void {
     this.send({ type: 'MODERATE', action, target });
   }

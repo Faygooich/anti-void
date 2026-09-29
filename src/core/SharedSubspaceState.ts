@@ -79,6 +79,14 @@ export class SharedSubspaceState {
         if (!this.index.has(op.id)) return false;
         d.objects = d.objects.filter((o) => o.id !== op.id);
         break;
+      case 'objectMove': {
+        const obj = this.index.get(op.id);
+        if (!obj) return false;
+        const rest = d.objects.filter((o) => o.id !== op.id);
+        rest.splice(Math.min(op.index, rest.length), 0, obj);
+        d.objects = rest;
+        break;
+      }
       case 'varSet':
         d.variables = { ...d.variables, [op.name]: op.value };
         break;

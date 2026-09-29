@@ -400,6 +400,7 @@ export class RoomAuthority {
       case 'OBJECT_CREATE':
       case 'OBJECT_UPDATE':
       case 'OBJECT_DELETE':
+      case 'OBJECT_MOVE':
       case 'ROOM_UPDATE':
         this.edit(session, msg);
         break;
@@ -876,7 +877,7 @@ export class RoomAuthority {
     }
   }
 
-  private edit(session: Session, msg: Extract<ClientMessage, { type: 'OBJECT_CREATE' | 'OBJECT_UPDATE' | 'OBJECT_DELETE' | 'ROOM_UPDATE' }>): void {
+  private edit(session: Session, msg: Extract<ClientMessage, { type: 'OBJECT_CREATE' | 'OBJECT_UPDATE' | 'OBJECT_DELETE' | 'OBJECT_MOVE' | 'ROOM_UPDATE' }>): void {
     if (!this.canEdit(session)) return this.error(session, 'forbidden');
     let op: WorldOp;
     switch (msg.type) {
@@ -890,6 +891,9 @@ export class RoomAuthority {
         break;
       case 'OBJECT_DELETE':
         op = { op: 'objectDelete', id: msg.id };
+        break;
+      case 'OBJECT_MOVE':
+        op = { op: 'objectMove', id: msg.id, index: msg.index };
         break;
       case 'ROOM_UPDATE':
         op = { op: 'roomUpdate', name: msg.name, room: msg.room };
