@@ -7,7 +7,7 @@ import { connectServer } from '../network/server/ServerConnection';
 import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
-import type { Sticker, StickerDraft } from '../model/stickers';
+import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView } from '../model/profile';
@@ -310,6 +310,23 @@ export class ServerBackend implements Backend {
     if (r.status === 401) throw new BackendError('unauthorized');
     if (body.error === 'tooFast') return { error: 'tooFast', retryAt: typeof body.retryAt === 'number' ? body.retryAt : Date.now() };
     return { error: body.error === 'closed' ? 'closed' : 'server' };
+  }
+
+  /** Your stickers taken off your profile, newest first. */
+  async stickerArchive(): Promise<Sticker[]> {
+    return (await this.api<{ stickers: Sticker[] }>('/me/stickers/archive')).stickers;
+  }
+
+  /** Saves your changes to your stickers: those on the profile now, or 'tooMany' (more than 20 would hang). */
+  async saveStickers(changes: StickerChanges): Promise<Sticker[] | 'tooMany'> {
+    const r = await call<{ stickers: Sticker[] }>(`${this.url}/api/me/stickers`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    });
+    if (r.ok) return r.body.stickers;
+    if (r.body.error === 'tooMany') return 'tooMany';
+    throw new BackendError(errorCode(r.status, r.body.error));
   }
 
   async deleteSticker(owner: string, id: string): Promise<void> {

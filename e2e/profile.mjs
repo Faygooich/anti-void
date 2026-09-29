@@ -1184,6 +1184,143 @@ if (STEP === null || process.env.STEP === '9') {
   check((await page.evaluate(async () => (await window.__antiVoid.loadProfile('e2e_owner')).stickers.length)) === 0, 'and it is gone on the server');
 }
 
+// ── step 9b: the owner arranges stickers — the «Стикеры» tab, the archive, pins, closing ──
+if (STEP === null || process.env.STEP === '9b') {
+  log('== step 9b: arranging stickers');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  // 21 stickers of the owner's own (no waiting on your own profile): the first goes to the archive.
+  const archived = await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    for (const st of v.stickers) await a.deleteSticker('e2e_owner', st.id);
+    for (const st of (await a.stickerArchive()) ?? []) await a.deleteSticker('e2e_owner', st.id);
+    await a.saveProfile({
+      ...v.profile,
+      about: 'Стикеры.',
+      stickers: { open: true },
+      blocks: [{ id: 'about', type: 'about' }, { id: 'tx1', type: 'text', title: 'Правила', text: 'Клейте.', align: 'left' }],
+    });
+    let out = [];
+    for (let i = 0; i < 21; i++) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 200;
+      const g = c.getContext('2d');
+      g.fillStyle = `hsl(${i * 17} 70% 55%)`;
+      g.beginPath();
+      g.arc(100, 100, 70, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#fff';
+      g.font = 'bold 60px sans-serif';
+      g.textAlign = 'center';
+      g.fillText(String(i), 100, 122);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      const meta = await a.persistence.assets.importFile(blob, `s${i}.png`, 'image');
+      const r = await a.postSticker('e2e_owner', {
+        drawing: meta.id,
+        caption: `№${i}`,
+        style: i % 2 ? 'paper' : 'cut',
+        place: { anchor: i % 2 ? 'about' : 'tx1', x: 0.1 + (i % 7) * 0.13, y: 0.5, rot: (i % 5) * 6 - 12, scale: 0.6 },
+      });
+      out = out.concat(r.archived);
+    }
+    return out.length;
+  });
+  check(archived === 1, 'the 21st sticker sends the oldest to the archive');
+
+  // Pinning from the card, while looking.
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelectorAll('.pf-sticker img').length === 20, { timeout: 20000 });
+  await page.$eval('.pf-block[data-anchor="tx1"]', (e) => e.scrollIntoView({ block: 'center' }));
+  await page.$eval('.pf-sticker-btn', (b) => b.click());
+  await clickText('Закрепить', '.pf-sticker-card button');
+  const pinned = await page.waitForFunction(async () => (await window.__antiVoid.loadProfile('e2e_owner')).stickers.filter((s) => s.pinned).length === 1, { timeout: 10000, polling: 500 }).then(() => true, () => false);
+  check(pinned, '«Закрепить» in the card pins it at once');
+
+  // Editing, the «Стикеры» tab: the archive; full profile → «Повесить» is off.
+  await clickText('Редактировать');
+  await clickText('Стикеры', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelectorAll('.pf-archived').length === 1, { timeout: 10000 });
+  check(await page.$eval('.pf-archived button', (b) => b.disabled), 'with 20 on the profile «Повесить» is off');
+  check((await page.$$('.pf-sticker-arranged')).length === 20 && !!(await page.$('.pf-sticker-pin')), 'the stickers show for arranging, the pinned one with a pin');
+  await shot('9b-01-tab');
+
+  // The panel folds away (Esc), the stickers stay movable.
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check(!(await page.$('.pf-sticker-controls')) && (await page.$$('.pf-sticker-arranged')).length === 20, 'the panel folds, the stickers can still be moved');
+  // Take one off to the archive, hang the archived one back.
+  const firstId = await page.$eval('.pf-sticker-arranged:not(:has(.pf-sticker-pin))', (e) => e.dataset.sticker);
+  const box = await page.$eval(`[data-sticker="${firstId}"] .pf-sticker-drag`, (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.click(box.x, box.y);
+  // Stickers overlap: the one on top there is the chosen one.
+  const takenId = await page.$eval('.pf-sticker-arranged[data-open]', (e) => e.dataset.sticker);
+  await clickText('В архив', '.pf-sticker-arrange-bar button');
+  await clickText('Стикеры', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelectorAll('.pf-archived').length === 2, { timeout: 5000 });
+  const oldId = await page.$eval('.pf-archived:last-child', (e) => e.dataset.stickerArchived);
+  await page.$eval('.pf-archived:last-child button', (b) => b.click());
+  await sleep(300);
+  check((await page.$$('.pf-archived')).length === 1 && !!(await page.$(`.pf-sticker-arranged[data-sticker="${oldId}"]`)), '«В архив» and «Повесить» swap them');
+
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  // Drag a sticker from «Правила» over to «О себе».
+  const mover = await page.$eval('.pf-block[data-anchor="tx1"]', (blk) => {
+    const b = blk.getBoundingClientRect();
+    const el = [...document.querySelectorAll('.pf-sticker-arranged')].find((s) => { const r = s.getBoundingClientRect(); return r.y > b.top && r.y < b.bottom; });
+    const d = el.querySelector('.pf-sticker-drag').getBoundingClientRect();
+    return { id: el.dataset.sticker, x: d.x + d.width / 2, y: d.y + d.height / 2 };
+  });
+  const to = await page.$eval('.pf-block[data-anchor="about"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.9, y: r.y + r.height * 0.5 }; });
+  await page.mouse.move(mover.x, mover.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) await page.mouse.move(mover.x + ((to.x - mover.x) * i) / 12, mover.y + ((to.y - mover.y) * i) / 12);
+  await page.mouse.up();
+  await sleep(300);
+  await clickText('Стикеры', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-sticker-controls'), { timeout: 5000 });
+  await page.$eval('.pf-sticker-controls input[type="checkbox"]', (i) => i.click());
+  await shot('9b-02-arranged');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(saved, 'saved');
+  const after = await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    return { open: v.profile.stickers.open, hanging: v.stickers.map((s) => ({ id: s.id, anchor: s.place.anchor })), archive: ((await a.stickerArchive()) ?? []).map((s) => s.id) };
+  });
+  check(after.hanging.length === 20 && after.archive.length === 1 && after.archive[0] === takenId && after.hanging.some((h) => h.id === oldId), 'the archive and the profile swapped as arranged');
+  check(after.hanging.find((h) => h.id === mover.id)?.anchor === 'about', 'the dragged sticker now sits on «О себе»');
+  check(after.open === false, 'guests may no longer stick');
+
+  // A guest sees no «Оставить стикер», and the server refuses too.
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `stc_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await guest.waitForFunction(() => document.querySelectorAll('.pf-sticker img').length === 20, { timeout: 20000 });
+  check(!(await guest.evaluate(() => document.body.innerText.includes('Оставить стикер'))), 'a guest sees no «Оставить стикер» on a closed profile');
+  check(!(await guest.evaluate(() => document.body.innerText.includes('Закрепить'))), 'nor pins');
+  const refused = await guest.evaluate(async () => {
+    const a = window.__antiVoid;
+    const c = document.createElement('canvas');
+    c.width = c.height = 20;
+    c.getContext('2d').fillRect(0, 0, 10, 10);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    const meta = await a.persistence.assets.importFile(blob, 'x.png', 'image');
+    return a.postSticker('e2e_owner', { drawing: meta.id, caption: '', style: 'cut', place: { anchor: 'head', x: 0.5, y: 0.5, rot: 0, scale: 1 } });
+  });
+  const told = await guest.waitForFunction(() => document.body.innerText.includes('Владелец закрыл профиль для стикеров'), { timeout: 5000 }).then(() => true, () => false);
+  if (process.env.DEBUG) log(JSON.stringify(refused), await guest.evaluate(() => [...document.querySelectorAll('.toast, [role=status]')].map((e) => e.innerText).join(' | ')));
+  check(refused === null && told, 'the server refuses a sticker on a closed profile');
+  await guestCtx.close();
+}
+
 // ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
 if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
   log('== step 7b: panels');

@@ -2025,3 +2025,76 @@ div.pf-image-frame {
 .pf-sticker-pad-wrap[data-style='cut'] .drawing-pad {
   background: repeating-conic-gradient(#eceae6 0 25%, #fff 0 50%) 0 0 / 20px 20px;
 }
+/* Arranging (the owner, editing): a pin on the pinned ones, a bar under the chosen one. */
+.pf-sticker-arranged[data-open] .pf-sticker-pic {
+  outline: 2px dashed var(--accent, #4d59c4);
+  outline-offset: 6px;
+}
+.pf-sticker-arranged:not([data-open]) .pf-sticker-turn {
+  display: none;
+}
+.pf-sticker-pin {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--surface-solid);
+  color: var(--accent, #4d59c4);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+}
+.pf-sticker-arrange-bar {
+  padding: 4px;
+}
+.pf-sticker-arranged:has(.pf-sticker-pin) {
+  z-index: 1;
+}
+.pf-sticker-controls {
+  width: min(320px, calc(100vw - 40px));
+}
+/* The archive: one row each — the sticker, whose, hang back, remove. */
+.pf-sticker-archive {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.pf-archived {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pf-archived-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: repeating-conic-gradient(#eceae6 0 25%, #fff 0 50%) 0 0 / 10px 10px;
+}
+.pf-archived-pic[data-style='paper'] {
+  background: #fffdf7;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+.pf-archived-pic img {
+  max-width: 40px;
+  max-height: 40px;
+}
+.pf-archived-nick {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-archived .link-btn {
+  flex: none;
+}

@@ -40,6 +40,15 @@ export const stickerDraftSchema = z.object({
 });
 export type StickerDraft = z.infer<typeof stickerDraftSchema>;
 
+/** The owner's changes to their stickers, saved with the profile. */
+export const stickerChangesSchema = z.object({
+  changed: z
+    .array(z.object({ id: z.string().max(40), place: stickerPlaceSchema, pinned: z.boolean(), hanging: z.boolean() }))
+    .max(200),
+  removed: z.array(z.string().max(40)).max(200),
+});
+export type StickerChanges = z.infer<typeof stickerChangesSchema>;
+
 export interface Sticker {
   id: string;
   authorId: string;

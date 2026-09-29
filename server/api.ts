@@ -7,7 +7,7 @@ import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
-import { STICKER_COOLDOWN_MS, stickerDraftSchema, type Sticker } from '../src/model/stickers';
+import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -218,6 +218,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'me') {
       const user = requireUser(req);
       if (method === 'GET' && !parts[1]) return send(res, 200, { user });
+      if (parts[1] === 'stickers') {
+        if (method === 'GET' && parts[2] === 'archive') return send(res, 200, { stickers: db.stickerArchive(user.id) });
+        if (method === 'PUT' && !parts[2]) {
+          const changes = await readJson(req, stickerChangesSchema);
+          if (!db.applyStickerChanges(user.id, changes)) throw new HttpError(400, 'tooMany');
+          return send(res, 200, { stickers: db.stickers(user.id) });
+        }
+      }
       if (method === 'PUT' && parts[1] === 'profile') {
         const profile = await readJson(req, profileSchema, 64 * 1024);
         // Pictures are uploaded before the profile that shows them.

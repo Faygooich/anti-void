@@ -4,7 +4,7 @@ import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } 
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
-import type { Sticker, StickerDraft } from '../model/stickers';
+import { STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerDraft } from '../model/stickers';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
@@ -646,6 +646,33 @@ export class AppController {
       if (r.error === 'tooFast') this.notify('stickerTooFast', { min: Math.max(1, Math.ceil((r.retryAt - Date.now()) / 60_000)) }, 'error');
       else if (r.error === 'closed') this.notify('stickerClosed', undefined, 'error');
       else this.notify('somethingWrong', undefined, 'error');
+      return null;
+    } catch (err) {
+      this.fail(err);
+      return null;
+    }
+  }
+
+  /** Your stickers taken off your profile; null after an error toast. */
+  async stickerArchive(): Promise<Sticker[] | null> {
+    const b = this.server;
+    if (!b) return null;
+    try {
+      return await b.stickerArchive();
+    } catch (err) {
+      this.fail(err);
+      return null;
+    }
+  }
+
+  /** Saves your changes to your stickers: those on the profile now, or null after a toast. */
+  async saveStickers(changes: StickerChanges): Promise<Sticker[] | null> {
+    const b = this.server;
+    if (!b) return null;
+    try {
+      const r = await b.saveStickers(changes);
+      if (r !== 'tooMany') return r;
+      this.notify('stickersTooMany', { n: STICKERS_HANGING_MAX }, 'error');
       return null;
     } catch (err) {
       this.fail(err);

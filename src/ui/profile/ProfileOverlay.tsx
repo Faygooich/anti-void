@@ -21,7 +21,7 @@ import { Dialog } from '../primitives/Dialog';
 import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
 import { FrameGuide, PanelFrameGuide } from './guides';
 import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
-import { StickerComposer, StickerLayer, type StickerToPlace } from './Stickers';
+import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon } from '../icons';
 
@@ -58,12 +58,16 @@ export function ProfileOverlay() {
   const [askClose, setAskClose] = useState(false);
   /** The bottom bar's open panel: background, colours or panels. */
   const [tab, setTab] = useState<BarTab | null>(null);
+  /** Stickers can be moved: from choosing «Стикеры» till another tab (its panel may be closed meanwhile). */
+  const [arranging, setArranging] = useState(false);
 
   const username = open?.username ?? null;
   useEffect(() => {
     setDraft(null);
+    setStickerDraft(null);
     setAskClose(false);
     setTab(null);
+    setArranging(false);
     if (!username) return;
     let alive = true;
     setLoaded(null);
@@ -75,24 +79,41 @@ export function ProfileOverlay() {
 
   const view = loaded && loaded.username === username ? loaded.view : undefined;
   const own = !!username && backend?.account.username === username;
-  const dirty = !!draft && !!view && view !== 'error' && JSON.stringify(draft) !== JSON.stringify(view.profile);
+  /** The owner's stickers while editing: those hanging, the archive (loaded when first needed), those removed. */
+  const [stickerDraft, setStickerDraft] = useState<StickerDraftState | null>(null);
+  const stickerChanges = stickerDraft && view && view !== 'error' ? diffStickers(view.stickers, stickerDraft) : null;
+  const stickersDirty = !!stickerChanges && (stickerChanges.changed.length > 0 || stickerChanges.removed.length > 0);
+  const dirty = (!!draft && !!view && view !== 'error' && JSON.stringify(draft) !== JSON.stringify(view.profile)) || stickersDirty;
 
   const save = async () => {
     if (!draft || !view || view === 'error') return;
     setSaving(true);
+    let stickers = view.stickers;
+    if (stickersDirty && stickerChanges) {
+      const hanging = await app.saveStickers(stickerChanges);
+      if (!hanging) return setSaving(false);
+      stickers = hanging;
+    }
     const saved = await app.saveProfile(draft);
     setSaving(false);
-    if (!saved) return;
-    setLoaded({ username: view.username, view: { ...view, profile: saved } });
+    if (!saved) {
+      if (stickers !== view.stickers) setLoaded({ username: view.username, view: { ...view, stickers } });
+      return;
+    }
+    setLoaded({ username: view.username, view: { ...view, profile: saved, stickers } });
+    setStickerDraft(null);
     setDraft(null);
     setAskClose(false);
     setTab(null);
+    setArranging(false);
     app.notify('profileSaved');
   };
   const cancel = () => {
     setDraft(null);
+    setStickerDraft(null);
     setAskClose(false);
     setTab(null);
+    setArranging(false);
   };
   const close = () => {
     if (dirty) setAskClose(true);
@@ -172,7 +193,20 @@ export function ProfileOverlay() {
             assets={app.persistence.assets}
             own={own}
             editing={editing}
-            onEdit={() => setDraft(structuredClone(view.profile))}
+            onEdit={() => {
+              setDraft(structuredClone(view.profile));
+              setStickerDraft({ hanging: structuredClone(view.stickers), archive: null, archiveBefore: [], removed: [] });
+            }}
+            arrange={
+              draft && stickerDraft && arranging
+                ? {
+                    stickers: stickerDraft.hanging,
+                    onChange: (st) => setStickerDraft(changeSticker(stickerDraft, st)),
+                    onArchive: (st) => setStickerDraft({ ...stickerDraft, hanging: stickerDraft.hanging.filter((o) => o.id !== st.id), archive: [st, ...(stickerDraft.archive ?? [])] }),
+                    onRemove: (st) => setStickerDraft({ ...stickerDraft, hanging: stickerDraft.hanging.filter((o) => o.id !== st.id), removed: [...stickerDraft.removed, st.id] }),
+                  }
+                : null
+            }
           />
           {draft && (
             <div className="pf-savebar" role="toolbar">
@@ -189,7 +223,17 @@ export function ProfileOverlay() {
               ) : (
                 <>
                   {BAR_TABS.map((id) => (
-                    <button key={id} type="button" className="pf-bar-tab" aria-pressed={tab === id} onClick={() => setTab(tab === id ? null : id)}>
+                    <button
+                      key={id}
+                      type="button"
+                      className="pf-bar-tab"
+                      aria-pressed={tab === id || (id === 'stickers' && arranging)}
+                      onClick={() => {
+                        setTab(tab === id ? null : id);
+                        if (id === 'stickers') setArranging(true);
+                        else if (tab !== id) setArranging(false);
+                      }}
+                    >
                       {t(`profileBar_${id}`)}
                     </button>
                   ))}
@@ -207,6 +251,7 @@ export function ProfileOverlay() {
                   {tab === 'background' && <BackgroundControls profile={draft} editing={editing!} />}
                   {tab === 'colors' && <ColorsControls profile={draft} editing={editing!} />}
                   {tab === 'panels' && <PanelControls profile={draft} editing={editing!} />}
+                  {tab === 'stickers' && stickerDraft && <StickerControls profile={draft} editing={editing!} stickers={stickerDraft} onStickers={setStickerDraft} assets={app.persistence.assets} />}
                 </Popover>
               )}
             </div>
@@ -220,7 +265,7 @@ export function ProfileOverlay() {
 /** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
 type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | `block-settings:${string}` | null;
 
-const BAR_TABS = ['background', 'colors', 'panels'] as const;
+const BAR_TABS = ['background', 'colors', 'panels', 'stickers'] as const;
 type BarTab = (typeof BAR_TABS)[number];
 
 /** Where popovers of the page go: a layer over the whole card, so no panel clips or covers them. */
@@ -233,6 +278,7 @@ function ProfilePage(props: {
   own: boolean;
   editing: Editing | null;
   onEdit(): void;
+  arrange: React.ComponentProps<typeof StickerLayer>['arrange'];
   onRoomsChange(rooms: Record<string, ShowcaseRoom>): void;
   onMatiasChange(matias: Record<string, CharacterData>): void;
   onStickersChange(stickers: Sticker[]): void;
@@ -262,6 +308,10 @@ function ProfilePage(props: {
     } finally {
       setPosting(false);
     }
+  };
+  const togglePin = async (s: Sticker) => {
+    const hanging = await app.saveStickers({ changed: [{ id: s.id, place: s.place, pinned: !s.pinned, hanging: true }], removed: [] });
+    if (hanging) props.onStickersChange(hanging);
   };
   const removeSticker = async (s: Sticker) => {
     if (await app.deleteSticker(view.username, s.id)) props.onStickersChange(view.stickers.filter((o) => o.id !== s.id));
@@ -399,6 +449,8 @@ function ProfilePage(props: {
           onDelete={(s) => void removeSticker(s)}
           onPlace={(p) => void stickTo(p)}
           onCancelPlacing={() => setPlacing(null)}
+          arrange={props.arrange}
+          onTogglePin={props.own ? (st) => void togglePin(st) : undefined}
         />
         <div className="pf-pop-layer" ref={setLayer} />
       </article>
@@ -478,7 +530,7 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
     const away = (e: PointerEvent) => {
       const el = e.target as HTMLElement;
       // Its own opener toggles it; a click inside keeps it.
-      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab')) return;
+      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab, .pf-sticker')) return;
       // A window opened from it (a guide) is its own: clicks there leave it open.
       if (el.closest('.dialog-backdrop') !== root.current?.closest('.dialog-backdrop')) return;
       close.current();

@@ -182,6 +182,31 @@ describe('stickers', () => {
     expect(db.stickerLastPost(ann.id, bob.id)).toBe(at + 20_000);
     expect(db.stickerAssetIds()).toEqual(['d'.repeat(64)]);
 
+    // The owner's changes: one moved and pinned, one back from the archive, one off; 21 hanging is refused.
+    expect(db.stickerArchive(ann.id).map((s) => s.id)).toEqual(['st_1']);
+    const moved = { anchor: 'about', x: 0.2, y: 0.3, rot: -10, scale: 0.8 };
+    expect(
+      db.applyStickerChanges(ann.id, {
+        changed: [
+          { id: 'st_2', place: moved, pinned: true, hanging: true },
+          { id: 'st_1', place: sticker(1).place, pinned: false, hanging: true },
+          { id: 'st_3', place: sticker(3).place, pinned: false, hanging: false },
+        ],
+        removed: ['st_4'],
+      }),
+    ).toBe(true);
+    expect(db.sticker(ann.id, 'st_2')).toMatchObject({ place: moved, pinned: true });
+    expect(db.stickerArchive(ann.id).map((s) => s.id)).toEqual(['st_3']);
+    expect(db.stickers(ann.id)).toHaveLength(19);
+    expect(db.applyStickerChanges(ann.id, { changed: [{ id: 'st_3', place: sticker(3).place, pinned: false, hanging: true }], removed: [] })).toBe(true);
+    db.addSticker(ann.id, sticker(21));
+    // st_1 went to the archive again; hanging it back would make 21 — nothing changes at all.
+    expect(db.stickerArchive(ann.id).map((s) => s.id)).toEqual(['st_1']);
+    const back = { id: 'st_1', place: sticker(1).place, pinned: false, hanging: true };
+    expect(db.applyStickerChanges(ann.id, { changed: [back, { id: 'st_2', place: moved, pinned: false, hanging: true }], removed: [] })).toBe(false);
+    expect(db.sticker(ann.id, 'st_2')?.pinned).toBe(true);
+    expect(db.stickers(ann.id)).toHaveLength(20);
+
     db.renameUser(bob.id, 'bobby_stick');
     expect(db.sticker(ann.id, 'st_5')?.username).toBe('bobby_stick');
     db.removeSticker(ann.id, 'st_5');

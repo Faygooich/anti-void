@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { HEAD_ANCHOR, STICKER_BASE_WIDTH, STICKER_CAPTION_MAX, STICKER_SIDE, type Sticker, type StickerPlace, type StickerStyle } from '../../model/stickers';
+import { useApp } from '../../app/App';
+import type { ProfileData } from '../../model/profile';
+import { HEAD_ANCHOR, STICKER_BASE_WIDTH, STICKER_CAPTION_MAX, STICKER_SIDE, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerPlace, type StickerStyle } from '../../model/stickers';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
 import { DrawingPad, type DrawingPadHandle } from '../guestbook/DrawingPad';
-import { Button, Note, Segmented, TextField } from '../primitives/controls';
+import { Button, Note, Segmented, TextField, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { Icon } from '../icons';
 import { UserLink } from './UserLink';
 
 /** A sticker drawn and waiting for its spot. */
@@ -36,6 +39,10 @@ export function StickerLayer(props: {
   onDelete(s: Sticker): void;
   onPlace(place: StickerPlace): void;
   onCancelPlacing(): void;
+  /** The owner's pin on a sticker's card (while looking). */
+  onTogglePin?(s: Sticker): void;
+  /** While the owner arranges their stickers (editing): the draft ones and what to do with them. */
+  arrange?: { stickers: Sticker[]; onChange(s: Sticker): void; onArchive(s: Sticker): void; onRemove(s: Sticker): void } | null;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
@@ -64,6 +71,7 @@ export function StickerLayer(props: {
   });
 
   const [hover, setHover] = useState<string | null>(null);
+  /** Opened by a click (a tap): stays until a click elsewhere. While arranging: the chosen one. */
   const [pinned, setPinned] = useState<string | null>(null);
   useEffect(() => {
     if (!pinned) return;
@@ -73,11 +81,38 @@ export function StickerLayer(props: {
     addEventListener('pointerdown', away);
     return () => removeEventListener('pointerdown', away);
   }, [pinned]);
+  const at = (s: Sticker): Center | null => {
+    const a = boxes[s.place.anchor];
+    return a ? { cx: a.left + s.place.x * a.width, cy: a.top + s.place.y * a.height, rot: s.place.rot, scale: s.place.scale } : null;
+  };
 
   const shown = pinned ?? hover;
   return (
     <div ref={layer} className="pf-sticker-layer">
+      {props.arrange &&
+        props.arrange.stickers.map((s) => {
+          const c = at(s);
+          const arrange = props.arrange!;
+          return (
+            c && (
+              <Arranged
+                key={s.id}
+                sticker={s}
+                assets={props.assets}
+                layer={layer}
+                boxes={boxes}
+                at={c}
+                selected={pinned === s.id}
+                onSelect={() => setPinned(s.id)}
+                onChange={arrange.onChange}
+                onArchive={() => arrange.onArchive(s)}
+                onRemove={() => arrange.onRemove(s)}
+              />
+            )
+          );
+        })}
       {!props.hidden &&
+        !props.arrange &&
         props.stickers.map((s) => {
           const a = boxes[s.place.anchor];
           if (!a) return null;
@@ -90,10 +125,12 @@ export function StickerLayer(props: {
               top={a.top + s.place.y * a.height}
               open={shown === s.id}
               roomBelow={(layer.current?.offsetHeight ?? 0) - (a.top + s.place.y * a.height)}
+              shift={Math.max(0, 128 - (a.left + s.place.x * a.width)) - Math.max(0, a.left + s.place.x * a.width - ((layer.current?.offsetWidth ?? 0) - 128))}
               canDelete={props.canDelete(s)}
               onHover={(on) => setHover(on ? s.id : null)}
               onPin={() => setPinned(s.id)}
               onDelete={() => props.onDelete(s)}
+              onTogglePin={props.onTogglePin && (() => props.onTogglePin!(s))}
             />
           );
         })}
@@ -110,7 +147,21 @@ function StickerPicture(props: { src: string | null; style: StickerStyle; rot: n
   );
 }
 
-function StickerView(props: { sticker: Sticker; assets: AssetStore; left: number; top: number; open: boolean; roomBelow: number; canDelete: boolean; onHover(on: boolean): void; onPin(): void; onDelete(): void }) {
+function StickerView(props: {
+  sticker: Sticker;
+  assets: AssetStore;
+  left: number;
+  top: number;
+  open: boolean;
+  roomBelow: number;
+  /** Sideways, to keep the card inside the profile. */
+  shift: number;
+  canDelete: boolean;
+  onHover(on: boolean): void;
+  onPin(): void;
+  onDelete(): void;
+  onTogglePin?: () => void;
+}) {
   const { t, lang } = useI18n();
   const s = props.sticker;
   const src = useAssetUrl(props.assets, s.drawing);
@@ -125,7 +176,10 @@ function StickerView(props: { sticker: Sticker; assets: AssetStore; left: number
           className="pf-sticker-card card"
           role="tooltip"
           // Below the sticker, or above it when the profile ends too soon.
-          style={props.roomBelow > (STICKER_BASE_WIDTH * s.place.scale) / 2 + 130 ? { top: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 } : { bottom: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 }}
+          style={{
+            ...(props.roomBelow > (STICKER_BASE_WIDTH * s.place.scale) / 2 + 130 ? { top: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 } : { bottom: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 }),
+            transform: `translateX(calc(-50% + ${props.shift}px))`,
+          }}
         >
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             {s.matiaName && <strong className="small">{s.matiaName}</strong>}
@@ -134,6 +188,11 @@ function StickerView(props: { sticker: Sticker; assets: AssetStore; left: number
           {s.caption && <p className="small pf-sticker-caption">{s.caption}</p>}
           <div className="row" style={{ gap: 8 }}>
             <span className="tiny muted grow">{when}</span>
+            {props.onTogglePin && (
+              <button type="button" className="link-btn tiny" onClick={props.onTogglePin}>
+                {t(s.pinned ? 'stickerUnpin' : 'stickerPin')}
+              </button>
+            )}
             {props.canDelete && (
               <button type="button" className="link-btn tiny btn-quiet-danger" onClick={props.onDelete}>
                 {t('remove')}
@@ -144,6 +203,98 @@ function StickerView(props: { sticker: Sticker; assets: AssetStore; left: number
       )}
     </div>
   );
+}
+
+/** Where a point of the card is on the block under it (or the nearest one), as that block's shares. */
+function placeAt(boxes: Record<string, Box>, c: Center): StickerPlace {
+  let best: [string, Box] | null = null;
+  let bestD = Infinity;
+  for (const [id, b] of Object.entries(boxes)) {
+    const dx = Math.max(b.left - c.cx, 0, c.cx - (b.left + b.width));
+    const dy = Math.max(b.top - c.cy, 0, c.cy - (b.top + b.height));
+    const d = Math.hypot(dx, dy);
+    if (d < bestD) {
+      bestD = d;
+      best = [id, b];
+    }
+  }
+  const [anchor, b] = best ?? [HEAD_ANCHOR, { left: 0, top: 0, width: 1, height: 1 }];
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return {
+    anchor,
+    x: r(clamp((c.cx - b.left) / b.width, -0.2, 1.2)),
+    y: r(clamp((c.cy - b.top) / b.height, -0.2, 1.2)),
+    rot: Math.round(c.rot),
+    scale: r(c.scale),
+  };
+}
+
+/**
+ * A sticker that moves: dragged by itself, turned and resized by the handle on its corner.
+ * `onMove` gets every step, `onDone` the last one when the pointer lets go.
+ */
+function Movable(props: { layer: React.RefObject<HTMLDivElement | null>; c: Center; src: string | null; style: StickerStyle; onMove(c: Center): void; onDone?(c: Center): void; onPress?(): void }) {
+  const { t } = useI18n();
+  const { c } = props;
+  const cardPoint = (e: { clientX: number; clientY: number }) => {
+    const r = props.layer.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  const follow = (e: React.PointerEvent, next: (p: { x: number; y: number; w: number; h: number }) => Center) => {
+    e.preventDefault();
+    e.stopPropagation();
+    props.onPress?.();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    let last = c;
+    const move = (ev: PointerEvent) => {
+      last = next(cardPoint(ev));
+      props.onMove(last);
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      props.onDone?.(last);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  };
+  const drag = (e: React.PointerEvent) => {
+    const p0 = cardPoint(e);
+    follow(e, (p) => ({ ...c, cx: clamp(c.cx + p.x - p0.x, 0, p.w), cy: clamp(c.cy + p.y - p0.y, 0, p.h) }));
+  };
+  const turn = (e: React.PointerEvent) => {
+    const p0 = cardPoint(e);
+    const a0 = Math.atan2(p0.y - c.cy, p0.x - c.cx);
+    const d0 = Math.hypot(p0.x - c.cx, p0.y - c.cy) || 1;
+    follow(e, (p) => ({
+      ...c,
+      rot: clamp(c.rot + ((Math.atan2(p.y - c.cy, p.x - c.cx) - a0) * 180) / Math.PI, -45, 45),
+      scale: clamp((c.scale * Math.hypot(p.x - c.cx, p.y - c.cy)) / d0, 0.5, 1.6),
+    }));
+  };
+  const half = (STICKER_BASE_WIDTH * c.scale) / 2;
+  // The handle on the lower right corner, turned with the sticker.
+  const k = (c.rot * Math.PI) / 180;
+  const corner = { x: half * (Math.cos(k) - Math.sin(k)), y: half * (Math.sin(k) + Math.cos(k)) };
+  return (
+    <div className="pf-sticker-drag" onPointerDown={drag}>
+      <StickerPicture src={props.src} style={props.style} rot={c.rot} scale={c.scale} />
+      <span className="pf-sticker-turn" title={t('stickerTurn')} style={{ left: `calc(50% + ${corner.x}px)`, top: `calc(50% + ${corner.y}px)` }} onPointerDown={turn} />
+    </div>
+  );
+}
+
+/**
+ * Where a card under a sticker goes: under it, or over it near the bottom of the profile; moved
+ * sideways to stay inside the profile near its edges.
+ */
+function barSide(layer: React.RefObject<HTMLDivElement | null>, c: Center, barHeight: number, barWidth = 260): React.CSSProperties {
+  const half = (STICKER_BASE_WIDTH * c.scale) / 2;
+  const w = layer.current?.offsetWidth ?? 0;
+  const edge = barWidth / 2 + 8;
+  const shift = Math.max(0, edge - c.cx) - Math.max(0, c.cx - (w - edge));
+  const x = { transform: `translateX(calc(-50% + ${shift}px))` };
+  return (layer.current?.offsetHeight ?? 0) - c.cy > half * 1.42 + barHeight + 20 ? { ...x, top: half * 1.42 + 14 } : { ...x, bottom: half * 1.42 + 14 };
 }
 
 /**
@@ -184,92 +335,13 @@ function Placing(props: { to: StickerToPlace; layer: React.RefObject<HTMLDivElem
   }, []);
 
   if (!c) return null;
-  const cardPoint = (e: { clientX: number; clientY: number }) => {
-    const r = props.layer.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
-  };
-
-  const drag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const p0 = cardPoint(e);
-    const start = c;
-    const move = (ev: PointerEvent) => {
-      const p = cardPoint(ev);
-      setC({ ...start, cx: clamp(start.cx + p.x - p0.x, 0, p.w), cy: clamp(start.cy + p.y - p0.y, 0, p.h) });
-    };
-    const up = () => {
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
-  };
-
-  const turn = (e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const start = c;
-    const p0 = cardPoint(e);
-    const a0 = Math.atan2(p0.y - start.cy, p0.x - start.cx);
-    const d0 = Math.hypot(p0.x - start.cx, p0.y - start.cy) || 1;
-    const move = (ev: PointerEvent) => {
-      const p = cardPoint(ev);
-      const a = Math.atan2(p.y - start.cy, p.x - start.cx);
-      const d = Math.hypot(p.x - start.cx, p.y - start.cy);
-      setC({ ...start, rot: clamp(start.rot + ((a - a0) * 180) / Math.PI, -45, 45), scale: clamp((start.scale * d) / d0, 0.5, 1.6) });
-    };
-    const up = () => {
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-    };
-    addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
-  };
-
-  /** The block under its middle (or the nearest one), and the share of it where the middle is. */
-  const place = () => {
-    let best: [string, Box] | null = null;
-    let bestD = Infinity;
-    for (const [id, b] of Object.entries(props.boxes)) {
-      const dx = Math.max(b.left - c.cx, 0, c.cx - (b.left + b.width));
-      const dy = Math.max(b.top - c.cy, 0, c.cy - (b.top + b.height));
-      const d = Math.hypot(dx, dy);
-      if (d < bestD) {
-        bestD = d;
-        best = [id, b];
-      }
-    }
-    const [anchor, b] = best ?? [HEAD_ANCHOR, { left: 0, top: 0, width: 1, height: 1 }];
-    const r = (v: number) => Math.round(v * 1000) / 1000;
-    props.onPlace({
-      anchor,
-      x: r(clamp((c.cx - b.left) / b.width, -0.2, 1.2)),
-      y: r(clamp((c.cy - b.top) / b.height, -0.2, 1.2)),
-      rot: Math.round(c.rot),
-      scale: r(c.scale),
-    });
-  };
-
-  const half = (STICKER_BASE_WIDTH * c.scale) / 2;
-  // The handle on the lower right corner, turned with the sticker.
-  const k = (c.rot * Math.PI) / 180;
-  const corner = { x: half * (Math.cos(k) - Math.sin(k)), y: half * (Math.sin(k) + Math.cos(k)) };
   return (
     <div className="pf-sticker pf-sticker-placing" style={{ left: c.cx, top: c.cy }}>
-      <div className="pf-sticker-drag" onPointerDown={drag}>
-        <StickerPicture src={src} style={props.to.style} rot={c.rot} scale={c.scale} />
-        <span className="pf-sticker-turn" title={t('stickerTurn')} style={{ left: `calc(50% + ${corner.x}px)`, top: `calc(50% + ${corner.y}px)` }} onPointerDown={turn} />
-      </div>
-      <div
-        className="pf-sticker-card card pf-sticker-place-bar"
-        // Under the sticker, or over it near the bottom of the profile.
-        style={(props.layer.current?.offsetHeight ?? 0) - c.cy > half * 1.42 + 110 ? { top: half * 1.42 + 14 } : { bottom: half * 1.42 + 14 }}
-      >
+      <Movable layer={props.layer} c={c} src={src} style={props.to.style} onMove={setC} />
+      <div className="pf-sticker-card card pf-sticker-place-bar" style={barSide(props.layer, c, 90)}>
         <span className="tiny muted">{t('stickerPlaceHint')}</span>
         <div className="row" style={{ gap: 6 }}>
-          <Button size="sm" variant="primary" disabled={props.busy} onClick={place}>
+          <Button size="sm" variant="primary" disabled={props.busy} onClick={() => props.onPlace(placeAt(props.boxes, c))}>
             {props.busy ? t('imageProcessing') : t('stickerStick')}
           </Button>
           <Button size="sm" variant="ghost" disabled={props.busy} onClick={props.onCancel}>
@@ -277,6 +349,66 @@ function Placing(props: { to: StickerToPlace; layer: React.RefObject<HTMLDivElem
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The owner arranging a sticker on their profile (while editing): dragged, turned, resized; a
+ * click shows its bar — pin, to the archive, remove.
+ */
+function Arranged(props: {
+  sticker: Sticker;
+  assets: AssetStore;
+  layer: React.RefObject<HTMLDivElement | null>;
+  boxes: Record<string, Box>;
+  at: Center;
+  selected: boolean;
+  onSelect(): void;
+  onChange(s: Sticker): void;
+  onArchive(): void;
+  onRemove(): void;
+}) {
+  const { t } = useI18n();
+  const s = props.sticker;
+  const src = useAssetUrl(props.assets, s.drawing);
+  // While the pointer holds it, it follows the pointer; let go, it takes its new place.
+  const [moving, setMoving] = useState<Center | null>(null);
+  const c = moving ?? props.at;
+  return (
+    <div className="pf-sticker pf-sticker-arranged" data-sticker={s.id} data-open={props.selected || undefined} style={{ left: c.cx, top: c.cy }}>
+      <Movable
+        layer={props.layer}
+        c={c}
+        src={src}
+        style={s.style}
+        onPress={props.onSelect}
+        onMove={setMoving}
+        onDone={(last) => {
+          setMoving(null);
+          if (last !== props.at) props.onChange({ ...s, place: placeAt(props.boxes, last) });
+        }}
+      />
+      {s.pinned && (
+        <span className="pf-sticker-pin" title={t('stickerPinned')} style={{ top: -(STICKER_BASE_WIDTH * c.scale) / 2 - 10 }}>
+          <Icon name="pin" />
+        </span>
+      )}
+      {props.selected && !moving && (
+        <div className="pf-sticker-card card pf-sticker-arrange-bar" style={barSide(props.layer, c, 40, 240)}>
+          <div className="row" style={{ gap: 4 }}>
+            <Button size="sm" variant="ghost" onClick={() => props.onChange({ ...s, pinned: !s.pinned })}>
+              {t(s.pinned ? 'stickerUnpin' : 'stickerPin')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={props.onArchive}>
+              {t('stickerToArchive')}
+            </Button>
+            <button type="button" className="link-btn small btn-quiet-danger" onClick={props.onRemove}>
+              {t('remove')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -333,5 +465,100 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** The owner's stickers while editing the profile. */
+export interface StickerDraftState {
+  hanging: Sticker[];
+  /** Null until the archive is loaded. */
+  archive: Sticker[] | null;
+  /** The archive as loaded, to tell what changed. */
+  archiveBefore: Sticker[];
+  removed: string[];
+}
+
+export function changeSticker(d: StickerDraftState, s: Sticker): StickerDraftState {
+  return { ...d, hanging: d.hanging.map((o) => (o.id === s.id ? s : o)) };
+}
+
+/** What the owner changed: stickers moved, pinned, hung back or taken off, and those removed. */
+export function diffStickers(hangingBefore: Sticker[], d: StickerDraftState): StickerChanges {
+  const before = new Map<string, { s: Sticker; hanging: boolean }>();
+  for (const s of hangingBefore) before.set(s.id, { s, hanging: true });
+  for (const s of d.archiveBefore) before.set(s.id, { s, hanging: false });
+  const changed: StickerChanges['changed'] = [];
+  const now = [...d.hanging.map((s) => ({ s, hanging: true })), ...(d.archive ?? []).map((s) => ({ s, hanging: false }))];
+  for (const { s, hanging } of now) {
+    const was = before.get(s.id);
+    if (was && was.hanging === hanging && was.s.pinned === s.pinned && JSON.stringify(was.s.place) === JSON.stringify(s.place)) continue;
+    changed.push({ id: s.id, place: s.place, pinned: s.pinned, hanging });
+  }
+  return { changed, removed: d.removed };
+}
+
+/** The «Стикеры» tab: whether guests may stick, how to arrange, and the archive. */
+export function StickerControls(props: {
+  profile: ProfileData;
+  editing: { onChange(p: ProfileData): void };
+  stickers: StickerDraftState;
+  onStickers(d: StickerDraftState): void;
+  assets: AssetStore;
+}) {
+  const app = useApp();
+  const { t } = useI18n();
+  const d = props.stickers;
+  const latest = useRef(d);
+  latest.current = d;
+  useEffect(() => {
+    if (d.archive) return;
+    void app.stickerArchive().then((list) => list && props.onStickers({ ...latest.current, archive: list, archiveBefore: list }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [app, d.archive]);
+  const full = d.hanging.length >= STICKERS_HANGING_MAX;
+  return (
+    <div className="stack-sm pf-sticker-controls">
+      <Toggle label={t('stickersOpen')} checked={props.profile.stickers.open} onChange={(open) => props.editing.onChange({ ...props.profile, stickers: { open } })} />
+      <span className="tiny muted">{t('stickersArrangeHint')}</span>
+      <span className="h3">{t('stickersArchive')}</span>
+      {d.archive === null ? (
+        <span className="tiny muted">{t('loading')}</span>
+      ) : d.archive.length === 0 ? (
+        <span className="tiny muted">{t('stickersArchiveEmpty', { n: STICKERS_HANGING_MAX })}</span>
+      ) : (
+        <div className="pf-sticker-archive">
+          {d.archive.map((s) => (
+            <ArchivedSticker
+              key={s.id}
+              sticker={s}
+              assets={props.assets}
+              full={full}
+              onHang={() => props.onStickers({ ...d, archive: d.archive!.filter((o) => o.id !== s.id), hanging: [...d.hanging, s] })}
+              onRemove={() => props.onStickers({ ...d, archive: d.archive!.filter((o) => o.id !== s.id), removed: [...d.removed, s.id] })}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ArchivedSticker(props: { sticker: Sticker; assets: AssetStore; full: boolean; onHang(): void; onRemove(): void }) {
+  const { t } = useI18n();
+  const s = props.sticker;
+  const src = useAssetUrl(props.assets, s.drawing);
+  return (
+    <div className="pf-archived" data-sticker-archived={s.id}>
+      <span className="pf-archived-pic" data-style={s.style}>
+        {src && <img src={src} alt={s.caption} />}
+      </span>
+      <span className="tiny mono pf-archived-nick">@{s.username}</span>
+      <button type="button" className="link-btn tiny" disabled={props.full} title={props.full ? t('stickersFull', { n: STICKERS_HANGING_MAX }) : undefined} onClick={props.onHang}>
+        {t('stickerHangBack')}
+      </button>
+      <button type="button" className="link-btn tiny btn-quiet-danger" onClick={props.onRemove}>
+        {t('stickerRemoveForever')}
+      </button>
+    </div>
   );
 }

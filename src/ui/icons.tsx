@@ -69,6 +69,12 @@ const PATHS = {
       <circle cx="8" cy="8" r="2" />
     </>
   ),
+  pin: (
+    <>
+      <path d="M6 2.5h4M7 2.5v4L4.5 9h7L9 6.5v-4" />
+      <path d="M8 9v4.5" />
+    </>
+  ),
   drawing: (
     <>
       <rect x="2" y="2" width="12" height="12" rx="2" />

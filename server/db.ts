@@ -6,7 +6,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
-import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerStyle } from '../src/model/stickers';
+import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
@@ -835,6 +835,33 @@ export class AppDatabase {
       for (const id of archived) this.stmt('UPDATE profile_stickers SET hanging = 0 WHERE id = ?').run(id);
       return archived;
     });
+  }
+
+  /** Stickers taken off the profile, newest first. */
+  stickerArchive(ownerId: string): Sticker[] {
+    return (this.stmt('SELECT * FROM profile_stickers WHERE owner_id = ? AND hanging = 0 ORDER BY created_ms DESC').all(ownerId) as unknown as StickerDbRow[]).map(toSticker);
+  }
+
+  /**
+   * The owner's changes: moved, pinned, hung back or taken off, removed. False (nothing changed)
+   * when more than STICKERS_HANGING_MAX would hang.
+   */
+  applyStickerChanges(ownerId: string, changes: StickerChanges): boolean {
+    const tooMany = new Error('tooManyStickers');
+    try {
+      return this.tx(() => {
+        for (const id of changes.removed) this.stmt('DELETE FROM profile_stickers WHERE owner_id = ? AND id = ?').run(ownerId, id);
+        for (const c of changes.changed) {
+          this.stmt('UPDATE profile_stickers SET place = ?, pinned = ?, hanging = ? WHERE owner_id = ? AND id = ?').run(JSON.stringify(c.place), c.pinned ? 1 : 0, c.hanging ? 1 : 0, ownerId, c.id);
+        }
+        const n = (this.stmt('SELECT COUNT(*) AS n FROM profile_stickers WHERE owner_id = ? AND hanging = 1').get(ownerId) as { n: number }).n;
+        if (n > STICKERS_HANGING_MAX) throw tooMany;
+        return true;
+      });
+    } catch (err) {
+      if (err === tooMany) return false;
+      throw err;
+    }
   }
 
   removeSticker(ownerId: string, id: string): void {
