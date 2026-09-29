@@ -6,7 +6,7 @@ import { BUILTIN_PROFILES } from '../model/profiles';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
-import type { MusicTrack, SubspaceData } from '../types/subspace';
+import type { MusicTrack, SubspaceData, SubspaceObject } from '../types/subspace';
 import { sha256Hex } from '../utils/hash';
 import { defaultAccess, type AccessRecord } from './authority/access';
 import type { AuthorityHooks } from './authority/RoomAuthority';
@@ -468,6 +468,35 @@ describe('chat, hospitality, staff and guestbooks', () => {
     expect(admin.received.filter((m) => m.type === 'PLAYERS_PING').at(-1)).toEqual({ type: 'PLAYERS_PING', pings: { u_owner: 42 } });
     const joined = owner.received.find((m) => m.type === 'PLAYER_JOIN');
     expect(joined?.type === 'PLAYER_JOIN' && joined.player.rank).toBe('admin');
+    authority.close();
+  });
+
+  it('only staff let an object out of the room or bring it back under the bounds', async () => {
+    const { authority } = room();
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    const moderator = rawPeer(authority, { id: 'u_mod', username: 'mod', staff: true, rank: 'moderator' });
+    moderator.hello();
+    await tick();
+    const stored = (id: string) => (authority as unknown as { state: { getObject(id: string): SubspaceObject | undefined } }).state.getObject(id);
+    const obj = createSpatialObject('Луна', 0, 0);
+    // The owner can't sneak the flag in on a new object or on an old one.
+    owner.send({ type: 'OBJECT_CREATE', object: { ...obj, unbounded: true } });
+    await tick();
+    expect(stored(obj.id)?.unbounded).toBeUndefined();
+    owner.send({ type: 'OBJECT_UPDATE', object: { ...obj, unbounded: true } });
+    await tick();
+    expect(stored(obj.id)?.unbounded).toBeUndefined();
+    // A moderator sets it; the owner's later edits keep it (and can't take it off).
+    moderator.send({ type: 'OBJECT_UPDATE', object: { ...obj, unbounded: true, position: { x: 40, y: -5, z: 0 } } });
+    await tick();
+    expect(stored(obj.id)?.unbounded).toBe(true);
+    owner.send({ type: 'OBJECT_UPDATE', object: { ...obj, name: 'Луна!' } });
+    await tick();
+    expect(stored(obj.id)).toMatchObject({ name: 'Луна!', unbounded: true });
+    moderator.send({ type: 'OBJECT_UPDATE', object: { ...obj } });
+    await tick();
+    expect(stored(obj.id)?.unbounded).toBeUndefined();
     authority.close();
   });
 

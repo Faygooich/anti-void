@@ -266,6 +266,7 @@ const objectBase = {
   // Objects from before hitboxes behave exactly as they used to: the whole sprite.
   hitbox: hitboxSchema.default({ mode: 'sprite', rects: [] }),
   glow: glowSchema.optional(),
+  unbounded: z.boolean().optional(),
 };
 
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({

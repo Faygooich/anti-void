@@ -350,6 +350,8 @@ export const en: Record<MessageKey, string> = {
   pivot_bc: 'Bottom centre',
   pivot_br: 'Bottom right',
   placeByClick: 'Place by clicking',
+  unbounded: 'Outside the room',
+  unboundedHint: 'Only staff see this: the object can stand anywhere — past the walls, under the floor, above the ceiling. Untick it and it comes back into the room.',
   placeHint: 'Click a wall, the floor or the ceiling',
   pickOnScene: 'Pick on the scene',
   pickCancel: 'Cancel picking',

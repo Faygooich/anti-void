@@ -14,7 +14,7 @@ import type { CharacterData } from '../../types/character';
 import type { TriggerType } from '../../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { SubspaceData } from '../../types/subspace';
+import type { SubspaceData, SubspaceObject } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
@@ -350,6 +350,15 @@ export class RoomAuthority {
   /** A site admin, as vouched for by the server (never a P2P claim). */
   private isAdmin(session: Session): boolean {
     return session.member?.rank === 'admin';
+  }
+
+  /** Only staff may let an object out of the room or bring it back under the room's bounds. */
+  private keepUnbounded(session: Session, object: SubspaceObject): SubspaceObject {
+    if (session.member?.staff) return object;
+    const kept = { ...object };
+    if (this.state.getObject(object.id)?.unbounded) kept.unbounded = true;
+    else delete kept.unbounded;
+    return kept;
   }
 
   private manages(session: Session): boolean {
@@ -872,11 +881,11 @@ export class RoomAuthority {
     let op: WorldOp;
     switch (msg.type) {
       case 'OBJECT_CREATE':
-        op = { op: 'objectCreate', object: msg.object };
+        op = { op: 'objectCreate', object: this.keepUnbounded(session, msg.object) };
         this.collect(session, objectAssetIds(msg.object));
         break;
       case 'OBJECT_UPDATE':
-        op = { op: 'objectUpdate', object: msg.object };
+        op = { op: 'objectUpdate', object: this.keepUnbounded(session, msg.object) };
         this.collect(session, objectAssetIds(msg.object));
         break;
       case 'OBJECT_DELETE':

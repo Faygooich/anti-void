@@ -57,6 +57,8 @@ interface SubspaceObjectBase {
   hitbox: Hitbox;
   /** Makes the object a lamp: a pool of light around it that shows in a darkened room. */
   glow?: ObjectGlow;
+  /** Staff only: the position may go anywhere in the world, past the room's walls, floor and ceiling. */
+  unbounded?: boolean;
 }
 
 export const GLOW_FLICKERS = ['none', 'candle', 'faulty', 'pulse'] as const;

@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../../app/App';
 import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
+import { LIMITS } from '../../model/schemas';
 import { isFlatSurface } from '../../model/walls';
 import { createBlinkieObject, createGuestbookObject, createLampObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BillboardMode, SpatialObject, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
+import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
 import { useStore } from '../../ui/hooks';
@@ -49,8 +51,23 @@ function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
 }
 
 function pickCommon(o: SubspaceObject) {
-  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars } = o;
-  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars };
+  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded } = o;
+  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}) };
+}
+
+const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+/** An object let back under the room's bounds: whatever stood outside moves to the nearest place inside. */
+function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): SubspaceObject {
+  const back = { ...obj };
+  delete back.unbounded;
+  if (back.kind === 'spatial') {
+    const { x, y, z } = back.position;
+    return { ...back, position: { x: within(x, -room.width / 2, room.width / 2), y: within(y, 0, room.height), z: within(z, -room.depth / 2, room.depth / 2) } };
+  }
+  const { x, y } = back.local;
+  const local = isFlatSurface(back.wallId) ? { x: within(x, -room.width / 2, room.width / 2), y: within(y, -room.depth / 2, room.depth / 2) } : { x: within(x, -30, 30), y: within(y, 0, room.height) };
+  return { ...back, local };
 }
 
 /** Applies a change to the latest version of an object (not a copy captured before an await). */
@@ -187,6 +204,11 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
   const { obj, set, update, game } = props;
   const editor = useStore(game.stores.editor);
   const room = game.session.client.state.subspace.room;
+  // Staff (and nobody else) may let an object out past the room's walls, floor and ceiling.
+  const role = useStore(useApp().backend)?.account.role;
+  const staff = role === 'admin' || role === 'moderator';
+  const free = staff && !!obj.unbounded;
+  const W = LIMITS.worldCoord;
   const placingHere = editor.placing && editor.pickId === null;
 
   // Where the open object stands: a dot in the air with a beam to the floor, or a ring on its surface.
@@ -267,13 +289,13 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
             />
             {isFlatSurface(obj.wallId) ? (
               <div className="grid-2">
-                <NumberField label={t('flatAcross')} value={obj.local.x} min={-room.width / 2} max={room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-                <NumberField label={t('flatDeep')} value={obj.local.y} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+                <NumberField label={t('flatAcross')} value={obj.local.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                <NumberField label={t('flatDeep')} value={obj.local.y} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
               </div>
             ) : (
               <div className="grid-2">
-                <NumberField label={t('alongWall')} value={obj.local.x} min={-30} max={30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-                <NumberField label={t('heightOnWall')} value={obj.local.y} min={0} max={room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+                <NumberField label={t('alongWall')} value={obj.local.x} min={free ? -W : -30} max={free ? W : 30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                <NumberField label={t('heightOnWall')} value={obj.local.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
               </div>
             )}
             <Slider label={t('depthOffset')} value={obj.depthOffset} min={0} max={1} step={0.01} onChange={(depthOffset) => set({ ...obj, depthOffset })} />
@@ -281,10 +303,16 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
         ) : (
           <>
             <div className="grid-3">
-              <NumberField label="X" value={obj.position.x} min={-room.width / 2} max={room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
-              <NumberField label="Y" value={obj.position.y} min={0} max={room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
-              <NumberField label="Z" value={obj.position.z} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
+              <NumberField label="X" value={obj.position.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
+              <NumberField label="Y" value={obj.position.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
+              <NumberField label="Z" value={obj.position.z} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
             </div>
+          </>
+        )}
+        {staff && (
+          <>
+            <Toggle label={t('unbounded')} checked={!!obj.unbounded} onChange={(on) => set(on ? { ...obj, unbounded: true } : intoRoom(obj, room))} />
+            <span className="tiny muted">{t('unboundedHint')}</span>
           </>
         )}
       </Section>
