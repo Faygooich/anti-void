@@ -317,10 +317,6 @@ export class AppController {
     this.screen.set({ name: IS_PAGES ? 'home' : 'auth' });
   }
 
-  changeServer(): void {
-    this.screen.set({ name: 'server' });
-  }
-
   private async signedIn(backend: Backend): Promise<void> {
     this.backend.set(backend);
     await this.refreshMatias().catch(() => this.notify('serverBad', undefined, 'error'));

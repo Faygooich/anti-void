@@ -28,7 +28,6 @@ export function AuthScreen() {
   const app = useApp();
   const { t, lang, setLang } = useI18n();
   const busy = useStore(app.busy);
-  const serverUrl = useStore(app.serverUrl);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -100,11 +99,6 @@ export function AuthScreen() {
           </Button>
         </div>
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <span className="tiny muted">{serverUrl}</span>
-          <button type="button" className="link-btn" onClick={() => app.changeServer()}>
-            {t('changeServer')}
-          </button>
-          <span className="muted">·</span>
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
             {t('langSwitch')}
           </button>

@@ -1,26 +1,21 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { CharacterStage } from '../../editor/character/CharacterStage';
-import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { spriteSourcePart } from '../../model/character';
 import type { CharacterData } from '../../types/character';
 import { pickFile } from '../../utils/download';
 import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
+import { MatiaAvatar } from '../MatiaAvatar';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 
 function MatiaRow(props: { character: CharacterData; active: boolean; selected: boolean; onSelect(): void; onOpen(): void }) {
   const app = useApp();
   const { t } = useI18n();
-  const head = spriteSourcePart(props.character, 'head').sprite.assetId;
-  const url = useAssetUrl(app.persistence.assets, head);
   return (
     <button type="button" className="world-row" aria-pressed={props.selected} onClick={props.onSelect} onDoubleClick={props.onOpen}>
-      <span className="world-icon" aria-hidden>
-        {url ? <img src={url} alt="" /> : props.character.name.slice(0, 1).toUpperCase()}
-      </span>
+      <MatiaAvatar character={props.character} assets={app.persistence.assets} />
       <strong className="grow ellipsis" style={{ fontWeight: 600 }}>
         {props.character.name}
       </strong>

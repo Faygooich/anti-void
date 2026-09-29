@@ -547,7 +547,6 @@ export const ru = {
   password: 'Пароль',
   passwordRepeat: 'Пароль ещё раз',
   logout: 'Выйти из аккаунта',
-  changeServer: 'Другой сервер',
   auth_mismatch: 'Пароли не совпадают.',
   auth_badUsername: 'Имя: латиница, цифры и _, 3–24 символа, начинается с буквы.',
   auth_weakPassword: 'Пароль слишком короткий: нужно хотя бы 6 символов.',

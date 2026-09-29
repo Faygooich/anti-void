@@ -200,10 +200,6 @@ export function HomeScreen() {
           {!IS_PAGES && backend && (
             <>
               <span className="muted">·</span>
-              <button type="button" className="link-btn" onClick={() => app.openGuestbook()}>
-                {t('homeGuestbook')}
-              </button>
-              <span className="muted">·</span>
               <NickMenu username={backend.account.username} />
               {backend.account.role !== 'user' && (
                 <>

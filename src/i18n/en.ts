@@ -531,7 +531,6 @@ export const en: Record<MessageKey, string> = {
   password: 'Password',
   passwordRepeat: 'Repeat password',
   logout: 'Sign out',
-  changeServer: 'Other server',
   auth_mismatch: 'The passwords differ.',
   auth_badUsername: 'Username: Latin letters, digits and _, 3–24 characters, starting with a letter.',
   auth_weakPassword: 'The password is too short: at least 6 characters.',
