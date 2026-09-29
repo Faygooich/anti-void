@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Сбоку длинного профиля больше нет полосы прокрутки. Листайте его колесом мыши, тачпадом или пальцем. Пока ниже есть что посмотреть, нижний край окна плавно растворяется.',
         'Гостевая книга сабспейса больше не открывается сама, когда вы прячете интерфейс клавишей F1. Раньше после первого же визита в книгу её окно всплывало при каждом нажатии.',
         'У Матий и объектов с гладкой, не пиксельной картинкой больше нет светлой каймы по краям. Раньше она проступала на тёмном фоне, например когда Матия стояла перед чёрным объектом.',
+        'Страницы ошибок — «Здесь пустота», «Сюда нельзя» и подобные — а также окно «Обновление загружается», которое ненадолго появляется во время выкладки новой версии, стали проще: лишние анимации убраны, остался только текст.',
       ],
     },
     en: {
@@ -35,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'A long profile no longer has a scrollbar along its side. Scroll it with the mouse wheel, the touchpad or a finger. While there is more below, the bottom edge of the window gently fades out.',
         'A subspace’s guestbook no longer opens by itself when you hide the interface with F1. Before, once you had looked into the book, its window popped up on every press.',
         'Matias and objects with smooth, non-pixel-art pictures no longer have a light rim along their edges. Before, it showed against anything dark, say when a Matia stood in front of a black object.',
+        'Error pages — like “Only void here” and “Not this way” — and the “Update loading” screen that briefly appears while a new version is going live are simpler now: the animations are gone, leaving just the text.',
       ],
     },
   },

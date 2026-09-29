@@ -65,7 +65,6 @@ export function errorPage(status: number, lang: Lang, missingName?: string): str
 </head>
 <body>
 <main class="card">
-  <div class="void" aria-hidden="true"><span></span></div>
   <p class="code">${status}</p>
   <h1>${escape(copy.title)}</h1>
   <p class="text">${escape(copy.text)}</p>
@@ -77,20 +76,14 @@ export function errorPage(status: number, lang: Lang, missingName?: string): str
 
 /** Shared with public/updating.html: the game's colours, Manrope when it is installed. */
 export const PAGE_CSS = `
-:root{--bg:#f4f3f0;--ink:#2c2a27;--muted:#938d85;--line:rgba(44,42,39,.09);--accent:#7482ee;--accent-soft:rgba(116,130,238,.14)}
+:root{--bg:#f4f3f0;--ink:#2c2a27;--muted:#938d85;--accent:#7482ee}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15px/1.55 'Manrope Variable','Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
 body{display:grid;place-items:center;min-height:100vh;padding:24px 16px}
 .card{width:min(440px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
-.void{width:112px;height:112px;margin-bottom:10px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#fff 0,#fbfaf8 45%,rgba(255,255,255,0) 70%)}
-.void span{width:54px;height:54px;border-radius:50%;border:1.5px solid var(--line);box-shadow:0 10px 34px rgba(46,38,30,.07);animation:breathe 3.6s cubic-bezier(.45,0,.55,1) infinite}
 .code{margin:0;font-size:13px;font-weight:600;letter-spacing:.14em;color:var(--muted)}
 h1{margin:0;font-size:clamp(28px,6vw,38px);font-weight:300;letter-spacing:-.01em}
 .text{margin:0 0 12px;color:#5d5953;max-width:36ch}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:600;transition:transform .2s cubic-bezier(.22,.8,.28,1)}
-.btn:hover{transform:translateY(-1.5px)}
-.btn:active{transform:scale(.97)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:600}
 .btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-@keyframes breathe{0%,100%{transform:scale(.92);border-color:var(--line)}50%{transform:scale(1.04);border-color:var(--accent-soft)}}
-@media (prefers-reduced-motion:reduce){.void span{animation:none}}
 `;

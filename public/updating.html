@@ -11,81 +11,21 @@
   every couple of seconds and opens the game as soon as it answers.
 -->
 <style>
-:root{--bg:#f4f3f0;--ink:#2c2a27;--soft:#5d5953;--muted:#938d85;--line:#dcd8d2;--accent:#7482ee}
+:root{--bg:#f4f3f0;--ink:#2c2a27;--soft:#5d5953;--muted:#938d85}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15px/1.55 'Manrope Variable','Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
-body{display:grid;place-items:center;min-height:100vh;padding:24px 16px;overflow:hidden}
-.card{width:min(460px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .5s ease,transform .5s ease}
-.card.leaving{opacity:0;transform:translateY(-8px)}
-.stage{position:relative;width:180px;height:190px;margin-bottom:6px}
-.stage svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-h1{margin:0;font-size:clamp(26px,6vw,34px);font-weight:300;letter-spacing:-.01em}
-.dots{display:inline-flex;gap:5px;margin-left:6px;vertical-align:middle}
-.dots i{width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.25;animation:dot 1.4s ease-in-out infinite}
-.dots i:nth-child(2){animation-delay:.18s}.dots i:nth-child(3){animation-delay:.36s}
-.text{margin:4px 0 0;color:var(--soft);max-width:34ch}
-.note{margin:10px 0 0;font-size:12.5px;color:var(--muted);min-height:1.5em}
-/* The Matia: a gentle hop, a squash on landing, arms up at the top. */
-.hop{animation:hop 1.3s cubic-bezier(.45,0,.55,1) infinite;transform-origin:90px 160px;transform-box:view-box}
-.armL{animation:armL 1.3s cubic-bezier(.45,0,.55,1) infinite;transform-origin:73px 92px;transform-box:view-box}
-.armR{animation:armR 1.3s cubic-bezier(.45,0,.55,1) infinite;transform-origin:107px 92px;transform-box:view-box}
-.shadow{animation:shadow 1.3s cubic-bezier(.45,0,.55,1) infinite;transform-origin:90px 168px;transform-box:view-box}
-.spark{opacity:0;animation:spark 2.6s ease-out infinite;transform-box:view-box}
-.spark.s2{animation-delay:.9s}.spark.s3{animation-delay:1.75s}
-.blink{animation:blink 4.2s infinite;transform-origin:90px 50px;transform-box:view-box}
-@keyframes hop{
-  0%,100%{transform:translateY(0) scale(1.05,.94)}
-  12%{transform:translateY(0) scale(1,1)}
-  50%{transform:translateY(-26px) scale(.98,1.03)}
-  86%{transform:translateY(0) scale(1,1)}
-}
-@keyframes armL{0%,100%{transform:rotate(8deg)}50%{transform:rotate(58deg)}}
-@keyframes armR{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(-58deg)}}
-@keyframes shadow{0%,100%{transform:scale(1.08,1);opacity:.24}50%{transform:scale(.62,.8);opacity:.1}}
-@keyframes spark{0%{opacity:0;transform:translate(0,6px) scale(.4)}20%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-34px) scale(1)}}
-@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-@keyframes dot{0%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
-@media (prefers-reduced-motion:reduce){.hop,.armL,.armR,.shadow,.spark,.blink,.dots i{animation:none}.spark{opacity:0}.dots i{opacity:.6}}
+body{display:grid;place-items:center;min-height:100vh;padding:24px 16px}
+.card{width:min(440px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.code{margin:0;font-size:13px;font-weight:600;letter-spacing:.14em;color:var(--muted)}
+h1{margin:0;font-size:clamp(28px,6vw,38px);font-weight:300;letter-spacing:-.01em}
+.text{margin:0 0 12px;color:var(--soft);max-width:36ch}
+.note{margin:0;font-size:12.5px;color:var(--muted);min-height:1.5em}
 </style>
 </head>
 <body>
 <main class="card" id="card">
-  <div class="stage" aria-hidden="true">
-    <svg viewBox="0 0 180 190">
-      <defs>
-        <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#ffffff"/>
-          <stop offset="1" stop-color="#f1efeb"/>
-        </linearGradient>
-      </defs>
-      <ellipse class="shadow" cx="90" cy="168" rx="34" ry="6" fill="#2c2a27" opacity=".24" style="filter:blur(2.5px)"/>
-      <g class="hop">
-        <!-- legs -->
-        <rect x="74" y="122" width="15" height="40" rx="7.5" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/>
-        <rect x="91" y="122" width="15" height="40" rx="7.5" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/>
-        <!-- arms (behind the body) -->
-        <g class="armL"><rect x="60" y="88" width="14" height="42" rx="7" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/></g>
-        <g class="armR"><rect x="106" y="88" width="14" height="42" rx="7" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/></g>
-        <!-- body -->
-        <rect x="70" y="80" width="40" height="52" rx="16" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/>
-        <!-- head -->
-        <ellipse cx="90" cy="52" rx="30" ry="27" fill="url(#skin)" stroke="var(--line)" stroke-width="1.5"/>
-        <g class="blink" fill="#2c2a27">
-          <ellipse cx="80" cy="53" rx="2.6" ry="3.4"/>
-          <ellipse cx="100" cy="53" rx="2.6" ry="3.4"/>
-        </g>
-        <path d="M84 63 Q90 68 96 63" fill="none" stroke="#2c2a27" stroke-width="1.8" stroke-linecap="round"/>
-        <ellipse cx="73" cy="61" rx="4.5" ry="2.6" fill="#f3b6ad" opacity=".55"/>
-        <ellipse cx="107" cy="61" rx="4.5" ry="2.6" fill="#f3b6ad" opacity=".55"/>
-      </g>
-      <g font-family="system-ui,sans-serif" font-weight="800" fill="#7482ee">
-        <text class="spark" x="130" y="46" font-size="15" style="--dx:10px">✦</text>
-        <text class="spark s2" x="42" y="58" font-size="12" style="--dx:-10px">✦</text>
-        <text class="spark s3" x="124" y="84" font-size="10" style="--dx:14px">✦</text>
-      </g>
-    </svg>
-  </div>
-  <h1><span id="title">Обновление загружается</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></h1>
+  <p class="code" id="code">Обновление</p>
+  <h1 id="title">Обновление загружается</h1>
   <p class="text" id="text">Прямо сейчас выкладываем новую версию Анти-пустоты. Обычно это минута-две — страница откроется сама.</p>
   <p class="note" id="note" role="status" aria-live="polite"></p>
 </main>
@@ -94,6 +34,7 @@ h1{margin:0;font-size:clamp(26px,6vw,34px);font-weight:300;letter-spacing:-.01em
   var en = !/^(ru|uk|be|kk)\b/i.test(navigator.language || 'ru');
   var T = en
     ? {
+        code: 'Updating',
         title: 'Update loading',
         text: 'We are putting a new version of Anti-void online right now. It usually takes a minute or two — the page will open by itself.',
         offlineTitle: 'No internet',
@@ -103,6 +44,7 @@ h1{margin:0;font-size:clamp(26px,6vw,34px);font-weight:300;letter-spacing:-.01em
         doc: 'Update loading · Anti-void',
       }
     : {
+        code: 'Обновление',
         title: 'Обновление загружается',
         text: 'Прямо сейчас выкладываем новую версию Анти-пустоты. Обычно это минута-две — страница откроется сама.',
         offlineTitle: 'Нет интернета',
@@ -115,6 +57,7 @@ h1{margin:0;font-size:clamp(26px,6vw,34px);font-weight:300;letter-spacing:-.01em
   var started = Date.now();
   function paint() {
     var offline = navigator.onLine === false;
+    $('code').textContent = offline ? T.offlineTitle : T.code;
     $('title').textContent = offline ? T.offlineTitle : T.title;
     $('text').textContent = offline ? T.offlineText : T.text;
     if (!offline && Date.now() - started > 4 * 60 * 1000) $('note').textContent = T.long;
@@ -132,7 +75,6 @@ h1{margin:0;font-size:clamp(26px,6vw,34px);font-weight:300;letter-spacing:-.01em
         if (!r.ok || done) return;
         done = true;
         $('note').textContent = T.back;
-        $('card').classList.add('leaving');
         setTimeout(function () { location.reload(); }, 450);
       })
       .catch(function () {});
