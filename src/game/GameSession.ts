@@ -21,7 +21,8 @@ import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
-import { GameStores, type ChatLine, type PickWhat } from './GameStores';
+import { ADMIN_COMMANDS, parseCommand, type AdminCommand, type AdminMode } from './admin/commands';
+import { GameStores, type AdminNote, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
 import type { KeyAction } from './input/keybinds';
 import { PointerInput } from './input/PointerInput';
@@ -114,6 +115,8 @@ export class GameSession {
   readonly music: MusicPlayer;
   /** Your own @username, for the player list. */
   private selfUsername = '';
+  /** The site admin: chat commands and the modes they switch on. */
+  private admin = false;
   private lastTrack: string | null = null;
   private chatSeq = 0;
   /** Phone controls: where a tap sent the Матия, and the ring marking it on the floor. */
@@ -168,7 +171,7 @@ export class GameSession {
       onDragStart: () => this.cameraCtl.beginDrag(),
       onDrag: (dx, dy, dt) => this.cameraCtl.drag(dx, dy, dt),
       onDragEnd: () => this.cameraCtl.endDrag(),
-      onClick: (x, y) => this.click(x, y),
+      onClick: (x, y, alt) => this.click(x, y, alt),
       onWheel: (steps) => this.cameraCtl.zoom(steps),
       onHover: (x, y) => {
         this.bump();
@@ -315,11 +318,20 @@ export class GameSession {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.engine.camera);
   }
 
-  private click(ndcX: number, ndcY: number): void {
+  private click(ndcX: number, ndcY: number, alt = false): void {
     this.bump();
     if (this.inputLocked) return;
     this.setRay(ndcX, ndcY);
     const editor = this.stores.editor.get();
+    if (!editor.active && this.admin && (alt || this.hasMode('tp'))) {
+      const spot = this.placementFromRay();
+      if (spot?.kind === 'floor') {
+        this.stopWalking();
+        this.player.teleportFree(spot.x, spot.z);
+        this.detector.unsettle();
+        return;
+      }
+    }
     if (editor.active && this.placeHandler) {
       const placement = this.placementFromRay();
       if (placement && this.placeAccept(placement)) this.placeHandler(placement);
@@ -522,8 +534,8 @@ export class GameSession {
     this.player.emote = this.avatar.emote;
     if (this.player.speed > 0.05) this.bump();
 
-    // The camera follows what the Матия stands on, not every hop of a jump.
-    cam.setFollowTarget(this.player.x, ground, this.player.z);
+    // The camera follows what the Матия stands on, not every hop of a jump — but it goes up with a flight.
+    cam.setFollowTarget(this.player.x, this.player.mods.fly ? this.player.y : ground, this.player.z);
     cam.setEye(this.player.x, this.player.y + this.avatar.height * FIRST_PERSON.eyeHeight, this.player.z);
     cam.update(dt);
     this.syncFirstPerson();
@@ -934,7 +946,50 @@ export class GameSession {
 
   sendChat(text: string): void {
     const t = text.trim();
-    if (t) this.session.client.sendChat(t);
+    const command = this.admin ? parseCommand(t) : null;
+    if (command) this.command(command);
+    else if (t) this.session.client.sendChat(t);
+  }
+
+  /** Whether this Матия belongs to the site admin (the account says so; the server checks again). */
+  setAdmin(admin: boolean): void {
+    this.admin = admin;
+    if (!admin) this.setModes([]);
+  }
+
+  private hasMode(mode: AdminMode): boolean {
+    return this.stores.adminModes.get().includes(mode);
+  }
+
+  private setModes(modes: readonly AdminMode[]): void {
+    this.stores.adminModes.set(modes);
+    this.player.mods = { noclip: modes.includes('noclip'), fly: modes.includes('fly'), moon: modes.includes('moon') };
+  }
+
+  private note(kind: AdminNote, text = ''): void {
+    this.system(kind, text);
+  }
+
+  private command(c: AdminCommand): void {
+    switch (c.kind) {
+      case 'help':
+        for (const name of ADMIN_COMMANDS) if (name !== 'help') this.note('adminHelp', name);
+        return;
+      case 'mode': {
+        const on = !this.hasMode(c.mode);
+        const modes = this.stores.adminModes.get().filter((m) => m !== c.mode);
+        this.setModes(on ? [...modes, c.mode] : modes);
+        this.note(on ? 'adminOn' : 'adminOff', c.mode);
+        return;
+      }
+      case 'usage':
+        return this.note('adminUsage', c.name);
+      case 'unknown':
+        return this.note('adminUnknown', c.name);
+      default:
+        // The rest need the server: they arrive step by step.
+        return this.note('adminSoon', c.kind === 'say' && c.all ? 'sayall' : c.kind);
+    }
   }
 
   setSelfUsername(username: string): void {

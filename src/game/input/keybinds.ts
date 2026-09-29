@@ -23,6 +23,7 @@ export const KEY_ACTIONS = [
   'chat',
   'playerList',
   'hideUi',
+  'flyDown',
 ] as const;
 
 export type KeyAction = (typeof KEY_ACTIONS)[number];
@@ -50,6 +51,7 @@ export const DEFAULT_BINDS: KeyBinds = {
   chat: ['Slash', 'NumpadDivide'],
   playerList: ['Tab', null],
   hideUi: ['F1', null],
+  flyDown: ['KeyQ', null],
 };
 
 /** Esc always cancels (a pick, a dialog, the chat), so it can't be taken by an action. */

@@ -29,7 +29,8 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const mutes = useStore(game.stores.chatMutes);
   const touch = useStore(touchUI);
   const contrast = useStore(chatContrast);
-  const chatKey = primaryLabel('chat', lang, useStore(keybinds));
+  const binds = useStore(keybinds);
+  const chatKey = primaryLabel('chat', lang, binds);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [quiet, setQuiet] = useState(false);
@@ -70,11 +71,18 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     close();
   };
 
+  /** The admin's notes name a mode by its name, and a command by its line from /help. */
+  const systemWho = (l: ChatLine) => (l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.text);
+  const adminHelp = (l: ChatLine) =>
+    l.system === 'adminHelp' || l.system === 'adminUsage'
+      ? t(`adminHelp_${l.text}` as MessageKey, { up: primaryLabel('jump', lang, binds) ?? '—', down: primaryLabel('flyDown', lang, binds) ?? '—' })
+      : '';
+
   const render = (l: ChatLine) => {
     if (l.kind === 'system') {
       return (
         <div key={l.id} className="chat-line chat-system">
-          {t(`chatSystem_${l.system}` as MessageKey, { who: l.text, track: l.text })}
+          {t(`chatSystem_${l.system}` as MessageKey, { who: systemWho(l), track: l.text, desc: adminHelp(l) })}
         </div>
       );
     }

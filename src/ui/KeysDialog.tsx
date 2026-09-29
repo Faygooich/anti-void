@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
+import { useApp } from '../app/App';
 import { bindsAreDefault, keybinds, keyLabel, resetKeyBinds, setKeyBind, type KeyAction } from '../game/input/keybinds';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
 import { Button } from './primitives/controls';
 import { Dialog } from './primitives/Dialog';
 
-const GROUPS: { id: 'move' | 'act' | 'camera' | 'ui'; actions: KeyAction[] }[] = [
+type Group = { id: 'move' | 'act' | 'camera' | 'ui' | 'admin'; actions: KeyAction[] };
+
+const GROUPS: Group[] = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'run', 'jump'] },
   { id: 'act', actions: ['interact', 'emote1', 'emote2', 'emote3', 'emote4'] },
   { id: 'camera', actions: ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut'] },
   { id: 'ui', actions: ['chat', 'hideUi'] },
 ];
+/** Only the admin flies, so only the admin sees its key. */
+const ADMIN_GROUP: Group = { id: 'admin', actions: ['flyDown'] };
 
 type Slot = { action: KeyAction; slot: 0 | 1 };
 
@@ -21,6 +26,8 @@ type Slot = { action: KeyAction; slot: 0 | 1 };
 export function KeysDialog(props: { open: boolean; onClose(): void }) {
   const { t, lang } = useI18n();
   const binds = useStore(keybinds);
+  const admin = useStore(useApp().backend)?.account.role === 'admin';
+  const groups = admin ? [...GROUPS, ADMIN_GROUP] : GROUPS;
   const [capturing, setCapturing] = useState<Slot | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -79,7 +86,7 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
           <span className="tiny muted">{t('keysIntro')}</span>
         </div>
         <div className="keys-list scroll">
-          {GROUPS.map((g) => (
+          {groups.map((g) => (
             <section key={g.id} className="keys-group">
               <div className="keys-row keys-head tiny muted">
                 <span>{t(`keysGroup_${g.id}`)}</span>

@@ -1,4 +1,5 @@
 import { MOVEMENT } from '../../config/player';
+import { LIMITS } from '../../model/schemas';
 import type { AnimationProfile, EmoteId } from '../../types/character';
 import type { MotionState, PlayerState } from '../../types/player';
 import type { RoomDimensions } from '../../types/subspace';
@@ -31,6 +32,8 @@ export class LocalPlayer {
    * x to the right and z towards the camera. Keys win whenever any movement key is held.
    */
   touch: { x: number; z: number; run: boolean } | null = null;
+  /** The admin's modes: through walls, flying (jump up, flyDown down), the Moon's gravity. */
+  mods = { noclip: false, fly: false, moon: false };
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -92,8 +95,12 @@ export class LocalPlayer {
     if (Math.abs(this.vx) < 1e-3) this.vx = 0;
     if (Math.abs(this.vz) < 1e-3) this.vz = 0;
 
+    const { noclip, fly, moon } = this.mods;
     // Objects stop the body only where their heights overlap: jump over them, walk under them.
-    const moved = moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, { y: this.y, height: bodyHeight });
+    // Through walls nothing stops it; it only stays where the network can still say where it is.
+    const moved = noclip
+      ? { x: clampWorld(this.x + this.vx * dt), z: clampWorld(this.z + this.vz * dt), touched: [] as string[] }
+      : moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, { y: this.y, height: bodyHeight });
     // Kill velocity into walls so the Матия doesn't "push" against them forever.
     if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = 0;
     if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = 0;
@@ -101,9 +108,17 @@ export class LocalPlayer {
     this.z = moved.z;
 
     // Stand on the floor or on top of an object; fall when walking off its edge.
-    const ground = groundAt(this.x, this.z, this.y, MOVEMENT.radius, boxes);
-    if (this.vy > 0 || this.y > ground.y + 1e-3) {
-      this.vy -= MOVEMENT.gravity * dt;
+    const ground = groundAt(this.x, this.z, this.y, MOVEMENT.radius, noclip ? [] : boxes);
+    if (fly) {
+      // Hanging in the air: up and down ease in like walking does.
+      const up = this.enabled ? (keys.isDown('jump') ? 1 : 0) - (keys.isDown('flyDown') ? 1 : 0) : 0;
+      const ty = up * FLY_SPEED * (this.running ? MOVEMENT.runMultiplier : 1);
+      this.vy += (ty - this.vy) * damp(up ? MOVEMENT.acceleration : MOVEMENT.deceleration, dt);
+      if (Math.abs(this.vy) < 1e-3) this.vy = 0;
+      this.y = Math.max(ground.y, this.y + this.vy * dt);
+      if (this.y === ground.y && this.vy < 0) this.vy = 0;
+    } else if (this.vy > 0 || this.y > ground.y + 1e-3) {
+      this.vy -= MOVEMENT.gravity * (moon ? MOON_GRAVITY : 1) * dt;
       this.y += this.vy * dt;
       if (this.y <= ground.y && this.vy <= 0) {
         this.y = ground.y;
@@ -115,7 +130,7 @@ export class LocalPlayer {
       this.vy = 0;
     }
     // The ceiling stops a jump.
-    const ceiling = Math.max(0, room.height - bodyHeight);
+    const ceiling = noclip ? LIMITS.worldCoord - 1 : Math.max(0, room.height - bodyHeight);
     if (this.y > ceiling) {
       this.y = ceiling;
       this.vy = Math.min(0, this.vy);
@@ -129,7 +144,13 @@ export class LocalPlayer {
   }
 
   jump(): void {
-    if (this.enabled && this.grounded) this.vy = MOVEMENT.jumpVelocity;
+    // Flying, the held key lifts instead.
+    if (this.enabled && this.grounded && !this.mods.fly) this.vy = MOVEMENT.jumpVelocity * (this.mods.moon ? MOON_JUMP : 1);
+  }
+
+  /** The admin's teleport: anywhere, walls or not — only the network's limits apply. */
+  teleportFree(x: number, z: number): void {
+    this.teleport(clampWorld(x), clampWorld(z));
   }
 
   snapshot(): PlayerState {
@@ -142,6 +163,15 @@ export class LocalPlayer {
     };
   }
 }
+
+/** Admin flight speed, m/s (the run key makes it faster, as on foot). */
+const FLY_SPEED = 3;
+/** On the Moon a jump floats: much weaker gravity, a slightly stronger push. */
+const MOON_GRAVITY = 0.25;
+const MOON_JUMP = 1.15;
+
+/** Positions past this can't be sent (the schema's limit). */
+const clampWorld = (v: number) => Math.max(-(LIMITS.worldCoord - 1), Math.min(LIMITS.worldCoord - 1, v));
 
 /** Centimetre precision is plenty and keeps movement messages small. */
 const round = (v: number) => Math.round(v * 100) / 100;

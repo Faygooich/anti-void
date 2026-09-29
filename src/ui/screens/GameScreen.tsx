@@ -129,6 +129,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
   const pointerLocked = useStore(game.stores.pointerLocked);
+  const adminModes = useStore(game.stores.adminModes);
   const [firstPersonHint, setFirstPersonHint] = useState(false);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);
@@ -316,6 +317,11 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
             <span className="muted">{t('yourMatia')}:</span> <strong style={{ fontWeight: 500 }}>{props.character.name}</strong>
           </div>
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
+          {adminModes.length > 0 && (
+            <div className="chip">
+              <span className="muted">{t('adminModes')}:</span> {adminModes.map((m) => t(`adminMode_${m}` as MessageKey).toLowerCase()).join(' · ')}
+            </div>
+          )}
           <span className="tiny muted">
             {room.name}
             {role !== 'guest' ? ` · ${t(`role_${role}` as MessageKey)}` : ''}
@@ -572,6 +578,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     if (!canvas) return;
     const g = new GameSession(canvas, props.session, props.character, app.persistence.assets, arrivalRef.current);
     g.setSelfUsername(app.backend.get()?.account.username ?? '');
+    g.setAdmin(app.backend.get()?.account.role === 'admin');
     setGame(g);
     app.game = g;
     // A Blinkie was used: the controller carries you through.

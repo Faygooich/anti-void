@@ -5,7 +5,8 @@ export interface PointerHandlers {
   onDrag(dx: number, dy: number, dt: number): void;
   onDragEnd(): void;
   /** A press that didn't travel: a click at normalised device coordinates. */
-  onClick(ndcX: number, ndcY: number): void;
+  /** `alt`: Alt was held (the admin's click-teleport). */
+  onClick(ndcX: number, ndcY: number, alt: boolean): void;
   onWheel(steps: number): void;
   onHover?(ndcX: number, ndcY: number): void;
   /** Two fingers: distance scale since the last move (< 1 = fingers apart = come closer). */
@@ -161,7 +162,7 @@ export class PointerInput {
     if (this.locked) {
       // Held by the lock, the pointer is always "under the crosshair": the middle of the view.
       // (The press that asked for the lock doesn't count.)
-      if (e.type === 'pointerup' && e.button === 0 && !this.down?.noClick) this.handlers.onClick(0, 0);
+      if (e.type === 'pointerup' && e.button === 0 && !this.down?.noClick) this.handlers.onClick(0, 0, e.altKey);
       if (this.dragging) this.handlers.onDragEnd();
       this.el.style.cursor = '';
       this.down = null;
@@ -181,7 +182,7 @@ export class PointerInput {
       if (!this.down.pan) this.handlers.onDragEnd();
     } else if (e.type === 'pointerup' && e.button === 0 && !this.down.noClick) {
       const [x, y] = this.ndc(e);
-      this.handlers.onClick(x, y);
+      this.handlers.onClick(x, y, e.altKey);
     }
     this.el.style.cursor = '';
     this.down = null;
