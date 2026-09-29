@@ -185,6 +185,7 @@ const pBefore = before.find((b) => b.id === 'o_p');
 if (o.find((b) => b.id === 'o_p').y !== pBefore.y) fail('Z moved the poster up or down its wall');
 if (Math.abs(o.find((b) => b.id === 'o_a').z - o.find((b) => b.id === 'o_b').z) > 1e-6) fail('the standing members lost their spacing');
 // Far past the wall: stops where the first member reaches the edge, and keeps the shape.
+const beforeEdge = await objects();
 await typeInto(await field('X'), '99');
 o = await objects();
 const room = await page.evaluate(() => window.__antiVoid.screen.get().session.client.state.subspace.room);
@@ -194,6 +195,16 @@ const gap = o.find((b) => b.id === 'o_b').x - o.find((b) => b.id === 'o_a').x;
 if (Math.abs(gap - 1.5) > 1e-6) fail(`the group got squashed at the wall: gap ${gap}`);
 if (!(await page.evaluate(() => document.querySelector('.object-panel').textContent.includes('упёрлась в край')))) fail('no hint about the edge');
 await shot('05-moved-to-edge');
+// One Ctrl+Z takes the whole group's move back, one Ctrl+Y redoes it.
+await blur();
+await combo('Control', 'KeyZ');
+o = await objects();
+for (const id of ['o_a', 'o_b', 'o_p']) if (o.find((b) => b.id === id).x !== beforeEdge.find((b) => b.id === id).x) fail(`one Ctrl+Z did not move ${id} back`);
+await combo('Control', 'KeyY');
+o = await objects();
+if (Math.abs(Math.max(o.find((b) => b.id === 'o_a').x, o.find((b) => b.id === 'o_b').x) - room.width / 2) > 1e-6) fail('Ctrl+Y did not redo the group move');
+await page.evaluate((id) => window.__antiVoid.game.selectGroup(id), gid);
+await sleep(500);
 log('move ok');
 
 // Rename.
@@ -232,6 +243,12 @@ if (e.multi?.length !== 3) fail(`after ungrouping the objects are not picked: ${
 await combo('Delete');
 o = await objects();
 if (o.length !== 4) fail(`Delete on three picked: ${o.length} left`);
+await combo('Control', 'KeyZ');
+o = await objects();
+if (o.length !== 7) fail(`one Ctrl+Z after deleting three: ${o.length} objects`);
+await combo('Control', 'KeyY');
+o = await objects();
+if (o.length !== 4) fail(`Ctrl+Y after that: ${o.length} objects`);
 log('copy / ungroup / delete ok');
 
 // «Выбрать несколько» without Ctrl (as on a phone): the loose object joins the group's objects.

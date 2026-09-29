@@ -33,12 +33,14 @@ function whenReady(client: Client, ready: () => boolean, then: () => void): void
   };
 }
 
-/** Sends the objects that differ from what the room holds now. */
+/** Sends the objects that differ from what the room holds now — one step for Ctrl+Z. */
 function sendChanged(client: Client, next: readonly SubspaceObject[]): void {
-  for (const o of next) {
-    const now = client.state.getObject(o.id);
-    if (now && JSON.stringify(now) !== JSON.stringify(o)) client.updateObject(o);
-  }
+  client.history.together(() => {
+    for (const o of next) {
+      const now = client.state.getObject(o.id);
+      if (now && JSON.stringify(now) !== JSON.stringify(o)) client.updateObject(o);
+    }
+  });
 }
 
 /**
@@ -81,14 +83,19 @@ export function leaveGroup(game: GameSession, obj: SubspaceObject): void {
 }
 
 function deleteAll(game: GameSession, ids: readonly string[]): void {
-  for (const id of ids) game.session.client.deleteObject(id);
+  const client = game.session.client;
+  client.history.together(() => {
+    for (const id of ids) client.deleteObject(id);
+  });
   game.select(null);
 }
 
 function duplicateAll(game: GameSession, group: GroupInfo): void {
   const client = game.session.client;
   const copies = duplicateGroup(group.members, client.state.subspace.room);
-  for (const c of copies) client.createObject(c);
+  client.history.together(() => {
+    for (const c of copies) client.createObject(c);
+  });
   const groupId = copies[0]?.group?.id;
   if (groupId) whenReady(client, () => groupsOf(client.state.subspace.objects).get(groupId)?.members.length === copies.length, () => game.selectGroup(groupId));
 }
