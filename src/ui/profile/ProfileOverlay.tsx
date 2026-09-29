@@ -21,6 +21,8 @@ import { Dialog } from '../primitives/Dialog';
 import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
 import { FrameGuide, PanelFrameGuide } from './guides';
 import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
+import { StickerComposer, StickerLayer, type StickerToPlace } from './Stickers';
+import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon } from '../icons';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
@@ -164,6 +166,7 @@ export function ProfileOverlay() {
           <ProfilePage
             onRoomsChange={(rooms) => setLoaded({ username: view.username, view: { ...view, rooms } })}
             onMatiasChange={(matias) => setLoaded({ username: view.username, view: { ...view, matias } })}
+            onStickersChange={(stickers) => setLoaded({ username: view.username, view: { ...view, stickers } })}
             view={view}
             profile={draft ?? view.profile}
             assets={app.persistence.assets}
@@ -232,11 +235,37 @@ function ProfilePage(props: {
   onEdit(): void;
   onRoomsChange(rooms: Record<string, ShowcaseRoom>): void;
   onMatiasChange(matias: Record<string, CharacterData>): void;
+  onStickersChange(stickers: Sticker[]): void;
 }) {
   const app = useApp();
   const { t, lang } = useI18n();
   const { view, profile, editing } = props;
   const serverUrl = useStore(app.serverUrl);
+  const backend = useStore(app.backend);
+  const [composing, setComposing] = useState(false);
+  const [placing, setPlacing] = useState<StickerToPlace | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [stickersHidden, setStickersHidden] = useState(false);
+  const me = backend?.account;
+  const canSticker = props.own || view.profile.stickers.open;
+  const stickTo = async (place: StickerPlace) => {
+    if (!placing) return;
+    setPosting(true);
+    try {
+      const meta = await props.assets.importFile(placing.blob, 'sticker.png', 'image');
+      const r = await app.postSticker(view.username, { drawing: meta.id, caption: placing.caption, style: placing.style, place });
+      if (!r) return;
+      props.onStickersChange([...view.stickers.filter((s) => !r.archived.includes(s.id)), r.sticker]);
+      setPlacing(null);
+      setStickersHidden(false);
+      app.notify('stickerStuck');
+    } finally {
+      setPosting(false);
+    }
+  };
+  const removeSticker = async (s: Sticker) => {
+    if (await app.deleteSticker(view.username, s.id)) props.onStickersChange(view.stickers.filter((o) => o.id !== s.id));
+  };
   const [copied, setCopied] = useState(false);
   const [pop, setPop] = useState<Pop>(null);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
@@ -270,7 +299,7 @@ function ProfilePage(props: {
       {bg && <div className="pf-bg" style={bg} aria-hidden />}
       {profile.background.kind === 'image' && profile.background.dim > 0 && <div className="pf-dim" style={{ opacity: profile.background.dim }} aria-hidden />}
       <article className="pf-card">
-        <header className="profile-head pf-panel">
+        <header className="profile-head pf-panel" data-anchor={HEAD_ANCHOR}>
           <div className="pf-avatar-anchor" ref={setAvatarAnchor}>
             <ProfileAvatar view={view} profile={profile} assets={props.assets} editing={editing} onOpen={() => setPop(pop === 'avatar' ? null : 'avatar')} />
             {editing && pop === 'avatar' && (
@@ -312,6 +341,17 @@ function ProfilePage(props: {
                   <Button size="sm" variant="primary" tabIndex={-1}>
                     {t('profileEdit')}
                   </Button>
+                  {/* The same buttons as when looking, so nothing moves. */}
+                  {canSticker && (
+                    <Button size="sm" tabIndex={-1}>
+                      {t('profileStickerAdd')}
+                    </Button>
+                  )}
+                  {view.stickers.length > 0 && (
+                    <Button size="sm" variant="ghost" tabIndex={-1}>
+                      {t(stickersHidden ? 'profileStickersShow' : 'profileStickersHide', { n: view.stickers.length })}
+                    </Button>
+                  )}
                 </div>
               </FontRow>
             ) : (
@@ -322,6 +362,16 @@ function ProfilePage(props: {
                 {props.own && (
                   <Button size="sm" variant="primary" onClick={props.onEdit}>
                     {t('profileEdit')}
+                  </Button>
+                )}
+                {canSticker && (
+                  <Button size="sm" disabled={!!placing} onClick={() => setComposing(true)}>
+                    {t('profileStickerAdd')}
+                  </Button>
+                )}
+                {view.stickers.length > 0 && (
+                  <Button size="sm" variant="ghost" onClick={() => setStickersHidden(!stickersHidden)}>
+                    {t(stickersHidden ? 'profileStickersShow' : 'profileStickersHide', { n: view.stickers.length })}
                   </Button>
                 )}
               </div>
@@ -339,8 +389,27 @@ function ProfilePage(props: {
           onRoomsChange={props.onRoomsChange}
           onMatiasChange={props.onMatiasChange}
         />
+        <StickerLayer
+          stickers={view.stickers}
+          assets={props.assets}
+          hidden={stickersHidden || !!editing}
+          placing={editing ? null : placing}
+          busy={posting}
+          canDelete={(s) => props.own || s.authorId === me?.id || (!!me && me.role !== 'user')}
+          onDelete={(s) => void removeSticker(s)}
+          onPlace={(p) => void stickTo(p)}
+          onCancelPlacing={() => setPlacing(null)}
+        />
         <div className="pf-pop-layer" ref={setLayer} />
       </article>
+      <StickerComposer
+        open={composing}
+        onClose={() => setComposing(false)}
+        onDone={(s) => {
+          setComposing(false);
+          setPlacing(s);
+        }}
+      />
     </div>
     </PopLayer.Provider>
   );
@@ -1047,6 +1116,7 @@ function Blocks(props: BlocksProps) {
           key={b.id}
           className="profile-section pf-panel pf-block"
           data-block={b.type}
+          data-anchor={b.id}
           data-drag={drag?.from === i ? 'from' : undefined}
           data-drop={drag && drag.to === i && drag.from !== i ? (drag.to > drag.from ? 'after' : 'before') : undefined}
         >

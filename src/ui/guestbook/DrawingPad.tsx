@@ -16,7 +16,9 @@ export interface DrawingPadHandle {
  * A tiny canvas for a doodle in a guestbook — pen, a few colours, white as the eraser. A picture
  * handed in as `image` (e.g. dropped on the form) is painted in, fitted, to draw over.
  */
-export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(function DrawingPad(props, ref) {
+export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null; width?: number; height?: number; className?: string }>(function DrawingPad(props, ref) {
+  const W = props.width ?? DRAWING_W;
+  const H = props.height ?? DRAWING_H;
   const { t } = useI18n();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [color, setColor] = useState(COLORS[0]!);
@@ -26,7 +28,7 @@ export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(
 
   const ctx = () => canvas.current!.getContext('2d')!;
   const clear = () => {
-    ctx().clearRect(0, 0, DRAWING_W, DRAWING_H);
+    ctx().clearRect(0, 0, W, H);
     drawn.current = false;
   };
   useImperativeHandle(ref, () => ({
@@ -42,11 +44,11 @@ export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(
       .then((bmp) => {
         if (!alive || !canvas.current) return bmp.close();
         const c = ctx();
-        const k = Math.min(DRAWING_W / bmp.width, DRAWING_H / bmp.height);
+        const k = Math.min(W / bmp.width, H / bmp.height);
         const w = bmp.width * k;
         const h = bmp.height * k;
         c.globalCompositeOperation = 'source-over';
-        c.drawImage(bmp, (DRAWING_W - w) / 2, (DRAWING_H - h) / 2, w, h);
+        c.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
         bmp.close();
         drawn.current = true;
       })
@@ -54,11 +56,11 @@ export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(
     return () => {
       alive = false;
     };
-  }, [props.image]);
+  }, [props.image, W, H]);
 
   const point = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) * DRAWING_W) / r.width, y: ((e.clientY - r.top) * DRAWING_H) / r.height };
+    return { x: ((e.clientX - r.left) * W) / r.width, y: ((e.clientY - r.top) * H) / r.height };
   };
   const stroke = (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const c = ctx();
@@ -79,9 +81,10 @@ export const DrawingPad = forwardRef<DrawingPadHandle, { image?: File | null }>(
     <div className="stack-sm">
       <canvas
         ref={canvas}
-        width={DRAWING_W}
-        height={DRAWING_H}
-        className="drawing-pad"
+        width={W}
+        height={H}
+        className={`drawing-pad ${props.className ?? ''}`}
+        style={{ aspectRatio: `${W} / ${H}` }}
         onPointerDown={(e) => {
           (e.target as HTMLElement).setPointerCapture(e.pointerId);
           last.current = point(e);

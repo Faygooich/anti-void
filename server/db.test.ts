@@ -154,6 +154,42 @@ describe('profiles', () => {
   });
 });
 
+describe('stickers', () => {
+  it('past 20 the oldest not pinned go to the archive; names follow a rename', async () => {
+    const db = new AppDatabase(':memory:');
+    const ann = (await db.createUser('ann_stick', 'secret-pass'))!;
+    const bob = (await db.createUser('bob_stick', 'secret-pass'))!;
+    const at = Date.parse('2026-09-01T00:00:00Z');
+    const sticker = (n: number, pinned = false) => ({
+      id: `st_${n}`,
+      authorId: bob.id,
+      username: 'bob_stick',
+      matiaName: 'Боб',
+      drawing: 'd'.repeat(64),
+      caption: `#${n}`,
+      style: 'cut' as const,
+      place: { anchor: 'head', x: 0.5, y: 0.5, rot: 0, scale: 1 },
+      pinned,
+      createdAt: new Date(at + n * 1000).toISOString(),
+    });
+    for (let n = 0; n < 20; n++) expect(db.addSticker(ann.id, sticker(n, n === 0))).toEqual([]);
+    // The first is pinned: the second oldest goes.
+    expect(db.addSticker(ann.id, sticker(20))).toEqual(['st_1']);
+    const hanging = db.stickers(ann.id);
+    expect(hanging).toHaveLength(20);
+    expect(hanging[0]).toMatchObject({ id: 'st_0', pinned: true });
+    expect(hanging.some((s) => s.id === 'st_1')).toBe(false);
+    expect(db.stickerLastPost(ann.id, bob.id)).toBe(at + 20_000);
+    expect(db.stickerAssetIds()).toEqual(['d'.repeat(64)]);
+
+    db.renameUser(bob.id, 'bobby_stick');
+    expect(db.sticker(ann.id, 'st_5')?.username).toBe('bobby_stick');
+    db.removeSticker(ann.id, 'st_5');
+    expect(db.sticker(ann.id, 'st_5')).toBeNull();
+    db.close();
+  });
+});
+
 describe('showcases', () => {
   it('only owners and co-editors may show a subspace; closed ones stay hidden from strangers', async () => {
     const db = new AppDatabase(':memory:');

@@ -7,6 +7,7 @@ import { connectServer } from '../network/server/ServerConnection';
 import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
+import type { Sticker, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView } from '../model/profile';
@@ -290,6 +291,29 @@ export class ServerBackend implements Backend {
     await this.upload(profileAssetIds(profile));
     const r = await this.api<{ profile: ProfileData }>('/me/profile', { method: 'PUT', body: JSON.stringify(profile) });
     return r.profile;
+  }
+
+  /**
+   * Sticks a sticker on a player's profile (the drawing uploaded first): it and the ids of the
+   * stickers that went to the archive, or why not ('tooFast' with when it is possible, 'closed').
+   */
+  async postSticker(owner: string, draft: StickerDraft): Promise<{ sticker: Sticker; archived: string[] } | { error: 'tooFast'; retryAt: number } | { error: 'closed' | 'server' }> {
+    await this.upload([draft.drawing]);
+    const r = await call<{ sticker: Sticker; archived: string[] }>(`${this.url}/api/users/${encodeURIComponent(owner)}/stickers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    }).catch(() => null);
+    if (!r) return { error: 'server' };
+    if (r.ok) return r.body;
+    const body = r.body as { error?: string; retryAt?: unknown };
+    if (r.status === 401) throw new BackendError('unauthorized');
+    if (body.error === 'tooFast') return { error: 'tooFast', retryAt: typeof body.retryAt === 'number' ? body.retryAt : Date.now() };
+    return { error: body.error === 'closed' ? 'closed' : 'server' };
+  }
+
+  async deleteSticker(owner: string, id: string): Promise<void> {
+    await this.api(`/users/${encodeURIComponent(owner)}/stickers/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   /** Sets (the picture uploaded first) or removes a subspace's cover. */

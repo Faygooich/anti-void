@@ -1907,3 +1907,121 @@ div.pf-image-frame {
 .pf-lightbox-nav {
   align-items: center;
 }
+
+/* ── stickers on a profile ──────────────────────────────── */
+/* Over the whole card; clicks go through except on the stickers. Under the popovers. */
+.pf-sticker-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: clip;
+  overflow-clip-margin: 24px;
+}
+.pf-sticker {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.pf-sticker[data-open],
+.pf-sticker-placing {
+  z-index: 2;
+}
+.pf-sticker-btn,
+.pf-sticker-drag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: auto;
+  cursor: pointer;
+  line-height: 0;
+}
+.pf-sticker-drag {
+  cursor: grab;
+  touch-action: none;
+}
+.pf-sticker-drag:active {
+  cursor: grabbing;
+}
+.pf-sticker-pic {
+  display: block;
+  transition: transform var(--dur-quick, 0.15s) var(--ease-soft, ease);
+}
+.pf-sticker-pic img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+/* A cut-out: a white edge around what is drawn, and a soft shadow under it. */
+.pf-sticker-pic[data-style='cut'] img {
+  filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(0 3px 5px rgb(0 0 0 / 0.35));
+}
+/* A paper note: the drawing on a white slip. */
+.pf-sticker-pic[data-style='paper'] {
+  padding: 6px;
+  background: #fffdf7;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2), 0 6px 14px rgb(0 0 0 / 0.22);
+}
+.pf-sticker-btn:hover .pf-sticker-pic,
+.pf-sticker[data-open] .pf-sticker-pic {
+  scale: 1.04;
+}
+.pf-sticker-card {
+  position: absolute;
+  left: 0;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+  background: var(--surface-solid);
+  color: var(--text);
+  font-family: var(--font);
+}
+.pf-sticker-caption {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pf-sticker-place-bar {
+  max-width: 260px;
+  text-align: center;
+  align-items: center;
+}
+.pf-sticker-turn {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: var(--accent, #4d59c4);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.pf-sticker-placing .pf-sticker-pic {
+  transition: none;
+  outline: 2px dashed var(--accent, #4d59c4);
+  outline-offset: 6px;
+}
+/* The drawing pad shows what the sticker will be: see-through (a cut-out) or on paper. */
+.pf-sticker-pad-wrap {
+  align-self: center;
+  width: min(300px, 100%);
+}
+.pf-sticker-pad-wrap .drawing-pad {
+  max-width: none;
+}
+.pf-sticker-pad-wrap[data-style='cut'] .drawing-pad {
+  background: repeating-conic-gradient(#eceae6 0 25%, #fff 0 50%) 0 0 / 20px 20px;
+}

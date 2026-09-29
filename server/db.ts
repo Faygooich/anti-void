@@ -6,6 +6,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerStyle } from '../src/model/stickers';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
@@ -208,6 +209,23 @@ CREATE TABLE IF NOT EXISTS profiles (
   data TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile_stickers (
+  id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  matia_name TEXT NOT NULL,
+  drawing TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  style TEXT NOT NULL,
+  place TEXT NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  hanging INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  created_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stickers_owner ON profile_stickers(owner_id, hanging, created_ms);
+CREATE INDEX IF NOT EXISTS stickers_author ON profile_stickers(owner_id, author_id, created_ms);
 CREATE TABLE IF NOT EXISTS handle_renames (
   subspace_id TEXT NOT NULL,
   owner_id TEXT NOT NULL,
@@ -337,6 +355,35 @@ const toEntry = (r: GuestbookDbRow): GuestbookEntry => ({
   link: r.link,
   createdAt: r.created_at,
 });
+
+interface StickerDbRow {
+  id: string;
+  author_id: string;
+  username: string;
+  matia_name: string;
+  drawing: string;
+  caption: string;
+  style: string;
+  place: string;
+  pinned: number;
+  created_at: string;
+}
+
+const toSticker = (r: StickerDbRow): Sticker => {
+  const place = stickerPlaceSchema.safeParse(JSON.parse(r.place));
+  return {
+    id: r.id,
+    authorId: r.author_id,
+    username: r.username,
+    matiaName: r.matia_name,
+    drawing: r.drawing,
+    caption: r.caption,
+    style: r.style === 'paper' ? 'paper' : ('cut' satisfies StickerStyle),
+    place: place.success ? place.data : { anchor: 'head', x: 0.5, y: 0.5, rot: 0, scale: 1 },
+    pinned: r.pinned !== 0,
+    createdAt: r.created_at,
+  };
+};
 
 /**
  * The Anti-void server database (SQLite through node:sqlite — no native modules to build).
@@ -513,6 +560,7 @@ export class AppDatabase {
         this.stmt('UPDATE users SET username = ? WHERE id = ?').run(username, userId);
         this.stmt('UPDATE subspace_members SET username = ? WHERE user_id = ?').run(username, userId);
         this.stmt('UPDATE guestbook_entries SET username = ? WHERE author_id = ?').run(username, userId);
+        this.stmt('UPDATE profile_stickers SET username = ? WHERE author_id = ?').run(username, userId);
       });
       return true;
     } catch {
@@ -754,6 +802,55 @@ export class AppDatabase {
     this.stmt('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
   }
 
+  // ── stickers on profiles ────────────────────────────────────
+  /** The stickers on a profile now, oldest first. */
+  stickers(ownerId: string): Sticker[] {
+    return (this.stmt('SELECT * FROM profile_stickers WHERE owner_id = ? AND hanging = 1 ORDER BY created_ms').all(ownerId) as unknown as StickerDbRow[]).map(toSticker);
+  }
+
+  sticker(ownerId: string, id: string): Sticker | null {
+    const r = this.stmt('SELECT * FROM profile_stickers WHERE owner_id = ? AND id = ?').get(ownerId, id) as unknown as StickerDbRow | undefined;
+    return r ? toSticker(r) : null;
+  }
+
+  /**
+   * Sticks a sticker on. Past STICKERS_HANGING_MAX the oldest ones not pinned go to the archive;
+   * returns their ids.
+   */
+  addSticker(ownerId: string, s: Sticker): string[] {
+    return this.tx(() => {
+      this
+        .stmt(
+          `INSERT INTO profile_stickers(id, owner_id, author_id, username, matia_name, drawing, caption, style, place, pinned, hanging, created_at, created_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        )
+        .run(s.id, ownerId, s.authorId, s.username, s.matiaName, s.drawing, s.caption, s.style, JSON.stringify(s.place), s.pinned ? 1 : 0, s.createdAt, Date.parse(s.createdAt));
+      const hanging = this.stmt('SELECT id, pinned FROM profile_stickers WHERE owner_id = ? AND hanging = 1 ORDER BY created_ms').all(ownerId) as { id: string; pinned: number }[];
+      const archived: string[] = [];
+      for (const h of hanging) {
+        if (hanging.length - archived.length <= STICKERS_HANGING_MAX) break;
+        if (h.pinned || h.id === s.id) continue;
+        archived.push(h.id);
+      }
+      for (const id of archived) this.stmt('UPDATE profile_stickers SET hanging = 0 WHERE id = ?').run(id);
+      return archived;
+    });
+  }
+
+  removeSticker(ownerId: string, id: string): void {
+    this.stmt('DELETE FROM profile_stickers WHERE owner_id = ? AND id = ?').run(ownerId, id);
+  }
+
+  /** When this author last stuck a sticker on this profile (ms), or null. */
+  stickerLastPost(ownerId: string, authorId: string): number | null {
+    const r = this.stmt('SELECT MAX(created_ms) AS t FROM profile_stickers WHERE owner_id = ? AND author_id = ?').get(ownerId, authorId) as { t: number | null };
+    return r.t ?? null;
+  }
+
+  stickerAssetIds(): string[] {
+    return (this.stmt('SELECT DISTINCT drawing FROM profile_stickers').all() as { drawing: string }[]).map((r) => r.drawing);
+  }
+
   // ── profiles ────────────────────────────────────────────────
   profile(userId: string): ProfileData {
     const r = this.stmt('SELECT data FROM profiles WHERE user_id = ?').get(userId) as { data: string } | undefined;
@@ -991,7 +1088,6 @@ export class AppDatabase {
     return (this.stmt('SELECT user_id, id, data FROM matias').all() as { user_id: string; id: string; data: string }[]).map((r) => ({ userId: r.user_id, id: r.id, data: r.data }));
   }
 
-  /** Portraits and drawings in every guestbook (the main page's and every subspace's). */
   /** Sets or removes a subspace's cover picture. */
   setCover(id: string, asset: string | null): void {
     this.stmt('UPDATE subspaces SET cover = ? WHERE id = ?').run(asset, id);
@@ -1034,6 +1130,7 @@ export class AppDatabase {
     return rows.flatMap((r) => profileAssetIds(readProfile(JSON.parse(r.data))));
   }
 
+  /** Portraits and drawings in every guestbook (the main page's and every subspace's). */
   guestbookAssetIds(): string[] {
     const rows = this.stmt('SELECT portrait, drawing FROM guestbook_entries WHERE portrait IS NOT NULL OR drawing IS NOT NULL').all() as {
       portrait: string | null;

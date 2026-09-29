@@ -7,6 +7,7 @@ import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { STICKER_COOLDOWN_MS, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -330,8 +331,46 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         rooms: shown,
         matias: staged,
         activeMatiaId: owner.activeMatiaId,
+        stickers: db.stickers(owner.id),
       };
       return send(res, 200, view);
+    }
+
+    // ── stickers on a profile ──
+    if (parts[0] === 'users' && parts[1] && parts[2] === 'stickers') {
+      const user = requireUser(req);
+      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
+      if (!owner) throw new HttpError(404, 'notFound');
+      const own = owner.id === user.id;
+      if (method === 'POST' && !parts[3]) {
+        const draft = await readJson(req, stickerDraftSchema);
+        if (!own && !db.profile(owner.id).stickers.open) throw new HttpError(403, 'closed');
+        const last = db.stickerLastPost(owner.id, user.id);
+        if (!own && !isStaff(user) && last !== null && Date.now() - last < STICKER_COOLDOWN_MS) throw new HttpError(429, 'tooFast', { retryAt: last + STICKER_COOLDOWN_MS });
+        if (!(await assets.has(draft.drawing))) throw new HttpError(400, 'invalid');
+        const me = db.listMatias(user.id).find((m) => m.character.id === user.activeMatiaId)?.character;
+        const sticker: Sticker = {
+          id: newServerId('st_'),
+          authorId: user.id,
+          username: user.username,
+          matiaName: me?.name ?? '',
+          drawing: draft.drawing,
+          caption: draft.caption,
+          style: draft.style,
+          place: draft.place,
+          pinned: false,
+          createdAt: new Date().toISOString(),
+        };
+        const archived = db.addSticker(owner.id, sticker);
+        return send(res, 200, { sticker, archived });
+      }
+      if (method === 'DELETE' && parts[3]) {
+        const sticker = db.sticker(owner.id, parts[3]);
+        if (!sticker) throw new HttpError(404, 'notFound');
+        if (!own && sticker.authorId !== user.id && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        db.removeSticker(owner.id, sticker.id);
+        return send(res, 200, { ok: true });
+      }
     }
 
     // ── anti-void.ru/@name: a player or a subspace ──

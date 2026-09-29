@@ -25,13 +25,14 @@ function source(over: Partial<{ subspaces: { id: string; data: string }[]; matia
     guestbookAssetIds: () => over.guestbook ?? [id('c')],
     profileAssetIds: () => [id('f')],
     coverAssetIds: () => [id('9')],
+    stickerAssetIds: () => [id('8')],
   };
 }
 
 describe('collectAssetRefs', () => {
   it('gathers subspaces, Матии, guestbooks, profiles and live rooms', () => {
     const refs = collectAssetRefs(source(), [world(id('d'))]);
-    expect([...refs].sort()).toEqual([id('9'), id('a'), id('b'), id('c'), id('d'), id('f')]);
+    expect([...refs].sort()).toEqual([id('8'), id('9'), id('a'), id('b'), id('c'), id('d'), id('f')]);
   });
 
   it('throws when any row does not parse', () => {

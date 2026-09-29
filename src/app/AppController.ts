@@ -4,6 +4,7 @@ import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } 
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
+import type { Sticker, StickerDraft } from '../model/stickers';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
@@ -632,6 +633,35 @@ export class AppController {
     } catch (err) {
       this.fail(err);
       return null;
+    }
+  }
+
+  /** Sticks a sticker on a player's profile: the new sticker and the ids moved to the archive, or null after a toast. */
+  async postSticker(owner: string, draft: StickerDraft): Promise<{ sticker: Sticker; archived: string[] } | null> {
+    const b = this.server;
+    if (!b) return null;
+    try {
+      const r = await b.postSticker(owner, draft);
+      if (!('error' in r)) return r;
+      if (r.error === 'tooFast') this.notify('stickerTooFast', { min: Math.max(1, Math.ceil((r.retryAt - Date.now()) / 60_000)) }, 'error');
+      else if (r.error === 'closed') this.notify('stickerClosed', undefined, 'error');
+      else this.notify('somethingWrong', undefined, 'error');
+      return null;
+    } catch (err) {
+      this.fail(err);
+      return null;
+    }
+  }
+
+  async deleteSticker(owner: string, id: string): Promise<boolean> {
+    const b = this.server;
+    if (!b) return false;
+    try {
+      await b.deleteSticker(owner, id);
+      return true;
+    } catch (err) {
+      this.fail(err);
+      return false;
     }
   }
 

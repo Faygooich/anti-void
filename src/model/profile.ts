@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Sticker } from './stickers';
 import type { CharacterData } from '../types/character';
 
 /**
@@ -215,6 +216,8 @@ export const profileSchema = z.object({
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
   panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  /** Stickers from guests: whether others may stick new ones (the owner always may). */
+  stickers: z.object({ open: z.boolean().default(true) }).default(() => ({ open: true })),
   /** The blocks under the head, in order. «О себе» is one of them. */
   blocks: z
     .array(profileBlockSchema)
@@ -279,4 +282,6 @@ export interface ProfileView {
   matias: Record<string, CharacterData>;
   /** Which Матия the player plays as now. */
   activeMatiaId: string | null;
+  /** The stickers on the profile now, oldest first. */
+  stickers: Sticker[];
 }
