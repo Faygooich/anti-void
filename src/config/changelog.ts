@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'У Матии появилась новая часть тела — головной убор. Нарисуйте шапку, кепку или корону в Редакторе Матии → «Головной убор» и включите «Есть головной убор». Он держится на голове и двигается вместе с ней.',
         'Сбоку длинного профиля больше нет полосы прокрутки. Листайте его колесом мыши, тачпадом или пальцем. Пока ниже есть что посмотреть, нижний край окна плавно растворяется.',
+        'Гостевая книга сабспейса больше не открывается сама, когда вы прячете интерфейс клавишей F1. Раньше после первого же визита в книгу её окно всплывало при каждом нажатии.',
       ],
     },
     en: {
@@ -31,6 +32,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'Your Matia has a new body part: headwear. Draw a hat, a cap or a crown in the Matia editor → «Headwear» and turn on «Has headwear». It stays on the head and moves with it.',
         'A long profile no longer has a scrollbar along its side. Scroll it with the mouse wheel, the touchpad or a finger. While there is more below, the bottom edge of the window gently fades out.',
+        'A subspace’s guestbook no longer opens by itself when you hide the interface with F1. Before, once you had looked into the book, its window popped up on every press.',
       ],
     },
   },
