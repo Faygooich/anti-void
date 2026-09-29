@@ -908,7 +908,6 @@ if (STEP === null || process.env.STEP === '8b') {
   const labels = await page.$$eval('.pf-stage-label', (els) => els.map((e) => e.textContent));
   check(labels.length === 3, `three Матии on the stage (${labels.length})`);
   check(labels.some((l) => l.includes('Дива')) && labels.some((l) => l.includes('Соня')), 'each shows its temperament');
-  check(labels.filter((l) => l.includes('★')).length === 1, 'the one played now has a star');
   check(!!(await page.$('.pf-block[data-block="matias"] .pf-stage-canvas')), 'the stage is drawn on one canvas');
   // 80 characters stay in their own column: the note wraps instead of running under a neighbour.
   const long = 'очень-длинная-подпись-без-пробелов-и-ещё-несколько-слов чтобы было восемьдесят!!';
@@ -925,7 +924,7 @@ if (STEP === null || process.env.STEP === '8b') {
     await page.evaluate(() => [...document.querySelectorAll('.pf-stage-label')].find((l) => l.textContent.includes('Соня')).querySelector('.pf-stage-tools button').click());
     await sleep(200);
   }
-  const order = await page.$$eval('.pf-stage-name', (els) => els.map((e) => e.textContent.replace('★', '')));
+  const order = await page.$$eval('.pf-stage-name', (els) => els.map((e) => e.textContent));
   check(order[0] === 'Соня e2e', `← moves a Матия along the stage (${order.join(', ')})`);
   await sleep(1500);
   await shot('8b-01-editing');

@@ -1395,14 +1395,7 @@ function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
             <div key={entry.id} className="pf-stage-label" data-missing={character ? undefined : ''}>
               {character ? (
                 <>
-                  <strong className="pf-stage-name ellipsis">
-                    {character.name}
-                    {entry.id === view.activeMatiaId && (
-                      <span className="pf-stage-active" title={t('profileMatiaActive')}>
-                        ★
-                      </span>
-                    )}
-                  </strong>
+                  <strong className="pf-stage-name ellipsis">{character.name}</strong>
                   <span className="tiny pf-muted pf-caption ellipsis">{temperName(character, lang)}</span>
                 </>
               ) : (

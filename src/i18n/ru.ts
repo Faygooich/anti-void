@@ -633,7 +633,6 @@ export const ru = {
   profileMatiasEmpty: 'Добавьте Матий — они встанут на сцену вместе.',
   profileMatiaNote: 'Пара слов о ней',
   profileMatiaRemove: 'Убрать со сцены',
-  profileMatiaActive: 'Играет сейчас',
   profileMatiaGone: 'Матия удалена.',
   profileAddBlock: 'Блок',
   profileBlockDrag: 'Перетащить',

@@ -1718,10 +1718,6 @@ input.pf-inline {
   font-family: var(--pf-font-status, var(--font));
   font-weight: 600;
 }
-.pf-stage-active {
-  margin-left: 4px;
-  color: var(--pf-accent);
-}
 .pf-theme .pf-stage-note {
   margin: 2px 0 0;
   width: 100%;

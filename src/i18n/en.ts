@@ -617,7 +617,6 @@ export const en: Record<MessageKey, string> = {
   profileMatiasEmpty: 'Add Matias — they stand on the stage together.',
   profileMatiaNote: 'A few words about it',
   profileMatiaRemove: 'Take off the stage',
-  profileMatiaActive: 'Played now',
   profileMatiaGone: 'The Matia is deleted.',
   profileAddBlock: 'Block',
   profileBlockDrag: 'Drag',
