@@ -125,9 +125,8 @@ export interface SpatialObject extends SubspaceObjectBase {
   anchor: Vec2;
   billboard: BillboardMode;
   /**
-   * Degrees. Without turning to the camera (`billboard: 'none'`): tilts around the object's own x
-   * (forwards/back) and z (sideways) axes, `rotation` being the turn around y. A billboard keeps
-   * `rotation` as its roll in the camera-facing plane, so there `x` tips it and `z` is the turn around y.
+   * Degrees. Tilts around the object's own x (forwards/back) and z (sideways) axes; only when it
+   * does not turn to the camera (`billboard: 'none'`), where `rotation` is the turn around y.
    */
   tilt: { x: number; z: number };
   collision: { enabled: boolean; width: number; depth: number };
