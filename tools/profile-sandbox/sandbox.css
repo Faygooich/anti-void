@@ -1,0 +1,62 @@
+/* The sandbox's own bar on top; the game's windows start below it. */
+.sandbox-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 8px;
+  background: var(--surface-solid);
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--ink);
+}
+.sandbox-title {
+  font-weight: 600;
+}
+.sandbox-label {
+  color: var(--muted);
+}
+.sandbox-link {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  font: inherit;
+  color: var(--accent-ink);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.sandbox-link:focus-visible,
+.sandbox-bar .segmented button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sandbox-link.danger {
+  color: #c2413b;
+}
+.sandbox-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+}
+.dialog-backdrop {
+  top: var(--sandbox-bar-h, 48px);
+}
+#root {
+  padding-top: var(--sandbox-bar-h, 48px);
+  box-sizing: border-box;
+}
+@media (max-width: 560px) {
+  :root {
+    --sandbox-bar-h: 84px;
+  }
+  .sandbox-title {
+    display: none;
+  }
+}
