@@ -4,6 +4,7 @@ import { MOVEMENT } from '../config/player';
 import { CAMERA, FIRST_PERSON } from '../config/render';
 import { resolveProfile } from '../model/profiles';
 import { normalizeHandle } from '../model/handle';
+import { groupAnchor, groupOf, groupsOf } from '../model/groups';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
@@ -177,7 +178,7 @@ export class GameSession {
       onDragStart: () => this.cameraCtl.beginDrag(),
       onDrag: (dx, dy, dt) => this.cameraCtl.drag(dx, dy, dt),
       onDragEnd: () => this.cameraCtl.endDrag(),
-      onClick: (x, y, alt) => this.click(x, y, alt),
+      onClick: (x, y, alt, add) => this.click(x, y, alt, add),
       onWheel: (steps) => this.cameraCtl.zoom(steps),
       onHover: (x, y) => {
         this.bump();
@@ -315,7 +316,10 @@ export class GameSession {
           this.ambience.setSkyColor(this.sky.color);
         }
         if (op.op === 'ambienceSet') this.ambience.setRoom(op.ambience, op.fade);
-        if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') this.roomView.setWindows(windowShapes(state.subspace.objects));
+        if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') {
+          this.roomView.setWindows(windowShapes(state.subspace.objects));
+          this.refreshSelection();
+        }
         if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
           const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
           if (track) this.system('music', track.name);
@@ -349,7 +353,7 @@ export class GameSession {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.engine.camera);
   }
 
-  private click(ndcX: number, ndcY: number, alt = false): void {
+  private click(ndcX: number, ndcY: number, alt = false, add = false): void {
     this.bump();
     if (this.inputLocked) return;
     this.setRay(ndcX, ndcY);
@@ -370,7 +374,7 @@ export class GameSession {
     }
     const id = this.objects.pick(this.raycaster);
     if (editor.active) {
-      this.select(id);
+      this.pickInEditor(id, add);
       return;
     }
     if (touchUI.get() && touchControls.get() === 'tap') {
@@ -889,9 +893,86 @@ export class GameSession {
     this.stores.editor.set({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   }
 
+  /**
+   * A click on an object in the editor. A group's member picks the whole group; a click on a
+   * member of the group already picked opens that one object. With Ctrl (or «Выбрать несколько»)
+   * it adds to what is picked or takes away from it. A click past everything lets go.
+   */
+  pickInEditor(id: string | null, add = false): void {
+    const editor = this.stores.editor.get();
+    if (add || editor.multiMode) {
+      if (id) this.togglePicked(id);
+      return;
+    }
+    const obj = id ? this.session.client.state.getObject(id) : undefined;
+    const group = obj ? groupOf(this.session.client.state.subspace.objects, obj) : null;
+    if (group && editor.groupId !== group.id) this.selectGroup(group.id);
+    else this.select(id);
+  }
+
+  /** Adds an object (its whole group, if it is in one) to what is picked, or takes it away. */
+  togglePicked(id: string): void {
+    const state = this.session.client.state;
+    const obj = state.getObject(id);
+    if (!obj) return;
+    const editor = this.stores.editor.get();
+    const objects = state.subspace.objects;
+    const now = new Set(editor.multi?.length ? editor.multi : editor.groupId ? (groupsOf(objects).get(editor.groupId)?.members.map((o) => o.id) ?? []) : editor.selectedId ? [editor.selectedId] : []);
+    const group = groupOf(objects, obj);
+    // A group comes and goes whole — unless the one open is this group and the click is on a member.
+    const ids = group && editor.groupId !== group.id ? group.members.map((o) => o.id) : [id];
+    const taking = ids.every((i) => now.has(i));
+    for (const i of ids) if (taking) now.delete(i);
+    else now.add(i);
+    this.pickMany([...now]);
+  }
+
+  /** Picks these objects together: none lets go, one opens its form, a whole group opens the group's. */
+  pickMany(ids: readonly string[]): void {
+    const objects = this.session.client.state.subspace.objects;
+    const list = objects.filter((o) => ids.includes(o.id)).map((o) => o.id);
+    if (list.length < 2) return this.select(list[0] ?? null);
+    const first = objects.find((o) => o.id === list[0]);
+    const group = first ? groupOf(objects, first) : null;
+    if (group && group.members.length === list.length && group.members.every((o) => list.includes(o.id))) return this.selectGroup(group.id);
+    this.objects.setSelected(list);
+    this.stores.editor.update((e) => ({ ...e, selectedId: null, groupId: null, multi: list }));
+  }
+
+  /** Opens a group's form: all its members are tinted and the camera turns to their middle. */
+  selectGroup(groupId: string): void {
+    const state = this.session.client.state;
+    const group = groupsOf(state.subspace.objects).get(groupId);
+    if (!group) return this.select(null);
+    this.objects.setSelected(group.members.map((o) => o.id));
+    this.stores.editor.update((e) => ({ ...e, selectedId: null, groupId, multi: [] }));
+    const at = groupAnchor(group.members, state.subspace.room);
+    this.cameraCtl.lookAt(at.x, Math.max(1, at.y), at.z);
+  }
+
+  /** «Выбрать несколько» on or off (a phone has no Ctrl). */
+  setMultiMode(on: boolean): void {
+    this.stores.editor.update((e) => ({ ...e, multiMode: on }));
+  }
+
+  /** After a change of the room: the tint follows a group's new members, and gone objects drop out. */
+  private refreshSelection(): void {
+    const e = this.stores.editor.get();
+    if (!e.active) return;
+    const objects = this.session.client.state.subspace.objects;
+    if (e.groupId) {
+      const group = groupsOf(objects).get(e.groupId);
+      if (group) this.objects.setSelected(group.members.map((o) => o.id));
+      else this.select(null);
+    } else if (e.multi?.length) {
+      const left = e.multi.filter((id) => objects.some((o) => o.id === id));
+      if (left.length !== e.multi.length) this.pickMany(left);
+    }
+  }
+
   select(id: string | null): void {
     this.objects.setSelected(id);
-    this.stores.editor.update((e) => ({ ...e, selectedId: id }));
+    this.stores.editor.update((e) => ({ ...e, selectedId: id, groupId: null, multi: [] }));
     const obj = id ? this.session.client.state.getObject(id) : undefined;
     if (obj) {
       if (obj.kind === 'spatial') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);

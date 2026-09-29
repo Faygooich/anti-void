@@ -13,6 +13,8 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
+import { groupsOf } from '../../model/groups';
+import { GroupForm, GroupRows, isPicked, MemberNote, MultiPanel, pickFromList, useGroupKeys } from './GroupPanel';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { useDragSort } from '../../ui/useDragSort';
@@ -55,8 +57,8 @@ function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
 }
 
 function pickCommon(o: SubspaceObject) {
-  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded } = o;
-  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}) };
+  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded, group } = o;
+  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(group ? { group } : {}) };
 }
 
 const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -388,6 +390,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
   const spawn = useSpawn(game);
+  const groups = useMemo(() => groupsOf(objects), [objects]);
+  const openGroup = editor.groupId ? (groups.get(editor.groupId) ?? null) : null;
+  const multi = editor.multi ?? [];
+  useGroupKeys(game, !choosing && tab === 'objects');
   const lastLocalEdit = useRef(0);
   const send = useMemo(() => debounce((o: SubspaceObject) => client.updateObject(o), SEND_DEBOUNCE_MS), [client]);
 
@@ -562,10 +568,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         <div className="stack scroll" style={{ minHeight: 0, flex: 1 }}>
           <div className="stack-sm">
             {objects.length === 0 && <span className="small muted">{t('noObjects')}</span>}
+            <GroupRows game={game} objects={objects} />
+            {groups.size > 0 && <span className="tiny muted">{t('tabObjects')}</span>}
             {objects.map((o, i) => (
-              <button key={o.id} type="button" className="object-list-item" aria-pressed={o.id === editor.selectedId} onClick={() => game.select(o.id)} {...sort.rowProps(i)}>
+              <button key={o.id} type="button" className="object-list-item" aria-pressed={isPicked(editor, o)} onClick={(e) => pickFromList(game, o.id, e)} {...sort.rowProps(i)}>
                 <span className="dot" style={{ background: o.visible ? 'var(--accent)' : 'var(--line-strong)' }} />
                 <span className="grow">{o.name}</span>
+                {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
                 <span className="tiny muted">{t(`kind_${o.kind}`)}</span>
                 {objects.length > 1 && (
                   <span className="object-list-grip" title={t('objectDragHint')} {...sort.handleProps(i)}>
@@ -578,12 +587,21 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <Button size="sm" onClick={() => setChoosing(true)}>
                 + {t('addObject')}
               </Button>
-              {!draft && objects.length > 0 && <span className="tiny muted">{t(touch ? 'selectHintTouch' : 'selectHint')}</span>}
+              {objects.length > 1 && (
+                <Button size="sm" variant={editor.multiMode ? 'accent' : 'default'} aria-pressed={!!editor.multiMode} onClick={() => game.setMultiMode(!editor.multiMode)}>
+                  {editor.multiMode ? t('pickManyOn') : t('pickMany')}
+                </Button>
+              )}
+              {!draft && !openGroup && multi.length < 2 && objects.length > 0 && <span className="tiny muted">{t(editor.multiMode ? 'pickManyHintOn' : touch ? 'selectHintTouch' : 'selectHint')}</span>}
+              {!touch && !editor.multiMode && objects.length > 1 && <span className="tiny muted">{t('pickManyHint')}</span>}
             </div>
           </div>
+          {openGroup && <GroupForm game={game} group={openGroup} />}
+          {multi.length > 1 && <MultiPanel game={game} ids={multi} />}
           {draft && (
             <div className="stack-sm float-in" key={draft.id}>
               <hr className="divider" />
+              <MemberNote game={game} obj={draft} objects={objects} />
               <ObjectForm obj={draft} set={set} update={update} game={game} assets={props.assets} />
               <div className="row-wrap">
                 <Button size="sm" onClick={() => client.createObject(duplicateObject(draft))}>

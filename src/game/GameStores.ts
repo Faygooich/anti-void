@@ -78,7 +78,14 @@ function loadMutes(): Set<string> {
 
 export interface EditorUiState {
   active: boolean;
+  /** The one object whose form is open. */
   selectedId: string | null;
+  /** The group whose form is open (then no single object is). */
+  groupId?: string | null;
+  /** Objects picked together with Ctrl+click or «Выбрать несколько», two or more (then neither of the above). */
+  multi?: readonly string[];
+  /** «Выбрать несколько» is on: a click adds or takes away instead of picking one (for touch). */
+  multiMode?: boolean;
   placing: boolean;
   /** Which pick button armed the current pick (null = the object's own "place by click"). */
   pickId: string | null;

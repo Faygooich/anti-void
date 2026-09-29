@@ -1649,3 +1649,29 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+
+/* Editor groups: a row per group above the object list, and the group's name on its members' rows. */
+.group-mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1.5px solid var(--accent);
+  box-shadow: 2px 2px 0 -0.5px var(--accent-soft);
+}
+.object-group-tag {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.group-note {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}

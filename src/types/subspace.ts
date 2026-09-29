@@ -59,6 +59,17 @@ interface SubspaceObjectBase {
   glow?: ObjectGlow;
   /** Staff only: the position may go anywhere in the world, past the room's walls, floor and ceiling. */
   unbounded?: boolean;
+  /** The group it belongs to in the editor (every member carries the same id and name). */
+  group?: ObjectGroup;
+}
+
+/**
+ * Objects grouped in the editor are picked, moved, hidden, copied and deleted together. A group
+ * is nothing but this mark on each member: it lives as long as two or more objects carry it.
+ */
+export interface ObjectGroup {
+  id: string;
+  name: string;
 }
 
 export const GLOW_FLICKERS = ['none', 'candle', 'faulty', 'pulse'] as const;

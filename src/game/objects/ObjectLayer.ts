@@ -32,7 +32,7 @@ export class ObjectLayer {
   private views = new Map<string, AnyView>();
   private unsubs: (() => void)[] = [];
   private editorMode = false;
-  private selectedId: string | null = null;
+  private selected = new Set<string>();
 
   constructor(
     private readonly textures: TextureCache,
@@ -51,7 +51,7 @@ export class ObjectLayer {
   private create(obj: SubspaceObject): AnyView {
     const view = obj.kind === 'wall' ? new WallObjectView(this.textures, obj, this.state.subspace.room) : new SpatialObjectView(this.textures, obj);
     view.editorMode = this.editorMode;
-    view.selected = obj.id === this.selectedId;
+    view.selected = this.selected.has(obj.id);
     this.views.set(obj.id, view);
     this.group.add(view.group);
     return view;
@@ -141,9 +141,10 @@ export class ObjectLayer {
     for (const v of this.views.values()) v.editorMode = on;
   }
 
-  setSelected(id: string | null): void {
-    this.selectedId = id;
-    for (const v of this.views.values()) v.selected = v.id === id;
+  /** Tints the picked object — or all of them, for a group or several picked together. */
+  setSelected(ids: string | readonly string[] | null): void {
+    this.selected = new Set(ids === null ? [] : typeof ids === 'string' ? [ids] : ids);
+    for (const v of this.views.values()) v.selected = this.selected.has(v.id);
   }
 
   playOnce(id: string): void {

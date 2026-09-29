@@ -267,6 +267,7 @@ const objectBase = {
   hitbox: hitboxSchema.default({ mode: 'sprite', rects: [] }),
   glow: glowSchema.optional(),
   unbounded: z.boolean().optional(),
+  group: z.object({ id: id, name: name }).optional(),
 };
 
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({
