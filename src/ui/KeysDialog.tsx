@@ -31,6 +31,9 @@ const EDITOR_KEYS = [
   { id: 'duplicate', keys: `${MOD}+D` },
   { id: 'delete', keys: 'Del · Backspace' },
   { id: 'deselect', keys: 'Esc' },
+  { id: 'pickMore', keys: `${MOD}+{click}` },
+  { id: 'group', keys: `${MOD}+G` },
+  { id: 'ungroup', keys: `${MOD}+Shift+G` },
 ] as const;
 
 /**
@@ -124,7 +127,7 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
             {EDITOR_KEYS.map((k) => (
               <div key={k.id} className="keys-row">
                 <span className="small">{t(`editorKey_${k.id}`)}</span>
-                <span className="key-fixed">{k.keys}</span>
+                <span className="key-fixed">{k.keys.replace('{click}', t('keyClick'))}</span>
               </div>
             ))}
           </section>
