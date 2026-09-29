@@ -953,6 +953,92 @@ if (STEP === null || process.env.STEP === '8b') {
   await guestCtx.close();
 }
 
+// ── step 8c: text and picture blocks ──
+if (STEP === null || process.env.STEP === '8c') {
+  log('== step 8c: text and pictures');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ ...v.profile, blocks: [{ id: 'about', type: 'about' }] });
+  });
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  await clickText('Редактировать');
+
+  // Text with marks, centred.
+  await clickText('Блок', '.pf-add-block-btn');
+  await clickText('Текст', '.pf-block-kind');
+  await page.waitForFunction(() => document.querySelector('.pf-block[data-block="text"]'), { timeout: 5000 });
+  await typeInto('.pf-block[data-block="text"] .pf-inline.h3', 'Правила сада');
+  await page.click('.pf-block[data-block="text"] textarea.pf-inline');
+  await page.keyboard.type('Это **важно**, *очень* и ~~нет~~. Загляните к @demo_owner!');
+  await page.$eval('.pf-block[data-block="text"] .pf-block-tools button[title="Настройки блока"]', (b) => b.click());
+  await clickText('По центру', '.pf-pop-block button');
+  await page.keyboard.press('Escape');
+
+  // Pictures: three, a strip, 200 px.
+  await clickText('Блок', '.pf-add-block-btn');
+  await clickText('Картинки', '.pf-block-kind');
+  await page.waitForFunction(() => document.querySelector('.pf-block[data-block="images"]'), { timeout: 5000 });
+  for (const [name, kind] of [['a.gif', 'bg'], ['b.gif', 'ring'], ['c.gif', 'dot']]) {
+    await nextFile(page, { name, type: 'image/gif', bytes: testGif(kind) });
+    await clickText('Картинка', '.pf-image-add');
+    await page.waitForFunction((n) => document.querySelectorAll('.pf-block[data-block="images"] .pf-image-frame img').length >= n, { timeout: 10000 }, { a: 1, b: 2, c: 3 }[name[0]]);
+  }
+  check((await page.$$('.pf-block[data-block="images"] .pf-image-frame img')).length === 3, 'three pictures in the block');
+  await typeInto('.pf-image-caption.pf-inline', 'полосы', 0);
+  await typeInto('.pf-image-caption.pf-inline', 'кольцо', 1);
+  await page.$eval('.pf-block[data-block="images"] .pf-block-tools button[title="Настройки блока"]', (b) => b.click());
+  await clickText('Лентой', '.pf-pop-block button');
+  await setSlider('Высота', 200);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  const frameH = await page.$eval('.pf-block[data-block="images"] .pf-image-frame', (e) => Math.round(e.getBoundingClientRect().height));
+  check(frameH === 200, `the height follows the slider (${frameH} px)`);
+  await shot('8c-01-editing');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(saved, 'saved with text and pictures');
+
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `txt_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await guest.waitForFunction(() => document.querySelector('.pf-block[data-block="text"] .pf-text-body') && document.querySelectorAll('.pf-block[data-block="images"] .pf-image-frame img').length === 3, { timeout: 20000 }).catch(() => null);
+  const txt = await guest.$eval('.pf-block[data-block="text"] .pf-text-body', (e) => ({ bold: e.querySelector('strong')?.textContent, em: e.querySelector('em')?.textContent, s: e.querySelector('s')?.textContent, at: e.querySelector('.pf-mention')?.textContent, align: getComputedStyle(e).textAlign }));
+  check(txt.bold === 'важно' && txt.em === 'очень' && txt.s === 'нет', 'bold, italic and struck text show as such');
+  check((await guest.$eval('.pf-text-body em', (e) => getComputedStyle(e).fontStyle)) === 'italic' && (await guest.$eval('.pf-theme', (e) => getComputedStyle(e).fontSynthesis)).includes('style'), 'italic is really slanted (a slant is made up where the font has none)');
+  check(txt.at === '@demo_owner' && txt.align === 'center', '@demo_owner is a link, the text is centred');
+  await guest.$eval('.pf-block[data-block="images"]', (e) => e.scrollIntoView({ block: 'center' }));
+  await guest.bringToFront();
+  await sleep(1200);
+  await guest.screenshot({ path: `${OUT}/8c-02-guest-view.png` });
+  // A picture over the whole screen, → to the next, Esc back to the profile.
+  await guest.$eval('.pf-block[data-block="images"] .pf-image-frame', (b) => b.click());
+  await guest.waitForFunction(() => document.querySelector('.pf-lightbox img'), { timeout: 10000 });
+  const cap1 = await guest.$eval('.pf-lightbox', (e) => e.innerText);
+  await guest.keyboard.press('ArrowRight');
+  await sleep(400);
+  const cap2 = await guest.$eval('.pf-lightbox', (e) => e.innerText);
+  check(cap1.includes('полосы') && cap2.includes('кольцо'), 'a click shows the picture over the screen; → goes to the next');
+  await sleep(600);
+  await guest.screenshot({ path: `${OUT}/8c-03-lightbox.png` });
+  await guest.keyboard.press('Escape');
+  await sleep(500);
+  check(!(await guest.$('.pf-lightbox')) && !!(await guest.$('.pf-card')), 'Esc closes the picture, the profile stays');
+  // The @link leads to that player's profile.
+  await guest.$eval('.pf-mention', (b) => b.click());
+  const went = await guest.waitForFunction(() => window.__antiVoid.profile.get()?.username === 'demo_owner', { timeout: 10000 }).then(() => true, () => false);
+  check(went, '@demo_owner opens that player’s profile');
+  await guestCtx.close();
+}
+
 // ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
 if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
   log('== step 7b: panels');

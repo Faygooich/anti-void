@@ -6,7 +6,8 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, type FontRef, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom } from '../../model/profile';
+import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type TextBlock } from '../../model/profile';
+import { parseMarks } from '../../model/marks';
 import { resolveProfile } from '../../model/profiles';
 import type { CharacterData } from '../../types/character';
 import { MatiaStage } from './MatiaStage';
@@ -213,7 +214,7 @@ export function ProfileOverlay() {
 }
 
 /** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
-type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | null;
+type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | `block-settings:${string}` | null;
 
 const BAR_TABS = ['background', 'colors', 'panels'] as const;
 type BarTab = (typeof BAR_TABS)[number];
@@ -1025,7 +1026,15 @@ function Blocks(props: BlocksProps) {
     props.setPop(null);
     setBlocks([
       ...blocks,
-      type === 'about' ? { id: 'about', type: 'about' } : type === 'matias' ? { id: newBlockId(), type: 'matias', title: '', matias: [] } : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
+      type === 'about'
+        ? { id: 'about', type: 'about' }
+        : type === 'matias'
+          ? { id: newBlockId(), type: 'matias', title: '', matias: [] }
+          : type === 'text'
+            ? { id: newBlockId(), type: 'text', title: '', text: '', align: 'left' }
+            : type === 'images'
+              ? { id: newBlockId(), type: 'images', title: '', layout: 'grid', height: 240, fit: 'cover', images: [] }
+              : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
     ]);
   };
   const hasAbout = blocks.some((b) => b.type === 'about');
@@ -1045,6 +1054,7 @@ function Blocks(props: BlocksProps) {
               <button type="button" className="pf-block-tool pf-block-handle" title={t('profileBlockDrag')} onPointerDown={(e) => startDrag(i, e)}>
                 ⠿
               </button>
+              {(b.type === 'text' || b.type === 'images') && <BlockSettingsTool {...props} block={b} />}
               <button type="button" className="pf-block-tool" title={t('profileBlockUp')} disabled={i === 0} onClick={() => move(i, i - 1)}>
                 ↑
               </button>
@@ -1056,7 +1066,17 @@ function Blocks(props: BlocksProps) {
               </button>
             </div>
           )}
-          {b.type === 'about' ? <AboutBlock {...props} /> : b.type === 'matias' ? <MatiasBlockView {...props} block={b} /> : <RoomsBlockView {...props} block={b} index={i} />}
+          {b.type === 'about' ? (
+            <AboutBlock {...props} />
+          ) : b.type === 'matias' ? (
+            <MatiasBlockView {...props} block={b} />
+          ) : b.type === 'text' ? (
+            <TextBlockView {...props} block={b} />
+          ) : b.type === 'images' ? (
+            <ImagesBlockView {...props} block={b} />
+          ) : (
+            <RoomsBlockView {...props} block={b} index={i} />
+          )}
         </section>
       ))}
       {editing && blocks.length < BLOCKS_MAX && (
@@ -1075,6 +1095,14 @@ function Blocks(props: BlocksProps) {
                 <button type="button" className="pf-block-kind" onClick={() => add('matias')}>
                   <strong>{t('profileBlock_matias')}</strong>
                   <span className="tiny muted">{t('profileBlockHint_matias')}</span>
+                </button>
+                <button type="button" className="pf-block-kind" onClick={() => add('text')}>
+                  <strong>{t('profileBlock_text')}</strong>
+                  <span className="tiny muted">{t('profileBlockHint_text')}</span>
+                </button>
+                <button type="button" className="pf-block-kind" onClick={() => add('images')}>
+                  <strong>{t('profileBlock_images')}</strong>
+                  <span className="tiny muted">{t('profileBlockHint_images')}</span>
                 </button>
                 {!hasAbout && (
                   <button type="button" className="pf-block-kind" onClick={() => add('about')}>
@@ -1447,6 +1475,254 @@ function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
             </Popover>
           )}
         </div>
+      )}
+    </>
+  );
+}
+
+/** A block title typed in place (optional: an empty one shows nothing when viewed). */
+function BlockTitle(props: BlocksProps & { block: TextBlock | ImagesBlock }) {
+  const { t } = useI18n();
+  const { editing, profile, block } = props;
+  const setTitle = (title: string) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? { ...block, title } : b)) });
+  if (!editing) return block.title ? <h3 className="h3 pf-heading">{block.title}</h3> : null;
+  return (
+    <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+      <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBlockTitleOptional')} onChange={setTitle} />
+    </FontRow>
+  );
+}
+
+/** Text with its simple marks: **bold**, *italic*, ~~struck~~ and @names as links in the game. */
+function RichText(props: { text: string; className?: string; align?: 'left' | 'center' | 'right' }) {
+  const app = useApp();
+  return (
+    <p className={props.className} style={props.align && props.align !== 'left' ? { textAlign: props.align } : undefined}>
+      {parseMarks(props.text).map((m, i) =>
+        m.kind === 'text' ? (
+          m.text
+        ) : m.kind === 'bold' ? (
+          <strong key={i}>{m.text}</strong>
+        ) : m.kind === 'italic' ? (
+          <em key={i}>{m.text}</em>
+        ) : m.kind === 'strike' ? (
+          <s key={i}>{m.text}</s>
+        ) : (
+          <button key={i} type="button" className="pf-mention" onClick={() => void app.openAt(m.name)}>
+            @{m.name}
+          </button>
+        ),
+      )}
+    </p>
+  );
+}
+
+/** «Текст»: a title and marked-up text in the about font, aligned as the owner wants. */
+function TextBlockView(props: BlocksProps & { block: TextBlock }) {
+  const { t } = useI18n();
+  const { editing, profile, block } = props;
+  const setText = (text: string) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? { ...block, text } : b)) });
+  return (
+    <>
+      <BlockTitle {...props} block={block} />
+      {editing ? (
+        <>
+          <FontRow field="about" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+            <InlineText className="profile-about pf-text-body" multiline value={block.text} max={TEXT_BLOCK_MAX} placeholder={t('profileTextPlaceholder')} onChange={setText} />
+          </FontRow>
+          <span className="tiny pf-muted pf-marks-hint">{t('profileTextMarks')}</span>
+        </>
+      ) : block.text ? (
+        <RichText className="profile-about pf-text-body" text={block.text} align={block.align} />
+      ) : null}
+    </>
+  );
+}
+
+/** «Картинки»: up to 6 pictures or GIFs with captions; a click shows one over the whole screen. */
+function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
+  const { t } = useI18n();
+  const { editing, profile, block } = props;
+  const [shown, setShown] = useState<number | null>(null);
+  const setBlock = (next: ImagesBlock) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? next : b)) });
+  const move = (k: number, d: number) => {
+    const next = [...block.images];
+    const [e] = next.splice(k, 1);
+    next.splice(Math.max(0, Math.min(next.length, k + d)), 0, e!);
+    setBlock({ ...block, images: next });
+  };
+  const add = async () => {
+    const picked = await editing?.pickImage();
+    if (picked) setBlock({ ...block, images: [...block.images, { asset: picked.id, caption: '', pixelated: picked.pixelated }] });
+  };
+  return (
+    <>
+      <BlockTitle {...props} block={block} />
+      <div className="pf-images" data-layout={block.layout} style={{ ['--pf-img-h' as string]: `${block.height}px` }}>
+        {block.images.map((img, k) => (
+          <figure key={`${img.asset}-${k}`} className="pf-image">
+            <BlockPicture assets={props.assets} asset={img.asset} pixelated={img.pixelated} fit={block.fit} onOpen={editing ? undefined : () => setShown(k)} />
+            {editing && (
+              <div className="pf-room-tools">
+                <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={k === 0} onClick={() => move(k, -1)}>
+                  ←
+                </button>
+                <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={k === block.images.length - 1} onClick={() => move(k, 1)}>
+                  →
+                </button>
+                <button
+                  type="button"
+                  className="pf-block-tool"
+                  title={t('profilePixelated')}
+                  aria-pressed={img.pixelated}
+                  onClick={() => setBlock({ ...block, images: block.images.map((x, i) => (i === k ? { ...x, pixelated: !x.pixelated } : x)) })}
+                >
+                  ▦
+                </button>
+                <button type="button" className="pf-block-tool" title={t('remove')} onClick={() => setBlock({ ...block, images: block.images.filter((_, i) => i !== k) })}>
+                  ✕
+                </button>
+              </div>
+            )}
+            {editing ? (
+              <InlineText
+                className="pf-image-caption pf-caption"
+                wrap
+                value={img.caption}
+                max={80}
+                placeholder={t('profileImageCaption')}
+                onChange={(v) => setBlock({ ...block, images: block.images.map((x, i) => (i === k ? { ...x, caption: v } : x)) })}
+              />
+            ) : (
+              img.caption && <figcaption className="pf-image-caption pf-caption">{img.caption}</figcaption>
+            )}
+          </figure>
+        ))}
+        {editing && block.images.length < IMAGES_MAX && (
+          <button type="button" className="pf-image pf-image-add" disabled={editing.uploading} onClick={() => void add()}>
+            + {t('profileImageAdd')}
+          </button>
+        )}
+      </div>
+      {shown !== null && block.images[shown] && (
+        <Lightbox
+          assets={props.assets}
+          images={block.images}
+          index={shown}
+          onIndex={setShown}
+          onClose={() => setShown(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function BlockPicture(props: { assets: AssetStore; asset: string; pixelated: boolean; fit: 'cover' | 'contain'; onOpen?: () => void }) {
+  const url = useAssetUrl(props.assets, props.asset);
+  const img = url ? <img src={url} alt="" draggable={false} data-pixelated={props.pixelated || undefined} style={{ objectFit: props.fit }} /> : <span className="pf-image-wait" />;
+  return props.onOpen ? (
+    <button type="button" className="pf-image-frame" onClick={props.onOpen}>
+      {img}
+    </button>
+  ) : (
+    <div className="pf-image-frame">{img}</div>
+  );
+}
+
+/** One picture over the whole screen; ← → go through the block's pictures, Esc closes. */
+function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; index: number; onIndex(i: number): void; onClose(): void }) {
+  const { t } = useI18n();
+  const img = props.images[props.index]!;
+  const url = useAssetUrl(props.assets, img.asset);
+  const n = props.images.length;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') props.onIndex((props.index + n - 1) % n);
+      if (e.key === 'ArrowRight') props.onIndex((props.index + 1) % n);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [props, n]);
+  return (
+    <Dialog open onClose={props.onClose} label={img.caption || t('profileBlock_images')} width={1100}>
+      <div className="pf-lightbox">
+        <button type="button" className="profile-close" aria-label={t('close')} onClick={props.onClose}>
+          ✕
+        </button>
+        {url && <img src={url} alt={img.caption} data-pixelated={img.pixelated || undefined} />}
+        {img.caption && <p className="pf-lightbox-caption">{img.caption}</p>}
+        {n > 1 && (
+          <div className="row-wrap pf-lightbox-nav">
+            <Button size="sm" onClick={() => props.onIndex((props.index + n - 1) % n)}>
+              ←
+            </Button>
+            <span className="tiny muted">
+              {props.index + 1} / {n}
+            </span>
+            <Button size="sm" onClick={() => props.onIndex((props.index + 1) % n)}>
+              →
+            </Button>
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+/** ⚙ of a text or pictures block: its alignment, or its layout, height and fit. */
+function BlockSettingsTool(props: BlocksProps & { block: TextBlock | ImagesBlock }) {
+  const { t } = useI18n();
+  const { block, editing, profile } = props;
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const key = `block-settings:${block.id}` as const;
+  const set = (next: TextBlock | ImagesBlock) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? next : b)) });
+  return (
+    <>
+      <button ref={setAnchor} type="button" className="pf-block-tool" title={t('profileBlockSettings')} onClick={() => props.setPop(props.pop === key ? null : key)}>
+        ⚙
+      </button>
+      {props.pop === key && (
+        <Popover onClose={() => props.setPop(null)} className="pf-pop-block" anchor={anchor} align="end">
+          <div className="stack-sm">
+            <span className="h3">{t('profileBlockSettings')}</span>
+            {block.type === 'text' ? (
+              <>
+                <span className="tiny muted">{t('profileTextAlign')}</span>
+                <Segmented
+                  value={block.align}
+                  options={[
+                    { value: 'left', label: t('profileAlignLeft') },
+                    { value: 'center', label: t('profileAlignCenter') },
+                    { value: 'right', label: t('profileAlignRight') },
+                  ]}
+                  onChange={(align) => set({ ...block, align })}
+                />
+              </>
+            ) : (
+              <>
+                <span className="tiny muted">{t('profileImagesLayout')}</span>
+                <Segmented
+                  value={block.layout}
+                  options={[
+                    { value: 'single', label: t('profileLayoutSingle') },
+                    { value: 'grid', label: t('profileLayoutGrid') },
+                    { value: 'strip', label: t('profileLayoutStrip') },
+                  ]}
+                  onChange={(layout) => set({ ...block, layout })}
+                />
+                <Slider label={t('profileImagesHeight')} value={block.height} min={80} max={640} step={10} format={(v) => `${Math.round(v)} px`} onChange={(height) => set({ ...block, height })} />
+                <Segmented
+                  value={block.fit}
+                  options={[
+                    { value: 'cover', label: t('profileFitFill') },
+                    { value: 'contain', label: t('profileFitWhole') },
+                  ]}
+                  onChange={(fit) => set({ ...block, fit })}
+                />
+              </>
+            )}
+          </div>
+        </Popover>
       )}
     </>
   );

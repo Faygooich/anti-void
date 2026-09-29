@@ -61,6 +61,21 @@ describe('profile', () => {
     expect(profileSchema.safeParse({ blocks: [{ id: 'm', type: 'matias', matias: Array.from({ length: 9 }, (_, i) => ({ id: `c_${i}` })) }] }).success).toBe(false);
   });
 
+  it('has text and picture blocks, and keeps their pictures', () => {
+    const a = 'a'.repeat(64);
+    const p = profileSchema.parse({
+      blocks: [
+        { id: 't', type: 'text', title: 'Правила', text: '**важно**\n\n\n\nи всё', align: 'center' },
+        { id: 'i', type: 'images', layout: 'strip', height: 9999, images: [{ asset: a, caption: 'закат' }] },
+      ],
+    });
+    expect(p.blocks[0]).toMatchObject({ type: 'text', text: '**важно**\n\nи всё', align: 'center' });
+    expect(p.blocks[1]).toMatchObject({ type: 'images', layout: 'strip', height: 640, fit: 'cover' });
+    expect(profileAssetIds(p)).toContain(a);
+    expect(profileSchema.safeParse({ blocks: [{ id: 'i', type: 'images', images: Array.from({ length: 7 }, () => ({ asset: a })) }] }).success).toBe(false);
+    expect(profileSchema.safeParse({ blocks: [{ id: 't', type: 'text', text: 'я'.repeat(4001) }] }).success).toBe(false);
+  });
+
   it('cuts to the limits', () => {
     const p = profileSchema.parse({ status: 'а'.repeat(100), about: 'б'.repeat(1500) });
     expect(p.status).toHaveLength(80);

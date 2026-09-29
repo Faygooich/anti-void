@@ -659,6 +659,19 @@ export class AppController {
     if (await this.setRoomCover(s.session.client.room.get().id, meta.id)) this.notify('coverSaved');
   }
 
+  /** An @name clicked in a profile's text: that player's profile, or into that subspace. */
+  async openAt(name: string): Promise<void> {
+    const b = this.server;
+    const found = b ? await b.resolveName(name) : null;
+    if (found?.kind === 'user') return this.openProfile(found.username);
+    if (found?.kind === 'room') {
+      this.closeProfile();
+      this.requestEnter(`@${found.handle}`, null);
+      return;
+    }
+    this.notify('profileNoSuchName', { name });
+  }
+
   /** Opens a player's profile over whatever is on screen; the address becomes /@username. */
   openProfile(username: string, addHistory = true): void {
     const was = this.profile.get();

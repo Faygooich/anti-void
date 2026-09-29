@@ -170,11 +170,40 @@ export const matiasBlockSchema = z.object({
     .default([])
     .transform((list) => list.filter((m, i) => list.findIndex((o) => o.id === m.id) === i)),
 });
-export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema]);
+/** «Текст»: a title and text with simple marks (**bold**, *italic*, ~~struck~~, @links), aligned. */
+export const TEXT_BLOCK_MAX = 2000;
+export const textBlockSchema = z.object({
+  id: blockId,
+  type: z.literal('text'),
+  title: line(60).default(''),
+  text: paragraphs(TEXT_BLOCK_MAX).default(''),
+  align: z.enum(['left', 'center', 'right']).default('left'),
+});
+
+/** «Картинки»: up to 6 pictures or GIFs with captions, laid out one under another, in a grid or a strip. */
+export const IMAGES_MAX = 6;
+export const imagesBlockSchema = z.object({
+  id: blockId,
+  type: z.literal('images'),
+  title: line(60).default(''),
+  layout: z.enum(['single', 'grid', 'strip']).default('grid'),
+  /** Height of each picture, CSS px. */
+  height: num(80, 640, 240),
+  /** 'cover': fills its place, cut at the edges; 'contain': whole. */
+  fit: z.enum(['cover', 'contain']).default('cover'),
+  images: z
+    .array(z.object({ asset: assetId, caption: line(80).default(''), pixelated: z.boolean().default(false) }))
+    .max(IMAGES_MAX)
+    .default([]),
+});
+
+export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema, textBlockSchema, imagesBlockSchema]);
 export type ProfileBlock = z.infer<typeof profileBlockSchema>;
 export type RoomsBlock = z.infer<typeof roomsBlockSchema>;
 export type MatiasBlock = z.infer<typeof matiasBlockSchema>;
-export const BLOCK_TYPES = ['about', 'rooms', 'matias'] as const;
+export type TextBlock = z.infer<typeof textBlockSchema>;
+export type ImagesBlock = z.infer<typeof imagesBlockSchema>;
+export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images'] as const;
 
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
@@ -226,7 +255,8 @@ export const PIXEL_ART_MAX_SIDE = 256;
 
 /** Every uploaded file a profile uses (kept by the server's asset clean-up). */
 export function profileAssetIds(p: ProfileData): string[] {
-  return [p.avatar.asset, p.frame.asset, p.background.asset, p.panels.image.asset, ...Object.values(p.fonts).map(fontRefAsset)].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
+  const blockPictures = p.blocks.flatMap((b) => (b.type === 'images' ? b.images.map((i) => i.asset) : []));
+  return [p.avatar.asset, p.frame.asset, p.background.asset, p.panels.image.asset, ...Object.values(p.fonts).map(fontRefAsset), ...blockPictures].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
 }
 
 /** A stored document (maybe older or damaged) as a complete profile. */
