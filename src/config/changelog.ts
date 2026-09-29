@@ -20,16 +20,24 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '26w40a',
     date: '2026-09-29',
     ru: {
-      title: 'Новые иконки и заголовки',
+      title: 'Профиль игрока',
       paragraphs: [
+        'У каждого игрока появился свой профиль. Откройте его через свой @ник на главной → «Мой профиль» или нажмите на имя Матии в чате и в списке игроков. Поставьте аватарку и рамку (подойдёт и GIF), фон, цвета, шрифты и вид плашек. Ниже соберите блоки: «О себе», витрину сабспейсов, своих Матий, текст, картинки и статистику.',
+        'Гости могут нарисовать стикер и приклеить его в любое место вашего профиля. Во вкладке «Стикеры» при редактировании профиля стикеры можно двигать, закреплять, убирать в архив или вовсе запретить.',
+        'Ссылки стали короче: anti-void.ru/@ник открывает профиль, anti-void.ru/@сабспейс — сабспейс. Поэтому @id сабспейса больше не может совпадать с чьим-то ником. Если совпадал, к нему добавилось «_space», порталы в него работают как раньше.',
+        'Зажмите Tab в сабспейсе, и появится список игроков: название и @id сабспейса, ники, значки владельца, соредакторов и модерации, качество связи. На телефоне этот список открывает кнопка рядом с «Игроки».',
         'У кнопок интерфейса теперь свои нарисованные иконки: крестики, стрелки, карандаш, шестерёнка, кнопки музыки и другие. Они выглядят одинаково на любом устройстве, а не берутся из шрифтов телефона или компьютера.',
         'Заголовки набраны новым шрифтом, Trebuchet MS: название игры, заголовки окон, имя в профиле и карточка «Что нового». Там, где этого шрифта нет (например, на Android), показывается похожий на него Ubuntu.',
         'Дух Пустоты в позе лотоса теперь сидит правильно: скрещённые ноги видны поверх тела, а не прячутся за ним.',
       ],
     },
     en: {
-      title: 'New icons and headings',
+      title: 'Player profiles',
       paragraphs: [
+        'Every player now has a profile. Open yours from your @nick on the main page → «My profile», or click a Matia’s name in the chat or the player list. Set an avatar and a frame (GIFs work too), a background, colours, fonts and the look of the panels. Below, gather blocks: «About me», a showcase of subspaces, your Matias, text, pictures and stats.',
+        'Guests can draw a sticker and stick it anywhere on your profile. In the «Stickers» tab while editing your profile you can move stickers, pin them, send them to the archive or turn them off.',
+        'Links got shorter: anti-void.ru/@nick opens a profile, anti-void.ru/@subspace a subspace. So a subspace @id can no longer match anyone’s nick. Where it did, «_space» was added to it, and portals to it work as before.',
+        'Hold Tab in a subspace to see who is there: the subspace’s name and @id, nicks, signs for the owner, co-editors and moderators, and connection quality. On phones the button next to «Players» opens it.',
         'Interface buttons now have hand-drawn icons of their own: crosses, arrows, the pencil, the gear, the music buttons and the rest. They look the same on every device instead of coming from the phone’s or computer’s fonts.',
         'Headings use a new font, Trebuchet MS: the game’s name, window titles, the name in a profile and the «What’s new» card. Where the font is missing (on Android, for example), the similar Ubuntu is shown instead.',
         'The Void Spirit now sits properly in the lotus pose: the crossed legs show in front of the body instead of hiding behind it.',
