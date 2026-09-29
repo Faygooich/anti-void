@@ -34,7 +34,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: {
       title: 'Player profiles',
       paragraphs: [
-        'Every player now has a profile. Open yours from your @nick on the main page → «My profile», or click a Matia’s name in the chat or the player list. Set an avatar and a frame (GIFs work too), a background, colours, fonts and the look of the panels. Below, gather blocks: «About me», a showcase of subspaces, your Matias, text, pictures and stats.',
+        'Every player now has a profile. Open yours from your @nick on the main page → «My profile», or click a Matia’s name in the chat or the player list. Set an avatar and a frame (GIFs work too), a background, colours, fonts and the look of the panels. Below, gather blocks: «About», a showcase of subspaces, your Matias, text, pictures and stats.',
         'Guests can draw a sticker and stick it anywhere on your profile. In the «Stickers» tab while editing your profile you can move stickers, pin them, send them to the archive or turn them off.',
         'Links got shorter: anti-void.ru/@nick opens a profile, anti-void.ru/@subspace a subspace. So a subspace @id can no longer match anyone’s nick. Where it did, «_space» was added to it, and portals to it work as before.',
         'Hold Tab in a subspace to see who is there: the subspace’s name and @id, nicks, signs for the owner, co-editors and moderators, and connection quality. On phones the button next to «Players» opens it.',
