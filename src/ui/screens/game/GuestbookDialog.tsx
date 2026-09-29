@@ -15,18 +15,23 @@ export function GuestbookDialog(props: { game: GameSession }) {
   const app = useApp();
   const { t } = useI18n();
   const client = props.game.session.client;
-  const opened = useStore(props.game.stores.guestbookOpen);
+  const requests = props.game.stores.guestbookOpen;
   const character = useStore(app.character);
   const lists = useStore(app.subspaces);
   const [open, setOpen] = useState(false);
   const [book, setBook] = useState<{ entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean } | null>(null);
 
-  useEffect(() => {
-    if (!opened) return;
-    setOpen(true);
-    client.openGuestbook();
-    if (!app.subspaces.get()) void app.refreshSubspaces();
-  }, [opened, client, app]);
+  // Only a new request opens it: the count stays up after the book was used, and the dialog
+  // mounting again (F1 hiding the interface) must not take an old one for a new one.
+  useEffect(
+    () =>
+      requests.subscribe(() => {
+        setOpen(true);
+        client.openGuestbook();
+        if (!app.subspaces.get()) void app.refreshSubspaces();
+      }),
+    [requests, client, app],
+  );
 
   useEffect(() => client.events.on('guestbook', setBook), [client]);
 

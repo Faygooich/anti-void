@@ -270,7 +270,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   if (hidden && !editor.active) {
     return (
       <>
-        <GuestbookDialog game={game} />
         {touch ? (
           <>
             <button type="button" className="ui-reveal" onClick={() => uiHidden.set(false)} aria-label={t('showUi')} title={t('showUi')}>
@@ -311,7 +310,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <DropOverlay active={dropping} hint={dropHint} />
       <WorldLabels stores={game.stores} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
-      <GuestbookDialog game={game} />
       <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
           <div className="chip hud-your-matia">
@@ -593,6 +591,8 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     <div className="game">
       <canvas ref={canvasRef} className="world" />
       {game && <Hud game={game} session={props.session} character={props.character} />}
+      {/* Out of the HUD, so hiding the interface (F1) doesn't close it. */}
+      {game && <GuestbookDialog game={game} />}
       {game && <ScreenshotDialog game={game} roomName={roomName} canCover={canEdit && !IS_PAGES} />}
       <ReconnectPill show={reconnecting} />
       {touch && <RotateHint />}
