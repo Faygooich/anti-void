@@ -1321,6 +1321,109 @@ if (STEP === null || process.env.STEP === '9b') {
   await guestCtx.close();
 }
 
+// ── step 11: stats and badges ──
+if (STEP === null || STEP === 11) {
+  log('== step 11: stats and badges');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  const stats = await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    const b = a.backend.get();
+    for (const [name, handle] of [['Сад e2e', 'e2e_garden'], ['Башня e2e', 'e2e_tower']]) await b.createSubspace(name, handle, null).catch(() => null);
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ ...v.profile, blocks: [{ id: 'about', type: 'about' }] });
+    return (await a.loadProfile('e2e_owner')).stats;
+  });
+  check(stats.rooms >= 2 && stats.matias >= 1, `the server counts the player (${JSON.stringify(stats)})`);
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  check(!!(await page.$('.pf-badge[data-badge="firstRoom"]')), 'a subspace of their own brings a badge');
+  check((await page.$eval('.pf-badge[data-badge="firstRoom"]', (e) => e.title)).includes('сабспейс'), 'its name shows on hover');
+  await clickText('Редактировать');
+  await clickText('Блок', '.pf-add-block-btn');
+  await clickText('Статистика', '.pf-block-kind');
+  await page.waitForFunction(() => document.querySelector('.pf-block[data-block="stats"] .pf-stat'), { timeout: 5000 });
+  await clickText('Сохранить', '.pf-savebar button');
+  await page.waitForFunction(() => !document.querySelector('.pf-savebar'), { timeout: 20000 });
+  const tiles = await page.$$eval('.pf-stat', (els) => els.map((e) => e.innerText.replace(/\s+/g, ' ')));
+  check(tiles.length === 7 && tiles.includes(`сабспейсов ${stats.rooms}`) && tiles.some((x) => x.includes('дней на Анти-пустоте')), `the «Статистика» block shows the numbers (${tiles.join(' | ')})`);
+  await page.$eval('.pf-block[data-block="stats"]', (e) => e.scrollIntoView({ block: 'center' }));
+  await shot('11-01-stats');
+  await page.evaluate(() => window.__antiVoid.closeProfile());
+}
+
+// ── step 14: the Tab player list ──
+if (STEP === null || STEP === 14) {
+  log('== step 14: the Tab list');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  await page.evaluate(async () => {
+    const b = window.__antiVoid.backend.get();
+    await b.createSubspace('Сад e2e', 'e2e_garden', null).catch(() => null);
+  });
+  await visit('/@e2e_garden');
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game, { timeout: 30000 });
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `tab_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await ensureMatia(guest, 'Гостья');
+  await guest.evaluate(() => window.__antiVoid.requestEnter('@e2e_garden', null));
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game, { timeout: 30000 });
+  // Pings go round every 3 s.
+  await page.bringToFront();
+  await page.waitForFunction(() => Object.keys(window.__antiVoid.game.session.client.pings.get()).length >= 2, { timeout: 20000 });
+
+  await page.mouse.click(640, 400);
+  await page.keyboard.down('Tab');
+  await sleep(400);
+  const list = await page.evaluate(() => {
+    const el = document.querySelector('.tab-list');
+    if (!el) return null;
+    const rows = [...el.querySelectorAll('.tab-row')].map((r) => ({
+      text: r.innerText.replace(/\s+/g, ' '),
+      signs: [...r.querySelectorAll('.tab-sign')].map((s) => s.dataset.kind),
+      bars: r.querySelectorAll('.tab-ping i[data-on]').length,
+    }));
+    return { head: el.querySelector('.tab-list-head').innerText.replace(/\s+/g, ' '), rows };
+  });
+  check(!!list && list.head.includes('Сад e2e') && list.head.includes('@e2e_garden'), `holding Tab shows the list with the subspace and its @id (${list?.head})`);
+  check(list?.rows.length === 2 && list.rows[0].text.includes('@e2e_owner') && list.rows[0].signs.includes('owner'), 'you first, with the owner’s sign');
+  check(list?.rows[1]?.text.includes('Гостья') && list.rows[1].text.includes(`@tab_${tag}`) && list.rows[1].signs.length === 0, 'the guest: Матия name and @nick, no sign');
+  check(list?.rows.every((r) => r.bars >= 1), `ping bars for both (${list?.rows.map((r) => r.bars)})`);
+  await shot('14-01-tab-held');
+  await page.keyboard.up('Tab');
+  await sleep(300);
+  check(!(await page.$('.tab-list')), 'letting go hides it');
+
+  // A click keeps it; a click on a player opens their profile.
+  await page.keyboard.down('Tab');
+  await sleep(300);
+  await page.$eval('.tab-list-head', (e) => e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await page.keyboard.up('Tab');
+  await sleep(300);
+  check(!!(await page.$('.tab-list[data-pinned]')), 'a click keeps it open after Tab is let go');
+  await page.evaluate(() => [...document.querySelectorAll('.tab-row')][1].click());
+  const opened = await page.waitForFunction((u) => window.__antiVoid.profile.get()?.username === u, { timeout: 10000 }, `tab_${tag}`).then(() => true, () => false);
+  check(opened && !(await page.$('.tab-list')), 'a click on a player opens their profile');
+  await page.evaluate(() => window.__antiVoid.closeProfile());
+  await sleep(400);
+  // Esc closes a kept list.
+  await page.keyboard.down('Tab');
+  await page.$eval('.tab-list-head', (e) => e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await page.keyboard.up('Tab');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  check(!(await page.$('.tab-list')), 'Esc closes it');
+  // In the chat Tab does nothing to the list.
+  await page.evaluate(() => window.__antiVoid.game.sendChat('проверка'));
+  await guestCtx.close();
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+}
+
 // ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
 if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
   log('== step 7b: panels');

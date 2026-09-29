@@ -2098,3 +2098,226 @@ div.pf-image-frame {
 .pf-archived .link-btn {
   flex: none;
 }
+
+/* ── badges and stats ───────────────────────────────────── */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pf-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pf-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--pf-accent, var(--accent-ink));
+  background: color-mix(in srgb, var(--pf-accent, var(--accent)) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pf-accent, var(--accent)) 35%, transparent);
+  font-size: 14px;
+  cursor: default;
+}
+.pf-badge:focus-visible {
+  outline: 2px solid var(--pf-accent, var(--accent));
+  outline-offset: 2px;
+}
+.pf-badge[data-badge='admin'],
+.pf-badge[data-badge='moderator'] {
+  color: #fff;
+  background: var(--pf-accent, var(--accent));
+}
+.pf-badge-level {
+  position: absolute;
+  right: -6px;
+  bottom: -4px;
+  padding: 0 3px;
+  border-radius: 6px;
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+  background: var(--pf-accent, var(--accent));
+}
+.pf-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.pf-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: calc(var(--pf-radius, 14px) * 0.6);
+  background: color-mix(in srgb, var(--pf-text, var(--ink)) 5%, transparent);
+}
+.pf-stat-value {
+  margin: 0;
+  font-family: var(--pf-font-name, var(--font));
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.pf-stat dt {
+  line-height: 1.3;
+}
+@media (max-width: 560px) {
+  .pf-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── the Tab player list ────────────────────────────────── */
+.tab-list-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: max(56px, calc(env(safe-area-inset-top, 0px) + 20px)) 16px 16px;
+  pointer-events: none;
+}
+.tab-list {
+  pointer-events: auto;
+  width: min(460px, 100%);
+  max-height: calc(100% - 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background: var(--surface-solid);
+  animation: fade-in var(--dur-quick, 0.15s) var(--ease-soft) both;
+}
+.tab-list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 4px 6px;
+  border-bottom: 1px solid var(--line);
+}
+.tab-list-room {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-list-close {
+  align-self: center;
+  border: 0;
+  background: none;
+  padding: 2px;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.tab-list-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tab-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.tab-row:hover:not(:disabled),
+.tab-row:focus-visible {
+  background: var(--surface-sunk);
+}
+.tab-row:disabled {
+  cursor: default;
+}
+.tab-row[data-self] .tab-row-name {
+  font-weight: 600;
+}
+.tab-row-avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+}
+.tab-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-row-nick {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.tab-row-signs {
+  display: inline-flex;
+  gap: 3px;
+}
+.tab-sign {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.tab-sign[data-kind='owner'] {
+  color: #9a6a12;
+  background: rgba(226, 163, 58, 0.18);
+}
+.tab-sign[data-kind='admin'],
+.tab-sign[data-kind='moderator'] {
+  color: #fff;
+  background: var(--accent);
+}
+.tab-ping {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 14px;
+  flex: none;
+}
+.tab-ping i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--line-strong);
+}
+.tab-ping i[data-on] {
+  background: #3f9b6b;
+}
+.tab-list-hint {
+  padding: 2px 4px 0;
+}

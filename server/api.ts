@@ -340,6 +340,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         matias: staged,
         activeMatiaId: owner.activeMatiaId,
         stickers: db.stickers(owner.id),
+        stats: db.profileStats(owner.id),
       };
       return send(res, 200, view);
     }

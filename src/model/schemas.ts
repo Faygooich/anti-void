@@ -409,6 +409,7 @@ export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({
   username: z.string().max(40),
   role: z.enum(['owner', 'admin', 'editor', 'guest']),
   characterId: id,
+  rank: z.enum(['admin', 'moderator']).optional(),
 });
 
 /** Human-readable first issue of a failed parse, for calm error messages. */

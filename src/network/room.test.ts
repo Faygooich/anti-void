@@ -450,6 +450,26 @@ describe('chat, hospitality, staff and guestbooks', () => {
     expect(next.errors).toEqual(['ownerAway']);
   });
 
+  it('shares the round trips of everyone and says who is staff', async () => {
+    const { authority } = room();
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    await tick();
+    const admin = rawPeer(authority, { id: 'u_admin', username: 'faygooich', staff: true, rank: 'admin' });
+    admin.hello();
+    await tick();
+    owner.send({ type: 'PING', t: 1, rtt: 42 });
+    admin.send({ type: 'PING', t: 1 });
+    await tick();
+    (authority as unknown as { sharePings(): void }).sharePings();
+    await tick();
+    // Only those who told theirs are in it.
+    expect(admin.received.filter((m) => m.type === 'PLAYERS_PING').at(-1)).toEqual({ type: 'PLAYERS_PING', pings: { u_owner: 42 } });
+    const joined = owner.received.find((m) => m.type === 'PLAYER_JOIN');
+    expect(joined?.type === 'PLAYER_JOIN' && joined.player.rank).toBe('admin');
+    authority.close();
+  });
+
   it('staff get the owner powers anywhere and cannot be moderated', async () => {
     const access = { ...defaultAccess(OWNER.id), access: 'private' as const };
     const { authority } = room(access);

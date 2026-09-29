@@ -86,6 +86,8 @@ interface Session {
   /** Assets already streamed to this peer — never sent twice. */
   sentAssets: Set<string>;
   receiver: AssetReceiver;
+  /** The round trip this peer last measured (it says so in PING), ms. */
+  rtt: number | null;
 }
 
 /**
@@ -117,6 +119,7 @@ export class RoomAuthority {
   private queue: Promise<void> = Promise.resolve();
   /** Looks for silent connections while anyone is connected. */
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
   /** Guests' reports that the playing track ended. */
   private endedVotes: EndedVotes | null = null;
 
@@ -167,12 +170,14 @@ export class RoomAuthority {
       character: null,
       state: null,
       strikes: 0,
+      rtt: null,
       expectedUploads: new Set(),
       sentAssets: new Set(),
       receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
     };
     this.sessions.add(session);
     this.sweepTimer ??= setInterval(() => this.sweep(), NET.idleSweepMs);
+    this.pingTimer ??= setInterval(() => this.sharePings(), NET.pingIntervalMs);
     link.onMessage = (data) => {
       session.lastSeen = this.now();
       if (typeof data === 'string') {
@@ -217,6 +222,15 @@ export class RoomAuthority {
   private stopSweep(): void {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     this.sweepTimer = null;
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+  }
+
+  /** Everyone's connection, for the Tab list: each peer's own last round trip. */
+  private sharePings(): void {
+    const pings: Record<string, number> = {};
+    for (const s of this.sessions) if (s.info && s.rtt !== null) pings[s.info.id] = Math.round(s.rtt);
+    if (Object.keys(pings).length) this.broadcast({ type: 'PLAYERS_PING', pings });
   }
 
   /** Runs an async task nobody waits for: a failure (disk, database) is logged, never thrown at the process. */
@@ -292,7 +306,10 @@ export class RoomAuthority {
 
   private handle(session: Session, msg: ClientMessage): void {
     if (msg.type === 'HELLO') return this.detach(this.hello(session, msg), 'hello');
-    if (msg.type === 'PING') return this.send(session, { type: 'PONG', t: msg.t, now: this.now() });
+    if (msg.type === 'PING') {
+      if (msg.rtt !== undefined) session.rtt = msg.rtt;
+      return this.send(session, { type: 'PONG', t: msg.t, now: this.now() });
+    }
     const info = session.info;
     if (!info) return this.strike(session);
 
@@ -407,7 +424,7 @@ export class RoomAuthority {
     if (this.players.size >= NET.maxPlayers && admission.role === 'guest') return this.error(session, 'roomFull');
     session.member = member;
 
-    const info: PlayerInfo = { id: member.id, name: msg.character.name, username: member.username, role: admission.role, characterId: msg.character.id };
+    const info: PlayerInfo = { id: member.id, name: msg.character.name, username: member.username, role: admission.role, characterId: msg.character.id, ...(member.rank ? { rank: member.rank } : {}) };
     session.info = info;
     session.character = msg.character;
     this.players.set(info.id, session);

@@ -21,6 +21,7 @@ export const KEY_ACTIONS = [
   'zoomIn',
   'zoomOut',
   'chat',
+  'playerList',
   'hideUi',
 ] as const;
 
@@ -47,6 +48,7 @@ export const DEFAULT_BINDS: KeyBinds = {
   zoomIn: ['Equal', 'NumpadAdd'],
   zoomOut: ['Minus', 'NumpadSubtract'],
   chat: ['Slash', 'NumpadDivide'],
+  playerList: ['Tab', null],
   hideUi: ['F1', null],
 };
 

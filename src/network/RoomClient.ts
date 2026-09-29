@@ -54,6 +54,9 @@ export class RoomClient {
   readonly role = new Store<PlayerRole>('guest');
   /** Only the owner receives these. */
   readonly settings = new Store<RoomSettings | null>(null);
+  /** Everyone's round trip (ms) as the authority last shared it; your own is measured here. */
+  readonly pings = new Store<Record<string, number>>({});
+  private lastRtt: number | null = null;
   selfId = '';
   /** Players present at the last snapshot — the game adopts them when it starts. */
   initialPlayers: PlayerSnapshot[] = [];
@@ -101,7 +104,7 @@ export class RoomClient {
 
   join(): void {
     this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello });
-    this.pingTimer ??= setInterval(() => this.send({ type: 'PING', t: performance.now() }), NET.pingIntervalMs);
+    this.pingTimer ??= setInterval(() => this.send({ type: 'PING', t: performance.now(), ...(this.lastRtt !== null ? { rtt: Math.round(this.lastRtt) } : {}) }), NET.pingIntervalMs);
     this.send({ type: 'PING', t: performance.now() });
   }
 
@@ -293,9 +296,15 @@ export class RoomClient {
       case 'PONG': {
         const rtt = performance.now() - msg.t;
         this.syncClock(msg.now, rtt);
+        this.lastRtt = rtt;
+        this.pings.set({ ...this.pings.get(), [this.selfId]: Math.round(rtt) });
         this.events.emit('ping', rtt);
         break;
       }
+      case 'PLAYERS_PING':
+        // Your own stays the freshest one, measured here.
+        this.pings.set({ ...msg.pings, ...(this.lastRtt !== null ? { [this.selfId]: Math.round(this.lastRtt) } : {}) });
+        break;
     }
   }
 

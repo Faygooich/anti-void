@@ -10,6 +10,7 @@ import type { TextureCache } from '../rendering/TextureCache';
 export interface RemoteAvatar {
   info: PlayerInfo;
   renderer: SpriteCharacterRenderer;
+  character: CharacterData;
   buffer: InterpolationBuffer;
   /** Last emote seen in the stream, so each one plays once. */
   lastEmote: string | null;
@@ -29,10 +30,11 @@ export class RemotePlayers {
     if (!a) {
       const renderer = new SpriteCharacterRenderer(this.textures, character);
       this.scene.add(renderer.root);
-      a = { info, renderer, buffer: new InterpolationBuffer(), lastEmote: null };
+      a = { info, renderer, character, buffer: new InterpolationBuffer(), lastEmote: null };
       this.avatars.set(info.id, a);
     } else {
       a.info = info;
+      a.character = character;
       a.renderer.setCharacter(character);
     }
     if (state) a.buffer.push(state, performance.now());
@@ -42,6 +44,7 @@ export class RemotePlayers {
     const a = this.avatars.get(id);
     if (!a) return;
     a.info = { ...a.info, name: character.name, characterId: character.id };
+    a.character = character;
     a.renderer.setCharacter(character);
   }
 

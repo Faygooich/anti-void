@@ -85,7 +85,8 @@ export type ClientMessage =
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'RESYNC' }
-  | { type: 'PING'; t: number };
+  /** `rtt`: the round trip this client last measured, ms — the authority shares it in PLAYERS_PING. */
+  | { type: 'PING'; t: number; rtt?: number };
 
 /** Authority → client. */
 export type ServerMessage =
@@ -126,7 +127,9 @@ export type ServerMessage =
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'ERROR'; code: ErrorCode }
-  | { type: 'PONG'; t: number; now: number };
+  | { type: 'PONG'; t: number; now: number }
+  /** Everyone's connection: player id → round trip, ms (the Tab list shows it as bars). */
+  | { type: 'PLAYERS_PING'; pings: Record<string, number> };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -249,7 +252,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('RESYNC') }),
-  z.object({ type: z.literal('PING'), t: z.number() }),
+  z.object({ type: z.literal('PING'), t: z.number(), rtt: z.number().min(0).max(60_000).optional() }),
 ]);
 
 const snapshot = z.object({ info: playerInfoSchema, character: characterSchema, state: playerStateSchema.nullable() });
@@ -309,6 +312,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('ERROR'), code: errorCode }),
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
+  z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({

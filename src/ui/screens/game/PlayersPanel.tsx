@@ -11,6 +11,7 @@ import { usePresence } from '../../motion/usePresence';
 import { Button } from '../../primitives/controls';
 import { Dialog } from '../../primitives/Dialog';
 import { Icon } from '../../icons';
+import { tabListPinned } from './PlayerTabList';
 
 /**
  * Who is in the subspace, with their role. Anyone can hide someone's chat for themselves; the
@@ -38,9 +39,15 @@ export function PlayersPanel(props: { game: GameSession }) {
   return (
     <div className="hud-tr float-in">
       {touch ? (
-        <button type="button" className="chip" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
-          {t('touchPlayers')} · {players.length} <span className="muted"><Icon name={listOpen ? 'chevronUp' : 'chevronDown'} /></span>
-        </button>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="chip" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
+            {t('touchPlayers')} · {players.length} <span className="muted"><Icon name={listOpen ? 'chevronUp' : 'chevronDown'} /></span>
+          </button>
+          {/* The Tab list for phones: who is here, their signs and connection. */}
+          <button type="button" className="chip" aria-label={t('tabListTitle')} title={t('tabListTitle')} onClick={() => tabListPinned.set(true)}>
+            <Icon name="list" />
+          </button>
+        </div>
       ) : (
         <span className="tiny muted">
           {t('playersInRoom')} · {players.length}

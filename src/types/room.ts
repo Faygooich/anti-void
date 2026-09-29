@@ -15,6 +15,8 @@ export interface RoomMember {
   username: string;
   /** Server staff (admin / moderator): vouched for by the server, never taken from a client. */
   staff?: boolean;
+  /** Which staff: shown as a small sign in the Tab list. */
+  rank?: 'admin' | 'moderator';
 }
 
 /** Public identity of a room: stable id plus the @handle people type. */

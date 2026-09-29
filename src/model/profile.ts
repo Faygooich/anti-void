@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProfileStats } from './badges';
 import type { Sticker } from './stickers';
 import type { CharacterData } from '../types/character';
 
@@ -181,6 +182,9 @@ export const textBlockSchema = z.object({
   align: z.enum(['left', 'center', 'right']).default('left'),
 });
 
+/** «Статистика»: what the server counts about the player. */
+export const statsBlockSchema = z.object({ id: blockId, type: z.literal('stats'), title: line(60).default('') });
+
 /** «Картинки»: up to 6 pictures or GIFs with captions, laid out one under another, in a grid or a strip. */
 export const IMAGES_MAX = 6;
 export const imagesBlockSchema = z.object({
@@ -198,13 +202,14 @@ export const imagesBlockSchema = z.object({
     .default([]),
 });
 
-export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema, textBlockSchema, imagesBlockSchema]);
+export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema, textBlockSchema, imagesBlockSchema, statsBlockSchema]);
 export type ProfileBlock = z.infer<typeof profileBlockSchema>;
 export type RoomsBlock = z.infer<typeof roomsBlockSchema>;
 export type MatiasBlock = z.infer<typeof matiasBlockSchema>;
 export type TextBlock = z.infer<typeof textBlockSchema>;
 export type ImagesBlock = z.infer<typeof imagesBlockSchema>;
-export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images'] as const;
+export type StatsBlock = z.infer<typeof statsBlockSchema>;
+export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images', 'stats'] as const;
 
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
@@ -284,4 +289,6 @@ export interface ProfileView {
   activeMatiaId: string | null;
   /** The stickers on the profile now, oldest first. */
   stickers: Sticker[];
+  /** What the server counts about the player (the badges come from it too). */
+  stats: ProfileStats;
 }

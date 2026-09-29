@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
@@ -800,6 +801,19 @@ export class AppDatabase {
 
   deleteSession(token: string): void {
     this.stmt('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
+  }
+
+  /** What a profile counts about its player. */
+  profileStats(userId: string): ProfileStats {
+    const n = (sql: string, ...args: (string | number)[]) => Number((this.stmt(sql).get(...args) as { n: number | null }).n ?? 0);
+    return {
+      rooms: n('SELECT COUNT(*) AS n FROM subspaces WHERE owner_id = ?', userId),
+      guests: n('SELECT COUNT(DISTINCT v.user_id) AS n FROM subspace_visits v JOIN subspaces s ON s.id = v.subspace_id WHERE s.owner_id = ?', userId),
+      drawings: n('SELECT COUNT(*) AS n FROM guestbook_entries g JOIN subspaces s ON s.id = g.book_id WHERE s.owner_id = ? AND g.drawing IS NOT NULL AND g.author_id <> ?', userId, userId),
+      stickers: n('SELECT COUNT(*) AS n FROM profile_stickers WHERE owner_id = ? AND author_id <> ?', userId, userId),
+      playedSeconds: Math.round(n('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?', userId) / 1000),
+      matias: n('SELECT COUNT(*) AS n FROM matias WHERE user_id = ?', userId),
+    };
   }
 
   // ── stickers on profiles ────────────────────────────────────

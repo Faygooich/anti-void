@@ -300,8 +300,8 @@ export class GameSession {
     const selfId = this.session.client.selfId;
     const client = this.session.client;
     const list = [
-      { id: selfId, name: this.character.name, username: this.selfUsername, role: client.role.get(), isSelf: true },
-      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, username: a.info.username, role: a.info.role, isSelf: false })),
+      { id: selfId, name: this.character.name, username: this.selfUsername, role: client.role.get(), isSelf: true, character: this.character },
+      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, username: a.info.username, role: a.info.role, isSelf: false, rank: a.info.rank, character: a.character })),
     ];
     this.stores.players.set(list);
   }

@@ -1,3 +1,4 @@
+import type { CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
 import { Store } from '../utils/emitter';
 
@@ -9,6 +10,9 @@ export interface PlayerListItem {
   username: string;
   role: PlayerRole;
   isSelf: boolean;
+  /** Server staff, for a small sign (your own comes from your account). */
+  rank?: 'admin' | 'moderator';
+  character: CharacterData;
 }
 
 export interface Bubble {

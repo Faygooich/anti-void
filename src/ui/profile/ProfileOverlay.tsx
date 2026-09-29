@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type TextBlock } from '../../model/profile';
+import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { resolveProfile } from '../../model/profiles';
 import type { CharacterData } from '../../types/character';
@@ -23,7 +23,8 @@ import { FrameGuide, PanelFrameGuide } from './guides';
 import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
+import { badgesFor, type Badge } from '../../model/badges';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
@@ -381,6 +382,7 @@ function ProfilePage(props: {
             ) : (
               <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
             )}
+            <Badges view={view} />
             {editing ? (
               <FontRow field="buttons" pop={pop} setPop={setPop} profile={profile} editing={editing}>
                 {/* A preview for the font: while editing, these buttons do nothing. */}
@@ -1156,7 +1158,9 @@ function Blocks(props: BlocksProps) {
             ? { id: newBlockId(), type: 'text', title: '', text: '', align: 'left' }
             : type === 'images'
               ? { id: newBlockId(), type: 'images', title: '', layout: 'grid', height: 240, fit: 'cover', images: [] }
-              : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
+              : type === 'stats'
+                ? { id: newBlockId(), type: 'stats', title: '' }
+                : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
     ]);
   };
   const hasAbout = blocks.some((b) => b.type === 'about');
@@ -1197,6 +1201,8 @@ function Blocks(props: BlocksProps) {
             <TextBlockView {...props} block={b} />
           ) : b.type === 'images' ? (
             <ImagesBlockView {...props} block={b} />
+          ) : b.type === 'stats' ? (
+            <StatsBlockView {...props} block={b} />
           ) : (
             <RoomsBlockView {...props} block={b} index={i} />
           )}
@@ -1227,13 +1233,18 @@ function Blocks(props: BlocksProps) {
                   <strong>{t('profileBlock_images')}</strong>
                   <span className="tiny muted">{t('profileBlockHint_images')}</span>
                 </button>
+                {!blocks.some((b) => b.type === 'stats') && (
+                  <button type="button" className="pf-block-kind" onClick={() => add('stats')}>
+                    <strong>{t('profileBlock_stats')}</strong>
+                    <span className="tiny muted">{t('profileBlockHint_stats')}</span>
+                  </button>
+                )}
                 {!hasAbout && (
                   <button type="button" className="pf-block-kind" onClick={() => add('about')}>
                     <strong>{t('profileAbout')}</strong>
                     <span className="tiny muted">{t('profileBlockHint_about')}</span>
                   </button>
                 )}
-                <span className="tiny muted">{t('profileBlockSoon')}</span>
               </div>
             </Popover>
           )}
@@ -1613,6 +1624,74 @@ function BlockTitle(props: BlocksProps & { block: TextBlock | ImagesBlock }) {
     <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
       <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBlockTitleOptional')} onChange={setTitle} />
     </FontRow>
+  );
+}
+
+const BADGE_ICONS: Record<Badge, IconName> = {
+  admin: 'shield',
+  moderator: 'shield',
+  year: 'cake',
+  firstRoom: 'house',
+  guests10: 'people',
+  guests100: 'people',
+  drawings10: 'drawing',
+  drawings100: 'drawing',
+};
+
+/** The player's badges under the status: small signs, their names on hover (or a tap). */
+function Badges(props: { view: ProfileView }) {
+  const { t } = useI18n();
+  const badges = badgesFor(props.view.stats, props.view.role, props.view.createdAt);
+  if (badges.length === 0) return null;
+  return (
+    <ul className="pf-badges" aria-label={t('profileBadges')}>
+      {badges.map((b) => (
+        <li key={b} className="pf-badge" data-badge={b} title={t(`badge_${b}`)} tabIndex={0}>
+          <Icon name={BADGE_ICONS[b]} />
+          {/(100)$/.test(b) && <span className="pf-badge-level">100</span>}
+          <span className="visually-hidden">{t(`badge_${b}`)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** «Статистика»: the player's numbers as tiles. */
+function StatsBlockView(props: BlocksProps & { block: StatsBlock }) {
+  const { t, lang } = useI18n();
+  const { editing, profile, block, view } = props;
+  const s = view.stats;
+  const days = Math.max(1, Math.floor((Date.now() - Date.parse(view.createdAt)) / 86_400_000));
+  const hours = s.playedSeconds / 3600;
+  const fmt = (n: number) => n.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { maximumFractionDigits: n < 10 ? 1 : 0 });
+  const tiles: [string, string][] = [
+    [fmt(s.rooms), t('stat_rooms')],
+    [fmt(s.guests), t('stat_guests')],
+    [fmt(s.drawings), t('stat_drawings')],
+    [fmt(s.stickers), t('stat_stickers')],
+    [hours > 0 && hours < 1 ? '<1' : fmt(hours), t('stat_hours')],
+    [fmt(s.matias), t('stat_matias')],
+    [fmt(days), t('stat_days')],
+  ];
+  const setTitle = (title: string) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? { ...block, title } : b)) });
+  return (
+    <>
+      {editing ? (
+        <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+          <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBlock_stats')} fallback={t('profileBlock_stats')} onChange={setTitle} />
+        </FontRow>
+      ) : (
+        <h3 className="h3 pf-heading">{block.title || t('profileBlock_stats')}</h3>
+      )}
+      <dl className="pf-stats">
+        {tiles.map(([value, label]) => (
+          <div key={label} className="pf-stat">
+            <dt className="pf-caption tiny pf-muted">{label}</dt>
+            <dd className="pf-stat-value">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }
 

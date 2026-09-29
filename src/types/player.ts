@@ -30,4 +30,6 @@ export interface PlayerInfo {
   username: string;
   role: PlayerRole;
   characterId: string;
+  /** Server staff (admin or moderator), vouched for by the server. */
+  rank?: 'admin' | 'moderator';
 }

@@ -9,6 +9,7 @@ import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../..
 import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
+import { PlayerTabList } from './game/PlayerTabList';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -324,6 +325,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         </div>
 
         {!editor.active && <PlayersPanel game={game} />}
+        {!editor.active && <PlayerTabList game={game} />}
 
         {!editor.active && !musicOpen && (
           <div className="hud-br float-in">

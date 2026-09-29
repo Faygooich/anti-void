@@ -122,6 +122,7 @@ async function seed(assets: Map<string, { mime: string; bytes: Uint8Array }>): P
       { id: 'about', type: 'about' },
       { id: 'b_rooms', type: 'rooms', title: '', rooms: rooms.map((r) => ({ id: r.id, note: r.id === 's_garden' ? 'Мой первый сабспейс' : '' })) },
       { id: 'b_matias', type: 'matias', title: '', matias: own.map((m, i) => ({ id: m.id, note: i === 0 ? 'Играю ей чаще всего' : '' })) },
+      { id: 'b_stats', type: 'stats', title: '' },
       { id: 'b_text', type: 'text', title: 'Правила', text: 'Оформление: **жирный**, *курсив*, ~~зачёркнутый~~.\nСсылка на игрока: @guest_matia', align: 'left' },
     ],
   });
@@ -303,6 +304,14 @@ export async function installMockServer(identity: Identity): Promise<void> {
           matias: Object.fromEntries(list.filter((m) => wanted.has(m.id)).map((m) => [m.id, m])),
           activeMatiaId: owner.activeMatiaId,
           stickers: hanging(name).map(plain),
+          stats: {
+            rooms: s.rooms.filter((r) => r.ownerName === name).length,
+            guests: s.rooms.filter((r) => r.ownerName === name).reduce((n, r) => n + r.visits, 0),
+            drawings: s.rooms.filter((r) => r.ownerName === name).reduce((n, r) => n + r.drawings, 0),
+            stickers: s.stickers.filter((x) => x.ownerName === name && x.authorId !== owner.id).length,
+            playedSeconds: name === OWNER ? 37 * 3600 + 1200 : 5400,
+            matias: list.length,
+          },
         };
         return json(200, view);
       }

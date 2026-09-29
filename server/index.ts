@@ -182,7 +182,7 @@ wss.on('connection', (socket) => {
     const user = api.userFromToken(msg.token);
     if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
     // Staff status comes from the account, never from anything the client says.
-    const member = { id: user.id, username: user.username, staff: user.role !== 'user' };
+    const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role };
     if (!rooms.join(msg.room, link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });
     clearTimeout(helloTimer);
     link.onMessage?.(data); // replay the HELLO into the room
