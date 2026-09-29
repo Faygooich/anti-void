@@ -1,19 +1,18 @@
+import { computeLayout } from '../../game/character/layout';
 import { frameRect } from '../../game/rendering/sprite';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { CharacterData } from '../../types/character';
+import type { BodyPartData, CharacterData } from '../../types/character';
 
 /** Square side of the stored portrait, in pixels. */
 const SIDE = 128;
 
-/**
- * A small transparent PNG of a Матия's head — the portrait next to a guestbook entry, the same
- * face the "Мои Матии" list shows. Takes the head's first idle frame from its sprite sheet.
- */
-export async function renderPortrait(character: CharacterData, assets: AssetStore): Promise<Blob | null> {
-  const head = spriteSourcePart(character, 'head');
-  const { assetId, frameCount, pixelArt, vertical } = head.sprite;
-  if (!assetId) return null; // no head image: the entry shows the name's first letter
+async function loadFrame(
+  part: BodyPartData,
+  assets: AssetStore,
+): Promise<{ bitmap: ImageBitmap; src: { x: number; y: number; w: number; h: number }; pixelArt: boolean; flipX: boolean } | null> {
+  const { assetId, frameCount, pixelArt, vertical } = part.sprite;
+  if (!assetId) return null;
   await assets.ensure([assetId]);
   const blob = await assets.getBlob(assetId);
   if (!blob) return null;
@@ -23,10 +22,23 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
   } catch {
     return null;
   }
-  const frame = Math.min(Math.max(0, head.frames.idle[0] ?? 0), Math.max(0, frameCount - 1));
+  const frame = Math.min(Math.max(0, part.frames.idle[0] ?? 0), Math.max(0, frameCount - 1));
   const src = frameRect(vertical, frame, frameCount, bitmap.width, bitmap.height);
-  const fw = src.w;
-  const fh = src.h;
+  return { bitmap, src, pixelArt, flipX: part.flipX };
+}
+
+/**
+ * A small transparent PNG of a Матия's head — the portrait next to a guestbook entry, the same
+ * face the "Мои Матии" list shows. Takes the head's first idle frame from its sprite sheet, plus
+ * its headwear worn on top (if any), positioned the way it sits on the head in-game.
+ */
+export async function renderPortrait(character: CharacterData, assets: AssetStore): Promise<Blob | null> {
+  const head = spriteSourcePart(character, 'head');
+  const headFrame = await loadFrame(head, assets);
+  if (!headFrame) return null; // no head image: the entry shows the name's first letter
+  const { bitmap: headBitmap, src: headSrc, pixelArt, flipX: headFlipX } = headFrame;
+  const fw = headSrc.w;
+  const fh = headSrc.h;
   const canvas = document.createElement('canvas');
   canvas.width = SIDE;
   canvas.height = SIDE;
@@ -37,8 +49,48 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
   const w = fw * k;
   const h = fh * k;
   ctx.translate(SIDE / 2, SIDE / 2);
-  if (head.flipX) ctx.scale(-1, 1);
-  ctx.drawImage(bitmap, src.x, src.y, fw, fh, -w / 2, -h / 2, w, h);
-  bitmap.close();
+  // Flipped locally (not the whole canvas): a part's own flipX only mirrors its texture in
+  // place, same as in-game — it must not drag headwear sideways along with it.
+  if (headFlipX) {
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.drawImage(headBitmap, headSrc.x, headSrc.y, fw, fh, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(headBitmap, headSrc.x, headSrc.y, fw, fh, -w / 2, -h / 2, w, h);
+  }
+  headBitmap.close();
+
+  const layout = computeLayout(character);
+  if (layout.parts.hat.visible) {
+    const hat = spriteSourcePart(character, 'hat');
+    const hatFrame = await loadFrame(hat, assets);
+    if (hatFrame) {
+      const { bitmap: hatBitmap, src: hatSrc, flipX: hatFlipX } = hatFrame;
+      // Convert the skeleton's character-unit sizes into this canvas's pixel scale via the head,
+      // which is drawn at a known pixel size (w × h) but headLayout.width × height character units.
+      const headLayout = layout.parts.head;
+      const hatLayout = layout.parts.hat;
+      const unitsToPixels = w / headLayout.width;
+      const headAnchorX = (head.anchor.x - 0.5) * w;
+      const headAnchorY = (0.5 - head.anchor.y) * h;
+      const hatJointX = headAnchorX + hatLayout.joint.x * unitsToPixels;
+      const hatJointY = headAnchorY - hatLayout.joint.y * unitsToPixels;
+      const hatW = hatLayout.width * unitsToPixels;
+      const hatH = hatLayout.height * unitsToPixels;
+      const hatX = hatJointX - hat.anchor.x * hatW;
+      const hatY = hatJointY - (1 - hat.anchor.y) * hatH;
+      if (hatFlipX) {
+        ctx.save();
+        ctx.translate(hatX + hatW / 2, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(hatBitmap, hatSrc.x, hatSrc.y, hatSrc.w, hatSrc.h, -hatW / 2, hatY, hatW, hatH);
+        ctx.restore();
+      } else {
+        ctx.drawImage(hatBitmap, hatSrc.x, hatSrc.y, hatSrc.w, hatSrc.h, hatX, hatY, hatW, hatH);
+      }
+      hatBitmap.close();
+    }
+  }
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
 }
