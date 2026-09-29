@@ -414,6 +414,7 @@ export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({
   role: z.enum(['owner', 'admin', 'editor', 'guest']),
   characterId: id,
   rank: z.enum(['admin', 'moderator']).optional(),
+  hidden: z.boolean().optional(),
 });
 
 /** Human-readable first issue of a failed parse, for calm error messages. */

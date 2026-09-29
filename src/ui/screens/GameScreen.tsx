@@ -129,7 +129,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
   const pointerLocked = useStore(game.stores.pointerLocked);
-  const adminModes = useStore(game.stores.adminModes);
+  const adminModes = [...useStore(game.stores.adminModes), ...(useStore(game.session.client.hidden) ? (['hide'] as const) : [])];
   const [firstPersonHint, setFirstPersonHint] = useState(false);
   const [menu, setMenu] = useState(false);
   const [manual, setManual] = useState(false);

@@ -34,4 +34,6 @@ export interface PlayerInfo {
   characterId: string;
   /** Server staff (admin or moderator), vouched for by the server. */
   rank?: 'admin' | 'moderator';
+  /** The admin went invisible (/hide): only staff get this player at all, and see this mark. */
+  hidden?: boolean;
 }

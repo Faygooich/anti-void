@@ -1071,6 +1071,7 @@ export const en: Record<MessageKey, string> = {
   adminMode_fly: 'Flight',
   adminMode_moon: 'Moon gravity',
   adminMode_tp: 'Click teleport',
+  adminMode_hide: 'Invisible',
   adminModes: 'Admin',
   adminHelp_noclip: '/noclip — through walls and past the room edge',
   adminHelp_fly: '/fly — flight: {up} up, {down} down',

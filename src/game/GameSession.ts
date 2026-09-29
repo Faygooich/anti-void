@@ -119,6 +119,8 @@ export class GameSession {
   private selfUsername = '';
   /** The site admin: chat commands and the modes they switch on. */
   private admin = false;
+  /** Invisibility as the chat last reported it (a note only when it actually changes). */
+  private shownHidden = false;
   private lastTrack: string | null = null;
   private chatSeq = 0;
   /** Phone controls: where a tap sent the Матия, and the ring marking it on the floor. */
@@ -245,6 +247,12 @@ export class GameSession {
         this.remotes.setInfo(info);
         this.refreshPlayers();
       }),
+      client.hidden.subscribe(() => {
+        const hidden = client.hidden.get();
+        this.refreshPlayers();
+        if (hidden !== this.shownHidden) this.note(hidden ? 'adminOn' : 'adminOff', 'hide');
+        this.shownHidden = hidden;
+      }),
       client.role.subscribe(() => {
         // Lost the right to edit while editing: step out of the editor.
         if (!client.canEdit && this.stores.editor.get().active) this.exitEditor();
@@ -305,8 +313,8 @@ export class GameSession {
     const selfId = this.session.client.selfId;
     const client = this.session.client;
     const list = [
-      { id: selfId, name: this.character.name, username: this.selfUsername, role: client.role.get(), isSelf: true, character: this.character },
-      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, username: a.info.username, role: a.info.role, isSelf: false, rank: a.info.rank, character: a.character })),
+      { id: selfId, name: this.character.name, username: this.selfUsername, role: client.role.get(), isSelf: true, hidden: client.hidden.get(), character: this.character },
+      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, name: a.info.name, username: a.info.username, role: a.info.role, isSelf: false, rank: a.info.rank, hidden: a.info.hidden, character: a.character })),
     ];
     this.stores.players.set(list);
   }
@@ -1001,6 +1009,8 @@ export class GameSession {
         return this.note('adminUsage', c.name);
       case 'unknown':
         return this.note('adminUnknown', c.name);
+      case 'hide':
+        return this.session.client.setHidden(!this.session.client.hidden.get());
       case 'size':
         this.setSize(c.scale);
         return this.note('adminSize', String(c.scale));

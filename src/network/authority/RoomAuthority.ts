@@ -18,7 +18,7 @@ import type { SubspaceData } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
-import { decodeChunk, opMessage, parseClientMessage, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeChunk, opMessage, parseClientMessage, type AdminRequest, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
 import { RateLimits, type RateKind } from './rateLimit';
 
@@ -89,6 +89,8 @@ interface Session {
   receiver: AssetReceiver;
   /** The round trip this peer last measured (it says so in PING), ms. */
   rtt: number | null;
+  /** The admin's /hide: only staff are told this player is here at all. */
+  hidden: boolean;
 }
 
 /**
@@ -145,6 +147,11 @@ export class RoomAuthority {
     return this.players.size;
   }
 
+  /** Who the room lists and counts show: an invisible admin is left out. */
+  get visibleCount(): number {
+    return [...this.players.values()].filter((s) => !s.hidden).length;
+  }
+
   hasPlayer(id: string): boolean {
     return this.players.has(id);
   }
@@ -172,6 +179,7 @@ export class RoomAuthority {
       state: null,
       strikes: 0,
       rtt: null,
+      hidden: false,
       expectedUploads: new Set(),
       sentAssets: new Set(),
       receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
@@ -230,8 +238,18 @@ export class RoomAuthority {
   /** Everyone's connection, for the Tab list: each peer's own last round trip. */
   private sharePings(): void {
     const pings: Record<string, number> = {};
-    for (const s of this.sessions) if (s.info && s.rtt !== null) pings[s.info.id] = Math.round(s.rtt);
-    if (Object.keys(pings).length) this.broadcast({ type: 'PLAYERS_PING', pings });
+    const open: Record<string, number> = {};
+    for (const s of this.sessions) {
+      if (!s.info || s.rtt === null) continue;
+      const rtt = Math.round(s.rtt);
+      pings[s.info.id] = rtt;
+      if (!s.hidden) open[s.info.id] = rtt;
+    }
+    if (!Object.keys(pings).length) return;
+    // An invisible admin's connection is shown to staff only, like the admin.
+    const all = JSON.stringify({ type: 'PLAYERS_PING', pings } satisfies ServerMessage);
+    const seen = JSON.stringify({ type: 'PLAYERS_PING', pings: open } satisfies ServerMessage);
+    for (const s of this.players.values()) s.link.send(this.seesHidden(s) ? all : seen);
   }
 
   /** Runs an async task nobody waits for: a failure (disk, database) is logged, never thrown at the process. */
@@ -289,6 +307,17 @@ export class RoomAuthority {
     for (const s of this.players.values()) if (s !== except) s.link.send(text);
   }
 
+  /** News about one player: while they are invisible, only staff hear it. */
+  private broadcastAbout(subject: Session, msg: ServerMessage): void {
+    const text = JSON.stringify(msg);
+    for (const s of this.players.values()) if (s !== subject && (!subject.hidden || this.seesHidden(s))) s.link.send(text);
+  }
+
+  /** Staff see an invisible admin (with a mark); everyone else doesn't know they are there. */
+  private seesHidden(session: Session): boolean {
+    return !!session.member?.staff;
+  }
+
   private error(session: Session, code: ErrorCode): void {
     this.send(session, { type: 'ERROR', code });
   }
@@ -326,7 +355,7 @@ export class RoomAuthority {
         const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : { ...msg.s };
         if (!this.isAdmin(session)) delete s.scale;
         session.state = s;
-        this.broadcast({ type: 'PLAYER_MOVE', playerId: info.id, s }, session);
+        this.broadcastAbout(session, { type: 'PLAYER_MOVE', playerId: info.id, s });
         break;
       }
       case 'CHARACTER_DATA':
@@ -391,6 +420,10 @@ export class RoomAuthority {
       case 'CHAT':
         this.chat(session, info, msg.text);
         break;
+      case 'ADMIN':
+        if (!this.isAdmin(session)) return this.error(session, 'forbidden');
+        this.admin(session, info, msg.cmd);
+        break;
       case 'GUESTBOOK_OPEN':
         if (!this.allow(session, 'guestbookOpen')) return;
         this.detach(this.sendGuestbook(session), 'guestbook');
@@ -438,13 +471,19 @@ export class RoomAuthority {
     session.info = info;
     const character = allowedCharacter(msg.character, member.rank === 'admin');
     session.character = character;
+    if (msg.hidden && this.isAdmin(session)) {
+      session.hidden = true;
+      info.hidden = true;
+    }
     this.players.set(info.id, session);
     this.rememberName(info);
-    this.hooks.onMemberSeen?.({ id: info.id, username: info.username || info.name });
+    // An invisible visit leaves no trace in the room's visitors either.
+    if (!session.hidden) this.hooks.onMemberSeen?.({ id: info.id, username: info.username || info.name });
 
     this.sendRoomState(session);
     if (canManage(info.role)) this.sendSettings(session);
-    this.broadcast({ type: 'PLAYER_JOIN', player: info, character }, session);
+    if (session.hidden) this.send(session, { type: 'ADMIN_STATE', hidden: true });
+    this.broadcastAbout(session, { type: 'PLAYER_JOIN', player: info, character });
     this.hooks.onPlayersChanged?.(this.players.size);
     // Editors are where the world's images come from.
     const ids = characterAssetIds(character);
@@ -471,7 +510,7 @@ export class RoomAuthority {
     const info = session.info;
     const character = session.character;
     if (!info || !character) return;
-    this.broadcast({ type: 'CHARACTER_DATA', playerId: info.id, character }, session);
+    this.broadcastAbout(session, { type: 'CHARACTER_DATA', playerId: info.id, character });
     this.collect(session, characterAssetIds(character));
   }
 
@@ -501,7 +540,7 @@ export class RoomAuthority {
   private sendRoomState(session: Session): void {
     if (!session.info) return;
     const players = [...this.players.values()]
-      .filter((s) => s !== session && s.info && s.character)
+      .filter((s) => s !== session && s.info && s.character && (!s.hidden || this.seesHidden(session)))
       .map((s) => ({ info: s.info!, character: s.character!, state: s.state }));
     this.send(session, {
       type: 'ROOM_STATE',
@@ -602,8 +641,32 @@ export class RoomAuthority {
       if (role === info.role) continue;
       info.role = role;
       this.send(s, { type: 'ROLE', role });
-      this.broadcast({ type: 'PLAYER_UPDATE', player: info }, s);
+      this.broadcastAbout(s, { type: 'PLAYER_UPDATE', player: info });
       if (role !== 'guest') this.collect(s, subspaceAssetIds(this.state.subspace));
+    }
+  }
+
+  // ── admin ───────────────────────────────────────────────────
+  private admin(session: Session, info: PlayerInfo, cmd: AdminRequest): void {
+    switch (cmd.action) {
+      case 'hide': {
+        if (session.hidden === cmd.on) return this.send(session, { type: 'ADMIN_STATE', hidden: cmd.on });
+        // Going: everyone but staff sees the admin leave. Coming back: they see them arrive where they stand.
+        const others = [...this.players.values()].filter((s) => s !== session && !this.seesHidden(s));
+        if (cmd.on) for (const s of others) this.send(s, { type: 'PLAYER_LEAVE', playerId: info.id });
+        session.hidden = cmd.on;
+        if (cmd.on) info.hidden = true;
+        else delete info.hidden;
+        if (!cmd.on && session.character) {
+          for (const s of others) {
+            this.send(s, { type: 'PLAYER_JOIN', player: info, character: session.character });
+            if (session.state) this.send(s, { type: 'PLAYER_MOVE', playerId: info.id, s: session.state });
+          }
+        }
+        for (const s of this.players.values()) if (s !== session && this.seesHidden(s)) this.send(s, { type: 'PLAYER_UPDATE', player: info });
+        this.send(session, { type: 'ADMIN_STATE', hidden: cmd.on });
+        return;
+      }
     }
   }
 
@@ -873,7 +936,7 @@ export class RoomAuthority {
     const info = session.info;
     if (info && this.players.get(info.id) === session) {
       this.players.delete(info.id);
-      this.broadcast({ type: 'PLAYER_LEAVE', playerId: info.id });
+      this.broadcastAbout(session, { type: 'PLAYER_LEAVE', playerId: info.id });
       this.hooks.onPlayersChanged?.(this.players.size);
       this.recountEnded();
     }

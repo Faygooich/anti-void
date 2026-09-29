@@ -1088,6 +1088,7 @@ export const ru = {
   adminMode_fly: 'Полёт',
   adminMode_moon: 'Лунная гравитация',
   adminMode_tp: 'Телепорт по клику',
+  adminMode_hide: 'Невидимка',
   adminModes: 'Админ',
   adminHelp_noclip: '/noclip — сквозь стены и за край комнаты',
   adminHelp_fly: '/fly — полёт: {up} вверх, {down} вниз',

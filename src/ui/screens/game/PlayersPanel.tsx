@@ -150,6 +150,7 @@ function PlayerChip(props: { player: PlayerListItem; open: boolean; manageable: 
         {p.name}
         {p.isSelf && <span className="muted">· {t('you')}</span>}
         {p.role !== 'guest' && <span className="muted">· {t(`role_${p.role}` as MessageKey)}</span>}
+        {p.hidden && <span className="muted">· {t('adminMode_hide').toLowerCase()}</span>}
       </button>
       {presence.mounted && (
         <div className={`card menu-pop menu-pop-down ${presence.className}`} style={{ width: 220 }}>

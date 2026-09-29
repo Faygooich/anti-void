@@ -13,6 +13,8 @@ export interface PlayerListItem {
   isSelf: boolean;
   /** Server staff, for a small sign (your own comes from your account). */
   rank?: 'admin' | 'moderator';
+  /** An invisible admin (staff alone see them, with this mark). */
+  hidden?: boolean;
   character: CharacterData;
 }
 

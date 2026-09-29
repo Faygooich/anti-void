@@ -43,8 +43,9 @@ export class RoomRegistry {
     return this.rooms.size;
   }
 
+  /** How many people the room lists show inside (an invisible admin isn't counted). */
   online(id: string): number {
-    return this.rooms.get(id)?.authority.playerCount ?? 0;
+    return this.rooms.get(id)?.authority.visibleCount ?? 0;
   }
 
   /** Finds (and if needed loads) a subspace by id or @handle. */

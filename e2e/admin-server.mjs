@@ -107,6 +107,37 @@ await sleep(500);
 const guestId = await guest.evaluate(() => window.__antiVoid.game.session.client.selfId);
 check((await admin.evaluate((id) => window.__antiVoid.game.remotes.avatars.get(id)?.renderer.root.scale.x, guestId)) === 1, "a guest's /size changes nothing");
 
+// ── /hide ──
+const guestSees = () => guest.evaluate((id) => window.__antiVoid.game.remotes.avatars.has(id), adminId);
+const guestList = () => guest.evaluate(() => window.__antiVoid.game.stores.players.get().length);
+check((await guestSees()) && (await guestList()) === 2, 'before /hide the guest sees the admin, two in the list');
+await say(admin, '/hide');
+await sleep(800);
+check(!(await guestSees()), 'after /hide the guest no longer sees the admin');
+check((await guestList()) === 1, '…and the list is just the guest');
+check((await admin.evaluate(() => window.__antiVoid.game.session.client.hidden.get())) === true, 'the admin is told they are invisible');
+check((await chatLines(admin)).some((l) => l.startsWith('Невидимка')), 'a note says so');
+await admin.keyboard.down('KeyD');
+await sleep(700);
+await admin.keyboard.up('KeyD');
+await sleep(500);
+check(!(await guestSees()), 'walking about, still unseen');
+await admin.screenshot({ path: `${OUT}/7-hide-admin.png` });
+await guest.screenshot({ path: `${OUT}/8-hide-guest.png` });
+// Invisible across a reload too (like through a Blinkie): the guest never gets them.
+await admin.evaluate((h) => window.__antiVoid.requestEnter(h, null), handle);
+await sleep(2500);
+check(!(await guestSees()), 'coming back in, the admin is still invisible');
+await say(admin, '/hide');
+await sleep(800);
+check(await guestSees(), 'after /hide again the guest sees the admin back');
+const at = await admin.evaluate(() => ({ x: window.__antiVoid.game.player.x, z: window.__antiVoid.game.player.z }));
+const seenAt = await guest.evaluate((id) => {
+  const s = window.__antiVoid.game.remotes.avatars.get(id)?.buffer.latest?.position;
+  return s ? { x: s.x, z: s.z } : null;
+}, adminId);
+check(seenAt && Math.hypot(seenAt.x - at.x, seenAt.z - at.z) < 0.1, '…right where the admin stands');
+
 check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
 for (const b of browsers) await b.close();
 log(failures ? `${failures} failed` : 'all good');

@@ -44,6 +44,11 @@ export interface PlayerSnapshot {
   state: PlayerState | null;
 }
 
+/** What the admin asks of the authority: /hide. */
+export type AdminRequest = { action: 'hide'; on: boolean };
+
+const adminRequestSchema: z.ZodType<AdminRequest> = z.discriminatedUnion('action', [z.object({ action: z.literal('hide'), on: z.boolean() })]);
+
 /** Client → authority. */
 export type ClientMessage =
   | {
@@ -56,8 +61,12 @@ export type ClientMessage =
       room: string;
       password: string | null;
       character: CharacterData;
+      /** The admin comes in already invisible (it stays on through a Blinkie); ignored for others. */
+      hidden?: boolean;
     }
   | { type: 'PLAYER_MOVE'; s: PlayerState }
+  /** The admin's chat commands that need the authority (admins only). */
+  | { type: 'ADMIN'; cmd: AdminRequest }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
   | { type: 'INTERACTION'; objectId: string; trigger: TriggerType }
   | { type: 'OBJECT_CREATE'; object: SubspaceObject }
@@ -129,7 +138,9 @@ export type ServerMessage =
   | { type: 'ERROR'; code: ErrorCode }
   | { type: 'PONG'; t: number; now: number }
   /** Everyone's connection: player id → round trip, ms (the Tab list shows it as bars). */
-  | { type: 'PLAYERS_PING'; pings: Record<string, number> };
+  | { type: 'PLAYERS_PING'; pings: Record<string, number> }
+  /** The admin's own state as the authority keeps it: invisible or not. */
+  | { type: 'ADMIN_STATE'; hidden: boolean };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -210,7 +221,9 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     room: z.string().min(1).max(64),
     password: z.string().max(128).nullable(),
     character: characterSchema,
+    hidden: z.boolean().optional(),
   }),
+  z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
   z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: triggerType }),
@@ -313,6 +326,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ERROR'), code: errorCode }),
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
+  z.object({ type: z.literal('ADMIN_STATE'), hidden: z.boolean() }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({

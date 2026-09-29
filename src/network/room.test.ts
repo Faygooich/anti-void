@@ -520,6 +520,67 @@ describe('chat, hospitality, staff and guestbooks', () => {
     authority.close();
   });
 
+  it("the admin's /hide: gone for everyone but staff, back where they stand", async () => {
+    const { authority } = room();
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    const moderator = rawPeer(authority, { id: 'u_mod', username: 'mod', staff: true, rank: 'moderator' });
+    moderator.hello();
+    await tick();
+    const admin = rawPeer(authority, { id: 'u_admin', username: 'faygooich', staff: true, rank: 'admin' });
+    const helloHidden = (who: ReturnType<typeof rawPeer>, name: string) =>
+      who.send({ type: 'HELLO', proto: PROTOCOL_VERSION, playerId: name, token: null, room: 'test_room', password: null, character: createDefaultCharacter(name), hidden: true });
+    helloHidden(admin, 'faygooich');
+    await tick();
+    const about = (peer: ReturnType<typeof rawPeer>, id: string) => peer.received.filter((m) => 'playerId' in m ? m.playerId === id : m.type === 'PLAYER_JOIN' || m.type === 'PLAYER_UPDATE' ? m.player.id === id : false);
+    // Came in invisible: the owner is told nothing, the moderator sees them with the mark, the room counts one less.
+    expect(about(owner, 'u_admin')).toEqual([]);
+    const seen = moderator.received.find((m) => m.type === 'PLAYER_JOIN' && m.player.id === 'u_admin');
+    expect(seen?.type === 'PLAYER_JOIN' && seen.player.hidden).toBe(true);
+    expect(admin.received.some((m) => m.type === 'ADMIN_STATE' && m.hidden)).toBe(true);
+    expect(authority.playerCount).toBe(3);
+    expect(authority.visibleCount).toBe(2);
+    const state = { position: { x: 1, y: 0, z: 2 }, velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+    admin.send({ type: 'PLAYER_MOVE', s: state });
+    await tick();
+    expect(about(owner, 'u_admin')).toEqual([]);
+    expect(moderator.received.some((m) => m.type === 'PLAYER_MOVE' && m.playerId === 'u_admin')).toBe(true);
+    // A new guest's snapshot doesn't list them either.
+    const late = rawPeer(authority, { id: 'u_late', username: 'late' });
+    late.hello();
+    await tick();
+    const snap = late.received.find((m) => m.type === 'ROOM_STATE');
+    expect(snap?.type === 'ROOM_STATE' && snap.players.map((p) => p.info.id).sort()).toEqual(['u_mod', 'u_owner']);
+
+    // Back: the others see them arrive where they stand.
+    admin.send({ type: 'ADMIN', cmd: { action: 'hide', on: false } });
+    await tick();
+    const join = owner.received.find((m) => m.type === 'PLAYER_JOIN' && m.player.id === 'u_admin');
+    expect(join?.type === 'PLAYER_JOIN' && join.player.hidden).toBeUndefined();
+    const move = owner.received.find((m) => m.type === 'PLAYER_MOVE' && m.playerId === 'u_admin');
+    expect(move?.type === 'PLAYER_MOVE' && move.s.position).toEqual({ x: 1, y: 0, z: 2 });
+    expect(authority.visibleCount).toBe(4);
+
+    // And gone again: a PLAYER_LEAVE for the others, and nothing after it.
+    admin.send({ type: 'ADMIN', cmd: { action: 'hide', on: true } });
+    await tick();
+    expect(owner.received.at(-1)).toEqual({ type: 'PLAYER_LEAVE', playerId: 'u_admin' });
+    admin.link.close();
+    await tick();
+    expect(owner.received.filter((m) => m.type === 'PLAYER_LEAVE' && m.playerId === 'u_admin')).toHaveLength(1);
+    expect(moderator.received.some((m) => m.type === 'PLAYER_LEAVE' && m.playerId === 'u_admin')).toBe(true);
+
+    // Nobody else can: not the owner, not a moderator; and "hidden" in their HELLO means nothing.
+    for (const who of [owner, moderator]) who.send({ type: 'ADMIN', cmd: { action: 'hide', on: true } });
+    await tick();
+    for (const who of [owner, moderator]) expect(who.received.at(-1)).toEqual({ type: 'ERROR', code: 'forbidden' });
+    const sly = rawPeer(authority, { id: 'u_sly', username: 'sly' });
+    helloHidden(sly, 'sly');
+    await tick();
+    expect(owner.received.some((m) => m.type === 'PLAYER_JOIN' && m.player.id === 'u_sly')).toBe(true);
+    authority.close();
+  });
+
   it('staff get the owner powers anywhere and cannot be moderated', async () => {
     const access = { ...defaultAccess(OWNER.id), access: 'private' as const };
     const { authority } = room(access);

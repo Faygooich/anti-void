@@ -47,11 +47,16 @@ export interface Hello {
  * assets the authority asks for, tracks the authority's clock, and exposes the room as events
  * and stores for the game and the HUD.
  */
+/** The admin stays invisible from room to room (a Blinkie builds a new client), until /hide again. */
+let carryHidden = false;
+
 export class RoomClient {
   readonly events = new Emitter<RoomClientEvents>();
   readonly state: SharedSubspaceState;
   readonly room = new Store<RoomInfo>({ id: '', handle: '', name: '' });
   readonly role = new Store<PlayerRole>('guest');
+  /** The admin's /hide, as the authority confirmed it. */
+  readonly hidden = new Store(false);
   /** Only the owner receives these. */
   readonly settings = new Store<RoomSettings | null>(null);
   /** Everyone's round trip (ms) as the authority last shared it; your own is measured here. */
@@ -103,7 +108,7 @@ export class RoomClient {
   }
 
   join(): void {
-    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello });
+    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello, ...(carryHidden ? { hidden: true } : {}) });
     this.pingTimer ??= setInterval(() => this.send({ type: 'PING', t: performance.now(), ...(this.lastRtt !== null ? { rtt: Math.round(this.lastRtt) } : {}) }), NET.pingIntervalMs);
     this.send({ type: 'PING', t: performance.now() });
   }
@@ -119,6 +124,11 @@ export class RoomClient {
   }
 
   // ── outgoing ────────────────────────────────────────────────
+  /** The admin's /hide (the authority ignores it from anyone else). */
+  setHidden(on: boolean): void {
+    this.send({ type: 'ADMIN', cmd: { action: 'hide', on } });
+  }
+
   sendMove(s: PlayerState): void {
     this.send({ type: 'PLAYER_MOVE', s });
   }
@@ -301,6 +311,10 @@ export class RoomClient {
         this.events.emit('ping', rtt);
         break;
       }
+      case 'ADMIN_STATE':
+        carryHidden = msg.hidden;
+        this.hidden.set(msg.hidden);
+        break;
       case 'PLAYERS_PING':
         // Your own stays the freshest one, measured here.
         this.pings.set({ ...msg.pings, ...(this.lastRtt !== null ? { [this.selfId]: Math.round(this.lastRtt) } : {}) });
