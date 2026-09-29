@@ -4,6 +4,9 @@
  * (published as CSS variables by applyMotionTokens) — no ad-hoc durations here.
  */
 @import '@fontsource-variable/manrope';
+/* Headings are Trebuchet MS from the device; Ubuntu is only downloaded where the device has none (Android, Linux). */
+@import '@fontsource/ubuntu/400.css';
+@import '@fontsource/ubuntu/700.css';
 
 :root {
   --bg: #f4f3f0;
@@ -27,6 +30,7 @@
   --radius: 14px;
   --radius-sm: 10px;
   --font: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: 'Trebuchet MS', 'Ubuntu', var(--font);
   /* Fallbacks until applyMotionTokens runs. */
   --ease-soft: cubic-bezier(0.22, 0.8, 0.28, 1);
   --ease-bounce: cubic-bezier(0.34, 1.26, 0.64, 1);
@@ -195,15 +199,15 @@ textarea {
 
 /* ── text ─────────────────────────────────────────────────── */
 .title {
+  font-family: var(--font-heading);
   font-size: clamp(30px, 5vw, 44px);
-  font-weight: 300;
-  letter-spacing: -0.02em;
+  font-weight: 400;
   margin: 0;
 }
 .h2 {
+  font-family: var(--font-heading);
   font-size: 20px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-weight: 700;
   margin: 0;
 }
 .h3 {
@@ -685,6 +689,16 @@ input[type='range']:hover::-moz-range-thumb {
   background: var(--calm-error);
 }
 
+/* The interface's own icons (src/ui/icons.tsx): sit on the text line like a letter would. */
+.icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: -0.15em;
+}
+.icon-lead {
+  margin-right: 5px;
+}
+
 .kbd {
   display: inline-block;
   padding: 0 6px;
@@ -937,8 +951,9 @@ span.user-chip:focus-visible {
 }
 .profile-name {
   margin: 0;
+  font-family: var(--font-heading);
   font-size: 28px;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
@@ -1104,7 +1119,7 @@ span.user-chip:focus-visible {
    panel goes above «О себе» and the rest, so nothing below covers the popover. */
 /* Each text of a profile in its own font (unset: the game's). */
 .pf-theme .profile-name {
-  font-family: var(--pf-font-name, var(--font));
+  font-family: var(--pf-font-name, var(--font-heading));
 }
 .pf-theme .pf-caption {
   font-family: var(--pf-font-caption, var(--font));

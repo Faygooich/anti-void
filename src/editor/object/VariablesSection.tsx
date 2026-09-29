@@ -6,6 +6,7 @@ import type { VarValue } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
 import { Button, Section } from '../../ui/primitives/controls';
 import { VarValueField } from './FieldEditor';
+import { Icon } from '../../ui/icons';
 
 /** The room's shared variables, live: every op that changes them re-renders. */
 function useSubspaceVars(game: GameSession): Record<string, VarValue> {
@@ -79,7 +80,7 @@ export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceOb
             <VarValueField label={name} value={local[name]!} onChange={(v) => setLocal(name, v)} />
           </div>
           <Button size="sm" variant="ghost" aria-label={t('varRemove')} title={t('varRemove')} onClick={() => removeLocal(name)}>
-            ×
+            <Icon name="close" />
           </Button>
         </div>
       ))}

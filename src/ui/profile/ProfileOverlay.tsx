@@ -21,6 +21,7 @@ import { Dialog } from '../primitives/Dialog';
 import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
 import { FrameGuide, PanelFrameGuide } from './guides';
 import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
+import { Icon } from '../icons';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
@@ -145,7 +146,7 @@ export function ProfileOverlay() {
   return (
     <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
       <button type="button" className="profile-close" aria-label={t('close')} onClick={close}>
-        ✕
+        <Icon name="close" />
       </button>
       {view === undefined && <span className="muted pf-pad">{t('loading')}</span>}
       {view === null && (
@@ -606,7 +607,7 @@ function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets:
       </div>
       {frameUrl && <img className="pf-frame" src={frameUrl} alt="" draggable={false} data-pixelated={frame.pixelated || undefined} style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
       {props.editing && frameUrl && <span className="pf-frame-handle" style={{ right: `${-frameExtra * 100}%`, bottom: `${-frameExtra * 100}%` }} onPointerDown={resizeFrame} aria-hidden />}
-      {props.editing && <span className="pf-avatar-edit" aria-hidden>✎</span>}
+      {props.editing && <span className="pf-avatar-edit" aria-hidden><Icon name="edit" /></span>}
     </div>
   );
 }
@@ -1052,17 +1053,17 @@ function Blocks(props: BlocksProps) {
           {editing && (
             <div className="pf-block-tools" role="toolbar">
               <button type="button" className="pf-block-tool pf-block-handle" title={t('profileBlockDrag')} onPointerDown={(e) => startDrag(i, e)}>
-                ⠿
+                <Icon name="grip" />
               </button>
               {(b.type === 'text' || b.type === 'images') && <BlockSettingsTool {...props} block={b} />}
               <button type="button" className="pf-block-tool" title={t('profileBlockUp')} disabled={i === 0} onClick={() => move(i, i - 1)}>
-                ↑
+                <Icon name="up" />
               </button>
               <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)}>
-                ↓
+                <Icon name="down" />
               </button>
               <button type="button" className="pf-block-tool" title={t('profileBlockRemove')} onClick={() => setBlocks(blocks.filter((_, k) => k !== i))}>
-                ✕
+                <Icon name="close" />
               </button>
             </div>
           )}
@@ -1291,18 +1292,18 @@ function RoomCard(
         {editing && (
           <div className="pf-room-tools">
             <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={props.first} onClick={() => props.onMove(-1)}>
-              ←
+              <Icon name="left" />
             </button>
             <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={props.last} onClick={() => props.onMove(1)}>
-              →
+              <Icon name="right" />
             </button>
             {room && (
               <button ref={setCoverAnchor} type="button" className="pf-block-tool" title={t('profileRoomCover')} onClick={() => props.setPop(props.pop === coverKey ? null : coverKey)}>
-                ▣
+                <Icon name="cover" />
               </button>
             )}
             <button type="button" className="pf-block-tool" title={t('profileRoomRemove')} onClick={props.onRemove}>
-              ✕
+              <Icon name="close" />
             </button>
           </div>
         )}
@@ -1437,13 +1438,13 @@ function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
               {editing && (
                 <div className="pf-stage-tools">
                   <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={i === 0} onClick={() => move(entry.id, -1)}>
-                    ←
+                    <Icon name="left" />
                   </button>
                   <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={i === chosen.length - 1} onClick={() => move(entry.id, 1)}>
-                    →
+                    <Icon name="right" />
                   </button>
                   <button type="button" className="pf-block-tool" title={t('profileMatiaRemove')} onClick={() => setBlock({ ...block, matias: block.matias.filter((m) => m.id !== entry.id) })}>
-                    ✕
+                    <Icon name="close" />
                   </button>
                 </div>
               )}
@@ -1565,10 +1566,10 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
             {editing && (
               <div className="pf-room-tools">
                 <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={k === 0} onClick={() => move(k, -1)}>
-                  ←
+                  <Icon name="left" />
                 </button>
                 <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={k === block.images.length - 1} onClick={() => move(k, 1)}>
-                  →
+                  <Icon name="right" />
                 </button>
                 <button
                   type="button"
@@ -1577,10 +1578,10 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
                   aria-pressed={img.pixelated}
                   onClick={() => setBlock({ ...block, images: block.images.map((x, i) => (i === k ? { ...x, pixelated: !x.pixelated } : x)) })}
                 >
-                  ▦
+                  <Icon name="pixels" />
                 </button>
                 <button type="button" className="pf-block-tool" title={t('remove')} onClick={() => setBlock({ ...block, images: block.images.filter((_, i) => i !== k) })}>
-                  ✕
+                  <Icon name="close" />
                 </button>
               </div>
             )}
@@ -1647,20 +1648,20 @@ function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; in
     <Dialog open onClose={props.onClose} label={img.caption || t('profileBlock_images')} width={1100}>
       <div className="pf-lightbox">
         <button type="button" className="profile-close" aria-label={t('close')} onClick={props.onClose}>
-          ✕
+          <Icon name="close" />
         </button>
         {url && <img src={url} alt={img.caption} data-pixelated={img.pixelated || undefined} />}
         {img.caption && <p className="pf-lightbox-caption">{img.caption}</p>}
         {n > 1 && (
           <div className="row-wrap pf-lightbox-nav">
             <Button size="sm" onClick={() => props.onIndex((props.index + n - 1) % n)}>
-              ←
+              <Icon name="left" />
             </Button>
             <span className="tiny muted">
               {props.index + 1} / {n}
             </span>
             <Button size="sm" onClick={() => props.onIndex((props.index + 1) % n)}>
-              →
+              <Icon name="right" />
             </Button>
           </div>
         )}
@@ -1679,7 +1680,7 @@ function BlockSettingsTool(props: BlocksProps & { block: TextBlock | ImagesBlock
   return (
     <>
       <button ref={setAnchor} type="button" className="pf-block-tool" title={t('profileBlockSettings')} onClick={() => props.setPop(props.pop === key ? null : key)}>
-        ⚙
+        <Icon name="settings" />
       </button>
       {props.pop === key && (
         <Popover onClose={() => props.setPop(null)} className="pf-pop-block" anchor={anchor} align="end">

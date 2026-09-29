@@ -7,6 +7,7 @@ import { DropZone } from '../../ui/dnd';
 import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
+import { Icon } from '../../ui/icons';
 
 type VarKind = 'number' | 'text' | 'bool';
 
@@ -45,7 +46,7 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
         </Button>
         {props.value && (
           <Button size="sm" variant="ghost" onClick={() => props.onChange(null)}>
-            ×
+            <Icon name="close" />
           </Button>
         )}
       </DropZone>

@@ -11,6 +11,7 @@ import { debounce } from '../../../utils/timing';
 import { DropZone, useReorder } from '../../dnd';
 import { useStore } from '../../hooks';
 import { Button, Note, Segmented, Slider, Toggle } from '../../primitives/controls';
+import { Icon } from '../../icons';
 
 function useMusic(game: GameSession): SubspaceMusic {
   const state = game.session.client.state;
@@ -127,7 +128,7 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
           <span className="small">
             {current ? (
               <>
-                {music.playing ? '♪ ' : '❚❚ '}
+                <Icon name={music.playing ? 'note' : 'pause'} className="icon-lead" />
                 <strong style={{ fontWeight: 600 }}>{current.name}</strong>
               </>
             ) : (
@@ -144,13 +145,13 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
             <hr className="divider" />
             <div className="row-wrap">
               <Button size="sm" disabled={!music.tracks.length} onClick={() => client.controlMusic({ kind: 'prev' })}>
-                ⏮
+                <Icon name="prev" />
               </Button>
               <Button size="sm" variant="primary" disabled={!music.tracks.length} onClick={() => client.controlMusic(music.playing ? { kind: 'pause' } : { kind: 'play', trackId: null })}>
                 {music.playing ? t('musicPause') : t('musicPlay')}
               </Button>
               <Button size="sm" disabled={!music.tracks.length} onClick={() => client.controlMusic({ kind: 'next' })}>
-                ⏭
+                <Icon name="next" />
               </Button>
             </div>
             <Segmented<MusicMode>
@@ -171,18 +172,18 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
               {music.tracks.map((tr, i) => (
                 <div key={tr.id} className="object-list-item" aria-pressed={tr.id === current?.id} {...rowProps(i)}>
                   <button type="button" className="link-btn" title={t('musicPlay')} onClick={() => client.controlMusic({ kind: 'play', trackId: tr.id })}>
-                    ▶
+                    <Icon name="play" />
                   </button>
                   <span className="grow ellipsis small">{tr.name}</span>
                   <span className="tiny muted">{tr.source.kind === 'url' ? t('musicLink') : t('musicFile')}</span>
                   <button type="button" className="link-btn" disabled={i === 0} onClick={() => move(i, -1)}>
-                    ↑
+                    <Icon name="up" />
                   </button>
                   <button type="button" className="link-btn" disabled={i === music.tracks.length - 1} onClick={() => move(i, 1)}>
-                    ↓
+                    <Icon name="down" />
                   </button>
                   <button type="button" className="link-btn" onClick={() => configure({ tracks: music.tracks.filter((x) => x.id !== tr.id) })}>
-                    ×
+                    <Icon name="close" />
                   </button>
                 </div>
               ))}

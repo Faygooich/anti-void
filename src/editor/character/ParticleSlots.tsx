@@ -9,6 +9,7 @@ import { pickFile } from '../../utils/download';
 import { inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
 import type { CharacterUpdate } from './PartPanel';
+import { Icon } from '../../ui/icons';
 
 /** What the drawn default of a particle looks like, shown in its empty slot. */
 const DRAWN: Record<ParticleKey, string> = { z: 'z', '…': '…', '♥': '♥', '✦': '✦', '!': '!', '?': '?', '♪': '♪', ring: '◯' };
@@ -46,7 +47,7 @@ function Slot(props: { k: ParticleKey; assetId: string | null; assets: AssetStor
       </Button>
       {props.assetId && (
         <Button size="sm" variant="ghost" aria-label={t('particleReset')} title={t('particleReset')} onClick={() => props.onChange(null)}>
-          ×
+          <Icon name="close" />
         </Button>
       )}
     </DropZone>

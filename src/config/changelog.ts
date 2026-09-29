@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w40a',
+    version: '26w40a',
+    date: '2026-09-29',
+    ru: {
+      title: 'Новые иконки и заголовки',
+      paragraphs: [
+        'У кнопок интерфейса теперь свои нарисованные иконки: крестики, стрелки, карандаш, шестерёнка, кнопки музыки и другие. Они выглядят одинаково на любом устройстве, а не берутся из шрифтов телефона или компьютера.',
+        'Заголовки набраны новым шрифтом, Trebuchet MS: название игры, заголовки окон, имя в профиле и карточка «Что нового». Там, где этого шрифта нет (например, на Android), показывается похожий на него Ubuntu.',
+      ],
+    },
+    en: {
+      title: 'New icons and headings',
+      paragraphs: [
+        'Interface buttons now have hand-drawn icons of their own: crosses, arrows, the pencil, the gear, the music buttons and the rest. They look the same on every device instead of coming from the phone’s or computer’s fonts.',
+        'Headings use a new font, Trebuchet MS: the game’s name, window titles, the name in a profile and the «What’s new» card. Where the font is missing (on Android, for example), the similar Ubuntu is shown instead.',
+      ],
+    },
+  },
+  {
     id: '26w39b',
     version: '26w39b',
     date: '2026-09-27',

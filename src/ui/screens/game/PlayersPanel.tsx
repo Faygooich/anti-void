@@ -10,6 +10,7 @@ import { useStore } from '../../hooks';
 import { usePresence } from '../../motion/usePresence';
 import { Button } from '../../primitives/controls';
 import { Dialog } from '../../primitives/Dialog';
+import { Icon } from '../../icons';
 
 /**
  * Who is in the subspace, with their role. Anyone can hide someone's chat for themselves; the
@@ -38,7 +39,7 @@ export function PlayersPanel(props: { game: GameSession }) {
     <div className="hud-tr float-in">
       {touch ? (
         <button type="button" className="chip" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
-          {t('touchPlayers')} · {players.length} <span className="muted">{listOpen ? '▴' : '▾'}</span>
+          {t('touchPlayers')} · {players.length} <span className="muted"><Icon name={listOpen ? 'chevronUp' : 'chevronDown'} /></span>
         </button>
       ) : (
         <span className="tiny muted">

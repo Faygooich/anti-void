@@ -8,6 +8,7 @@ import { useStore } from '../../hooks';
 import { Button, Note, Segmented, Toggle } from '../../primitives/controls';
 import { hasGuestbookObject } from '../../../model/subspace';
 import { Dialog } from '../../primitives/Dialog';
+import { Icon } from '../../icons';
 
 const ACCESS: AccessMode[] = ['public', 'link', 'whitelist', 'private'];
 
@@ -20,7 +21,7 @@ function MemberList(props: { members: RoomMember[]; empty: MessageKey; action: s
         <span key={m.id} className="chip">
           {IS_PAGES ? m.username || m.id.slice(0, 8) : `@${m.username}`}
           <button type="button" className="chip-x" onClick={() => props.onAction(m)} title={props.action}>
-            ×
+            <Icon name="close" />
           </button>
         </span>
       ))}

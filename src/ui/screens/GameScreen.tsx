@@ -36,6 +36,7 @@ import { SettingsDialog } from './game/SettingsDialog';
 import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
+import { Icon } from '../icons';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
@@ -272,10 +273,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         {touch ? (
           <>
             <button type="button" className="ui-reveal" onClick={() => uiHidden.set(false)} aria-label={t('showUi')} title={t('showUi')}>
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
+              <Icon name="eye" size={20} />
             </button>
             {/* The phone's way to use things stays, like the joystick. */}
             {hint && (
@@ -344,7 +342,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </Button>
             </div>
             <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
-              {music.playing ? '♪ ' : ''}
+              {music.playing && <Icon name="note" />}
               {t('music')}
             </Button>
             {canEdit && (

@@ -13,6 +13,7 @@ import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { touchUI } from '../../game/input/touch';
+import { Icon } from '../icons';
 
 /** The last few entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -28,7 +29,7 @@ function GuestbookPreview() {
       <span className="tiny muted">{t('homeGuestbook')}</span>
       {entries.map((e) => (
         <span key={e.id} className="small ellipsis" style={{ display: 'block' }}>
-          <strong style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || '🖍'}
+          <strong style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || <Icon name="crayon" />}
         </span>
       ))}
     </button>
@@ -77,7 +78,7 @@ function ChangelogHistory() {
                     <span className="grow">{text.title}</span>
                     {e.version && <span className="tiny muted">{e.version}</span>}
                     <span className="changelog-chev" aria-hidden>
-                      ›
+                      <Icon name="chevron" />
                     </span>
                   </button>
                   {open && (
@@ -113,16 +114,16 @@ function WhatsNew(props: { open: boolean; onClose(): void }) {
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <div className="stack-sm grow" style={{ gap: 0 }}>
           {history ? (
-            <strong style={{ fontWeight: 600 }}>{t('changelogHistory')}</strong>
+            <strong className="whats-new-title">{t('changelogHistory')}</strong>
           ) : (
             <>
               <span className="tiny muted">{t('updateOf', { date: updateLabel(entry) })}</span>
-              <strong style={{ fontWeight: 600 }}>{text.title}</strong>
+              <strong className="whats-new-title">{text.title}</strong>
             </>
           )}
         </div>
         <Button variant="ghost" className="btn-icon whats-new-x" onClick={props.onClose} aria-label={t('close')} title={t('close')}>
-          ✕
+          <Icon name="close" />
         </Button>
       </div>
       {history ? (
@@ -172,7 +173,7 @@ export function HomeScreen() {
           {app.persistence && <MatiaAvatar character={character} assets={app.persistence.assets} className="matia-chip-avatar" />}
           <span className="muted">{t('yourMatia')}:</span>
           <strong style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
-          <span className="muted">›</span>
+          <span className="muted"><Icon name="chevron" /></span>
         </button>
 
         <div className="stack" style={{ width: 'min(320px, 100%)' }}>

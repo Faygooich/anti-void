@@ -12,21 +12,12 @@ import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { UserLink } from '../profile/UserLink';
+import { Icon } from '../icons';
 
 type Tab = 'mine' | 'shared' | 'public';
 const REFRESH_MS = 15_000;
 /** No order by name or date on purpose. Nobody else plays in the browser-only build, so no "playing now" there. */
 const SORTS: readonly SubspaceSort[] = IS_PAGES ? ['value', 'visits'] : ['value', 'visits', 'online'];
-
-/** A drawing on a page: the unit of a subspace's worth. */
-function DrawingIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="3" />
-      <path d="M7 15.5c1.6-3 3.2-4.5 4.6-2.6 1.3 1.8 2.8.6 5.4-3.4" />
-    </svg>
-  );
-}
 
 function when(iso: string, lang: 'ru' | 'en'): string {
   const d = new Date(iso);
@@ -231,7 +222,7 @@ export function WorldsScreen() {
                 </span>
               </span>
               <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
-                <DrawingIcon /> {s.drawings}
+                <Icon name="drawing" size={13} /> {s.drawings}
               </span>
               {s.online > 0 && (
                 <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>

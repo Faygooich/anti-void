@@ -1102,6 +1102,11 @@ button.matia-chip {
   right: 16px;
   z-index: 30;
 }
+.whats-new-title {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 15px;
+}
 .whats-new-x {
   width: 30px;
   min-height: 30px;

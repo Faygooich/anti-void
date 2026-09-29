@@ -11,6 +11,7 @@ import type { GameSession } from '../../game/GameSession';
 import type { SubspaceObject } from '../../types/subspace';
 import { ActionPoint, isPointAction } from './ActionPoint';
 import { FieldEditor } from './FieldEditor';
+import { Icon } from '../../ui/icons';
 
 // Registry entries are keyed by type; these helpers re-join what TypeScript splits per type.
 function fieldsOf<T extends object>(list: unknown): FieldSpec<T>[] {
@@ -97,7 +98,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
                 />
               </div>
               <Button size="sm" variant="ghost" onClick={() => set({ conditions: rule.conditions.filter((_, j) => j !== i) })}>
-                ×
+                <Icon name="close" />
               </Button>
             </div>
             <Fields specs={fieldsOf(CONDITIONS[c.type].fields)} value={c} onChange={(v) => setCondition(i, v)} assets={assets} />
@@ -125,7 +126,7 @@ function RuleCard(props: { rule: InteractionRule; onChange(r: InteractionRule): 
                 />
               </div>
               <Button size="sm" variant="ghost" onClick={() => set({ actions: rule.actions.filter((_, j) => j !== i) })}>
-                ×
+                <Icon name="close" />
               </Button>
             </div>
             <Fields specs={fieldsOf(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={assets} />

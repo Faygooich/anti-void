@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Icon } from '../icons';
 
 type Variant = 'default' | 'primary' | 'accent' | 'ghost';
 type Size = 'sm' | 'md' | 'big';
@@ -212,7 +213,7 @@ export function Section(props: { title: string; defaultOpen?: boolean; children:
         <span>{props.title}</span>
         <span className="row">
           {props.right}
-          <span className="chev">›</span>
+          <span className="chev"><Icon name="chevron" /></span>
         </span>
       </button>
       <div className="section-body">
