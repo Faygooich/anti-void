@@ -784,6 +784,26 @@ span.user-chip:focus-visible {
   background: var(--surface-solid);
   padding: 0;
   overflow: hidden auto;
+  /* Scrolled without a bar: while there is more below, the bottom edge fades out instead. */
+  scrollbar-width: none;
+  --pf-fade: 0px;
+  mask-image: linear-gradient(#000 calc(100% - var(--pf-fade)), transparent);
+  transition: --pf-fade var(--dur-soft) var(--ease-soft);
+}
+.dialog:has(.profile-close)::-webkit-scrollbar {
+  display: none;
+}
+/* Not while editing: the save bar sits at the bottom. Not on a phone either: the profile is the
+   whole screen there, nothing to fade into. */
+@media (min-width: 761px) {
+  .dialog[data-more]:has(.profile-close):not(:has(.pf-savebar)) {
+    --pf-fade: 56px;
+  }
+}
+@property --pf-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 .pf-pad {
   display: block;

@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w40b',
+    version: '26w40b',
+    date: '2026-09-29',
+    ru: {
+      title: 'Головной убор',
+      paragraphs: [
+        'У Матии появилась новая часть тела — головной убор. Нарисуйте шапку, кепку или корону в Редакторе Матии → «Головной убор» и включите «Есть головной убор». Он держится на голове и двигается вместе с ней.',
+        'Сбоку длинного профиля больше нет полосы прокрутки. Листайте его колесом мыши, тачпадом или пальцем. Пока ниже есть что посмотреть, нижний край окна плавно растворяется.',
+      ],
+    },
+    en: {
+      title: 'Headwear',
+      paragraphs: [
+        'Your Matia has a new body part: headwear. Draw a hat, a cap or a crown in the Matia editor → «Headwear» and turn on «Has headwear». It stays on the head and moves with it.',
+        'A long profile no longer has a scrollbar along its side. Scroll it with the mouse wheel, the touchpad or a finger. While there is more below, the bottom edge of the window gently fades out.',
+      ],
+    },
+  },
+  {
     id: '26w40a',
     version: '26w40a',
     date: '2026-09-29',

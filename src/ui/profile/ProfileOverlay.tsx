@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { shareLink } from '../../app/links';
@@ -80,6 +80,8 @@ export function ProfileOverlay() {
 
   const view = loaded && loaded.username === username ? loaded.view : undefined;
   const own = !!username && backend?.account.username === username;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useMoreBelow(closeRef, view);
   /** The owner's stickers while editing: those hanging, the archive (loaded when first needed), those removed. */
   const [stickerDraft, setStickerDraft] = useState<StickerDraftState | null>(null);
   const stickerChanges = stickerDraft && view && view !== 'error' ? diffStickers(view.stickers, stickerDraft) : null;
@@ -169,7 +171,7 @@ export function ProfileOverlay() {
 
   return (
     <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
-      <button type="button" className="profile-close" aria-label={t('close')} onClick={close}>
+      <button ref={closeRef} type="button" className="profile-close" aria-label={t('close')} onClick={close}>
         <Icon name="close" />
       </button>
       {view === undefined && <span className="muted pf-pad">{t('loading')}</span>}
@@ -1832,6 +1834,30 @@ function BlockPicture(props: { assets: AssetStore; asset: string; pixelated: boo
 }
 
 /** One picture over the whole screen; ← → go through the block's pictures, Esc closes. */
+/**
+ * The profile window scrolls without a bar: while there is more below, it says so on itself
+ * (`data-more`), and its bottom edge fades out.
+ */
+function useMoreBelow(inside: RefObject<HTMLElement | null>, content: unknown) {
+  useEffect(() => {
+    const box = inside.current?.closest<HTMLElement>('.dialog');
+    if (!box) return;
+    const update = () => {
+      box.toggleAttribute('data-more', box.scrollHeight - box.clientHeight - box.scrollTop > 2);
+    };
+    const sizes = new ResizeObserver(update);
+    sizes.observe(box);
+    for (const child of box.children) sizes.observe(child);
+    box.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      sizes.disconnect();
+      box.removeEventListener('scroll', update);
+      box.removeAttribute('data-more');
+    };
+  }, [inside, content]);
+}
+
 function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; index: number; onIndex(i: number): void; onClose(): void }) {
   const { t } = useI18n();
   const img = props.images[props.index]!;
