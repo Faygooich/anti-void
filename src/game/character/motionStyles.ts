@@ -417,6 +417,8 @@ const voidSpirit: MotionStyle = {
 
 /** Церетэл — the imp who owns the void; never leaves the lotus, sits low, almost on the floor. */
 const cereteel: MotionStyle = {
+  // Lazy hops: fewer of them for the same distance.
+  walkStep: 0.8,
   apply(p, m) {
     const F = m.F;
     const rig = m.rig;
@@ -426,6 +428,24 @@ const cereteel: MotionStyle = {
     // Always the lotus, whatever he does; the legs go where the body goes.
     CR.lotus(p, rig, 1);
     p.plantLegs = 0;
+    // The crossed legs are never quite still. Sitting, the knees lazily rise and fall a little
+    // (the left a beat behind the right), and now and then a foot wiggles. Running, they tremble
+    // and the leading knee lifts in the wind. In the air they drift apart and dangle; landing,
+    // they bounce up once.
+    const flapR = 0.5 - 0.5 * Math.cos(m.time * 1.5);
+    const flapL = 0.5 - 0.5 * Math.cos(m.time * 1.5 - 0.7);
+    const wiggle = Math.sin(m.time * 11) * (every(m.time, 6.1, 0.9) + every(m.time, 6.1, 0.9, 3.4));
+    const trem = Math.sin(m.time * 27);
+    const leadUp = (s: 'L' | 'R') => (CR.lead(F) === s ? 0.07 : 0.025);
+    const land = m.landT ?? 99;
+    const dangle = m.air + 0.6 * bump(land, 0.05, 0.4);
+    CR.kneesUp(
+      p,
+      0.07 * flapL * i + (leadUp('L') + 0.02 * trem) * r + 0.14 * dangle,
+      0.07 * flapR * i + (leadUp('R') - 0.02 * trem) * r + 0.12 * dangle,
+      0.07 * wiggle * i + 0.04 * trem * r + 0.12 * Math.sin(m.time * 7) * m.air,
+      -0.05 * wiggle * i - 0.04 * trem * r - 0.1 * Math.sin(m.time * 7 + 1) * m.air,
+    );
     CR.handsOnKnees(p, rig, F, 1);
     // Idle: lounging, looking down on everyone — chin up, a slow sway, and every few seconds the
     // gaze drifts somewhere new (eased over most of a second) and stays there.
@@ -437,44 +457,49 @@ const cereteel: MotionStyle = {
     p.squash += 0.012 * breath * i;
     p.bodyRot = mix(p.bodyRot, F * 0.05 + 0.035 * Math.sin(m.time * 0.75), i);
     p.headRot = mix(p.headRot, F * (0.1 + gaze) + 0.03 * Math.sin(m.time * 0.75 - 0.6), i);
-    // Walk: little hops on the seat, hands staying on the knees. The body stretches a touch going
-    // up and squats on landing; leaning back, chin up, the head bobbing a beat behind.
-    const hop = Math.abs(Math.sin(m.phase));
-    const land = (1 - hop) ** 4;
-    p.bodyY += 0.09 * hop * w;
-    p.squash += (0.03 * hop - 0.06 * land) * w;
-    p.bodyRot = mix(p.bodyRot, F * 0.06, w);
-    p.headRot = mix(p.headRot, F * (0.1 + 0.05 * Math.cos(2 * m.phase - 1)), w);
-    // The cap lags the hops: it stays behind as he goes up and floats a little on the way down.
-    p.hatY += 0.45 * 0.09 * (Math.abs(Math.sin(m.phase - 0.55)) - hop) * w;
-    p.hatRot += -F * 0.05 * Math.sin(2 * m.phase - 0.9) * w;
+    // Walk: lazy, rounded hops on the seat, hands staying on the knees — up and down like a
+    // swell, no hard landings; leaning back, rocking to one side on one hop and to the other on
+    // the next, the head nodding along a beat late and the cap floating a beat after that.
+    const hop = 0.5 - 0.5 * Math.cos(2 * m.phase);
+    const late = 0.5 - 0.5 * Math.cos(2 * m.phase - 0.8);
+    p.bodyY += 0.075 * hop * w;
+    p.squash += (0.02 * hop - 0.03 * (1 - hop) ** 3) * w;
+    p.bodyRot = mix(p.bodyRot, F * 0.07 + 0.05 * Math.sin(m.phase), w);
+    const nod = 0.05 * Math.sin(m.phase - 0.6);
+    p.headRot = mix(p.headRot, F * (0.11 + 0.03 * Math.cos(2 * m.phase - 1.3)) + nod, w);
+    p.hatY += 0.035 * (late - hop) * w;
+    p.hatRot += (0.07 * Math.sin(m.phase - 1.2) - nod) * w;
     // Run: a sled — no more hops, rushing low and leaning back, the head keeping the horizon; the
-    // seat rattles over the bumps. The wind tears the cap off: it arcs up and back over the head,
-    // and the trailing hand, raised behind, catches it and holds it streaming like a flag.
+    // seat rattles over the bumps.
     p.bodyY += 0.008 * (Math.sin(m.time * 31) + Math.sin(m.time * 19)) * r;
     p.bodyRot = mix(p.bodyRot, F * 0.26, r);
     p.headRot = mix(p.headRot, -F * 0.14 + 0.03 * Math.sin(m.time * 23), r);
     if (rig.hat.on) {
-      // Flies off with the run and comes home over half a second once the gust dies down.
+      // The wind gets under the brim: the cap rides up off the head and slides back onto the
+      // back of it, front up — but it stays on. The trailing hand reaches up past the back of the
+      // head (the arm stretching like rubber, it is far too short; drawn over the head and the cap
+      // so the grip shows) and holds it by the back edge, and the cap flaps around that hand.
+      const h = rig.hat;
+      // Let go over the gust's dying down, so the hand comes back to the knee unhurried.
       const u = smooth(m.runLinger);
-      const back = CR.trail(F);
-      const sh = back === 'L' ? rig.armL : rig.armR;
-      // The arm, straight, raised out behind so the hand is clear of the back of the head; it
-      // holds the cap by its front end, the rest trailing further back and fluttering.
-      const up = -F * 1.99;
-      const grip = { x: sh.x + sh.length * Math.sin(up), y: sh.y - sh.length * Math.cos(up) };
-      const held = { x: grip.x - F * 0.42 * rig.hat.w, y: grip.y - 0.1 * rig.hat.h };
-      const home = CR.hatHome(p, rig);
-      const top = { x: home.x - F * 0.45 * rig.hat.w, y: home.y + 0.6 * rig.hat.w };
-      // Up and back along a curve (a quadratic Bézier through the point over the head).
-      const a = (1 - u) * (1 - u);
-      const b = 2 * u * (1 - u);
-      const c = u * u;
-      CR.hatTo(p, rig, { x: a * home.x + b * top.x + c * held.x, y: a * home.y + b * top.y + c * held.y }, 1);
-      p.hatRot += F * (0.35 * b - (0.1 + 0.1 * Math.sin(m.time * 17)) * c);
-      // Above the head at the top of the arc, it goes behind the head for the rest.
-      if (u > 0.5) p.hatLayer = -1;
-      armTo(p, back, up, 0, smooth((u - 0.3) / 0.7));
+      const gx = -F * 0.9 * (F > 0 ? h.ax : 1 - h.ax) * h.w;
+      const gy = (0.1 - h.ay) * h.h;
+      p.hatX += -F * 0.14 * h.w * u;
+      p.hatY += (0.05 + 0.015 * (1 + Math.sin(m.time * 13)) * r) * h.h * u;
+      p.hatRot += F * 0.28 * u;
+      CR.hatTurnAbout(p, gx, gy, F * (0.05 * Math.sin(m.time * 15) + 0.03 * Math.sin(m.time * 23 + 1)) * r);
+      // Over the head from the start of the reach, while the hand is still low by the knee.
+      CR.straightTo(p, rig, CR.trail(F), CR.hatPoint(p, rig, gx, gy), u, FRONT, 0.06);
+      // Jump: the cap pops off the head and flies up above it, tipping back; after the landing it
+      // drops back on — a beat later than him — squashes into the head and bounces once.
+      const flight = m.airT ?? 0;
+      const lift = 0.3 * h.w * smooth(flight / 0.45);
+      const tip = F * 0.35 * smooth(flight / 0.5);
+      const fall = 0.2;
+      const down = land < fall ? 1 - (land / fall) ** 2 : 0;
+      const k = land === 0 ? 1 : down;
+      p.hatY += lift * k + CR.capBounce(land, fall, 0.1);
+      p.hatRot += tip * (land === 0 ? 1 : 1 - smooth(land / fall)) - F * 0.06 * bump(land, fall + 0.08, fall + 0.45);
     }
     // However he leans, the lower knee stays on the floor (hops and emotes lift from there).
     p.bodyY += CR.seatAt(rig, p.bodyRot) - CR.seat(rig);

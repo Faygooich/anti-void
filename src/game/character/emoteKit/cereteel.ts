@@ -1,4 +1,5 @@
-import { mix } from '../animMath';
+import { bump, mix } from '../animMath';
+import { span } from './base';
 import type { Pose } from '../CharacterAnimator';
 import { type Pt, reach, type Side, sideSign } from '../poseKit';
 import type { Rig } from '../rig';
@@ -29,10 +30,22 @@ export function lotus(p: Pose, rig: Rig, k: number): void {
   if (k > 0.3) p.legLLayer = p.legRLayer = 1;
 }
 
-/** The knee of a crossed leg (the far end of the turned leg image), torso space. */
-export function knee(rig: Rig, side: Side): Pt {
+/** The knee of a crossed leg (the far end of the turned leg image), torso space; `angle` = how far out the leg slants. */
+export function knee(rig: Rig, side: Side, angle = LOTUS): Pt {
   const leg = side === 'L' ? rig.legL : rig.legR;
-  return { x: sideSign(side) * leg.length * Math.sin(LOTUS), y: leg.y - leg.length * Math.cos(LOTUS) };
+  return { x: sideSign(side) * leg.length * Math.sin(angle), y: leg.y - leg.length * Math.cos(angle) };
+}
+
+/**
+ * Lifts the crossed legs off their rest slant, radians (0 = at rest, more = knee higher): the
+ * knees can only rise from the floor, never sink into it. `turnL/R` rock each leg a little around
+ * its middle (the foot and the knee end moving opposite ways).
+ */
+export function kneesUp(p: Pose, l: number, r: number, turnL = 0, turnR = 0): void {
+  p.legL -= Math.max(0, l);
+  p.legR += Math.max(0, r);
+  p.legLTurn += turnL;
+  p.legRTurn += turnR;
 }
 
 /**
@@ -58,9 +71,9 @@ export function seatAt(rig: Rig, bodyRot: number): number {
   return seat(rig) + Math.max(0, low(0) - low(bodyRot));
 }
 
-/** A hand resting on its knee (a touch above it, the arm bowing outward). */
+/** A hand resting on its knee (a touch above it, the arm bowing outward); follows the knee as it is posed now. */
 export function onKnee(p: Pose, rig: Rig, side: Side, F: number, k: number): void {
-  const at = knee(rig, side);
+  const at = knee(rig, side, Math.abs(side === 'L' ? p.legL : p.legR));
   reach(p, rig, side, { x: at.x * 0.9, y: at.y + 0.06 * rig.legL.length }, F, k, { hint: { x: sideSign(side), y: 0.2 } });
 }
 
@@ -98,6 +111,72 @@ export function hatTo(p: Pose, rig: Rig, at: Pt, k: number): void {
 export function hatHome(p: Pose, rig: Rig): Pt {
   const q = turn(rig.hat.x - rig.neck.x, rig.hat.y - rig.neck.y, p.headRot);
   return { x: rig.neck.x + q.x, y: rig.neck.y + p.headY + q.y };
+}
+
+/**
+ * A point on the cap, torso space: (dx, dy) from its pivot in the cap's own frame (x toward the
+ * face when F = +1, y up), with the cap where the pose has put it (shift, tilt, head tilt).
+ */
+export function hatPoint(p: Pose, rig: Rig, dx: number, dy: number): Pt {
+  const s = p.hatScale;
+  const c = turn(dx * s, dy * s, p.hatRot);
+  const local = { x: rig.hat.x - rig.neck.x + p.hatX + c.x, y: rig.hat.y - rig.neck.y + p.hatY + c.y };
+  const q = turn(local.x, local.y, p.headRot);
+  return { x: rig.neck.x + q.x, y: rig.neck.y + p.headY + q.y };
+}
+
+/**
+ * The cap landing back on the head at `at` (seconds on the clock `t`): it squashes into the head,
+ * bounces up once and settles softly. Returns its height over its place, character units.
+ */
+export function capBounce(t: number, at: number, hop: number): number {
+  return -0.3 * hop * bump(t, at, at + 0.12) + hop * span(t, at + 0.06, at + 0.2, at + 0.22, at + 0.45);
+}
+
+/**
+ * Turns the cap by `a` around one of its own points (dx, dy as in hatPoint) instead of its
+ * pivot, so that point stays put — a cap held by its edge flaps around the hand.
+ */
+export function hatTurnAbout(p: Pose, dx: number, dy: number, a: number): void {
+  const s = p.hatScale;
+  const before = turn(dx * s, dy * s, p.hatRot);
+  const after = turn(dx * s, dy * s, p.hatRot + a);
+  p.hatX += before.x - after.x;
+  p.hatY += before.y - after.y;
+  p.hatRot += a;
+}
+
+/**
+ * A straight arm pointed at `target` whose length is whatever it takes to get there: shorter
+ * (foreshortened, toward the viewer) when close, stretched like rubber when out of reach. No curl,
+ * so it never folds into an elbow. Blends by `k`.
+ */
+export function straightTo(p: Pose, rig: Rig, side: Side, target: Pt, k: number, layer = 0, switchAt = 0.35): void {
+  const q = polar(rig, side, target);
+  armPolar(p, side, q.angle, q.scale, k, layer, switchAt);
+}
+
+/** An arm set by its angle and length factor (straight), blending by `k`; takes `layer` once `k` passes `switchAt`. */
+export function armPolar(p: Pose, side: Side, angle: number, scale: number, k: number, layer = 0, switchAt = 0.35): void {
+  if (side === 'L') {
+    p.armL = mix(p.armL, angle, k);
+    p.armLBend = mix(p.armLBend, 0, k);
+    p.armLScale = mix(p.armLScale, scale, k);
+    if (k > switchAt) p.armLLayer = layer;
+  } else {
+    p.armR = mix(p.armR, angle, k);
+    p.armRBend = mix(p.armRBend, 0, k);
+    p.armRScale = mix(p.armRScale, scale, k);
+    if (k > switchAt) p.armRLayer = layer;
+  }
+}
+
+/** Angle and length factor of a straight arm pointing at `target`. */
+export function polar(rig: Rig, side: Side, target: Pt): { angle: number; scale: number } {
+  const limb = side === 'L' ? rig.armL : rig.armR;
+  const dx = target.x - limb.x;
+  const dy = target.y - limb.y;
+  return { angle: Math.atan2(dx, -dy), scale: Math.max(0.4, Math.hypot(dx, dy) / limb.length) };
 }
 
 /** A hand pulled in to the chest, a little to its own side. */

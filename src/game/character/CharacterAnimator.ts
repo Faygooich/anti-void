@@ -100,6 +100,10 @@ export interface MotionCtx {
   settle: number;
   moving: boolean;
   air: number;
+  /** Seconds since the feet left the floor; after landing it keeps the length of that flight. */
+  airT?: number;
+  /** Seconds since the last landing (0 while in the air, large before the first jump). */
+  landT?: number;
   A: number;
   /** +1 when the artwork faces +x in the billboard plane: multiply "forward" angles by this. */
   F: number;
@@ -189,6 +193,8 @@ export class CharacterAnimator {
   private squash = new Spring(1, bodySpring);
   private air = new Spring(0, softSpring);
   private wasGrounded = true;
+  private airT = 0;
+  private landT = 99;
   private settle = 0;
   private runLinger = 0;
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
@@ -305,6 +311,12 @@ export class CharacterAnimator {
 
     // Landing squash: a nudge on the squash spring, which then settles softly.
     if (input.grounded && !this.wasGrounded) this.squash.impulse(-1.6 * A);
+    if (input.grounded) {
+      this.landT = this.wasGrounded ? this.landT + dt : 0;
+    } else {
+      this.airT = this.wasGrounded ? 0 : this.airT + dt;
+      this.landT = 0;
+    }
     this.wasGrounded = input.grounded;
     this.air.target = input.grounded ? 0 : 1;
     const air = this.air.update(dt);
@@ -366,7 +378,7 @@ export class CharacterAnimator {
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, A, F, rig: this.rig });
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
     this.overlay?.(pose, dt, { F, rig: this.rig });
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.

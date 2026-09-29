@@ -2031,32 +2031,58 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
   // gesture starts from and returns to the knees. His hands only reach the cheeks, so the cap is
   // moved by magic (the hat channels), never by hand — except in the wind, see his style.
   behold: {
-    seconds: 3.3,
+    seconds: 3.5,
     still: true,
     ease: 0.2,
     apply(p, e) {
       // 0.0–0.35 gathers: squats into the seat, hands pressing the knees, chin down. 0.35–1.05
       // rises about his own height with a small overshoot, arms swinging open wide (the leading
-      // one a few frames first), chin up; the cap lags on the way up and catches up. Held, hovering,
-      // to 1.95 (a ring below). 1.95–2.3 drops like a stone, arms folding; 2.3 lands — squash, the
-      // cap hops — a small bounce to 2.6, hands back on the knees by 3.1.
+      // one a few frames first), chin up, the crossed legs drifting apart and dangling. Held,
+      // hovering, to 1.95 (a ring below). 1.95–2.3 drops like a stone, arms folding; 2.3 lands —
+      // squash, the knees bounce up — a small bounce to 2.7, hands back on the knees by 3.1.
+      // The cap has a flight of its own: pressed down as he takes off, it flies on up when he
+      // stops (0.8–1.45), tipping back, and hangs over him; he drops, it is left in the air and
+      // comes down like a leaf, swaying once, while he glances up; 2.75 it lands on his head,
+      // squashes into it and bounces once, still by 3.2.
       const t = e.t;
       const F = e.F;
+      const rig = e.rig;
       const gather = seg(t, 0.02, 0.33) * (1 - seg(t, 0.35, 0.55));
-      const rise = KC.back(t, 0.35, 1.05, 1.2) * (1 - seg(t, 1.95, 2.3) ** 2);
+      const rise = (u: number) => KC.back(u, 0.35, 1.05, 1.2) * (1 - seg(u, 1.95, 2.3) ** 2);
+      const bounce = (u: number) => KB.span(u, 2.32, 2.47, 2.49, 2.72);
+      const body = (u: number) => 1.25 * rise(u) + 0.035 * Math.sin((u - 1.05) * 4) * hold(u, 1.05, 1.95, 0.25) + 0.12 * bounce(u);
       const land = KC.pulse(t, 2.26, 2.62, 0.04, 0.3);
-      const bounce = KB.span(t, 2.32, 2.47, 2.49, 2.72);
-      p.bodyY += (1.25 * rise + 0.035 * Math.sin((t - 1.05) * 4) * hold(t, 1.05, 1.95, 0.25) + 0.12 * bounce) * e.k;
+      p.bodyY += body(t) * e.k;
       p.squash += (-0.07 * gather + 0.04 * seg(t, 0.35, 0.7) * (1 - seg(t, 0.9, 1.2)) - 0.08 * land) * e.k;
       const lead = CR.lead(F);
       const trail = CR.trail(F);
       const open = (d: number) => KC.back(t, 0.38 + d, 1.0 + d, 1.3) * (1 - seg(t, 1.95 + d, 2.35 + d));
       armTo(p, lead, sideSign(lead) * 1.75, 0, e.k * open(0));
       armTo(p, trail, sideSign(trail) * 1.75, 0, e.k * open(0.06));
-      p.headRot += F * (-0.1 * gather + 0.16 * seg(t, 0.45, 1.1) * (1 - seg(t, 2.0, 2.5)) - 0.06 * land) * e.k;
-      // The cap: left behind on the way up, a hop off the head on landing.
-      p.hatY += (-0.12 * bump(t, 0.4, 1.0) + 0.09 * bump(t, 1.0, 1.5) + 0.16 * bump(t, 2.28, 2.62)) * e.k;
-      p.hatRot += F * 0.08 * bump(t, 2.28, 2.7) * e.k;
+      const lookUp = KB.span(t, 2.3, 2.45, 2.6, 2.85);
+      p.headRot += F * (-0.1 * gather + 0.16 * seg(t, 0.45, 1.1) * (1 - seg(t, 2.0, 2.5)) - 0.06 * land + 0.12 * lookUp - 0.05 * bump(t, 2.75, 3.05)) * e.k;
+      // Legs: apart and swinging a little in the air, a bounce up on landing.
+      const air = seg(t, 0.45, 0.95) * (1 - seg(t, 1.95, 2.3));
+      const swing = Math.sin((t - 0.6) * 3.4) * air;
+      CR.kneesUp(p, (0.16 * air + 0.03 * swing + 0.1 * bump(t, 2.3, 2.62)) * e.k, (0.14 * air - 0.03 * swing + 0.1 * bump(t, 2.33, 2.65)) * e.k, 0.08 * swing * e.k, 0.08 * swing * e.k);
+      if (rig.hat.on) {
+        // The cap's own height (character units, over its place on the seated head), then less the body's.
+        const h = rig.scale ?? 1;
+        const top = 0.36 * rig.hat.w;
+        const own = (u: number) => -0.03 * bump(u, 0.38, 0.62) + top * KC.back(u, 0.8, 1.45, 0.8) - 0.12 * top * seg(u, 1.45, 1.95);
+        const drop = 1.95;
+        const lands = 2.75;
+        let rel: number;
+        if (t <= drop) rel = own(t);
+        else if (t < lands) {
+          const from = body(drop) / h + own(drop);
+          rel = Math.max(0, from * (1 - ((t - drop) / (lands - drop)) ** 2) - body(t) / h);
+        } else rel = CR.capBounce(t, lands, 0.13);
+        p.hatY += rel * e.k;
+        const leaf = Math.sin((t - drop) * 7) * bump(t, drop, lands);
+        p.hatX += 0.1 * rig.hat.w * leaf * e.k;
+        p.hatRot += F * (0.25 * seg(t, 0.85, 1.45) * (1 - seg(t, drop, lands - 0.1)) - 0.2 * leaf - 0.07 * bump(t, lands + 0.06, lands + 0.45)) * e.k;
+      }
       if (e.at(1.1)) e.fx({ kind: 'ring' });
     },
   },
@@ -2111,39 +2137,51 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
     },
   },
   selfApplause: {
-    seconds: 4.2,
+    seconds: 4.8,
     ease: 0.25,
     apply(p, e) {
       // 0.0–0.45 a showman's opening: the arms swing out wide, leaning back, chin up. 0.45–0.85
-      // the hands come together out in front, just under the chin. Four slow, even claps at 1.15, 1.7, 2.25, 2.8 (the far
-      // hand does most of the travel, a small nod on each); the last closes softly and is held.
-      // 3.2–3.55 the arms open wide again, 3.55–4.2 back to the knees.
+      // the hands come together low in his lap, lazily, arms straight and nearly full length
+      // (higher up his big head hides them, and they shorten to stubs). Three slow claps at 1.15, 1.65, 2.15 — the far hand swinging out on an
+      // arc and back, the near one meeting it, a small nod on each; the last stays pressed.
+      // 2.3–3.7 he giggles at himself: the shoulders shake in little bursts, chin tipped back,
+      // rocking, the pressed palms patting. 3.75–4.1 the arms open wide again, back to the knees
+      // by 4.8.
       const t = e.t;
       const F = e.F;
       const rig = e.rig;
       const lead = CR.lead(F);
       const trail = CR.trail(F);
-      const wide = KB.span(t, 0.05, 0.4, 0.45, 0.8) + KB.span(t, 3.15, 3.45, 3.55, 3.95);
-      const up = seg(t, 0.45, 0.85) * (1 - seg(t, 3.1, 3.45));
+      const wide = KB.span(t, 0.05, 0.4, 0.45, 0.8) + KB.span(t, 3.65, 3.95, 4.05, 4.45);
+      const up = seg(t, 0.45, 0.85) * (1 - seg(t, 3.6, 3.95));
       let apart = 0;
       let nod = 0;
-      for (const c of [1.15, 1.7, 2.25, 2.8]) {
+      for (const c of [1.15, 1.65, 2.15]) {
         // The last one closes softly: palms pressed together and held, a satisfied "there".
-        apart += c === 2.8 ? KB.span(t, c - 0.55, c - 0.3, c - 0.28, c) : bump(t, c - 0.55, c) * (c === 1.15 ? seg(t, 0.6, 0.85) : 1);
+        apart += c === 2.15 ? KB.span(t, c - 0.45, c - 0.25, c - 0.22, c) : bump(t, c - 0.45, c) * (c === 1.15 ? seg(t, 0.6, 0.85) : 1);
         nod += bump(t, c - 0.05, c + 0.3);
       }
-      const len = rig.armR.length;
+      // The giggle: bursts of quick little shakes, each burst easing in and out.
+      const giggle = hold(t, 2.3, 3.7, 0.25);
+      const bursts = 0.6 + 0.4 * Math.sin((t - 2.3) * 5.5);
+      const shake = Math.abs(Math.sin((t - 2.3) * Math.PI * 5.5)) * giggle * bursts;
+      const pat = Math.abs(Math.sin((t - 2.3) * Math.PI * 2.75)) * giggle;
+      apart += 0.18 * pat;
       armTo(p, lead, sideSign(lead) * 1.55, 0, e.k * wide);
       armTo(p, trail, sideSign(trail) * 1.55, 0, e.k * wide);
-      // Out in front, just under the chin: his big head hides anything closer to the body or higher
-      // (and his shoulders sit under the chin, so the arms can't be drawn over the head cleanly).
-      const meet = { x: F * 0.62 * len, y: rig.torso.bottom + 0.62 * (rig.torso.top - rig.torso.bottom) };
-      reach(p, rig, lead, { x: meet.x + F * 0.12 * apart * len, y: meet.y + 0.03 * apart }, F, e.k * up, { layer: 0 });
-      reach(p, rig, trail, { x: meet.x - F * 0.55 * apart * len, y: meet.y + 0.12 * apart }, F, e.k * up, { layer: 0 });
-      const lean = seg(t, 0.05, 0.5) * (1 - seg(t, 3.4, 4.0));
-      p.bodyRot += F * 0.1 * lean * e.k;
-      p.headRot += F * (0.12 * lean - 0.05 * nod - 0.08 * bump(t, 2.9, 3.4)) * e.k;
-      p.hatRot += -F * 0.03 * nod * e.k;
+      // Straight arms (foreshortened toward the viewer, never folded at an elbow); the hands part
+      // sideways on a slight upward arc and meet again.
+      const meet = { x: F * 0.08 * rig.torso.right, y: rig.torso.bottom + 0.06 * (rig.torso.top - rig.torso.bottom) };
+      const at = (side: 'L' | 'R', out: number) =>
+        CR.straightTo(p, rig, side, { x: meet.x + sideSign(side) * (0.02 + out), y: meet.y + 0.25 * out }, e.k * up);
+      at(lead, 0.08 * apart);
+      at(trail, 0.3 * apart);
+      const lean = seg(t, 0.05, 0.5) * (1 - seg(t, 3.9, 4.5));
+      p.bodyRot += F * (0.1 * lean + 0.05 * giggle) * e.k;
+      p.bodyY += 0.016 * shake * e.k;
+      p.squash += 0.02 * shake * e.k;
+      p.headRot += F * (0.12 * lean - 0.05 * nod + 0.1 * giggle - 0.025 * shake - 0.08 * bump(t, 3.6, 4.1)) * e.k;
+      p.hatRot += -F * (0.03 * nod + 0.02 * shake) * e.k;
     },
   },
   beckon: {

@@ -90,10 +90,20 @@ await shot('05-stop-cap-returning-b');
 await sleep(1500);
 await shot('06-settled');
 
+// A jump: the cap pops up off the head and lands back on it a beat after him, with a bounce.
+await page.keyboard.down(' ');
+await sleep(80);
+await page.keyboard.up(' ');
+for (const [name, ms] of [['07-jump-up', 200], ['07-jump-top', 200], ['07-jump-down', 200], ['07-jump-landed', 150], ['07-jump-cap-lands', 150]]) {
+  await sleep(ms);
+  await shot(name);
+}
+await sleep(1500);
+
 const moments = {
-  behold: [0.2, 1.0, 1.6, 2.35],
+  behold: [0.2, 1.3, 2.0, 2.5, 2.8, 3.0],
   poof: [0.4, 0.8, 1.35, 1.7],
-  selfApplause: [0.5, 1.1, 1.45, 2.8],
+  selfApplause: [0.5, 1.15, 1.4, 2.9, 3.05],
   beckon: [0.6, 1.7],
   coinFlip: [0.5, 1.0, 1.8],
   crown: [0.7, 1.3, 1.7, 2.5],
