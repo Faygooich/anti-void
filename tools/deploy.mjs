@@ -31,7 +31,8 @@ const ref = args.find((a) => !a.startsWith('--')) ?? 'main';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 function run(cmd, cmdArgs, opts = {}) {
-  const r = spawnSync(cmd, cmdArgs, { cwd: REPO, encoding: 'utf8', stdio: opts.show ? 'inherit' : 'pipe', shell: opts.shell ?? false, ...opts });
+  // Through a shell (npm on Windows) the command goes as one string: Node deprecates args + shell.
+  const r = spawnSync(opts.shell ? [cmd, ...cmdArgs].join(' ') : cmd, opts.shell ? [] : cmdArgs, { cwd: REPO, encoding: 'utf8', stdio: opts.show ? 'inherit' : 'pipe', shell: opts.shell ?? false, ...opts });
   if (r.status !== 0) {
     throw new Error(`${cmd} ${cmdArgs.join(' ')} failed${r.stderr ? `:\n${r.stderr}` : ''}`);
   }
