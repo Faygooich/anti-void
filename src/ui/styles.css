@@ -1684,3 +1684,107 @@ input.pf-inline {
 .dialog:has(.guide) {
   background: var(--surface-solid);
 }
+
+/* ── «Мои Матии»: a live stage ─────────────────────────── */
+.pf-stage {
+  position: relative;
+  height: clamp(180px, 26vw, 260px);
+}
+.pf-stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pf-stage-labels {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+}
+.pf-stage-label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.pf-stage-label[data-missing] {
+  opacity: 0.6;
+}
+.pf-theme .pf-stage-name {
+  max-width: 100%;
+  font-family: var(--pf-font-status, var(--font));
+  font-weight: 600;
+}
+.pf-stage-active {
+  margin-left: 4px;
+  color: var(--pf-accent);
+}
+.pf-theme .pf-stage-note {
+  margin: 2px 0 0;
+  width: 100%;
+  font-size: 13px;
+  text-align: center;
+  font-family: var(--pf-font-about, var(--font));
+}
+.pf-stage-label .pf-inline-wrap {
+  align-self: stretch;
+}
+/* ← → ✕ float over the stage above the name, on hover (they take no room). */
+.pf-stage-tools {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.pf-stage-label:hover .pf-stage-tools,
+.pf-stage-label:focus-within .pf-stage-tools {
+  opacity: 1;
+}
+@media (hover: none) {
+  .pf-stage-tools {
+    opacity: 1;
+  }
+}
+.pf-stage-add {
+  display: flex;
+  justify-content: center;
+}
+.pf-pop-matias {
+  width: min(300px, calc(100vw - 40px));
+}
+.pf-matia-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-matia-pick:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.world-icon.pf-matia-pick-avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+/* A short note of the owner's under a card or a Матия wraps inside its column, long words too. */
+.pf-room-note,
+.pf-stage-note {
+  overflow-wrap: anywhere;
+}

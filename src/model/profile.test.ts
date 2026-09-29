@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProfile, profileAssetIds, profileRoomIds, profileSchema, readProfile } from './profile';
+import { emptyProfile, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, readProfile } from './profile';
 
 describe('profile', () => {
   it('fills what is missing and cleans the text', () => {
@@ -53,6 +53,12 @@ describe('profile', () => {
     expect(profileRoomIds(p)).toEqual(['s_one', 's_two']);
     expect(profileSchema.safeParse({ blocks: [{ id: 'x', type: 'rooms', rooms: Array.from({ length: 7 }, (_, i) => ({ id: `s_${i}` })) }] }).success).toBe(false);
     expect(profileSchema.safeParse({ blocks: [{ id: 'x', type: 'rooms', rooms: [{ id: '../x' }] }] }).success).toBe(false);
+  });
+
+  it('has a stage of chosen Матии', () => {
+    const p = profileSchema.parse({ blocks: [{ id: 'm', type: 'matias', matias: [{ id: 'c_one', note: 'первая' }, { id: 'c_one' }, { id: 'c_two' }] }] });
+    expect(profileMatiaIds(p)).toEqual(['c_one', 'c_two']);
+    expect(profileSchema.safeParse({ blocks: [{ id: 'm', type: 'matias', matias: Array.from({ length: 9 }, (_, i) => ({ id: `c_${i}` })) }] }).success).toBe(false);
   });
 
   it('cuts to the limits', () => {

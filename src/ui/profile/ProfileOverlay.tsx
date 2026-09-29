@@ -6,7 +6,10 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, type FontRef, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom } from '../../model/profile';
+import { BLOCKS_MAX, fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, type FontRef, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom } from '../../model/profile';
+import { resolveProfile } from '../../model/profiles';
+import type { CharacterData } from '../../types/character';
+import { MatiaStage } from './MatiaStage';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
@@ -158,6 +161,7 @@ export function ProfileOverlay() {
         <>
           <ProfilePage
             onRoomsChange={(rooms) => setLoaded({ username: view.username, view: { ...view, rooms } })}
+            onMatiasChange={(matias) => setLoaded({ username: view.username, view: { ...view, matias } })}
             view={view}
             profile={draft ?? view.profile}
             assets={app.persistence.assets}
@@ -209,7 +213,7 @@ export function ProfileOverlay() {
 }
 
 /** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
-type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | null;
+type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | null;
 
 const BAR_TABS = ['background', 'colors', 'panels'] as const;
 type BarTab = (typeof BAR_TABS)[number];
@@ -217,7 +221,16 @@ type BarTab = (typeof BAR_TABS)[number];
 /** Where popovers of the page go: a layer over the whole card, so no panel clips or covers them. */
 const PopLayer = createContext<HTMLElement | null>(null);
 
-function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void; onRoomsChange(rooms: Record<string, ShowcaseRoom>): void }) {
+function ProfilePage(props: {
+  view: ProfileView;
+  profile: ProfileData;
+  assets: AssetStore;
+  own: boolean;
+  editing: Editing | null;
+  onEdit(): void;
+  onRoomsChange(rooms: Record<string, ShowcaseRoom>): void;
+  onMatiasChange(matias: Record<string, CharacterData>): void;
+}) {
   const app = useApp();
   const { t, lang } = useI18n();
   const { view, profile, editing } = props;
@@ -322,6 +335,7 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
           pop={pop}
           setPop={setPop}
           onRoomsChange={props.onRoomsChange}
+          onMatiasChange={props.onMatiasChange}
         />
         <div className="pf-pop-layer" ref={setLayer} />
       </article>
@@ -334,7 +348,7 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
  * Text typed right where it shows, in the same look; the count appears while typing. With
  * `fallback`, an empty field shows that text (what will be seen) until it is focused.
  */
-function InlineText(props: { className: string; value: string; max: number; placeholder: string; multiline?: boolean; title?: string; fallback?: string; onChange(v: string): void }) {
+function InlineText(props: { className: string; value: string; max: number; placeholder: string; multiline?: boolean; wrap?: boolean; title?: string; fallback?: string; onChange(v: string): void }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
   const shown = !focused && !props.value && props.fallback ? props.fallback : props.value;
@@ -347,8 +361,18 @@ function InlineText(props: { className: string; value: string; max: number; plac
   }, [props.value]);
   return (
     <span className="pf-inline-wrap">
-      {props.multiline ? (
-        <textarea ref={area} className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} rows={1} onChange={(e) => props.onChange(e.target.value)} />
+      {props.multiline || props.wrap ? (
+        <textarea
+          ref={area}
+          className={`pf-inline ${props.className}`}
+          value={props.value}
+          maxLength={props.max}
+          placeholder={props.placeholder}
+          rows={1}
+          // `wrap`: one line of text that wraps like the words it stands for; Enter adds no line.
+          onKeyDown={props.wrap ? (e) => e.key === 'Enter' && e.preventDefault() : undefined}
+          onChange={(e) => props.onChange(props.wrap ? e.target.value.replace(/\s*\n\s*/g, ' ') : e.target.value)}
+        />
       ) : (
         <input
           className={`pf-inline ${props.className}`}
@@ -946,6 +970,7 @@ type BlocksProps = {
   pop: Pop;
   setPop(p: Pop): void;
   onRoomsChange(rooms: Record<string, ShowcaseRoom>): void;
+  onMatiasChange(matias: Record<string, CharacterData>): void;
 };
 
 const newBlockId = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -998,7 +1023,10 @@ function Blocks(props: BlocksProps) {
 
   const add = (type: ProfileBlock['type']) => {
     props.setPop(null);
-    setBlocks([...blocks, type === 'about' ? { id: 'about', type: 'about' } : { id: newBlockId(), type: 'rooms', title: '', rooms: [] }]);
+    setBlocks([
+      ...blocks,
+      type === 'about' ? { id: 'about', type: 'about' } : type === 'matias' ? { id: newBlockId(), type: 'matias', title: '', matias: [] } : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
+    ]);
   };
   const hasAbout = blocks.some((b) => b.type === 'about');
 
@@ -1028,7 +1056,7 @@ function Blocks(props: BlocksProps) {
               </button>
             </div>
           )}
-          {b.type === 'about' ? <AboutBlock {...props} /> : <RoomsBlockView {...props} block={b} index={i} />}
+          {b.type === 'about' ? <AboutBlock {...props} /> : b.type === 'matias' ? <MatiasBlockView {...props} block={b} /> : <RoomsBlockView {...props} block={b} index={i} />}
         </section>
       ))}
       {editing && blocks.length < BLOCKS_MAX && (
@@ -1043,6 +1071,10 @@ function Blocks(props: BlocksProps) {
                 <button type="button" className="pf-block-kind" onClick={() => add('rooms')}>
                   <strong>{t('profileBlock_rooms')}</strong>
                   <span className="tiny muted">{t('profileBlockHint_rooms')}</span>
+                </button>
+                <button type="button" className="pf-block-kind" onClick={() => add('matias')}>
+                  <strong>{t('profileBlock_matias')}</strong>
+                  <span className="tiny muted">{t('profileBlockHint_matias')}</span>
                 </button>
                 {!hasAbout && (
                   <button type="button" className="pf-block-kind" onClick={() => add('about')}>
@@ -1288,7 +1320,7 @@ function RoomCard(
           <span className="small pf-muted">{t('profileRoomGone')}</span>
         )}
         {editing ? (
-          <InlineText className="pf-room-note" value={entry.note} max={80} placeholder={t('profileRoomNote')} onChange={(v) => props.onChange({ ...entry, note: v })} />
+          <InlineText className="pf-room-note" wrap value={entry.note} max={80} placeholder={t('profileRoomNote')} onChange={(v) => props.onChange({ ...entry, note: v })} />
         ) : (
           entry.note && <p className="pf-room-note">{entry.note}</p>
         )}
@@ -1300,5 +1332,129 @@ function RoomCard(
         )}
       </div>
     </article>
+  );
+}
+
+/** A temperament's name for a Матия, in the page's language. */
+function temperName(character: CharacterData, lang: 'ru' | 'en'): string {
+  const p = resolveProfile(character) as { name?: { ru?: string; en?: string } | string };
+  return typeof p.name === 'string' ? p.name : (p.name?.[lang] ?? p.name?.ru ?? '');
+}
+
+/**
+ * «Мои Матии»: the chosen Матии together on a live stage, and under each of them its name, its
+ * temperament, a mark on the one played now and a line of the owner's. While editing: ← → ✕ and
+ * «+ Матия» from the player's own.
+ */
+function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
+  const app = useApp();
+  const { t, lang } = useI18n();
+  const { profile, editing, block, view } = props;
+  const mine = useStore(app.matias);
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
+  const setBlock = (next: MatiasBlock) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? next : b)) });
+  const addKey = `matia-add:${block.id}` as const;
+  const chosen = block.matias.map((entry) => ({ entry, character: view.matias[entry.id] ?? null })).filter((x) => editing || x.character);
+  const onStage = chosen.flatMap((x) => (x.character ? [x.character] : []));
+  const candidates = mine.filter((c) => !block.matias.some((m) => m.id === c.id));
+  const add = (c: CharacterData) => {
+    props.onMatiasChange({ ...view.matias, [c.id]: c });
+    setBlock({ ...block, matias: [...block.matias, { id: c.id, note: '' }] });
+    props.setPop(null);
+  };
+  const move = (id: string, d: number) => {
+    const k = block.matias.findIndex((m) => m.id === id);
+    const next = [...block.matias];
+    const [e] = next.splice(k, 1);
+    next.splice(Math.max(0, Math.min(next.length, k + d)), 0, e!);
+    setBlock({ ...block, matias: next });
+  };
+
+  const heading = editing ? (
+    <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+      <InlineText
+        className="h3 pf-heading"
+        value={block.title}
+        fallback={t('profileMatiasTitle')}
+        max={60}
+        placeholder={t('profileMatiasTitle')}
+        onChange={(v) => setBlock({ ...block, title: v })}
+      />
+    </FontRow>
+  ) : (
+    <h3 className="h3 pf-heading">{block.title || t('profileMatiasTitle')}</h3>
+  );
+
+  return (
+    <>
+      {heading}
+      {onStage.length > 0 && <MatiaStage matias={onStage} assets={props.assets} />}
+      {chosen.length > 0 && (
+        <div className="pf-stage-labels" style={{ gridTemplateColumns: `repeat(${Math.max(1, chosen.length)}, minmax(0, 1fr))` }}>
+          {chosen.map(({ entry, character }, i) => (
+            <div key={entry.id} className="pf-stage-label" data-missing={character ? undefined : ''}>
+              {character ? (
+                <>
+                  <strong className="pf-stage-name ellipsis">
+                    {character.name}
+                    {entry.id === view.activeMatiaId && (
+                      <span className="pf-stage-active" title={t('profileMatiaActive')}>
+                        ★
+                      </span>
+                    )}
+                  </strong>
+                  <span className="tiny pf-muted pf-caption ellipsis">{temperName(character, lang)}</span>
+                </>
+              ) : (
+                <span className="tiny pf-muted">{t('profileMatiaGone')}</span>
+              )}
+              {editing ? (
+                <InlineText className="pf-stage-note" wrap value={entry.note} max={80} placeholder={t('profileMatiaNote')} onChange={(v) => setBlock({ ...block, matias: block.matias.map((m) => (m.id === entry.id ? { ...m, note: v } : m)) })} />
+              ) : (
+                entry.note && <p className="pf-stage-note">{entry.note}</p>
+              )}
+              {editing && (
+                <div className="pf-stage-tools">
+                  <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={i === 0} onClick={() => move(entry.id, -1)}>
+                    ←
+                  </button>
+                  <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={i === chosen.length - 1} onClick={() => move(entry.id, 1)}>
+                    →
+                  </button>
+                  <button type="button" className="pf-block-tool" title={t('profileMatiaRemove')} onClick={() => setBlock({ ...block, matias: block.matias.filter((m) => m.id !== entry.id) })}>
+                    ✕
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && chosen.length === 0 && <span className="small pf-muted">{t('profileMatiasEmpty')}</span>}
+      {editing && block.matias.length < STAGE_MAX && (
+        <div className="pf-stage-add">
+          <button ref={setAddAnchor} type="button" className="pf-add-block-btn" onClick={() => props.setPop(props.pop === addKey ? null : addKey)}>
+            + {t('profileMatiaAdd')}
+          </button>
+          {props.pop === addKey && (
+            <Popover onClose={() => props.setPop(null)} className="pf-pop-matias" anchor={addAnchor}>
+              <div className="stack-sm">
+                <span className="h3">{t('profileMatiaAdd')}</span>
+                {candidates.length === 0 && <span className="small muted">{t('profileMatiasNone')}</span>}
+                {candidates.map((c) => (
+                  <button key={c.id} type="button" className="pf-matia-pick" onClick={() => add(c)}>
+                    <MatiaAvatar character={c} assets={props.assets} className="pf-matia-pick-avatar" />
+                    <span className="stack-sm" style={{ gap: 0, minWidth: 0 }}>
+                      <strong className="ellipsis">{c.name}</strong>
+                      <span className="tiny muted">{temperName(c, lang)}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </Popover>
+          )}
+        </div>
+      )}
+    </>
   );
 }

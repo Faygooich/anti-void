@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { MAX_FONT_BYTES, profileAssetIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -223,6 +223,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         for (const a of profileAssetIds(profile)) if (!(await assets.has(a))) throw new HttpError(400, 'invalid');
         // A showcase holds only the player's own subspaces and those they co-edit.
         for (const b of profile.blocks) if (b.type === 'rooms') b.rooms = b.rooms.filter((r) => db.canShowcase(user.id, r.id));
+        // A stage holds only the player's own Матии.
+        const own = new Set(db.listMatias(user.id).map((m) => m.character.id));
+        for (const b of profile.blocks) if (b.type === 'matias') b.matias = b.matias.filter((m) => own.has(m.id));
         db.saveProfile(user.id, profile);
         return send(res, 200, { profile });
       }
@@ -315,7 +318,19 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id)) {
         shown[r.id] = { id: r.id, handle: r.handle, name: r.name, owner: r.ownerName, cover: r.cover, visits: r.visits, drawings: r.drawings, online: rooms.online(r.id) };
       }
-      const view: ProfileView = { username: owner.username, createdAt: owner.createdAt, role: owner.role, matia: db.activeMatia(owner.id), profile, rooms: shown };
+      const wanted = new Set(profileMatiaIds(profile));
+      const staged: ProfileView['matias'] = {};
+      for (const m of db.listMatias(owner.id)) if (wanted.has(m.character.id)) staged[m.character.id] = m.character;
+      const view: ProfileView = {
+        username: owner.username,
+        createdAt: owner.createdAt,
+        role: owner.role,
+        matia: db.activeMatia(owner.id),
+        profile,
+        rooms: shown,
+        matias: staged,
+        activeMatiaId: owner.activeMatiaId,
+      };
       return send(res, 200, view);
     }
 

@@ -875,6 +875,85 @@ if (STEP === null || STEP === 8) {
   await guestCtx.close();
 }
 
+// ── step 8b: «Мои Матии» — a live stage ──
+if (STEP === null || process.env.STEP === '8b') {
+  log('== step 8b: my Matias on a live stage');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  // Two more Матии in other temperaments (made once); the profile back to «О себе» only.
+  await page.evaluate(async () => {
+    const a = window.__antiVoid;
+    for (const [name, profileId] of [['Дива e2e', 'diva'], ['Соня e2e', 'sleepy']]) {
+      if (a.matias.get().some((m) => m.name === name)) continue;
+      a.createMatia({ kind: 'home' });
+      await new Promise((res) => setTimeout(res, 400));
+      await a.finishMatia({ ...a.screen.get().character, name, profileId }, { kind: 'home' });
+    }
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ ...v.profile, blocks: [{ id: 'about', type: 'about' }] });
+  });
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  await clickText('Редактировать');
+  await clickText('Блок', '.pf-add-block-btn');
+  await clickText('Мои Матии', '.pf-block-kind');
+  await page.waitForFunction(() => document.querySelector('.pf-block[data-block="matias"]'), { timeout: 5000 });
+  const first = await page.evaluate(() => window.__antiVoid.matias.get().find((m) => !m.name.endsWith(' e2e'))?.name);
+  for (const name of [first, 'Дива e2e', 'Соня e2e']) {
+    await clickText('Матия', '.pf-stage-add button');
+    await page.waitForFunction((n) => [...document.querySelectorAll('.pf-matia-pick')].some((b) => b.textContent.includes(n)), { timeout: 5000 }, name);
+    await clickText(name, '.pf-matia-pick');
+    await sleep(300);
+  }
+  const labels = await page.$$eval('.pf-stage-label', (els) => els.map((e) => e.textContent));
+  check(labels.length === 3, `three Матии on the stage (${labels.length})`);
+  check(labels.some((l) => l.includes('Дива')) && labels.some((l) => l.includes('Соня')), 'each shows its temperament');
+  check(labels.filter((l) => l.includes('★')).length === 1, 'the one played now has a star');
+  check(!!(await page.$('.pf-block[data-block="matias"] .pf-stage-canvas')), 'the stage is drawn on one canvas');
+  // 80 characters stay in their own column: the note wraps instead of running under a neighbour.
+  const long = 'очень-длинная-подпись-без-пробелов-и-ещё-несколько-слов чтобы было восемьдесят!!';
+  await typeInto('.pf-inline.pf-stage-note', long.slice(0, 80), 0);
+  const fits = await page.$$eval('.pf-stage-label', (ls) => {
+    const r0 = ls[0].querySelector('.pf-stage-note').getBoundingClientRect();
+    const r1 = ls[1].getBoundingClientRect();
+    return r0.right <= r1.left + 1;
+  });
+  check(fits, 'an 80-character note wraps in its own column while editing');
+  await typeInto('.pf-inline.pf-stage-note', 'самая драматичная', 1);
+  // Соня to the front: ← twice.
+  for (let k = 0; k < 2; k++) {
+    await page.evaluate(() => [...document.querySelectorAll('.pf-stage-label')].find((l) => l.textContent.includes('Соня')).querySelector('.pf-stage-tools button').click());
+    await sleep(200);
+  }
+  const order = await page.$$eval('.pf-stage-name', (els) => els.map((e) => e.textContent.replace('★', '')));
+  check(order[0] === 'Соня e2e', `← moves a Матия along the stage (${order.join(', ')})`);
+  await sleep(1500);
+  await shot('8b-01-editing');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(saved, 'saved with its stage');
+
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `stage_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await guest.waitForFunction(() => document.querySelectorAll('.pf-stage-label').length === 3, { timeout: 20000 }).catch(() => null);
+  const gl = await guest.$$eval('.pf-stage-label', (els) => els.map((e) => e.textContent));
+  check(gl.length === 3 && gl.join(' ').includes('самая драматичная'), 'another player sees the three Матии with the note');
+  const fitsView = await guest.$$eval('.pf-stage-label', (ls) => ls.every((l, i) => !ls[i + 1] || [...l.querySelectorAll('.pf-stage-note')].every((n) => n.getBoundingClientRect().right <= ls[i + 1].getBoundingClientRect().left + 1)));
+  check(fitsView, 'a long note wraps in its own column when viewed');
+  await guest.$eval('.pf-stage', (e) => e.scrollIntoView({ block: 'center' }));
+  await guest.bringToFront();
+  await sleep(2500);
+  check(await animates(guest, '.pf-stage-canvas'), 'the stage is alive: the Матии move');
+  await guest.screenshot({ path: `${OUT}/8b-02-guest-view.png` });
+  await guestCtx.close();
+}
+
 // ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
 if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
   log('== step 7b: panels');

@@ -157,10 +157,24 @@ export const roomsBlockSchema = z.object({
     // The same subspace once.
     .transform((rooms) => rooms.filter((r, i) => rooms.findIndex((o) => o.id === r.id) === i)),
 });
-export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema]);
+/** How many Матии one stage holds. */
+export const STAGE_MAX = 8;
+/** «Мои Матии»: the player's chosen Матии standing together on a live stage, each with a line. */
+export const matiasBlockSchema = z.object({
+  id: blockId,
+  type: z.literal('matias'),
+  title: line(60).default(''),
+  matias: z
+    .array(z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), note: line(80).default('') }))
+    .max(STAGE_MAX)
+    .default([])
+    .transform((list) => list.filter((m, i) => list.findIndex((o) => o.id === m.id) === i)),
+});
+export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema]);
 export type ProfileBlock = z.infer<typeof profileBlockSchema>;
 export type RoomsBlock = z.infer<typeof roomsBlockSchema>;
-export const BLOCK_TYPES = ['about', 'rooms'] as const;
+export type MatiasBlock = z.infer<typeof matiasBlockSchema>;
+export const BLOCK_TYPES = ['about', 'rooms', 'matias'] as const;
 
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
@@ -184,6 +198,11 @@ export const profileSchema = z.object({
 /** Every subspace a profile's showcases point at. */
 export function profileRoomIds(p: ProfileData): string[] {
   return [...new Set(p.blocks.flatMap((b) => (b.type === 'rooms' ? b.rooms.map((r) => r.id) : [])))];
+}
+
+/** Every Матия a profile's stages show. */
+export function profileMatiaIds(p: ProfileData): string[] {
+  return [...new Set(p.blocks.flatMap((b) => (b.type === 'matias' ? b.matias.map((m) => m.id) : [])))];
 }
 
 /** A subspace as a showcase shows it. */
@@ -226,4 +245,8 @@ export interface ProfileView {
   profile: ProfileData;
   /** The showcased subspaces this viewer may see (a hidden or gone one is simply missing). */
   rooms: Record<string, ShowcaseRoom>;
+  /** The Матии on the profile's stages (a deleted one is simply missing). */
+  matias: Record<string, CharacterData>;
+  /** Which Матия the player plays as now. */
+  activeMatiaId: string | null;
 }
