@@ -16,6 +16,9 @@ export interface LimbRig {
   y: number;
   /** From the joint to the hand/foot. */
   length: number;
+  /** Width of the limb image, and how far it reaches from the joint to its far edge (past the hand/foot). */
+  width?: number;
+  end?: number;
 }
 
 export interface Rig {
@@ -27,6 +30,14 @@ export interface Rig {
   torso: { left: number; right: number; bottom: number; top: number };
   /** Head centre and size, torso space. */
   head: { x: number; y: number; w: number; h: number };
+  /** Height of the hips (the torso joint) above the feet, character units (before the height slider). */
+  hipY?: number;
+  /** Metres per character unit (the height slider): pose offsets like bodyY are in metres, the rig is not. */
+  scale?: number;
+  /** The head's joint (the neck), torso space — the point the head turns around. */
+  neck: { x: number; y: number };
+  /** Headwear: its pivot at rest (torso space), size, the pivot's place inside it (0..1), and whether it is worn. */
+  hat: { x: number; y: number; w: number; h: number; ax: number; ay: number; on: boolean };
 }
 
 /** Arc length from a limb's pivot to its tip. */
@@ -34,8 +45,8 @@ export function limbLength(anchorY: number, height: number): number {
   return Math.max(0.01, (anchorY - LIMB_TIP) * height);
 }
 
-function limb(joint: { x: number; y: number }, anchorY: number, height: number): LimbRig {
-  return { x: joint.x, y: joint.y, length: limbLength(anchorY, height) };
+function limb(joint: { x: number; y: number }, anchorY: number, height: number, width: number): LimbRig {
+  return { x: joint.x, y: joint.y, length: limbLength(anchorY, height), width, end: anchorY * height };
 }
 
 export function computeRig(layout: CharacterLayout): Rig {
@@ -43,12 +54,16 @@ export function computeRig(layout: CharacterLayout): Rig {
   const t = P.torso;
   const h = P.head;
   return {
-    armL: limb(P.leftArm.joint, P.leftArm.anchor.y, P.leftArm.height),
-    armR: limb(P.rightArm.joint, P.rightArm.anchor.y, P.rightArm.height),
-    legL: limb(P.leftLeg.joint, P.leftLeg.anchor.y, P.leftLeg.height),
-    legR: limb(P.rightLeg.joint, P.rightLeg.anchor.y, P.rightLeg.height),
+    armL: limb(P.leftArm.joint, P.leftArm.anchor.y, P.leftArm.height, P.leftArm.width),
+    armR: limb(P.rightArm.joint, P.rightArm.anchor.y, P.rightArm.height, P.rightArm.width),
+    legL: limb(P.leftLeg.joint, P.leftLeg.anchor.y, P.leftLeg.height, P.leftLeg.width),
+    legR: limb(P.rightLeg.joint, P.rightLeg.anchor.y, P.rightLeg.height, P.rightLeg.width),
     torso: { left: -t.anchor.x * t.width, right: (1 - t.anchor.x) * t.width, bottom: -t.anchor.y * t.height, top: (1 - t.anchor.y) * t.height },
     head: { x: h.joint.x + (0.5 - h.anchor.x) * h.width, y: h.joint.y + (0.5 - h.anchor.y) * h.height, w: h.width, h: h.height },
+    hipY: layout.hipY,
+    scale: layout.scale ?? 1,
+    neck: { x: h.joint.x, y: h.joint.y },
+    hat: { x: h.joint.x + P.hat.joint.x, y: h.joint.y + P.hat.joint.y, w: P.hat.width, h: P.hat.height, ax: P.hat.anchor.x, ay: P.hat.anchor.y, on: P.hat.visible },
   };
 }
 
@@ -60,6 +75,8 @@ export const DEFAULT_RIG: Rig = {
   legR: { x: 0.108, y: 0.07, length: 0.51 },
   torso: { left: -0.3, right: 0.3, bottom: 0, top: 0.7 },
   head: { x: 0, y: 0.915, w: 0.64, h: 0.6 },
+  neck: { x: 0, y: 0.651 },
+  hat: { x: 0, y: 1.143, w: 0.6, h: 0.275, ax: 0.5, ay: 0.2, on: false },
 };
 
 /** A point on a limb arc `bend` radians in total, `d` along it from the joint (joint at 0, pointing down). */

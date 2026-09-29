@@ -13,7 +13,7 @@ import { PartPanel, type CharacterUpdate } from './PartPanel';
 import { ProfileStep } from './ProfileStep';
 import { ProportionsPanel } from './ProportionsPanel';
 
-const PART_ORDER: BodyPartId[] = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail'];
+const PART_ORDER: BodyPartId[] = ['head', 'hat', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail'];
 
 /**
  * The Матия editor: body step (parts + proportions) and temperament step, around a live preview.

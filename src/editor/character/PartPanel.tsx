@@ -138,6 +138,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       </div>
 
       {partId === 'tail' && <Toggle label={t('hasTail')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
+      {partId === 'hat' && <Toggle label={t('hasHat')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
 
       {SYMMETRIC_PARTS.includes(partId) && bone.pair && (
         <div className="stack-sm">

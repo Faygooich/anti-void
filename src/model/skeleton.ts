@@ -31,9 +31,11 @@ export const SKELETON: Record<BodyPartId, BoneDef> = {
   leftLeg: { parent: 'torso', attach: { x: 0.32, y: 0.1 }, anchor: { x: 0.5, y: 0.94 }, layer: 1, pair: 'rightLeg', sizeProp: 'legSize', lengthProp: 'legLength' },
   rightLeg: { parent: 'torso', attach: { x: 0.68, y: 0.1 }, anchor: { x: 0.5, y: 0.94 }, layer: 1, pair: 'leftLeg', sizeProp: 'legSize', lengthProp: 'legLength' },
   tail: { parent: 'torso', attach: { x: 0.8, y: 0.22 }, anchor: { x: 0.08, y: 0.4 }, layer: 0, pair: null, sizeProp: 'tailSize', lengthProp: null },
+  // Headwear sits on the crown of the head and grows with it; layer 6 is over the head, 4 behind it.
+  hat: { parent: 'head', attach: { x: 0.5, y: 0.88 }, anchor: { x: 0.5, y: 0.2 }, layer: 6, pair: null, sizeProp: 'headSize', lengthProp: null },
 };
 
 /** Parents before children — the order transforms are resolved in. */
-export const BONE_ORDER: readonly BodyPartId[] = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail'];
+export const BONE_ORDER: readonly BodyPartId[] = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'];
 
 export const SYMMETRIC_PARTS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];

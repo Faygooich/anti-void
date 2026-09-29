@@ -16,6 +16,7 @@ import type { InteractionAction, InteractionCondition, InteractionRule, Interact
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
+import { defaultPart } from './character';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
@@ -134,9 +135,11 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   createdAt: iso,
   modifiedAt: iso,
   pixelsPerUnit: finite(10, 10000),
-  parts: z.object(
-    Object.fromEntries(BODY_PART_IDS.map((p) => [p, bodyPartSchema])) as Record<(typeof BODY_PART_IDS)[number], typeof bodyPartSchema>,
-  ),
+  parts: z.object({
+    ...(Object.fromEntries(BODY_PART_IDS.filter((p) => p !== 'hat').map((p) => [p, bodyPartSchema])) as Record<Exclude<(typeof BODY_PART_IDS)[number], 'hat'>, typeof bodyPartSchema>),
+    // Files, rows and players from before headwear existed: an empty, switched-off slot.
+    hat: bodyPartSchema.default(() => defaultPart('hat')),
+  }),
   proportions: proportionsSchema,
   profileId: id,
   customProfile: animationProfileSchema.nullable(),

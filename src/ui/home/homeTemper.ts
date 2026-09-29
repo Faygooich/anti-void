@@ -422,6 +422,29 @@ const T: Record<string, HomeTemper> = {
     },
     highFive: { ring: true },
   },
+  cereteel: {
+    greet: 'beckon',
+    gaze: 'headOnly',
+    touch: {
+      // A trickster: every poke is a chance to vanish and pop back, teasing; never sulks, only gets wilder.
+      loves: { zones: ['head', 'torso', 'arms', 'legs', 'tail'], gesture: 'poke', act: { emotes: ['poof'] } },
+      hates: { zones: [], act: { emotes: ['poof'] } },
+      annoyed: { emotes: ['beckon'] },
+      finale: { emotes: ['poof', 'selfApplause'] },
+      makeUp: { by: 'time', after: 3, then: 'selfApplause' },
+      noSulk: 'hyper',
+    },
+    idle: {
+      tempo: 1,
+      impatient: { emotes: ['coinFlip'] },
+      sleep: { zzz: true, opacity: 0.55 },
+      leave: { how: 'thin', first: 'poof' },
+      back: { how: 'condense', emote: 'poof' },
+      wake: { emote: 'crown' },
+      caught: { doing: { emote: 'coinFlip' }, cover: 'crown' },
+    },
+    highFive: { emote: 'selfApplause' },
+  },
   fidget: {
     greet: 'lookThere',
     gaze: 'jumpy',

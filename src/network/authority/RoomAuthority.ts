@@ -7,6 +7,7 @@ import { continueInteraction, runInteraction, type InteractionResult, type Pause
 import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
+import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import type { CharacterData } from '../../types/character';
@@ -296,6 +297,11 @@ export class RoomAuthority {
     return session.info !== null && session.info.role !== 'guest';
   }
 
+  /** A site admin, as vouched for by the server (never a P2P claim). */
+  private isAdmin(session: Session): boolean {
+    return session.member?.rank === 'admin';
+  }
+
   private manages(session: Session): boolean {
     return session.info !== null && canManage(session.info.role);
   }
@@ -314,13 +320,16 @@ export class RoomAuthority {
     if (!info) return this.strike(session);
 
     switch (msg.type) {
-      case 'PLAYER_MOVE':
+      case 'PLAYER_MOVE': {
         if (!this.allow(session, 'move')) return;
-        session.state = msg.s;
-        this.broadcast({ type: 'PLAYER_MOVE', playerId: info.id, s: msg.s }, session);
+        // Admin-only emotes are played by admins' Матии only.
+        const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : msg.s;
+        session.state = s;
+        this.broadcast({ type: 'PLAYER_MOVE', playerId: info.id, s }, session);
         break;
+      }
       case 'CHARACTER_DATA':
-        session.character = msg.character;
+        session.character = allowedCharacter(msg.character, this.isAdmin(session));
         info.name = msg.character.name;
         info.characterId = msg.character.id;
         this.shareCharacter(session);
@@ -426,17 +435,18 @@ export class RoomAuthority {
 
     const info: PlayerInfo = { id: member.id, name: msg.character.name, username: member.username, role: admission.role, characterId: msg.character.id, ...(member.rank ? { rank: member.rank } : {}) };
     session.info = info;
-    session.character = msg.character;
+    const character = allowedCharacter(msg.character, member.rank === 'admin');
+    session.character = character;
     this.players.set(info.id, session);
     this.rememberName(info);
     this.hooks.onMemberSeen?.({ id: info.id, username: info.username || info.name });
 
     this.sendRoomState(session);
     if (canManage(info.role)) this.sendSettings(session);
-    this.broadcast({ type: 'PLAYER_JOIN', player: info, character: msg.character }, session);
+    this.broadcast({ type: 'PLAYER_JOIN', player: info, character }, session);
     this.hooks.onPlayersChanged?.(this.players.size);
     // Editors are where the world's images come from.
-    const ids = characterAssetIds(msg.character);
+    const ids = characterAssetIds(character);
     if (info.role !== 'guest') ids.push(...subspaceAssetIds(this.state.subspace));
     this.collect(session, ids);
   }

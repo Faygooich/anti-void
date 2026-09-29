@@ -15,3 +15,33 @@ export function resolveProfile(character: Pick<CharacterData, 'profileId' | 'cus
   if (character.customProfile && character.customProfile.id === character.profileId) return character.customProfile;
   return BUILTIN_PROFILES.find((p) => p.id === character.profileId) ?? BUILTIN_PROFILES[0]!;
 }
+
+/**
+ * Temperaments only an admin may wear. Nobody else sees them in the picker, and a room swaps them
+ * for the default on anyone else's Матия — also when they come in a file, or dressed up as a
+ * custom temperament that borrows their gait or emotes.
+ */
+export const ADMIN_PROFILE_IDS: readonly string[] = ['cereteel'];
+const ADMIN_PROFILES = BUILTIN_PROFILES.filter((p) => ADMIN_PROFILE_IDS.includes(p.id));
+const ADMIN_STYLES = new Set<string>(ADMIN_PROFILES.flatMap((p) => (p.style ? [p.style] : [])));
+const ADMIN_EMOTES = new Set<string>(ADMIN_PROFILES.flatMap((p) => [...p.emotes, ...(p.idleGags ?? [])]));
+
+/** An emote only admins' Матии play. */
+export const isAdminEmote = (id: string): boolean => ADMIN_EMOTES.has(id);
+
+/** The temperaments someone may pick. */
+export const pickableProfiles = (admin: boolean): readonly AnimationProfile[] =>
+  admin ? BUILTIN_PROFILES : BUILTIN_PROFILES.filter((p) => !ADMIN_PROFILE_IDS.includes(p.id));
+
+/** Whether this Матия wears an admin-only temperament, or a custom one built from its parts. */
+export function usesAdminProfile(character: Pick<CharacterData, 'profileId' | 'customProfile'>): boolean {
+  const p = resolveProfile(character);
+  if (ADMIN_PROFILE_IDS.includes(p.id)) return true;
+  return (!!p.style && ADMIN_STYLES.has(p.style)) || [...p.emotes, ...(p.idleGags ?? [])].some((e) => ADMIN_EMOTES.has(e));
+}
+
+/** The Матия as someone may wear it: without an admin-only temperament unless they are an admin. */
+export function allowedCharacter<C extends Pick<CharacterData, 'profileId' | 'customProfile'>>(character: C, admin: boolean): C {
+  if (admin || !usesAdminProfile(character)) return character;
+  return { ...character, profileId: DEFAULT_PROFILE_ID, customProfile: null };
+}

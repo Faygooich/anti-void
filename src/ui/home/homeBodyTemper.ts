@@ -53,6 +53,8 @@ export interface CarryTemper {
   stepsDown?: boolean;
   /** Keeps sleeping through everything. */
   sleeps?: boolean;
+  /** The `resist` emote makes it slip out of the hand: gone at `escapes` seconds into it, it pops up at home. */
+  escapes?: number;
 }
 
 /** A favourite spot on the page and what it does there. */
@@ -193,6 +195,13 @@ const B: Record<string, BodyTemper> = {
     place: 'wander',
     placeHow: 'stand',
     placeEmote: 'lookThere',
+  },
+  cereteel: {
+    stretch: { follow: 0.1, max: 2.0, back: S.two, release: 'selfApplause', snap: 'poof' },
+    carry: { dangle: 'crossed', resist: 'poof', escapes: 0.6, land: 'selfApplause' },
+    place: 'title',
+    placeHow: 'sit',
+    placeEmote: 'crown',
   },
   grandpa: {
     stretch: { follow: 0.2, max: 1.8, back: S.old, release: 'backAche', snap: 'cough' },

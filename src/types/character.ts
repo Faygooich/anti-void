@@ -1,7 +1,7 @@
 import { KEYED_EMOTE_IDS, KEYED_STYLE_IDS } from '../content/anim/ids.gen';
 import type { SpriteSheet } from './assets';
 
-export const BODY_PART_IDS = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail'] as const;
+export const BODY_PART_IDS = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'] as const;
 export type BodyPartId = (typeof BODY_PART_IDS)[number];
 
 /** Bone names of the simple skeleton. `root` sits between the feet. */
@@ -90,6 +90,8 @@ export const CODE_EMOTE_IDS = [
   'startStop', 'forgotWhy', 'lookThere', 'twirl', 'shuffleFeet',
   // Дед у подъезда
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
+  // Церетэл (admin only)
+  'behold', 'poof', 'selfApplause', 'beckon', 'coinFlip', 'crown',
 ] as const;
 export type CodeEmoteId = (typeof CODE_EMOTE_IDS)[number];
 export type EmoteId = CodeEmoteId | (typeof KEYED_EMOTE_IDS)[number];
@@ -109,7 +111,7 @@ export const EMOTE_IDS = [
  */
 export const CODE_MOTION_STYLE_IDS = [
   'sleepy', 'drained', 'sleepwalker', 'tragic', 'butler', 'diva', 'mime',
-  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa',
+  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa', 'cereteel',
 ] as const;
 export type CodeMotionStyleId = (typeof CODE_MOTION_STYLE_IDS)[number];
 export type MotionStyleId = CodeMotionStyleId | (typeof KEYED_STYLE_IDS)[number];

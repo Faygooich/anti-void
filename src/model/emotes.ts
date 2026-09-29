@@ -88,6 +88,13 @@ const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   pardon: { ru: 'Ась?', en: 'Eh?' },
   radioExercise: { ru: 'Зарядка по радио', en: 'Morning exercises' },
   cough: { ru: 'Покашлять', en: 'Cough' },
+
+  behold: { ru: 'Узрите!', en: 'Behold!' },
+  poof: { ru: 'Пуф!', en: 'Poof!' },
+  selfApplause: { ru: 'Хлопки себе', en: 'Applause for me' },
+  beckon: { ru: 'Иди сюда', en: 'Come here' },
+  coinFlip: { ru: 'Монетка', en: 'Coin toss' },
+  crown: { ru: 'Корона', en: 'Crown' },
 };
 
 /** Every emote's display name; keyframed emotes (from the animation studio) carry their own. */

@@ -27,6 +27,7 @@ export const DEFAULT_PART_SIZES: Record<BodyPartId, { w: number; h: number }> = 
   leftLeg: { w: 104, h: 232 },
   rightLeg: { w: 104, h: 232 },
   tail: { w: 200, h: 120 },
+  hat: { w: 240, h: 110 },
 };
 
 interface Range {

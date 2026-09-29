@@ -20,12 +20,13 @@ export function clampProportions(p: CharacterProportions): CharacterProportions 
   return out;
 }
 
-function defaultPart(id: BodyPartId): BodyPartData {
+export function defaultPart(id: BodyPartId): BodyPartData {
   const bone = SKELETON[id];
   const size = DEFAULT_PART_SIZES[id];
   return {
     id,
-    enabled: id !== 'tail',
+    // The tail and the headwear are extras, off until the player adds them.
+    enabled: id !== 'tail' && id !== 'hat',
     sprite: { assetId: null, frameWidth: size.w, frameHeight: size.h, frameCount: 1, fps: 8, pixelArt: false },
     anchor: { ...bone.anchor },
     offset: { x: 0, y: 0 },

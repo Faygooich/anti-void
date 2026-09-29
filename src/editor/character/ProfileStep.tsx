@@ -1,6 +1,8 @@
 import { useI18n } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
-import { BUILTIN_PROFILES, resolveProfile } from '../../model/profiles';
+import { useApp } from '../../app/App';
+import { pickableProfiles, resolveProfile } from '../../model/profiles';
+import { useStore } from '../../ui/hooks';
 import type { CharacterData, EmoteId } from '../../types/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { Button } from '../../ui/primitives/controls';
@@ -10,6 +12,9 @@ import type { CharacterUpdate } from './PartPanel';
 /** "Какой характер у Матии?" — temperament cards; the live preview shows the choice at once. */
 export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void; assets: AssetStore }) {
   const { t, lang } = useI18n();
+  const backend = useStore(useApp().backend);
+  // Admin-only temperaments are listed for admins only (rooms enforce it too).
+  const profiles = pickableProfiles(backend?.account.role === 'admin');
   const active = resolveProfile(props.character);
   return (
     <div className="stack">
@@ -18,7 +23,7 @@ export function ProfileStep(props: { character: CharacterData; update: Character
         <span className="small muted">{t('characterHint')}</span>
       </div>
       <div className="stack-sm stagger">
-        {BUILTIN_PROFILES.map((p) => (
+        {profiles.map((p) => (
           <button
             key={p.id}
             type="button"

@@ -420,5 +420,29 @@
     "emotes": ["inMyDay", "backAche", "pardon", "radioExercise"],
     "idleGags": ["cough"],
     "style": "grandpa"
+  },
+  {
+    "id": "cereteel",
+    "name": { "ru": "Церетэл", "en": "Cereteel" },
+    "description": {
+      "ru": "Архитектор снов и загробного мира. Ваш дорогой друг.",
+      "en": "Architect of dreams and of the afterlife. Your dear friend."
+    },
+    "idleSpeed": 0.8,
+    "amplitude": 1,
+    "walkSpeed": 0.95,
+    "stepRate": 1.15,
+    "armSwing": 0,
+    "armSpread": 0,
+    "headMotion": 0.02,
+    "bodySway": 0.02,
+    "bounce": 0,
+    "lean": 0,
+    "jitter": 0,
+    "idleEmoteChance": 0.05,
+    "inertia": 0.6,
+    "emotes": ["behold", "poof", "selfApplause", "beckon"],
+    "idleGags": ["coinFlip", "crown"],
+    "style": "cereteel"
   }
 ]

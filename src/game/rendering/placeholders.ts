@@ -47,6 +47,13 @@ function tracePath(ctx: CanvasRenderingContext2D, shape: PlaceholderShape, w: nu
       ctx.bezierCurveTo(w * 0.8, h * 0.55, w * 0.45, h - pad, pad, h * 0.62);
       ctx.closePath();
       break;
+    case 'hat':
+      // A soft cap: a dome over a brim.
+      ctx.beginPath();
+      ctx.moveTo(pad, h - pad);
+      ctx.bezierCurveTo(pad, h * 0.2, w - pad, h * 0.2, w - pad, h - pad);
+      ctx.closePath();
+      break;
     case 'poster':
     case 'window':
       roundedRect(ctx, pad, pad, iw, ih, Math.min(iw, ih) * 0.06);

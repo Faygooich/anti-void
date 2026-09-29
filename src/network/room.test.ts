@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { NET, PROTOCOL_VERSION } from '../config/net';
 import { createDefaultCharacter } from '../model/character';
 import { createAmbience } from '../model/ambience';
+import { BUILTIN_PROFILES } from '../model/profiles';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
@@ -467,6 +468,42 @@ describe('chat, hospitality, staff and guestbooks', () => {
     expect(admin.received.filter((m) => m.type === 'PLAYERS_PING').at(-1)).toEqual({ type: 'PLAYERS_PING', pings: { u_owner: 42 } });
     const joined = owner.received.find((m) => m.type === 'PLAYER_JOIN');
     expect(joined?.type === 'PLAYER_JOIN' && joined.player.rank).toBe('admin');
+    authority.close();
+  });
+
+  it('admin-only temperaments and their emotes reach the room from admins only', async () => {
+    const { authority } = room();
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    await tick();
+    const wearing = (name: string) => ({ ...createDefaultCharacter(name), profileId: 'cereteel' });
+    const hello = (who: ReturnType<typeof rawPeer>, name: string) =>
+      who.send({ type: 'HELLO', proto: PROTOCOL_VERSION, playerId: name, token: null, room: 'test_room', password: null, character: wearing(name) });
+    const admin = rawPeer(authority, { id: 'u_admin', username: 'faygooich', staff: true, rank: 'admin' });
+    hello(admin, 'faygooich');
+    const guest = rawPeer(authority, { id: 'u_guest', username: 'guest' });
+    hello(guest, 'guest');
+    await tick();
+    const joinOf = (id: string) => owner.received.find((m) => m.type === 'PLAYER_JOIN' && m.player.id === id);
+    const profileOf = (m: ServerMessage | undefined) => (m?.type === 'PLAYER_JOIN' ? m.character.profileId : null);
+    expect(profileOf(joinOf('u_admin'))).toBe('cereteel');
+    expect(profileOf(joinOf('u_guest'))).toBe('calm');
+    // Changing the look later, or dressing a custom temperament in its gait, is swapped the same way.
+    guest.send({ type: 'CHARACTER_DATA', character: { ...wearing('guest'), profileId: 'mine', customProfile: { ...BUILTIN_PROFILES.find((p) => p.id === 'calm')!, id: 'mine', style: 'cereteel' } } });
+    await tick();
+    const data = owner.received.filter((m) => m.type === 'CHARACTER_DATA').at(-1);
+    expect(data?.type === 'CHARACTER_DATA' && data.character.profileId).toBe('calm');
+    expect(data?.type === 'CHARACTER_DATA' && data.character.customProfile).toBeNull();
+    const state = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: 'poof' as const };
+    guest.send({ type: 'PLAYER_MOVE', s: state });
+    admin.send({ type: 'PLAYER_MOVE', s: state });
+    await tick();
+    const emoteOf = (id: string) => {
+      const m = owner.received.filter((x) => x.type === 'PLAYER_MOVE' && x.playerId === id).at(-1);
+      return m?.type === 'PLAYER_MOVE' ? m.s.emote : undefined;
+    };
+    expect(emoteOf('u_guest')).toBeNull();
+    expect(emoteOf('u_admin')).toBe('poof');
     authority.close();
   });
 

@@ -119,7 +119,7 @@ describe('keyed emotes and styles', () => {
       walk: { tracks: { scalars: { headRot: { mode: 'set', keys: [{ t: 0, v: -0.3 }] } }, limbs: {} } },
       run: { tracks: emptyTracks() },
     };
-    const m = (wb: number, run: number): MotionCtx => ({ t: 0, time: 0, phase: 0, s: 0, wb, run, settle: 0, moving: wb > 0, air: 0, A: 1, F: 1, rig: DEFAULT_RIG });
+    const m = (wb: number, run: number): MotionCtx => ({ t: 0, time: 0, phase: 0, s: 0, wb, run, runLinger: run, settle: 0, moving: wb > 0, air: 0, A: 1, F: 1, rig: DEFAULT_RIG });
     const s = keyedStyle(style, null);
     const standing = pose();
     s.apply(standing, m(0, 0));

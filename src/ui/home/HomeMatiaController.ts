@@ -63,6 +63,7 @@ const ZONES: Record<BodyPartId, Zone> = {
   leftLeg: 'legs',
   rightLeg: 'legs',
   tail: 'tail',
+  hat: 'head',
 };
 type LimbKey = 'armL' | 'armR' | 'legL' | 'legR';
 const LIMB_OF: Partial<Record<BodyPartId, LimbKey>> = { leftArm: 'armL', rightArm: 'armR', leftLeg: 'legL', rightLeg: 'legR' };
@@ -188,7 +189,7 @@ export class HomeMatiaController {
     lastGlyph: string;
     glyphAt: number;
   } | null = null;
-  private carry: { offset: THREE.Vector3; history: { t: number; p: THREE.Vector3 }[]; since: number; resisted: boolean } | null = null;
+  private carry: { offset: THREE.Vector3; history: { t: number; p: THREE.Vector3 }[]; since: number; resisted: boolean; escapeAt?: number } | null = null;
   private lying: { until: number } | null = null;
 
   // ── behaviour ──
@@ -484,6 +485,14 @@ export class HomeMatiaController {
           c.resisted = true;
           const r = this.body.carry.resist;
           if (r && r !== 'kick') this.play([r], true);
+          if (r && r !== 'kick' && this.body.carry.escapes !== undefined) c.escapeAt = this.time + this.body.carry.escapes;
+        }
+        // Slipped out of the hand (Церетэл's poof): it is a point now, and comes back at home.
+        if (c.escapeAt !== undefined && this.time >= c.escapeAt) {
+          this.carry = null;
+          this.sway.target = 0;
+          this.pos.copy(this.view.homePoint());
+          this.arrive(this.homeLanding());
         }
         break;
       }

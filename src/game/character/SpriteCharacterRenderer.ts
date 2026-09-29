@@ -454,9 +454,12 @@ export class SpriteCharacterRenderer {
     const h = this.character.proportions.height;
     const r = pose.figureRot;
     const c = pose.figurePivot;
+    // …and grows or shrinks around the same point (the point itself stays where it is).
+    const sc = Math.max(0.001, pose.figureScale);
     this.lift.rotation.z = r;
-    this.lift.position.x = (c * Math.sin(r)) / h;
-    this.lift.position.y = (lift + pose.bodyY + pose.figureY + c * (1 - Math.cos(r))) / h;
+    this.lift.scale.set(sc, sc, 1);
+    this.lift.position.x = (c * sc * Math.sin(r)) / h;
+    this.lift.position.y = (lift + pose.bodyY + pose.figureY + c * (1 - sc * Math.cos(r))) / h;
     const clip = pose.figureY < -0.001;
     if (clip) this.floorClip.constant = -this.root.getWorldPosition(this.tmp).y;
     if (clip !== this.clipping) {
@@ -484,7 +487,8 @@ export class SpriteCharacterRenderer {
     this.turnLimb(n.rightLeg, pose.legRTurn);
     // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
     const torsoLayer = n.torso.layer;
-    const headLayer = n.head.layer;
+    // "Over the head" includes headwear worn over it, so a hand can hold the cap.
+    const headLayer = n.hat.joint.visible ? Math.max(n.head.layer, n.hat.layer) : n.head.layer;
     const armLayer = (id: BodyPartId, o: number) =>
       o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer;
     const layerL = armLayer('leftArm', pose.armLLayer);
@@ -499,6 +503,11 @@ export class SpriteCharacterRenderer {
     this.placeLayer('leftLeg', legLayer('leftLeg', pose.legLLayer));
     this.placeLayer('rightLeg', legLayer('rightLeg', pose.legRLayer));
     n.tail.joint.rotation.z = pose.tail;
+    n.hat.joint.position.set(layout.parts.hat.joint.x + pose.hatX, layout.parts.hat.joint.y + pose.hatY, 0);
+    n.hat.joint.rotation.z = pose.hatRot;
+    // Depth stays unscaled: the layers inside the billboard must keep their order.
+    n.hat.joint.scale.set(Math.max(0.001, pose.hatScale), Math.max(0.001, pose.hatScale), 1);
+    this.placeLayer('hat', pose.hatLayer < 0 ? Math.min(n.hat.layer, n.head.layer - 0.5) : n.hat.layer);
   }
 
   private updateFrames(state: FrameState): void {

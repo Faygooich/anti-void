@@ -24,6 +24,8 @@ export interface CharacterLayout {
   hipY: number;
   /** Top of the head above the feet, in character units. */
   totalHeight: number;
+  /** Metres per character unit (the height slider). */
+  scale?: number;
 }
 
 /** How far (source px, each axis) a part's joint may be offset: a share of its scaled frame. */
@@ -97,7 +99,9 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   }
   const hipY = -lowest + torso.joint.y;
   const head = parts.head;
-  const headTop = head.joint.y + (1 - head.anchor.y) * head.height;
+  const hat = parts.hat;
+  // Headwear worn over the head counts toward the height (name labels stay above it).
+  const headTop = Math.max(head.joint.y + (1 - head.anchor.y) * head.height, hat.visible ? head.joint.y + hat.joint.y + (1 - hat.anchor.y) * hat.height : -Infinity);
   const torsoTop = (1 - torso.anchor.y) * torso.height;
-  return { parts, hipY, totalHeight: hipY + Math.max(torsoTop, headTop) };
+  return { parts, hipY, totalHeight: hipY + Math.max(torsoTop, headTop), scale: p.height };
 }

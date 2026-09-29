@@ -18,8 +18,9 @@ import * as KC from './emoteKit/counter';
 import * as KS from './emoteKit/sleepy';
 import * as G from './emoteKit/grandpa';
 import * as KM from './emoteKit/mime';
-import { face, handOnHip, hip, smallOfBack, temple } from './poseKit';
+import { face, handOnHip, hip, sideSign, smallOfBack, temple } from './poseKit';
 import * as KT from './emoteKit/tragic';
+import * as CR from './emoteKit/cereteel';
 
 /*
  * Every emote as a function of time. `e.k` is the envelope (0 → 1 → 0), so each emote blends in
@@ -2022,6 +2023,196 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       p.bodyRot += F * (0.03 * inhale - 0.05 * cough) * k;
       p.headRot = mix(p.headRot, F * (0.14 + 0.05 * inhale - 0.13 * coughHead), k);
       p.squash += (0.02 * inhale - 0.02 * cough) * k;
+    },
+  },
+
+  // ─── Церетэл ─────────────────────────────────────────────────────────────────────────────
+  // Always in the lotus (his style keeps the legs crossed and the hands on the knees); every
+  // gesture starts from and returns to the knees. His hands only reach the cheeks, so the cap is
+  // moved by magic (the hat channels), never by hand — except in the wind, see his style.
+  behold: {
+    seconds: 3.3,
+    still: true,
+    ease: 0.2,
+    apply(p, e) {
+      // 0.0–0.35 gathers: squats into the seat, hands pressing the knees, chin down. 0.35–1.05
+      // rises about his own height with a small overshoot, arms swinging open wide (the leading
+      // one a few frames first), chin up; the cap lags on the way up and catches up. Held, hovering,
+      // to 1.95 (a ring below). 1.95–2.3 drops like a stone, arms folding; 2.3 lands — squash, the
+      // cap hops — a small bounce to 2.6, hands back on the knees by 3.1.
+      const t = e.t;
+      const F = e.F;
+      const gather = seg(t, 0.02, 0.33) * (1 - seg(t, 0.35, 0.55));
+      const rise = KC.back(t, 0.35, 1.05, 1.2) * (1 - seg(t, 1.95, 2.3) ** 2);
+      const land = KC.pulse(t, 2.26, 2.62, 0.04, 0.3);
+      const bounce = KB.span(t, 2.32, 2.47, 2.49, 2.72);
+      p.bodyY += (1.25 * rise + 0.035 * Math.sin((t - 1.05) * 4) * hold(t, 1.05, 1.95, 0.25) + 0.12 * bounce) * e.k;
+      p.squash += (-0.07 * gather + 0.04 * seg(t, 0.35, 0.7) * (1 - seg(t, 0.9, 1.2)) - 0.08 * land) * e.k;
+      const lead = CR.lead(F);
+      const trail = CR.trail(F);
+      const open = (d: number) => KC.back(t, 0.38 + d, 1.0 + d, 1.3) * (1 - seg(t, 1.95 + d, 2.35 + d));
+      armTo(p, lead, sideSign(lead) * 1.75, 0, e.k * open(0));
+      armTo(p, trail, sideSign(trail) * 1.75, 0, e.k * open(0.06));
+      p.headRot += F * (-0.1 * gather + 0.16 * seg(t, 0.45, 1.1) * (1 - seg(t, 2.0, 2.5)) - 0.06 * land) * e.k;
+      // The cap: left behind on the way up, a hop off the head on landing.
+      p.hatY += (-0.12 * bump(t, 0.4, 1.0) + 0.09 * bump(t, 1.0, 1.5) + 0.16 * bump(t, 2.28, 2.62)) * e.k;
+      p.hatRot += F * 0.08 * bump(t, 2.28, 2.7) * e.k;
+      if (e.at(1.1)) e.fx({ kind: 'ring' });
+    },
+  },
+  poof: {
+    seconds: 2.6,
+    still: true,
+    ease: 0.15,
+    apply(p, e) {
+      // 0.0–0.3 gathers: squats, hands pull in to the chest. 0.3–0.5 shrinks to a point on the
+      // floor — poof, a ring — while his cap stays hanging where it was, bobbing a little. 1.2–1.45
+      // pops back up to full size right under it, a touch too big and settling; the arms fly out —
+      // ta-da — the cap drops onto his head with a tiny hop, hands back on the knees by 2.5.
+      const t = e.t;
+      const F = e.F;
+      const rig = e.rig;
+      const gather = seg(t, 0.02, 0.3) * (1 - seg(t, 1.25, 1.6));
+      const gone = seg(t, 0.28, 0.62) * (1 - KC.back(t, 1.15, 1.62, 1.4));
+      const sc = mix(1, 0.02, gone * e.k);
+      p.squash += -0.07 * gather * (1 - gone) * e.k;
+      reach(p, rig, 'L', CR.chest(rig, F, 'L'), F, e.k * gather);
+      reach(p, rig, 'R', CR.chest(rig, F, 'R'), F, e.k * seg(t, 0.05, 0.32) * (1 - seg(t, 1.28, 1.62)));
+      const lead = CR.lead(F);
+      const trail = CR.trail(F);
+      const tada = KC.pulse(t, 1.25, 2.4, 0.25, 0.55);
+      armTo(p, lead, sideSign(lead) * 1.5, 0, e.k * tada);
+      armTo(p, trail, sideSign(trail) * 1.5, 0, e.k * KC.pulse(t, 1.3, 2.45, 0.25, 0.55));
+      p.headRot += F * (-0.12 * gather + 0.12 * tada) * e.k;
+      // He shrinks toward the point of the floor under him (the seat sinks the figure by bodyY, so
+      // the floor is −bodyY above its feet).
+      const h = rig.scale ?? 1;
+      const pivot = -p.bodyY;
+      p.figurePivot = pivot;
+      p.figureScale *= sc;
+      if (rig.hat.on) {
+        // To keep the cap where it was, put it where the shrunk figure's own space has that point,
+        // and grow it back by the same factor. Figure space: feet at the origin, character units.
+        const cap = CR.hatPivot(p, rig);
+        const hipY = rig.hipY ?? 0;
+        const bob = (0.03 * Math.sin((t - 0.5) * 5) * gone) / h;
+        const c = Math.cos(p.bodyRot);
+        const s = Math.sin(p.bodyRot);
+        const qx = c * cap.x - s * cap.y;
+        const qy = s * cap.x + c * cap.y + hipY + bob;
+        const lx = qx / sc;
+        const ly = (qy - (pivot * (1 - sc)) / h) / sc - hipY;
+        CR.hatTo(p, rig, { x: c * lx + s * ly, y: -s * lx + c * ly }, 1);
+        p.hatScale /= sc;
+        p.hatY += 0.07 * bump(t, 1.5, 1.8) * e.k;
+      }
+      if (e.at(0.48)) e.fx({ kind: 'ring' });
+      if (e.at(1.3)) e.fx({ kind: 'ring' });
+    },
+  },
+  selfApplause: {
+    seconds: 4.2,
+    ease: 0.25,
+    apply(p, e) {
+      // 0.0–0.45 a showman's opening: the arms swing out wide, leaning back, chin up. 0.45–0.85
+      // the hands come together out in front, just under the chin. Four slow, even claps at 1.15, 1.7, 2.25, 2.8 (the far
+      // hand does most of the travel, a small nod on each); the last closes softly and is held.
+      // 3.2–3.55 the arms open wide again, 3.55–4.2 back to the knees.
+      const t = e.t;
+      const F = e.F;
+      const rig = e.rig;
+      const lead = CR.lead(F);
+      const trail = CR.trail(F);
+      const wide = KB.span(t, 0.05, 0.4, 0.45, 0.8) + KB.span(t, 3.15, 3.45, 3.55, 3.95);
+      const up = seg(t, 0.45, 0.85) * (1 - seg(t, 3.1, 3.45));
+      let apart = 0;
+      let nod = 0;
+      for (const c of [1.15, 1.7, 2.25, 2.8]) {
+        // The last one closes softly: palms pressed together and held, a satisfied "there".
+        apart += c === 2.8 ? KB.span(t, c - 0.55, c - 0.3, c - 0.28, c) : bump(t, c - 0.55, c) * (c === 1.15 ? seg(t, 0.6, 0.85) : 1);
+        nod += bump(t, c - 0.05, c + 0.3);
+      }
+      const len = rig.armR.length;
+      armTo(p, lead, sideSign(lead) * 1.55, 0, e.k * wide);
+      armTo(p, trail, sideSign(trail) * 1.55, 0, e.k * wide);
+      // Out in front, just under the chin: his big head hides anything closer to the body or higher
+      // (and his shoulders sit under the chin, so the arms can't be drawn over the head cleanly).
+      const meet = { x: F * 0.62 * len, y: rig.torso.bottom + 0.62 * (rig.torso.top - rig.torso.bottom) };
+      reach(p, rig, lead, { x: meet.x + F * 0.12 * apart * len, y: meet.y + 0.03 * apart }, F, e.k * up, { layer: 0 });
+      reach(p, rig, trail, { x: meet.x - F * 0.55 * apart * len, y: meet.y + 0.12 * apart }, F, e.k * up, { layer: 0 });
+      const lean = seg(t, 0.05, 0.5) * (1 - seg(t, 3.4, 4.0));
+      p.bodyRot += F * 0.1 * lean * e.k;
+      p.headRot += F * (0.12 * lean - 0.05 * nod - 0.08 * bump(t, 2.9, 3.4)) * e.k;
+      p.hatRot += -F * 0.03 * nod * e.k;
+    },
+  },
+  beckon: {
+    seconds: 3.1,
+    ease: 0.25,
+    apply(p, e) {
+      // Leans in, sly: 0.0–0.55 the leading arm reaches out in front, slightly up, the head tipping
+      // down and forward. Two slow come-here curls of the hand (0.75–1.25, 1.45–1.95), the second
+      // held curled a beat with a knowing tilt of the head; 2.3–3.1 back to the knee.
+      const t = e.t;
+      const F = e.F;
+      const lead = CR.lead(F);
+      const out = KC.back(t, 0.05, 0.55, 1) * (1 - seg(t, 2.3, 3.0));
+      const curl = KB.span(t, 0.75, 1.0, 1.02, 1.3) + KB.span(t, 1.45, 1.8, 2.05, 2.35);
+      armTo(p, lead, F * (1.72 + 0.12 * curl), -F * 1.2 * curl, e.k * out);
+      p.bodyRot += -F * 0.08 * out * e.k;
+      p.headRot += (-F * 0.1 * out + 0.07 * F * bump(t, 1.6, 2.3)) * e.k;
+      p.hatRot += F * 0.04 * bump(t, 1.6, 2.3) * e.k;
+    },
+  },
+  coinFlip: {
+    seconds: 2.7,
+    still: true,
+    ease: 0.2,
+    apply(p, e) {
+      // 0.0–0.35 the leading hand comes up in front, palm up; 0.35–0.5 a small dip and a flick up
+      // — the (invisible) coin goes up, the head follows it for a moment, then turns away, chin
+      // up, bored. 1.35 catches it without looking — the hand drops a little and holds. 1.6–2.0 a
+      // glance down at the fist, a smug nod; 2.1–2.7 back to the knee.
+      const t = e.t;
+      const F = e.F;
+      const lead = CR.lead(F);
+      const up = seg(t, 0.02, 0.35) * (1 - seg(t, 2.1, 2.65));
+      const flick = KB.span(t, 0.4, 0.5, 0.5, 0.75) - 0.6 * KB.span(t, 0.28, 0.37, 0.38, 0.45) - 0.7 * KB.span(t, 1.3, 1.4, 1.42, 1.62);
+      armTo(p, lead, F * (1.05 + 0.35 * flick), -F * 0.35, e.k * up);
+      const follow = KB.span(t, 0.48, 0.75, 0.78, 1.05);
+      const away = seg(t, 0.85, 1.15) * (1 - seg(t, 1.55, 1.75));
+      const glance = KC.pulse(t, 1.6, 2.15, 0.15, 0.2);
+      p.headRot += F * (0.2 * follow + 0.14 * away - 0.1 * glance) * e.k;
+      p.bodyRot += F * 0.04 * away * e.k;
+    },
+  },
+  crown: {
+    seconds: 3.4,
+    still: true,
+    ease: 0.25,
+    apply(p, e) {
+      // Conducts his own coronation. 0.0–0.4 both hands lift off the knees, palms up (the leading
+      // one first); 0.4–0.95 the cap floats up off the head by itself; 0.9–1.9 it turns over once
+      // in the air, the hands circling with it; 1.85–2.3 it comes down and lands straight, a touch
+      // low and settling; 2.3 chin up, proud, held to 2.8; 2.8–3.4 hands back on the knees.
+      const t = e.t;
+      const F = e.F;
+      const rig = e.rig;
+      const lead = CR.lead(F);
+      const trail = CR.trail(F);
+      const lift = (d: number) => seg(t, 0.05 + d, 0.45 + d) * (1 - seg(t, 2.35 + d, 3.2 + d));
+      const swirl = Math.sin((t - 0.9) * Math.PI * 2) * hold(t, 0.9, 1.9, 0.2);
+      armTo(p, lead, sideSign(lead) * (1.25 + 0.12 * swirl), 0, e.k * lift(0));
+      armTo(p, trail, sideSign(trail) * (1.25 - 0.12 * swirl), 0, e.k * lift(0.07));
+      const float = seg(t, 0.4, 0.95) * (1 - KC.back(t, 1.85, 2.3, 1.6));
+      p.hatY += 0.55 * rig.hat.w * float * e.k;
+      // One full turn, slow at both ends; past half a turn it is written as r − 1 turns, so a
+      // cut-off fades back upright the short way.
+      const r = seg(t, 0.9, 1.9);
+      p.hatRot += F * TAU * (r > 0.5 ? r - 1 : r) * e.k;
+      const proud = KC.pulse(t, 2.25, 3.15, 0.2, 0.5);
+      p.headRot += F * (0.06 * float - 0.06 * bump(t, 2.15, 2.4) + 0.14 * proud) * e.k;
+      p.bodyRot += F * 0.05 * proud * e.k;
     },
   },
 };

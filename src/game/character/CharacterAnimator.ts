@@ -55,6 +55,15 @@ export interface Pose {
   figureY: number;
   /** 1 = legs stay upright when the torso tilts (standing on the floor); 0 = they follow it (floating). */
   plantLegs: number;
+  /** Size of the whole figure around the point `figurePivot` above the feet (1 = itself). */
+  figureScale: number;
+  /** Headwear moved off its place on the head, in the head's own space: shift (x toward the face when F = +1, y up, character units), tilt around its pivot and size. */
+  hatX: number;
+  hatY: number;
+  hatRot: number;
+  hatScale: number;
+  /** Headwear draw order: 0 its own layer, -1 behind the head (blown off the back of it). Stepped, never blended. */
+  hatLayer: number;
   frameState: FrameState;
 }
 
@@ -85,6 +94,8 @@ export interface MotionCtx {
   wb: number;
   /** 0 walking … 1 running. */
   run: number;
+  /** `run` let go slowly: it rises with it but falls over RUN_LINGER seconds (a gust dying down). */
+  runLinger: number;
   /** 0 → 1 over a second after the Матия stops and stays on the floor (sitting down, settling in). */
   settle: number;
   moving: boolean;
@@ -156,6 +167,8 @@ export function emoteEnvelope(def: EmoteDef, t: number): number {
 
 /** Fade-out of an interrupted emote, seconds. */
 const EMOTE_FADE = 0.35;
+/** Seconds `runLinger` takes to fall from 1 to 0 after running stops. */
+const RUN_LINGER = 0.6;
 /** Seconds to settle in after stopping, and to get up again on moving off (see MotionCtx.settle). */
 const SETTLE_IN = 1.1;
 const SETTLE_OUT = 0.3;
@@ -177,6 +190,7 @@ export class CharacterAnimator {
   private air = new Spring(0, softSpring);
   private wasGrounded = true;
   private settle = 0;
+  private runLinger = 0;
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
   private frameClock = 0;
   private forward = 1;
@@ -280,6 +294,7 @@ export class CharacterAnimator {
     const wb = clamp(this.walkBlend.update(dt), 0, 1.2);
     this.runBlend.target = moving && input.motion === 'run' ? 1 : 0;
     const run = clamp(this.runBlend.update(dt), 0, 1);
+    this.runLinger = Math.max(run, this.runLinger - dt / RUN_LINGER);
     const styleStep = style ? mix(style.walkStep ?? 1, style.runStep ?? 1, run) : 1;
     this.phase += dt * TAU * BASE_STEP_HZ * p.stepRate * styleStep * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
     if (this.pin?.phase !== undefined) this.phase = this.pin.phase;
@@ -342,10 +357,16 @@ export class CharacterAnimator {
       figurePivot: 0,
       figureY: 0,
       plantLegs: 1,
+      figureScale: 1,
+      hatX: 0,
+      hatY: 0,
+      hatRot: 0,
+      hatScale: 1,
+      hatLayer: 0,
       frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, moving, air, A, F, rig: this.rig });
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, A, F, rig: this.rig });
     this.applyEmote(dt, pose, moving);
     this.overlay?.(pose, dt, { F, rig: this.rig });
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.

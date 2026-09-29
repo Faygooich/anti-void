@@ -2,6 +2,7 @@ import type { CodeMotionStyleId } from '../../types/character';
 import { bump, clamp01, hash, mix, smooth } from './animMath';
 import type { MotionCtx, MotionStyle, Pose } from './CharacterAnimator';
 import { ahead, armTo, behindBack, FRONT, handOnHip, handToFace, reach, step } from './poseKit';
+import * as CR from './emoteKit/cereteel';
 import * as GP from './emoteKit/grandpa';
 import { click } from './emoteKit/mime';
 
@@ -414,6 +415,74 @@ const voidSpirit: MotionStyle = {
   },
 };
 
+/** Церетэл — the imp who owns the void; never leaves the lotus, sits low, almost on the floor. */
+const cereteel: MotionStyle = {
+  apply(p, m) {
+    const F = m.F;
+    const rig = m.rig;
+    const i = still(m);
+    const w = walking(m);
+    const r = running(m);
+    // Always the lotus, whatever he does; the legs go where the body goes.
+    CR.lotus(p, rig, 1);
+    p.plantLegs = 0;
+    CR.handsOnKnees(p, rig, F, 1);
+    // Idle: lounging, looking down on everyone — chin up, a slow sway, and every few seconds the
+    // gaze drifts somewhere new (eased over most of a second) and stays there.
+    const breath = Math.sin(m.time * 1.2);
+    const look = (n: number): number => (hash(n) - 0.5) * 0.16;
+    const slot = Math.floor(m.time / 3.4);
+    const gaze = mix(look(slot - 1), look(slot), smooth((m.time - slot * 3.4) / 0.9));
+    p.bodyY = CR.seat(rig) + 0.006 * (breath + 1);
+    p.squash += 0.012 * breath * i;
+    p.bodyRot = mix(p.bodyRot, F * 0.05 + 0.035 * Math.sin(m.time * 0.75), i);
+    p.headRot = mix(p.headRot, F * (0.1 + gaze) + 0.03 * Math.sin(m.time * 0.75 - 0.6), i);
+    // Walk: little hops on the seat, hands staying on the knees. The body stretches a touch going
+    // up and squats on landing; leaning back, chin up, the head bobbing a beat behind.
+    const hop = Math.abs(Math.sin(m.phase));
+    const land = (1 - hop) ** 4;
+    p.bodyY += 0.09 * hop * w;
+    p.squash += (0.03 * hop - 0.06 * land) * w;
+    p.bodyRot = mix(p.bodyRot, F * 0.06, w);
+    p.headRot = mix(p.headRot, F * (0.1 + 0.05 * Math.cos(2 * m.phase - 1)), w);
+    // The cap lags the hops: it stays behind as he goes up and floats a little on the way down.
+    p.hatY += 0.45 * 0.09 * (Math.abs(Math.sin(m.phase - 0.55)) - hop) * w;
+    p.hatRot += -F * 0.05 * Math.sin(2 * m.phase - 0.9) * w;
+    // Run: a sled — no more hops, rushing low and leaning back, the head keeping the horizon; the
+    // seat rattles over the bumps. The wind tears the cap off: it arcs up and back over the head,
+    // and the trailing hand, raised behind, catches it and holds it streaming like a flag.
+    p.bodyY += 0.008 * (Math.sin(m.time * 31) + Math.sin(m.time * 19)) * r;
+    p.bodyRot = mix(p.bodyRot, F * 0.26, r);
+    p.headRot = mix(p.headRot, -F * 0.14 + 0.03 * Math.sin(m.time * 23), r);
+    if (rig.hat.on) {
+      // Flies off with the run and comes home over half a second once the gust dies down.
+      const u = smooth(m.runLinger);
+      const back = CR.trail(F);
+      const sh = back === 'L' ? rig.armL : rig.armR;
+      // The arm, straight, raised out behind so the hand is clear of the back of the head; it
+      // holds the cap by its front end, the rest trailing further back and fluttering.
+      const up = -F * 1.99;
+      const grip = { x: sh.x + sh.length * Math.sin(up), y: sh.y - sh.length * Math.cos(up) };
+      const held = { x: grip.x - F * 0.42 * rig.hat.w, y: grip.y - 0.1 * rig.hat.h };
+      const home = CR.hatHome(p, rig);
+      const top = { x: home.x - F * 0.45 * rig.hat.w, y: home.y + 0.6 * rig.hat.w };
+      // Up and back along a curve (a quadratic Bézier through the point over the head).
+      const a = (1 - u) * (1 - u);
+      const b = 2 * u * (1 - u);
+      const c = u * u;
+      CR.hatTo(p, rig, { x: a * home.x + b * top.x + c * held.x, y: a * home.y + b * top.y + c * held.y }, 1);
+      p.hatRot += F * (0.35 * b - (0.1 + 0.1 * Math.sin(m.time * 17)) * c);
+      // Above the head at the top of the arc, it goes behind the head for the rest.
+      if (u > 0.5) p.hatLayer = -1;
+      armTo(p, back, up, 0, smooth((u - 0.3) / 0.7));
+    }
+    // However he leans, the lower knee stays on the floor (hops and emotes lift from there).
+    p.bodyY += CR.seatAt(rig, p.bodyRot) - CR.seat(rig);
+    // Walk-cycle frames would look like walking while seated, so the idle frames stay.
+    if (p.frameState === 'walk' || p.frameState === 'run') p.frameState = 'idle';
+  },
+};
+
 /** Суетливый — attention jumps from thing to thing. */
 const fidget: MotionStyle = {
   walkStep: 1.1,
@@ -534,4 +603,5 @@ export const MOTION_STYLES: Record<CodeMotionStyleId, MotionStyle> = {
   voidSpirit,
   fidget,
   grandpa,
+  cereteel,
 };

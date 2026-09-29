@@ -18,6 +18,8 @@ export const EMOTE_PARTICLES: Partial<Record<EmoteId, readonly ParticleKey[]>> =
   dissolve: ['ring'],
   dive: ['ring'],
   ripple: ['ring'],
+  behold: ['ring'],
+  poof: ['ring'],
   forgotWhy: ['!', '?'],
   pardon: ['?'],
   radioExercise: ['♪'],
