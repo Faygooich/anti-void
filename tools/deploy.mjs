@@ -17,7 +17,7 @@
 //   node tools/deploy.mjs [source-ref] --no-push   only build and make the deploy commit
 /* global process, console, fetch, AbortSignal, setTimeout */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -69,10 +69,21 @@ try {
   git(['worktree', 'add', '--detach', dir, source]);
   // The dependencies are the same as the working copy's: link them rather than install again.
   symlinkSync(path.join(REPO, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
+  // The build scripts call tsc, vite and esbuild; npm finds them in node_modules/.bin, which an
+  // install can leave out. These stand-ins on PATH run the same packages when it's missing.
+  const shims = path.join(dir, '.deploy-bin');
+  mkdirSync(shims);
+  for (const [name, file] of Object.entries({ tsc: 'typescript/bin/tsc', vite: 'vite/bin/vite.js', esbuild: 'esbuild/bin/esbuild' })) {
+    const target = path.join(REPO, 'node_modules', file);
+    writeFileSync(path.join(shims, `${name}.cmd`), `@node "${target}" %*\r\n`);
+    writeFileSync(path.join(shims, name), `#!/bin/sh\nexec node "${target}" "$@"\n`, { mode: 0o755 });
+  }
+  const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'; // "Path" on Windows
+  const env = { ...process.env, [pathKey]: `${process.env[pathKey]}${path.delimiter}${shims}` };
 
   log('building (typecheck, game, server)…');
-  run('npm', ['run', 'build'], { cwd: dir, show: true, shell: true });
-  run('npm', ['run', 'build:server'], { cwd: dir, show: true, shell: true });
+  run('npm', ['run', 'build'], { cwd: dir, show: true, shell: true, env });
+  run('npm', ['run', 'build:server'], { cwd: dir, show: true, shell: true, env });
   if (!existsSync(path.join(dir, 'dist', 'index.html')) || !existsSync(path.join(dir, 'dist-server', 'server.mjs'))) {
     throw new Error('the build left no dist/index.html or dist-server/server.mjs');
   }
