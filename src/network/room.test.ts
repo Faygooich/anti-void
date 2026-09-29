@@ -504,6 +504,19 @@ describe('chat, hospitality, staff and guestbooks', () => {
     };
     expect(emoteOf('u_guest')).toBeNull();
     expect(emoteOf('u_admin')).toBe('poof');
+    // The /size of a Матия: only the admin's reaches the others — not a guest's, not a moderator's.
+    const moderator = rawPeer(authority, { id: 'u_mod', username: 'mod', staff: true, rank: 'moderator' });
+    hello(moderator, 'mod');
+    await tick();
+    for (const who of [guest, admin, moderator]) who.send({ type: 'PLAYER_MOVE', s: { ...state, emote: null, scale: 3 } });
+    await tick();
+    const scaleOf = (id: string) => {
+      const m = owner.received.filter((x) => x.type === 'PLAYER_MOVE' && x.playerId === id).at(-1);
+      return m?.type === 'PLAYER_MOVE' ? m.s.scale : 'none';
+    };
+    expect(scaleOf('u_guest')).toBeUndefined();
+    expect(scaleOf('u_mod')).toBeUndefined();
+    expect(scaleOf('u_admin')).toBe(3);
     authority.close();
   });
 

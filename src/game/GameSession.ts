@@ -76,6 +76,8 @@ const WALK_STUCK_S = 0.45;
 
 /** First person carries over into the next room (a Blinkie builds a new session) for this tab. */
 let carryFirstPerson = false;
+/** The admin's modes and size stay on through a Blinkie too, until switched off. */
+let carryAdmin: { modes: readonly AdminMode[]; scale: number } = { modes: [], scale: 1 };
 
 /**
  * One running subspace: 3D world + local Матия + remote Матии + network session.
@@ -954,7 +956,19 @@ export class GameSession {
   /** Whether this Матия belongs to the site admin (the account says so; the server checks again). */
   setAdmin(admin: boolean): void {
     this.admin = admin;
-    if (!admin) this.setModes([]);
+    if (!admin) {
+      this.setModes([]);
+      this.setSize(1);
+      return;
+    }
+    this.setModes(carryAdmin.modes);
+    this.setSize(carryAdmin.scale);
+  }
+
+  private setSize(scale: number): void {
+    this.player.scale = scale;
+    this.avatar.setSize(scale);
+    carryAdmin = { ...carryAdmin, scale };
   }
 
   private hasMode(mode: AdminMode): boolean {
@@ -963,6 +977,7 @@ export class GameSession {
 
   private setModes(modes: readonly AdminMode[]): void {
     this.stores.adminModes.set(modes);
+    carryAdmin = { ...carryAdmin, modes };
     this.player.mods = { noclip: modes.includes('noclip'), fly: modes.includes('fly'), moon: modes.includes('moon') };
   }
 
@@ -986,6 +1001,9 @@ export class GameSession {
         return this.note('adminUsage', c.name);
       case 'unknown':
         return this.note('adminUnknown', c.name);
+      case 'size':
+        this.setSize(c.scale);
+        return this.note('adminSize', String(c.scale));
       default:
         // The rest need the server: they arrive step by step.
         return this.note('adminSoon', c.kind === 'say' && c.all ? 'sayall' : c.kind);

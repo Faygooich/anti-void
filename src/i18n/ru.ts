@@ -1079,6 +1079,7 @@ export const ru = {
   chatSystem_tooFast: 'Помедленнее — слишком много сообщений подряд.',
   chatSystem_adminOn: '{who}: включено',
   chatSystem_adminOff: '{who}: выключено',
+  chatSystem_adminSize: 'Размер: ×{who}',
   chatSystem_adminHelp: '{desc}',
   chatSystem_adminUsage: 'Пишется так: {desc}',
   chatSystem_adminUnknown: 'Команды /{who} нет. Все команды: /help',

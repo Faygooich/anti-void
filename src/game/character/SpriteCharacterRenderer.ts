@@ -174,7 +174,12 @@ export class SpriteCharacterRenderer {
 
   /** Top of the head in world units above the feet (for name labels and camera occlusion). */
   get height(): number {
-    return this.layoutCache.totalHeight * this.character.proportions.height;
+    return this.layoutCache.totalHeight * this.character.proportions.height * this.root.scale.y;
+  }
+
+  /** The admin's /size: the whole figure, shadow and effects included, `k` times bigger. */
+  setSize(k: number): void {
+    this.root.scale.setScalar(k);
   }
 
   /** Rebuilds after any edit; unchanged textures are kept. */

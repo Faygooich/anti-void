@@ -322,8 +322,9 @@ export class RoomAuthority {
     switch (msg.type) {
       case 'PLAYER_MOVE': {
         if (!this.allow(session, 'move')) return;
-        // Admin-only emotes are played by admins' Матии only.
-        const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : msg.s;
+        // Admin-only emotes and sizes are for admins' Матии only.
+        const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : { ...msg.s };
+        if (!this.isAdmin(session)) delete s.scale;
         session.state = s;
         this.broadcast({ type: 'PLAYER_MOVE', playerId: info.id, s }, session);
         break;

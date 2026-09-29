@@ -79,6 +79,7 @@ export class RemotePlayers {
         continue;
       }
       a.renderer.root.visible = true;
+      a.renderer.setSize(latest.scale ?? 1);
       const ground = Math.min(s.y, groundAt(s.x, s.z, s.y));
       a.renderer.root.position.set(s.x, ground, s.z);
       const profile = resolveProfile(a.renderer.data);

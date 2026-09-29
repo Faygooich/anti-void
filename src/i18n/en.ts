@@ -1062,6 +1062,7 @@ export const en: Record<MessageKey, string> = {
   chatSystem_tooFast: 'Slow down — too many messages in a row.',
   chatSystem_adminOn: '{who}: on',
   chatSystem_adminOff: '{who}: off',
+  chatSystem_adminSize: 'Size: ×{who}',
   chatSystem_adminHelp: '{desc}',
   chatSystem_adminUsage: 'It goes like this: {desc}',
   chatSystem_adminUnknown: 'There is no /{who}. All commands: /help',

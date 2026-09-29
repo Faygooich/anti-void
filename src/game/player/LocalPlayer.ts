@@ -34,6 +34,8 @@ export class LocalPlayer {
   touch: { x: number; z: number; run: boolean } | null = null;
   /** The admin's modes: through walls, flying (jump up, flyDown down), the Moon's gravity. */
   mods = { noclip: false, fly: false, moon: false };
+  /** The admin's /size, sent along so everyone draws it. */
+  scale = 1;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -160,6 +162,7 @@ export class LocalPlayer {
       facing: this.facing,
       motion: this.motion,
       emote: this.emote,
+      ...(this.scale !== 1 ? { scale: this.scale } : {}),
     };
   }
 }

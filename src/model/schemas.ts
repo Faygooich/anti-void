@@ -404,6 +404,7 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   facing: z.union([z.literal(1), z.literal(-1)]),
   motion: z.enum(['idle', 'walk', 'run', 'jump']),
   emote: z.enum(EMOTE_IDS).nullable(),
+  scale: z.number().min(0.3).max(4).optional(),
 });
 
 export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({

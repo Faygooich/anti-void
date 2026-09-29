@@ -10,6 +10,8 @@ export interface PlayerState {
   facing: 1 | -1;
   motion: MotionState;
   emote: EmoteId | null;
+  /** The admin's /size: how many times bigger the Матия is drawn (absent = 1). */
+  scale?: number;
 }
 
 /**
