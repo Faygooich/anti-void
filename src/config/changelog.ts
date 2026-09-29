@@ -23,6 +23,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Порядок объектов',
       paragraphs: [
         'Объекты в редакторе теперь можно менять местами. Перетащите строку в списке «Объекты сабспейса» мышью, а на телефоне — за точки справа от названия. Порядок решает, кто кого закрывает: объект ниже в списке рисуется поверх тех, что выше, там, где они накладываются друг на друга.',
+        'Небо вокруг комнаты теперь может двигаться. Загрузите GIF как панораму или как любую грань куба — в редакторе, вкладка «Комната» → «Пространство вокруг» — и он будет играть за окнами и там, где убраны стены или потолок.',
         'У редактора появились свои цвета. Нажмите на палитру рядом с «Готово» и выберите цвет маркеров в комнате — объекта, спавна, переноса Матии и прибытия — и акцент панели редактора. Выбор запоминается на этом устройстве, другие игроки его не видят.',
       ],
     },
@@ -30,6 +31,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Object order',
       paragraphs: [
         'You can now reorder objects in the editor. Drag a row in the «Subspace objects» list with the mouse, or on a phone by the dots to the right of its name. The order decides what covers what: an object lower in the list is drawn over the ones above it where they overlap.',
+        'The sky around the room can now move. Upload a GIF as the panorama or as any face of the cube — in the editor, the «Room» tab → «Space around» — and it plays behind the windows and wherever walls or the ceiling are removed.',
         'The editor has colours of its own now. Press the palette next to «Done» to pick the colours of the markers in the room — the object, the spawn, a Matia move and an arrival — and the accent of the editor panel. The choice is remembered on this device, and other players don’t see it.',
       ],
     },

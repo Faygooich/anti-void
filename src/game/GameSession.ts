@@ -148,7 +148,7 @@ export class GameSession {
     const state = session.client.state;
     this.roomView = new RoomView(state.subspace.room, state.subspace.surfaces, assets, this.engine.maxAnisotropy);
     this.roomView.setWindows(windowShapes(state.subspace.objects));
-    this.sky = new SkyView(this.engine.scene, assets, this.engine.renderer.capabilities.maxTextureSize);
+    this.sky = new SkyView(this.engine.scene, this.engine.renderer, assets, this.engine.renderer.capabilities.maxTextureSize);
     this.sky.set(state.subspace.surfaces.sky);
     this.objects = new ObjectLayer(this.textures, state);
     this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, prefersReducedMotion, assets);
@@ -638,6 +638,7 @@ export class GameSession {
     this.engine.flash = frame.flash;
     this.engine.flashColor.copy(frame.flashColor);
     this.sky.setDim(frame.skyDim);
+    this.sky.update();
     camera.position.add(frame.shake);
   }
 
