@@ -635,6 +635,30 @@ export class AppController {
     }
   }
 
+  /** Sets (or with null removes) a subspace's cover picture; false after an error toast. */
+  async setRoomCover(roomId: string, asset: string | null): Promise<boolean> {
+    const b = this.server;
+    if (!b) return false;
+    try {
+      await b.setRoomCover(roomId, asset);
+      return true;
+    } catch (err) {
+      this.fail(err);
+      return false;
+    }
+  }
+
+  /** What is on screen in the room now becomes its cover (16:9, 960×540), with or without names and Матии. */
+  async snapshotRoomCover(opts: { labels: boolean; hideMatias: boolean }): Promise<void> {
+    const s = this.screen.get();
+    const game = this.game;
+    if (s.name !== 'game' || !game) return;
+    const shot = await game.screenshot({ scale: 2, format: 'png', labels: opts.labels, hideMatias: opts.hideMatias });
+    const cover = await coverPicture(shot);
+    const meta = await this.persistence.assets.importFile(cover, 'cover.jpg', 'image');
+    if (await this.setRoomCover(s.session.client.room.get().id, meta.id)) this.notify('coverSaved');
+  }
+
   /** Opens a player's profile over whatever is on screen; the address becomes /@username. */
   openProfile(username: string, addHistory = true): void {
     const was = this.profile.get();
@@ -953,4 +977,20 @@ function settleFrames(): Promise<void> {
     const tick = () => (--n > 0 ? requestAnimationFrame(tick) : setTimeout(resolve, 120));
     requestAnimationFrame(tick);
   });
+}
+
+/** A picture cut to 16:9 around its middle and made 960×540 — the size of a cover. */
+async function coverPicture(blob: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob);
+  const w = 960;
+  const h = 540;
+  const k = Math.max(w / bitmap.width, h / bitmap.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return blob;
+  ctx.drawImage(bitmap, (w - bitmap.width * k) / 2, (h - bitmap.height * k) / 2, bitmap.width * k, bitmap.height * k);
+  bitmap.close();
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? blob), 'image/jpeg', 0.86));
 }

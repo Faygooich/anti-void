@@ -292,6 +292,12 @@ export class ServerBackend implements Backend {
     return r.profile;
   }
 
+  /** Sets (the picture uploaded first) or removes a subspace's cover. */
+  async setRoomCover(roomId: string, asset: string | null): Promise<void> {
+    if (asset) await this.upload([asset]);
+    await this.api(`/subspaces/${encodeURIComponent(roomId)}/cover`, { method: 'PUT', body: JSON.stringify({ asset }) });
+  }
+
   /** What anti-void.ru/@name is: a player (profile) or a subspace; null when neither (or no answer). */
   async resolveName(name: string): Promise<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string } | null> {
     return this.api<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string }>(

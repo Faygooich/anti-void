@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameSession } from '../../../game/GameSession';
 import { GIF_HEIGHTS, GIF_SECONDS, SHOT_SCALES, type GifHeight, type ShotFormat, type ShotScale } from '../../../game/screenshot';
+import { useApp } from '../../../app/App';
 import { useI18n } from '../../../i18n';
 import { downloadBlob, safeFileName } from '../../../utils/download';
 import { Store } from '../../../utils/emitter';
@@ -20,11 +21,11 @@ interface Settings {
   gifHeight: GifHeight;
   gifSeconds: number;
   labels: boolean;
-  hideSelf: boolean;
+  hideMatias: boolean;
 }
 
 const SETTINGS_KEY = 'anti-void.screenshot';
-const DEFAULTS: Settings = { kind: 'photo', scale: 2, format: 'png', gifHeight: 480, gifSeconds: 4, labels: true, hideSelf: false };
+const DEFAULTS: Settings = { kind: 'photo', scale: 2, format: 'png', gifHeight: 480, gifSeconds: 4, labels: true, hideMatias: false };
 
 function loadSettings(): Settings {
   try {
@@ -37,7 +38,7 @@ function loadSettings(): Settings {
       gifHeight: GIF_HEIGHTS.includes(s.gifHeight as GifHeight) ? (s.gifHeight as GifHeight) : DEFAULTS.gifHeight,
       gifSeconds: Number.isFinite(seconds) ? Math.min(GIF_SECONDS.max, Math.max(GIF_SECONDS.min, Math.round(seconds))) : DEFAULTS.gifSeconds,
       labels: typeof s.labels === 'boolean' ? s.labels : DEFAULTS.labels,
-      hideSelf: typeof s.hideSelf === 'boolean' ? s.hideSelf : DEFAULTS.hideSelf,
+      hideMatias: typeof s.hideMatias === 'boolean' ? s.hideMatias : DEFAULTS.hideMatias,
     };
   } catch {
     return DEFAULTS;
@@ -70,8 +71,9 @@ type Phase = { kind: 'idle' } | { kind: 'busy' } | { kind: 'recording'; seconds:
  * gets a crisp picture, not a copy of its screen), or a GIF of 1–10 seconds recorded while you
  * play; then a preview with Download and Share. Nothing is uploaded anywhere.
  */
-export function ScreenshotDialog(props: { game: GameSession; roomName: string }) {
+export function ScreenshotDialog(props: { game: GameSession; roomName: string; canCover?: boolean }) {
   const { t } = useI18n();
+  const app = useApp();
   const { game } = props;
   const open = useStore(screenshotOpen);
   const [settings, setSettings] = useState(loadSettings);
@@ -114,10 +116,21 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string })
     // A beat for "Taking…" to paint: a big picture holds the page for a moment.
     setTimeout(() => {
       game
-        .screenshot({ scale: settings.scale, format: settings.format, labels: settings.labels, hideSelf: settings.hideSelf })
+        .screenshot({ scale: settings.scale, format: settings.format, labels: settings.labels, hideMatias: settings.hideMatias })
         .then((blob) => deliver(blob, settings.format === 'jpeg' ? 'jpg' : 'png'))
         .catch(fail);
     }, 50);
+  };
+
+  /** This view, with these settings (names, Матии), becomes the subspace's cover. */
+  const makeCover = async () => {
+    setPhase({ kind: 'busy' });
+    try {
+      await app.snapshotRoomCover({ labels: settings.labels, hideMatias: settings.hideMatias });
+      screenshotOpen.set(false);
+    } finally {
+      setPhase({ kind: 'idle' });
+    }
   };
 
   const recordGif = () => {
@@ -126,7 +139,7 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string })
     setPhase({ kind: 'recording', seconds: 0 });
     let shown = -1;
     try {
-      const rec = game.recordGif({ height: settings.gifHeight, seconds: settings.gifSeconds, labels: settings.labels, hideSelf: settings.hideSelf }, (s) => {
+      const rec = game.recordGif({ height: settings.gifHeight, seconds: settings.gifSeconds, labels: settings.labels, hideMatias: settings.hideMatias }, (s) => {
         const tenth = Math.floor(s * 10);
         if (tenth === shown) return;
         shown = tenth;
@@ -236,13 +249,20 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string })
                 {size.limited ? ` · ${t('shotLimited')}` : ''}
               </span>
               <Toggle label={t('shotLabels')} checked={settings.labels} onChange={(labels) => change({ labels })} />
-              <Toggle label={t('shotHideSelf')} checked={settings.hideSelf} onChange={(hideSelf) => change({ hideSelf })} />
+              <Toggle label={t('shotHideMatias')} checked={settings.hideMatias} onChange={(hideMatias) => change({ hideMatias })} />
               <span className="tiny muted">{failed ? t('shotFailed') : settings.kind === 'gif' ? t('gifRecordHint') : t('shotLocal')}</span>
               <div className="row-wrap">
                 {settings.kind === 'photo' ? (
-                  <Button variant="primary" onClick={takePhoto} disabled={busy}>
-                    {busy ? t('shotTaking') : t('shotTake')}
-                  </Button>
+                  <>
+                    <Button variant="primary" onClick={takePhoto} disabled={busy}>
+                      {busy ? t('shotTaking') : t('shotTake')}
+                    </Button>
+                    {props.canCover && (
+                      <Button onClick={() => void makeCover()} disabled={busy} title={t('snapshotCoverHint')}>
+                        {t('snapshotCover')}
+                      </Button>
+                    )}
+                  </>
                 ) : (
                   <Button variant="primary" onClick={recordGif} disabled={busy}>
                     {t('gifRecord')}

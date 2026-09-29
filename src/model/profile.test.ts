@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProfile, profileAssetIds, profileSchema, readProfile } from './profile';
+import { emptyProfile, profileAssetIds, profileRoomIds, profileSchema, readProfile } from './profile';
 
 describe('profile', () => {
   it('fills what is missing and cleans the text', () => {
@@ -37,6 +37,22 @@ describe('profile', () => {
     expect(p.panels.image).toMatchObject({ asset: a, slice: 1, width: 96, repeat: 'stretch', fill: true });
     expect(profileAssetIds(p)).toContain(a);
     expect(profileSchema.safeParse({ panels: { style: 'glass' } }).success).toBe(false);
+  });
+
+  it('has «О себе» as its first block by default, and keeps blocks tidy', () => {
+    expect(profileSchema.parse({}).blocks).toEqual([{ id: 'about', type: 'about' }]);
+    const p = profileSchema.parse({
+      blocks: [
+        { id: 'b1', type: 'rooms', title: 'Мои', rooms: [{ id: 's_one' }, { id: 's_one' }, { id: 's_two', note: 'сад' }] },
+        { id: 'b1', type: 'rooms' },
+        { id: 'about', type: 'about' },
+        { id: 'about2', type: 'about' },
+      ],
+    });
+    expect(p.blocks.map((b) => b.id)).toEqual(['b1', 'about']);
+    expect(profileRoomIds(p)).toEqual(['s_one', 's_two']);
+    expect(profileSchema.safeParse({ blocks: [{ id: 'x', type: 'rooms', rooms: Array.from({ length: 7 }, (_, i) => ({ id: `s_${i}` })) }] }).success).toBe(false);
+    expect(profileSchema.safeParse({ blocks: [{ id: 'x', type: 'rooms', rooms: [{ id: '../x' }] }] }).success).toBe(false);
   });
 
   it('cuts to the limits', () => {

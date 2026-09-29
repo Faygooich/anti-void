@@ -26,6 +26,8 @@ export interface SubspaceSummary {
   openWhenAway: boolean;
   ownerOnline: boolean;
   role: PlayerRole;
+  /** Its cover picture (an asset; server only). */
+  cover?: string | null;
 }
 
 export interface SubspaceLists {

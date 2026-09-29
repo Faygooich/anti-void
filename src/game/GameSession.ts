@@ -698,7 +698,7 @@ export class GameSession {
    */
   async screenshot(opts: ShotOptions): Promise<Blob> {
     const { width, height } = this.screenshotSize(opts.scale);
-    return canvasToBlob(this.captureFrame(width, height, opts.labels, opts.hideSelf), opts.format);
+    return canvasToBlob(this.captureFrame(width, height, opts.labels, opts.hideMatias), opts.format);
   }
 
   /** The size a GIF of `height` comes out at on this screen. */
@@ -751,7 +751,7 @@ export class GameSession {
       };
     });
     const grab = () => {
-      const ctx = this.captureFrame(width, height, opts.labels, opts.hideSelf, canvas).getContext('2d');
+      const ctx = this.captureFrame(width, height, opts.labels, opts.hideMatias, canvas).getContext('2d');
       if (!ctx) return;
       const data = ctx.getImageData(0, 0, width, height).data.buffer;
       post({ type: 'frame', data, at: elapsed * 1000 }, [data]);
@@ -772,12 +772,19 @@ export class GameSession {
     return { done, stop: () => finish() };
   }
 
-  /** Draws the current frame at `width`×`height` (+ names and bubbles) into a canvas. */
-  private captureFrame(width: number, height: number, labels: boolean, hideSelf: boolean, into?: HTMLCanvasElement): HTMLCanvasElement {
+  /**
+   * Draws the current frame at `width`×`height` (+ names and bubbles) into a canvas. With
+   * `hideMatias` every Матия — yours and everyone else's — stays out, with their names and chat.
+   */
+  private captureFrame(width: number, height: number, labels: boolean, hideMatias: boolean, into?: HTMLCanvasElement): HTMLCanvasElement {
     const selfShown = this.avatar.root.visible;
     const walkShown = this.walkMarker.visible;
     const markersShown = this.markers.group.visible;
-    if (hideSelf) this.avatar.root.visible = false;
+    const others = [...this.remotes.avatars.values()].map((a) => [a.renderer.root, a.renderer.root.visible] as const);
+    if (hideMatias) {
+      this.avatar.root.visible = false;
+      for (const [root] of others) root.visible = false;
+    }
     this.walkMarker.visible = false;
     this.markers.group.visible = false;
     this.ambience.sizeParticlesFor(height, this.engine.camera);
@@ -786,25 +793,30 @@ export class GameSession {
       canvas = this.engine.capture(width, height, into);
     } finally {
       this.avatar.root.visible = selfShown;
+      for (const [root, shown] of others) root.visible = shown;
       this.walkMarker.visible = walkShown;
       this.markers.group.visible = markersShown;
     }
-    if (labels) drawLabels(canvas, this.shotLabels(hideSelf || !selfShown), width / Math.max(1, this.engine.canvas.clientWidth));
+    if (labels) drawLabels(canvas, this.shotLabels(hideMatias, !selfShown), width / Math.max(1, this.engine.canvas.clientWidth));
     return canvas;
   }
 
-  /** Names and speech bubbles where they stand on the screen right now. */
-  private shotLabels(skipSelf: boolean): ShotLabel[] {
+  /**
+   * Names and speech bubbles where they stand on the screen right now: without every Матия's
+   * (`skipMatias`), or without your own (`skipSelf`: you aren't seen, e.g. in first person).
+   */
+  private shotLabels(skipMatias: boolean, skipSelf: boolean): ShotLabel[] {
     const selfId = this.session.client.selfId;
     const anchors = this.stores.anchors.points;
     const out: ShotLabel[] = [];
     for (const p of this.stores.players.get()) {
       const a = anchors.get(`player:${p.id}`);
-      if (a?.visible && !(skipSelf && p.id === selfId)) out.push({ kind: 'name', x: a.x, y: a.y, text: p.name });
+      if (a?.visible && !skipMatias && !(skipSelf && p.id === selfId)) out.push({ kind: 'name', x: a.x, y: a.y, text: p.name });
     }
     for (const b of this.stores.bubbles.get()) {
       const a = anchors.get(b.anchor);
-      if (a?.visible && !(skipSelf && b.anchor === `chat:${selfId}`)) out.push({ kind: 'bubble', x: a.x, y: a.y, text: b.text });
+      const chat = b.anchor.startsWith('chat:');
+      if (a?.visible && !(chat && skipMatias) && !(skipSelf && b.anchor === `chat:${selfId}`)) out.push({ kind: 'bubble', x: a.x, y: a.y, text: b.text });
     }
     return out;
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
+import { IS_PAGES } from '../../config/target';
 import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
@@ -377,6 +378,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   <Button variant="ghost" onClick={closeMenu(() => screenshotOpen.set(true))}>
                     {t('takeScreenshot')}
                   </Button>
+
                   <Button variant="ghost" onClick={hideUi}>
                     {t('hideUi')}
                     {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
@@ -555,6 +557,8 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
   const [game, setGame] = useState<GameSession | null>(null);
   const touch = useStore(touchUI);
   const roomName = useStore(props.session.client.room).name;
+  // The owner and co-editors may make a snapshot the room's cover (on a server).
+  const canEdit = useStore(props.session.client.role) !== 'guest';
   // Only where this room was entered; later renders must not rebuild the world over it.
   const arrivalRef = useRef(props.arrival);
   // A reconnect brings a new session into the same room, and with it where you stood.
@@ -589,7 +593,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     <div className="game">
       <canvas ref={canvasRef} className="world" />
       {game && <Hud game={game} session={props.session} character={props.character} />}
-      {game && <ScreenshotDialog game={game} roomName={roomName} />}
+      {game && <ScreenshotDialog game={game} roomName={roomName} canCover={canEdit && !IS_PAGES} />}
       <ReconnectPill show={reconnecting} />
       {touch && <RotateHint />}
     </div>

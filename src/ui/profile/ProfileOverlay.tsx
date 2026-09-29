@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, type FontRef, type ProfileData, type ProfileFontField, type ProfileView } from '../../model/profile';
+import { BLOCKS_MAX, fontRefAsset, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, type FontRef, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom } from '../../model/profile';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
@@ -15,6 +15,7 @@ import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
+import { FrameGuide, PanelFrameGuide } from './guides';
 import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
@@ -156,6 +157,7 @@ export function ProfileOverlay() {
       {view && view !== 'error' && app.persistence && (
         <>
           <ProfilePage
+            onRoomsChange={(rooms) => setLoaded({ username: view.username, view: { ...view, rooms } })}
             view={view}
             profile={draft ?? view.profile}
             assets={app.persistence.assets}
@@ -206,7 +208,8 @@ export function ProfileOverlay() {
   );
 }
 
-type Pop = 'avatar' | `font:${ProfileFontField}` | null;
+/** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
+type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `room-add:${string}` | `room-cover:${string}` | null;
 
 const BAR_TABS = ['background', 'colors', 'panels'] as const;
 type BarTab = (typeof BAR_TABS)[number];
@@ -214,7 +217,7 @@ type BarTab = (typeof BAR_TABS)[number];
 /** Where popovers of the page go: a layer over the whole card, so no panel clips or covers them. */
 const PopLayer = createContext<HTMLElement | null>(null);
 
-function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void }) {
+function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; own: boolean; editing: Editing | null; onEdit(): void; onRoomsChange(rooms: Record<string, ShowcaseRoom>): void }) {
   const app = useApp();
   const { t, lang } = useI18n();
   const { view, profile, editing } = props;
@@ -310,25 +313,16 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
             )}
           </div>
         </header>
-        <section className="profile-section pf-panel">
-          {editing ? (
-            <FontRow field="heading" pop={pop} setPop={setPop} profile={profile} editing={editing}>
-              <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
-            </FontRow>
-          ) : (
-            <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
-          )}
-          {editing ? (
-            <FontRow field="about" pop={pop} setPop={setPop} profile={profile} editing={editing}>
-              <InlineText className="profile-about" multiline value={profile.about} max={PROFILE_LIMITS.about} placeholder={t('profileAboutPlaceholder')} onChange={(v) => set('about', v)} />
-            </FontRow>
-          ) : profile.about ? (
-            /* User text: always a text node, never HTML. */
-            <p className="profile-about">{profile.about}</p>
-          ) : (
-            <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>
-          )}
-        </section>
+        <Blocks
+          profile={profile}
+          view={view}
+          assets={props.assets}
+          own={props.own}
+          editing={editing}
+          pop={pop}
+          setPop={setPop}
+          onRoomsChange={props.onRoomsChange}
+        />
         <div className="pf-pop-layer" ref={setLayer} />
       </article>
     </div>
@@ -336,9 +330,14 @@ function ProfilePage(props: { view: ProfileView; profile: ProfileData; assets: A
   );
 }
 
-/** Text typed right where it shows, in the same look; the count appears while typing. */
-function InlineText(props: { className: string; value: string; max: number; placeholder: string; multiline?: boolean; title?: string; onChange(v: string): void }) {
+/**
+ * Text typed right where it shows, in the same look; the count appears while typing. With
+ * `fallback`, an empty field shows that text (what will be seen) until it is focused.
+ */
+function InlineText(props: { className: string; value: string; max: number; placeholder: string; multiline?: boolean; title?: string; fallback?: string; onChange(v: string): void }) {
   const area = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const shown = !focused && !props.value && props.fallback ? props.fallback : props.value;
   // The field grows with its text, like the paragraph it stands in for.
   useLayoutEffect(() => {
     const el = area.current;
@@ -351,7 +350,17 @@ function InlineText(props: { className: string; value: string; max: number; plac
       {props.multiline ? (
         <textarea ref={area} className={`pf-inline ${props.className}`} value={props.value} maxLength={props.max} placeholder={props.placeholder} rows={1} onChange={(e) => props.onChange(e.target.value)} />
       ) : (
-        <input className={`pf-inline ${props.className}`} size={1} value={props.value} maxLength={props.max} placeholder={props.placeholder} title={props.title} onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))} />
+        <input
+          className={`pf-inline ${props.className}`}
+          size={1}
+          value={shown}
+          maxLength={props.max}
+          placeholder={props.placeholder}
+          title={props.title}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))}
+        />
       )}
       <span className="pf-count tiny">
         {props.value.length}/{props.max}
@@ -375,10 +384,14 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
       const el = e.target as HTMLElement;
       // Its own opener toggles it; a click inside keeps it.
       if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab')) return;
+      // A window opened from it (a guide) is its own: clicks there leave it open.
+      if (el.closest('.dialog-backdrop') !== root.current?.closest('.dialog-backdrop')) return;
       close.current();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Esc in a guide closes the guide first.
+      if (document.querySelector('.guide')) return;
       e.stopImmediatePropagation();
       close.current();
     };
@@ -398,35 +411,45 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
     const pop = root.current;
     const win = pop?.closest('.dialog');
     if (!pop || !win) return;
+    /**
+     * Next to its anchor: below it, or above when below there is too little room before the save
+     * bar (a «+ Блок» at the very bottom); never under the bar, and what doesn't fit scrolls inside.
+     */
     const place = () => {
       if (!anchored || !props.anchor || !layer) return;
       const a = props.anchor.getBoundingClientRect();
       const l = layer.getBoundingClientRect();
+      const w = win.getBoundingClientRect();
+      const bar = win.querySelector('.pf-savebar');
+      const floor = Math.min(w.bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
+      const below = floor - a.bottom - 18;
+      const above = a.top - w.top - 28;
+      pop.style.maxHeight = 'none';
+      const natural = pop.offsetHeight;
+      const up = below < Math.min(natural, 300) && above > below;
+      pop.style.maxHeight = `${Math.max(120, Math.min(natural, up ? above : below))}px`;
       const left = props.align === 'end' ? a.right - l.left - pop.offsetWidth : a.left - l.left;
       pop.style.left = `${Math.max(0, Math.min(left, l.width - pop.offsetWidth))}px`;
-      pop.style.top = `${a.bottom - l.top + 10}px`;
+      // 18 px apart: clear of what sticks out of the anchor (the frame's corner dot).
+      pop.style.top = `${up ? a.top - l.top - 18 - pop.offsetHeight : a.bottom - l.top + 18}px`;
     };
     const fit = () => {
+      if (anchored) return place();
+      // Opens upwards from the bar: as tall as the window above it allows.
       const bar = win.querySelector('.pf-savebar');
       const w = win.getBoundingClientRect();
-      if (!anchored) {
-        // Opens upwards from the bar: as tall as the window above it allows.
-        pop.style.maxHeight = `${Math.max(160, (bar ? bar.getBoundingClientRect().top : w.bottom) - w.top - 18)}px`;
-        return;
-      }
-      const bottom = Math.min(w.bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
-      pop.style.maxHeight = `${Math.max(160, bottom - pop.getBoundingClientRect().top)}px`;
+      pop.style.maxHeight = `${Math.max(160, (bar ? bar.getBoundingClientRect().top : w.bottom) - w.top - 18)}px`;
     };
-    place();
-    if (anchored) {
-      const top = pop.getBoundingClientRect().top - win.getBoundingClientRect().top;
-      if (top > win.clientHeight * 0.45) win.scrollBy({ top: top - 24 });
+    if (anchored && props.anchor) {
+      // Room below first: scroll the window so the anchor sits in its upper part, if it can.
+      const top = props.anchor.getBoundingClientRect().bottom - win.getBoundingClientRect().top;
+      if (top > win.clientHeight * 0.45) win.scrollBy({ top: top - 60 });
     }
     fit();
     win.addEventListener('scroll', fit);
     addEventListener('resize', fit);
     // The anchor can grow while it is open (a frame added to the avatar): follow it.
-    const follow = new ResizeObserver(() => (place(), fit()));
+    const follow = new ResizeObserver(fit);
     if (anchored && props.anchor) follow.observe(props.anchor);
     return () => {
       win.removeEventListener('scroll', fit);
@@ -565,6 +588,7 @@ function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets:
 
 function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
   const { t } = useI18n();
+  const [guide, setGuide] = useState(false);
   const { profile, editing } = props;
   const patch = <K extends 'avatar' | 'frame'>(key: K, value: Partial<ProfileData[K]>) => editing.onChange({ ...profile, [key]: { ...profile[key], ...value } });
   const upload = (apply: (picked: Picked) => void) => async () => {
@@ -612,6 +636,10 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         )}
       </div>
       <span className="tiny muted">{profile.frame.asset ? t('profileFrameDragHint') : t('profileFrameHint')}</span>
+      <button type="button" className="link-btn tiny guide-link" onClick={() => setGuide(true)}>
+        {t('guideHowTo')}
+      </button>
+      <FrameGuide open={guide} onClose={() => setGuide(false)} />
       {profile.frame.asset && <Toggle label={t('profilePixelated')} checked={profile.frame.pixelated} onChange={(v) => patch('frame', { pixelated: v })} />}
       {profile.frame.asset && <Slider label={t('profileFrameSize')} value={profile.frame.scale} min={1} max={1.6} step={0.01} format={(v) => `${v.toFixed(2)}×`} onChange={(v) => patch('frame', { scale: v })} />}
     </div>
@@ -705,7 +733,6 @@ function ColorsControls(props: { profile: ProfileData; editing: Editing }) {
         <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch({ accent: v })} />
         <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch({ panel: v })} />
       </div>
-      <Slider label={t('profilePanelOpacity')} value={colors.panelOpacity} min={0} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch({ panelOpacity: v })} />
       {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
     </div>
   );
@@ -714,6 +741,7 @@ function ColorsControls(props: { profile: ProfileData; editing: Editing }) {
 /** How the panels look: a style, its fine tuning, and a 9-slice picture of your own. */
 function PanelControls(props: { profile: ProfileData; editing: Editing }) {
   const { t } = useI18n();
+  const [guide, setGuide] = useState(false);
   const { profile, editing } = props;
   const panels = profile.panels;
   const patch = (value: Partial<ProfileData['panels']>) => editing.onChange({ ...profile, panels: { ...panels, ...value } });
@@ -731,6 +759,18 @@ function PanelControls(props: { profile: ProfileData; editing: Editing }) {
           </button>
         ))}
       </div>
+      {panels.style !== 'none' && panels.style !== 'outline' && (
+        <Slider
+          label={t('profilePanelOpacity')}
+          value={profile.colors.panelOpacity}
+          min={0}
+          max={1}
+          step={0.01}
+          format={(v) => `${Math.round(v * 100)}%`}
+          onChange={(v) => editing.onChange({ ...profile, colors: { ...profile.colors, panelOpacity: v } })}
+        />
+      )}
+      {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
       {tunable && !img.asset && <Slider label={t('profilePanelRadius')} value={panels.radius} min={0} max={32} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ radius: v })} />}
       {panels.style !== 'none' && !img.asset && (
         <>
@@ -775,6 +815,10 @@ function PanelControls(props: { profile: ProfileData; editing: Editing }) {
         )}
       </div>
       <span className="tiny muted">{t('profilePanelImageHint')}</span>
+      <button type="button" className="link-btn tiny guide-link" onClick={() => setGuide(true)}>
+        {t('guideHowTo')}
+      </button>
+      <PanelFrameGuide open={guide} onClose={() => setGuide(false)} />
       {img.asset && (
         <>
           <Slider label={t('profilePanelSlice')} value={img.slice} min={1} max={128} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patchImage({ slice: v })} />
@@ -886,5 +930,371 @@ function FontPicker(props: { field: ProfileFontField; profile: ProfileData; edit
       </Button>
       <span className="tiny muted">{t('profileFontUploadHint')}</span>
     </div>
+  );
+}
+
+type BlocksProps = {
+  profile: ProfileData;
+  view: ProfileView;
+  assets: AssetStore;
+  own: boolean;
+  editing: Editing | null;
+  pop: Pop;
+  setPop(p: Pop): void;
+  onRoomsChange(rooms: Record<string, ShowcaseRoom>): void;
+};
+
+const newBlockId = () => `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+/**
+ * The blocks under the head, one column. While editing, each has a handle to drag it, ↑ ↓ and ✕
+ * (drawn over its corner, taking no room), and «+ Блок» adds one at the end.
+ */
+function Blocks(props: BlocksProps) {
+  const { t } = useI18n();
+  const { profile, editing } = props;
+  const blocks = profile.blocks;
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
+  const setBlocks = (next: ProfileBlock[]) => editing?.onChange({ ...profile, blocks: next });
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= blocks.length || from === to) return;
+    const next = [...blocks];
+    const [b] = next.splice(from, 1);
+    next.splice(to, 0, b!);
+    setBlocks(next);
+  };
+
+  /** Dragging by the handle: the block drops where the pointer is between the others. */
+  const startDrag = (index: number, e: React.PointerEvent) => {
+    e.preventDefault();
+    const els = [...document.querySelectorAll<HTMLElement>('.pf-block')];
+    const target = (y: number) => {
+      let to = els.length - 1;
+      for (let i = 0; i < els.length; i++) {
+        const r = els[i]!.getBoundingClientRect();
+        if (y < r.top + r.height / 2) {
+          to = i > index ? i - 1 : i;
+          break;
+        }
+      }
+      return to;
+    };
+    setDrag({ from: index, to: index });
+    const moveAt = (ev: PointerEvent) => setDrag({ from: index, to: target(ev.clientY) });
+    const up = (ev: PointerEvent) => {
+      removeEventListener('pointermove', moveAt);
+      removeEventListener('pointerup', up);
+      setDrag(null);
+      move(index, target(ev.clientY));
+    };
+    addEventListener('pointermove', moveAt);
+    addEventListener('pointerup', up);
+  };
+
+  const add = (type: ProfileBlock['type']) => {
+    props.setPop(null);
+    setBlocks([...blocks, type === 'about' ? { id: 'about', type: 'about' } : { id: newBlockId(), type: 'rooms', title: '', rooms: [] }]);
+  };
+  const hasAbout = blocks.some((b) => b.type === 'about');
+
+  return (
+    <div className="pf-blocks" data-dragging={drag ? '' : undefined}>
+      {blocks.map((b, i) => (
+        <section
+          key={b.id}
+          className="profile-section pf-panel pf-block"
+          data-block={b.type}
+          data-drag={drag?.from === i ? 'from' : undefined}
+          data-drop={drag && drag.to === i && drag.from !== i ? (drag.to > drag.from ? 'after' : 'before') : undefined}
+        >
+          {editing && (
+            <div className="pf-block-tools" role="toolbar">
+              <button type="button" className="pf-block-tool pf-block-handle" title={t('profileBlockDrag')} onPointerDown={(e) => startDrag(i, e)}>
+                ⠿
+              </button>
+              <button type="button" className="pf-block-tool" title={t('profileBlockUp')} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                ↑
+              </button>
+              <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)}>
+                ↓
+              </button>
+              <button type="button" className="pf-block-tool" title={t('profileBlockRemove')} onClick={() => setBlocks(blocks.filter((_, k) => k !== i))}>
+                ✕
+              </button>
+            </div>
+          )}
+          {b.type === 'about' ? <AboutBlock {...props} /> : <RoomsBlockView {...props} block={b} index={i} />}
+        </section>
+      ))}
+      {editing && blocks.length < BLOCKS_MAX && (
+        <div className="pf-add-block">
+          <button ref={setAddAnchor} type="button" className="pf-add-block-btn" onClick={() => props.setPop(props.pop === 'add-block' ? null : 'add-block')}>
+            + {t('profileAddBlock')}
+          </button>
+          {props.pop === 'add-block' && (
+            <Popover onClose={() => props.setPop(null)} className="pf-pop-add" anchor={addAnchor}>
+              <div className="stack-sm">
+                <span className="h3">{t('profileAddBlock')}</span>
+                <button type="button" className="pf-block-kind" onClick={() => add('rooms')}>
+                  <strong>{t('profileBlock_rooms')}</strong>
+                  <span className="tiny muted">{t('profileBlockHint_rooms')}</span>
+                </button>
+                {!hasAbout && (
+                  <button type="button" className="pf-block-kind" onClick={() => add('about')}>
+                    <strong>{t('profileAbout')}</strong>
+                    <span className="tiny muted">{t('profileBlockHint_about')}</span>
+                  </button>
+                )}
+                <span className="tiny muted">{t('profileBlockSoon')}</span>
+              </div>
+            </Popover>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AboutBlock(props: BlocksProps) {
+  const { t } = useI18n();
+  const { profile, editing } = props;
+  return (
+    <>
+      {editing ? (
+        <FontRow field="heading" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+          <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
+        </FontRow>
+      ) : (
+        <h3 className="h3 pf-heading">{t('profileAbout')}</h3>
+      )}
+      {editing ? (
+        <FontRow field="about" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+          <InlineText className="profile-about" multiline value={profile.about} max={PROFILE_LIMITS.about} placeholder={t('profileAboutPlaceholder')} onChange={(v) => editing.onChange({ ...profile, about: v })} />
+        </FontRow>
+      ) : profile.about ? (
+        /* User text: always a text node, never HTML. */
+        <p className="profile-about">{profile.about}</p>
+      ) : (
+        <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>
+      )}
+    </>
+  );
+}
+
+/** A showcase of subspaces: cards with a cover, the name, how many came, a line of the owner's and «Войти». */
+function RoomsBlockView(props: BlocksProps & { block: RoomsBlock; index: number }) {
+  const app = useApp();
+  const { t } = useI18n();
+  const { profile, editing, block } = props;
+  const lists = useStore(app.subspaces);
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
+  const setBlock = (next: RoomsBlock) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? next : b)) });
+  const addKey = `room-add:${block.id}` as const;
+  const title = block.title || t('profileRoomsTitle');
+
+  // Only showcased rooms this viewer may see; while editing, a hidden or gone one shows as such.
+  const cards = block.rooms.filter((r) => editing || props.view.rooms[r.id]);
+  if (!editing && cards.length === 0) return <RoomsHeading {...props} title={title} />;
+
+  // What can be added: your own subspaces and those you co-edit, not in this showcase yet.
+  const candidates = lists ? [...lists.mine, ...lists.shared.filter((s) => s.role === 'editor')].filter((s) => !block.rooms.some((r) => r.id === s.id)) : null;
+  const addRoom = (id: string) => {
+    const s = [...(lists?.mine ?? []), ...(lists?.shared ?? [])].find((x) => x.id === id);
+    if (s) props.onRoomsChange({ ...props.view.rooms, [s.id]: { id: s.id, handle: s.handle, name: s.name, owner: s.owner, cover: s.cover ?? null, visits: s.visits, drawings: s.drawings, online: s.online } });
+    setBlock({ ...block, rooms: [...block.rooms, { id, note: '' }] });
+    props.setPop(null);
+  };
+
+  return (
+    <>
+      <RoomsHeading {...props} title={title} />
+      <div className="pf-rooms">
+        {cards.map((r, i) => (
+          <RoomCard
+            key={r.id}
+            {...props}
+            entry={r}
+            room={props.view.rooms[r.id] ?? null}
+            first={i === 0}
+            last={i === cards.length - 1}
+            onChange={(entry) => setBlock({ ...block, rooms: block.rooms.map((x) => (x.id === r.id ? entry : x)) })}
+            onMove={(d) => {
+              const k = block.rooms.findIndex((x) => x.id === r.id);
+              const next = [...block.rooms];
+              const [e] = next.splice(k, 1);
+              next.splice(Math.max(0, Math.min(next.length, k + d)), 0, e!);
+              setBlock({ ...block, rooms: next });
+            }}
+            onRemove={() => setBlock({ ...block, rooms: block.rooms.filter((x) => x.id !== r.id) })}
+          />
+        ))}
+        {editing && block.rooms.length < SHOWCASE_MAX && (
+          <div className="pf-room pf-room-add">
+            <button
+              ref={setAddAnchor}
+              type="button"
+              className="pf-room-add-btn"
+              onClick={() => {
+                if (props.pop !== addKey) void app.refreshSubspaces();
+                props.setPop(props.pop === addKey ? null : addKey);
+              }}
+            >
+              + {t('profileRoomsAdd')}
+            </button>
+            {props.pop === addKey && (
+              <Popover onClose={() => props.setPop(null)} className="pf-pop-rooms" anchor={addAnchor}>
+                <div className="stack-sm">
+                  <span className="h3">{t('profileRoomsAdd')}</span>
+                  {!candidates && <span className="small muted">{t('loading')}</span>}
+                  {candidates && candidates.length === 0 && <span className="small muted">{t('profileRoomsNone')}</span>}
+                  {candidates?.map((s) => (
+                    <button key={s.id} type="button" className="pf-room-pick" onClick={() => addRoom(s.id)}>
+                      <strong className="ellipsis">{s.name}</strong>
+                      <span className="tiny muted mono">
+                        @{s.handle}
+                        {s.role === 'editor' ? ` · ${t('role_editor')}` : ''}
+                      </span>
+                    </button>
+                  ))}
+                  <span className="tiny muted">{t('profileRoomsWho')}</span>
+                </div>
+              </Popover>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function RoomsHeading(props: BlocksProps & { block: RoomsBlock; title: string }) {
+  const { t } = useI18n();
+  const { editing, profile, block } = props;
+  if (!editing) return <h3 className="h3 pf-heading">{props.title}</h3>;
+  return (
+    <FontRow field="heading" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+      <InlineText
+        className="h3 pf-heading"
+        value={block.title}
+        // Unfocused, an empty title shows as it will be seen (the default one), not as a grey hint.
+        fallback={t('profileRoomsTitle')}
+        max={60}
+        placeholder={t('profileRoomsTitle')}
+        onChange={(v) => editing.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? { ...block, title: v } : b)) })}
+      />
+    </FontRow>
+  );
+}
+
+function RoomCard(
+  props: BlocksProps & {
+    block: RoomsBlock;
+    entry: RoomsBlock['rooms'][number];
+    room: ShowcaseRoom | null;
+    first: boolean;
+    last: boolean;
+    onChange(entry: RoomsBlock['rooms'][number]): void;
+    onMove(delta: number): void;
+    onRemove(): void;
+  },
+) {
+  const app = useApp();
+  const { t } = useI18n();
+  const { room, entry, editing } = props;
+  const cover = useAssetUrl(props.assets, room?.cover ?? null);
+  const [coverAnchor, setCoverAnchor] = useState<HTMLElement | null>(null);
+  const coverKey = `room-cover:${props.block.id}:${entry.id}` as const;
+  const enter = () => {
+    if (!room) return;
+    app.closeProfile();
+    app.requestEnter(`@${room.handle}`, null);
+  };
+  const setCover = async (asset: string | null) => {
+    if (!room || !(await app.setRoomCover(room.id, asset))) return;
+    props.onRoomsChange({ ...props.view.rooms, [room.id]: { ...room, cover: asset } });
+    app.notify('coverSaved');
+  };
+  return (
+    <article className="pf-room" data-missing={room ? undefined : ''}>
+      <div className="pf-room-cover">
+        {cover ? <img src={cover} alt="" draggable={false} /> : <span className="pf-room-letter">{(room?.name ?? '?').slice(0, 1).toUpperCase()}</span>}
+        {room && room.online > 0 && (
+          <span className="pf-room-online">
+            <span className="dot" data-status="online" /> {room.online}
+          </span>
+        )}
+        {editing && (
+          <div className="pf-room-tools">
+            <button type="button" className="pf-block-tool" title={t('profileRoomLeft')} disabled={props.first} onClick={() => props.onMove(-1)}>
+              ←
+            </button>
+            <button type="button" className="pf-block-tool" title={t('profileRoomRight')} disabled={props.last} onClick={() => props.onMove(1)}>
+              →
+            </button>
+            {room && (
+              <button ref={setCoverAnchor} type="button" className="pf-block-tool" title={t('profileRoomCover')} onClick={() => props.setPop(props.pop === coverKey ? null : coverKey)}>
+                ▣
+              </button>
+            )}
+            <button type="button" className="pf-block-tool" title={t('profileRoomRemove')} onClick={props.onRemove}>
+              ✕
+            </button>
+          </div>
+        )}
+        {editing && props.pop === coverKey && room && (
+          <Popover onClose={() => props.setPop(null)} className="pf-pop-cover" anchor={coverAnchor} align="end">
+            <div className="stack-sm">
+              <span className="h3">{t('profileRoomCover')}</span>
+              <div className="row-wrap">
+                <Button
+                  size="sm"
+                  disabled={editing.uploading}
+                  onClick={async () => {
+                    const picked = await editing.pickImage();
+                    if (picked) await setCover(picked.id);
+                  }}
+                >
+                  {room.cover ? t('profileReplacePicture') : t('profilePickPicture')}
+                </Button>
+                {room.cover && (
+                  <Button size="sm" variant="ghost" onClick={() => void setCover(null)}>
+                    {t('remove')}
+                  </Button>
+                )}
+              </div>
+              <span className="tiny muted">{t('profileRoomCoverHint')}</span>
+            </div>
+          </Popover>
+        )}
+      </div>
+      <div className="pf-room-body">
+        {room ? (
+          <>
+            <strong className="pf-room-name ellipsis">{room.name}</strong>
+            <span className="tiny pf-muted pf-caption ellipsis">
+              @{room.handle}
+              {room.owner && room.owner !== props.view.username ? ` · ${t('profileRoomOf', { owner: room.owner })}` : ''}
+            </span>
+            <span className="tiny pf-muted pf-caption">
+              {t('visitsCount', { count: room.visits })} · {t('profileRoomDrawings', { count: room.drawings })}
+            </span>
+          </>
+        ) : (
+          <span className="small pf-muted">{t('profileRoomGone')}</span>
+        )}
+        {editing ? (
+          <InlineText className="pf-room-note" value={entry.note} max={80} placeholder={t('profileRoomNote')} onChange={(v) => props.onChange({ ...entry, note: v })} />
+        ) : (
+          entry.note && <p className="pf-room-note">{entry.note}</p>
+        )}
+        {room && (
+          // While editing it stays in sight as it will be (and does nothing).
+          <Button size="sm" variant="primary" className="pf-room-enter" tabIndex={editing ? -1 : undefined} onClick={editing ? undefined : enter}>
+            {t('profileRoomEnter')}
+          </Button>
+        )}
+      </div>
+    </article>
   );
 }

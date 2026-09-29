@@ -7,8 +7,8 @@ export interface ShotOptions {
   format: ShotFormat;
   /** Draw the names over Матии and the speech bubbles onto the picture. */
   labels: boolean;
-  /** Leave your own Матия (and her name and bubble) out of the picture. */
-  hideSelf: boolean;
+  /** Leave every Матия (with their names and chat bubbles) out of the picture. */
+  hideMatias: boolean;
 }
 
 export const SHOT_SCALES: readonly ShotScale[] = [1, 2, 4];
@@ -45,7 +45,7 @@ export interface GifOptions {
   height: GifHeight;
   seconds: number;
   labels: boolean;
-  hideSelf: boolean;
+  hideMatias: boolean;
 }
 
 /** A GIF's size: the screen's shape at `height` px, or the screen's own pixels if that's less. */

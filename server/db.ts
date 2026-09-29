@@ -90,6 +90,8 @@ export interface SubspaceRow {
   visits: number;
   createdAt: string;
   modifiedAt: string;
+  /** Its cover picture (an asset), or null: a snapshot of the room or a picture of the owner's. */
+  cover: string | null;
 }
 
 export interface StoredSubspace extends SubspaceRow {
@@ -223,6 +225,7 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['subspaces', 'guestbook_enabled', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
   ['users', 'last_ip', 'TEXT'],
+  ['subspaces', 'cover', 'TEXT'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -282,6 +285,7 @@ interface SubspaceDbRow {
   created_at: string;
   modified_at: string;
   data?: string;
+  cover?: string | null;
 }
 
 function toRow(r: SubspaceDbRow): SubspaceRow {
@@ -300,10 +304,11 @@ function toRow(r: SubspaceDbRow): SubspaceRow {
     visits: r.visits,
     createdAt: r.created_at,
     modifiedAt: r.modified_at,
+    cover: r.cover ?? null,
   };
 }
 
-const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at,
+const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at, s.cover,
   (SELECT COUNT(DISTINCT g.author_id) FROM guestbook_entries g WHERE g.book_id = s.id AND g.drawing IS NOT NULL AND g.author_id <> s.owner_id) AS drawings,
   (SELECT COUNT(*) FROM subspace_visits v WHERE v.subspace_id = s.id AND v.user_id <> s.owner_id) AS visits`;
 /** Subspaces of an account under an active ban are hidden everywhere. */
@@ -987,6 +992,42 @@ export class AppDatabase {
   }
 
   /** Portraits and drawings in every guestbook (the main page's and every subspace's). */
+  /** Sets or removes a subspace's cover picture. */
+  setCover(id: string, asset: string | null): void {
+    this.stmt('UPDATE subspaces SET cover = ? WHERE id = ?').run(asset, id);
+  }
+
+  coverAssetIds(): string[] {
+    return (this.stmt('SELECT cover FROM subspaces WHERE cover IS NOT NULL').all() as { cover: string }[]).map((r) => r.cover);
+  }
+
+  /** Whether a user may change a subspace's cover or show it off: its owner or a co-editor. */
+  canShowcase(userId: string, subspaceId: string): boolean {
+    return !!this.stmt(
+      `SELECT 1 FROM subspaces s WHERE s.id = ? AND (s.owner_id = ? OR EXISTS (SELECT 1 FROM subspace_members m WHERE m.subspace_id = s.id AND m.user_id = ? AND m.kind = 'editor'))`,
+    ).get(subspaceId, userId, userId);
+  }
+
+  /**
+   * The showcased subspaces a viewer may see: gone ones, those of a banned owner and closed ones
+   * (private, or a whitelist the viewer isn't on) are left out — unless the viewer owns, co-edits
+   * or is on the list of it.
+   */
+  showcaseRows(ids: readonly string[], viewerId: string): SubspaceRow[] {
+    const out: SubspaceRow[] = [];
+    for (const id of ids) {
+      const r = this.stmt(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.id = ? AND ${OWNER_NOT_BANNED}`).get(id, Date.now()) as SubspaceDbRow | undefined;
+      if (!r) continue;
+      const row = toRow(r);
+      if (row.access === 'private' || row.access === 'whitelist') {
+        const member = this.stmt(`SELECT 1 FROM subspace_members WHERE subspace_id = ? AND user_id = ? AND kind IN ('editor', 'whitelist')`).get(id, viewerId);
+        if (row.ownerId !== viewerId && !member) continue;
+      }
+      out.push(row);
+    }
+    return out;
+  }
+
   /** Pictures that profiles show (avatar, frame, background…). */
   profileAssetIds(): string[] {
     const rows = this.stmt('SELECT data FROM profiles').all() as { data: string }[];

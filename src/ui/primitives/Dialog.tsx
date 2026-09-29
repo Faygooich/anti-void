@@ -1,20 +1,38 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { usePresence } from '../motion/usePresence';
 
-/** A small, light dialog that floats in and out; Escape closes it when `onClose` is given. */
+/** Open dialogs that close on Escape, oldest first: only the top one hears it. */
+const escapeStack: number[] = [];
+let nextDialogId = 0;
+
+/**
+ * A small, light dialog that floats in and out, drawn over the whole page; Escape closes it when `onClose` is given — only
+ * the topmost one, so a dialog opened over another (a guide over the profile) closes alone.
+ */
 export function Dialog(props: { open: boolean; onClose?: () => void; children: ReactNode; width?: number; label?: string }) {
   const { mounted, className } = usePresence(props.open);
-  const { onClose, open } = props;
+  const { open } = props;
+  const onClose = useRef(props.onClose);
+  onClose.current = props.onClose;
+  const closable = !!props.onClose;
   useEffect(() => {
-    if (!open || !onClose) return;
+    if (!open || !closable) return;
+    const id = ++nextDialogId;
+    escapeStack.push(id);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && escapeStack[escapeStack.length - 1] === id) onClose.current?.();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      escapeStack.splice(escapeStack.indexOf(id), 1);
+    };
+  }, [open, closable]);
   if (!mounted) return null;
-  return (
+  // Straight into the page, so a dialog opened from inside something small (a popover, a
+  // moving panel) still covers the whole screen.
+  return createPortal(
     <div
       className="dialog-backdrop"
       style={props.open ? undefined : { opacity: 0, transition: 'opacity var(--dur-soft) var(--ease-soft)' }}
@@ -25,6 +43,7 @@ export function Dialog(props: { open: boolean; onClose?: () => void; children: R
       <div className={`card dialog ${className}`} role="dialog" aria-modal="true" aria-label={props.label} style={props.width ? { width: `min(${props.width}px, 100%)` } : undefined}>
         {props.children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

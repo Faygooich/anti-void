@@ -61,7 +61,8 @@ async function clickText(t, selector = 'button') {
 /** Types into an input like a person: select what's there, type over it. */
 async function typeInto(selector, value, index = 0) {
   const el = (await page.$$(selector))[index];
-  await el.click({ count: 3 });
+  await el.click();
+  await el.evaluate((e) => e.select());
   await page.keyboard.press('Backspace');
   await el.type(value);
 }
@@ -576,6 +577,14 @@ if (STEP === null || STEP === 6) {
   await sleep(200);
   check((await page.$eval('.pf-frame', (e) => getComputedStyle(e).imageRendering)) !== 'pixelated', '«Пиксели без сглаживания» switches it off');
   await page.evaluate(() => [...document.querySelectorAll('.pf-pop-avatar .toggle')].at(-1).querySelector('input').click());
+  // The illustrated guide to drawing a frame, over the panel; Esc closes the guide only.
+  await clickText('Как нарисовать?', '.pf-pop-avatar button');
+  await page.waitForFunction(() => document.querySelectorAll('.guide .guide-svg').length === 1, { timeout: 5000 });
+  check(true, 'the frame guide opens with its pictures');
+  await shot('6-05-frame-guide');
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  check(!(await page.$('.guide')) && !!(await page.$('.pf-pop-avatar')), 'Esc closes the guide, the panel stays');
   const fw = parseFloat(await page.$eval('.pf-frame', (e) => e.style.width));
   check(fw > 125, `dragging the frame's corner makes it bigger (${fw.toFixed(0)}%)`);
   const gap = await page.evaluate(() => document.querySelector('.profile-id').getBoundingClientRect().left - document.querySelector('.pf-frame').getBoundingClientRect().right);
@@ -615,6 +624,8 @@ if (STEP === null || STEP === 6) {
   await page.waitForFunction(() => document.querySelector('.pf-pop-bar .pf-palettes'), { timeout: 5000 });
   await setColor('Текст', '#fff8ec');
   await setColor('Плашки', '#1d1a2e');
+  await clickText('Плашки', '.pf-bar-tab');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-bar .pf-panel-styles'), { timeout: 5000 });
   await setSlider('Плотность плашек', 0.6);
   await sleep(400);
   await shot('6-03-editing-look');
@@ -681,6 +692,12 @@ if (STEP === null || STEP === 7) {
   await pickFont('buttons', 'Pixelify Sans');
   await page.keyboard.press('Escape');
   check((await family('.profile-actions .btn')).includes('Pixelify Sans'), 'the buttons take «Pixelify Sans»');
+  // The heading's «Аа» is free: nothing of the block's own tools lies over it.
+  const chipFree = await page.$eval('.pf-block .pf-font-row[data-field="heading"] .pf-font-chip', (c) => {
+    const r = c.getBoundingClientRect();
+    return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === c;
+  });
+  check(chipFree, 'the heading’s «Аа» is not covered by the block tools');
   check((await family('.pf-inline.profile-status')).includes('Caveat'), 'the status takes «Caveat» (handwritten)');
   check((await family('.pf-heading')).includes('Lora'), 'the «О себе» heading takes «Lora» (serif)');
   check((await family('.pf-caption')).includes('Times New Roman'), 'the captions take «Times New Roman» (classic)');
@@ -733,6 +750,125 @@ if (STEP === null || STEP === 7) {
   await guestCtx.close();
 }
 
+// ── step 8: blocks and the subspace showcase ──
+if (STEP === null || STEP === 8) {
+  log('== step 8: blocks, the showcase, covers');
+  await signInTest('e2e_owner');
+  await ensureMatia(page, 'Тест');
+  // Two subspaces of its own (made once), a plain profile to start from.
+  await page.evaluate(async () => {
+    const b = window.__antiVoid.backend.get();
+    for (const [name, handle] of [['Сад e2e', 'e2e_garden'], ['Башня e2e', 'e2e_tower']]) await b.createSubspace(name, handle, null).catch(() => null);
+    const a = window.__antiVoid;
+    const v = await a.loadProfile('e2e_owner');
+    await a.saveProfile({ displayName: v.profile.displayName, status: v.profile.status, about: v.profile.about });
+    await a.refreshSubspaces();
+    const tower = a.subspaces.get()?.mine.find((x) => x.handle === 'e2e_tower');
+    if (tower) await a.setRoomCover(tower.id, null);
+  });
+
+  // A snapshot of the room as its cover, from the room's menu.
+  await visit('/@e2e_garden');
+  await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game', { timeout: 30000 });
+  await sleep(2500);
+  await clickText('Меню');
+  check(!(await page.evaluate(() => [...document.querySelectorAll('.menu-pop button')].some((b) => b.textContent.includes('обложк')))), 'the room menu no longer has the cover item');
+  await clickText('Сделать скриншот', '.menu-pop button');
+  await page.waitForFunction(() => document.body.innerText.includes('Скрыть всех Матий'), { timeout: 5000 });
+  await clickText('Скрыть всех Матий', '.toggle');
+  await shot('8-00-shot-panel');
+  await clickText('Сделать обложкой', '.dialog button');
+  const covered = await page.waitForFunction(() => document.body.innerText.includes('Обложка сабспейса обновлена'), { timeout: 15000 }).then(() => true, () => false);
+  check(covered, 'the screenshot panel makes this view the cover, without the Матии');
+  await page.evaluate(() => window.__antiVoid.leaveGame());
+  await sleep(1500);
+  check(!!(await page.$('.world-row .world-icon[data-cover] img')), 'the cover shows in the list of subspaces');
+  await shot('8-01-worlds-cover');
+
+  await page.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await page.waitForFunction(() => document.querySelector('.pf-card'), { timeout: 15000 });
+  await clickText('Редактировать');
+  check((await page.$$('.pf-block')).length === 1 && !!(await page.$('.pf-block[data-block="about"] .pf-block-tools')), '«О себе» is a block with its tools');
+  // Popovers near the bottom open upwards: nothing (the save bar) covers them.
+  const uncovered = (sel) =>
+    page.$eval(sel, (pop) => {
+      const r = pop.getBoundingClientRect();
+      return [0.2, 0.5, 0.8].every((fx) => [0.15, 0.5, 0.85].every((fy) => pop.contains(document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy))));
+    });
+  await clickText('Блок', '.pf-add-block-btn');
+  await page.waitForFunction(() => document.querySelector('.pf-pop-add'), { timeout: 5000 });
+  await sleep(300);
+  check(await uncovered('.pf-pop-add'), 'the «+ Блок» menu is not covered by the save bar');
+  await shot('8-01b-add-block');
+  await clickText('Витрина сабспейсов', '.pf-block-kind');
+  await page.waitForFunction(() => document.querySelector('.pf-block[data-block="rooms"]'), { timeout: 5000 });
+  for (const name of ['Сад e2e', 'Башня e2e']) {
+    await clickText('Сабспейс', '.pf-room-add-btn');
+    await page.waitForFunction((n) => [...document.querySelectorAll('.pf-room-pick')].some((b) => b.textContent.includes(n)), { timeout: 10000 }, name);
+    if (name === 'Сад e2e') {
+      await sleep(300);
+      check(await uncovered('.pf-pop-rooms'), 'the «+ Сабспейс» menu is not covered by the save bar');
+      await shot('8-01c-add-room');
+    }
+    await clickText(name, '.pf-room-pick');
+    await sleep(200);
+  }
+  check((await page.$$('.pf-room:not(.pf-room-add)')).length === 2, 'two subspaces picked into the showcase');
+  check(!!(await page.$('.pf-room:not(.pf-room-add) .pf-room-cover img')), 'the garden shows its cover');
+  await typeInto('.pf-inline.h3.pf-heading', 'Мои лучшие места');
+  await typeInto('.pf-inline.pf-room-note', 'сад, где всё началось', 0);
+  // The tower goes first: ← on its card.
+  await page.evaluate(() => [...document.querySelectorAll('.pf-room')].find((c) => c.textContent.includes('Башня')).querySelector('.pf-room-tools button').click());
+  await sleep(200);
+  const order = await page.$$eval('.pf-room-name', (els) => els.map((e) => e.textContent));
+  check(order[0] === 'Башня e2e', `← moves a card (${order.join(', ')})`);
+  // A cover of its own for the tower.
+  await page.evaluate(() => [...document.querySelectorAll('.pf-room')].find((c) => c.textContent.includes('Башня')).querySelector('[title="Обложка"]').click());
+  await page.waitForFunction(() => document.querySelector('.pf-pop-cover'), { timeout: 5000 });
+  await nextFile(page, { name: 'tower.gif', type: 'image/gif', bytes: testGif('bg') });
+  await clickText('Выбрать картинку', '.pf-pop-cover button');
+  const towerCover = await page.waitForFunction(() => !![...document.querySelectorAll('.pf-room')].find((c) => c.textContent.includes('Башня'))?.querySelector('.pf-room-cover img'), { timeout: 15000 }).then(() => true, () => false);
+  check(towerCover, 'a picture of its own becomes the tower’s cover');
+  await page.keyboard.press('Escape');
+  // Drag the showcase above «О себе» by its handle.
+  const handle = await page.$eval('.pf-block[data-block="rooms"] .pf-block-handle', (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const aboutTop = await page.$eval('.pf-block[data-block="about"]', (e) => e.getBoundingClientRect().top);
+  await page.mouse.move(handle.x, handle.y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x, aboutTop + 4, { steps: 8 });
+  await shot('8-02-dragging');
+  await page.mouse.up();
+  await sleep(300);
+  const blocks = await page.$$eval('.pf-block', (els) => els.map((e) => e.dataset.block));
+  check(blocks.join(',') === 'rooms,about', `dragging by the handle reorders the blocks (${blocks.join(', ')})`);
+  await shot('8-03-editing');
+  await clickText('Сохранить', '.pf-savebar button');
+  const saved8 = await page.waitForFunction(() => !document.querySelector('.pf-savebar') && document.body.innerText.includes('Профиль сохранён'), { timeout: 20000 }).then(() => true, () => false);
+  check(saved8, 'saved with its showcase');
+  await shot('8-04-saved');
+
+  // Another player: the showcase, then «Войти».
+  const guestCtx = await browser.createBrowserContext();
+  const guest = await guestCtx.newPage();
+  await guest.setViewport({ width: 1280, height: 800 });
+  await guest.goto(new URL('/?e2e=1', BASE).toString());
+  await guest.waitForFunction(() => window.__antiVoid?.screen.get().name === 'auth', { timeout: 60000 });
+  await guest.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `show_${tag}`);
+  await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'home', { timeout: 20000 });
+  await ensureMatia(guest, 'Гость');
+  await guest.evaluate(() => window.__antiVoid.openProfile('e2e_owner'));
+  await guest.waitForFunction(() => document.querySelectorAll('.pf-room').length === 2 && document.querySelectorAll('.pf-room-cover img').length === 2, { timeout: 20000 }).catch(() => null);
+  const gv = await guest.evaluate(() => ({ cards: document.querySelectorAll('.pf-room').length, covers: document.querySelectorAll('.pf-room-cover img').length, text: document.body.innerText }));
+  check(gv.cards === 2 && gv.covers === 2 && gv.text.includes('Мои лучшие места') && gv.text.includes('сад, где всё началось'), 'another player sees the showcase with covers and notes');
+  await guest.bringToFront();
+  await sleep(1000);
+  await guest.screenshot({ path: `${OUT}/8-05-guest-view.png` });
+  await guest.evaluate(() => [...document.querySelectorAll('.pf-room')].find((c) => c.textContent.includes('Сад')).querySelector('.pf-room-enter').click());
+  const entered = await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'game' && location.pathname === '/@e2e_garden', { timeout: 30000 }).then(() => true, () => false);
+  check(entered, '«Войти» takes them into the subspace');
+  await guestCtx.close();
+}
+
 // ── step 7b: panels — styles, tuning, a 9-slice picture of your own ──
 if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
   log('== step 7b: panels');
@@ -758,6 +894,13 @@ if (STEP === null || STEP === 7.5 || process.env.STEP === '7b') {
     check(ok, `panel style «${label}»`);
     if (id !== 'modern') await shot(`7b-style-${id}`);
   }
+  await clickText('Как нарисовать?', '.pf-pop-bar button');
+  await page.waitForFunction(() => document.querySelectorAll('.guide .guide-svg').length === 2, { timeout: 5000 });
+  check(true, 'the panel frame guide opens with its pictures');
+  await shot('7b-guide');
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  check(!(await page.$('.guide')) && !!(await page.$('.pf-pop-bar')), 'Esc closes the guide, the panel stays');
   await clickText('Жёсткая', '.pf-pop-bar button');
   await sleep(200);
   check((await page.$eval('.profile-section.pf-panel', (e) => getComputedStyle(e).boxShadow)).includes('6px 6px'), 'a hard retro shadow');

@@ -10,6 +10,7 @@ import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { useAssetUrl } from '../../editor/useAssetUrl';
 import { UserLink } from '../profile/UserLink';
 
 type Tab = 'mine' | 'shared' | 'public';
@@ -216,9 +217,7 @@ export function WorldsScreen() {
               onClick={() => setSelected(s.id)}
               onDoubleClick={() => play(s)}
             >
-              <span className="world-icon" aria-hidden>
-                {s.name.slice(0, 1).toUpperCase()}
-              </span>
+              <WorldIcon name={s.name} cover={s.cover ?? null} />
               <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
                 <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
                   <strong className="ellipsis" style={{ fontWeight: 600 }}>
@@ -303,5 +302,16 @@ export function WorldsScreen() {
         )}
       </Dialog>
     </div>
+  );
+}
+
+/** A subspace's cover in the list, or the first letter of its name. */
+function WorldIcon(props: { name: string; cover: string | null }) {
+  const app = useApp();
+  const url = useAssetUrl(app.persistence.assets, props.cover);
+  return (
+    <span className="world-icon" data-cover={url ? '' : undefined} aria-hidden>
+      {url ? <img src={url} alt="" /> : props.name.slice(0, 1).toUpperCase()}
+    </span>
   );
 }

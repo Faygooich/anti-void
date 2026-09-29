@@ -153,3 +153,28 @@ describe('profiles', () => {
     db.close();
   });
 });
+
+describe('showcases', () => {
+  it('only owners and co-editors may show a subspace; closed ones stay hidden from strangers', async () => {
+    const db = new AppDatabase(':memory:');
+    const raw = (db as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db;
+    const ann = (await db.createUser('ann_show', 'secret-pass'))!;
+    const bob = (await db.createUser('bob_show', 'secret-pass'))!;
+    const eve = (await db.createUser('eve_show', 'secret-pass'))!;
+    db.createSubspace(ann.id, 'ann_open', { ...createEmptySubspace('Open'), id: 's_open' });
+    db.createSubspace(ann.id, 'ann_shut', { ...createEmptySubspace('Shut'), id: 's_shut' });
+    raw.prepare("UPDATE subspaces SET access = 'private' WHERE id = 's_shut'").run();
+    raw.prepare("INSERT INTO subspace_members(subspace_id, user_id, username, kind) VALUES ('s_shut', ?, 'bob_show', 'editor')").run(bob.id);
+
+    expect(db.canShowcase(ann.id, 's_open')).toBe(true);
+    expect(db.canShowcase(bob.id, 's_shut')).toBe(true);
+    expect(db.canShowcase(bob.id, 's_open')).toBe(false);
+    expect(db.showcaseRows(['s_open', 's_shut', 's_gone'], eve.id).map((r) => r.id)).toEqual(['s_open']);
+    expect(db.showcaseRows(['s_open', 's_shut'], bob.id).map((r) => r.id)).toEqual(['s_open', 's_shut']);
+
+    db.setCover('s_open', 'c'.repeat(64));
+    expect(db.subspaceRow('s_open')!.cover).toBe('c'.repeat(64));
+    expect(db.coverAssetIds()).toEqual(['c'.repeat(64)]);
+    db.close();
+  });
+});

@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { MAX_FONT_BYTES, profileAssetIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { MAX_FONT_BYTES, profileAssetIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -144,6 +144,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     openWhenAway: r.openWhenAway,
     ownerOnline: rooms.ownerOnline(r.id),
     role,
+    cover: r.cover,
   });
 
   const sortParam = (url: URL): SubspaceSort => {
@@ -220,6 +221,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const profile = await readJson(req, profileSchema, 64 * 1024);
         // Pictures are uploaded before the profile that shows them.
         for (const a of profileAssetIds(profile)) if (!(await assets.has(a))) throw new HttpError(400, 'invalid');
+        // A showcase holds only the player's own subspaces and those they co-edit.
+        for (const b of profile.blocks) if (b.type === 'rooms') b.rooms = b.rooms.filter((r) => db.canShowcase(user.id, r.id));
         db.saveProfile(user.id, profile);
         return send(res, 200, { profile });
       }
@@ -306,7 +309,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       requireUser(req);
       const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
       if (!owner) throw new HttpError(404, 'notFound');
-      const view: ProfileView = { username: owner.username, createdAt: owner.createdAt, role: owner.role, matia: db.activeMatia(owner.id), profile: db.profile(owner.id) };
+      const viewer = requireUser(req);
+      const profile = db.profile(owner.id);
+      const shown: ProfileView['rooms'] = {};
+      for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id)) {
+        shown[r.id] = { id: r.id, handle: r.handle, name: r.name, owner: r.ownerName, cover: r.cover, visits: r.visits, drawings: r.drawings, online: rooms.online(r.id) };
+      }
+      const view: ProfileView = { username: owner.username, createdAt: owner.createdAt, role: owner.role, matia: db.activeMatia(owner.id), profile, rooms: shown };
       return send(res, 200, view);
     }
 
@@ -348,6 +357,15 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const row = db.createSubspace(user.id, handle, subspace);
         if (!row) throw new HttpError(409, 'handleTaken');
         return send(res, 200, { subspace: summary(row, 'owner') });
+      }
+      // A cover picture: set by the owner or a co-editor (staff too), the picture uploaded first.
+      if (parts[1] && parts[2] === 'cover' && method === 'PUT') {
+        const body = await readJson(req, z.object({ asset: z.string().regex(/^[0-9a-f]{64}$/).nullable() }));
+        if (!db.subspaceRow(parts[1])) throw new HttpError(404, 'roomNotFound');
+        if (!db.canShowcase(user.id, parts[1]) && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        if (body.asset && !(await assets.has(body.asset))) throw new HttpError(400, 'invalid');
+        db.setCover(parts[1], body.asset);
+        return send(res, 200, { ok: true });
       }
       if (parts[1] && parts[2] === 'data' && method === 'GET') {
         const stored = db.loadSubspace(parts[1]);

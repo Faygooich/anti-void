@@ -137,6 +137,31 @@ export function fontRefAsset(ref: FontRef): string | null {
 /** A font file of your own: up to this many bytes. */
 export const MAX_FONT_BYTES = 4 * 1024 * 1024;
 
+/** A block's id, unique within the profile. */
+const blockId = z.string().regex(/^[a-z0-9_-]{1,24}$/);
+/** How many subspaces one showcase holds. */
+export const SHOWCASE_MAX = 6;
+export const BLOCKS_MAX = 20;
+
+/** «О себе»: the about text, where the player puts it. */
+export const aboutBlockSchema = z.object({ id: blockId, type: z.literal('about') });
+/** A showcase of subspaces: the player's own and those they co-edit, each with a line of its own. */
+export const roomsBlockSchema = z.object({
+  id: blockId,
+  type: z.literal('rooms'),
+  title: line(60).default(''),
+  rooms: z
+    .array(z.object({ id: z.string().regex(/^s_[A-Za-z0-9_-]{1,40}$/), note: line(80).default('') }))
+    .max(SHOWCASE_MAX)
+    .default([])
+    // The same subspace once.
+    .transform((rooms) => rooms.filter((r, i) => rooms.findIndex((o) => o.id === r.id) === i)),
+});
+export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema]);
+export type ProfileBlock = z.infer<typeof profileBlockSchema>;
+export type RoomsBlock = z.infer<typeof roomsBlockSchema>;
+export const BLOCK_TYPES = ['about', 'rooms'] as const;
+
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
   status: line(PROFILE_LIMITS.status).default(''),
@@ -147,7 +172,31 @@ export const profileSchema = z.object({
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
   panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  /** The blocks under the head, in order. «О себе» is one of them. */
+  blocks: z
+    .array(profileBlockSchema)
+    .max(BLOCKS_MAX)
+    .default(() => [{ id: 'about', type: 'about' as const }])
+    // Ids stay unique; at most one «О себе».
+    .transform((blocks) => blocks.filter((b, i) => blocks.findIndex((o) => o.id === b.id) === i && (b.type !== 'about' || blocks.findIndex((o) => o.type === 'about') === i))),
 });
+
+/** Every subspace a profile's showcases point at. */
+export function profileRoomIds(p: ProfileData): string[] {
+  return [...new Set(p.blocks.flatMap((b) => (b.type === 'rooms' ? b.rooms.map((r) => r.id) : [])))];
+}
+
+/** A subspace as a showcase shows it. */
+export interface ShowcaseRoom {
+  id: string;
+  handle: string;
+  name: string;
+  owner: string;
+  cover: string | null;
+  visits: number;
+  drawings: number;
+  online: number;
+}
 
 export type ProfileData = z.infer<typeof profileSchema>;
 
@@ -175,4 +224,6 @@ export interface ProfileView {
   /** The Матия they play as now: the avatar until a picture of their own is set. */
   matia: CharacterData | null;
   profile: ProfileData;
+  /** The showcased subspaces this viewer may see (a hidden or gone one is simply missing). */
+  rooms: Record<string, ShowcaseRoom>;
 }
