@@ -17,6 +17,7 @@ import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type 
 import type { FsAssetRepository } from './fsAssets';
 import { clientIp } from './ip';
 import type { RoomRegistry } from './rooms';
+import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 
 class HttpError extends Error {
   constructor(
@@ -108,6 +109,7 @@ export interface Api {
 
 export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository): Api {
   const authLimiter = new RateLimiter(20, 60_000);
+  const signupNotify = signupNotifySettingsFromEnv();
 
   const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
 
@@ -201,6 +203,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const user = await db.createUser(username, body.password);
         if (!user) throw new HttpError(409, 'usernameTaken');
         db.recordIp(user.id, ip);
+        if (signupNotify) notifyNewSignup(signupNotify, user.username);
         return send(res, 200, { token: db.createSession(user.id), user });
       }
       if (parts[1] === 'login') {
