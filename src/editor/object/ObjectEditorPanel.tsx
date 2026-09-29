@@ -236,6 +236,13 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
             <Slider label={t('rotationZ')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
             <span className="tiny muted">{t('rotationAxesHint')}</span>
           </>
+        ) : obj.kind === 'spatial' ? (
+          // A billboard keeps `rotation` as its roll (Z); the turn around Y lives in tilt.z (see SpatialObject).
+          <>
+            <Slider label={t('rotationX')} value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
+            <Slider label={t('rotationY')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
+            <Slider label={t('rotationZ')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+          </>
         ) : (
           <Slider label={t('rotation')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
         )}
@@ -303,7 +310,11 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
               label={t('billboard')}
               value={obj.billboard}
               options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
-              onChange={(billboard) => set({ ...obj, billboard })}
+              onChange={(billboard) => {
+                // Y and Z sit in different fields with and without billboarding: swap them so the sliders keep their angles.
+                const swap = (billboard === 'none') !== (obj.billboard === 'none');
+                set(swap ? { ...obj, billboard, rotation: obj.tilt.z, tilt: { ...obj.tilt, z: obj.rotation } } : { ...obj, billboard });
+              }}
             />
             <Toggle label={t('collision')} checked={obj.collision.enabled} onChange={(enabled) => set({ ...obj, collision: { ...obj.collision, enabled } })} />
             {obj.collision.enabled && (

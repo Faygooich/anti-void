@@ -76,8 +76,12 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
       const rad = Math.PI / 180;
       this.pivot.rotation.set(o.tilt.x * rad, o.rotation * rad, o.tilt.z * rad, 'YXZ');
     }
-    if (o.billboard !== 'none') this.mesh.rotation.z = (-o.rotation * Math.PI) / 180;
-    else this.mesh.rotation.z = 0;
+    // A billboard turns inside the plane that faces the camera: `rotation` is its roll there (z, as
+    // always), `tilt.x` tips it forwards/back and `tilt.z` turns it around its own vertical axis.
+    if (o.billboard !== 'none') {
+      const rad = Math.PI / 180;
+      this.mesh.rotation.set(o.tilt.x * rad, o.tilt.z * rad, -o.rotation * rad, 'YXZ');
+    } else this.mesh.rotation.set(0, 0, 0);
   }
 
   override dispose(): void {
