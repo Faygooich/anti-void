@@ -27,6 +27,7 @@ import { Button, Select, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { canManage } from '../../types/player';
+import { AnnouncementBanner } from './game/AnnouncementBanner';
 import { ChatPanel } from './game/ChatPanel';
 import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
@@ -310,6 +311,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     <>
       <DropOverlay active={dropping} hint={dropHint} />
       <WorldLabels stores={game.stores} />
+      <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
       <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">

@@ -80,6 +80,9 @@ export class RoomRegistry {
           this.scheduleUnload(id, n);
         },
         log: (m) => console.log(`[@${authority.info.handle}] ${m}`),
+        announceAll: (a) => {
+          for (const live of this.rooms.values()) live.authority.announce(a);
+        },
         guestbook: {
           list: async (limit) => this.db.guestbookList(id, limit),
           get: async (entryId) => this.db.guestbookGet(id, entryId),

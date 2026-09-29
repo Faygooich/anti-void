@@ -1,4 +1,5 @@
 import type { AdminMode } from './admin/commands';
+import type { Announcement } from '../network/protocol';
 import type { CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
 import { Store } from '../utils/emitter';
@@ -49,7 +50,7 @@ export interface ChatLine {
 }
 
 /** The admin's own notes about the commands (nobody else sees them). */
-export type AdminNote = 'adminOn' | 'adminOff' | 'adminSize' | 'adminHelp' | 'adminUsage' | 'adminUnknown' | 'adminSoon';
+export type AdminNote = 'adminOn' | 'adminOff' | 'adminSize' | 'announce' | 'adminHelp' | 'adminUsage' | 'adminUnknown' | 'adminSoon';
 
 const MUTES_KEY = 'anti-void.chatMutes';
 
@@ -112,6 +113,8 @@ export class GameStores {
   readonly chat = new Store<ChatLine[]>([]);
   /** The admin's modes that are on right now (/noclip, /fly, /moon, /tp). */
   readonly adminModes = new Store<readonly AdminMode[]>([]);
+  /** The last admin announcement that arrived (the banner shows it for a while). */
+  readonly announcement = new Store<Announcement | null>(null);
   /** People whose chat you hid for yourself (kept in this browser). */
   readonly chatMutes = new Store<Set<string>>(loadMutes());
   /** A room object asked to open the guestbook. */

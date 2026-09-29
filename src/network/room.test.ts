@@ -581,6 +581,41 @@ describe('chat, hospitality, staff and guestbooks', () => {
     authority.close();
   });
 
+  it("the admin's /say reaches the room, /sayall every room, and nobody else can", async () => {
+    const everywhere: unknown[] = [];
+    const assets = new MemoryAssets();
+    const authority = new RoomAuthority({
+      room: { id: 's_test', handle: 'test_room', name: 'Test' },
+      subspace: createEmptySubspace('test'),
+      assets,
+      access: defaultAccess(OWNER.id),
+      hooks: { ...hooks(), announceAll: (a) => everywhere.push(a) },
+    });
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    const admin = rawPeer(authority, { id: 'u_admin', username: 'faygooich', staff: true, rank: 'admin' });
+    admin.hello();
+    await tick();
+    admin.send({ type: 'ADMIN', cmd: { action: 'announce', text: '  через   5 минут перезапуск ', all: false } });
+    await tick();
+    const got = (peer: ReturnType<typeof rawPeer>) => peer.received.filter((m) => m.type === 'ANNOUNCE');
+    for (const peer of [owner, admin]) {
+      const [m] = got(peer);
+      expect(m?.type === 'ANNOUNCE' && m.announcement).toMatchObject({ text: 'через 5 минут перезапуск', from: { username: 'faygooich' }, all: false });
+    }
+    expect(everywhere).toEqual([]);
+    admin.send({ type: 'ADMIN', cmd: { action: 'announce', text: 'всем привет', all: true } });
+    await tick();
+    // Every room is the server's business: the authority hands it over instead of showing it itself.
+    expect(everywhere).toMatchObject([{ text: 'всем привет', all: true }]);
+    expect(got(owner)).toHaveLength(1);
+    owner.send({ type: 'ADMIN', cmd: { action: 'announce', text: 'я тоже', all: false } });
+    await tick();
+    expect(owner.received.at(-1)).toEqual({ type: 'ERROR', code: 'forbidden' });
+    expect(got(admin)).toHaveLength(1);
+    authority.close();
+  });
+
   it('staff get the owner powers anywhere and cannot be moderated', async () => {
     const access = { ...defaultAccess(OWNER.id), access: 'private' as const };
     const { authority } = room(access);

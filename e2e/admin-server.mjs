@@ -138,6 +138,31 @@ const seenAt = await guest.evaluate((id) => {
 }, adminId);
 check(seenAt && Math.hypot(seenAt.x - at.x, seenAt.z - at.z) < 0.1, '…right where the admin stands');
 
+// ── /say and /sayall ──
+const banner = (page) => page.evaluate(() => document.querySelector('.announce')?.textContent ?? null);
+await say(admin, '/say Через 5 минут перезапуск сервера');
+await sleep(900);
+const seen = await banner(guest);
+log('guest banner:', seen);
+check(seen?.includes('Через 5 минут перезапуск сервера') && seen.includes('@faygooich'), 'the guest sees the /say banner, signed');
+check((await chatLines(guest)).some((l) => l.includes('Объявление: Через 5 минут')), '…and it stays in the chat');
+await guest.screenshot({ path: `${OUT}/9-say-guest.png` });
+await guest.click('.announce');
+await sleep(600);
+check((await banner(guest)) === null, 'a click puts it away');
+// The admin goes to another subspace: /sayall still reaches the guest.
+await admin.evaluate((h) => window.__antiVoid.createSubspace('Вторая', h, null), `adm2_${sfx}`);
+await admin.waitForFunction((h) => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game?.session.client.room.get().handle === h, { timeout: 40000 }, `adm2_${sfx}`);
+await sleep(1500);
+await say(admin, '/sayall Всем привет из другой комнаты');
+await sleep(900);
+const far = await banner(guest);
+log('guest banner from afar:', far);
+check(far?.includes('Всем привет из другой комнаты') && far.includes('для всех'), '/sayall from another subspace reaches the guest');
+await guest.screenshot({ path: `${OUT}/10-sayall-guest.png` });
+await sleep(16000);
+check((await banner(guest)) === null, 'the banner goes away by itself');
+
 check(errors.length === 0, `no page errors (${errors.join(' | ')})`);
 for (const b of browsers) await b.close();
 log(failures ? `${failures} failed` : 'all good');

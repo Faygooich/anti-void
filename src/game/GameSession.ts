@@ -247,6 +247,10 @@ export class GameSession {
         this.remotes.setInfo(info);
         this.refreshPlayers();
       }),
+      client.events.on('announce', (a) => {
+        this.stores.announcement.set(a);
+        this.system('announce', a.text);
+      }),
       client.hidden.subscribe(() => {
         const hidden = client.hidden.get();
         this.refreshPlayers();
@@ -1014,9 +1018,11 @@ export class GameSession {
       case 'size':
         this.setSize(c.scale);
         return this.note('adminSize', String(c.scale));
+      case 'say':
+        return this.session.client.announce(c.text, c.all);
       default:
         // The rest need the server: they arrive step by step.
-        return this.note('adminSoon', c.kind === 'say' && c.all ? 'sayall' : c.kind);
+        return this.note('adminSoon', c.kind);
     }
   }
 

@@ -12,7 +12,7 @@ import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces,
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import type { Link } from './link';
-import { decodeChunk, messageOp, parseServerMessage, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
+import { decodeChunk, messageOp, parseServerMessage, type Announcement, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
   ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
@@ -24,6 +24,7 @@ export interface RoomClientEvents extends Record<string, unknown> {
   settingsResult: { ok: boolean; error: ErrorCode | null };
   kicked: KickReason;
   chat: ChatMessage;
+  announce: Announcement;
   guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
@@ -127,6 +128,11 @@ export class RoomClient {
   /** The admin's /hide (the authority ignores it from anyone else). */
   setHidden(on: boolean): void {
     this.send({ type: 'ADMIN', cmd: { action: 'hide', on } });
+  }
+
+  /** The admin's /say (this room) and /sayall (every room). */
+  announce(text: string, all: boolean): void {
+    this.send({ type: 'ADMIN', cmd: { action: 'announce', text, all } });
   }
 
   sendMove(s: PlayerState): void {
@@ -311,6 +317,9 @@ export class RoomClient {
         this.events.emit('ping', rtt);
         break;
       }
+      case 'ANNOUNCE':
+        this.events.emit('announce', msg.announcement);
+        break;
       case 'ADMIN_STATE':
         carryHidden = msg.hidden;
         this.hidden.set(msg.hidden);

@@ -18,7 +18,7 @@ import type { SubspaceData } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
-import { decodeChunk, opMessage, parseClientMessage, type AdminRequest, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeChunk, opMessage, parseClientMessage, type AdminRequest, type Announcement, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
 import { RateLimits, type RateKind } from './rateLimit';
 
@@ -50,6 +50,8 @@ export interface AuthorityHooks {
   onMemberSeen?(member: RoomMember): void;
   onWorldChanged?(subspace: Readonly<SubspaceData>, version: number): void;
   onPlayersChanged?(count: number): void;
+  /** The admin's /sayall: hand it to every running subspace (without it, only this one hears). */
+  announceAll?(announcement: Announcement): void;
   log?(message: string): void;
   guestbook?: GuestbookStore;
 }
@@ -667,7 +669,22 @@ export class RoomAuthority {
         this.send(session, { type: 'ADMIN_STATE', hidden: cmd.on });
         return;
       }
+      case 'announce': {
+        const text = cmd.text.replace(/\s+/g, ' ').trim().slice(0, LIMITS.maxChat);
+        if (!text) return;
+        const t = this.now();
+        const announcement: Announcement = { id: `a${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`, text, from: { name: info.name, username: info.username }, all: cmd.all };
+        this.hooks.log?.(`@${info.username || info.name} announced${cmd.all ? ' everywhere' : ''}: ${text}`);
+        if (cmd.all && this.hooks.announceAll) this.hooks.announceAll(announcement);
+        else this.announce(announcement);
+        return;
+      }
     }
+  }
+
+  /** Shows an announcement to everyone inside (invisible admins included). */
+  announce(announcement: Announcement): void {
+    this.broadcast({ type: 'ANNOUNCE', announcement });
   }
 
   // ── chat ────────────────────────────────────────────────────

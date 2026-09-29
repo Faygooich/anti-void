@@ -1515,3 +1515,33 @@ button.matia-chip {
     transform: rotate(-90deg);
   }
 }
+
+/* The admin's announcement: top centre, above the HUD and the controls line, readable at a glance. */
+.announce-wrap {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+  pointer-events: none;
+}
+.announce {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 20px;
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.announce-text {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}

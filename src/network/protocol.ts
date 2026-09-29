@@ -44,10 +44,22 @@ export interface PlayerSnapshot {
   state: PlayerState | null;
 }
 
-/** What the admin asks of the authority: /hide. */
-export type AdminRequest = { action: 'hide'; on: boolean };
+/** What the admin asks of the authority: /hide, /say and /sayall. */
+export type AdminRequest = { action: 'hide'; on: boolean } | { action: 'announce'; text: string; all: boolean };
 
-const adminRequestSchema: z.ZodType<AdminRequest> = z.discriminatedUnion('action', [z.object({ action: z.literal('hide'), on: z.boolean() })]);
+const adminRequestSchema: z.ZodType<AdminRequest> = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('hide'), on: z.boolean() }),
+  z.object({ action: z.literal('announce'), text: z.string().min(1).max(LIMITS.maxChat), all: z.boolean() }),
+]);
+
+/** The admin's announcement, shown as a banner over the game. */
+export interface Announcement {
+  id: string;
+  text: string;
+  from: { name: string; username: string };
+  /** Sent to every subspace, not only this one. */
+  all: boolean;
+}
 
 /** Client → authority. */
 export type ClientMessage =
@@ -140,7 +152,8 @@ export type ServerMessage =
   /** Everyone's connection: player id → round trip, ms (the Tab list shows it as bars). */
   | { type: 'PLAYERS_PING'; pings: Record<string, number> }
   /** The admin's own state as the authority keeps it: invisible or not. */
-  | { type: 'ADMIN_STATE'; hidden: boolean };
+  | { type: 'ADMIN_STATE'; hidden: boolean }
+  | { type: 'ANNOUNCE'; announcement: Announcement };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -327,6 +340,10 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
   z.object({ type: z.literal('ADMIN_STATE'), hidden: z.boolean() }),
+  z.object({
+    type: z.literal('ANNOUNCE'),
+    announcement: z.object({ id: pid, text: z.string().min(1).max(LIMITS.maxChat), from: z.object({ name: z.string().max(80), username: z.string().max(40) }), all: z.boolean() }),
+  }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({
