@@ -6,11 +6,19 @@ import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { setUnlit } from '../ambience/lightingChunk';
+import { DEFAULT_EDITOR_COLORS, editorColors, type EditorColors } from '../editor/editorColors';
 import { createSpriteGeometry, createSpriteMaterial, hasSoftAlpha, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 
-const SELECTED_TINT = new THREE.Color(0xdde6ff);
 const WHITE = new THREE.Color(0xffffff);
+/** The selected object's tint while editing: a light wash of the object marker's colour. */
+const SELECTED_TINT = new THREE.Color();
+function tintFrom(c: EditorColors): void {
+  if (c.object === DEFAULT_EDITOR_COLORS.object) SELECTED_TINT.setHex(0xdde6ff);
+  else SELECTED_TINT.copy(WHITE).lerp(new THREE.Color(c.object), 0.24);
+}
+tintFrom(editorColors.get());
+editorColors.subscribe(() => tintFrom(editorColors.get()));
 /** Opacity of hidden objects while the owner edits (so they can still be found). */
 const GHOST_OPACITY = 0.3;
 /**

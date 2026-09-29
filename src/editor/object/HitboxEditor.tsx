@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { editorColors, hexToRgb } from '../../game/editor/editorColors';
 import { frameRect } from '../../game/rendering/sprite';
 import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
@@ -27,6 +28,7 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [drag, setDrag] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  const accent = useStore(editorColors).accent;
   const hb = obj.hitbox;
   const frameAspect = obj.sprite.frameWidth / obj.sprite.frameHeight;
   const w = frameAspect >= 1 ? PREVIEW : Math.round(PREVIEW * frameAspect);
@@ -63,11 +65,13 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
       }
       const rects = hb.mode === 'sprite' || !hb.rects.length ? [{ x: 0, y: 0, w: 1, h: 1 }] : hb.rects;
       ctx.lineWidth = 1.5;
+      // The rectangles are in the editor's accent colour.
+      const [ar, ag, ab] = hexToRgb(accent);
       for (const r of rects) {
         const x = (obj.flipX ? 1 - r.x - r.w : r.x) * w;
         const y = (1 - r.y - r.h) * h;
-        ctx.fillStyle = 'rgba(116,130,238,0.18)';
-        ctx.strokeStyle = 'rgba(77,89,196,0.85)';
+        ctx.fillStyle = `rgba(${ar},${ag},${ab},0.18)`;
+        ctx.strokeStyle = `rgba(${Math.round(ar * 0.66)},${Math.round(ag * 0.68)},${Math.round(ab * 0.82)},0.85)`;
         ctx.fillRect(x, y, r.w * w, r.h * h);
         ctx.strokeRect(x + 0.5, y + 0.5, r.w * w - 1, r.h * h - 1);
       }
@@ -86,7 +90,7 @@ export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject
     }
     if (!url) imgRef.current = null;
     draw();
-  }, [url, hb, drag, w, h, obj.sprite.frameCount, obj.sprite.vertical, obj.flipX]);
+  }, [url, hb, drag, w, h, obj.sprite.frameCount, obj.sprite.vertical, obj.flipX, accent]);
 
   const point = (e: React.PointerEvent) => {
     const r = canvasRef.current!.getBoundingClientRect();

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useApp } from '../../app/App';
 import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
+import { accentVars, editorColors } from '../../game/editor/editorColors';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
@@ -21,6 +22,7 @@ import { debounce } from '../../utils/timing';
 import { checkObjectSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
 import { BlinkieSection } from './BlinkieSection';
+import { EditorColorsMenu } from './EditorColorsMenu';
 import { GlowSection } from './GlowSection';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
@@ -379,6 +381,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
   const cameraLocked = useStore(game.stores.cameraLocked);
+  const accent = useStore(editorColors).accent;
+  const [colorsOpen, setColorsOpen] = useState(false);
   const [choosing, setChoosing] = useState(props.startWith === 'choose');
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
@@ -470,15 +474,27 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   };
 
   return (
-    <aside className="object-panel card float-in">
+    <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties}>
       <div className="row">
         <h2 className="h2 grow" style={{ fontSize: 17 }}>
           {choosing ? t('chooseObjectKind') : tab === 'room' ? t('roomLook') : t('objectsList')}
         </h2>
+        <Button
+          variant={colorsOpen ? 'accent' : 'ghost'}
+          className="btn-icon"
+          data-editor-colors-toggle
+          aria-pressed={colorsOpen}
+          onClick={() => setColorsOpen(!colorsOpen)}
+          aria-label={t('editorColors')}
+          title={t('editorColors')}
+        >
+          <Icon name="palette" />
+        </Button>
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
         </Button>
       </div>
+      {colorsOpen && <EditorColorsMenu onClose={() => setColorsOpen(false)} />}
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <span className="tiny muted grow">{cameraLocked ? t('cameraLockedHint') : t(touch ? 'cameraPanHintTouch' : 'cameraPanHint')}</span>
         <Button

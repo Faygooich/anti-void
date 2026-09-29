@@ -1016,6 +1016,60 @@ button.matia-chip {
   box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent);
 }
 
+/* The editor's colours: a small card over the top of the editor panel. */
+.editor-colors {
+  position: absolute;
+  top: 60px;
+  left: 8px;
+  right: 8px;
+  z-index: 6;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100% - 72px);
+  overflow-y: auto;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-lift);
+}
+.editor-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.editor-color-row > span {
+  flex: 1 0 80px;
+}
+.editor-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The last swatch opens the free picker: a rainbow until a colour of its own is chosen. */
+.swatch-own {
+  position: relative;
+  overflow: hidden;
+  background: conic-gradient(#ff6b6b, #ffd166, #3ecf7a, #2fb8d6, #7482ee, #e96bd3, #ff6b6b);
+}
+.swatch-own input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.swatch-own[data-on='true'] {
+  box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent);
+}
+.swatch-own:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* ── drag and drop ───────────────────────────────────────────── */
 .drop-zone {
   position: relative;

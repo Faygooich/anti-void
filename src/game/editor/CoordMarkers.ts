@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surfaceFrame, surfacePoint } from '../../model/walls';
 import type { RoomDimensions, SurfaceId } from '../../types/subspace';
+import { editorColors } from './editorColors';
 
 /** What a marker stands for; each has its own colour so several can be told apart at a glance. */
 export type MarkerTone = 'spawn' | 'object' | 'matia' | 'arrival' | 'ghost';
@@ -15,13 +16,10 @@ export type CoordMarker =
   | { kind: 'space'; x: number; y: number; z: number; label: string; tone: MarkerTone }
   | { kind: 'surface'; surface: SurfaceId; x: number; y: number; label: string; tone: MarkerTone };
 
-const TONES: Record<MarkerTone, number> = {
-  spawn: 0x3ecf7a,
-  object: 0x7482ee,
-  matia: 0xff9d3b,
-  arrival: 0xe96bd3,
-  ghost: 0xffffff,
-};
+/** A tone's colour: the ghost is always white, the rest are the player's editor colours. */
+function toneColor(tone: MarkerTone): number {
+  return tone === 'ghost' ? 0xffffff : parseInt(editorColors.get()[tone].slice(1), 16);
+}
 
 /** A floor marker's beam, metres: tall enough to find it behind furniture. */
 const BEAM = 1.6;
@@ -73,7 +71,7 @@ class MarkerView {
   private disposables: { dispose(): void }[] = [];
 
   constructor(m: CoordMarker, room: RoomDimensions) {
-    const color = TONES[m.tone];
+    const color = toneColor(m.tone);
     const ghost = m.tone === 'ghost';
     const ringGeo = new THREE.RingGeometry(0.2, 0.3, 48);
     const ringMat = material(color, ghost ? 0.55 : 0.9);
@@ -159,10 +157,13 @@ export class CoordMarkers {
   private ghostKey = '';
   private shownKey = '';
   private room: RoomDimensions;
+  private offColors: () => void;
 
   constructor(room: RoomDimensions) {
     this.room = room;
     this.group.visible = false;
+    // New editor colours: draw everything again in them.
+    this.offColors = editorColors.subscribe(() => this.setRoom(this.room));
   }
 
   set(owner: string, list: CoordMarker[] | null): void {
@@ -218,6 +219,7 @@ export class CoordMarkers {
   }
 
   dispose(): void {
+    this.offColors();
     for (const v of this.views) v.dispose();
     this.ghost?.dispose();
     this.views = [];
