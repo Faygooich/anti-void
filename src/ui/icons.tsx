@@ -11,6 +11,18 @@ const PATHS = {
       <path d="M9 5l2 2" />
     </>
   ),
+  undo: (
+    <>
+      <path d="M5 6.5h5a3 3 0 010 6H7" />
+      <path d="M7.5 4L5 6.5 7.5 9" />
+    </>
+  ),
+  redo: (
+    <>
+      <path d="M11 6.5H6a3 3 0 000 6h3" />
+      <path d="M8.5 4L11 6.5 8.5 9" />
+    </>
+  ),
   up: <path d="M8 13V3M4 7l4-4 4 4" />,
   down: <path d="M8 3v10M4 9l4 4 4-4" />,
   left: <path d="M13 8H3M7 4L3 8l4 4" />,

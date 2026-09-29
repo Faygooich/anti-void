@@ -95,9 +95,15 @@ export function RoomAmbienceForm(props: { game: GameSession; assets: AssetStore 
     };
     const a = client.state.events.on('op', ({ op }) => op.op === 'ambienceSet' && sync());
     const b = client.state.events.on('reset', sync);
+    // Before an undo: send what is still in flight, then show what the room becomes.
+    const c = client.history.events.on('flush', () => {
+      send.flush();
+      lastLocalEdit.current = 0;
+    });
     return () => {
       a();
       b();
+      c();
       send.flush();
     };
   }, [client, send]);

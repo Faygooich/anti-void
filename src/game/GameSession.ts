@@ -210,7 +210,9 @@ export class GameSession {
 
     // Esc lets go of a spot being picked in the editor.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.placeHandler && this.stores.editor.get().active) this.setPlacing(null);
+      if (e.key !== 'Escape' || !this.placeHandler || !this.stores.editor.get().active) return;
+      e.preventDefault();
+      this.setPlacing(null);
     };
     window.addEventListener('keydown', onKey);
     this.unsubs.push(() => window.removeEventListener('keydown', onKey));

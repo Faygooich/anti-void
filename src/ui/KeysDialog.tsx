@@ -19,6 +19,20 @@ const ADMIN_GROUP: Group = { id: 'admin', actions: ['flyDown'] };
 
 type Slot = { action: KeyAction; slot: 0 | 1 };
 
+/** ⌘ on a Mac, Ctrl elsewhere — the editor takes either. */
+const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+
+/** The room editor's keys: fixed, shown for reference. */
+const EDITOR_KEYS = [
+  { id: 'undo', keys: `${MOD}+Z` },
+  { id: 'redo', keys: `${MOD}+Y · ${MOD}+Shift+Z` },
+  { id: 'copy', keys: `${MOD}+C` },
+  { id: 'paste', keys: `${MOD}+V` },
+  { id: 'duplicate', keys: `${MOD}+D` },
+  { id: 'delete', keys: 'Del · Backspace' },
+  { id: 'deselect', keys: 'Esc' },
+] as const;
+
 /**
  * Menu → Keys (in a subspace and on the home screen, PC only): every game action with a main
  * and a spare key. Click a slot, press the new key; a key taken from another action says so.
@@ -102,6 +116,18 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
               ))}
             </section>
           ))}
+          <section className="keys-group">
+            <div className="keys-row keys-head tiny muted">
+              <span>{t('keysGroup_editor')}</span>
+              <span className="keys-fixed-note">{t('keysEditorNote')}</span>
+            </div>
+            {EDITOR_KEYS.map((k) => (
+              <div key={k.id} className="keys-row">
+                <span className="small">{t(`editorKey_${k.id}`)}</span>
+                <span className="key-fixed">{k.keys}</span>
+              </div>
+            ))}
+          </section>
         </div>
         <div className="keys-note tiny" aria-live="polite">
           {note}

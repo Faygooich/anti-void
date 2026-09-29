@@ -11,6 +11,7 @@ import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, Moderatio
 import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
+import { EditHistory } from './EditHistory';
 import type { Link } from './link';
 import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
 
@@ -56,6 +57,8 @@ let carryHidden = false;
 export class RoomClient {
   readonly events = new Emitter<RoomClientEvents>();
   readonly state: SharedSubspaceState;
+  /** Your own room edits, for the editor's Ctrl+Z. */
+  readonly history: EditHistory;
   readonly room = new Store<RoomInfo>({ id: '', handle: '', name: '' });
   readonly role = new Store<PlayerRole>('guest');
   /** The admin's /hide, as the authority confirmed it. */
@@ -87,6 +90,14 @@ export class RoomClient {
     placeholder: SubspaceData,
   ) {
     this.state = new SharedSubspaceState(placeholder, 0);
+    this.history = new EditHistory(this.state, {
+      createObject: (object) => this.send({ type: 'OBJECT_CREATE', object }),
+      updateObject: (object) => this.send({ type: 'OBJECT_UPDATE', object }),
+      deleteObject: (id) => this.send({ type: 'OBJECT_DELETE', id }),
+      setSurfaces: (surfaces) => this.send({ type: 'SURFACES', surfaces }),
+      setSpawn: (spawn) => this.send({ type: 'SPAWN', spawn }),
+      setAmbience: (ambience) => this.send({ type: 'AMBIENCE', ambience }),
+    });
     link.onMessage = (data) => {
       if (typeof data === 'string') {
         const msg = parseServerMessage(data);
@@ -155,18 +166,22 @@ export class RoomClient {
   }
 
   createObject(object: SubspaceObject): void {
+    this.history.objectCreated(object);
     this.send({ type: 'OBJECT_CREATE', object });
   }
 
   updateObject(object: SubspaceObject): void {
+    this.history.objectUpdated(object);
     this.send({ type: 'OBJECT_UPDATE', object });
   }
 
   deleteObject(id: string): void {
+    this.history.objectDeleted(id);
     this.send({ type: 'OBJECT_DELETE', id });
   }
 
   replaceRoom(subspace: SubspaceData): void {
+    this.history.clear();
     this.send({ type: 'ROOM_REPLACE', subspace });
   }
 
@@ -175,10 +190,12 @@ export class RoomClient {
   }
 
   setSurfaces(surfaces: RoomSurfaces): void {
+    this.history.surfacesSet(surfaces);
     this.send({ type: 'SURFACES', surfaces });
   }
 
   setSpawn(spawn: Vec2): void {
+    this.history.spawnSet(spawn);
     this.send({ type: 'SPAWN', spawn });
   }
 
@@ -187,6 +204,7 @@ export class RoomClient {
   }
 
   setAmbience(ambience: RoomAmbience): void {
+    this.history.ambienceSet(ambience);
     this.send({ type: 'AMBIENCE', ambience });
   }
 

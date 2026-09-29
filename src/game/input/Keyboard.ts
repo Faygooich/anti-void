@@ -2,6 +2,8 @@ import { actionOf, keybinds, type KeyAction } from './keybinds';
 
 export type { KeyAction };
 
+const MODIFIERS = ['ControlLeft', 'ControlRight', 'MetaLeft', 'MetaRight', 'ShiftLeft', 'ShiftRight', 'AltLeft', 'AltRight'];
+
 function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
@@ -21,6 +23,8 @@ export class Keyboard {
 
   private onDown = (e: KeyboardEvent) => {
     if (!this.enabled || isTyping(e.target)) return;
+    // Ctrl+Z, Ctrl+D… are shortcuts, not Z or D held down (the camera would turn or slide).
+    if ((e.ctrlKey || e.metaKey) && !MODIFIERS.includes(e.code)) return;
     // A bound key is the game's, not the page's (no scrolling on Space or arrows, no Firefox
     // quick find on "/"); Enter still presses a focused button, and Ctrl/Alt/⌘ stay the browser's.
     const bound = !e.ctrlKey && !e.altKey && !e.metaKey && actionOf(e.code) !== null;

@@ -76,6 +76,16 @@ function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): SubspaceObje
   return { ...back, local };
 }
 
+/** Ctrl+C in the editor: an object to paste, here or in another room (for as long as the tab is open). */
+let copied: SubspaceObject | null = null;
+
+/** Keys that go to a field being typed into (its own Ctrl+Z, Backspace…), not to the editor. */
+function typingIn(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
+  return target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type);
+}
+
 /** Applies a change to the latest version of an object (not a copy captured before an await). */
 export type ObjectUpdate = (id: string, fn: (o: SubspaceObject) => SubspaceObject) => void;
 
@@ -389,6 +399,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
+  const depth = useStore(client.history.depth);
   const spawn = useSpawn(game);
   const groups = useMemo(() => groupsOf(objects), [objects]);
   const openGroup = editor.groupId ? (groups.get(editor.groupId) ?? null) : null;
@@ -401,9 +412,15 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     const sync = () => setObjects(client.state.subspace.objects);
     const a = client.state.events.on('op', sync);
     const b = client.state.events.on('reset', sync);
+    // Before an undo: send the slider still in flight, then show whatever the object becomes.
+    const c = client.history.events.on('flush', () => {
+      send.flush();
+      lastLocalEdit.current = 0;
+    });
     return () => {
       a();
       b();
+      c();
       send.flush();
     };
   }, [client, send]);
@@ -470,14 +487,82 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             : createSpatialObject(t('newObject'), p.x, p.z);
     client.createObject(obj);
     setChoosing(false);
-    // The authority confirms asynchronously; select as soon as the object exists.
+    selectWhenMade(obj.id);
+  };
+
+  /** The authority confirms asynchronously; select as soon as the object exists. */
+  const selectWhenMade = (id: string) => {
     const off = client.state.events.on('op', ({ op }) => {
-      if (op.op === 'objectCreate' && op.object.id === obj.id) {
+      if (op.op === 'objectCreate' && op.object.id === id) {
         off();
-        game.select(obj.id);
+        game.select(id);
       }
     });
   };
+
+  const duplicate = (o: SubspaceObject) => {
+    const copy = duplicateObject(o);
+    client.createObject(copy);
+    selectWhenMade(copy.id);
+  };
+
+  const remove = (id: string) => {
+    client.deleteObject(id);
+    game.select(null);
+  };
+
+  const replay = (redo: boolean) => {
+    const done = redo ? client.history.redo() : client.history.undo();
+    if (!done) return;
+    setChoosing(false);
+    if (!done.objectId) setTab('room');
+    else if (done.exists) game.select(done.objectId);
+    else if (game.stores.editor.get().selectedId === done.objectId) game.select(null);
+  };
+
+  // The editor's keys: Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z), Ctrl+C / Ctrl+V, Ctrl+D, Delete, Esc.
+  const keyState = useRef({ choosing, tab });
+  keyState.current = { choosing, tab };
+  const keyActions = useRef({ duplicate, remove, replay, selectWhenMade });
+  keyActions.current = { duplicate, remove, replay, selectWhenMade };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || typingIn(e.target) || document.querySelector('.dialog-backdrop')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const act = keyActions.current;
+      const { choosing, tab } = keyState.current;
+      const selected = !choosing && tab === 'objects' ? draftRef.current : null;
+      const code = e.code;
+      if (mod && (code === 'KeyZ' || code === 'KeyY')) {
+        e.preventDefault();
+        act.replay(code === 'KeyY' || e.shiftKey);
+      } else if (mod && code === 'KeyD' && selected) {
+        e.preventDefault();
+        if (!e.repeat) act.duplicate(selected);
+      } else if (mod && code === 'KeyC' && selected && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copied = structuredClone(selected);
+      } else if (mod && code === 'KeyV' && copied) {
+        e.preventDefault();
+        if (e.repeat) return;
+        const next = duplicateObject(copied);
+        const pasted = next.unbounded ? next : intoRoom(next, client.state.subspace.room);
+        // Pasting again puts the next copy a step further, not on top of this one.
+        copied = pasted;
+        client.createObject(pasted);
+        setChoosing(false);
+        setTab('objects');
+        act.selectWhenMade(pasted.id);
+      } else if (!mod && (code === 'Delete' || code === 'Backspace') && selected) {
+        e.preventDefault();
+        if (!e.repeat) act.remove(selected.id);
+      } else if (!mod && code === 'Escape' && game.stores.editor.get().selectedId) {
+        game.select(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [client, game]);
 
   return (
     <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties}>
@@ -515,14 +600,22 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </Button>
       </div>
       {!choosing && (
-        <Segmented<'objects' | 'room'>
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'objects', label: t('tabObjects') },
-            { value: 'room', label: t('tabRoom') },
-          ]}
-        />
+        <div className="row editor-tabs">
+          <Segmented<'objects' | 'room'>
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'objects', label: t('tabObjects') },
+              { value: 'room', label: t('tabRoom') },
+            ]}
+          />
+          <Button variant="ghost" className="btn-icon" disabled={!depth.undo} onClick={() => replay(false)} aria-label={t('editorUndo')} title={t('editorUndo')}>
+            <Icon name="undo" />
+          </Button>
+          <Button variant="ghost" className="btn-icon" disabled={!depth.redo} onClick={() => replay(true)} aria-label={t('editorRedo')} title={t('editorRedo')}>
+            <Icon name="redo" />
+          </Button>
+        </div>
       )}
 
       {choosing ? (
@@ -604,18 +697,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <MemberNote game={game} obj={draft} objects={objects} />
               <ObjectForm obj={draft} set={set} update={update} game={game} assets={props.assets} />
               <div className="row-wrap">
-                <Button size="sm" onClick={() => client.createObject(duplicateObject(draft))}>
+                <Button size="sm" title="Ctrl+D" onClick={() => duplicate(draft)}>
                   {t('duplicate')}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="btn-quiet-danger"
-                  onClick={() => {
-                    client.deleteObject(draft.id);
-                    game.select(null);
-                  }}
-                >
+                <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => remove(draft.id)}>
                   {t('deleteObject')}
                 </Button>
               </div>
