@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
+import { paddedPixels } from './edgePadding';
 import { decodeGifAsync, frameAt, isGif, type DecodedGif } from './gif';
 import { paintBlinkie } from './blinkie';
 import { paintPlaceholder, paintShadow, type PlaceholderShape } from './placeholders';
@@ -155,7 +156,7 @@ export class TextureCache {
   }
 
   private placeholder(shape: PlaceholderShape, w: number, h: number): THREE.Texture {
-    const tex = new THREE.CanvasTexture(paintPlaceholder(shape, w, h));
+    const tex = smoothTexture(paintPlaceholder(shape, w, h));
     this.configure(tex, false);
     return tex;
   }
@@ -188,11 +189,12 @@ export class TextureCache {
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const gif = isGif(bytes) ? await decodeGifAsync(bytes) : null;
     if (gif && !this.entries.has(key)) return;
+    const pixelArt = key.endsWith(':n');
     let tex: THREE.Texture;
     let anim: AtlasAnimation | null = null;
     if (gif) {
       const atlas = buildAtlas(gif);
-      tex = new THREE.CanvasTexture(atlas.canvas);
+      tex = pixelArt ? new THREE.CanvasTexture(atlas.canvas) : smoothTexture(atlas.canvas);
       anim = atlas.anim;
     } else {
       const url = await this.assets.url(assetId);
@@ -204,11 +206,11 @@ export class TextureCache {
       } catch {
         return; // undecodable: keep the placeholder
       }
-      tex = new THREE.Texture(img);
+      tex = pixelArt ? new THREE.Texture(img) : smoothTexture(img, img.naturalWidth, img.naturalHeight);
     }
     const current = this.entries.get(key);
     if (!current) return;
-    this.configure(tex, key.endsWith(':n'));
+    this.configure(tex, pixelArt);
     const old = current.texture;
     current.texture = tex;
     current.anim = anim;
@@ -216,6 +218,16 @@ export class TextureCache {
     for (const l of current.listeners) l(tex);
     old.dispose();
   }
+}
+
+/**
+ * A texture for smoothly filtered artwork: its transparent pixels take the colour of the nearest
+ * visible ones, so filtering and mipmaps don't blend the white (or black) left there into the
+ * edges. Pixel art is sampled nearest and needs none of it.
+ */
+function smoothTexture(source: HTMLCanvasElement | HTMLImageElement, w = source.width, h = source.height): THREE.Texture {
+  const pixels = paddedPixels(source, w, h);
+  return pixels ? new THREE.Texture(pixels) : new THREE.CanvasTexture(source);
 }
 
 /** Packs the frames of a GIF into a grid on one canvas (scaled down if it would be too big). */

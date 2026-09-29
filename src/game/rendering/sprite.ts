@@ -91,25 +91,33 @@ const softImages = new WeakMap<object, boolean>();
  * just a cut-out edge. Checked once per image; anything unreadable counts as translucent.
  */
 export function hasSoftAlpha(texture: THREE.Texture): boolean {
-  const img = texture.image as (CanvasImageSource & { width: number; height: number }) | null;
+  const img = texture.image as ((CanvasImageSource | ImageData) & { width: number; height: number }) | null;
   if (!img || !img.width || !img.height) return false;
   const known = softImages.get(img);
   if (known !== undefined) return known;
   let soft = true;
   try {
     const k = Math.min(1, SOFT_SCAN_SIDE / Math.max(img.width, img.height));
-    const w = Math.max(1, Math.round(img.width * k));
-    const h = Math.max(1, Math.round(img.height * k));
-    const cv = document.createElement('canvas');
-    cv.width = w;
-    cv.height = h;
-    const c = cv.getContext('2d', { willReadFrequently: true })!;
-    c.imageSmoothingEnabled = false;
-    c.drawImage(img, 0, 0, w, h);
-    const data = c.getImageData(0, 0, w, h).data;
+    let data: Uint8ClampedArray;
+    // Smooth artwork is already its own pixels (see TextureCache): every step-th texel is enough.
+    let step = 4;
+    if (img instanceof ImageData) {
+      data = img.data;
+      step = 4 * Math.max(1, Math.floor(1 / (k * k)));
+    } else {
+      const w = Math.max(1, Math.round(img.width * k));
+      const h = Math.max(1, Math.round(img.height * k));
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      const c = cv.getContext('2d', { willReadFrequently: true })!;
+      c.imageSmoothingEnabled = false;
+      c.drawImage(img, 0, 0, w, h);
+      data = c.getImageData(0, 0, w, h).data;
+    }
     let visible = 0;
     let partial = 0;
-    for (let i = 3; i < data.length; i += 4) {
+    for (let i = 3; i < data.length; i += step) {
       const a = data[i]!;
       if (a < 8) continue;
       visible++;
