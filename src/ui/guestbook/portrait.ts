@@ -70,7 +70,8 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
   // Draw layers as in-game: a headwear on a lower layer than the head goes behind it; on the
   // same layer it wins the tie (it comes after the head in bone order) and sits on top.
   const hatBehind = layout.parts.hat.layer < layout.parts.head.layer;
-  if (!hatBehind) drawHead();
+  const headShown = layout.parts.head.visible;
+  if (!hatBehind && headShown) drawHead();
   if (hatFrame) {
     const { bitmap: hatBitmap, src: hatSrc, flipX: hatFlipX } = hatFrame;
     // Convert the skeleton's character-unit sizes into this canvas's pixel scale via the head,
@@ -97,6 +98,6 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
     }
     hatBitmap.close();
   }
-  if (hatBehind) drawHead();
+  if (hatBehind && headShown) drawHead();
   return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
 }

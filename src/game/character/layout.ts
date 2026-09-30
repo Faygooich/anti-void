@@ -101,7 +101,12 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   const head = parts.head;
   const hat = parts.hat;
   // Headwear worn over the head counts toward the height (name labels stay above it).
-  const headTop = Math.max(head.joint.y + (1 - head.anchor.y) * head.height, hat.visible ? head.joint.y + hat.joint.y + (1 - hat.anchor.y) * hat.height : -Infinity);
-  const torsoTop = (1 - torso.anchor.y) * torso.height;
-  return { parts, hipY, totalHeight: hipY + Math.max(torsoTop, headTop), scale: p.height };
+  const headTop = Math.max(
+    head.visible ? head.joint.y + (1 - head.anchor.y) * head.height : -Infinity,
+    hat.visible ? head.joint.y + hat.joint.y + (1 - hat.anchor.y) * hat.height : -Infinity,
+  );
+  const torsoTop = torso.visible ? (1 - torso.anchor.y) * torso.height : -Infinity;
+  // With everything on top switched off the body (even an invisible one) still has a height for labels.
+  const top = Math.max(torsoTop, headTop);
+  return { parts, hipY, totalHeight: hipY + (Number.isFinite(top) ? top : (1 - torso.anchor.y) * torso.height), scale: p.height };
 }

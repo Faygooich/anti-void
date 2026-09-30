@@ -73,6 +73,8 @@ export const en: Record<MessageKey, string> = {
   pixelArt: 'Pixel art (no smoothing)',
   hasTail: 'Has a tail',
   hasHat: 'Has headwear',
+  partShown: 'Show this body part',
+  partShownHint: 'A part that is off is invisible, but the others stay where they are and move as before.',
   advanced: 'More',
   anchor: 'Anchor point',
   offset: 'Offset',

@@ -24,7 +24,7 @@ export type FrameState = (typeof FRAME_STATES)[number];
 
 export interface BodyPartData {
   id: BodyPartId;
-  /** Only the tail can be switched off. */
+  /** Off = the part is invisible; its bone stays, so the parts hung on it keep their place. */
   enabled: boolean;
   /** One source frame is `sprite.frameWidth × sprite.frameHeight` px; uploads must match. */
   sprite: SpriteSheet;

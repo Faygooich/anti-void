@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Кнопка со стрелками рядом с «Очистить» открывает рисунок на весь экран. Там его можно увеличивать колёсиком или двумя пальцами.',
         'Незаконченный рисунок больше не пропадёт случайно: перед закрытием игра спросит.',
         'А в действии «Показать текст» есть галочка «Подставлять {переменные}»: {имя} заменится значением переменной объекта или сабспейса. Имена у них теперь не могут совпадать.',
+        'А в редакторе персонажа любую часть тела Матии можно отключить: она станет невидимой, а остальные останутся на местах.',
       ],
     },
     en: {
@@ -35,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'The arrows button next to «Clear» opens the drawing over the whole screen. There you can zoom in with the wheel or two fingers.',
         'An unfinished drawing won’t get lost by accident any more: the game asks before closing it.',
         'And the «Show text» action has a «Fill in {variables}» tick: {name} becomes the value of the object’s or the subspace’s variable. Their names can no longer match.',
+        'And in the character editor any part of a Матия’s body can be switched off: it turns invisible while the others stay where they are.',
       ],
     },
   },

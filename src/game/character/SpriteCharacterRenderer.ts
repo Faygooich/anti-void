@@ -197,7 +197,8 @@ export class SpriteCharacterRenderer {
       const part = layout.parts[id];
       const node = this.nodes[id];
       const src = character.parts[part.source];
-      node.joint.visible = part.visible;
+      // Only the picture goes: the joint carries the parts hung on it (arms, head, hat on the torso…).
+      node.mesh.visible = part.visible;
       node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, 0);
       node.layer = part.layer;
       node.shownLayer = Number.NaN;
@@ -340,7 +341,7 @@ export class SpriteCharacterRenderer {
 
   /** The body part under a ray (the front-most one), or null. Mirrored parts count as themselves. */
   pickPart(raycaster: THREE.Raycaster): BodyPartId | null {
-    const meshes = BONE_ORDER.filter((id) => this.nodes[id].joint.visible).map((id) => this.nodes[id].mesh);
+    const meshes = BONE_ORDER.filter((id) => this.nodes[id].mesh.visible).map((id) => this.nodes[id].mesh);
     this.root.updateMatrixWorld(true);
     const hits = raycaster.intersectObjects(meshes, false);
     if (!hits.length) return null;
@@ -493,7 +494,7 @@ export class SpriteCharacterRenderer {
     // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
     const torsoLayer = n.torso.layer;
     // "Over the head" includes headwear worn over it, so a hand can hold the cap.
-    const headLayer = n.hat.joint.visible ? Math.max(n.head.layer, n.hat.layer) : n.head.layer;
+    const headLayer = n.hat.mesh.visible ? Math.max(n.head.layer, n.hat.layer) : n.head.layer;
     const armLayer = (id: BodyPartId, o: number) =>
       o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer;
     const layerL = armLayer('leftArm', pose.armLLayer);
