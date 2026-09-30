@@ -125,6 +125,63 @@ const PATHS = {
       <circle cx="10.3" cy="5.6" r=".5" />
     </>
   ),
+  expand: <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />,
+  collapse: <path d="M13.5 2.5L9.5 6.5M9.5 3.5v3h3M2.5 13.5l4-4M3.5 9.5h3v3" />,
+  chat: <path d="M3 3.5h10a1 1 0 011 1v6a1 1 0 01-1 1H7.5l-3 2.5v-2.5H3a1 1 0 01-1-1v-6a1 1 0 011-1z" />,
+  // The drawing editor's tools.
+  pixelPen: (
+    <>
+      <path d="M2.5 13.5h3v-3h3v-3h3v-3h2" />
+      <path d="M2.5 13.5v-3h3" />
+    </>
+  ),
+  marker: (
+    <>
+      <path d="M6 10l5.5-5.5 2 2L8 12z" />
+      <path d="M6 10l-1.5 3.5L8 12" />
+      <path d="M9.5 13.5h4" />
+    </>
+  ),
+  softBrush: (
+    <>
+      <path d="M13.5 2.5L8.5 7.5" />
+      <path d="M8.5 7.5c-1.6-.7-3.4.2-3.7 1.9-.3 1.7-1 2.8-2.3 3.6 2.4.5 4.8-.1 5.9-1.7.8-1.2.9-2.6.1-3.8z" />
+    </>
+  ),
+  eraser: (
+    <>
+      <path d="M3 10.3l6.3-6.3a1.4 1.4 0 012 0l2 2a1.4 1.4 0 010 2L7.6 13.7H5.4z" />
+      <path d="M5.6 7.7l3.7 3.7M7.6 13.7h6" />
+    </>
+  ),
+  line: (
+    <>
+      <path d="M4.2 11.8l7.6-7.6" />
+      <circle cx="3.3" cy="12.7" r="1.2" />
+      <circle cx="12.7" cy="3.3" r="1.2" />
+    </>
+  ),
+  shapes: (
+    <>
+      <path d="M2.5 7h6v6.5h-6z" />
+      <circle cx="10.5" cy="5.5" r="3" />
+    </>
+  ),
+  rect: <path d="M3 4h10v8H3z" />,
+  ellipse: <ellipse cx="8" cy="8" rx="5.5" ry="4" />,
+  bucket: (
+    <>
+      <path d="M7 2.8l5 5-4.3 4.3a1.4 1.4 0 01-2 0L2.8 9.2a1.4 1.4 0 010-2z" />
+      <path d="M2.6 8.2H12" />
+      <path d="M13.5 10.2c.7 1 1.1 1.7 1.1 2.2a1.1 1.1 0 01-2.2 0c0-.5.4-1.2 1.1-2.2z" />
+    </>
+  ),
+  pipette: (
+    <>
+      <path d="M9.4 4.1l2-2a1.6 1.6 0 012.4 2.4l-2 2" />
+      <path d="M8.2 3.9l3.9 3.9M10.8 6.5l-6 6-2.3.6.6-2.3 6-6" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

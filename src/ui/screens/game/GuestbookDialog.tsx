@@ -7,6 +7,7 @@ import type { GuestbookEntry } from '../../../types/room';
 import { GuestbookView } from '../../guestbook/GuestbookView';
 import { useStore } from '../../hooks';
 import { Dialog } from '../../primitives/Dialog';
+import { DrawingChat } from './DrawingChat';
 
 const ERRORS: Partial<Record<ErrorCode, MessageKey>> = { tooFast: 'gbTooFast', guestbookOff: 'gbOff', invalid: 'gbEmpty' };
 
@@ -62,6 +63,7 @@ export function GuestbookDialog(props: { game: GameSession }) {
             character={character}
             myHandles={(lists?.mine ?? []).map((s) => s.handle).filter((h) => h !== room.handle)}
             onPost={post}
+            drawingExtra={<DrawingChat game={props.game} />}
             onDelete={(id) => client.deleteGuestbook(id)}
             onVisit={(handle) => {
               setOpen(false);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
@@ -11,7 +11,7 @@ import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEdito
 import { UserLink } from '../profile/UserLink';
 import { renderPortrait } from './portrait';
 
-/** A guestbook drawing's canvas, px (the server and the entries expect this size). */
+/** A guestbook drawing's canvas as shown, px (the PNG is twice that; entries show it this size). */
 const DRAWING_W = 240;
 const DRAWING_H = 144;
 
@@ -75,6 +75,8 @@ export function GuestbookView(props: {
   onPost(draft: GuestbookDraft): Promise<MessageKey | null>;
   onDelete(id: string): void;
   onVisit(handle: string): void;
+  /** Shown with the drawing when it is open over the whole screen (the room's chat). */
+  drawingExtra?: ReactNode;
 }) {
   const { t } = useI18n();
   const [text, setText] = useState('');
@@ -133,7 +135,7 @@ export function GuestbookView(props: {
               }}
             />
           </div>
-          {drawingOn && <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} />}
+          {drawingOn && <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} fullscreenExtra={props.drawingExtra} />}
           {props.myHandles.length > 0 && (
             <Select<string>
               label={t('gbLink')}

@@ -446,7 +446,7 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
           onChange={setStyle}
         />
         <div className="pf-sticker-pad-wrap" data-style={style} onPointerDown={() => setEmpty(false)}>
-          <DrawingEditor ref={pad} image={picture} width={STICKER_SIDE} height={STICKER_SIDE} className="pf-sticker-pad" />
+          <DrawingEditor ref={pad} image={picture} width={STICKER_SIDE} height={STICKER_SIDE} className={`pf-sticker-pad pf-sticker-pad-${style}`} />
         </div>
         <div>
           <Button size="sm" variant="ghost" onClick={() => void pickFile('image/png,image/webp,image/jpeg,image/gif').then((f) => f && setPicture(f))}>

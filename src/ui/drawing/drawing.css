@@ -19,16 +19,17 @@
 }
 .draw-tools {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 3px;
   gap: 2px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--surface-sunk);
 }
 .draw-tool {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -50,18 +51,397 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+.touch .draw-tool {
+  width: 40px;
+  height: 40px;
+}
+/* ↶ ↷ «Очистить»: on the right, also when they wrap onto a line of their own. */
+.draw-history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.draw-stage {
+  position: relative;
+  align-self: flex-start;
+  width: 100%;
+  max-width: 360px;
+}
+.draw-stage .draw-canvas {
+  max-width: none;
+}
+/* The brush's size under the mouse (on a phone the finger covers it anyway). */
+.draw-ring {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(44, 42, 39, 0.55);
+  pointer-events: none;
+}
+.draw-ring[data-square] {
+  border-radius: 1px;
+}
 .draw-colors {
   gap: 6px;
 }
-.draw-size {
+.draw-any {
+  background: conic-gradient(#ff6b6b, #ffd166, #3ecf7a, #2fb8d6, #7482ee, #e96bd3, #ff6b6b);
+}
+.draw-any[aria-expanded='true'] {
+  box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent);
+}
+.draw-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--line-strong);
+}
+.draw-recent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.swatch.swatch-sm {
+  width: 18px;
+  height: 18px;
+}
+.touch .swatch.swatch-sm {
+  width: 26px;
+  height: 26px;
+}
+.draw-preview {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.draw-preview > span {
+  display: block;
+  border-radius: 50%;
+  outline: 1px dashed transparent;
+}
+.draw-preview > span[data-square] {
+  border-radius: 1px;
+}
+.draw-preview > span[style*='transparent'] {
+  outline-color: var(--ink-soft);
+}
+.draw-slider {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.draw-size input {
-  width: 90px;
+.draw-slider input {
+  width: 96px;
 }
-.touch .draw-tool {
-  width: 40px;
-  height: 40px;
+.draw-value {
+  min-width: 2.6em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+/* Any colour: a menu floating by its button, over everything (dialogs, the whole-screen editor). */
+.draw-popover {
+  position: fixed;
+  z-index: 48;
+  width: min(280px, calc(100vw - 16px));
+  padding: 12px;
+  background: var(--surface-solid);
+}
+.draw-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.draw-picker-sv {
+  position: relative;
+  height: 130px;
+  border-radius: var(--radius-sm);
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  cursor: crosshair;
+  touch-action: none;
+}
+.draw-picker-hue {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: pointer;
+  touch-action: none;
+}
+.draw-picker-knob {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(44, 42, 39, 0.35), 0 2px 4px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+.draw-picker-now {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+}
+.draw-picker-hex {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+.touch .draw-picker-sv {
+  height: 160px;
+}
+.touch .draw-picker-hue {
+  height: 22px;
+}
+
+/* The editor over the whole screen: tools on the left, the canvas as big as fits, colours on the right. */
+.draw-full {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  background: rgba(244, 243, 240, 0.97);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: drop-in 160ms var(--ease-soft);
+}
+.draw-full-top {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.draw-full-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
+}
+.draw-full-tools {
+  padding: 8px;
+  align-self: center;
+}
+.draw-full-tools .draw-tools {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  border-radius: 18px;
+}
+.draw-full-tools .draw-tool {
+  width: 38px;
+  height: 38px;
+}
+.draw-full-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.draw-full-stage .draw-stage {
+  align-self: center;
+  max-width: none;
+}
+.draw-full-stage .draw-canvas {
+  width: 100%;
+  max-width: none;
+  box-shadow: var(--shadow);
+}
+.draw-full-side {
+  width: 260px;
+  flex: none;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  align-self: center;
+  max-height: 100%;
+}
+.draw-full-side .draw-options {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.draw-full-side .draw-slider input {
+  width: 120px;
+}
+/* The form while the drawing is open over the whole screen. */
+.draw-away {
+  width: 100%;
+  max-width: 360px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-sunk);
+}
+/* A narrow screen: the canvas on top, tools and colours under it. */
+@media (max-width: 720px) {
+  .draw-full-top {
+    gap: 4px;
+  }
+  .draw-collapse-label {
+    display: none;
+  }
+  .draw-full {
+    padding: 10px 10px 12px;
+    gap: 8px;
+  }
+  .draw-full-main {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .draw-full-stage {
+    order: -1;
+  }
+  .draw-full-tools {
+    align-self: stretch;
+    padding: 6px;
+  }
+  .draw-full-tools .draw-tools {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .draw-full-side {
+    width: auto;
+    align-self: stretch;
+    max-height: 34vh;
+    padding: 10px;
+    gap: 8px;
+  }
+  .draw-full-side .draw-options {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+/* The room's chat over a whole-screen guestbook drawing: a button with a count, a small panel. */
+.draw-chat {
+  position: relative;
+}
+.draw-chat-btn {
+  gap: 6px;
+}
+.draw-chat-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.draw-chat-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface-solid);
+}
+.draw-chat-log {
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+/* In the side panel each slider takes a line of its own, full width. */
+.draw-full-side {
+  overflow-x: hidden;
+}
+.draw-full-side .draw-options {
+  align-items: stretch;
+}
+.draw-full-side .draw-slider {
+  width: 100%;
+}
+.draw-full-side .draw-slider input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.draw-full-side .draw-slider {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.draw-full-side .draw-slider > span:first-child {
+  width: 100%;
+}
+
+/* In the form: the tools in a column (or two) left of the canvas. */
+.draw-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.draw-main .draw-stage {
+  flex: 1;
+  min-width: 0;
+}
+.draw-tools[data-grid] {
+  display: inline-grid;
+  grid-auto-flow: column;
+  flex: none;
+}
+/* The whole screen: the canvas in the very middle of the screen (the bottom keeps the top bar's height free),
+   shown as its pixels are, no blur; the wheel zooms, Space or the middle button pans. */
+@media (min-width: 721px) {
+  .draw-full-main {
+    margin-bottom: 50px;
+  }
+}
+.draw-full .draw-canvas {
+  image-rendering: pixelated;
+}
+.draw-full-stage {
+  overflow: hidden;
+}
+.draw-full-stage .draw-stage {
+  transform-origin: center;
+  will-change: transform;
+}
+.draw-full-stage[data-panning] {
+  cursor: grab;
+}
+.draw-full-stage[data-panning] .draw-canvas {
+  cursor: inherit;
+}
+.draw-canvas[data-tool='picker'] {
+  cursor: copy;
+}
+.draw-zoom {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 14px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  font-variant-numeric: tabular-nums;
 }

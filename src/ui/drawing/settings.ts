@@ -1,30 +1,53 @@
 import { Store } from '../../utils/emitter';
+import { OPACITY_MIN, SIZE_MAX, SIZE_MIN, TOOL_DEFAULTS, TOOLS, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
+import { HEX } from './color';
 import { SMOOTHINGS, type Smoothing } from './stroke';
 
-export const DRAW_COLORS = ['#2c2a27', '#e05a7b', '#4d59c4', '#3f9b6b', '#e2a33a', '#ffffff'] as const;
-export const SIZE_MIN = 2;
-export const SIZE_MAX = 12;
+/** The ready palette: dark, grey, white and nine colours. */
+export const DRAW_COLORS = ['#2c2a27', '#8a857c', '#ffffff', '#e8594a', '#f08c3a', '#f2d45c', '#6fbf5a', '#3f9b6b', '#5aa9e6', '#4d59c4', '#8a5cc7', '#e05a7b'] as const;
+/** How many colours picked by hand (or with the pipette) the editor remembers. */
+export const RECENT_MAX = 8;
 
-/** The brush as it was left, on this device: the same in the guestbook and in stickers. */
+/** The editor as it was left, on this device: the same in the guestbook and in stickers. */
 export interface DrawSettings {
+  tool: ToolId;
   color: string;
-  size: number;
+  /** Each tool keeps its own size and opacity. */
+  tools: Record<ToolId, { size: number; opacity: number }>;
   smoothing: Smoothing;
+  shape: ShapeKind;
+  shapeFill: ShapeFill;
+  /** Newest first. */
+  recent: string[];
 }
 
 const KEY = 'anti-void.drawing';
-const DEFAULTS: DrawSettings = { color: DRAW_COLORS[0], size: 4, smoothing: 'light' };
+
+function defaults(): DrawSettings {
+  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', recent: [] };
+}
+
+const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
 
 function load(): DrawSettings {
+  const d = defaults();
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof DrawSettings, unknown>>;
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>;
+    const tools = (saved.tools ?? {}) as Record<string, { size?: unknown; opacity?: unknown }>;
+    for (const t of TOOLS) {
+      d.tools[t] = { size: num(tools[t]?.size, SIZE_MIN, SIZE_MAX, d.tools[t].size), opacity: num(tools[t]?.opacity, OPACITY_MIN, 1, d.tools[t].opacity) };
+    }
     return {
-      color: typeof saved.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color) ? saved.color : DEFAULTS.color,
-      size: typeof saved.size === 'number' && saved.size >= SIZE_MIN && saved.size <= SIZE_MAX ? saved.size : DEFAULTS.size,
-      smoothing: SMOOTHINGS.includes(saved.smoothing as Smoothing) ? (saved.smoothing as Smoothing) : DEFAULTS.smoothing,
+      ...d,
+      tool: TOOLS.includes(saved.tool as ToolId) && saved.tool !== 'picker' ? (saved.tool as ToolId) : d.tool,
+      color: typeof saved.color === 'string' && HEX.test(saved.color) ? saved.color : d.color,
+      smoothing: SMOOTHINGS.includes(saved.smoothing as Smoothing) ? (saved.smoothing as Smoothing) : d.smoothing,
+      shape: saved.shape === 'ellipse' ? 'ellipse' : 'rect',
+      shapeFill: saved.shapeFill === 'filled' ? 'filled' : 'outline',
+      recent: Array.isArray(saved.recent) ? saved.recent.filter((c): c is string => typeof c === 'string' && HEX.test(c)).slice(0, RECENT_MAX) : [],
     };
   } catch {
-    return DEFAULTS;
+    return d;
   }
 }
 
@@ -36,6 +59,20 @@ export function setDrawSettings(patch: Partial<DrawSettings>): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
-    // Private mode: the brush just isn't remembered.
+    // Private mode: the editor just isn't remembered.
   }
+}
+
+/** Size or opacity of one tool. */
+export function setToolSetting(tool: ToolId, patch: Partial<{ size: number; opacity: number }>): void {
+  const s = drawSettings.get();
+  setDrawSettings({ tools: { ...s.tools, [tool]: { ...s.tools[tool], ...patch } } });
+}
+
+/** A colour picked by hand or with the pipette: it becomes the colour and heads the recent ones (ready-palette colours aren't listed). */
+export function pickColor(color: string, remember: boolean): void {
+  const s = drawSettings.get();
+  const c = color.toLowerCase();
+  const recent = remember && !DRAW_COLORS.includes(c as (typeof DRAW_COLORS)[number]) ? [c, ...s.recent.filter((r) => r !== c)].slice(0, RECENT_MAX) : s.recent;
+  setDrawSettings({ color: c, recent });
 }

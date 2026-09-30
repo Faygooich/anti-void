@@ -1,5 +1,8 @@
 import { Store } from '../../utils/emitter';
-import { brushWidth, type BrushId, type BrushSettings } from './brushes';
+import { brushFlow, brushWidth, type BrushId, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
+import { hexToRgb, rgbToHex } from './color';
+import { floodMask, grow } from './fill';
+import { snapLine, squareUp } from './keys';
 import { SnapshotHistory } from './history';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
 
@@ -10,6 +13,19 @@ export interface DrawingState {
   empty: boolean;
 }
 
+/** Everything a stroke needs to know about the tool it is drawn with. */
+export interface StrokeStyle {
+  tool: ToolId;
+  color: string;
+  size: number;
+  opacity: number;
+  smoothing: Smoothing;
+  /** How long the strong smoothing's rope is, canvas px. */
+  rope: number;
+  shape: ShapeKind;
+  shapeFill: ShapeFill;
+}
+
 /** Where the picture under the drawing sits, canvas px. */
 interface Underlay {
   image: ImageBitmap;
@@ -18,6 +34,10 @@ interface Underlay {
   w: number;
   h: number;
 }
+
+type Current =
+  | { kind: 'brush'; style: StrokeStyle; brush: BrushId; stabilizer: Stabilizer; path: StrokePath }
+  | { kind: 'drag'; style: StrokeStyle; from: StrokePoint; to: StrokePoint; constrain: boolean };
 
 function canvas(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -32,27 +52,42 @@ function context(c: HTMLCanvasElement): CanvasRenderingContext2D {
 
 /**
  * One drawing: a picture laid under it (if any) and the paint over it, at the size it is saved
- * in. A stroke goes onto a layer of its own first and joins the paint when the pointer lifts, so a
- * stroke is one step of the history. The history (in memory only) keeps snapshots of the paint.
+ * in. A stroke (or a shape, or a fill) goes onto a layer of its own at full strength first and
+ * joins the paint at the tool's opacity when the pointer lifts — so a marker doesn't darken where
+ * it crosses itself, and a stroke is one step of the history. The history (in memory only) keeps
+ * snapshots of the paint.
  */
 export class DrawingDoc {
   readonly state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true });
   private readonly art: HTMLCanvasElement;
   private readonly stroke: HTMLCanvasElement;
+  /** The paint with an eraser stroke under way taken out of it, for the screen. */
+  private readonly work: HTMLCanvasElement;
   private readonly history = new SnapshotHistory<ImageData>();
   private underlay: Underlay | null = null;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
+  private current: Current | null = null;
   /** The last sample drawn of the stroke under way. */
   private lastSample: StrokePoint | null = null;
-  private current: { brush: BrushId; settings: BrushSettings; stabilizer: Stabilizer; path: StrokePath } | null = null;
+  /** How far along the path the soft brush's next dab is due, canvas px. */
+  private dabDue = 0;
+  /** Where the last hand-drawn stroke ended: Shift+click draws a straight one on from there. */
+  private lastEnd: StrokePoint | null = null;
 
+  /**
+   * `width` × `height` are the canvas's real pixels; `unit` is how many of them make one pixel
+   * of the size the editor talks in (brush sizes, the pixel pencil's grid) — the drawing is kept
+   * at twice its shown size so it stays sharp when shown larger or on a dense screen.
+   */
   constructor(
     readonly width: number,
     readonly height: number,
+    readonly unit = 1,
   ) {
     this.art = canvas(width, height);
     this.stroke = canvas(width, height);
+    this.work = canvas(width, height);
   }
 
   /** The canvas on screen that shows the drawing. */
@@ -65,17 +100,33 @@ export class DrawingDoc {
     return !!this.current;
   }
 
-  /** A stroke starts. `rope` is how long the strong smoothing's rope is, canvas px. */
-  begin(pt: StrokePoint, brush: BrushId, settings: BrushSettings, smoothing: Smoothing, rope: number): void {
-    this.current = { brush, settings, stabilizer: new Stabilizer(smoothing, rope), path: new StrokePath(smoothing !== 'off') };
+  /** A stroke or a shape starts (not the fill or the pipette: see `fillAt`, `colorAt`). */
+  begin(pt: StrokePoint, style: StrokeStyle): void {
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.lastSample = null;
+    this.dabDue = 0;
+    if (style.tool === 'line' || style.tool === 'shape') {
+      this.current = { kind: 'drag', style, from: pt, to: pt, constrain: false };
+      this.drawShape();
+      return;
+    }
+    const brush = style.tool as BrushId;
+    // The pixel pencil lands on whole pixels, so it draws its line as is.
+    const smoothing = brush === 'pixel' ? 'off' : style.smoothing;
+    this.current = { kind: 'brush', style, brush, stabilizer: new Stabilizer(smoothing, style.rope), path: new StrokePath(smoothing !== 'off') };
     this.paint(this.current.path.add(this.current.stabilizer.start(pt)));
   }
 
-  move(pts: readonly StrokePoint[]): void {
+  /** The pointer moved; `constrain` (Shift) turns a line to 45° steps and a shape square or round. */
+  move(pts: readonly StrokePoint[], constrain = false): void {
     const cur = this.current;
-    if (!cur) return;
+    if (!cur || !pts.length) return;
+    if (cur.kind === 'drag') {
+      cur.to = pts[pts.length - 1]!;
+      cur.constrain = constrain;
+      this.drawShape();
+      return;
+    }
     for (const pt of pts) {
       const at = cur.stabilizer.add(pt);
       if (at) this.paint(cur.path.add(at));
@@ -83,15 +134,33 @@ export class DrawingDoc {
   }
 
   /** The pointer lifted: the stroke becomes part of the drawing (one undo step). */
-  end(pt: StrokePoint | null): void {
+  end(pt: StrokePoint | null, constrain?: boolean): void {
     const cur = this.current;
     if (!cur) return;
-    const last = pt && cur.stabilizer.finish(pt);
-    if (last) this.paint(cur.path.add(last));
-    this.paint(cur.path.end());
+    if (cur.kind === 'drag') {
+      if (pt) cur.to = pt;
+      if (constrain !== undefined) cur.constrain = constrain;
+      this.drawShape();
+    } else {
+      const last = pt && cur.stabilizer.finish(pt);
+      if (last) this.paint(cur.path.add(last));
+      this.paint(cur.path.end());
+      this.lastEnd = this.lastSample;
+    }
     this.current = null;
-    this.commit(() => this.applyStroke(context(this.art)));
+    this.commit(() => this.applyStroke(context(this.art), cur.style.tool === 'eraser', cur.style.opacity));
+    this.lastSample = null;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
+  }
+
+  /** Shift+click: a straight stroke from where the last one ended to here, with the same brush. False when there is no last stroke. */
+  straightTo(pt: StrokePoint, style: StrokeStyle): boolean {
+    const from = this.lastEnd;
+    if (!from || this.current || style.tool === 'line' || style.tool === 'shape') return false;
+    this.begin({ ...from, p: pt.p }, { ...style, smoothing: 'off' });
+    this.move([pt]);
+    this.end(pt);
+    return true;
   }
 
   /** The stroke is dropped (a second finger came down to zoom, say). */
@@ -103,18 +172,26 @@ export class DrawingDoc {
     this.render();
   }
 
-  /** Samples of the current stroke onto its layer, drawn from the previous one. */
+  /** Samples of the current stroke onto its layer, drawn on from the previous one. */
   private paint(samples: StrokePoint[]): void {
     const cur = this.current;
-    if (!cur || !samples.length) return;
+    if (!cur || cur.kind !== 'brush' || !samples.length) return;
     const g = context(this.stroke);
-    g.fillStyle = g.strokeStyle = cur.settings.color;
+    const { brush, style } = cur;
+    g.fillStyle = g.strokeStyle = brush === 'eraser' ? '#000' : style.color;
     g.lineCap = 'round';
     g.lineJoin = 'round';
     let from = this.lastSample;
+    const k = this.unit;
     for (const s of samples) {
-      const w = brushWidth(cur.brush, cur.settings.size, s.p);
-      if (!from) {
+      const w = brushWidth(brush, style.size, s.p) * k;
+      if (brush === 'pixel') {
+        // Whole pixels of the shown size: squares on a grid of `unit`.
+        const n = Math.max(1, Math.round(w / k));
+        g.fillRect(Math.floor(s.x / k - (n - 1) / 2) * k, Math.floor(s.y / k - (n - 1) / 2) * k, n * k, n * k);
+      } else if (brush === 'soft') {
+        this.dab(g, from, s, w, style.color);
+      } else if (!from) {
         g.beginPath();
         g.arc(s.x, s.y, w / 2, 0, Math.PI * 2);
         g.fill();
@@ -131,12 +208,121 @@ export class DrawingDoc {
     this.schedule();
   }
 
-  /** The stroke's layer onto `g` as the brush lays it down. */
-  private applyStroke(g: CanvasRenderingContext2D): void {
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
+  /** The soft brush: round dabs fading to nothing at the edge, a few per its width along the way. */
+  private dab(g: CanvasRenderingContext2D, from: StrokePoint | null, to: StrokePoint, w: number, color: string): void {
+    const [r, gr, b] = hexToRgb(color);
+    const spacing = Math.max(0.5, w * 0.15);
+    const len = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
+    let t = from ? this.dabDue : 0;
+    if (from && t > len) {
+      this.dabDue = t - len;
+      return;
+    }
+    for (; t <= len; t += spacing) {
+      const k = len ? t / len : 1;
+      const x = from ? from.x + (to.x - from.x) * k : to.x;
+      const y = from ? from.y + (to.y - from.y) * k : to.y;
+      const p = from ? from.p + (to.p - from.p) * k : to.p;
+      const radius = w / 2;
+      const a = 0.3 * brushFlow('soft', p);
+      const grad = g.createRadialGradient(x, y, 0, x, y, radius);
+      grad.addColorStop(0, `rgba(${r},${gr},${b},${a})`);
+      grad.addColorStop(0.5, `rgba(${r},${gr},${b},${a * 0.6})`);
+      grad.addColorStop(1, `rgba(${r},${gr},${b},0)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, radius, 0, Math.PI * 2);
+      g.fill();
+      if (!from) break;
+    }
+    this.dabDue = from ? t - len : spacing;
+  }
+
+  /** The line or shape being dragged, drawn afresh on its layer. */
+  private drawShape(): void {
+    const cur = this.current;
+    if (!cur || cur.kind !== 'drag') return;
+    const g = context(this.stroke);
+    const { from, style } = cur;
+    const to = !cur.constrain ? cur.to : style.tool === 'line' ? snapLine(from, cur.to) : squareUp(from, cur.to);
+    g.clearRect(0, 0, this.width, this.height);
+    g.fillStyle = g.strokeStyle = style.color;
+    g.lineWidth = style.size * this.unit;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.beginPath();
+    if (style.tool === 'line') {
+      g.moveTo(from.x, from.y);
+      g.lineTo(to.x, to.y);
+      g.stroke();
+    } else {
+      const x = Math.min(from.x, to.x);
+      const y = Math.min(from.y, to.y);
+      const w = Math.abs(to.x - from.x);
+      const h = Math.abs(to.y - from.y);
+      if (style.shape === 'rect') g.rect(x, y, w, h);
+      else g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+      if (style.shapeFill === 'filled') g.fill();
+      else g.stroke();
+    }
+    this.schedule();
+  }
+
+  /** The stroke's layer onto `g` as its tool lays it down. */
+  private applyStroke(g: CanvasRenderingContext2D, erase: boolean, opacity: number): void {
+    g.save();
+    g.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+    g.globalAlpha = opacity;
     g.drawImage(this.stroke, 0, 0);
-    this.lastSample = null;
+    g.restore();
+  }
+
+  /** What is on screen (picture and paint), as pixels. */
+  private visiblePixels(): ImageData {
+    const g = context(this.work);
+    this.compose(g, false);
+    return g.getImageData(0, 0, this.width, this.height);
+  }
+
+  /** The bucket: fills the area around the point that looks like it (drawing and picture both count). */
+  fillAt(pt: StrokePoint, color: string, opacity: number): boolean {
+    if (this.current) return false;
+    const mask = floodMask(this.visiblePixels().data, this.width, this.height, pt.x, pt.y);
+    if (!mask.some((v) => v)) return false;
+    const paint = grow(mask, this.width, this.height);
+    const [r, g, b] = hexToRgb(color);
+    const img = new ImageData(this.width, this.height);
+    for (let i = 0; i < paint.length; i++) {
+      if (!paint[i]) continue;
+      img.data[i * 4] = r;
+      img.data[i * 4 + 1] = g;
+      img.data[i * 4 + 2] = b;
+      img.data[i * 4 + 3] = 255;
+    }
+    context(this.stroke).putImageData(img, 0, 0);
+    this.commit(() => this.applyStroke(context(this.art), false, opacity));
+    context(this.stroke).clearRect(0, 0, this.width, this.height);
+    return true;
+  }
+
+  /**
+   * The pipette: the colour on screen under the point, or null over an empty spot. Of the pixels
+   * right around it, the most solid one counts — a line's soft edge gives its own colour, not a paler one.
+   */
+  colorAt(pt: StrokePoint): string | null {
+    const cx = Math.floor(pt.x);
+    const cy = Math.floor(pt.y);
+    if (cx < 0 || cy < 0 || cx >= this.width || cy >= this.height) return null;
+    const d = this.visiblePixels().data;
+    let best = -1;
+    for (let y = Math.max(0, cy - 1); y <= Math.min(this.height - 1, cy + 1); y++) {
+      for (let x = Math.max(0, cx - 1); x <= Math.min(this.width - 1, cx + 1); x++) {
+        const i = (y * this.width + x) * 4;
+        if (best < 0 || d[i + 3]! > d[best + 3]!) best = i;
+      }
+    }
+    if (d[best + 3]! < 8) return null;
+    return rgbToHex(d[best]!, d[best + 1]!, d[best + 2]!);
   }
 
   /** A change to the paint, as one step of the history. */
@@ -178,6 +364,7 @@ export class DrawingDoc {
     context(this.art).clearRect(0, 0, this.width, this.height);
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.history.reset();
+    this.lastEnd = null;
     this.setUnderlay(null);
     this.changed();
   }
@@ -217,19 +404,28 @@ export class DrawingDoc {
     });
   }
 
-  /** The picture, the paint and the stroke under way, all onto `g`. */
+  /** The picture, the paint and (on screen) the stroke under way, all onto `g`. */
   private compose(g: CanvasRenderingContext2D, withStroke: boolean): void {
     g.clearRect(0, 0, this.width, this.height);
     const u = this.underlay;
     if (u) g.drawImage(u.image, u.x, u.y, u.w, u.h);
+    const cur = withStroke ? this.current : null;
+    if (cur?.style.tool === 'eraser') {
+      // The eraser shows what it takes away from the paint, not from the picture.
+      const w = context(this.work);
+      w.clearRect(0, 0, this.width, this.height);
+      w.drawImage(this.art, 0, 0);
+      this.applyStroke(w, true, cur.style.opacity);
+      g.drawImage(this.work, 0, 0);
+      return;
+    }
     g.drawImage(this.art, 0, 0);
-    if (withStroke && this.current) this.applyStrokePreview(g);
-  }
-
-  private applyStrokePreview(g: CanvasRenderingContext2D): void {
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
-    g.drawImage(this.stroke, 0, 0);
+    if (cur) {
+      g.save();
+      g.globalAlpha = cur.style.opacity;
+      g.drawImage(this.stroke, 0, 0);
+      g.restore();
+    }
   }
 
   render(): void {

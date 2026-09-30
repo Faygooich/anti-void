@@ -53,7 +53,7 @@ const inked = (page) =>
     for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
     return n;
   });
-const box = (page) => page.$eval('.draw-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cw: c.width, ch: c.height }; });
+const box = (page) => page.$eval('.draw-canvas', (c) => { c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cw: c.width, ch: c.height }; });
 const button = (page, label) => page.evaluate((l) => { const b = document.querySelector(`.draw [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button')].find((e) => e.textContent.trim() === l); return b ? { disabled: b.disabled } : null; }, label);
 const press = (page, label) => page.evaluate((l) => (document.querySelector(`.draw [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button')].find((e) => e.textContent.trim() === l)).click(), label);
 
@@ -99,6 +99,62 @@ async function penLine(page, v, pressure) {
   );
 }
 
+/** Over the whole screen and back: the drawing is the same one; Esc comes back without closing the dialog. `chat`: the room's chat button is there. */
+async function fullscreen(page, where, chat) {
+  if (!MOBILE) {
+    check(!(await page.$('.draw-full')), 'on a PC the editor starts in the form');
+    await mouseStroke(page, [[0.2, 0.5], [0.8, 0.5]]);
+    const small = await inked(page);
+    const formWidth = (await box(page)).w;
+    await page.$eval('.draw-expand', (b) => b.click());
+    await page.waitForSelector('.draw-full');
+    await page.waitForFunction(() => !document.querySelector('.draw-full').getAnimations().length, { timeout: 5000 });
+    const big = await box(page);
+    check(big.w > formWidth * 2, `⤢ opens it over the whole screen (canvas ${Math.round(formWidth)} → ${Math.round(big.w)} px wide)`);
+    check((await inked(page)) === small, 'the same drawing, not a new one');
+    await mouseStroke(page, [[0.5, 0.2], [0.5, 0.8]]);
+    const more = await inked(page);
+    check(more > small, 'drawing goes on over the whole screen');
+    check(!!(await page.$('.draw-full .draw-chat-btn')) === chat, chat ? 'the room chat button is there' : 'no chat button outside a room');
+    await page.screenshot({ path: `${OUT}/${where}-full.png` });
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    check(!(await page.$('.draw-full')) && !!(await page.$('.draw-canvas')) && (await inked(page)) === more, 'Esc brings it back into the form, drawing kept, dialog still open');
+    await press(page, 'Очистить');
+  } else {
+    check(!!(await page.$('.draw-full')), 'on a phone the editor opens over the whole screen at once');
+    check(!!(await page.$('.draw-full .draw-chat-btn')) === chat, chat ? 'the room chat button is there' : 'no chat button outside a room');
+  }
+  if (chat) {
+    if (!(await page.$('.draw-full'))) await page.$eval('.draw-expand', (b) => b.click());
+    await page.waitForSelector('.draw-full .draw-chat-btn');
+    await page.evaluate(() => {
+      const g = window.__antiVoid.game;
+      g.stores.chat.update((l) => [...l, { id: `t${Date.now()}`, kind: 'chat', name: 'Гость', username: 'guest', authorId: 'someone-else', text: 'Классный рисунок!', at: Date.now() }]);
+    });
+    await sleep(200);
+    const count = await page.$eval('.draw-chat-btn', (b) => b.querySelector('.draw-chat-count')?.textContent ?? '');
+    check(count === '1', `a message from someone else counts on the chat button (${count})`);
+    await page.$eval('.draw-chat-btn', (b) => b.click());
+    await page.waitForSelector('.draw-chat-panel input');
+    check((await page.$eval('.draw-chat-panel', (e) => e.innerText)).includes('Классный рисунок!') && !(await page.$('.draw-chat-count')), 'opening it shows the message and clears the count');
+    await page.type('.draw-chat-panel input', 'спасибо');
+    await page.keyboard.press('Enter');
+    const echoed = await page.waitForFunction(() => document.querySelector('.draw-chat-panel')?.innerText.includes('спасибо'), { timeout: 5000 }).then(() => true, () => false);
+    check(echoed, 'an answer typed there goes to the room chat');
+    await sleep(300);
+    await page.screenshot({ path: `${OUT}/${where}-full-chat.png` });
+    check(!!(await page.$('.draw-chat-panel')), 'the chat stays open after sending');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    check(!(await page.$('.draw-chat-panel')) && !!(await page.$('.draw-full')), 'Esc in the chat closes the chat only');
+    if (!MOBILE) {
+      await page.keyboard.press('Escape');
+      await sleep(300);
+    }
+  }
+}
+
 /** Everything the editor must do the same way wherever it is. `where` names the place in the log. */
 async function exercise(page, where) {
   log(`-- the editor in ${where}`);
@@ -136,6 +192,337 @@ async function exercise(page, where) {
   const hard = await penLine(page, 0.7, 1);
   check(hard > light && light > 0, `pen pressure: a light touch draws thinner (${light} px vs ${hard} px)`);
   await press(page, 'Очистить');
+
+  await tools(page, where);
+  await fullscreen(page, where, where === 'room');
+  if (!MOBILE) await keys(page, where);
+}
+
+const blur = () => (p) => p.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+
+/** The keys (PC): tools, size, opacity, undo, clear, Alt pipette, Shift lines; the game hears none; zoom and pan over the whole screen. */
+async function keys(page, where) {
+  log('  keys');
+  const unfocus = blur();
+  await unfocus(page);
+  // In the form the tools stand left of the canvas.
+  const side = await page.evaluate(() => {
+    const tools = document.querySelector('.draw-main .draw-tools').getBoundingClientRect();
+    const c = document.querySelector('.draw-canvas').getBoundingClientRect();
+    return { left: tools.right <= c.left, top: Math.abs(tools.top - c.top) < 2 };
+  });
+  check(side.left && side.top, 'in the form the tools stand in a column left of the canvas');
+
+  if (where === 'room') {
+    const at = () => page.evaluate(() => { const p = window.__antiVoid.game.player; return `${p.x.toFixed(2)},${p.z.toFixed(2)}`; });
+    const before = await at();
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('KeyA');
+    await sleep(900);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.up('KeyA');
+    await sleep(200);
+    check((await at()) === before, `W/A with the editor open don't walk the Matia (${before} → ${await at()})`);
+  }
+
+  const key = async (...codes) => {
+    for (const c of codes) await page.keyboard.down(c);
+    for (const c of [...codes].reverse()) await page.keyboard.up(c);
+    await sleep(120);
+  };
+  await key('KeyE');
+  check((await settings(page)).tool === 'eraser', 'E picks the eraser');
+  await key('KeyM');
+  check((await settings(page)).tool === 'marker', 'M picks the marker');
+  await key('KeyU');
+  const u1 = await settings(page);
+  await key('KeyU');
+  const u2 = await settings(page);
+  check(u1.tool === 'shape' && u1.shape !== u2.shape, `U picks the shape, U again switches it (${u1.shape} → ${u2.shape})`);
+  await key('KeyB');
+  const size0 = (await settings(page)).tools.pencil.size;
+  await key('BracketRight');
+  await key('BracketRight');
+  const size1 = (await settings(page)).tools.pencil.size;
+  await key('BracketLeft');
+  check(size1 === size0 + 2 && (await settings(page)).tools.pencil.size === size0 + 1, `[ ] change the size (${size0} → ${size1} → ${size0 + 1})`);
+  await key('Digit5');
+  const half = (await settings(page)).tools.pencil.opacity;
+  const shown = await page.$$eval('.draw-slider', (ls) => ls.find((l) => l.textContent.includes('Непрозрачность'))?.querySelector('.draw-value')?.textContent);
+  await key('Digit0');
+  check(half === 0.5 && shown === '50%' && (await settings(page)).tools.pencil.opacity === 1, `5 sets opacity to 50 % («Непрозрачность» shows ${shown}), 0 back to 100 %`);
+  await key('BracketLeft');
+
+  // Undo / redo / clear by keys.
+  await mouseStroke(page, [[0.1, 0.5], [0.9, 0.5]]);
+  const drawn = await inked(page);
+  await key('ControlLeft', 'KeyZ');
+  const undone = await inked(page);
+  await key('ControlLeft', 'KeyY');
+  const redone = await inked(page);
+  await key('ControlLeft', 'KeyZ');
+  await key('ControlLeft', 'ShiftLeft', 'KeyZ');
+  check(undone === 0 && redone === drawn && (await inked(page)) === drawn, 'Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z undo and redo');
+  await key('Delete');
+  const wiped = await inked(page);
+  await key('ControlLeft', 'KeyZ');
+  check(wiped === 0 && (await inked(page)) === drawn, 'Delete clears, Ctrl+Z brings it back');
+
+  // Keys typed into a text field stay the field's.
+  const field = await page.$('textarea, .pf-sticker-composer input.input');
+  if (field) {
+    await field.click();
+    await page.keyboard.type('beb');
+    const typed = await page.evaluate((el) => el.value, field);
+    check(typed.endsWith('beb') && (await settings(page)).tool === 'pencil', 'letters typed into a text field stay text, the tool stays');
+    await page.keyboard.down('ControlLeft');
+    await page.keyboard.press('KeyA');
+    await page.keyboard.up('ControlLeft');
+    await page.keyboard.press('Backspace');
+    check((await page.evaluate((el) => el.value, field)) === '', 'Ctrl+A and Backspace in the field edit the text, not the drawing');
+    await unfocus(page);
+  }
+
+  // Alt held: a colour from the drawing, the tool stays.
+  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][3].click());
+  await mouseStroke(page, [[0.1, 0.8], [0.4, 0.8]]);
+  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][0].click());
+  const b = await box(page);
+  await page.keyboard.down('AltLeft');
+  await sleep(100);
+  await page.mouse.click(b.x + b.w * 0.25, b.y + b.h * 0.8);
+  await page.keyboard.up('AltLeft');
+  await sleep(150);
+  const alt = await settings(page);
+  const near = (a, b) => [1, 3, 5].every((i) => Math.abs(parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16)) <= 3);
+  check(near(alt.color, '#e8594a') && alt.tool === 'pencil', `Alt + click takes the red from the drawing, the pencil stays (${alt.color}, ${alt.tool})`);
+  await key('Delete');
+
+  // Shift: a straight stroke on from the last one; the line tool snaps to 45°.
+  await mouseStroke(page, [[0.1, 0.3], [0.1, 0.3]]);
+  await page.keyboard.down('ShiftLeft');
+  await page.mouse.click(b.x + b.w * 0.9, b.y + b.h * 0.3);
+  await page.keyboard.up('ShiftLeft');
+  await sleep(150);
+  check((await pixelAt(page, 0.5, 0.3))[3] > 0, 'Shift+click draws a straight stroke on from the last one');
+  await key('KeyL');
+  await page.keyboard.down('ShiftLeft');
+  await mouseStroke(page, [[0.1, 0.7], [0.6, 0.76]]);
+  await page.keyboard.up('ShiftLeft');
+  check((await pixelAt(page, 0.55, 0.7))[3] > 0 && (await pixelAt(page, 0.55, 0.76))[3] === 0, 'Shift keeps a line level (45° steps)');
+  await key('KeyB');
+  await key('Delete');
+
+  // F: the whole screen, in the very middle, pixels shown sharp; the wheel zooms around the pointer, Space pans, Ctrl+0 resets.
+  await key('KeyF');
+  await page.waitForSelector('.draw-full');
+  await page.waitForFunction(() => !document.querySelector('.draw-full').getAnimations().length, { timeout: 5000 });
+  const full = await box(page);
+  const vh = await page.evaluate(() => innerHeight);
+  const mid = full.y + full.h / 2;
+  check(Math.abs(mid - vh / 2) < 6, `F opens the whole screen; the canvas stands in the middle of the screen (centre ${Math.round(mid)} of ${vh})`);
+  check((await page.$eval('.draw-canvas', (c) => getComputedStyle(c).imageRendering)) === 'pixelated', 'over the whole screen the canvas shows its pixels sharp');
+  await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
+  const dotBefore = await pixelAt(page, 0.5, 0.5);
+  await page.mouse.move(full.x + full.w * 0.75, full.y + full.h * 0.5);
+  for (let i = 0; i < 5; i++) {
+    await page.mouse.wheel({ deltaY: -200 });
+    await sleep(40);
+  }
+  await sleep(200);
+  const zoomed = await page.$eval('.draw-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  const label = await page.$eval('.draw-zoom', (e) => e.textContent).catch(() => null);
+  check(zoomed.w > full.w * 2 && !!label, `the wheel zooms in (${Math.round(full.w)} → ${Math.round(zoomed.w)} px, «${label}»)`);
+  const underPointer = (full.x + full.w * 0.75 - zoomed.x) / zoomed.w;
+  check(Math.abs(underPointer - 0.75) < 0.02, `…around the pointer (the spot under it stays at ${underPointer.toFixed(3)})`);
+  // Drawing while zoomed lands where the pointer is.
+  const u = (full.x + full.w * 0.75 - 40 - zoomed.x) / zoomed.w;
+  await page.mouse.click(full.x + full.w * 0.75 - 40, full.y + full.h * 0.5);
+  await sleep(150);
+  check((await pixelAt(page, u, 0.5))[3] > 0 && dotBefore[3] > 0, 'a dot drawn while zoomed lands under the pointer');
+  await page.keyboard.down(' ');
+  await page.mouse.move(full.x + full.w * 0.5, full.y + full.h * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(full.x + full.w * 0.5 + 120, full.y + full.h * 0.5 + 60, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up(' ');
+  await sleep(150);
+  const panned = await page.$eval('.draw-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+  const inkAfterPan = await inked(page);
+  check(Math.abs(panned.x - zoomed.x - 120) < 3 && Math.abs(panned.y - zoomed.y - 60) < 3, `Space + drag moves the zoomed canvas (${Math.round(panned.x - zoomed.x)}, ${Math.round(panned.y - zoomed.y)})`);
+  await page.screenshot({ path: `${OUT}/${where}-zoom.png` });
+  await key('ControlLeft', 'Digit0');
+  const reset = await box(page);
+  check(Math.abs(reset.w - full.w) < 2 && !(await page.$('.draw-zoom')), 'Ctrl+0 fits it back');
+  check(inkAfterPan === (await inked(page)), 'panning with Space draws nothing');
+  await key('KeyF');
+  check(!(await page.$('.draw-full')), 'F again goes back to the form');
+  await key('Delete');
+}
+
+const tool = (page, id) => page.$eval(`.draw-tool[data-tool="${id}"]`, (b) => b.click()).then(() => sleep(100));
+/** Alpha values on the canvas: how many are see-through, solid and in between. */
+const alphas = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector('.draw-canvas');
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const out = { clear: 0, solid: 0, part: 0, max: 0 };
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] === 0) out.clear++;
+      else if (d[i] === 255) out.solid++;
+      else out.part++;
+      out.max = Math.max(out.max, d[i]);
+    }
+    return out;
+  });
+const pixelAt = (page, u, v) =>
+  page.evaluate((u, v) => {
+    const c = document.querySelector('.draw-canvas');
+    return [...c.getContext('2d').getImageData(Math.floor(c.width * u), Math.floor(c.height * v), 1, 1).data];
+  }, u, v);
+const settings = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('anti-void.drawing') ?? '{}'));
+
+/** Every tool once: marker, pixel pencil, soft brush, eraser, line, shape + fill, pipette, any colour. */
+async function tools(page, where) {
+  check((await page.$$('.draw-tools .draw-tool[data-tool]')).length === 9, 'nine tools in the bar');
+
+  await tool(page, 'marker');
+  await mouseStroke(page, [[0.1, 0.5], [0.9, 0.5]]);
+  const m = await alphas(page);
+  check(m.max > 100 && m.max < 160, `the marker lays paint at half strength and doesn't darken where it crosses itself (max alpha ${m.max})`);
+  await press(page, 'Очистить');
+
+  await tool(page, 'pixel');
+  await mouseStroke(page, [[0.1, 0.2], [0.6, 0.8], [0.9, 0.3]]);
+  const px = await alphas(page);
+  check(px.solid > 20 && px.part === 0, `the pixel pencil has no soft edges (${px.solid} solid, ${px.part} half)`);
+  await press(page, 'Очистить');
+
+  await tool(page, 'soft');
+  await mouseStroke(page, [[0.1, 0.5], [0.9, 0.5]]);
+  const soft = await alphas(page);
+  check(soft.part > soft.solid && soft.part > 100, `the soft brush fades at the edges (${soft.part} half, ${soft.solid} solid)`);
+  await press(page, 'Очистить');
+
+  await tool(page, 'pencil');
+  await mouseStroke(page, [[0.1, 0.5], [0.9, 0.5]]);
+  const line0 = await inked(page);
+  await tool(page, 'eraser');
+  await mouseStroke(page, [[0.5, 0.1], [0.5, 0.9]]);
+  const line1 = await inked(page);
+  check(line1 < line0 && line1 > 0, `the eraser takes a gap out of the line (${line0} → ${line1} px)`);
+  await press(page, 'Очистить');
+
+  await tool(page, 'line');
+  await mouseStroke(page, [[0.1, 0.1], [0.3, 0.4], [0.9, 0.9]]);
+  const onLine = await pixelAt(page, 0.5, 0.5);
+  check(onLine[3] > 0, 'the line tool draws a straight line from corner to corner, whatever the way between');
+  await press(page, 'Очистить');
+
+  // A red frame with the shape tool, then the bucket inside it.
+  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][3].click());
+  await tool(page, 'shape');
+  check(!!(await page.$('.draw [aria-label="Прямоугольник"]')), 'the shape tool offers a rectangle and an oval');
+  await mouseStroke(page, [[0.25, 0.25], [0.75, 0.75]]);
+  const frame = await inked(page);
+  check(frame > 50 && (await pixelAt(page, 0.5, 0.5))[3] === 0, `an outlined rectangle (${frame} px), empty inside`);
+  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][9].click());
+  await tool(page, 'fill');
+  await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
+  const inside = await pixelAt(page, 0.5, 0.5);
+  const outside = await pixelAt(page, 0.1, 0.1);
+  check(inside[3] === 255 && inside[2] > inside[0] && outside[3] === 0, `the bucket fills the inside blue and stops at the frame (${inside} / ${outside})`);
+  await press(page, 'Отменить');
+  check((await pixelAt(page, 0.5, 0.5))[3] === 0, 'a fill is one ↶ step');
+  await press(page, 'Вернуть');
+
+  await tool(page, 'picker');
+  await mouseStroke(page, [[0.25, 0.25], [0.25, 0.25]]);
+  const picked = await settings(page);
+  check(picked.color === '#e8594a' && picked.tool === 'fill', `the pipette takes the frame's red and hands back the bucket (${picked.color}, ${picked.tool})`);
+  await press(page, 'Очистить');
+
+  // Any colour, typed; it joins the recent ones. The menu floats: nothing under it moves.
+  const optionsAt = () => page.$eval('.draw-options', (e) => Math.round(e.getBoundingClientRect().top));
+  const before = await optionsAt();
+  await page.$eval('.draw-any', (b) => b.click());
+  await page.waitForSelector('.draw-picker-hex');
+  const floating = await page.$eval('.draw-popover', (e) => getComputedStyle(e).position === 'fixed' && !e.closest('.draw-stage'));
+  check(floating && (await optionsAt()) === before, 'the colour menu floats over the editor and moves nothing');
+  await page.$eval('.draw-picker-hex', (i) => i.select());
+  await page.type('.draw-picker-hex', '#123456');
+  await page.$eval('.draw-picker-hex', (i) => i.blur());
+  await sleep(200);
+  const typed = await settings(page);
+  check(typed.color === '#123456' && typed.recent[0] === '#123456' && !!(await page.$('.draw-recent .swatch')), 'a typed #hex becomes the colour and the first recent one');
+  await page.$eval('.draw-picker', (e) => e.scrollIntoView({ block: 'center' }));
+  await sleep(200);
+  await page.screenshot({ path: `${OUT}/${where}-picker.png` });
+  await clickText(page, 'Готово', '.draw-picker button');
+  await page.$eval('.draw-any', (b) => b.click());
+  await page.waitForSelector('.draw-popover');
+  const b0 = await box(page);
+  // A spot of the canvas the menu doesn't cover.
+  const menu = await page.$eval('.draw-popover', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  const spots = [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].map(([u, v]) => [b0.x + b0.w * u, b0.y + b0.h * v]);
+  const free = spots.find(([x, y]) => x < menu.x || x > menu.x + menu.w || y < menu.y || y > menu.y + menu.h) ?? spots[0];
+  await page.mouse.click(free[0], free[1]);
+  await sleep(200);
+  check(!(await page.$('.draw-popover')), 'a press outside closes the colour menu');
+  if (await page.$('.draw-popover')) await page.keyboard.press('Escape');
+  await press(page, 'Очистить');
+
+  // Each tool keeps its own size.
+  await tool(page, 'pencil');
+  await page.$eval('.draw-slider input[type="range"]', (r) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '20');
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await tool(page, 'marker');
+  const sizes = (await settings(page)).tools;
+  check(sizes.pencil.size === 20 && sizes.marker.size === 10, `sizes are the tool's own (pencil ${sizes.pencil.size}, marker ${sizes.marker.size})`);
+  await page.$eval('.draw-slider input[type="range"]', (r) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '10');
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await tool(page, 'pencil');
+  await page.$eval('.draw-slider input[type="range"]', (r) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '4');
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][0].click());
+  await sleep(150);
+
+  // A showcase of every tool for the screenshot.
+  const color = (i) => page.evaluate((i) => [...document.querySelectorAll('.draw-colors > .swatch')][i].click(), i);
+  await color(5);
+  await tool(page, 'shape');
+  await page.$eval('.draw [aria-label="Овал"]', (b) => b.click());
+  await clickText(page, 'заливка', '.draw .segmented button');
+  await mouseStroke(page, [[0.62, 0.08], [0.95, 0.62]]);
+  await clickText(page, 'контур', '.draw .segmented button');
+  await page.$eval('.draw [aria-label="Прямоугольник"]', (b) => b.click());
+  await color(0);
+  await tool(page, 'pencil');
+  await mouseStroke(page, [[0.05, 0.3], [0.2, 0.12], [0.35, 0.3], [0.5, 0.12]]);
+  await color(3);
+  await tool(page, 'marker');
+  await mouseStroke(page, [[0.05, 0.5], [0.55, 0.45]]);
+  await color(9);
+  await tool(page, 'soft');
+  await mouseStroke(page, [[0.08, 0.72], [0.3, 0.65], [0.55, 0.75]]);
+  await color(7);
+  await tool(page, 'pixel');
+  await mouseStroke(page, [[0.05, 0.9], [0.9, 0.9]]);
+  await color(10);
+  await tool(page, 'shape');
+  await mouseStroke(page, [[0.65, 0.7], [0.95, 0.95]]);
+  await tool(page, 'pencil');
+  await color(0);
+  await page.$eval('.draw', (e) => e.scrollIntoView({ block: 'center' }));
+  await sleep(300);
+  await page.screenshot({ path: `${OUT}/${where}-tools.png` });
+  await press(page, 'Очистить');
 }
 
 async function newPlayer(ctx) {
@@ -170,7 +557,12 @@ const lastDrawing = (page) =>
     return { w: img.naturalWidth, h: img.naturalHeight, cornerAlpha: g.getImageData(0, 0, 1, 1).data[3] };
   });
 
+async function collapse(page) {
+  if (await page.$('.draw-full')) await page.$eval('.draw-collapse', (b) => b.click());
+}
+
 async function signWithDrawing(page, where) {
+  await collapse(page);
   // Nothing drawn and no text: refused, as before.
   await clickText(page, 'Оставить запись');
   check(await page.evaluate(() => document.body.innerText.includes('Напишите что-нибудь или нарисуйте')), 'an empty drawing and no text is refused');
@@ -179,7 +571,7 @@ async function signWithDrawing(page, where) {
   await page.waitForFunction(() => document.body.innerText.includes('Спасибо! Запись в книге.'), { timeout: 15000 });
   await page.waitForFunction(() => document.querySelector('.gb-drawing'), { timeout: 15000 });
   const png = await lastDrawing(page);
-  check(png?.w === 240 && png?.h === 144 && png.cornerAlpha === 0, `${where}: the entry's PNG is 240×144 and clear where nothing is drawn (${JSON.stringify(png)})`);
+  check(png?.w === 480 && png?.h === 288 && png.cornerAlpha === 0, `${where}: the entry's PNG is 480×288 (twice the 240×144 shown) and clear where nothing is drawn (${JSON.stringify(png)})`);
 }
 
 async function room() {
@@ -231,18 +623,21 @@ async function sticker() {
   const me = await page.evaluate(() => window.__antiVoid.backend.get().account.username);
   await page.evaluate((u) => window.__antiVoid.openProfile(u), me);
   await clickText(page, 'Оставить стикер');
-  await page.waitForFunction(() => document.querySelector('.pf-sticker-composer .draw-canvas'), { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector('.pf-sticker-composer') && document.querySelector('.draw-canvas'), { timeout: 5000 });
   await sleep(700);
   await exercise(page, 'sticker');
+  await collapse(page);
   await clickText(page, 'Выбрать место');
-  check(await page.evaluate(() => document.body.innerText.includes('Сначала нарисуйте что-нибудь')), 'an empty sticker is refused');
+  const refused = await page.waitForFunction(() => document.body.innerText.includes('Сначала нарисуйте что-нибудь'), { timeout: 3000 }).then(() => true, () => false);
+  if (!refused) await page.screenshot({ path: `${OUT}/sticker-not-refused.png` });
+  check(refused, 'an empty sticker is refused');
   await mouseStroke(page, [[0.2, 0.2], [0.8, 0.8]]);
   // The PNG handed on: as big as the canvas, clear in a corner.
   const png = await page.evaluate(async () => {
     const c = document.querySelector('.draw-canvas');
     return { w: c.width, h: c.height };
   });
-  check(png.w === 200 && png.h === 200, `sticker canvas stays 200×200 (${png.w}×${png.h})`);
+  check(png.w === 400 && png.h === 400, `sticker canvas is 400×400, twice the 200×200 shown (${png.w}×${png.h})`);
   await clickText(page, 'Выбрать место');
   const placed = await page.waitForFunction(() => document.querySelector('.pf-sticker-placing .pf-sticker-pic img'), { timeout: 5000 }).then(() => true, () => false);
   check(placed, 'a drawn sticker goes on to be placed');
@@ -254,10 +649,10 @@ async function sticker() {
         c.width = img.naturalWidth;
         c.height = img.naturalHeight;
         c.getContext('2d').drawImage(img, 0, 0);
-        return { w: img.naturalWidth, h: img.naturalHeight, cornerAlpha: c.getContext('2d').getImageData(199, 0, 1, 1).data[3] };
+        return { w: img.naturalWidth, h: img.naturalHeight, cornerAlpha: c.getContext('2d').getImageData(399, 0, 1, 1).data[3] };
       })
     : null;
-  check(out?.w === 200 && out?.h === 200 && out.cornerAlpha === 0, `the sticker's PNG is 200×200 and clear where nothing is drawn (${JSON.stringify(out)})`);
+  check(out?.w === 400 && out?.h === 400 && out.cornerAlpha === 0, `the sticker's PNG is 400×400 and clear where nothing is drawn (${JSON.stringify(out)})`);
   await ctx.close();
 }
 

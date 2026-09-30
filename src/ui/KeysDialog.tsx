@@ -36,6 +36,22 @@ const EDITOR_KEYS = [
   { id: 'ungroup', keys: `${MOD}+Shift+G` },
 ] as const;
 
+/** The drawing editor's keys (guestbook, stickers): fixed, shown for reference. Letters are the keys' places, whatever the layout. */
+const DRAW_KEYS = [
+  { id: 'tools', keys: 'B N M S E L U G I' },
+  { id: 'shape', keys: 'U U' },
+  { id: 'pick', keys: 'Alt' },
+  { id: 'size', keys: '[ ]' },
+  { id: 'opacity', keys: '1…9, 0' },
+  { id: 'straight', keys: 'Shift' },
+  { id: 'undo', keys: `${MOD}+Z` },
+  { id: 'redo', keys: `${MOD}+Y · ${MOD}+Shift+Z` },
+  { id: 'clear', keys: 'Del · Backspace' },
+  { id: 'full', keys: 'F' },
+  { id: 'zoom', keys: `{wheel} · ${MOD}+0` },
+  { id: 'pan', keys: '{space}' },
+] as const;
+
 /**
  * Menu → Keys (in a subspace and on the home screen, PC only): every game action with a main
  * and a spare key. Click a slot, press the new key; a key taken from another action says so.
@@ -128,6 +144,18 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
               <div key={k.id} className="keys-row">
                 <span className="small">{t(`editorKey_${k.id}`)}</span>
                 <span className="key-fixed">{k.keys.replace('{click}', t('keyClick'))}</span>
+              </div>
+            ))}
+          </section>
+          <section className="keys-group">
+            <div className="keys-row keys-head tiny muted">
+              <span>{t('keysGroup_draw')}</span>
+              <span className="keys-fixed-note">{t('keysEditorNote')}</span>
+            </div>
+            {DRAW_KEYS.map((k) => (
+              <div key={k.id} className="keys-row">
+                <span className="small">{t(`drawKey_${k.id}`)}</span>
+                <span className="key-fixed">{k.keys.replace('{wheel}', t('keyWheel')).replace('{space}', t('keySpace'))}</span>
               </div>
             ))}
           </section>

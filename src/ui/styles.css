@@ -2035,14 +2035,11 @@ div.pf-image-frame {
   outline-offset: 6px;
 }
 /* The drawing pad shows what the sticker will be: see-through (a cut-out) or on paper. */
-.pf-sticker-pad-wrap {
+.pf-sticker-pad-wrap .draw-stage {
   align-self: center;
-  width: min(300px, 100%);
+  max-width: 300px;
 }
-.pf-sticker-pad-wrap .drawing-pad {
-  max-width: none;
-}
-.pf-sticker-pad-wrap[data-style='cut'] .drawing-pad {
+.drawing-pad.pf-sticker-pad-cut {
   background: repeating-conic-gradient(#eceae6 0 25%, #fff 0 50%) 0 0 / 20px 20px;
 }
 /* Arranging (the owner, editing): a pin on the pinned ones, a bar under the chosen one. */

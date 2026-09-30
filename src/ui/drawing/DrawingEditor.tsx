@@ -1,19 +1,45 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
-import { Icon } from '../icons';
+import { Icon, type IconName } from '../icons';
 import { Button, Segmented } from '../primitives/controls';
-import { penPressure, type BrushId } from './brushes';
-import { DrawingDoc } from './DrawingDoc';
-import { DRAW_COLORS, drawSettings, setDrawSettings, SIZE_MAX, SIZE_MIN } from './settings';
+import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
+import { ColorPopover } from './ColorPicker';
+import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
+import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
+import { DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting } from './settings';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
+import { clampView, zoomAt, type View } from './zoom';
 import './drawing.css';
 
 /** ⌘ on a Mac, Ctrl elsewhere. */
 export const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
+/** The drawing is kept at this many times the size it is shown at (so it stays sharp); the PNG is that big too. */
+export const DRAWING_SCALE = 2;
+
 /** How long the strong smoothing's rope is, in screen px (whatever the canvas is scaled to). */
 const ROPE_PX = 14;
+/** A tool button (bigger for a finger) and the gap between them in the form's tool column, px. */
+const TOOL_CELL = 30;
+const TOOL_CELL_TOUCH = 40;
+const TOOL_GAP = 2;
+
+const TOOL_ICONS: Record<ToolId, IconName> = {
+  pencil: 'crayon',
+  pixel: 'pixelPen',
+  marker: 'marker',
+  soft: 'softBrush',
+  eraser: 'eraser',
+  line: 'line',
+  shape: 'shapes',
+  fill: 'bucket',
+  picker: 'pipette',
+};
+
+const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
 
 export interface DrawingEditorHandle {
   /** PNG of the drawing (with the picture under it), or null when there is nothing. */
@@ -26,119 +52,537 @@ export interface DrawingEditorHandle {
 /**
  * The game's drawing editor — one for every place a player draws (a guestbook entry, a sticker).
  * The places differ only in the canvas size, what shows behind it (`className`) and what they do
- * with the PNG. A picture handed in as `image` lies under the drawing.
+ * with the PNG. A picture handed in as `image` lies under the drawing. It sits in the form and
+ * opens over the whole screen (at once on a phone); `fullscreenExtra` is shown there too (the
+ * room's chat, for a guestbook in a room). While it is on screen the keys are its own: the game
+ * behind it doesn't hear them (text fields keep theirs).
  */
-export const DrawingEditor = forwardRef<DrawingEditorHandle, { width: number; height: number; image?: File | null; className?: string; onEmptyChange?(empty: boolean): void }>(
-  function DrawingEditor(props, ref) {
-    const { width: W, height: H } = props;
-    const { t } = useI18n();
-    const [doc] = useState(() => new DrawingDoc(W, H));
-    const state = useStore(doc.state);
-    const settings = useStore(drawSettings);
-    const [brush] = useState<BrushId>('pencil');
-    const view = useRef<HTMLCanvasElement>(null);
-    const pointer = useRef<number | null>(null);
+export const DrawingEditor = forwardRef<
+  DrawingEditorHandle,
+  { width: number; height: number; image?: File | null; className?: string; fullscreenExtra?: ReactNode; onEmptyChange?(empty: boolean): void }
+>(function DrawingEditor(props, ref) {
+  const { width: W, height: H } = props;
+  const { t } = useI18n();
+  const [doc] = useState(() => new DrawingDoc(W * DRAWING_SCALE, H * DRAWING_SCALE, DRAWING_SCALE));
+  const state = useStore(doc.state);
+  const settings = useStore(drawSettings);
+  const touch = useStore(touchUI);
+  const tool = settings.tool;
+  const view = useRef<HTMLCanvasElement | null>(null);
+  const pointer = useRef<number | null>(null);
+  /** The tool to go back to after the pipette. */
+  const lastPainter = useRef<ToolId>(tool === 'picker' ? 'pencil' : tool);
+  const [pickerAt, setPickerAt] = useState<HTMLElement | null>(null);
+  const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
+  const [shownWidth, setShownWidth] = useState(W);
+  // On a phone the form is too small to draw in: straight to the whole screen.
+  const [expanded, setExpanded] = useState(() => touchUI.get());
+  /** Zoom and pan over the whole screen. */
+  const [zoom, setZoom] = useState<View>(NO_VIEW);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  /** Held keys: Space pans, Alt picks a colour for a moment. */
+  const [held, setHeld] = useState({ space: false, alt: false });
+  const heldRef = useRef(held);
+  heldRef.current = held;
+  const pan = useRef<{ id: number; x: number; y: number; from: View } | null>(null);
+  const stageBox = useRef<HTMLDivElement | null>(null);
 
-    useEffect(() => {
-      doc.attach(view.current);
-      return () => doc.dispose();
-    }, [doc]);
+  // The canvas on screen changes between the form and the whole screen; the drawing follows it.
+  const resize = useRef<ResizeObserver | null>(null);
+  const attachView = useCallback(
+    (el: HTMLCanvasElement | null) => {
+      view.current = el;
+      resize.current?.disconnect();
+      if (el) {
+        doc.attach(el);
+        // The laid-out width, not the zoomed one: the zoom is a transform on top.
+        resize.current = new ResizeObserver(() => setShownWidth(el.offsetWidth || W));
+        resize.current.observe(el);
+      }
+    },
+    [doc, W],
+  );
+  useEffect(
+    () => () => {
+      resize.current?.disconnect();
+      doc.dispose();
+    },
+    [doc],
+  );
+  const scale = shownWidth / W;
 
-    const onEmptyChange = useRef(props.onEmptyChange);
-    onEmptyChange.current = props.onEmptyChange;
-    useEffect(() => onEmptyChange.current?.(state.empty), [state.empty]);
+  const onEmptyChange = useRef(props.onEmptyChange);
+  onEmptyChange.current = props.onEmptyChange;
+  useEffect(() => onEmptyChange.current?.(state.empty), [state.empty]);
 
-    useImperativeHandle(ref, () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty() }), [doc]);
+  useImperativeHandle(ref, () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty() }), [doc]);
 
-    useEffect(() => {
-      const file = props.image;
-      if (!file) return;
-      let alive = true;
-      void createImageBitmap(file)
-        .then((bmp) => (alive ? doc.setUnderlay(bmp) : bmp.close()))
-        .catch(() => undefined);
-      return () => {
-        alive = false;
-      };
-    }, [props.image, doc]);
-
-    const toCanvas = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): StrokePoint => {
-      const r = view.current!.getBoundingClientRect();
-      return { x: ((e.clientX - r.left) * W) / r.width, y: ((e.clientY - r.top) * H) / r.height, p: penPressure(e) };
+  useEffect(() => {
+    const file = props.image;
+    if (!file) return;
+    let alive = true;
+    void createImageBitmap(file)
+      .then((bmp) => (alive ? doc.setUnderlay(bmp) : bmp.close()))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
     };
-    const rope = () => (ROPE_PX * W) / view.current!.getBoundingClientRect().width;
+  }, [props.image, doc]);
 
-    return (
-      <div className="draw stack-sm">
-        <canvas
-          ref={view}
-          width={W}
-          height={H}
-          className={`drawing-pad draw-canvas ${props.className ?? ''}`}
-          style={{ aspectRatio: `${W} / ${H}` }}
-          onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={(e) => {
-            // One pointer draws at a time; the right mouse button doesn't.
-            if (pointer.current !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {
-              // A pointer the browser doesn't track (a synthetic one) draws without capture.
-            }
-            pointer.current = e.pointerId;
-            const s = drawSettings.get();
-            doc.begin(toCanvas(e), brush, { color: s.color, size: s.size }, s.smoothing, rope());
-          }}
-          onPointerMove={(e) => {
-            if (e.pointerId !== pointer.current) return;
-            // Every point the device reported since the last frame, not just the latest.
-            const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
-            doc.move((events.length ? events : [e.nativeEvent]).map(toCanvas));
-          }}
-          onPointerUp={(e) => {
-            if (e.pointerId !== pointer.current) return;
-            pointer.current = null;
-            doc.end(toCanvas(e));
-          }}
-          onPointerCancel={(e) => {
-            if (e.pointerId !== pointer.current) return;
-            pointer.current = null;
-            doc.end(null);
-          }}
-        />
-        <div className="draw-bar">
-          <div className="draw-tools" role="group">
-            <button type="button" className="draw-tool" aria-pressed={brush === 'pencil'} title={t('drawTool_pencil')} aria-label={t('drawTool_pencil')}>
-              <Icon name="crayon" />
-            </button>
-          </div>
-          <span className="grow" />
-          <Button variant="ghost" className="btn-icon" disabled={!state.canUndo} onClick={() => doc.undo()} title={t('drawUndo', { mod: MOD_KEY })} aria-label={t('drawUndo', { mod: MOD_KEY })}>
-            <Icon name="undo" />
-          </Button>
-          <Button variant="ghost" className="btn-icon" disabled={!state.canRedo} onClick={() => doc.redo()} title={t('drawRedo', { mod: MOD_KEY })} aria-label={t('drawRedo', { mod: MOD_KEY })}>
-            <Icon name="redo" />
-          </Button>
-          <Button size="sm" variant="ghost" disabled={state.empty} onClick={() => doc.clear()}>
-            {t('drawClear')}
-          </Button>
-        </div>
-        <div className="draw-bar">
-          <div className="row-wrap draw-colors">
-            {DRAW_COLORS.map((c) => (
-              <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => setDrawSettings({ color: c })} title={t('drawColor', { color: c })} />
+  // Leaving the whole screen forgets the zoom.
+  useEffect(() => {
+    if (!expanded) setZoom(NO_VIEW);
+  }, [expanded]);
+
+  // Esc closes the colour menu, then leaves the whole screen — before the dialog under it hears it.
+  useEffect(() => {
+    if (!expanded && !pickerAt) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (pickerAt) setPickerAt(null);
+      else setExpanded(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [expanded, pickerAt]);
+
+  const chooseTool = (next: ToolId) => {
+    if (next !== 'picker') lastPainter.current = next;
+    setDrawSettings({ tool: next });
+  };
+  /** A colour from the palette: the eraser or the pipette gives way to the last drawing tool. */
+  const chooseColor = (c: string, remember: boolean) => {
+    pickColor(c, remember);
+    const now = drawSettings.get().tool;
+    if (now === 'eraser' || now === 'picker') setDrawSettings({ tool: lastPainter.current === 'eraser' ? 'pencil' : lastPainter.current });
+  };
+
+  // The editor's keys. It takes every key while on screen, so the game behind doesn't walk,
+  // turn or open its chat; Esc, Tab and F1…F12 go on as usual, text fields keep theirs.
+  const onKeyRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
+  onKeyRef.current = (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const code = e.code;
+    if (mod && !e.altKey) {
+      if (code === 'KeyZ' || code === 'KeyY') {
+        if (!e.repeat) void (code === 'KeyY' || e.shiftKey ? doc.redo() : doc.undo());
+        return true;
+      }
+      if ((code === 'Digit0' || code === 'Numpad0') && expanded) {
+        setZoom(NO_VIEW);
+        return true;
+      }
+      return false;
+    }
+    if (code === 'AltLeft' || code === 'AltRight') {
+      if (!heldRef.current.alt) setHeld((h) => ({ ...h, alt: true }));
+      return true;
+    }
+    if (e.altKey) return false;
+    if (code === 'Space') {
+      if (expanded && !heldRef.current.space) setHeld((h) => ({ ...h, space: true }));
+      return expanded;
+    }
+    if (e.repeat && code !== 'BracketLeft' && code !== 'BracketRight') return !!TOOL_KEYS[code];
+    const s = drawSettings.get();
+    const toolFor = TOOL_KEYS[code];
+    if (toolFor && !e.shiftKey) {
+      // U again switches the shape between a rectangle and an oval.
+      if (toolFor === 'shape' && s.tool === 'shape') setDrawSettings({ shape: s.shape === 'rect' ? 'ellipse' : 'rect' });
+      else chooseTool(toolFor);
+      return true;
+    }
+    if (code === 'BracketLeft' || code === 'BracketRight') {
+      if (toolHasSize(s.tool)) setToolSetting(s.tool, { size: stepSize(s.tools[s.tool].size, code === 'BracketRight') });
+      return true;
+    }
+    const opacity = digitOpacity(code);
+    if (opacity !== null) {
+      if (toolHasOpacity(s.tool)) setToolSetting(s.tool, { opacity: Math.max(OPACITY_MIN, opacity) });
+      return true;
+    }
+    if (code === 'Delete' || code === 'Backspace') {
+      doc.clear();
+      return true;
+    }
+    if (code === 'KeyF') {
+      setExpanded((x) => !x);
+      return true;
+    }
+    return false;
+  };
+  const onKeyUpRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onKeyUpRef.current = (e) => {
+    if (e.code === 'Space' && heldRef.current.space) setHeld((h) => ({ ...h, space: false }));
+    if ((e.code === 'AltLeft' || e.code === 'AltRight') && heldRef.current.alt) {
+      // Alt alone would open Firefox's menu bar on release.
+      e.preventDefault();
+      setHeld((h) => ({ ...h, alt: false }));
+    }
+  };
+  useEffect(() => {
+    const claim = claimKeys();
+    const down = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || typingIn(e.target) || !hasKeys(claim.id)) return;
+      if (e.code === 'Escape' || e.code === 'Tab' || /^F\d+$/.test(e.code)) return;
+      if (onKeyRef.current(e)) e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    // Releases go on to the game too, so a key held since before the editor opened lets go there.
+    const up = (e: KeyboardEvent) => hasKeys(claim.id) && onKeyUpRef.current(e);
+    const blur = () => setHeld({ space: false, alt: false });
+    window.addEventListener('keydown', down, true);
+    window.addEventListener('keyup', up, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      claim.release();
+      window.removeEventListener('keydown', down, true);
+      window.removeEventListener('keyup', up, true);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+
+  const toCanvas = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): StrokePoint => {
+    const r = view.current!.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) * doc.width) / r.width, y: ((e.clientY - r.top) * doc.height) / r.height, p: penPressure(e) };
+  };
+  const styleFor = (use: ToolId): StrokeStyle => {
+    const s = drawSettings.get();
+    return {
+      tool: use,
+      color: s.color,
+      size: s.tools[use].size,
+      opacity: s.tools[use].opacity,
+      smoothing: s.smoothing,
+      rope: (ROPE_PX * doc.width) / view.current!.getBoundingClientRect().width,
+      shape: s.shape,
+      shapeFill: s.shapeFill,
+    };
+  };
+
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
+    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space) return;
+    const pt = toCanvas(e);
+    const s = drawSettings.get();
+    if (s.tool === 'picker' || heldRef.current.alt) {
+      const c = doc.colorAt(pt);
+      if (c) pickColor(c, true);
+      if (s.tool === 'picker') setDrawSettings({ tool: lastPainter.current });
+      return;
+    }
+    if (s.tool === 'fill') {
+      doc.fillAt(pt, s.color, s.tools.fill.opacity);
+      return;
+    }
+    const use = penErases(e) ? 'eraser' : s.tool;
+    if (e.shiftKey && BRUSH_TOOLS.includes(use) && doc.straightTo(pt, styleFor(use))) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // A pointer the browser doesn't track (a synthetic one) draws without capture.
+    }
+    pointer.current = e.pointerId;
+    doc.begin(pt, styleFor(use));
+  };
+
+  // The wheel zooms around the pointer over the whole screen (a listener of its own: React's can't stop the page).
+  const stageRef = useCallback((el: HTMLDivElement | null) => {
+    const old = stageBox.current;
+    if (old) old.removeEventListener('wheel', onWheel);
+    stageBox.current = el;
+    el?.addEventListener('wheel', onWheel, { passive: false });
+    function onWheel(e: WheelEvent) {
+      e.preventDefault();
+      const box = stageBox.current;
+      const canvasEl = view.current;
+      if (!box || !canvasEl) return;
+      const r = box.getBoundingClientRect();
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+      const next = zoomAt(zoomRef.current, factor, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+      setZoom(clampView(next, canvasEl.offsetWidth, canvasEl.offsetHeight));
+    }
+  }, []);
+  const onStageDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!(heldRef.current.space || (e.pointerType === 'mouse' && e.button === 1)) || pointer.current !== null) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Panning goes on without capture.
+    }
+    pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomRef.current };
+  };
+  const onStageMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pan.current;
+    const canvasEl = view.current;
+    if (!p || p.id !== e.pointerId || !canvasEl) return;
+    setZoom(clampView({ ...p.from, x: p.from.x + e.clientX - p.x, y: p.from.y + e.clientY - p.y }, canvasEl.offsetWidth, canvasEl.offsetHeight));
+  };
+  const onStageUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pan.current?.id === e.pointerId) pan.current = null;
+  };
+
+  const sizeShown = toolHasSize(tool) ? settings.tools[tool].size * scale : 0;
+  const z = expanded ? zoom.zoom : 1;
+  const effective = held.alt ? 'picker' : tool;
+
+  const canvas = (
+    <div
+      className="draw-stage"
+      style={
+        expanded
+          ? { width: `min(100cqw, calc(100cqh * ${W} / ${H}))`, transform: z !== 1 || zoom.x || zoom.y ? `translate(${zoom.x}px, ${zoom.y}px) scale(${z})` : undefined }
+          : undefined
+      }
+    >
+      <canvas
+        ref={attachView}
+        width={doc.width}
+        height={doc.height}
+        className={`drawing-pad draw-canvas ${props.className ?? ''}`}
+        data-tool={effective}
+        data-zoomed={z > 1 || undefined}
+        style={{ aspectRatio: `${W} / ${H}` }}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={onDown}
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'touch') {
+            const r = e.currentTarget.getBoundingClientRect();
+            // Inside the stage, which the zoom scales: back to its own units.
+            setRing({ x: (e.clientX - r.left) / z, y: (e.clientY - r.top) / z });
+          }
+          if (e.pointerId !== pointer.current) return;
+          // Every point the device reported since the last frame, not just the latest.
+          const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
+          doc.move((events.length ? events : [e.nativeEvent]).map(toCanvas), e.shiftKey);
+        }}
+        onPointerLeave={() => setRing(null)}
+        onPointerUp={(e) => {
+          if (e.pointerId !== pointer.current) return;
+          pointer.current = null;
+          doc.end(toCanvas(e), e.shiftKey);
+        }}
+        onPointerCancel={(e) => {
+          if (e.pointerId !== pointer.current) return;
+          pointer.current = null;
+          doc.end(null);
+        }}
+      />
+      {ring && sizeShown > 0 && !held.space && effective !== 'picker' && (
+        <span className="draw-ring" data-square={tool === 'pixel' || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
+      )}
+    </div>
+  );
+
+  // In the form the tools stand in a column left of the canvas: as many columns as its height needs.
+  const cell = touch ? TOOL_CELL_TOUCH : TOOL_CELL;
+  const fit = Math.max(1, Math.floor((H * scale - 6 + TOOL_GAP) / (cell + TOOL_GAP)));
+  // Columns as even as can be: 5 + 4 rather than 6 + 3.
+  const rows = Math.ceil(TOOLS.length / Math.ceil(TOOLS.length / fit));
+  const tools = (
+    <div
+      className="draw-tools"
+      role="group"
+      style={expanded ? undefined : { gridTemplateRows: `repeat(${Math.min(rows, TOOLS.length)}, ${cell}px)`, gridAutoColumns: `${cell}px` }}
+      data-grid={expanded ? undefined : true}
+    >
+      {TOOLS.map((id) => {
+        const label = `${t(`drawTool_${id}`)} (${toolKeyLabel(id)})`;
+        return (
+          <button key={id} type="button" className="draw-tool" data-tool={id} aria-pressed={tool === id} title={label} aria-label={t(`drawTool_${id}`)} onClick={() => chooseTool(id)}>
+            <Icon name={TOOL_ICONS[id]} />
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const history = (
+    <div className="draw-history">
+      <Button variant="ghost" className="btn-icon" disabled={!state.canUndo} onClick={() => doc.undo()} title={t('drawUndo', { mod: MOD_KEY })} aria-label={t('drawUndo', { mod: MOD_KEY })}>
+        <Icon name="undo" />
+      </Button>
+      <Button variant="ghost" className="btn-icon" disabled={!state.canRedo} onClick={() => doc.redo()} title={t('drawRedo', { mod: MOD_KEY })} aria-label={t('drawRedo', { mod: MOD_KEY })}>
+        <Icon name="redo" />
+      </Button>
+      <Button size="sm" variant="ghost" disabled={state.empty} onClick={() => doc.clear()} title={t('drawClearKey')}>
+        {t('drawClear')}
+      </Button>
+      {!expanded && (
+        <Button variant="ghost" className="btn-icon draw-expand" onClick={() => setExpanded(true)} title={t('drawExpand')} aria-label={t('drawExpand')}>
+          <Icon name="expand" />
+        </Button>
+      )}
+    </div>
+  );
+
+  const ownColor = !DRAW_COLORS.includes(settings.color as (typeof DRAW_COLORS)[number]) && !settings.recent.includes(settings.color);
+  const palette = (
+    <div className="draw-bar draw-colors">
+      {DRAW_COLORS.map((c) => (
+        <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, false)} title={t('drawColor', { color: c })} />
+      ))}
+      <button
+        type="button"
+        className="swatch swatch-own draw-any"
+        data-on={!!pickerAt || ownColor}
+        aria-expanded={!!pickerAt}
+        title={t('drawAnyColor')}
+        aria-label={t('drawAnyColor')}
+        onClick={(e) => setPickerAt(pickerAt ? null : e.currentTarget)}
+      />
+      {settings.recent.length > 0 && (
+        <>
+          <span className="draw-divider" aria-hidden />
+          <span className="draw-recent" role="group" aria-label={t('drawRecent')} title={t('drawRecent')}>
+            {settings.recent.map((c) => (
+              <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
             ))}
-          </div>
-          <label className="draw-size">
-            <span className="tiny muted">{t('brushSize')}</span>
-            <input type="range" min={SIZE_MIN} max={SIZE_MAX} value={settings.size} onChange={(e) => setDrawSettings({ size: Number(e.target.value) })} />
-          </label>
+          </span>
+        </>
+      )}
+    </div>
+  );
+
+  const opacity = settings.tools[tool].opacity;
+  const options = (
+    <>
+      {(toolHasSize(tool) || toolHasOpacity(tool) || tool === 'shape') && (
+        <div className="draw-bar draw-options">
+          {toolHasSize(tool) && (
+            <>
+              <span className="draw-preview" aria-hidden>
+                <span
+                  data-square={tool === 'pixel' || undefined}
+                  style={{
+                    width: Math.min(40, Math.max(2, sizeShown)),
+                    height: Math.min(40, Math.max(2, sizeShown)),
+                    background: tool === 'eraser' ? 'transparent' : settings.color,
+                    opacity: tool === 'eraser' ? 1 : opacity,
+                  }}
+                />
+              </span>
+              <label className="draw-slider" title={t('drawSizeKeys')}>
+                <span className="tiny muted">{t('brushSize')}</span>
+                <input type="range" min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(e) => setToolSetting(tool, { size: Number(e.target.value) })} />
+                <span className="tiny draw-value">{settings.tools[tool].size}</span>
+              </label>
+            </>
+          )}
+          {toolHasOpacity(tool) && (
+            <label className="draw-slider" title={t('drawOpacityKeys')}>
+              <span className="tiny muted">{t('drawOpacity')}</span>
+              <input
+                type="range"
+                min={Math.round(OPACITY_MIN * 100)}
+                max={100}
+                value={Math.round(opacity * 100)}
+                onChange={(e) => setToolSetting(tool, { opacity: Number(e.target.value) / 100 })}
+              />
+              <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
+            </label>
+          )}
+          {tool === 'shape' && (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <div className="draw-tools" role="group">
+                {(['rect', 'ellipse'] as ShapeKind[]).map((k) => (
+                  <button key={k} type="button" className="draw-tool" aria-pressed={settings.shape === k} title={t(`drawShape_${k}`)} aria-label={t(`drawShape_${k}`)} onClick={() => setDrawSettings({ shape: k })}>
+                    <Icon name={k} />
+                  </button>
+                ))}
+              </div>
+              <Segmented<ShapeFill>
+                value={settings.shapeFill}
+                options={(['outline', 'filled'] as ShapeFill[]).map((f) => ({ value: f, label: t(`drawShape_${f}`) }))}
+                onChange={(shapeFill) => setDrawSettings({ shapeFill })}
+              />
+            </div>
+          )}
         </div>
+      )}
+      {toolSmooths(tool) && tool !== 'pixel' && (
         <div className="draw-bar">
           <span className="tiny muted">{t('drawSmoothing')}</span>
           <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
         </div>
-      </div>
+      )}
+    </>
+  );
+
+  const popover = pickerAt && (
+    <ColorPopover anchor={pickerAt} color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => setPickerAt(null)} />
+  );
+
+  if (expanded) {
+    return (
+      <>
+        <div className="draw stack-sm">
+          <div className="draw-away small muted" style={{ aspectRatio: `${W} / ${H}` }}>
+            <span>{t('drawOpenFull')}</span>
+            <Button size="sm" onClick={() => setExpanded(false)}>
+              {t('drawCollapse')}
+            </Button>
+          </div>
+        </div>
+        {createPortal(
+          <div className="draw-full" role="dialog" aria-modal="true" aria-label={t('drawFullTitle')}>
+            <div className="draw draw-full-top">
+              {props.fullscreenExtra}
+              <span className="grow" />
+              {history}
+              <Button variant="primary" className="draw-collapse" onClick={() => setExpanded(false)} aria-label={t('drawCollapse')} title={`${t('drawCollapse')} (F, Esc)`}>
+                <Icon name="collapse" /> <span className="draw-collapse-label">{t('drawCollapse')}</span>
+              </Button>
+            </div>
+            <div className="draw draw-full-main">
+              <aside className="card draw-full-tools">{tools}</aside>
+              <div
+                className="draw-full-stage"
+                ref={stageRef}
+                data-panning={held.space || !!pan.current || undefined}
+                onPointerDown={onStageDown}
+                onPointerMove={onStageMove}
+                onPointerUp={onStageUp}
+                onPointerCancel={onStageUp}
+                onAuxClick={(e) => e.preventDefault()}
+              >
+                {canvas}
+              </div>
+              <aside className="card draw-full-side">
+                {palette}
+                {options}
+              </aside>
+            </div>
+            {z !== 1 && (
+              <div className="draw-zoom">
+                <span className="small">{Math.round(z * 100)}%</span>
+                <Button size="sm" variant="ghost" onClick={() => setZoom(NO_VIEW)} title={`${MOD_KEY}+0`}>
+                  {t('drawZoomReset')}
+                </Button>
+              </div>
+            )}
+            {popover}
+          </div>,
+          document.body,
+        )}
+      </>
     );
-  },
-);
+  }
+
+  return (
+    <div className="draw stack-sm">
+      <div className="draw-main">
+        {tools}
+        {canvas}
+      </div>
+      <div className="draw-bar">{history}</div>
+      {palette}
+      {options}
+      {popover}
+    </div>
+  );
+});

@@ -7,7 +7,7 @@ import { z } from 'zod';
  */
 export const STICKERS_HANGING_MAX = 20;
 export const STICKER_CAPTION_MAX = 80;
-/** The drawing's canvas, px. */
+/** The drawing's canvas, px as shown (the PNG is twice that: see DRAWING_SCALE). */
 export const STICKER_SIDE = 200;
 /** A sticker's width on the profile at scale 1, CSS px. */
 export const STICKER_BASE_WIDTH = 132;
