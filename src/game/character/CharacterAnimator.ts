@@ -1,8 +1,9 @@
-import type { AnimationProfile, EmoteId, FrameState } from '../../types/character';
+import type { Activity, AnimationProfile, EmoteId, FrameState } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
+import { activityClip } from './activity';
 import { mix, smooth, TAU } from './animMath';
 import { GAME_EMOTES, type EmoteTable } from './emoteTable';
 import { GAME_STYLES, type StyleTable } from './styleTable';
@@ -171,6 +172,25 @@ export function emoteEnvelope(def: EmoteDef, t: number): number {
 
 /** Fade-out of an interrupted emote, seconds. */
 const EMOTE_FADE = 0.35;
+/** An activity's loop fades out this long after it ends (or another one takes its place). */
+const ACTIVITY_EXIT = 0.45;
+/** Walking off (or a jump) puts the activity away this fast… */
+const ACTIVITY_AWAY = 0.25;
+/** …and it starts again from its beginning once `settle` is past this, a moment after stopping. */
+const ACTIVITY_BACK = 0.25;
+
+/** One activity loop being played: the current one, or one fading out behind it. */
+interface ActivityRun {
+  kind: Activity;
+  /** The temperament it was picked for: a new one starts its own loop and lets this one go. */
+  profileId: string;
+  def: EmoteDef;
+  t: number;
+  prevT: number;
+  /** Weight 0..1, eased (smooth) when used. */
+  w: number;
+  leaving: boolean;
+}
 /** Seconds `runLinger` takes to fall from 1 to 0 after running stops. */
 const RUN_LINGER = 0.6;
 /** Seconds to settle in after stopping, and to get up again on moving off (see MotionCtx.settle). */
@@ -198,6 +218,8 @@ export class CharacterAnimator {
   private settle = 0;
   private runLinger = 0;
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
+  private activityKind: Activity | null = null;
+  private activityRuns: ActivityRun[] = [];
   private frameClock = 0;
   private forward = 1;
   private rig: Rig = DEFAULT_RIG;
@@ -278,6 +300,24 @@ export class CharacterAnimator {
   /** The emote being shown; a fading-out one already counts as finished. */
   get currentEmote(): EmoteId | null {
     return this.emote && this.emote.fade === null ? this.emote.id : null;
+  }
+
+  /**
+   * What the player is busy with (null = nothing): the temperament's loop for it plays until it is
+   * set back to null, steps aside for walking and for emotes, and fades into the next one.
+   */
+  setActivity(kind: Activity | null): void {
+    this.activityKind = kind;
+  }
+
+  get activity(): Activity | null {
+    return this.activityKind;
+  }
+
+  /** The activity loop in front (for the lab): its clock and its weight this frame. */
+  get activityClock(): { kind: Activity; t: number; k: number } | null {
+    const r = this.activityRuns.find((x) => !x.leaving) ?? this.activityRuns[this.activityRuns.length - 1];
+    return r ? { kind: r.kind, t: r.t, k: smooth(r.w) } : null;
   }
 
   get frameTime(): number {
@@ -379,7 +419,10 @@ export class CharacterAnimator {
     };
 
     style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
-    this.applyEmote(dt, pose, moving);
+    const emote = this.advanceEmote(dt, moving);
+    // The activity goes under the emote, and steps aside while one plays over it.
+    this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
+    if (emote) emote.def.apply(pose, emote.ctx);
     this.overlay?.(pose, dt, { F, rig: this.rig });
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
     pose.legL -= pose.bodyRot * pose.plantLegs;
@@ -392,27 +435,27 @@ export class CharacterAnimator {
   private maybeIdleEmote(dt: number, moving: boolean): void {
     const p = this.profile;
     const pool = p.idleGags ?? p.emotes;
-    if (moving || this.emote || !pool.length) return;
+    if (moving || this.emote || this.activityKind || !pool.length) return;
     if (Math.random() < p.idleEmoteChance * dt) this.playEmote(pool[Math.floor(Math.random() * pool.length)]!);
   }
 
-  private applyEmote(dt: number, pose: Pose, moving: boolean): void {
+  /** Moves the emote's clock on; what to apply this frame (its weight is `ctx.k`), or null. */
+  private advanceEmote(dt: number, moving: boolean): { def: EmoteDef; k: number; ctx: EmoteCtx } | null {
     const pinned = this.pin?.emote;
     if (pinned) {
       if (this.emote?.id !== pinned.id || this.emote.fade !== null) this.emote = { id: pinned.id, t: pinned.t, prevT: pinned.t, fade: null };
       const def = this.emotes[pinned.id];
-      if (!def) return;
+      if (!def) return null;
       this.emote.t = this.emote.prevT = pinned.t;
       const k = pinned.full ? 1 : emoteEnvelope(def, pinned.t);
-      def.apply(pose, { t: pinned.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: () => false, fx: () => {} });
-      return;
+      return { def, k, ctx: { t: pinned.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: () => false, fx: () => {} } };
     }
     const e = this.emote;
-    if (!e) return;
+    if (!e) return null;
     const def = this.emotes[e.id];
     if (!def) {
       this.emote = null;
-      return;
+      return null;
     }
     if (moving && (def.loop || def.still)) this.stopEmote();
     e.prevT = e.t;
@@ -423,22 +466,75 @@ export class CharacterAnimator {
       fadeK = 1 - smooth(e.fade / EMOTE_FADE);
       if (fadeK <= 0) {
         this.emote = null;
-        return;
+        return null;
       }
     } else if (!def.loop && e.t >= def.seconds) {
       this.emote = null;
-      return;
+      return null;
     }
-    const env = emoteEnvelope(def, e.t);
+    const k = emoteEnvelope(def, e.t) * fadeK;
     const fx = this.fx;
-    def.apply(pose, {
-      t: e.t,
-      k: env * fadeK,
-      A: this.profile.amplitude,
-      F: this.forward,
-      rig: this.rig,
-      at: (time) => e.fade === null && e.prevT < time && e.t >= time,
-      fx: (ev) => fx.push(ev),
-    });
+    return {
+      def,
+      k,
+      ctx: {
+        t: e.t,
+        k,
+        A: this.profile.amplitude,
+        F: this.forward,
+        rig: this.rig,
+        at: (time) => e.fade === null && e.prevT < time && e.t >= time,
+        fx: (ev) => fx.push(ev),
+      },
+    };
+  }
+
+  /**
+   * The activity's loop, weighted by its own fade and by `1 − emoteK` (an emote over it takes the
+   * body for a moment). `away` (walking, in the air) puts it away; standing again it starts over.
+   */
+  private applyActivity(dt: number, pose: Pose, away: boolean, emoteK: number): void {
+    const want = this.activityKind;
+    const runs = this.activityRuns;
+    let cur = runs.find((r) => !r.leaving);
+    if (cur && (cur.kind !== want || cur.profileId !== this.profile.id)) {
+      cur.leaving = true;
+      cur = undefined;
+    }
+    if (!cur && want) {
+      cur = { kind: want, profileId: this.profile.id, def: activityClip(this.profile.id, want), t: 0, prevT: -1, w: 0, leaving: false };
+      runs.push(cur);
+      // Two at a time are enough for a cross-fade; an older one still fading is let go.
+      while (runs.length > 2) runs.shift();
+    }
+    const fx = this.fx;
+    for (const r of [...runs]) {
+      if (r.leaving) r.w = Math.max(0, r.w - dt / ACTIVITY_EXIT);
+      else if (away) {
+        r.w = Math.max(0, r.w - dt / ACTIVITY_AWAY);
+        if (r.w === 0) {
+          r.t = 0;
+          r.prevT = -1;
+        }
+      } else if (r.w > 0 || this.settle > ACTIVITY_BACK) r.w = Math.min(1, r.w + dt / (r.def.ease ?? 0.3));
+      if (r.leaving && r.w === 0) {
+        runs.splice(runs.indexOf(r), 1);
+        continue;
+      }
+      if (r.w === 0) continue;
+      r.prevT = r.t;
+      r.t += dt;
+      const k = smooth(r.w) * (1 - emoteK);
+      if (k <= 0) continue;
+      r.def.apply(pose, {
+        t: r.t,
+        k,
+        A: this.profile.amplitude,
+        F: this.forward,
+        rig: this.rig,
+        at: (time) => !r.leaving && r.prevT < time && r.t >= time,
+        fx: (ev) => fx.push(ev),
+      });
+    }
   }
 }

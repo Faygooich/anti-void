@@ -25,9 +25,18 @@ export const EMOTE_PARTICLES: Partial<Record<EmoteId, readonly ParticleKey[]>> =
   radioExercise: ['♪'],
 };
 
+/**
+ * Which of those each temperament's activity loops let out (game/character/activity/<id>.ts, kept
+ * honest by the same test): the "…" of typing everywhere, and a temperament's own on top.
+ * A temperament without a set of its own plays the calm one.
+ */
+export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>> = {
+  calm: ['…'],
+};
+
 /** The particles a temperament shows, in the order above; empty when it has none. */
-export function profileParticles(profile: Pick<AnimationProfile, 'emotes' | 'idleGags'>): ParticleKey[] {
-  const found = new Set<ParticleKey>();
+export function profileParticles(profile: Pick<AnimationProfile, 'id' | 'emotes' | 'idleGags'>): ParticleKey[] {
+  const found = new Set<ParticleKey>(ACTIVITY_PARTICLES[profile.id] ?? ACTIVITY_PARTICLES.calm);
   for (const e of [...profile.emotes, ...(profile.idleGags ?? [])]) for (const k of EMOTE_PARTICLES[e] ?? []) found.add(k);
   return CUSTOM_PARTICLES.filter((k) => found.has(k));
 }

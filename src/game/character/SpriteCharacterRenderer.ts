@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import { resolveProfile } from '../../model/profiles';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
-import type { AnimationProfile, BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
+import type { Activity, AnimationProfile, BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
@@ -305,6 +305,15 @@ export class SpriteCharacterRenderer {
 
   playEmote(id: EmoteId): void {
     this.animator.playEmote(id);
+  }
+
+  /** What its player is busy with: the temperament's loop for it plays meanwhile (null = nothing). */
+  setActivity(kind: Activity | null): void {
+    this.animator.setActivity(kind);
+  }
+
+  get activity(): Activity | null {
+    return this.animator.activity;
   }
 
   /** The Матия's temperament with some numbers changed (a mood); null goes back to its own. */

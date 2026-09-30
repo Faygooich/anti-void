@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { characterAssetIds, createDefaultCharacter } from './character';
-import { CUSTOM_PARTICLES, EMOTE_PARTICLES, particleKey, profileParticles } from './particles';
+import { ACTIVITY_PARTICLES, CUSTOM_PARTICLES, EMOTE_PARTICLES, particleKey, profileParticles } from './particles';
 import { BUILTIN_PROFILES } from './profiles';
 import { characterSchema } from './schemas';
 
@@ -23,6 +23,23 @@ function emittedBySource(): Record<string, string[]> {
   return out;
 }
 
+/** Which swappable particles each temperament's activity loops let out (`dots(` is the typing "…"). */
+function activityEmittedBySource(): Record<string, string[]> {
+  const dir = new URL('../game/character/activity/', import.meta.url);
+  const out: Record<string, string[]> = {};
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.ts') || file.endsWith('.test.ts') || ['kit.ts', 'index.ts', 'types.ts'].includes(file)) continue;
+    const src = readFileSync(new URL(file, dir), 'utf8');
+    const keys = new Set<string>();
+    for (const m of src.matchAll(/e\.fx\(\{ kind: 'glyph', text: '([^']+)' \}\)|e\.fx\(\{ kind: 'ring' \}\)|\bdots\(/g)) {
+      const key = m[0].startsWith('dots') ? '…' : (m[1] ?? 'ring');
+      if ((CUSTOM_PARTICLES as readonly string[]).includes(key)) keys.add(key);
+    }
+    out[file.replace(/\.ts$/, '')] = [...keys].sort();
+  }
+  return out;
+}
+
 describe('particles', () => {
   it('the table matches what the emotes let out', () => {
     const src = emittedBySource();
@@ -31,13 +48,18 @@ describe('particles', () => {
     expect(table).toEqual(found);
   });
 
-  it('temperaments with particles offer their slots, the others none', () => {
+  it('the activity table matches what the activity loops let out', () => {
+    const table = Object.fromEntries(Object.entries(ACTIVITY_PARTICLES).map(([k, v]) => [k, [...v].sort()]));
+    expect(table).toEqual(activityEmittedBySource());
+  });
+
+  it('temperaments with particles offer their slots; typing lets out "…" for everyone', () => {
     const byId = Object.fromEntries(BUILTIN_PROFILES.map((p) => [p.id, profileParticles(p)]));
-    expect(Object.values(byId).some((k) => k.length > 0)).toBe(true);
-    expect(byId.calm).toEqual([]);
-    expect(byId.diva).toEqual(['♥', '✦']);
-    expect(byId.voidSpirit).toEqual(['ring']);
-    expect(byId.sleepy).toEqual(['z']);
+    for (const keys of Object.values(byId)) expect(keys).toContain('…');
+    expect(byId.calm).toEqual(['…']);
+    expect(byId.diva).toEqual(expect.arrayContaining(['♥', '✦']));
+    expect(byId.voidSpirit).toEqual(expect.arrayContaining(['ring']));
+    expect(byId.sleepy).toEqual(expect.arrayContaining(['z']));
   });
 
   it('knows its events', () => {

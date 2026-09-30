@@ -106,6 +106,14 @@ export const EMOTE_IDS = [
 ] as unknown as readonly [EmoteId, ...EmoteId[]];
 
 /**
+ * What a player is busy with in the interface — the room editor, writing in a guestbook, reading
+ * one, typing in the chat. Meanwhile their Матия plays a loop of its temperament's own, and everyone
+ * in the room sees it (see game/character/activity).
+ */
+export const ACTIVITIES = ['build', 'write', 'read', 'type'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
+/**
  * Gaits that numbers alone can't express (a sleepwalker's outstretched arms, a spirit that
  * floats). A profile may name one; the animator layers it over the numeric gait.
  */
