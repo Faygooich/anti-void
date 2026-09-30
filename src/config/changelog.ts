@@ -18,7 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '26w40d',
     version: '26w40d',
-    date: '2026-09-30',
+    date: '2026-10-01',
     ru: {
       title: 'Новая рисовалка и занятые Матии',
       paragraphs: [
