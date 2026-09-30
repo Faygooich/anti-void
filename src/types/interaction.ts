@@ -37,8 +37,9 @@ export type InteractionAction =
   /**
    * Over the object, or — `atPoint` — at a point: `relative` measures x/y/z from the object,
    * otherwise from the room's centre on the floor. Older rules have none of these: over the object.
+   * `vars` fills `{name}` with the object's or the subspace's variable of that name.
    */
-  | { type: 'showText'; text: string; seconds: number; atPoint?: boolean; relative?: boolean; x?: number; y?: number; z?: number }
+  | { type: 'showText'; text: string; seconds: number; vars?: boolean; atPoint?: boolean; relative?: boolean; x?: number; y?: number; z?: number }
   | { type: 'playAnimation'; mode: 'play' | 'stop' | 'toggle' | 'once' }
   | { type: 'setSprite'; assetId: AssetId | null; frameCount: number }
   | { type: 'setVisibility'; mode: ToggleMode }

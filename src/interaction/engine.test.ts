@@ -56,6 +56,39 @@ describe('interaction engine', () => {
     expect(obj.animation.playing).toBe(false);
   });
 
+  it('fills {variables} into a text when asked, and keeps unknown ones', () => {
+    const rule = (vars: boolean): InteractionRule => ({
+      id: 'v',
+      enabled: true,
+      trigger: { type: 'interact' },
+      conditions: [],
+      actions: [
+        { type: 'setLocalVar', name: 'count', op: 'add', value: 1 },
+        { type: 'showText', text: '{count} из {score}, {nope}', seconds: 1, vars },
+      ],
+      cooldown: 0,
+    });
+    const on = runInteraction(input(door([rule(true)]), { vars: { score: 7 } }));
+    expect(on.fx).toMatchObject([{ kind: 'text', text: '1 из 7, {nope}' }]);
+    const off = runInteraction(input(door([rule(false)]), { vars: { score: 7 } }));
+    expect(off.fx).toMatchObject([{ kind: 'text', text: '{count} из {score}, {nope}' }]);
+  });
+
+  it('will not make a variable whose name the other group already has', () => {
+    const obj = door([
+      {
+        id: 'd',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [{ type: 'setLocalVar', name: 'score', op: 'set', value: 1 }],
+        cooldown: 0,
+      },
+    ]);
+    const r = runInteraction(input(obj, { vars: { score: 7 } }));
+    expect(r.ops.some((o) => o.op === 'objectUpdate')).toBe(false);
+  });
+
   it('ignores rules for other triggers and respects conditions', () => {
     const obj = door([
       { id: 'a', enabled: true, trigger: { type: 'click' }, conditions: [], actions: [{ type: 'showText', text: 'клик', seconds: 1 }], cooldown: 0 },

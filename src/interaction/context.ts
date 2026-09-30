@@ -48,6 +48,15 @@ export function applyVarOp(current: VarValue | undefined, op: VarOp, value: VarV
   }
 }
 
+/** `{name}` → the object's variable of that name, else the subspace's; an unknown name stays as written. */
+export function fillVars(text: string, local: Readonly<Record<string, VarValue>>, shared: Readonly<Record<string, VarValue>>): string {
+  return text.replace(/\{([^{}]+)\}/g, (whole, raw: string) => {
+    const name = raw.trim();
+    const v = Object.hasOwn(local, name) ? local[name] : Object.hasOwn(shared, name) ? shared[name] : undefined;
+    return v === undefined ? whole : String(v);
+  });
+}
+
 export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValue): boolean {
   if (op === 'eq') return String(a) === String(b);
   if (op === 'neq') return String(a) !== String(b);

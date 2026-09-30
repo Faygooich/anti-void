@@ -4,7 +4,8 @@ import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/sub
 import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
 import { normalizeHandle } from '../model/handle';
-import { applyVarOp, objectFloorPosition, objectWorldPoint, type ActionContext } from './context';
+import { LIMITS } from '../model/schemas';
+import { applyVarOp, fillVars, objectFloorPosition, objectWorldPoint, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, type FieldSpec } from './fields';
 
 type ActionOf<T extends ActionType> = Extract<InteractionAction, { type: T }>;
@@ -47,9 +48,10 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   showText: {
     type: 'showText',
     label: 'action_showText',
-    create: () => ({ type: 'showText', text: '', seconds: 4, atPoint: false, relative: true, x: 0, y: 2, z: 0 }),
+    create: () => ({ type: 'showText', text: '', seconds: 4, vars: false, atPoint: false, relative: true, x: 0, y: 2, z: 0 }),
     fields: [
       { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
+      { key: 'vars', label: 'field_vars', kind: 'boolean' },
       secondsField,
       { key: 'atPoint', label: 'field_atPoint', kind: 'boolean' },
       { key: 'relative', label: 'field_relativeToObject', kind: 'boolean', when: 'atPoint' },
@@ -63,7 +65,8 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
         at = { x: base.x + (a.x ?? 0), y: base.y + (a.y ?? 0), z: base.z + (a.z ?? 0) };
       }
-      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text, seconds: a.seconds, ...(at ? { at } : {}) });
+      const text = a.vars ? fillVars(a.text, ctx.object.localVars, ctx.vars).slice(0, LIMITS.maxText) : a.text;
+      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text, seconds: a.seconds, ...(at ? { at } : {}) });
     },
   },
   playAnimation: {
@@ -195,6 +198,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'value', label: 'field_value', kind: 'varValue' },
     ],
     execute: (a, ctx) => {
+      if (Object.hasOwn(ctx.vars, a.name)) return; // the name belongs to the subspace
       const o = ctx.object;
       o.localVars = { ...o.localVars, [a.name]: applyVarOp(o.localVars[a.name], a.op, a.value) };
     },
@@ -209,6 +213,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'value', label: 'field_value', kind: 'varValue' },
     ],
     execute: (a, ctx) => {
+      if (Object.hasOwn(ctx.object.localVars, a.name)) return; // the name belongs to the object
       ctx.vars[a.name] = applyVarOp(ctx.vars[a.name], a.op, a.value);
       ctx.changedVars.add(a.name);
     },

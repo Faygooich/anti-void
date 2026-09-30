@@ -182,6 +182,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
     type: z.literal('showText'),
     text: z.string().max(LIMITS.maxText),
     seconds,
+    vars: z.boolean().optional(),
     atPoint: z.boolean().optional(),
     relative: z.boolean().optional(),
     x: coord.optional(),
