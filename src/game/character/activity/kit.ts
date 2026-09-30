@@ -180,10 +180,11 @@ export function dots(e: EmoteCtx, period = 2.2, t0 = 0.6, quiet = false): void {
 // ─── Hands that live behind the back (Дворецкий, Дед) ───────────────────────────────────────
 
 /**
- * The weight of everything that isn't an arm brought back by `fromBehind` (the head, the lean):
- * 1 while the loop plays, fading to 0 over its way out — the loop is gone at its end.
+ * The weight of everything that isn't an arm brought out by `fromBehind` (the head, the lean):
+ * rising while the hands come out (such loops fade in at once), 1 while the loop plays, fading to
+ * 0 over its way out — the loop is gone at its end.
  */
-export const stay = (e: EmoteCtx, outro: number): number => e.k * (e.out === undefined ? 1 : 1 - seg(e.out, 0, outro * 0.85));
+export const stay = (e: EmoteCtx, outro: number, inT = 0.6): number => e.k * (e.out === undefined ? seg(e.t, 0, inT) : 1 - seg(e.out, 0, outro * 0.85));
 
 /** A hand clasped behind the back, as the butler's and the grandpa's stance holds it. */
 export const behindArm = (rig: Rig, side: Side, F: number): KT.ArmKey => KT.aim(rig, side, smallOfBack(rig, F), F, { x: sideSign(side), y: -0.4 });

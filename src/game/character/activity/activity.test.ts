@@ -37,8 +37,9 @@ describe('activity loops', () => {
     }
   });
 
-  it('every set has all four loops', () => {
+  it('every set has all four loops, and every temperament a set of its own', () => {
     for (const [id, set] of Object.entries(ACTIVITY_SETS)) for (const kind of ACTIVITIES) expect(set[kind], `${id} ${kind}`).toBeTruthy();
+    for (const p of BUILTIN_PROFILES) expect(ACTIVITY_SETS[p.id], p.id).toBeTruthy();
   });
 
   it('keeps playing through a change of temperament and fades out when it ends', () => {

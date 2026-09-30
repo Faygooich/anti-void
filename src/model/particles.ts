@@ -41,6 +41,15 @@ export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>
   sleepwalker: ['…'],
   tragic: ['…'],
   butler: ['…'],
+  diva: ['…', '✦'],
+  mime: ['…', '♪'],
+  slowmo: ['…'],
+  student: ['…'],
+  counter: ['…'],
+  voidSpirit: ['…', 'ring'],
+  fidget: ['…'],
+  grandpa: ['…', '?'],
+  cereteel: ['…', 'ring'],
 };
 
 /** The particles a temperament shows, in the order above; empty when it has none. */
