@@ -2,7 +2,7 @@ import { hash, mix, seg } from '../animMath';
 import type { EmoteDef } from '../CharacterAnimator';
 import { face, FRONT } from '../poseKit';
 import * as KM from '../emoteKit/mime';
-import { add, ahead, aimAt, armLen, dots, KT, laps, route, span, within } from './kit';
+import { add, ahead, aimAt, armLen, far, dots, KT, laps, route, span, within } from './kit';
 import type { Pt } from './kit';
 import type { ActivitySet } from './types';
 
@@ -44,15 +44,15 @@ const build: EmoteDef = {
       const pile = { x: sh.x + (s ? -1 : 1) * 0.3 * L, y: sh.y - 0.88 * L };
       const a = spot(m - 2, s);
       const b = spot(m, s);
-      const down = clickTo(t, t0, a, pile, 0.16);
-      const up = clickTo(t, t0 + 0.32, down, b, 0.18);
+      const down = clickTo(t, t0, a, pile, 0.22);
+      const up = clickTo(t, t0 + 0.32, down, b, 0.24);
       const press = 0.03 * L * (KM.click(t, t0 + 0.52, 0.08) - KM.click(t, t0 + 0.64, 0.1));
       return add(up, (s ? 1 : -1) * press, 0);
     };
     const r = palm(0);
     const l = palm(1);
-    KM.reachSide(p, rig, 'R', r, F, k, { x: 0.5, y: -1 });
-    KM.reachSide(p, rig, 'L', l, F, k, { x: -0.5, y: -1 });
+    KM.reachSide(p, rig, 'R', far(rig, 'R', r), F, k, { x: 0.5, y: -1 });
+    KM.reachSide(p, rig, 'L', far(rig, 'L', l), F, k, { x: -0.5, y: -1 });
     p.headRot += ((0.2 * (l.y - r.y)) / L - F * 0.04) * k;
     p.bodyRot += F * -0.02 * k;
   },

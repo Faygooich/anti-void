@@ -57,7 +57,8 @@ const write: EmoteDef = {
     const L = armLen(rig);
     const lt = Math.max(0, e.t - IN);
     const { n, c } = laps(lt, 6);
-    const pad = notebook(rig, F, 1.05, -0.45);
+    // Held low and away, at the end of a straight arm; he looks down his nose at it.
+    const pad = notebook(rig, F, 0.66, -0.98);
     const wt = n * 4.9 + Math.min(c, 3.5) + Math.max(0, c - 4.6);
     const at = add(pen(rig, F, pad, wt, { line: 2.0, ret: 0.45, size: 1.1, width: 0.8 }), 0, -0.012 * L * (0.5 + 0.5 * Math.sin(wt * TAU * 3.1)));
     let penArm = aimAt(rig, 'R', at, F);

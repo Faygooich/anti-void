@@ -11,7 +11,7 @@ import type { ActivitySet } from './types';
 
 /** The tremble of the hands: two fast sines, a few hundredths of a radian. */
 function tremble(p: Pose, t: number, k: number, amount = 1): void {
-  const a = 0.018 * amount * k;
+  const a = 0.009 * amount * k;
   p.armL += a * Math.sin(t * TAU * 11.3);
   p.armR += a * Math.sin(t * TAU * 13.1 + 1.7);
 }
@@ -38,7 +38,9 @@ const build: EmoteDef = {
     const hipR = add(hip(rig, 'R'), F * 0.03 * L, 0);
     const hipL = hip(rig, 'L');
     const rub = (d: number) => 0.05 * L * Math.sin(Math.PI * 2 * 3 * d);
-    const steadyL = within(rig, 'L', add(at, -F * 0.14 * L, -0.03 * L));
+    // Hovers low under it, ready to catch (reaching up to it, near the other shoulder, it would
+    // change the arms' draw order).
+    const steadyL = ready(rig, 'L', F, 0.5, -0.72);
     route(p, rig, 'R', F, k, c, [
       [0, chestR],
       [0.62, halfway],
@@ -85,7 +87,7 @@ const write: EmoteDef = {
     // shoulder, held (2.5–3.3) · writes again (3.3–5.2).
     const { rig, F, k } = e;
     const L = armLen(rig);
-    const pad = notebook(rig, F, 0.8, -0.62);
+    const pad = notebook(rig, F);
     holdNotebook(p, rig, F, k, pad);
     const { n, c } = laps(e.t, 5.2);
     const writing = c < 1.4 ? c : c < 3.3 ? 1.4 : c - 1.9;
@@ -138,7 +140,7 @@ const type: EmoteDef = {
     const tp = taps(e.t, 5.5, 1.2, 5);
     const back = Math.sin(Math.PI * ((e.t * 9) % 1)) ** 2 * del;
     const quiet = Math.max(doubt, del);
-    holdPhone(p, rig, F, k, phone(rig, F, 0.45, -0.58), { L: tp.L * (1 - quiet), R: tp.R * (1 - quiet) + back });
+    holdPhone(p, rig, F, k, phone(rig, F), { L: tp.L * (1 - quiet), R: tp.R * (1 - quiet) + back });
     tremble(p, e.t, k);
     p.headRot += F * (-0.3 + 0.08 * doubt) * k;
     p.squash += -0.015 * k;

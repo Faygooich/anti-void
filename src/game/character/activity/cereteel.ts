@@ -2,7 +2,7 @@ import { seg } from '../animMath';
 import type { EmoteDef, Pose } from '../CharacterAnimator';
 import * as CR from '../emoteKit/cereteel';
 import type { Rig } from '../rig';
-import { add, armLen, dots, KT, laps, pen as penOn, span } from './kit';
+import { add, armLen, dots, far, KT, laps, pen as penOn, span } from './kit';
 import type { Pt } from './kit';
 import type { ActivitySet } from './types';
 
@@ -16,7 +16,8 @@ import type { ActivitySet } from './types';
 
 /** A straight arm's pose (angle, length) toward a point, as ArmKey for joint-space routes. */
 const toward = (rig: Rig, side: 'L' | 'R', at: Pt): KT.ArmKey => {
-  const q = CR.polar(rig, side, at);
+  // Never shorter than ~87 % of itself: a shortened straight arm squashes the picture.
+  const q = CR.polar(rig, side, far(rig, side, at, 0.87));
   return { angle: q.angle, bend: 0, scale: q.scale };
 };
 

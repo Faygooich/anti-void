@@ -67,7 +67,7 @@ const write: EmoteDef = {
     // pen hand (4.0–5.2) · back to it.
     const { rig, F, k } = e;
     const L = armLen(rig);
-    const pad = notebook(rig, F, 0.78, -0.72);
+    const pad = notebook(rig, F, 0.5, -1.08);
     holdNotebook(p, rig, F, k, pad);
     const { n, c } = laps(e.t, 6);
     const wt = n * 4.2 + (c < 4.0 ? c : c < 5.2 ? 4.0 : 4.0 + (c - 5.2) * 0.25);
@@ -91,7 +91,7 @@ const read: EmoteDef = {
     // (3.2–4.4, the hand heavy on the way over) · a long breath out (4.8–5.8).
     const { rig, F, k } = e;
     const { c } = laps(e.t, 6.2);
-    const mid = book(rig, F, 0.5, -0.85);
+    const mid = book(rig, F, 0.28, -1.02);
     const u = c < 3.2 ? 0 : c < 4.0 ? (c - 3.2) / 0.8 : c < 4.1 ? 1 : 1 + (c - 4.1) / 0.5;
     holdBook(p, rig, F, k, k, mid, pageTurn(rig, F, Math.min(2, u)), 0.18);
     const exhale = KT.arch(c, 4.8, 5.9);
@@ -109,7 +109,7 @@ const type: EmoteDef = {
     // The phone down at the waist, the head hanging; one finger pokes now and then.
     const { rig, F, k } = e;
     const tp = taps(e.t, 2.2, 2.4, 29);
-    holdPhone(p, rig, F, k, phone(rig, F, 0.4, -0.82), { L: 0, R: tp.L + tp.R }, 0.035);
+    holdPhone(p, rig, F, k, phone(rig, F, 0.22, -0.98), { L: 0, R: tp.L + tp.R }, 0.035);
     head(p, F, -0.4 + 0.02 * Math.sin(e.t * 0.9), k);
     p.bodyRot += F * -0.08 * k;
     p.squash += -0.025 * k;

@@ -123,7 +123,7 @@ const type: EmoteDef = {
     // Thumbs like a machine gun in long bursts, bouncing to it.
     const { rig, F, k } = e;
     const tp = taps(e.t, 9, 1.1, 3);
-    holdPhone(p, rig, F, k, phone(rig, F, 0.52, -0.6), tp, 0.03);
+    holdPhone(p, rig, F, k, phone(rig, F), tp, 0.03);
     p.headRot += F * (-0.28 + 0.02 * Math.sin(e.t * TAU * 1.1)) * k;
     p.bodyRot += F * mix(-0.04, -0.02, tp.on) * k;
     p.squash += bounce(e.t, 2.6) * k;

@@ -1,7 +1,6 @@
 import { seg, TAU } from '../animMath';
 import type { EmoteDef } from '../CharacterAnimator';
-import { handOnHip } from '../poseKit';
-import { add, aimAt, armLen, dots, holdNotebook, KT, laps, notebook, pen, penTo, phone, route, span, taps, within } from './kit';
+import { add, aimAt, armLen, handOnHip, dots, holdNotebook, KT, laps, notebook, pen, penTo, phone, route, span, taps, within } from './kit';
 import type { ActivitySet } from './types';
 
 /*

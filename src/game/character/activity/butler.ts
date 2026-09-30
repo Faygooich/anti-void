@@ -52,7 +52,7 @@ const write: EmoteDef = {
     const { rig, F } = e;
     const L = armLen(rig);
     const lt = Math.max(0, e.t - IN);
-    const pad = notebook(rig, F, 0.72, -0.52);
+    const pad = notebook(rig, F, 0.62, -0.95);
     const line = 1.08;
     const at = pen(rig, F, pad, lt, { line: 0.9, ret: 0.18, size: 0.55, width: 0.75 });
     const cl = lt % line;
@@ -74,7 +74,7 @@ const read: EmoteDef = {
     const { rig, F } = e;
     const lt = Math.max(0, e.t - IN);
     const { c } = laps(lt, 5.2);
-    const card = KT.aim(rig, 'R', within(rig, 'R', KT.front(rig, 'R', F, 0.85, 0.02), 0.97), F, { x: 1, y: -1 });
+    const card = aimAt(rig, 'R', within(rig, 'R', KT.front(rig, 'R', F, 0.85, 0.02), 0.97), F, { x: 1, y: -1 });
     card.angle += F * 0.1 * KT.arch(c, 4.2, 4.9);
     fromBehind(p, e, 'R', card, { inT: IN, outT: OUT });
     let steps = 0;

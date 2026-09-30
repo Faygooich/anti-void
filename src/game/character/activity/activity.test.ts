@@ -37,6 +37,21 @@ describe('activity loops', () => {
     }
   });
 
+  it('never squashes an arm: at full strength every arm keeps at least 85 % of its length', () => {
+    for (const profile of BUILTIN_PROFILES) {
+      for (const kind of ACTIVITIES) {
+        const a = new CharacterAnimator(quiet(profile));
+        a.setActivity(kind);
+        let shortest = Infinity;
+        for (let i = 0; i < 240; i++) {
+          const p = a.step(dt, idle);
+          if ((a.activityClock?.k ?? 0) > 0.9) shortest = Math.min(shortest, p.armLScale, p.armRScale);
+        }
+        expect(shortest, `${profile.id} ${kind}`).toBeGreaterThanOrEqual(0.85);
+      }
+    }
+  });
+
   it('every set has all four loops, and every temperament a set of its own', () => {
     for (const [id, set] of Object.entries(ACTIVITY_SETS)) for (const kind of ACTIVITIES) expect(set[kind], `${id} ${kind}`).toBeTruthy();
     for (const p of BUILTIN_PROFILES) expect(ACTIVITY_SETS[p.id], p.id).toBeTruthy();

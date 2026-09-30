@@ -25,19 +25,22 @@ const build: EmoteDef = {
     const openR = KT.straight(F * 0.9);
     const fling = KT.straight(F * (2.05 + 0.2 * h));
     const r = KT.armRoute(c, [
-      [0, KT.aim(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
-      [1.3, KT.aim(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
+      [0, aimAt(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
+      [1.3, aimAt(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
       [1.75, fling],
       [2.5, fling],
-      [3.15, KT.aim(rig, 'R', add(heart, F * 0.04 * L, 0.03 * L), F, { x: 1, y: -1 })],
-      [4.2, KT.aim(rig, 'R', add(heart, F * 0.04 * L, 0.03 * L), F, { x: 1, y: -1 })],
+      [3.15, aimAt(rig, 'R', add(heart, F * 0.04 * L, 0.03 * L), F, { x: 1, y: -1 })],
+      [4.2, aimAt(rig, 'R', add(heart, F * 0.04 * L, 0.03 * L), F, { x: 1, y: -1 })],
       [4.8, openR],
-      [5.6, KT.aim(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
+      [5.6, aimAt(rig, 'R', brow, F, { x: 0.9, y: -0.6 })],
     ]);
     r.angle += F * 0.12 * KT.arch(c, 1.6, 1.95);
     KT.setArm(p, 'R', r, k, FRONT);
+    // While the right hand is on the heart the left one opens out at its side — the two never
+    // meet at the chest (they would change their draw order right over each other).
     const toHeart = span(c, 2.6, 3.2, 4.2, 4.8);
-    route(p, rig, 'L', F, k, 0, [[0, KT.lerpPt(KT.front(rig, 'L', F, 0.2, -0.9), within(rig, 'L', add(heart, -F * 0.02 * L, -0.03 * L)), toHeart)]], { layer: toHeart > 0.4 ? FRONT : 0 });
+    const armL = KT.armRoute(toHeart, [[0, aimAt(rig, 'L', KT.front(rig, 'L', F, 0.2, -0.9), F)], [1, KT.straight(-0.85)]]);
+    KT.setArm(p, 'L', armL, k);
     // Woeful from the end of the last lap on (and from the very start), till the arm flies out.
     const woe = 1 - seg(c, 1.2, 1.5) + seg(c, 5.2, 5.6);
     const there = span(c, 1.38, 1.8, 2.45, 2.8);
@@ -66,10 +69,12 @@ const write: EmoteDef = {
     const wt = n * 2.9 + Math.min(c, 2.9);
     const at = pen(rig, F, pad, wt, { line: 1.25, ret: 0.2, lines: 2, size: 1.5, width: 1.2 });
     const tear = span(c, 4.4, 4.65, 4.85, 5.15);
-    if (c > 2.9 && c < 5.15) {
+    if (c > 2.9 && c < 5.4) {
       // To the heart, then a tear wiped from the cheek, in joint space (IK aimed at the cheek from
       // below would flip the arm over the shoulder).
-      const onHeart = aimAt(rig, 'R', add(heart, F * 0.05 * L, 0.02 * L), F, { x: 1, y: -1 });
+      // While the notebook is pressed to the heart this hand rests down by the side (at the chest
+      // the two would change their draw order over each other), then wipes the tear.
+      const onHeart = KT.straight(0.3);
       const cheek = (dy: number) => aimAt(rig, 'R', add(face(rig, F, -0.12, 0.18), 0, dy * L), F, { x: 1, y: -0.2 });
       const arm = KT.armRoute(c, [
         [2.9, aimAt(rig, 'R', at, F)],
@@ -77,10 +82,10 @@ const write: EmoteDef = {
         [4.3, onHeart],
         [4.65, cheek(0)],
         [4.9, cheek(-0.06)],
-        [5.15, aimAt(rig, 'R', at, F)],
+        [5.4, aimAt(rig, 'R', at, F)],
       ]);
       // Over the head from the start of the move till it is back down at the page.
-      KT.setArm(p, 'R', arm, k, c > 3.02 && c < 5.1 ? FRONT : 0);
+      KT.setArm(p, 'R', arm, k, c > 4.35 && c < 5.3 ? FRONT : 0);
     } else penTo(p, rig, F, k, at);
     const sigh = KT.arch(c, 3.0, 4.4);
     p.headRot += F * (-0.22 + 0.4 * hug - 0.1 * tear) * k;

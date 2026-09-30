@@ -1,6 +1,6 @@
 import { mix, seg } from '../animMath';
 import type { EmoteDef } from '../CharacterAnimator';
-import { add, armLen, book, dots, holdBook, holdNotebook, holdPhone, KT, lap, notebook, pageTurn, pen, penTo, phone, ready, span, taps } from './kit';
+import { add, aimAt, armLen, book, dots, holdBook, holdNotebook, holdPhone, KT, lap, notebook, pageTurn, pen, penTo, phone, ready, span, taps } from './kit';
 import type { ActivitySet } from './types';
 
 /*
@@ -26,7 +26,7 @@ const build: EmoteDef = {
     const pressed = add(place, 0, -0.05 * armLen(rig));
     const off = KT.front(rig, 'R', F, 0.5, -0.62);
     const hintR = { x: 0.7, y: -1 };
-    const aimR = (pt: { x: number; y: number }) => KT.aim(rig, 'R', pt, F, hintR);
+    const aimR = (pt: { x: number; y: number }) => aimAt(rig, 'R', pt, F, hintR);
     const r = KT.armRoute(c, [
       [0, aimR(readyR)],
       [0.55, aimR(pick)],
@@ -43,7 +43,7 @@ const build: EmoteDef = {
     // The other hand comes to steady the thing while it is carried and set down.
     const steady = add(place, -F * 0.12 * armLen(rig), -0.04 * armLen(rig));
     const hintL = { x: -0.5, y: -1 };
-    const aimL = (pt: { x: number; y: number }) => KT.aim(rig, 'L', pt, F, hintL);
+    const aimL = (pt: { x: number; y: number }) => aimAt(rig, 'L', pt, F, hintL);
     const l = KT.armRoute(c, [
       [0, aimL(readyL)],
       [0.9, aimL(readyL)],
@@ -124,7 +124,7 @@ const type: EmoteDef = {
     const up = span(c, 4.3, 4.65, 5.25 + 0.3 * h, 5.7 + 0.3 * h);
     const tp = taps(e.t, 5.5, 1.4);
     const quiet = 1 - up;
-    holdPhone(p, rig, F, k, phone(rig, F, 0.5, -0.64 + 0.04 * up), { L: tp.L * quiet, R: tp.R * quiet });
+    holdPhone(p, rig, F, k, phone(rig, F, 0.25, -0.9 + 0.05 * up), { L: tp.L * quiet, R: tp.R * quiet });
     p.headRot += F * (-0.3 + 0.26 * up + 0.012 * Math.sin(e.t * 2.1)) * k;
     p.bodyRot += F * mix(-0.05, 0, up) * k;
     dots(e, 2.2, 0.6, up > 0.2);

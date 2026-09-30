@@ -1,6 +1,6 @@
 import { seg, TAU } from '../animMath';
 import type { EmoteDef } from '../CharacterAnimator';
-import { add, ahead, armLen, dots, KT, laps, route, span, within } from './kit';
+import { add, ahead, aimAt, armLen, dots, KT, laps, route, span, within } from './kit';
 import type { ActivitySet } from './types';
 
 /*
@@ -28,11 +28,13 @@ const build: EmoteDef = {
     const shaping = 1 - seg(c, 2.5, 2.8) + seg(c, 5.2, 6.0);
     const inR = add(ball, F * r * Math.cos(spin * 0.4), r * 0.6 * Math.sin(spin));
     const inL = within(rig, 'L', add(ball, -F * r * Math.cos(spin * 0.4), -r * 0.6 * Math.sin(spin)), 0.97);
+    // Sent off: the arms open wide and up, each to its own side (set by angle, the same for either
+    // facing), blended in joint space from the ball.
     const send = span(c, 2.55, 3.3, 4.2, 5.6);
-    const openR = add(ball, F * 0.5 * L, 0.35 * L);
-    const openL = within(rig, 'L', add(ball, -F * 0.15 * L, 0.3 * L), 0.97);
-    route(p, rig, 'R', F, k, 0, [[0, KT.lerpPt(inR, openR, send)]], { hint: { x: 0.8, y: -0.8 } });
-    route(p, rig, 'L', F, k, 0, [[0, KT.lerpPt(inL, openL, send)]], { hint: { x: -0.8, y: -0.8 } });
+    const armR = KT.armRoute(send, [[0, aimAt(rig, 'R', inR, F, { x: 0.8, y: -0.8 })], [1, KT.straight(1.95)]]);
+    const armL = KT.armRoute(send, [[0, aimAt(rig, 'L', inL, F, { x: -0.8, y: -0.8 })], [1, KT.straight(-1.8)]]);
+    KT.setArm(p, 'R', armR, k);
+    KT.setArm(p, 'L', armL, k);
     if (e.at(n * 6 + 3.0)) e.fx({ kind: 'ring' });
     p.headRot += F * (-0.14 + 0.16 * span(c, 2.7, 3.4, 4.0, 4.9) - 0.03 * shaping * Math.sin(spin - 0.8)) * k;
     p.bodyRot += F * (0.05 * span(c, 2.6, 3.3, 4.1, 5.0) - 0.03) * k;

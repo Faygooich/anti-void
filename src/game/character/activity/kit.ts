@@ -1,6 +1,6 @@
 import { clamp01, hash, mix, seg, smooth, TAU } from '../animMath';
 import type { EmoteCtx, Pose } from '../CharacterAnimator';
-import { ahead, BEHIND, reach, sideSign, smallOfBack, type Pt, type ReachOpts, type Side } from '../poseKit';
+import { ahead, BEHIND, hip, reach as ikReach, sideSign, smallOfBack, type Pt, type ReachOpts, type Side } from '../poseKit';
 import type { Rig } from '../rig';
 import * as KT from '../emoteKit/tragic';
 
@@ -26,9 +26,38 @@ export function laps(t: number, T: number, t0 = 0): { n: number; c: number; h: n
   return { ...l, h2: hash((l.n + 1) * 7.31 + T) };
 }
 
-/** An arm's place for a hand at `pt` (arc IK); `hint` = where its curve bulges (out and down by default). */
+/**
+ * How near a hand may come to its own shoulder, in arm lengths. Nearer, the arc IK can't curl the
+ * arm any more and draws it shorter instead (as if pointing at the viewer), which squashes the
+ * picture. From here in, an arm only curls: it stays at least ~87 % of its length.
+ */
+export const NEAR = 0.8;
+
+/** `pt` pushed out from the shoulder to at least `minK` arm lengths (see NEAR): no squashed arm. */
+export function far(rig: Rig, side: Side, pt: Pt, minK = NEAR): Pt {
+  const s = side === 'L' ? rig.armL : rig.armR;
+  const dx = pt.x - s.x;
+  const dy = pt.y - s.y;
+  const d = Math.hypot(dx, dy);
+  const min = minK * s.length;
+  if (d >= min) return pt;
+  if (d < 1e-6) return { x: s.x, y: s.y - min };
+  return { x: s.x + (dx * min) / d, y: s.y + (dy * min) / d };
+}
+
+/** poseKit's `reach`, but the hand never comes nearer its shoulder than NEAR (no squashed arm). */
+export function reach(p: Pose, rig: Rig, side: Side, target: Pt, F: number, k: number, opts: ReachOpts = {}): void {
+  ikReach(p, rig, side, far(rig, side, target), F, k, opts);
+}
+
+/** A hand on its hip (poseKit's, kept out of squashing reach: the arm bows out instead). */
+export function handOnHip(p: Pose, rig: Rig, side: Side, F: number, k: number): void {
+  reach(p, rig, side, hip(rig, side), F, k, { hint: { x: sideSign(side), y: 0.2 } });
+}
+
+/** An arm's place for a hand at `pt` (arc IK, never squashed); `hint` = where its curve bulges (out and down by default). */
 export const aimAt = (rig: Rig, side: Side, pt: Pt, F: number, hint?: Pt): KT.ArmKey =>
-  KT.aim(rig, side, pt, F, hint ?? (side === 'L' ? { x: -0.5, y: -1 } : { x: 0.7, y: -1 }));
+  KT.aim(rig, side, far(rig, side, pt), F, hint ?? (side === 'L' ? { x: -0.5, y: -1 } : { x: 0.7, y: -1 }));
 
 /**
  * An arm through timed poses (points for the hand, or ready ArmKeys such as `KT.straight(angle)`),
@@ -65,8 +94,11 @@ export function within(rig: Rig, side: Side, pt: Pt, maxK = 0.98): Pt {
 
 // ─── Notebook and pen (write) ───────────────────────────────────────────────────────────────
 
-/** A notebook in the left hand, in front of the belly (as in the Diva's autograph). */
-export const notebook = (rig: Rig, F: number, reachK = 0.85, up = -0.66): Pt => within(rig, 'L', KT.front(rig, 'L', F, reachK, up));
+/**
+ * A notebook in the left hand, low in front of the belly: down there the pen hand writes on it
+ * with its arm nearly straight (held higher, the pen would come too near its own shoulder).
+ */
+export const notebook = (rig: Rig, F: number, reachK = 0.55, up = -1.02): Pt => within(rig, 'L', KT.front(rig, 'L', F, reachK, up));
 
 /** Holds the notebook: the left arm curves out and down under it. */
 export function holdNotebook(p: Pose, rig: Rig, F: number, k: number, pad: Pt): void {
@@ -100,7 +132,7 @@ export function pen(rig: Rig, F: number, pad: Pt, t: number, o: { line?: number;
   const hop = c < line ? 0 : 0.025 * Math.sin(Math.PI * clamp01((c - line) / ret));
   return {
     x: pad.x + F * L * (0.02 + 0.16 * width * across + loopX),
-    y: pad.y + L * (0.15 + rowY + loopY + hop),
+    y: pad.y + L * (0.12 + rowY + loopY + hop),
   };
 }
 
@@ -111,18 +143,21 @@ export function penTo(p: Pose, rig: Rig, F: number, k: number, at: Pt, opts: Rea
 
 // ─── An open book (read) ────────────────────────────────────────────────────────────────────
 
-/** The middle of an open book held out with both hands in front of the chest. */
-export const book = (rig: Rig, F: number, reachK = 0.72, up = -0.47): Pt => ahead(rig, F, reachK, up);
+/**
+ * The middle of an open book held wide open, low and out in front: the far hand at its near edge (as
+ * far as that arm reaches), the near hand at its far edge — both arms long, neither squashed.
+ */
+export const book = (rig: Rig, F: number, reachK = 0.58, up = -0.82): Pt => ahead(rig, F, reachK, up);
 
 /** Where each hand grips the book: at its two edges, `half` arm lengths from the middle (the near one as far as the back arm reaches). */
-export const bookEdge = (rig: Rig, F: number, mid: Pt, side: Side, half = 0.2): Pt =>
+export const bookEdge = (rig: Rig, F: number, mid: Pt, side: Side, half = 0.26): Pt =>
   within(rig, side, { x: mid.x + (side === 'R' ? F : -F) * half * armLen(rig), y: mid.y });
 
 /**
  * Turning a page: the right hand goes from its edge up and over to the other side (u 0 → 1) and
  * comes back under a flatter arc (u 1 → 2). The offset from the hand's edge, in torso units.
  */
-export function pageTurn(rig: Rig, F: number, u: number, half = 0.2): Pt {
+export function pageTurn(rig: Rig, F: number, u: number, half = 0.26): Pt {
   const L = armLen(rig);
   const over = u <= 1;
   const a = Math.PI * (over ? smooth(u) : 1 - smooth(u - 1));
@@ -132,7 +167,7 @@ export function pageTurn(rig: Rig, F: number, u: number, half = 0.2): Pt {
 }
 
 /** Holds a book with both hands (the page-turning offset goes on the right hand). */
-export function holdBook(p: Pose, rig: Rig, F: number, kL: number, kR: number, mid: Pt, turn: Pt = { x: 0, y: 0 }, half = 0.2): void {
+export function holdBook(p: Pose, rig: Rig, F: number, kL: number, kR: number, mid: Pt, turn: Pt = { x: 0, y: 0 }, half = 0.26): void {
   const l = bookEdge(rig, F, mid, 'L', half);
   const r = bookEdge(rig, F, mid, 'R', half);
   reach(p, rig, 'L', l, F, kL, { hint: { x: -0.4, y: -1 } });
@@ -141,8 +176,8 @@ export function holdBook(p: Pose, rig: Rig, F: number, kL: number, kR: number, m
 
 // ─── A phone (type) ─────────────────────────────────────────────────────────────────────────
 
-/** A phone held in both hands in front of the chest. */
-export const phone = (rig: Rig, F: number, reachK = 0.5, up = -0.62): Pt => ahead(rig, F, reachK, up);
+/** A phone held in both hands low in front of the belly (both arms nearly straight). */
+export const phone = (rig: Rig, F: number, reachK = 0.25, up = -0.9): Pt => ahead(rig, F, reachK, up);
 
 /**
  * Thumbs tapping: 0..1 presses of the left and right thumb at time `t`. They come in bursts
@@ -225,5 +260,5 @@ export function fromBehind(p: Pose, e: EmoteCtx, side: Side, play: KT.ArmKey, o:
 /** A hand's resting place when both are ready in front of the body, low. */
 export const ready = (rig: Rig, side: Side, F: number, reachK = 0.35, up = -0.85): Pt => KT.front(rig, side, F, reachK, up);
 
-export { ahead, reach, KT };
+export { ahead, KT };
 export type { Pt };

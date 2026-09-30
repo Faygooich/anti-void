@@ -1,4 +1,5 @@
 import { seg, TAU } from '../animMath';
+import * as KS from '../emoteKit/sleepy';
 import type { EmoteDef } from '../CharacterAnimator';
 import { add, armLen, book, dots, holdNotebook, holdPhone, KT, laps, notebook, pen, penTo, phone, route, span, taps, within } from './kit';
 import type { ActivitySet } from './types';
@@ -37,8 +38,10 @@ const build: EmoteDef = {
     const bow = span(c, 1.95, 2.2, 2.45, 2.85);
     const waggle = Math.sin((c - 2.6) * TAU * 2.4) * span(c, 2.6, 2.75, 3.2, 3.45);
     p.headRot += F * (0.13 * up - 0.22 * bow - 0.05) * k;
-    p.bodyRot += (F * -0.34 * bow + 0.1 * waggle) * k;
+    p.bodyRot += (F * -0.26 * bow + 0.1 * waggle) * k;
     p.squash += (0.02 * up - 0.03 * bow) * k;
+    // The deep bow and the waggle drop a hip: that foot stays on its spot (a knee bends a little).
+    KS.feetUnderBow(p, rig, F, k * Math.min(1, bow + Math.abs(waggle)));
   },
 };
 
@@ -75,7 +78,7 @@ const read: EmoteDef = {
     const { rig, F, k } = e;
     const L = armLen(rig);
     const { n, c } = laps(e.t, 5.6);
-    const mid = book(rig, F, 0.65, -0.45);
+    const mid = book(rig, F, 0.32, -0.92);
     const half = 0.2 * L;
     // The two grips go round the middle of the book: 0 = as held, π = swapped.
     const turn = Math.PI * (seg(c, 1.9, 2.5) - seg(c, 4.8, 5.4));
@@ -100,7 +103,7 @@ const type: EmoteDef = {
     // Typing and dancing to it: the hips swing, the head bobs on the beat, the thumbs never stop.
     const { rig, F, k } = e;
     const tp = taps(e.t, 7, 1.3, 17);
-    holdPhone(p, rig, F, k, phone(rig, F, 0.5, -0.6), tp, 0.03);
+    holdPhone(p, rig, F, k, phone(rig, F), tp, 0.03);
     const beat = e.t * TAU * 0.8;
     p.bodyRot += (F * -0.03 + 0.08 * Math.sin(beat)) * k;
     p.headRot += (F * -0.26 + 0.07 * Math.sin(beat * 2 - 0.7)) * k;
