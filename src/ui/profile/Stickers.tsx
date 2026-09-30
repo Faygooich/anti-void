@@ -5,7 +5,6 @@ import { useApp } from '../../app/App';
 import type { ProfileData } from '../../model/profile';
 import { HEAD_ANCHOR, STICKER_BASE_WIDTH, STICKER_CAPTION_MAX, STICKER_SIDE, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerPlace, type StickerStyle } from '../../model/stickers';
 import type { AssetStore } from '../../storage/AssetStore';
-import { pickFile } from '../../utils/download';
 import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
 import { Button, Note, Segmented, TextField, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -419,12 +418,10 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
   const pad = useRef<DrawingEditorHandle>(null);
   const [style, setStyle] = useState<StickerStyle>('cut');
   const [caption, setCaption] = useState('');
-  const [picture, setPicture] = useState<File | null>(null);
   const [empty, setEmpty] = useState(false);
   useEffect(() => {
     if (!props.open) return;
     setCaption('');
-    setPicture(null);
     setEmpty(false);
     pad.current?.reset();
   }, [props.open]);
@@ -446,12 +443,7 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
           onChange={setStyle}
         />
         <div className="pf-sticker-pad-wrap" data-style={style} onPointerDown={() => setEmpty(false)}>
-          <DrawingEditor ref={pad} image={picture} width={STICKER_SIDE} height={STICKER_SIDE} className={`pf-sticker-pad pf-sticker-pad-${style}`} />
-        </div>
-        <div>
-          <Button size="sm" variant="ghost" onClick={() => void pickFile('image/png,image/webp,image/jpeg,image/gif').then((f) => f && setPicture(f))}>
-            {t('stickerPicture')}
-          </Button>
+          <DrawingEditor ref={pad} width={STICKER_SIDE} height={STICKER_SIDE} className={`pf-sticker-pad pf-sticker-pad-${style}`} />
         </div>
         <TextField label={t('stickerCaption')} value={caption} maxLength={STICKER_CAPTION_MAX} onChange={setCaption} />
         {empty && <Note tone="error">{t('stickerEmpty')}</Note>}

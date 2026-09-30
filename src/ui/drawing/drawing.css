@@ -445,3 +445,69 @@
   box-shadow: var(--shadow);
   font-variant-numeric: tabular-nums;
 }
+
+/* The picture under the drawing: a frame to move it, corners to resize it. */
+.draw-frame {
+  position: absolute;
+  cursor: move;
+  touch-action: none;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -1px;
+}
+.draw-frame-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border-radius: 3px;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  touch-action: none;
+}
+.touch .draw-frame-corner {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.draw-frame-corner[data-corner='nw'] {
+  left: 0;
+  top: 0;
+  cursor: nwse-resize;
+}
+.draw-frame-corner[data-corner='ne'] {
+  right: 0;
+  top: 0;
+  cursor: nesw-resize;
+}
+.draw-frame-corner[data-corner='sw'] {
+  left: 0;
+  bottom: 0;
+  cursor: nesw-resize;
+}
+.draw-frame-corner[data-corner='se'] {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+/* A drop of a picture anywhere on the editor: the whole of it lights up. */
+.draw-drop-all {
+  position: relative;
+}
+.draw-full.drop-zone {
+  position: fixed;
+  border-radius: 0;
+}
+.draw-full .drop-hint {
+  inset: 10px;
+  z-index: 50;
+  font-size: 16px;
+}
+.draw-stage {
+  overflow: visible;
+}
+.draw-canvas[data-tool='picture'] {
+  cursor: default;
+}
+.draw-picture .btn .icon {
+  margin-right: 4px;
+}

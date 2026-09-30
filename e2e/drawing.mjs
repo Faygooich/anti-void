@@ -196,6 +196,127 @@ async function exercise(page, where) {
   await tools(page, where);
   await fullscreen(page, where, where === 'room');
   if (!MOBILE) await keys(page, where);
+  await picture(page, where);
+}
+
+/** A picture made in the page (w × h, one colour), kept as window.__pic. */
+const makePicture = (page, w, h, color) =>
+  page.evaluate(
+    async (w, h, color) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const g = c.getContext('2d');
+      g.fillStyle = color;
+      g.fillRect(0, 0, w, h);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      window.__pic = new File([blob], 'pic.png', { type: 'image/png' });
+    },
+    w,
+    h,
+    color,
+  );
+/** Drops window.__pic on an element, as a file dragged from the desktop. */
+const dropPicture = (page, selector) =>
+  page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const dt = new DataTransfer();
+    dt.items.add(window.__pic);
+    for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, selector);
+const frameBox = (page) => page.$eval('.draw-frame', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).catch(() => null);
+
+/** The picture under the drawing: put by paste or drop, moved and resized in its frame, faded, taken away — each a step of Ctrl+Z; the eraser leaves it alone. */
+async function picture(page, where) {
+  log('  picture');
+  await press(page, 'Очистить');
+  check(!!(await page.$('.draw-picture button')) && (await page.evaluate(() => [...document.querySelectorAll('.draw-picture button')].some((b) => b.textContent.includes('Картинка…')))), '«Картинка…» is in the editor');
+  // A wide red picture: it fits across the canvas, in the middle.
+  await makePicture(page, 400, 100, '#e8594a');
+  // Firefox hands a synthetic paste an empty clipboard, so a drop stands in for Ctrl+V here.
+  await dropPicture(page, '.draw-canvas');
+  await page.waitForSelector('.draw-frame', { timeout: 5000 });
+  await sleep(200);
+  const mid = await pixelAt(page, 0.5, 0.5);
+  const top = await pixelAt(page, 0.5, 0.1);
+  check(mid[0] > 200 && mid[3] === 255 && top[3] === 0, 'a dropped picture lies fitted in the middle, the frame up to place it');
+  const f0 = await frameBox(page);
+
+  // Drag it down by a quarter of the canvas.
+  const b = await box(page);
+  await page.mouse.move(f0.x + f0.w / 2, f0.y + f0.h / 2);
+  await page.mouse.down();
+  await page.mouse.move(f0.x + f0.w / 2, f0.y + f0.h / 2 + b.h * 0.25, { steps: 6 });
+  await page.mouse.up();
+  await sleep(150);
+  const moved = (await pixelAt(page, 0.5, 0.5))[3] === 0 && (await pixelAt(page, 0.5, 0.8))[3] === 255;
+  check(moved, 'dragging inside the frame moves the picture');
+  // A corner: half the size, still the same shape.
+  const f1 = await frameBox(page);
+  // The corner handle (inside the frame on a phone, over its corner on a PC).
+  const handle = await page.$eval('.draw-frame-corner[data-corner="se"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(handle.x, handle.y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x - f1.w / 2, handle.y - f1.h / 2, { steps: 6 });
+  await page.mouse.up();
+  await sleep(150);
+  const f2 = await frameBox(page);
+  check(Math.abs(f2.w / f1.w - 0.5) < 0.05 && Math.abs(f2.w / f2.h - f1.w / f1.h) < 0.05, `a corner resizes it and keeps its shape (${Math.round(f1.w)}×${Math.round(f1.h)} → ${Math.round(f2.w)}×${Math.round(f2.h)})`);
+  // In picture mode strokes don't draw.
+  await mouseStroke(page, [[0.05, 0.1], [0.3, 0.1]]);
+  check((await pixelAt(page, 0.15, 0.1))[3] === 0, 'while the picture is being placed, strokes don\'t draw');
+  await clickText(page, 'Готово', '.draw-picture button');
+  check(!(await page.$('.draw-frame')), '«Готово» puts the frame away');
+
+  // Draw over it, then erase across it: the picture stays.
+  const pic = await page.evaluate(() => {
+    const f = document.querySelector('.draw-canvas').getBoundingClientRect();
+    return { x: f.x, y: f.y, width: f.width, height: f.height };
+  });
+  await tool(page, 'eraser');
+  const onPic = [(f2.x + f2.w / 2 - pic.x) / pic.width, (f2.y + f2.h / 2 - pic.y) / pic.height];
+  await mouseStroke(page, [[onPic[0] - 0.05, onPic[1]], [onPic[0] + 0.05, onPic[1]]]);
+  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 255, 'the eraser leaves the picture alone');
+  await tool(page, 'pencil');
+
+  // Its opacity: in the drawing too; a slider's run is one step.
+  const slider = await page.$$eval('.draw-picture .draw-slider input', (l) => l.length);
+  check(slider === 1, 'a «Непрозрачность картинки» slider');
+  for (const v of ['80', '60', '50']) {
+    await page.$eval('.draw-picture .draw-slider input', (r, v) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, v);
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+    }, v);
+    await sleep(60);
+  }
+  const faded = await pixelAt(page, onPic[0], onPic[1]);
+  check(faded[3] > 110 && faded[3] < 145, `at 50 % the picture is half see-through (alpha ${faded[3]})`);
+  await press(page, 'Отменить');
+  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 255, 'one ↶ undoes the whole slider drag');
+
+  await clickText(page, 'Заполнить', '.draw-picture button');
+  check((await pixelAt(page, 0.02, 0.02))[3] === 255, '«Заполнить» covers the whole canvas');
+  await clickText(page, 'Вписать', '.draw-picture button');
+  check((await pixelAt(page, 0.02, 0.02))[3] === 0 && (await pixelAt(page, 0.5, 0.5))[3] === 255, '«Вписать» fits it back inside');
+  await clickText(page, 'Убрать картинку', '.draw-picture button');
+  check((await inked(page)) === 0 && !(await page.$('.draw-picture .draw-slider')), '«Убрать картинку» takes it away');
+  await press(page, 'Отменить');
+  check((await pixelAt(page, 0.5, 0.5))[3] === 255, '…and ↶ brings it back');
+  for (let i = 0; i < 12 && (await page.$('.draw-picture .draw-slider')); i++) await press(page, 'Отменить');
+  check(!(await page.$('.draw-picture .draw-slider')) && (await pixelAt(page, 0.5, 0.5))[3] === 0, '↶ back step by step: the picture goes, having been put in as one step');
+  await page.screenshot({ path: `${OUT}/${where}-picture-empty.png` });
+
+  // A drop on the canvas, framed, for the screenshot; then a clean sheet.
+  // Dropped on the editor's panel, not the canvas: anywhere on the editor (the whole screen when it is open) takes it.
+  await makePicture(page, 120, 160, '#5aa9e6');
+  await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-side' : '.draw-colors');
+  await page.waitForSelector('.draw-frame', { timeout: 5000 });
+  check((await pixelAt(page, 0.5, 0.5))[2] > 200, 'a picture dropped anywhere on the editor goes under the drawing');
+  await page.$eval('.draw', (e) => e.scrollIntoView({ block: 'center' }));
+  await sleep(200);
+  await page.screenshot({ path: `${OUT}/${where}-picture.png` });
+  await clickText(page, 'Убрать картинку', '.draw-picture button');
+  await press(page, 'Очистить');
 }
 
 const blur = () => (p) => p.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
@@ -563,15 +684,23 @@ async function collapse(page) {
 
 async function signWithDrawing(page, where) {
   await collapse(page);
+  await makePicture(page, 60, 60, '#3f9b6b');
+  await dropPicture(page, '.gb-form textarea');
+  const fromForm = await page.waitForSelector('.draw-frame', { timeout: 5000 }).then(() => true, () => false);
+  check(fromForm && (await inked(page)) > 0, 'a picture dropped on the guestbook form goes under the drawing too');
+  await clickText(page, 'Убрать картинку', '.draw-picture button');
+  await press(page, 'Очистить');
   // Nothing drawn and no text: refused, as before.
   await clickText(page, 'Оставить запись');
-  check(await page.evaluate(() => document.body.innerText.includes('Напишите что-нибудь или нарисуйте')), 'an empty drawing and no text is refused');
+  const refusedEmpty = await page.waitForFunction(() => document.body.innerText.includes('Напишите что-нибудь или нарисуйте'), { timeout: 3000 }).then(() => true, () => false);
+  if (!refusedEmpty) log('DEBUG', await page.evaluate(() => ({ note: [...document.querySelectorAll('.note')].map((n) => n.textContent), picture: !!document.querySelector('.draw-picture .draw-slider'), text: document.querySelector('.gb-form textarea')?.value, entries: document.querySelectorAll('.gb-entry').length })));
+  check(refusedEmpty, 'an empty drawing and no text is refused');
   await mouseStroke(page, [[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]);
   await clickText(page, 'Оставить запись');
   await page.waitForFunction(() => document.body.innerText.includes('Спасибо! Запись в книге.'), { timeout: 15000 });
   await page.waitForFunction(() => document.querySelector('.gb-drawing'), { timeout: 15000 });
   const png = await lastDrawing(page);
-  check(png?.w === 480 && png?.h === 288 && png.cornerAlpha === 0, `${where}: the entry's PNG is 480×288 (twice the 240×144 shown) and clear where nothing is drawn (${JSON.stringify(png)})`);
+  check(!!png && png.w === 480 && png.h === 288 && png.cornerAlpha === 0, `${where}: the entry's PNG is 480×288 (twice the 240×144 shown) and clear where nothing is drawn (${JSON.stringify(png)})`);
 }
 
 async function room() {

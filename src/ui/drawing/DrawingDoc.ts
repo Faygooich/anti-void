@@ -11,6 +11,16 @@ export interface DrawingState {
   canRedo: boolean;
   /** Nothing drawn and no picture under it: the drawing is null. */
   empty: boolean;
+  /** Where the picture under the drawing is (canvas px) and how solid, or null without one. */
+  picture: PictureRect | null;
+}
+
+export interface PictureRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
 }
 
 /** Everything a stroke needs to know about the tool it is drawn with. */
@@ -26,14 +36,19 @@ export interface StrokeStyle {
   shapeFill: ShapeFill;
 }
 
-/** Where the picture under the drawing sits, canvas px. */
-interface Underlay {
+/** The picture under the drawing: where it sits (canvas px) and how solid it is. */
+interface Underlay extends PictureRect {
   image: ImageBitmap;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
 }
+
+/** A step of the history: the paint and the picture as they were. */
+interface Snapshot {
+  art: ImageData;
+  under: Underlay | null;
+}
+
+/** Edits of the same kind this close together are one step (a slider being dragged). */
+const MERGE_MS = 1000;
 
 type Current =
   | { kind: 'brush'; style: StrokeStyle; brush: BrushId; stabilizer: Stabilizer; path: StrokePath }
@@ -55,15 +70,17 @@ function context(c: HTMLCanvasElement): CanvasRenderingContext2D {
  * in. A stroke (or a shape, or a fill) goes onto a layer of its own at full strength first and
  * joins the paint at the tool's opacity when the pointer lifts — so a marker doesn't darken where
  * it crosses itself, and a stroke is one step of the history. The history (in memory only) keeps
- * snapshots of the paint.
+ * snapshots of the paint and of where the picture was.
  */
 export class DrawingDoc {
-  readonly state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true });
+  readonly state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true, picture: null });
   private readonly art: HTMLCanvasElement;
   private readonly stroke: HTMLCanvasElement;
   /** The paint with an eraser stroke under way taken out of it, for the screen. */
   private readonly work: HTMLCanvasElement;
-  private readonly history = new SnapshotHistory<ImageData>();
+  private readonly history = new SnapshotHistory<Snapshot>();
+  /** The last change's kind and time, to fold a run of the same edit into one step. */
+  private lastChange: { key: string | null; at: number } = { key: null, at: 0 };
   private underlay: Underlay | null = null;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
@@ -325,10 +342,21 @@ export class DrawingDoc {
     return rgbToHex(d[best]!, d[best + 1]!, d[best + 2]!);
   }
 
-  /** A change to the paint, as one step of the history. */
-  private commit(change: () => void): void {
-    const g = context(this.art);
-    this.history.push(g.getImageData(0, 0, this.width, this.height));
+  private snapshot(): Snapshot {
+    return { art: context(this.art).getImageData(0, 0, this.width, this.height), under: this.underlay && { ...this.underlay } };
+  }
+
+  /** Remembers how things are as one step of the history; `key` folds a quick run of the same edit into one. */
+  private remember(key: string | null = null): void {
+    const now = performance.now();
+    const same = key !== null && this.lastChange.key === key && now - this.lastChange.at < MERGE_MS;
+    if (!same) this.history.push(this.snapshot());
+    this.lastChange = { key, at: now };
+  }
+
+  /** A change to the paint or the picture, as one step of the history. */
+  private commit(change: () => void, key: string | null = null): void {
+    this.remember(key);
     change();
     this.changed();
   }
@@ -341,12 +369,13 @@ export class DrawingDoc {
     return this.swap(this.history.redo.bind(this.history));
   }
 
-  private swap(step: (current: ImageData) => ImageData | null): boolean {
+  private swap(step: (current: Snapshot) => Snapshot | null): boolean {
     if (this.current) return false;
-    const g = context(this.art);
-    const next = step(g.getImageData(0, 0, this.width, this.height));
+    const next = step(this.snapshot());
     if (!next) return false;
-    g.putImageData(next, 0, 0);
+    context(this.art).putImageData(next.art, 0, 0);
+    this.underlay = next.under && { ...next.under };
+    this.lastChange = { key: null, at: 0 };
     this.changed();
     return true;
   }
@@ -365,21 +394,52 @@ export class DrawingDoc {
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.history.reset();
     this.lastEnd = null;
-    this.setUnderlay(null);
+    this.underlay = null;
     this.changed();
   }
 
-  /** A picture under the drawing, fitted inside the canvas; null takes it away. */
-  setUnderlay(image: ImageBitmap | null): void {
-    this.underlay?.image.close();
-    if (!image) {
-      this.underlay = null;
-    } else {
-      const k = Math.min(this.width / image.width, this.height / image.height);
-      const w = image.width * k;
-      const h = image.height * k;
-      this.underlay = { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h };
-    }
+  /** The picture placed in the middle, whole inside the canvas (`fit`) or covering all of it (`cover`). */
+  private placed(image: ImageBitmap, how: 'fit' | 'cover', opacity: number): Underlay {
+    const kx = this.width / image.width;
+    const ky = this.height / image.height;
+    const k = how === 'fit' ? Math.min(kx, ky) : Math.max(kx, ky);
+    const w = image.width * k;
+    const h = image.height * k;
+    return { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h, opacity };
+  }
+
+  /** A picture put under the drawing (in place of any before), fitted inside: one step. */
+  putPicture(image: ImageBitmap): void {
+    this.commit(() => (this.underlay = this.placed(image, 'fit', 1)));
+  }
+
+  /** Takes the picture away: one step. */
+  removePicture(): void {
+    if (this.underlay) this.commit(() => (this.underlay = null));
+  }
+
+  /** The picture whole inside the canvas, or covering all of it: one step. */
+  placePicture(how: 'fit' | 'cover'): void {
+    const u = this.underlay;
+    if (u) this.commit(() => (this.underlay = this.placed(u.image, how, u.opacity)));
+  }
+
+  /** How solid the picture is (also in the PNG); a slider's run of changes is one step. */
+  setPictureOpacity(opacity: number): void {
+    const u = this.underlay;
+    if (u) this.commit(() => (this.underlay = { ...u, opacity: Math.min(1, Math.max(0, opacity)) }), 'picture-opacity');
+  }
+
+  /** A drag of the picture starts: how it was becomes one step. */
+  beginPictureMove(): void {
+    if (this.underlay) this.remember();
+  }
+
+  /** The picture moved or resized during a drag (no new step). */
+  movePicture(r: { x: number; y: number; w: number; h: number }): void {
+    const u = this.underlay;
+    if (!u) return;
+    this.underlay = { ...u, ...r };
     this.changed();
   }
 
@@ -392,7 +452,8 @@ export class DrawingDoc {
   }
 
   private changed(): void {
-    this.state.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, empty: this.isEmpty() });
+    const u = this.underlay;
+    this.state.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, empty: this.isEmpty(), picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity } });
     this.render();
   }
 
@@ -408,7 +469,12 @@ export class DrawingDoc {
   private compose(g: CanvasRenderingContext2D, withStroke: boolean): void {
     g.clearRect(0, 0, this.width, this.height);
     const u = this.underlay;
-    if (u) g.drawImage(u.image, u.x, u.y, u.w, u.h);
+    if (u) {
+      g.save();
+      g.globalAlpha = u.opacity;
+      g.drawImage(u.image, u.x, u.y, u.w, u.h);
+      g.restore();
+    }
     const cur = withStroke ? this.current : null;
     if (cur?.style.tool === 'eraser') {
       // The eraser shows what it takes away from the paint, not from the picture.
@@ -442,8 +508,6 @@ export class DrawingDoc {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
-    this.underlay?.image.close();
-    this.underlay = null;
     this.view = null;
   }
 }

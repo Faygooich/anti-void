@@ -4,11 +4,14 @@ import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
-import { Button, Segmented } from '../primitives/controls';
+import { DropZone } from '../dnd';
+import { Button, Note, Segmented } from '../primitives/controls';
+import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPopover } from './ColorPicker';
 import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
+import { PictureFrame } from './PictureFrame';
 import { DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting } from './settings';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
 import { clampView, zoomAt, type View } from './zoom';
@@ -86,6 +89,9 @@ export const DrawingEditor = forwardRef<
   const heldRef = useRef(held);
   heldRef.current = held;
   const pan = useRef<{ id: number; x: number; y: number; from: View } | null>(null);
+  /** Moving the picture under the drawing instead of drawing. */
+  const [pictureMode, setPictureMode] = useState(false);
+  const [pictureBad, setPictureBad] = useState(false);
   const stageBox = useRef<HTMLDivElement | null>(null);
 
   // The canvas on screen changes between the form and the whole screen; the drawing follows it.
@@ -118,17 +124,26 @@ export const DrawingEditor = forwardRef<
 
   useImperativeHandle(ref, () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty() }), [doc]);
 
+  /** A picture (a file, a drop, a paste) goes under the drawing, and the frame comes up to place it. */
+  const addPicture = useCallback(
+    (file: Blob) => {
+      setPictureBad(false);
+      void createImageBitmap(file)
+        .then((bmp) => {
+          doc.putPicture(bmp);
+          setPictureMode(true);
+        })
+        .catch(() => setPictureBad(true));
+    },
+    [doc],
+  );
   useEffect(() => {
-    const file = props.image;
-    if (!file) return;
-    let alive = true;
-    void createImageBitmap(file)
-      .then((bmp) => (alive ? doc.setUnderlay(bmp) : bmp.close()))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [props.image, doc]);
+    if (props.image) addPicture(props.image);
+  }, [props.image, addPicture]);
+  // The frame goes when the picture does (undone, taken away).
+  useEffect(() => {
+    if (!state.picture) setPictureMode(false);
+  }, [state.picture]);
 
   // Leaving the whole screen forgets the zoom.
   useEffect(() => {
@@ -137,19 +152,24 @@ export const DrawingEditor = forwardRef<
 
   // Esc closes the colour menu, then leaves the whole screen — before the dialog under it hears it.
   useEffect(() => {
-    if (!expanded && !pickerAt) return;
+    if (!expanded && !pickerAt && !pictureMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (pickerAt) setPickerAt(null);
+      else if (pictureMode) setPictureMode(false);
       else setExpanded(false);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [expanded, pickerAt]);
+  }, [expanded, pickerAt, pictureMode]);
+
+  const addPictureRef = useRef(addPicture);
+  addPictureRef.current = addPicture;
 
   const chooseTool = (next: ToolId) => {
+    setPictureMode(false);
     if (next !== 'picker') lastPainter.current = next;
     setDrawSettings({ tool: next });
   };
@@ -224,6 +244,7 @@ export const DrawingEditor = forwardRef<
     }
   };
   useEffect(() => {
+    // The newest editor on screen hears the keys.
     const claim = claimKeys();
     const down = (e: KeyboardEvent) => {
       if (e.defaultPrevented || typingIn(e.target) || !hasKeys(claim.id)) return;
@@ -234,11 +255,23 @@ export const DrawingEditor = forwardRef<
     // Releases go on to the game too, so a key held since before the editor opened lets go there.
     const up = (e: KeyboardEvent) => hasKeys(claim.id) && onKeyUpRef.current(e);
     const blur = () => setHeld({ space: false, alt: false });
+    // Ctrl+V with a picture in the clipboard puts it under the drawing (not in a text field).
+    const paste = (e: ClipboardEvent) => {
+      if (!hasKeys(claim.id) || typingIn(e.target)) return;
+      const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+      const file = item?.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      addPictureRef.current(file);
+    };
+    window.addEventListener('paste', paste, true);
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     window.addEventListener('blur', blur);
     return () => {
       claim.release();
+      window.removeEventListener('paste', paste, true);
       window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
@@ -265,7 +298,7 @@ export const DrawingEditor = forwardRef<
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
-    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space) return;
+    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || pictureMode) return;
     const pt = toCanvas(e);
     const s = drawSettings.get();
     if (s.tool === 'picker' || heldRef.current.alt) {
@@ -344,7 +377,7 @@ export const DrawingEditor = forwardRef<
         width={doc.width}
         height={doc.height}
         className={`drawing-pad draw-canvas ${props.className ?? ''}`}
-        data-tool={effective}
+        data-tool={pictureMode ? 'picture' : effective}
         data-zoomed={z > 1 || undefined}
         style={{ aspectRatio: `${W} / ${H}` }}
         onContextMenu={(e) => e.preventDefault()}
@@ -372,9 +405,48 @@ export const DrawingEditor = forwardRef<
           doc.end(null);
         }}
       />
-      {ring && sizeShown > 0 && !held.space && effective !== 'picker' && (
+      {pictureMode && state.picture && (
+        <PictureFrame picture={state.picture} width={doc.width} height={doc.height} onBegin={() => doc.beginPictureMove()} onChange={(r) => doc.movePicture(r)} />
+      )}
+      {ring && sizeShown > 0 && !held.space && !pictureMode && effective !== 'picker' && (
         <span className="draw-ring" data-square={tool === 'pixel' || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
       )}
+    </div>
+  );
+
+  const picture = state.picture;
+  const picturePanel = (
+    <div className="draw-picture stack-sm">
+      <div className="draw-bar">
+        <Button size="sm" variant="ghost" onClick={() => void pickFile('image/png,image/webp,image/jpeg,image/gif').then((f) => f && addPicture(f))} title={t('drawPictureAddHint')}>
+          <Icon name="image" /> {picture ? t('drawPictureReplace') : t('drawPictureAdd')}
+        </Button>
+        {picture && (
+          <>
+            <Button size="sm" variant={pictureMode ? 'accent' : 'default'} aria-pressed={pictureMode} onClick={() => setPictureMode(!pictureMode)}>
+              {pictureMode ? t('drawPictureDone') : t('drawPictureMove')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => doc.placePicture('fit')}>
+              {t('drawPictureFit')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => doc.placePicture('cover')}>
+              {t('drawPictureCover')}
+            </Button>
+            <button type="button" className="link-btn small btn-quiet-danger" onClick={() => doc.removePicture()}>
+              {t('drawPictureRemove')}
+            </button>
+          </>
+        )}
+      </div>
+      {picture && (
+        <label className="draw-slider">
+          <span className="tiny muted">{t('drawPictureOpacity')}</span>
+          <input type="range" min={0} max={100} value={Math.round(picture.opacity * 100)} onChange={(e) => doc.setPictureOpacity(Number(e.target.value) / 100)} />
+          <span className="tiny draw-value">{Math.round(picture.opacity * 100)}%</span>
+        </label>
+      )}
+      {pictureMode && <span className="tiny muted">{t(touch ? 'drawPictureHintTouch' : 'drawPictureHint')}</span>}
+      {pictureBad && <Note tone="error">{t('imageUnreadable')}</Note>}
     </div>
   );
 
@@ -529,7 +601,7 @@ export const DrawingEditor = forwardRef<
           </div>
         </div>
         {createPortal(
-          <div className="draw-full" role="dialog" aria-modal="true" aria-label={t('drawFullTitle')}>
+          <DropZone className="draw-full" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
             <div className="draw draw-full-top">
               {props.fullscreenExtra}
               <span className="grow" />
@@ -555,6 +627,7 @@ export const DrawingEditor = forwardRef<
               <aside className="card draw-full-side">
                 {palette}
                 {options}
+                {picturePanel}
               </aside>
             </div>
             {z !== 1 && (
@@ -566,7 +639,7 @@ export const DrawingEditor = forwardRef<
               </div>
             )}
             {popover}
-          </div>,
+          </DropZone>,
           document.body,
         )}
       </>
@@ -574,7 +647,7 @@ export const DrawingEditor = forwardRef<
   }
 
   return (
-    <div className="draw stack-sm">
+    <DropZone className="draw draw-drop-all stack-sm" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
       <div className="draw-main">
         {tools}
         {canvas}
@@ -582,7 +655,8 @@ export const DrawingEditor = forwardRef<
       <div className="draw-bar">{history}</div>
       {palette}
       {options}
+      {picturePanel}
       {popover}
-    </div>
+    </DropZone>
   );
 });
