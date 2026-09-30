@@ -13,7 +13,7 @@ import type { AuthorityHooks } from './authority/RoomAuthority';
 import { RoomAuthority } from './authority/RoomAuthority';
 import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
-import { opMessage, type ClientMessage, type ServerMessage } from './protocol';
+import { opMessage, type ClientMessage, type PlayerSnapshot, type ServerMessage } from './protocol';
 import { RoomClient } from './RoomClient';
 
 class MemoryAssets implements AssetRepository {
@@ -1023,6 +1023,47 @@ describe('skipping music', () => {
     b.client.close();
     await tick();
     expect(track()).toBe('t2');
+    authority.close();
+  });
+});
+
+describe('what a player is busy with', () => {
+  const still: PlayerState = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, facing: 1, motion: 'idle', emote: null };
+
+  it('reaches everyone and late joiners; only editors are seen building; an unknown kind loses itself, not the move', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    const seen = new Map<string, PlayerState>();
+    owner.client.events.on('playerMove', (m) => seen.set(m.playerId, m.state));
+    guest.client.events.on('playerMove', (m) => seen.set(m.playerId, m.state));
+    owner.client.sendMove({ ...still, activity: 'build' });
+    guest.client.sendMove({ ...still, activity: 'build' });
+    await tick();
+    expect(seen.get('u_owner')?.activity).toBe('build');
+    expect(seen.get('u_guest')).toBeTruthy();
+    expect(seen.get('u_guest')?.activity).toBeUndefined();
+    guest.client.sendMove({ ...still, activity: 'write' });
+    await tick();
+    expect(seen.get('u_guest')?.activity).toBe('write');
+
+    // Someone who comes in later finds them busy.
+    const late = connect(authority, known[2]!);
+    let players: PlayerSnapshot[] = [];
+    late.client.events.on('ready', (r) => (players = r.players));
+    await tick();
+    expect(players.find((p) => p.info.id === 'u_guest')?.state?.activity).toBe('write');
+    expect(players.find((p) => p.info.id === 'u_owner')?.state?.activity).toBe('build');
+
+    // A newer build's activity: the move still comes through, without it.
+    const raw = rawPeer(authority, { id: 'u_raw', username: 'raw' });
+    raw.hello();
+    await tick();
+    raw.send({ type: 'PLAYER_MOVE', s: { ...still, position: { x: 1, y: 0, z: 2 }, activity: 'juggle' } } as unknown as ClientMessage);
+    await tick();
+    expect(seen.get('u_raw')?.position).toEqual({ x: 1, y: 0, z: 2 });
+    expect(seen.get('u_raw')?.activity).toBeUndefined();
     authority.close();
   });
 });

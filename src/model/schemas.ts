@@ -11,7 +11,7 @@ import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
-import { BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
+import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
@@ -408,6 +408,8 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   motion: z.enum(['idle', 'walk', 'run', 'jump']),
   emote: z.enum(EMOTE_IDS).nullable(),
   scale: z.number().min(0.3).max(4).optional(),
+  // An activity this build doesn't know (a newer peer's) is dropped, not the whole move.
+  activity: z.enum(ACTIVITIES).optional().catch(undefined),
 });
 
 export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({

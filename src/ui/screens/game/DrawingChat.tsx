@@ -3,7 +3,7 @@ import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { useI18n } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
-import { useStore } from '../../hooks';
+import { useBusy, useStore } from '../../hooks';
 import { Icon } from '../../icons';
 
 /**
@@ -23,6 +23,7 @@ export function DrawingChat(props: { game: GameSession }) {
   const [seen, setSeen] = useState(() => lines[lines.length - 1]?.id ?? null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useBusy(game, 'type', open && text.trim() !== '');
 
   const shown = lines.filter((l) => l.kind === 'chat' && !mutes.has(l.authorId));
   const from = seen === null ? 0 : lines.findIndex((l) => l.id === seen) + 1;

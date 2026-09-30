@@ -1,4 +1,4 @@
-import type { EmoteId, Vec3 } from './character';
+import type { Activity, EmoteId, Vec3 } from './character';
 
 export type MotionState = 'idle' | 'walk' | 'run' | 'jump';
 
@@ -12,6 +12,8 @@ export interface PlayerState {
   emote: EmoteId | null;
   /** The admin's /size: how many times bigger the Матия is drawn (absent = 1). */
   scale?: number;
+  /** What the player is busy with in the interface (absent = nothing): the Матия plays its loop for it. */
+  activity?: Activity;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { MOVEMENT } from '../../config/player';
 import { LIMITS } from '../../model/schemas';
-import type { AnimationProfile, EmoteId } from '../../types/character';
+import type { Activity, AnimationProfile, EmoteId } from '../../types/character';
 import type { MotionState, PlayerState } from '../../types/player';
 import type { RoomDimensions } from '../../types/subspace';
 import { damp } from '../../utils/timing';
@@ -23,6 +23,8 @@ export class LocalPlayer {
   running = false;
   enabled = true;
   emote: EmoteId | null = null;
+  /** What the player is busy with in the interface (sent along, so everyone sees the Матия's loop). */
+  activity: Activity | null = null;
   /** Object ids the Матия bumped into or stands on this frame (for "touch" triggers). */
   touched: string[] = [];
   /** Height of what the feet rest on right now: 0 on the floor, the top of an object on it. */
@@ -163,6 +165,7 @@ export class LocalPlayer {
       motion: this.motion,
       emote: this.emote,
       ...(this.scale !== 1 ? { scale: this.scale } : {}),
+      ...(this.activity ? { activity: this.activity } : {}),
     };
   }
 }

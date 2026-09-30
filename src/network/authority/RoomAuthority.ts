@@ -384,6 +384,8 @@ export class RoomAuthority {
         // Admin-only emotes and sizes are for admins' Матии only.
         const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : { ...msg.s };
         if (!this.isAdmin(session)) delete s.scale;
+        // Only someone who may change the room is seen building it.
+        if (s.activity === 'build' && !this.canEdit(session)) delete s.activity;
         session.state = s;
         this.broadcastAbout(session, { type: 'PLAYER_MOVE', playerId: info.id, s });
         break;

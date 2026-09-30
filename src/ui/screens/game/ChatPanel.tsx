@@ -8,7 +8,7 @@ import { touchUI } from '../../../game/input/touch';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
 import { chatContrast } from '../../chatContrast';
-import { useStore } from '../../hooks';
+import { useBusy, useStore } from '../../hooks';
 
 /** The window goes quiet this long after the last line when you're not typing. */
 const QUIET_MS = 8000;
@@ -36,6 +36,8 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const [quiet, setQuiet] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  // Something typed and not sent yet: the Матия is seen typing.
+  useBusy(game, 'type', open && text.trim() !== '');
 
   // "/" (or its new key) opens the chat from anywhere in the game.
   useEffect(() => {

@@ -1,8 +1,17 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import type { Activity } from '../types/character';
 import type { Store } from '../utils/emitter';
 
 export function useStore<T>(store: Store<T>): T {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
+/**
+ * While `on`, the player counts as busy with `kind` in the room (GameSession.busy): their Матия
+ * plays its loop for it and everyone sees it. No game (outside a room) — nothing happens.
+ */
+export function useBusy(game: { busy(kind: Activity): () => void } | null | undefined, kind: Activity, on: boolean): void {
+  useEffect(() => (on && game ? game.busy(kind) : undefined), [game, kind, on]);
 }
 
 /** Calls `fn` every animation frame while mounted (for DOM overlays that track the 3D world). */

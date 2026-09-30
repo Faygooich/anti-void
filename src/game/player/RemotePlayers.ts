@@ -80,6 +80,8 @@ export class RemotePlayers {
       }
       a.renderer.root.visible = true;
       a.renderer.setSize(latest.scale ?? 1);
+      // Also for someone found busy on arrival: their state came with the room.
+      a.renderer.setActivity(latest.activity ?? null);
       const ground = Math.min(s.y, groundAt(s.x, s.z, s.y));
       a.renderer.root.position.set(s.x, ground, s.z);
       const profile = resolveProfile(a.renderer.data);

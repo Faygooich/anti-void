@@ -5,7 +5,7 @@ import { useI18n, type MessageKey } from '../../../i18n';
 import type { ErrorCode } from '../../../network/protocol';
 import type { GuestbookEntry } from '../../../types/room';
 import { GuestbookView, type GuestbookViewHandle } from '../../guestbook/GuestbookView';
-import { useStore } from '../../hooks';
+import { useBusy, useStore } from '../../hooks';
 import { Dialog } from '../../primitives/Dialog';
 import { DrawingChat } from './DrawingChat';
 
@@ -48,6 +48,9 @@ export function GuestbookDialog(props: { game: GameSession }) {
   const view = useRef<GuestbookViewHandle>(null);
   // Esc or a click beside it asks first when a drawing or a text is unsent.
   const close = () => (view.current ? view.current.leave(() => setOpen(false)) : setOpen(false));
+  // Meanwhile the Матия reads the book, or writes in it.
+  const [composing, setComposing] = useState(false);
+  useBusy(props.game, composing ? 'write' : 'read', open);
 
   const room = client.room.get();
   return (
@@ -69,6 +72,7 @@ export function GuestbookDialog(props: { game: GameSession }) {
             myHandles={(lists?.mine ?? []).map((s) => s.handle).filter((h) => h !== room.handle)}
             onPost={post}
             drawingExtra={<DrawingChat game={props.game} />}
+            onComposing={setComposing}
             onDelete={(id) => client.deleteGuestbook(id)}
             onVisit={(handle) => {
               setOpen(false);

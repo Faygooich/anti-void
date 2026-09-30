@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
@@ -83,6 +83,8 @@ type GuestbookViewProps = {
   onVisit(handle: string): void;
   /** Shown with the drawing when it is open over the whole screen (the room's chat). */
   drawingExtra?: ReactNode;
+  /** Whether an entry is being written right now (a text, the drawing open, the text field in use). */
+  onComposing?(on: boolean): void;
 };
 
 export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>(function GuestbookView(props, ref) {
@@ -99,6 +101,10 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
   // An unsent drawing (kept even while «Нарисовать» is off) or text is asked about before it is lost.
   const guard = useLeaveGuard(() => (pad.current && !pad.current.isEmpty() ? 'drawing' : text.trim() ? 'entry' : null));
   useImperativeHandle(ref, () => ({ leave: guard.leave }));
+  const [typing, setTyping] = useState(false);
+  const composing = props.canWrite && (drawingOn || typing || text.trim() !== '');
+  const onComposing = props.onComposing;
+  useEffect(() => onComposing?.(composing), [composing, onComposing]);
 
   const submit = async () => {
     setBusy(true);
@@ -134,7 +140,16 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
           }}
           onReject={() => setMessage({ tone: 'error', key: 'imageUnreadable' })}
         >
-          <textarea className="input" rows={3} value={text} maxLength={LIMITS.maxGuestbookText} placeholder={t('gbPlaceholder')} onChange={(e) => setText(e.target.value)} />
+          <textarea
+            className="input"
+            rows={3}
+            value={text}
+            maxLength={LIMITS.maxGuestbookText}
+            placeholder={t('gbPlaceholder')}
+            onChange={(e) => setText(e.target.value)}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+          />
           <div className="row-wrap" style={{ gap: 14 }}>
             <Toggle label={t('gbWithPortrait')} checked={withPortrait && !!props.character} disabled={!props.character} onChange={setWithPortrait} />
             <Toggle

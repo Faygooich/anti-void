@@ -9,7 +9,7 @@ import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
-import type { CharacterData, EmoteId } from '../types/character';
+import type { Activity, CharacterData, EmoteId } from '../types/character';
 import type { SurfaceId, WallId } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
@@ -540,6 +540,34 @@ export class GameSession {
     this.avatar.playEmote(id);
   }
 
+  private readonly busyCount = new Map<Activity, number>();
+
+  /**
+   * The interface tells that the player is busy with `kind` (writing in the guestbook, typing in
+   * the chat…) until the returned function is called. Meanwhile their Матия plays its
+   * temperament's loop for it, and everyone in the room sees it. The room editor counts by itself.
+   */
+  busy(kind: Activity): () => void {
+    this.busyCount.set(kind, (this.busyCount.get(kind) ?? 0) + 1);
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const n = (this.busyCount.get(kind) ?? 1) - 1;
+      if (n > 0) this.busyCount.set(kind, n);
+      else this.busyCount.delete(kind);
+    };
+  }
+
+  /** What the Матия shows: typing wins over writing, writing over building, building over reading. */
+  private currentActivity(): Activity | null {
+    const on = (kind: Activity) => this.busyCount.has(kind);
+    if (on('type')) return 'type';
+    if (on('write')) return 'write';
+    if (this.stores.editor.get().active) return 'build';
+    return on('read') ? 'read' : null;
+  }
+
   // ── frame ───────────────────────────────────────────────────
   private tick(dt: number): void {
     // A Blinkie's pixelation spans two rooms, so each frame takes it from the shared transition.
@@ -569,6 +597,9 @@ export class GameSession {
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
     const ground = this.player.groundY;
     this.player.emote = this.avatar.emote;
+    const activity = this.currentActivity();
+    this.player.activity = activity;
+    this.avatar.setActivity(activity);
     if (this.player.speed > 0.05) this.bump();
 
     // The camera follows what the Матия stands on, not every hop of a jump — but it goes up with a flight.

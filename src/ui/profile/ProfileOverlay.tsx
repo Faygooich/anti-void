@@ -14,7 +14,7 @@ import { MatiaStage } from './MatiaStage';
 import { spriteSourcePart } from '../../model/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
-import { copyText, useStore } from '../hooks';
+import { copyText, useBusy, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -80,6 +80,8 @@ export function ProfileOverlay() {
 
   const view = loaded && loaded.username === username ? loaded.view : undefined;
   const own = !!username && backend?.account.username === username;
+  // Opened in a room, the Матия reads the page meanwhile, or writes while the owner edits it.
+  useBusy(app.game, draft ? 'write' : 'read', !!username);
   const closeRef = useRef<HTMLButtonElement>(null);
   useMoreBelow(closeRef, view);
   /** The owner's stickers while editing: those hanging, the archive (loaded when first needed), those removed. */
@@ -295,6 +297,7 @@ function ProfilePage(props: {
   const [placing, setPlacing] = useState<StickerToPlace | null>(null);
   const [posting, setPosting] = useState(false);
   const [stickersHidden, setStickersHidden] = useState(false);
+  useBusy(app.game, 'write', composing || !!placing);
   const me = backend?.account;
   const canSticker = props.own || view.profile.stickers.open;
   const stickTo = async (place: StickerPlace) => {
