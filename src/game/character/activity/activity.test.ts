@@ -46,7 +46,7 @@ describe('activity loops', () => {
     a.setActivity('write');
     steps(a, 60);
     expect(a.activityClock?.k).toBeCloseTo(1);
-    a.setProfile(quiet(BUILTIN_PROFILES.find((p) => p.id === 'butler')!));
+    a.setProfile(quiet(BUILTIN_PROFILES.find((p) => p.id === 'energetic')!));
     steps(a, 60);
     expect(a.activity).toBe('write');
     expect(a.activityClock?.k).toBeGreaterThan(0.99);
@@ -55,6 +55,31 @@ describe('activity loops', () => {
     expect(a.activityClock).not.toBe(null);
     steps(a, 10);
     expect(a.activityClock).toBe(null);
+  });
+
+  it('a loop with a way out of its own plays it at full weight and ends on the rest pose, without a jump', () => {
+    const butler = quiet(BUILTIN_PROFILES.find((p) => p.id === 'butler')!);
+    const def = activityClip('butler', 'write');
+    expect(def.outro).toBeGreaterThan(0);
+    const a = new CharacterAnimator(butler);
+    a.setActivity('write');
+    let prev = steps(a, 90);
+    a.setActivity(null);
+    let worst = 0;
+    const frames = Math.ceil((def.outro! + 0.3) / dt);
+    for (let i = 0; i < frames; i++) {
+      const p = a.step(dt, idle);
+      if (i < Math.floor(def.outro! / dt) - 1) expect(a.activityClock?.k, `frame ${i}`).toBeGreaterThan(0.99);
+      worst = Math.max(worst, Math.abs(p.armL - prev.armL), Math.abs(p.armR - prev.armR));
+      prev = { ...p };
+    }
+    expect(a.activityClock).toBe(null);
+    expect(worst).toBeLessThan(0.45);
+    // Back behind the back, exactly where the stance keeps the hands.
+    const rest = steps(new CharacterAnimator(butler), 30);
+    expect(prev.armL).toBeCloseTo(rest.armL, 3);
+    expect(prev.armR).toBeCloseTo(rest.armR, 3);
+    expect(prev.armRLayer).toBe(rest.armRLayer);
   });
 
   it('steps aside for walking and starts over after stopping', () => {

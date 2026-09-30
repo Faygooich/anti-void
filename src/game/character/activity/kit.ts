@@ -1,6 +1,6 @@
 import { clamp01, hash, mix, seg, smooth, TAU } from '../animMath';
 import type { EmoteCtx, Pose } from '../CharacterAnimator';
-import { ahead, reach, type Pt, type ReachOpts, type Side } from '../poseKit';
+import { ahead, BEHIND, reach, sideSign, smallOfBack, type Pt, type ReachOpts, type Side } from '../poseKit';
 import type { Rig } from '../rig';
 import * as KT from '../emoteKit/tragic';
 
@@ -175,6 +175,48 @@ export function holdPhone(p: Pose, rig: Rig, F: number, k: number, at: Pt, press
 export function dots(e: EmoteCtx, period = 2.2, t0 = 0.6, quiet = false): void {
   const n = Math.floor((e.t - t0) / period);
   if (n >= 0 && !quiet && e.at(t0 + n * period)) e.fx({ kind: 'glyph', text: '…' });
+}
+
+// ─── Hands that live behind the back (Дворецкий, Дед) ───────────────────────────────────────
+
+/**
+ * The weight of everything that isn't an arm brought back by `fromBehind` (the head, the lean):
+ * 1 while the loop plays, fading to 0 over its way out — the loop is gone at its end.
+ */
+export const stay = (e: EmoteCtx, outro: number): number => e.k * (e.out === undefined ? 1 : 1 - seg(e.out, 0, outro * 0.85));
+
+/** A hand clasped behind the back, as the butler's and the grandpa's stance holds it. */
+export const behindArm = (rig: Rig, side: Side, F: number): KT.ArmKey => KT.aim(rig, side, smallOfBack(rig, F), F, { x: sideSign(side), y: -0.4 });
+
+/** Out at its own side, straight, far enough to be clear of the torso: the draw layer changes here. */
+export const outArm = (side: Side, angle = 1.5): KT.ArmKey => KT.straight(sideSign(side) * angle);
+
+/**
+ * An arm that rests behind the back, brought out for an activity. `play` is the pose the loop
+ * wants now; for the first `inT` seconds the arm comes out by its own side (clear of the torso,
+ * where it changes its draw layer) and on to it; during the way out (`e.out`, see EmoteDef.outro)
+ * it goes back the same way. Loops using it set `ease` short: this is their fade in and out.
+ */
+export function fromBehind(p: Pose, e: EmoteCtx, side: Side, play: KT.ArmKey, o: { inT?: number; outT?: number; layer?: number; lead?: number } = {}): void {
+  const inT = o.inT ?? 0.55;
+  const outT = o.outT ?? 0.5;
+  const lead = o.lead ?? 0;
+  const behind = behindArm(e.rig, side, e.F);
+  const out = outArm(side);
+  let arm = play;
+  let layer = o.layer ?? 0;
+  if (e.out !== undefined) {
+    // `lead` lets this hand start later and still be back by `outT`.
+    const span = outT - lead;
+    const u = e.out - lead;
+    arm = KT.armRoute(u, [[0, play], [span * 0.5, out], [span * 0.56, out], [span, behind]]);
+    if (u > span * 0.53) layer = BEHIND;
+  } else if (e.t - lead < inT) {
+    const u = e.t - lead;
+    arm = KT.armRoute(u, [[0, behind], [inT * 0.42, out], [inT * 0.48, out], [inT, play]]);
+    if (u < inT * 0.45) layer = BEHIND;
+  }
+  KT.setArm(p, side, arm, e.k, layer);
 }
 
 // ─── Moving things around (build) ───────────────────────────────────────────────────────────

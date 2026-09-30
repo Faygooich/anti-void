@@ -5,6 +5,11 @@ import { ENERGETIC } from './energetic';
 import { NERVOUS } from './nervous';
 import { CONFIDENT } from './confident';
 import { FUNNY } from './funny';
+import { SLEEPY } from './sleepy';
+import { DRAINED } from './drained';
+import { SLEEPWALKER } from './sleepwalker';
+import { TRAGIC } from './tragic';
+import { BUTLER } from './butler';
 import type { ActivitySet } from './types';
 
 export type { ActivitySet } from './types';
@@ -19,6 +24,11 @@ export const ACTIVITY_SETS: Readonly<Record<string, ActivitySet>> = {
   nervous: NERVOUS,
   confident: CONFIDENT,
   funny: FUNNY,
+  sleepy: SLEEPY,
+  drained: DRAINED,
+  sleepwalker: SLEEPWALKER,
+  tragic: TRAGIC,
+  butler: BUTLER,
 };
 
 /** The loop a temperament plays while its player is busy with `kind`. */

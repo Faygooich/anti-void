@@ -135,6 +135,8 @@ export interface EmoteCtx {
   /** True exactly once, on the frame `t` crosses `time`. */
   at(time: number): boolean;
   fx(ev: CharacterFxEvent): void;
+  /** Activity loops with an `outro` only: seconds into their own way out (undefined while they play). */
+  out?: number;
 }
 
 export interface EmoteDef {
@@ -147,6 +149,13 @@ export interface EmoteDef {
   sine?: boolean;
   /** Ease in/out time, seconds. */
   ease?: number;
+  /**
+   * Activity loops only: seconds of a way out of their own. When the activity ends (or the Матия
+   * walks off) the loop keeps its full weight and plays `e.out` 0 → outro, which must end on the
+   * style's rest pose — then it is gone. For hands that live behind the back: a plain fade would
+   * pull them back through the torso.
+   */
+  outro?: number;
   apply(pose: Pose, e: EmoteCtx): void;
 }
 
@@ -190,6 +199,8 @@ interface ActivityRun {
   /** Weight 0..1, eased (smooth) when used. */
   w: number;
   leaving: boolean;
+  /** Seconds into its own way out (EmoteDef.outro), or null. */
+  outT: number | null;
 }
 /** Seconds `runLinger` takes to fall from 1 to 0 after running stops. */
 const RUN_LINGER = 0.6;
@@ -502,28 +513,47 @@ export class CharacterAnimator {
       cur = undefined;
     }
     if (!cur && want) {
-      cur = { kind: want, profileId: this.profile.id, def: activityClip(this.profile.id, want), t: 0, prevT: -1, w: 0, leaving: false };
+      cur = { kind: want, profileId: this.profile.id, def: activityClip(this.profile.id, want), t: 0, prevT: -1, w: 0, leaving: false, outT: null };
       runs.push(cur);
       // Two at a time are enough for a cross-fade; an older one still fading is let go.
       while (runs.length > 2) runs.shift();
     }
+    // A loop on its own way out has the body until it is done: the next one waits for it.
+    const exiting = runs.some((r) => r.outT !== null);
     const fx = this.fx;
     for (const r of [...runs]) {
-      if (r.leaving) r.w = Math.max(0, r.w - dt / ACTIVITY_EXIT);
+      const going = r.leaving || away;
+      const outro = r.def.outro ?? 0;
+      if (going && outro > 0 && r.outT === null && r.w >= 0.999) r.outT = 0;
+      if (r.outT !== null) {
+        r.outT += dt;
+        if (r.outT >= outro) {
+          if (r.leaving) {
+            runs.splice(runs.indexOf(r), 1);
+            continue;
+          }
+          r.w = 0;
+          r.t = 0;
+          r.prevT = -1;
+          r.outT = null;
+        }
+      } else if (r.leaving) r.w = Math.max(0, r.w - dt / ACTIVITY_EXIT);
       else if (away) {
         r.w = Math.max(0, r.w - dt / ACTIVITY_AWAY);
         if (r.w === 0) {
           r.t = 0;
           r.prevT = -1;
         }
-      } else if (r.w > 0 || this.settle > ACTIVITY_BACK) r.w = Math.min(1, r.w + dt / (r.def.ease ?? 0.3));
+      } else if ((r.w > 0 || this.settle > ACTIVITY_BACK) && !(exiting && r.w === 0)) r.w = Math.min(1, r.w + dt / (r.def.ease ?? 0.3));
       if (r.leaving && r.w === 0) {
         runs.splice(runs.indexOf(r), 1);
         continue;
       }
       if (r.w === 0) continue;
-      r.prevT = r.t;
-      r.t += dt;
+      if (r.outT === null) {
+        r.prevT = r.t;
+        r.t += dt;
+      }
       const k = smooth(r.w) * (1 - emoteK);
       if (k <= 0) continue;
       r.def.apply(pose, {
@@ -532,8 +562,9 @@ export class CharacterAnimator {
         A: this.profile.amplitude,
         F: this.forward,
         rig: this.rig,
-        at: (time) => !r.leaving && r.prevT < time && r.t >= time,
+        at: (time) => !r.leaving && r.outT === null && r.prevT < time && r.t >= time,
         fx: (ev) => fx.push(ev),
+        ...(r.outT !== null ? { out: r.outT } : {}),
       });
     }
   }

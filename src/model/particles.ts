@@ -36,6 +36,11 @@ export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>
   nervous: ['…'],
   confident: ['…'],
   funny: ['…', '?'],
+  sleepy: ['…', 'z'],
+  drained: ['…'],
+  sleepwalker: ['…'],
+  tragic: ['…'],
+  butler: ['…'],
 };
 
 /** The particles a temperament shows, in the order above; empty when it has none. */
