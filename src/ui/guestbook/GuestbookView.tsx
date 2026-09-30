@@ -7,9 +7,13 @@ import type { CharacterData } from '../../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
 import { DropZone } from '../dnd';
 import { Button, Note, Select, Toggle } from '../primitives/controls';
+import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
 import { UserLink } from '../profile/UserLink';
-import { DrawingPad, type DrawingPadHandle } from './DrawingPad';
 import { renderPortrait } from './portrait';
+
+/** A guestbook drawing's canvas, px (the server and the entries expect this size). */
+const DRAWING_W = 240;
+const DRAWING_H = 144;
 
 function when(iso: string, lang: 'ru' | 'en'): string {
   const d = new Date(iso);
@@ -81,7 +85,7 @@ export function GuestbookView(props: {
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'calm' | 'error'; key: MessageKey } | null>(null);
-  const pad = useRef<DrawingPadHandle>(null);
+  const pad = useRef<DrawingEditorHandle>(null);
 
   const submit = async () => {
     setBusy(true);
@@ -95,7 +99,7 @@ export function GuestbookView(props: {
       const error = await props.onPost({ text: text.trim(), portrait, drawing, link: link || null });
       if (error) return setMessage({ tone: 'error', key: error });
       setText('');
-      pad.current?.clear();
+      pad.current?.reset();
       setDrawingOn(false);
       setDropped(null);
       setMessage({ tone: 'calm', key: 'gbThanks' });
@@ -129,7 +133,7 @@ export function GuestbookView(props: {
               }}
             />
           </div>
-          {drawingOn && <DrawingPad ref={pad} image={dropped} />}
+          {drawingOn && <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} />}
           {props.myHandles.length > 0 && (
             <Select<string>
               label={t('gbLink')}

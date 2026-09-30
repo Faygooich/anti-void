@@ -6,7 +6,7 @@ import type { ProfileData } from '../../model/profile';
 import { HEAD_ANCHOR, STICKER_BASE_WIDTH, STICKER_CAPTION_MAX, STICKER_SIDE, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerPlace, type StickerStyle } from '../../model/stickers';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pickFile } from '../../utils/download';
-import { DrawingPad, type DrawingPadHandle } from '../guestbook/DrawingPad';
+import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
 import { Button, Note, Segmented, TextField, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { Icon } from '../icons';
@@ -416,7 +416,7 @@ function Arranged(props: {
 /** Drawing a sticker: the style, the drawing (a picture can be put in to draw over) and a caption. */
 export function StickerComposer(props: { open: boolean; onClose(): void; onDone(s: StickerToPlace): void }) {
   const { t } = useI18n();
-  const pad = useRef<DrawingPadHandle>(null);
+  const pad = useRef<DrawingEditorHandle>(null);
   const [style, setStyle] = useState<StickerStyle>('cut');
   const [caption, setCaption] = useState('');
   const [picture, setPicture] = useState<File | null>(null);
@@ -426,7 +426,7 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
     setCaption('');
     setPicture(null);
     setEmpty(false);
-    pad.current?.clear();
+    pad.current?.reset();
   }, [props.open]);
   const next = async () => {
     const blob = await pad.current?.toBlob();
@@ -446,7 +446,7 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
           onChange={setStyle}
         />
         <div className="pf-sticker-pad-wrap" data-style={style} onPointerDown={() => setEmpty(false)}>
-          <DrawingPad ref={pad} image={picture} width={STICKER_SIDE} height={STICKER_SIDE} className="pf-sticker-pad" />
+          <DrawingEditor ref={pad} image={picture} width={STICKER_SIDE} height={STICKER_SIDE} className="pf-sticker-pad" />
         </div>
         <div>
           <Button size="sm" variant="ghost" onClick={() => void pickFile('image/png,image/webp,image/jpeg,image/gif').then((f) => f && setPicture(f))}>
