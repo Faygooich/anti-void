@@ -39,6 +39,8 @@ export function useLeaveGuard(unsent: () => Unsent | null): { leave(then: () => 
   useEffect(() => {
     if (!pending) return;
     asking++;
+    keep.current?.focus();
+    // Again a frame later, should the card still be coming in.
     const focus = requestAnimationFrame(() => keep.current?.focus());
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;

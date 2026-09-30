@@ -197,6 +197,86 @@ async function exercise(page, where) {
   await fullscreen(page, where, where === 'room');
   if (!MOBILE) await keys(page, where);
   await picture(page, where);
+  await gestures(page, where);
+}
+
+/** Fingers as pointer events (WebDriver has no multi-touch): `steps` of [x, y] shares of the canvas per finger. */
+const fingersOn = (page, id, events) =>
+  page.evaluate(
+    async (id, events) => {
+      const c = document.querySelector('.draw-canvas');
+      const r = c.getBoundingClientRect();
+      for (const [type, pointerId, u, v, kind] of events) {
+        c.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: pointerId + id, pointerType: kind ?? 'touch', isPrimary: false, button: 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : 0.5, clientX: r.x + r.width * u, clientY: r.y + r.height * v }),
+        );
+        await new Promise((res) => setTimeout(res, 16));
+      }
+      await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    },
+    id,
+    events,
+  );
+
+/** Over the whole screen: two fingers zoom and move (a stroke just begun drops); once a pen has drawn, a finger doesn't. */
+async function gestures(page, where) {
+  log('  fingers and pen');
+  if (!(await page.$('.draw-full'))) await page.$eval('.draw-expand', (b) => b.click());
+  await page.waitForSelector('.draw-full');
+  await page.waitForFunction(() => !document.querySelector('.draw-full').getAnimations().length, { timeout: 5000 });
+  await press(page, 'Очистить');
+  const before = await box(page);
+  // One finger down (a stroke begins), the second right after, then apart: a pinch.
+  const pinch = [['pointerdown', 1, 0.4, 0.5], ['pointermove', 1, 0.39, 0.5], ['pointerdown', 2, 0.6, 0.5]];
+  for (let i = 1; i <= 6; i++) pinch.push(['pointermove', 1, 0.39 - i * 0.04, 0.5], ['pointermove', 2, 0.6 + i * 0.04, 0.5]);
+  pinch.push(['pointerup', 1, 0.15, 0.5], ['pointerup', 2, 0.84, 0.5]);
+  await fingersOn(page, 100, pinch);
+  await sleep(150);
+  const after = await box(page);
+  const label = await page.$eval('.draw-zoom', (e) => e.textContent).catch(() => null);
+  check(after.w > before.w * 1.5 && !!label, `two fingers apart zoom in (${Math.round(before.w)} → ${Math.round(after.w)} px, «${label}»)`);
+  check((await inked(page)) === 0, 'the stroke the first finger began is dropped');
+  // Two fingers moved together: the canvas moves.
+  const pan = [['pointerdown', 1, 0.45, 0.5], ['pointerdown', 2, 0.55, 0.5]];
+  for (let i = 1; i <= 5; i++) pan.push(['pointermove', 1, 0.45 + i * 0.02, 0.5], ['pointermove', 2, 0.55 + i * 0.02, 0.5]);
+  pan.push(['pointerup', 1, 0.55, 0.5], ['pointerup', 2, 0.65, 0.5]);
+  const x0 = after.x;
+  await fingersOn(page, 200, pan);
+  await sleep(150);
+  const moved = await box(page);
+  check(moved.x > x0 + 10 && Math.abs(moved.w - after.w) < 3, `two fingers together move the canvas (${Math.round(moved.x - x0)} px right)`);
+  check((await inked(page)) === 0, '…and draw nothing');
+  await page.screenshot({ path: `${OUT}/${where}-pinch.png` });
+  await clickText(page, 'Сбросить', '.draw-zoom button');
+
+  // The pen-pressure check above has drawn with a pen on this page (fingers drew before it): now a finger
+  // (or a palm) draws nothing, the pen still does.
+  await fingersOn(page, 400, [['pointerdown', 1, 0.2, 0.6, 'pen'], ['pointermove', 1, 0.5, 0.6, 'pen'], ['pointermove', 1, 0.8, 0.6, 'pen'], ['pointerup', 1, 0.8, 0.6, 'pen']]);
+  const byPen = await inked(page);
+  await fingersOn(page, 500, [['pointerdown', 1, 0.2, 0.8], ['pointermove', 1, 0.5, 0.8], ['pointermove', 1, 0.8, 0.8], ['pointerup', 1, 0.8, 0.8]]);
+  check(byPen > 0 && (await inked(page)) === byPen, 'once a pen has drawn, a finger (or a palm) draws nothing, the pen still does');
+  await press(page, 'Очистить');
+
+  if (MOBILE) {
+    // A phone: the tools in one row, the colours and «⚙» under the canvas; «⚙» opens the rest.
+    const layout = await page.evaluate(() => {
+      const tools = [...document.querySelectorAll('.draw-full-tools .draw-tool')].map((b) => Math.round(b.getBoundingClientRect().top));
+      const canvas = document.querySelector('.draw-canvas').getBoundingClientRect();
+      const quick = document.querySelector('.draw-full-quick').getBoundingClientRect();
+      const sw = document.querySelector('.draw-colors > .swatch').getBoundingClientRect();
+      return { oneRow: new Set(tools).size === 1, below: quick.top >= canvas.bottom, canvasW: canvas.width, hidden: getComputedStyle(document.querySelector('.draw-full-more')).display === 'none', page: document.documentElement.scrollWidth <= innerWidth, swatch: [Math.round(sw.width), Math.round(sw.height)] };
+    });
+    check(layout.oneRow && layout.below && layout.hidden && layout.page, `a phone: tools in one row and colours under the canvas (${Math.round(layout.canvasW)} px wide), the rest behind «⚙», no sideways scroll`);
+    check(layout.swatch[0] === layout.swatch[1] && layout.swatch[0] >= 20, `the colours are round and big enough for a finger (${layout.swatch.join('×')} px)`);
+    await page.screenshot({ path: `${OUT}/${where}-phone.png` });
+    await page.$eval('.draw-more-btn', (b) => b.click());
+    await sleep(200);
+    check(await page.$eval('.draw-full-more', (e) => getComputedStyle(e).display !== 'none' && !!e.querySelector('.draw-slider')), '«⚙» opens size, opacity and the picture');
+    await page.screenshot({ path: `${OUT}/${where}-phone-more.png` });
+    await page.$eval('.draw-more-btn', (b) => b.click());
+  }
+  if (!MOBILE) await page.keyboard.press('Escape');
+  await sleep(300);
 }
 
 /** A picture made in the page (w × h, one colour), kept as window.__pic. */
@@ -741,7 +821,8 @@ async function guard(page, where, close, closed, textField, entryTitle) {
   check(await unloadAsks(page), 'with a drawing, reloading or closing the tab asks (the browser\'s own question)');
   await close();
   check((await discardTitle(page)) === (where === 'sticker' ? 'Выбросить стикер?' : 'Выбросить рисунок?'), `with a drawing the card asks (${await discardTitle(page)})`);
-  const focused = await page.evaluate(() => document.activeElement?.textContent);
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Вернуться', { timeout: 1500 }).catch(() => null);
+  const focused = await page.evaluate(() => (document.activeElement?.textContent === 'Вернуться' ? 'Вернуться' : `${document.activeElement?.tagName}.${document.activeElement?.className}`));
   check(focused === 'Вернуться', `«Вернуться» has the focus (${focused})`);
   await page.keyboard.press('Delete');
   await sleep(150);

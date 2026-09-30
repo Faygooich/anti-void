@@ -1240,6 +1240,7 @@ export const ru = {
   drawAnyColor: 'Любой цвет',
   drawRecent: 'Недавние цвета',
   drawRecentShort: 'Недавние',
+  drawMore: 'Толщина, непрозрачность, картинка',
   drawEdges: 'Края',
   drawEdges_smooth: 'гладкие',
   drawEdges_pixels: 'пиксельные',

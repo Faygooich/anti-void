@@ -1223,6 +1223,7 @@ export const en: Record<MessageKey, string> = {
   drawAnyColor: 'Any colour',
   drawRecent: 'Recent colours',
   drawRecentShort: 'Recent',
+  drawMore: 'Size, opacity, picture',
   drawEdges: 'Edges',
   drawEdges_smooth: 'smooth',
   drawEdges_pixels: 'pixels',

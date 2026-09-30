@@ -44,6 +44,11 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
 };
 
 const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
+/** A stroke this young when a second finger comes down was the start of a pinch, not a line: it is dropped. */
+const PINCH_GRACE_MS = 300;
+
+/** Once a pen has drawn here, fingers (and the palm resting on the screen) don't draw any more: they zoom and move. */
+let penSeen = false;
 
 export interface DrawingEditorHandle {
   /** PNG of the drawing (with the picture under it), or null when there is nothing. */
@@ -99,6 +104,13 @@ export const DrawingEditor = forwardRef<
   const heldRef = useRef(held);
   heldRef.current = held;
   const pan = useRef<{ id: number; x: number; y: number; from: View } | null>(null);
+  /** Fingers on the whole-screen stage, a pinch under way, and whether fingers are still down after one. */
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; mx: number; my: number; from: View } | null>(null);
+  const afterGesture = useRef(false);
+  const strokeAt = useRef(0);
+  /** On a phone: the settings under «⚙» are open. */
+  const [more, setMore] = useState(false);
   /** Moving the picture under the drawing instead of drawing. */
   const [pictureMode, setPictureMode] = useState(false);
   const [pictureBad, setPictureBad] = useState(false);
@@ -172,6 +184,26 @@ export const DrawingEditor = forwardRef<
   useEffect(() => {
     if (!state.picture) setPictureMode(false);
   }, [state.picture]);
+
+  // The on-screen keyboard: the whole-screen editor keeps to what is visible above it.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!expanded || !vv) return;
+    const root = document.documentElement.style;
+    const apply = () => {
+      root.setProperty('--draw-vh', `${vv.height}px`);
+      root.setProperty('--draw-vtop', `${vv.offsetTop}px`);
+    };
+    apply();
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    return () => {
+      vv.removeEventListener('resize', apply);
+      vv.removeEventListener('scroll', apply);
+      root.removeProperty('--draw-vh');
+      root.removeProperty('--draw-vtop');
+    };
+  }, [expanded]);
 
   // Leaving the whole screen forgets the zoom.
   useEffect(() => {
@@ -333,6 +365,8 @@ export const DrawingEditor = forwardRef<
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
     if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || pictureMode) return;
+    if (e.pointerType === 'pen') penSeen = true;
+    if (e.pointerType === 'touch' && (penSeen || afterGesture.current || pinch.current)) return;
     const pt = toCanvas(e);
     const s = drawSettings.get();
     if (s.tool === 'picker' || heldRef.current.alt) {
@@ -353,6 +387,7 @@ export const DrawingEditor = forwardRef<
       // A pointer the browser doesn't track (a synthetic one) draws without capture.
     }
     pointer.current = e.pointerId;
+    strokeAt.current = performance.now();
     doc.begin(pt, styleFor(use));
   };
 
@@ -383,14 +418,61 @@ export const DrawingEditor = forwardRef<
     }
     pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomRef.current };
   };
+  /** Two fingers: how far apart, and their middle from the stage's middle. */
+  const fingers = () => {
+    const [a, b] = [...touches.current.values()];
+    const r = stageBox.current!.getBoundingClientRect();
+    return { dist: Math.max(1, Math.hypot(b!.x - a!.x, b!.y - a!.y)), mx: (a!.x + b!.x) / 2 - (r.left + r.width / 2), my: (a!.y + b!.y) / 2 - (r.top + r.height / 2) };
+  };
+  // Before the canvas hears it: a second finger turns the touch into a pinch (a stroke just begun
+  // is dropped, a longer one kept); with a pen about, one finger moves the zoomed canvas.
+  const onStageDownCapture = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const grab = () => {
+      e.stopPropagation();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Followed without capture.
+      }
+    };
+    if (touches.current.size === 2) {
+      if (pointer.current !== null) {
+        if (performance.now() - strokeAt.current < PINCH_GRACE_MS) doc.cancel();
+        else doc.end(null);
+        pointer.current = null;
+      }
+      pan.current = null;
+      pinch.current = { ...fingers(), from: zoomRef.current };
+      afterGesture.current = true;
+      grab();
+    } else if (touches.current.size === 1 && penSeen) {
+      pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: zoomRef.current };
+      grab();
+    }
+  };
   const onStageMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const p = pan.current;
     const canvasEl = view.current;
-    if (!p || p.id !== e.pointerId || !canvasEl) return;
+    if (!canvasEl) return;
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pz = pinch.current;
+    if (pz && touches.current.size >= 2) {
+      const now = fingers();
+      const v = zoomAt(pz.from, now.dist / pz.dist, pz.mx, pz.my);
+      setZoom(clampView({ zoom: v.zoom, x: v.x + now.mx - pz.mx, y: v.y + now.my - pz.my }, canvasEl.offsetWidth, canvasEl.offsetHeight));
+      return;
+    }
+    const p = pan.current;
+    if (!p || p.id !== e.pointerId) return;
     setZoom(clampView({ ...p.from, x: p.from.x + e.clientX - p.x, y: p.from.y + e.clientY - p.y }, canvasEl.offsetWidth, canvasEl.offsetHeight));
   };
   const onStageUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pan.current?.id === e.pointerId) pan.current = null;
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+    // The finger left after a pinch doesn't start drawing; all up, fingers draw again.
+    if (!touches.current.size) afterGesture.current = false;
   };
 
   const sizeShown = toolHasSize(tool) ? settings.tools[tool].size * scale : 0;
@@ -531,8 +613,7 @@ export const DrawingEditor = forwardRef<
 
   const ownColor = !DRAW_COLORS.includes(settings.color as (typeof DRAW_COLORS)[number]) && !settings.recent.includes(settings.color);
   // The ready colours and «any colour» on one line (they shrink rather than wrap); the recent ones on a line of their own.
-  const palette = (
-    <>
+  const colors = (
     <div className="draw-colors">
       {DRAW_COLORS.map((c) => (
         <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, false)} title={t('drawColor', { color: c })} />
@@ -547,14 +628,19 @@ export const DrawingEditor = forwardRef<
         onClick={(e) => setPickerAt(pickerAt ? null : e.currentTarget)}
       />
     </div>
-    {settings.recent.length > 0 && (
-      <div className="draw-recent" role="group" aria-label={t('drawRecent')}>
-        <span className="tiny muted">{t('drawRecentShort')}</span>
-        {settings.recent.map((c) => (
-          <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
-        ))}
-      </div>
-    )}
+  );
+  const recent = settings.recent.length > 0 && (
+    <div className="draw-recent" role="group" aria-label={t('drawRecent')}>
+      <span className="tiny muted">{t('drawRecentShort')}</span>
+      {settings.recent.map((c) => (
+        <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
+      ))}
+    </div>
+  );
+  const palette = (
+    <>
+      {colors}
+      {recent}
     </>
   );
 
@@ -664,12 +750,18 @@ export const DrawingEditor = forwardRef<
               </Button>
             </div>
             <div className="draw draw-full-main">
-              <aside className="card draw-full-tools">{tools}</aside>
+              <aside className="card draw-full-tools">
+                {tools}
+                <button type="button" className="btn btn-icon draw-more-btn" aria-expanded={more} onClick={() => setMore(!more)} title={t('drawMore')} aria-label={t('drawMore')}>
+                  <Icon name="settings" />
+                </button>
+              </aside>
               <div
                 className="draw-full-stage"
                 ref={stageRef}
                 data-panning={held.space || !!pan.current || undefined}
                 onPointerDown={onStageDown}
+                onPointerDownCapture={onStageDownCapture}
                 onPointerMove={onStageMove}
                 onPointerUp={onStageUp}
                 onPointerCancel={onStageUp}
@@ -677,10 +769,14 @@ export const DrawingEditor = forwardRef<
               >
                 {canvas}
               </div>
-              <aside className="card draw-full-side">
-                {palette}
-                {options}
-                {picturePanel}
+              {/* On a phone: one panel under the canvas — the tools, the colours and «⚙» for the rest. */}
+              <aside className="card draw-full-side" data-more={more || undefined}>
+                <div className="draw-full-quick">{colors}</div>
+                <div className="draw-full-more">
+                  {recent}
+                  {options}
+                  {picturePanel}
+                </div>
               </aside>
             </div>
             {z !== 1 && (

@@ -137,8 +137,11 @@ export function ColorPopover(props: { anchor: HTMLElement; color: string; onChan
       const a = anchor.getBoundingClientRect();
       const c = el.getBoundingClientRect();
       const m = 8;
+      // Above an on-screen keyboard, if one is up.
+      const vv = window.visualViewport;
+      const bottom = (vv ? vv.offsetTop + vv.height : innerHeight) - m;
       let top = a.bottom + m;
-      if (top + c.height > innerHeight - m) top = Math.max(m, a.top - m - c.height);
+      if (top + c.height > bottom) top = Math.max(m, a.top - m - c.height);
       const left = Math.min(Math.max(m, a.left + a.width / 2 - c.width / 2), innerWidth - c.width - m);
       setPos({ left, top });
     };
