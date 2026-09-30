@@ -17,6 +17,10 @@ export interface DrawSettings {
   smoothing: Smoothing;
   shape: ShapeKind;
   shapeFill: ShapeFill;
+  /** The eraser takes whole pixels away (for the pixel pencil's drawings). */
+  eraserPixels: boolean;
+  /** The bucket fills by the pixel pencil's grid, crisp. */
+  fillPixels: boolean;
   /** Newest first. */
   recent: string[];
 }
@@ -24,7 +28,7 @@ export interface DrawSettings {
 const KEY = 'anti-void.drawing';
 
 function defaults(): DrawSettings {
-  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', recent: [] };
+  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', eraserPixels: false, fillPixels: false, recent: [] };
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
@@ -44,6 +48,8 @@ function load(): DrawSettings {
       smoothing: SMOOTHINGS.includes(saved.smoothing as Smoothing) ? (saved.smoothing as Smoothing) : d.smoothing,
       shape: saved.shape === 'ellipse' ? 'ellipse' : 'rect',
       shapeFill: saved.shapeFill === 'filled' ? 'filled' : 'outline',
+      eraserPixels: saved.eraserPixels === true,
+      fillPixels: saved.fillPixels === true,
       recent: Array.isArray(saved.recent) ? saved.recent.filter((c): c is string => typeof c === 'string' && HEX.test(c)).slice(0, RECENT_MAX) : [],
     };
   } catch {

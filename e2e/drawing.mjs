@@ -159,7 +159,7 @@ async function fullscreen(page, where, chat) {
 async function exercise(page, where) {
   log(`-- the editor in ${where}`);
   const b = await box(page);
-  check(true, `canvas ${b.cw}×${b.ch} shown at ${Math.round(b.w)}×${Math.round(b.h)}`);
+  check(b.w > 150, `canvas ${b.cw}×${b.ch} shown at ${Math.round(b.w)}×${Math.round(b.h)}`);
   check((await inked(page)) === 0, 'starts empty');
   check((await button(page, 'Отменить'))?.disabled && (await button(page, 'Вернуть'))?.disabled, '↶ ↷ are off on an empty sheet');
 
@@ -614,6 +614,39 @@ async function tools(page, where) {
   await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][0].click());
   await sleep(150);
 
+  // Pixel edges: the eraser and the bucket keep a pixel drawing crisp.
+  await tool(page, 'pixel');
+  await page.$eval('.draw-slider input[type="range"]', (r) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '2');
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // A closed pixel square…
+  for (const [a, b] of [[[0.3, 0.3], [0.7, 0.3]], [[0.7, 0.3], [0.7, 0.7]], [[0.7, 0.7], [0.3, 0.7]], [[0.3, 0.7], [0.3, 0.3]]]) await mouseStroke(page, [a, b]);
+  await tool(page, 'fill');
+  await clickText(page, 'пиксельные', '.draw .segmented button');
+  await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
+  const filled = await alphas(page);
+  check((await pixelAt(page, 0.5, 0.5))[3] === 255 && filled.part === 0 && (await pixelAt(page, 0.1, 0.1))[3] === 0, `the pixel fill fills the pixel square crisp (${filled.part} half-clear pixels)`);
+  await tool(page, 'eraser');
+  await clickText(page, 'пиксельные', '.draw .segmented button');
+  await mouseStroke(page, [[0.2, 0.5], [0.8, 0.52]]);
+  const erased = await alphas(page);
+  check(erased.part === 0 && (await pixelAt(page, 0.5, 0.5))[3] === 0, `the pixel eraser takes whole pixels away, no soft edge left (${erased.part} half-clear pixels)`);
+  await clickText(page, 'гладкие', '.draw .segmented button');
+  await tool(page, 'fill');
+  await clickText(page, 'гладкие', '.draw .segmented button');
+  await press(page, 'Очистить');
+  await tool(page, 'pixel');
+  await page.$eval('.draw-slider input[type="range"]', (r) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '1');
+    r.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await tool(page, 'pencil');
+
+  // The ready colours and «any colour» stay on one line; the recent ones have their own.
+  const oneLine = await page.$$eval('.draw-colors > .swatch', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size === 1);
+  check(oneLine && !!(await page.$('.draw-recent .swatch')), 'the 12 colours and «any colour» fit on one line, the recent ones on a line of their own');
+
   // A showcase of every tool for the screenshot.
   const color = (i) => page.evaluate((i) => [...document.querySelectorAll('.draw-colors > .swatch')][i].click(), i);
   await color(5);
@@ -678,6 +711,54 @@ const lastDrawing = (page) =>
     return { w: img.naturalWidth, h: img.naturalHeight, cornerAlpha: g.getImageData(0, 0, 1, 1).data[3] };
   });
 
+/** The "throw it away?" card: its title, or null when it isn't up. */
+const discardTitle = (page) => page.$eval('.draw-discard h2', (e) => e.textContent).catch(() => null);
+const unloadAsks = (page) => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+
+/**
+ * Leaving with something unsent asks first. `close` tries to leave (Esc, a click beside, «Назад»…),
+ * `closed` says whether it did. `textField`: where the entry's text or the caption is typed;
+ * `entryTitle`: the question when only that text is there.
+ */
+async function guard(page, where, close, closed, textField, entryTitle) {
+  log('  leaving with something unsent');
+  await collapse(page);
+  await blur()(page);
+  check(!(await unloadAsks(page)), 'nothing unsent: reloading the page asks nothing');
+  // Text only.
+  await page.click(textField);
+  await page.keyboard.type('Привет!');
+  await blur()(page);
+  await close();
+  check((await discardTitle(page)) === entryTitle, `with a text only: «${entryTitle}» (${await discardTitle(page)})`);
+  await page.keyboard.press('Escape');
+  await sleep(250);
+  check(!(await discardTitle(page)) && !(await closed()), 'Esc on the card keeps everything open');
+  // A drawing (a beat after the field lets go of the focus).
+  await sleep(300);
+  await mouseStroke(page, [[0.2, 0.5], [0.8, 0.5]]);
+  const drawn = await inked(page);
+  check(await unloadAsks(page), 'with a drawing, reloading or closing the tab asks (the browser\'s own question)');
+  await close();
+  check((await discardTitle(page)) === (where === 'sticker' ? 'Выбросить стикер?' : 'Выбросить рисунок?'), `with a drawing the card asks (${await discardTitle(page)})`);
+  const focused = await page.evaluate(() => document.activeElement?.textContent);
+  check(focused === 'Вернуться', `«Вернуться» has the focus (${focused})`);
+  await page.keyboard.press('Delete');
+  await sleep(150);
+  check((await inked(page)) === drawn, 'keys pressed while the card asks don\'t reach the drawing');
+  await page.keyboard.press('Enter');
+  await sleep(250);
+  check(!(await discardTitle(page)) && !(await closed()) && (await inked(page)) === drawn, 'Enter on «Вернуться» goes back to the drawing, all of it');
+  await page.screenshot({ path: `${OUT}/${where}-before-discard.png` });
+  await close();
+  await page.waitForSelector('.draw-discard');
+  await sleep(250);
+  await page.screenshot({ path: `${OUT}/${where}-discard.png` });
+  await clickText(page, 'Выбросить', '.draw-discard button');
+  await sleep(500);
+  check(await closed(), '«Выбросить» leaves');
+}
+
 async function collapse(page) {
   if (await page.$('.draw-full')) await page.$eval('.draw-collapse', (b) => b.click());
 }
@@ -728,6 +809,36 @@ async function room() {
   await sleep(500);
   await exercise(page, 'room');
   await signWithDrawing(page, 'room');
+
+  // «Нарисовать» off only puts the drawing away.
+  await clickText(page, 'Нарисовать', 'label');
+  await page.waitForSelector('.draw-canvas');
+  await collapse(page);
+  await mouseStroke(page, [[0.3, 0.3], [0.7, 0.7]]);
+  const kept = await inked(page);
+  await clickText(page, 'Нарисовать', 'label');
+  check(!(await page.$('.draw-canvas')), '«Нарисовать» off puts the editor away');
+  await clickText(page, 'Нарисовать', 'label');
+  await page.waitForSelector('.draw-canvas');
+  await collapse(page);
+  check((await inked(page)) === kept, '…and on again brings the same drawing back');
+  await press(page, 'Очистить');
+
+  const bookOpen = () => page.evaluate(() => document.body.innerText.includes('Оставить запись'));
+  let tries = 0;
+  await guard(
+    page,
+    'room',
+    // Esc the first times, a click beside the book after.
+    async () => {
+      if (tries++ % 2) await page.mouse.click(8, 400);
+      else await page.keyboard.press('Escape');
+      await sleep(300);
+    },
+    async () => !(await bookOpen()),
+    '.gb-form textarea',
+    'Выбросить запись?',
+  );
   await ctx.close();
 }
 
@@ -742,6 +853,19 @@ async function guestbookPage() {
   await sleep(500);
   await exercise(page, 'page');
   await signWithDrawing(page, 'page');
+  await clickText(page, 'Нарисовать', 'label');
+  await page.waitForSelector('.draw-canvas');
+  await guard(
+    page,
+    'page',
+    async () => {
+      await clickText(page, 'Назад');
+      await sleep(300);
+    },
+    async () => (await page.evaluate(() => window.__antiVoid.screen.get().name)) !== 'guestbook',
+    '.gb-form textarea',
+    'Выбросить запись?',
+  );
   await ctx.close();
 }
 
@@ -782,6 +906,26 @@ async function sticker() {
       })
     : null;
   check(out?.w === 400 && out?.h === 400 && out.cornerAlpha === 0, `the sticker's PNG is 400×400 and clear where nothing is drawn (${JSON.stringify(out)})`);
+
+  // A new sticker, then leaving it: «Отмена» and Esc ask first.
+  await page.keyboard.press('Escape');
+  await sleep(500);
+  await clickText(page, 'Оставить стикер');
+  await page.waitForFunction(() => document.querySelector('.pf-sticker-composer') && document.querySelector('.draw-canvas'), { timeout: 5000 });
+  await sleep(500);
+  let tries = 0;
+  await guard(
+    page,
+    'sticker',
+    async () => {
+      if (tries++ % 2) await clickText(page, 'Отмена', '.pf-sticker-composer button');
+      else await page.keyboard.press('Escape');
+      await sleep(300);
+    },
+    async () => !(await page.$('.pf-sticker-composer')),
+    '.pf-sticker-composer input.input',
+    'Выбросить стикер?',
+  );
   await ctx.close();
 }
 

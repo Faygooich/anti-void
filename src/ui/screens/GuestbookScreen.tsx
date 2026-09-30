@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
 import type { GuestbookEntry } from '../../types/room';
-import { GuestbookView } from '../guestbook/GuestbookView';
+import { GuestbookView, type GuestbookViewHandle } from '../guestbook/GuestbookView';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 
@@ -23,12 +23,14 @@ export function GuestbookScreen() {
   }, []);
 
   const staff = backend?.account.role !== 'user';
+  const view = useRef<GuestbookViewHandle>(null);
+  const back = () => (view.current ? view.current.leave(() => app.home()) : app.home());
   return (
     <div className="screen">
       <div className="card stack worlds float-in" style={{ width: 'min(620px, 100%)', maxHeight: 'calc(100vh - 48px)' }}>
         <div className="row">
           <h2 className="h2 grow">{t('homeGuestbook')}</h2>
-          <Button size="sm" variant="ghost" onClick={() => app.home()}>
+          <Button size="sm" variant="ghost" onClick={back}>
             {t('back')}
           </Button>
         </div>
@@ -36,6 +38,7 @@ export function GuestbookScreen() {
         <div className="scroll" style={{ minHeight: 0 }}>
           {entries && (
             <GuestbookView
+              ref={view}
               entries={entries}
               assets={app.persistence.assets}
               selfId={backend?.account.id ?? null}

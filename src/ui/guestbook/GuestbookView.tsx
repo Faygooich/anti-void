@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
@@ -8,6 +8,7 @@ import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
 import { DropZone } from '../dnd';
 import { Button, Note, Select, Toggle } from '../primitives/controls';
 import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
+import { useLeaveGuard } from '../drawing/leaveGuard';
 import { UserLink } from '../profile/UserLink';
 import { renderPortrait } from './portrait';
 
@@ -61,7 +62,12 @@ function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: bo
  * visit me back" link, newest first; a form to sign it. Shared by subspace guestbooks and the
  * one on Anti-void's main page.
  */
-export function GuestbookView(props: {
+export interface GuestbookViewHandle {
+  /** Leaves the book: at once, or after asking when a drawing or a text is unsent. */
+  leave(then: () => void): void;
+}
+
+type GuestbookViewProps = {
   entries: GuestbookEntry[];
   assets: AssetStore;
   selfId: string | null;
@@ -77,7 +83,9 @@ export function GuestbookView(props: {
   onVisit(handle: string): void;
   /** Shown with the drawing when it is open over the whole screen (the room's chat). */
   drawingExtra?: ReactNode;
-}) {
+};
+
+export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>(function GuestbookView(props, ref) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [withPortrait, setWithPortrait] = useState(true);
@@ -88,6 +96,9 @@ export function GuestbookView(props: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'calm' | 'error'; key: MessageKey } | null>(null);
   const pad = useRef<DrawingEditorHandle>(null);
+  // An unsent drawing (kept even while «Нарисовать» is off) or text is asked about before it is lost.
+  const guard = useLeaveGuard(() => (pad.current && !pad.current.isEmpty() ? 'drawing' : text.trim() ? 'entry' : null));
+  useImperativeHandle(ref, () => ({ leave: guard.leave }));
 
   const submit = async () => {
     setBusy(true);
@@ -135,7 +146,8 @@ export function GuestbookView(props: {
               }}
             />
           </div>
-          {drawingOn && <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} fullscreenExtra={props.drawingExtra} />}
+          {/* Switched off, the drawing is only put away: switched on again, it is all there. */}
+          <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} fullscreenExtra={props.drawingExtra} hidden={!drawingOn} />
           {props.myHandles.length > 0 && (
             <Select<string>
               label={t('gbLink')}
@@ -166,10 +178,11 @@ export function GuestbookView(props: {
             assets={props.assets}
             canDelete={props.canModerate || e.authorId === props.selfId}
             onDelete={() => props.onDelete(e.id)}
-            onVisit={props.onVisit}
+            onVisit={(handle) => guard.leave(() => props.onVisit(handle))}
           />
         ))}
       </div>
+      {guard.dialog}
     </div>
   );
-}
+});

@@ -84,7 +84,23 @@
   border-radius: 1px;
 }
 .draw-colors {
-  gap: 6px;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+  /* Room for the ring round the chosen colour. */
+  padding: 4px;
+  margin: -4px;
+}
+.draw-colors > .swatch {
+  flex: 0 1 22px;
+  min-width: 12px;
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+}
+.touch .draw-colors > .swatch {
+  flex-basis: 30px;
 }
 .draw-any {
   background: conic-gradient(#ff6b6b, #ffd166, #3ecf7a, #2fb8d6, #7482ee, #e96bd3, #ff6b6b);
@@ -92,15 +108,14 @@
 .draw-any[aria-expanded='true'] {
   box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px var(--accent);
 }
-.draw-divider {
-  width: 1px;
-  height: 18px;
-  background: var(--line-strong);
-}
 .draw-recent {
-  display: inline-flex;
-  flex-wrap: wrap;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 5px;
+}
+.draw-recent .tiny {
+  margin-right: 2px;
 }
 .swatch.swatch-sm {
   width: 18px;
@@ -446,6 +461,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* "Throw it away?" goes over everything, the whole-screen editor too. */
+.dialog-backdrop.draw-discard {
+  z-index: 60;
+}
 /* The picture under the drawing: a frame to move it, corners to resize it. */
 .draw-frame {
   position: absolute;

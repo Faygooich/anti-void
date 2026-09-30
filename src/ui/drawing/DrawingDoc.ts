@@ -34,6 +34,8 @@ export interface StrokeStyle {
   rope: number;
   shape: ShapeKind;
   shapeFill: ShapeFill;
+  /** The eraser takes whole pixels away (as the pixel pencil lays them), not soft round dabs. */
+  pixelEraser?: boolean;
 }
 
 /** The picture under the drawing: where it sits (canvas px) and how solid it is. */
@@ -128,8 +130,8 @@ export class DrawingDoc {
       return;
     }
     const brush = style.tool as BrushId;
-    // The pixel pencil lands on whole pixels, so it draws its line as is.
-    const smoothing = brush === 'pixel' ? 'off' : style.smoothing;
+    // The pixel pencil (and the pixel eraser) land on whole pixels, so they go as the pointer goes.
+    const smoothing = brush === 'pixel' || (brush === 'eraser' && style.pixelEraser) ? 'off' : style.smoothing;
     this.current = { kind: 'brush', style, brush, stabilizer: new Stabilizer(smoothing, style.rope), path: new StrokePath(smoothing !== 'off') };
     this.paint(this.current.path.add(this.current.stabilizer.start(pt)));
   }
@@ -202,7 +204,7 @@ export class DrawingDoc {
     const k = this.unit;
     for (const s of samples) {
       const w = brushWidth(brush, style.size, s.p) * k;
-      if (brush === 'pixel') {
+      if (brush === 'pixel' || (brush === 'eraser' && style.pixelEraser)) {
         // Whole pixels of the shown size: squares on a grid of `unit`.
         const n = Math.max(1, Math.round(w / k));
         g.fillRect(Math.floor(s.x / k - (n - 1) / 2) * k, Math.floor(s.y / k - (n - 1) / 2) * k, n * k, n * k);
@@ -301,20 +303,47 @@ export class DrawingDoc {
     return g.getImageData(0, 0, this.width, this.height);
   }
 
-  /** The bucket: fills the area around the point that looks like it (drawing and picture both count). */
-  fillAt(pt: StrokePoint, color: string, opacity: number): boolean {
+  /**
+   * The bucket: fills the area around the point that looks like it (drawing and picture both
+   * count). Smooth, it tucks a pixel under soft line edges; `pixels`, it goes by the pixel
+   * pencil's grid and fills whole pixels of it, crisp.
+   */
+  fillAt(pt: StrokePoint, color: string, opacity: number, pixels = false): boolean {
     if (this.current) return false;
-    const mask = floodMask(this.visiblePixels().data, this.width, this.height, pt.x, pt.y);
+    const seen = this.visiblePixels().data;
+    const k = pixels ? this.unit : 1;
+    const gw = Math.floor(this.width / k);
+    const gh = Math.floor(this.height / k);
+    // On the grid, each cell is looked at by its middle pixel.
+    let grid = seen;
+    if (k > 1) {
+      grid = new Uint8ClampedArray(gw * gh * 4);
+      const o = Math.floor(k / 2);
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          const src = ((gy * k + o) * this.width + gx * k + o) * 4;
+          grid.set(seen.subarray(src, src + 4), (gy * gw + gx) * 4);
+        }
+      }
+    }
+    const mask = floodMask(grid, gw, gh, pt.x / k, pt.y / k);
     if (!mask.some((v) => v)) return false;
-    const paint = grow(mask, this.width, this.height);
+    const paint = pixels ? mask : grow(mask, gw, gh);
     const [r, g, b] = hexToRgb(color);
     const img = new ImageData(this.width, this.height);
-    for (let i = 0; i < paint.length; i++) {
-      if (!paint[i]) continue;
-      img.data[i * 4] = r;
-      img.data[i * 4 + 1] = g;
-      img.data[i * 4 + 2] = b;
-      img.data[i * 4 + 3] = 255;
+    for (let cy = 0; cy < gh; cy++) {
+      for (let cx = 0; cx < gw; cx++) {
+        if (!paint[cy * gw + cx]) continue;
+        for (let y = cy * k; y < cy * k + k; y++) {
+          for (let x = cx * k; x < cx * k + k; x++) {
+            const i = (y * this.width + x) * 4;
+            img.data[i] = r;
+            img.data[i + 1] = g;
+            img.data[i + 2] = b;
+            img.data[i + 3] = 255;
+          }
+        }
+      }
     }
     context(this.stroke).putImageData(img, 0, 0);
     this.commit(() => this.applyStroke(context(this.art), false, opacity));

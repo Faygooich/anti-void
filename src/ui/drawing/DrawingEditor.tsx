@@ -11,6 +11,7 @@ import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, t
 import { ColorPopover } from './ColorPicker';
 import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
+import { discardAsked } from './leaveGuard';
 import { PictureFrame } from './PictureFrame';
 import { DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting } from './settings';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
@@ -62,7 +63,16 @@ export interface DrawingEditorHandle {
  */
 export const DrawingEditor = forwardRef<
   DrawingEditorHandle,
-  { width: number; height: number; image?: File | null; className?: string; fullscreenExtra?: ReactNode; onEmptyChange?(empty: boolean): void }
+  {
+    width: number;
+    height: number;
+    image?: File | null;
+    className?: string;
+    fullscreenExtra?: ReactNode;
+    /** Put away (the drawing and its history are kept): nothing on screen, no keys. */
+    hidden?: boolean;
+    onEmptyChange?(empty: boolean): void;
+  }
 >(function DrawingEditor(props, ref) {
   const { width: W, height: H } = props;
   const { t } = useI18n();
@@ -117,6 +127,24 @@ export const DrawingEditor = forwardRef<
     [doc],
   );
   const scale = shownWidth / W;
+  /** The form's row (tools + canvas): its width and how wide the canvas may get in it. */
+  const [row, setRow] = useState({ width: 0, stageMax: Infinity });
+  const rowObserver = useRef<ResizeObserver | null>(null);
+  const mainRef = useCallback((el: HTMLDivElement | null) => {
+    rowObserver.current?.disconnect();
+    if (!el) return;
+    const measure = () => {
+      const stage = el.querySelector<HTMLElement>('.draw-stage');
+      const max = stage ? parseFloat(getComputedStyle(stage).maxWidth) : NaN;
+      setRow((r) => {
+        const next = { width: el.clientWidth, stageMax: Number.isFinite(max) ? max : Infinity };
+        return r.width === next.width && r.stageMax === next.stageMax ? r : next;
+      });
+    };
+    rowObserver.current = new ResizeObserver(measure);
+    rowObserver.current.observe(el);
+    measure();
+  }, []);
 
   const onEmptyChange = useRef(props.onEmptyChange);
   onEmptyChange.current = props.onEmptyChange;
@@ -154,7 +182,7 @@ export const DrawingEditor = forwardRef<
   useEffect(() => {
     if (!expanded && !pickerAt && !pictureMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target)) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target) || discardAsked()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (pickerAt) setPickerAt(null);
@@ -244,10 +272,11 @@ export const DrawingEditor = forwardRef<
     }
   };
   useEffect(() => {
-    // The newest editor on screen hears the keys.
+    if (props.hidden) return;
+    // The newest editor on screen hears the keys (not while a "throw it away?" card asks).
     const claim = claimKeys();
     const down = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || typingIn(e.target) || !hasKeys(claim.id)) return;
+      if (e.defaultPrevented || typingIn(e.target) || !hasKeys(claim.id) || discardAsked()) return;
       if (e.code === 'Escape' || e.code === 'Tab' || /^F\d+$/.test(e.code)) return;
       if (onKeyRef.current(e)) e.preventDefault();
       e.stopImmediatePropagation();
@@ -276,7 +305,11 @@ export const DrawingEditor = forwardRef<
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', blur);
     };
-  }, []);
+  }, [props.hidden]);
+  // Put away, it isn't open over the whole screen either; brought back on a phone, it opens there again.
+  useEffect(() => {
+    setExpanded(!props.hidden && touchUI.get());
+  }, [props.hidden]);
 
   const toCanvas = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): StrokePoint => {
     const r = view.current!.getBoundingClientRect();
@@ -293,6 +326,7 @@ export const DrawingEditor = forwardRef<
       rope: (ROPE_PX * doc.width) / view.current!.getBoundingClientRect().width,
       shape: s.shape,
       shapeFill: s.shapeFill,
+      pixelEraser: s.eraserPixels,
     };
   };
 
@@ -308,7 +342,7 @@ export const DrawingEditor = forwardRef<
       return;
     }
     if (s.tool === 'fill') {
-      doc.fillAt(pt, s.color, s.tools.fill.opacity);
+      doc.fillAt(pt, s.color, s.tools.fill.opacity, s.fillPixels);
       return;
     }
     const use = penErases(e) ? 'eraser' : s.tool;
@@ -409,7 +443,7 @@ export const DrawingEditor = forwardRef<
         <PictureFrame picture={state.picture} width={doc.width} height={doc.height} onBegin={() => doc.beginPictureMove()} onChange={(r) => doc.movePicture(r)} />
       )}
       {ring && sizeShown > 0 && !held.space && !pictureMode && effective !== 'picker' && (
-        <span className="draw-ring" data-square={tool === 'pixel' || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
+        <span className="draw-ring" data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
       )}
     </div>
   );
@@ -452,9 +486,12 @@ export const DrawingEditor = forwardRef<
 
   // In the form the tools stand in a column left of the canvas: as many columns as its height needs.
   const cell = touch ? TOOL_CELL_TOUCH : TOOL_CELL;
-  const fit = Math.max(1, Math.floor((H * scale - 6 + TOOL_GAP) / (cell + TOOL_GAP)));
-  // Columns as even as can be: 5 + 4 rather than 6 + 3.
-  const rows = Math.ceil(TOOLS.length / Math.ceil(TOOLS.length / fit));
+  // As few columns as fit beside the canvas's height. Worked out from the whole row's width (not
+  // the canvas's, which the columns themselves narrow — that would feed on itself).
+  const toolsHigh = (cols: number) => Math.ceil(TOOLS.length / cols) * (cell + TOOL_GAP) - TOOL_GAP + 6;
+  const canvasHigh = (cols: number) => (Math.min(row.stageMax, row.width - cols * (cell + TOOL_GAP) - 16) * H) / W;
+  const cols = row.width ? ([1, 2, 3].find((c) => toolsHigh(c) <= canvasHigh(c)) ?? 3) : 2;
+  const rows = Math.ceil(TOOLS.length / cols);
   const tools = (
     <div
       className="draw-tools"
@@ -493,8 +530,10 @@ export const DrawingEditor = forwardRef<
   );
 
   const ownColor = !DRAW_COLORS.includes(settings.color as (typeof DRAW_COLORS)[number]) && !settings.recent.includes(settings.color);
+  // The ready colours and «any colour» on one line (they shrink rather than wrap); the recent ones on a line of their own.
   const palette = (
-    <div className="draw-bar draw-colors">
+    <>
+    <div className="draw-colors">
       {DRAW_COLORS.map((c) => (
         <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, false)} title={t('drawColor', { color: c })} />
       ))}
@@ -507,17 +546,16 @@ export const DrawingEditor = forwardRef<
         aria-label={t('drawAnyColor')}
         onClick={(e) => setPickerAt(pickerAt ? null : e.currentTarget)}
       />
-      {settings.recent.length > 0 && (
-        <>
-          <span className="draw-divider" aria-hidden />
-          <span className="draw-recent" role="group" aria-label={t('drawRecent')} title={t('drawRecent')}>
-            {settings.recent.map((c) => (
-              <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
-            ))}
-          </span>
-        </>
-      )}
     </div>
+    {settings.recent.length > 0 && (
+      <div className="draw-recent" role="group" aria-label={t('drawRecent')}>
+        <span className="tiny muted">{t('drawRecentShort')}</span>
+        {settings.recent.map((c) => (
+          <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
+        ))}
+      </div>
+    )}
+    </>
   );
 
   const opacity = settings.tools[tool].opacity;
@@ -529,7 +567,7 @@ export const DrawingEditor = forwardRef<
             <>
               <span className="draw-preview" aria-hidden>
                 <span
-                  data-square={tool === 'pixel' || undefined}
+                  data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined}
                   style={{
                     width: Math.min(40, Math.max(2, sizeShown)),
                     height: Math.min(40, Math.max(2, sizeShown)),
@@ -576,7 +614,20 @@ export const DrawingEditor = forwardRef<
           )}
         </div>
       )}
-      {toolSmooths(tool) && tool !== 'pixel' && (
+      {(tool === 'eraser' || tool === 'fill') && (
+        <div className="draw-bar">
+          <span className="tiny muted">{t('drawEdges')}</span>
+          <Segmented<'smooth' | 'pixels'>
+            value={(tool === 'eraser' ? settings.eraserPixels : settings.fillPixels) ? 'pixels' : 'smooth'}
+            options={[
+              { value: 'smooth', label: t('drawEdges_smooth') },
+              { value: 'pixels', label: t('drawEdges_pixels') },
+            ]}
+            onChange={(v) => setDrawSettings(tool === 'eraser' ? { eraserPixels: v === 'pixels' } : { fillPixels: v === 'pixels' })}
+          />
+        </div>
+      )}
+      {toolSmooths(tool) && tool !== 'pixel' && !(tool === 'eraser' && settings.eraserPixels) && (
         <div className="draw-bar">
           <span className="tiny muted">{t('drawSmoothing')}</span>
           <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
@@ -588,6 +639,8 @@ export const DrawingEditor = forwardRef<
   const popover = pickerAt && (
     <ColorPopover anchor={pickerAt} color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => setPickerAt(null)} />
   );
+
+  if (props.hidden) return null;
 
   if (expanded) {
     return (
@@ -648,7 +701,7 @@ export const DrawingEditor = forwardRef<
 
   return (
     <DropZone className="draw draw-drop-all stack-sm" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
-      <div className="draw-main">
+      <div className="draw-main" ref={mainRef}>
         {tools}
         {canvas}
       </div>

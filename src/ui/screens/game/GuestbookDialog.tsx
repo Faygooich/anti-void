@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../../app/App';
 import type { GameSession } from '../../../game/GameSession';
 import { useI18n, type MessageKey } from '../../../i18n';
 import type { ErrorCode } from '../../../network/protocol';
 import type { GuestbookEntry } from '../../../types/room';
-import { GuestbookView } from '../../guestbook/GuestbookView';
+import { GuestbookView, type GuestbookViewHandle } from '../../guestbook/GuestbookView';
 import { useStore } from '../../hooks';
 import { Dialog } from '../../primitives/Dialog';
 import { DrawingChat } from './DrawingChat';
@@ -45,15 +45,20 @@ export function GuestbookDialog(props: { game: GameSession }) {
       client.postGuestbook(draft);
     });
 
+  const view = useRef<GuestbookViewHandle>(null);
+  // Esc or a click beside it asks first when a drawing or a text is unsent.
+  const close = () => (view.current ? view.current.leave(() => setOpen(false)) : setOpen(false));
+
   const room = client.room.get();
   return (
-    <Dialog open={open} onClose={() => setOpen(false)} label={t('guestbook')} width={560}>
+    <Dialog open={open} onClose={close} label={t('guestbook')} width={560}>
       <div className="stack scroll" style={{ maxHeight: '80vh' }}>
         <div className="row">
           <h2 className="h2 grow">{t('guestbookOf', { name: room.name })}</h2>
         </div>
         {book && (
           <GuestbookView
+            ref={view}
             entries={book.entries}
             assets={app.persistence.assets}
             selfId={client.selfId}

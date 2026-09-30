@@ -6,6 +6,7 @@ import type { ProfileData } from '../../model/profile';
 import { HEAD_ANCHOR, STICKER_BASE_WIDTH, STICKER_CAPTION_MAX, STICKER_SIDE, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerPlace, type StickerStyle } from '../../model/stickers';
 import type { AssetStore } from '../../storage/AssetStore';
 import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
+import { useLeaveGuard } from '../drawing/leaveGuard';
 import { Button, Note, Segmented, TextField, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { Icon } from '../icons';
@@ -425,13 +426,16 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
     setEmpty(false);
     pad.current?.reset();
   }, [props.open]);
+  // Esc, a click beside it or «Отмена» ask first when something is drawn or written.
+  const guard = useLeaveGuard(() => ((pad.current && !pad.current.isEmpty()) || caption.trim() ? 'sticker' : null));
+  const close = () => guard.leave(props.onClose);
   const next = async () => {
     const blob = await pad.current?.toBlob();
     if (!blob) return setEmpty(true);
     props.onDone({ blob, style, caption: caption.trim() });
   };
   return (
-    <Dialog open={props.open} onClose={props.onClose} label={t('stickerNew')} width={420}>
+    <Dialog open={props.open} onClose={close} label={t('stickerNew')} width={420}>
       <div className="stack pf-sticker-composer">
         <span className="h3">{t('stickerNew')}</span>
         <Segmented<StickerStyle>
@@ -451,11 +455,12 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
           <Button variant="primary" onClick={() => void next()}>
             {t('stickerNext')}
           </Button>
-          <Button variant="ghost" onClick={props.onClose}>
+          <Button variant="ghost" onClick={close}>
             {t('cancel')}
           </Button>
         </div>
       </div>
+      {guard.dialog}
     </Dialog>
   );
 }
