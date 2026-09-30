@@ -20,6 +20,25 @@ export function lap(t: number, T: number, t0 = 0): { n: number; c: number; h: nu
   return { n, c: t - t0 - n * T, h: hash(n * 7.31 + T) };
 }
 
+/** `lap`, plus the next lap's random `h2`: a lap ending on the next one's start stays continuous. */
+export function laps(t: number, T: number, t0 = 0): { n: number; c: number; h: number; h2: number } {
+  const l = lap(t, T, t0);
+  return { ...l, h2: hash((l.n + 1) * 7.31 + T) };
+}
+
+/** An arm's place for a hand at `pt` (arc IK); `hint` = where its curve bulges (out and down by default). */
+export const aimAt = (rig: Rig, side: Side, pt: Pt, F: number, hint?: Pt): KT.ArmKey =>
+  KT.aim(rig, side, pt, F, hint ?? (side === 'L' ? { x: -0.5, y: -1 } : { x: 0.7, y: -1 }));
+
+/**
+ * An arm through timed poses (points for the hand, or ready ArmKeys such as `KT.straight(angle)`),
+ * blended in joint space: the hand travels on arcs and rests on each key.
+ */
+export function route(p: Pose, rig: Rig, side: Side, F: number, k: number, t: number, keys: ReadonlyArray<readonly [number, Pt | KT.ArmKey]>, o: { hint?: Pt; layer?: number } = {}): void {
+  const ks = keys.map(([at, v]) => [at, 'angle' in v ? v : aimAt(rig, side, v, F, o.hint)] as const);
+  KT.setArm(p, side, KT.armRoute(t, ks), k, o.layer);
+}
+
 /** 0 → 1 across [a, b], then back to 0 across [c, d] (eased at every end). */
 export const span = (t: number, a: number, b: number, c: number, d: number): number => seg(t, a, b) * (1 - seg(t, c, d));
 

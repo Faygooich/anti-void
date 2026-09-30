@@ -32,6 +32,10 @@ export const EMOTE_PARTICLES: Partial<Record<EmoteId, readonly ParticleKey[]>> =
  */
 export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>> = {
   calm: ['…'],
+  energetic: ['…', '!'],
+  nervous: ['…'],
+  confident: ['…'],
+  funny: ['…', '?'],
 };
 
 /** The particles a temperament shows, in the order above; empty when it has none. */
