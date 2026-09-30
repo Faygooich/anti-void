@@ -16,6 +16,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w40d',
+    version: '26w40d',
+    date: '2026-09-30',
+    ru: {
+      title: 'Новый редактор рисунков',
+      paragraphs: [
+        'Рисовать в гостевой книге и на стикерах теперь можно по-настоящему: девять инструментов, любой цвет, отмена по Ctrl+Z и картинка под рисунком. Рисунки стали чётче.',
+        'Кнопка со стрелками рядом с «Очистить» открывает рисунок на весь экран. Там его можно увеличивать колёсиком или двумя пальцами.',
+        'Незаконченный рисунок больше не пропадёт случайно: перед закрытием игра спросит.',
+      ],
+    },
+    en: {
+      title: 'A new drawing editor',
+      paragraphs: [
+        'Drawing in guestbooks and on stickers is the real thing now: nine tools, any colour, undo with Ctrl+Z and a picture under your drawing. Drawings are sharper too.',
+        'The arrows button next to «Clear» opens the drawing over the whole screen. There you can zoom in with the wheel or two fingers.',
+        'An unfinished drawing won’t get lost by accident any more: the game asks before closing it.',
+      ],
+    },
+  },
+  {
     id: '26w40c',
     version: '26w40c',
     date: '2026-09-30',
