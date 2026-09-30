@@ -27,6 +27,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Незаконченный рисунок больше не пропадёт случайно: перед закрытием игра спросит.',
         'А в действии «Показать текст» есть галочка «Подставлять {переменные}»: {имя} заменится значением переменной объекта или сабспейса. Имена у них теперь не могут совпадать.',
         'А в редакторе персонажа любую часть тела Матии можно отключить: она станет невидимой, а остальные останутся на местах.',
+        'А ещё ваша Матия больше не стоит столбом, пока вы заняты: в редакторе комнаты она строит, в гостевой книге читает и пишет, над стикером рисует, а пока вы набираете сообщение в чате — печатает, и над головой у неё всплывает «…». Это видят все, кто в комнате.',
+        'У каждого характера своя манера: Дворецкий двигает вещи «на миллиметр», Мим кладёт стеклянные кирпичи, Соня засыпает над книгой, а Дед у подъезда качает головой — «кто ж так строит».',
       ],
     },
     en: {
@@ -37,6 +39,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         'An unfinished drawing won’t get lost by accident any more: the game asks before closing it.',
         'And the «Show text» action has a «Fill in {variables}» tick: {name} becomes the value of the object’s or the subspace’s variable. Their names can no longer match.',
         'And in the character editor any part of a Матия’s body can be switched off: it turns invisible while the others stay where they are.',
+        'And your Матия no longer stands idle while you’re busy: in the room editor it builds, in a guestbook it reads and writes, over a sticker it draws, and while you type in the chat it types too, with a «…» rising over its head. Everyone in the room sees it.',
+        'Every temperament does it its own way: the Butler moves things «by a millimetre», the Mime lays glass bricks, the Sleepyhead nods off over the book, and the Bench Grandpa shakes his head — «who builds like that?»',
       ],
     },
   },
