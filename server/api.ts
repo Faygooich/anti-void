@@ -391,7 +391,15 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
       const found = db.resolveName(decodeURIComponent(parts[1]));
       if (!found) throw new HttpError(404, 'notFound');
-      return send(res, 200, found);
+      if (found.kind === 'user') return send(res, 200, found);
+      // A subspace's card for the "go in?" question. A closed one shows its name only to whoever may go in.
+      const row = db.subspaceRow(found.id);
+      if (!row) throw new HttpError(404, 'notFound');
+      const viewer = userFromToken(bearer(req));
+      const role = viewer?.id === row.ownerId ? 'owner' : viewer && db.memberKinds(row.id, viewer.id).includes('editor') ? 'editor' : 'guest';
+      const open = row.access === 'public' || row.access === 'link';
+      const insider = role !== 'guest' || (!!viewer && (isStaff(viewer) || db.memberKinds(row.id, viewer.id).includes('whitelist')));
+      return send(res, 200, { ...found, room: open || insider ? summary(row, role) : null });
     }
 
     // ── subspaces ──

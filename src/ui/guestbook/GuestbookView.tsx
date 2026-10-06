@@ -10,6 +10,7 @@ import { Button, Note, Select, Toggle } from '../primitives/controls';
 import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
 import { useLeaveGuard } from '../drawing/leaveGuard';
 import { UserLink } from '../profile/UserLink';
+import { MentionText } from '../links/AtLink';
 import { renderPortrait } from './portrait';
 
 /** A guestbook drawing's canvas as shown, px (the PNG is twice that; entries show it this size). */
@@ -43,7 +44,7 @@ function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: bo
           )}
         </div>
         {/* User text: always a text node, never HTML. */}
-        {e.text && <p className="gb-text">{e.text}</p>}
+        {e.text && (<p className="gb-text"><MentionText text={e.text} /></p>)}
         {drawing && <img className="gb-drawing" src={drawing} alt={t('gbDrawing')} />}
         {e.link && (
           <div>

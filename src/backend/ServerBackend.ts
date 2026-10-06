@@ -9,7 +9,7 @@ import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
-import { BackendError, type Account, type Backend, type BackendErrorCode, type SubspaceLists, type SubspaceSummary } from './types';
+import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView } from '../model/profile';
 
 export interface ServerUser {
@@ -340,8 +340,8 @@ export class ServerBackend implements Backend {
   }
 
   /** What anti-void.ru/@name is: a player (profile) or a subspace; null when neither (or no answer). */
-  async resolveName(name: string): Promise<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string } | null> {
-    return this.api<{ kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string }>(
+  async resolveName(name: string): Promise<ResolvedName | null> {
+    return this.api<ResolvedName>(
       `/resolve/${encodeURIComponent(name.replace(/^@+/, ''))}`,
     ).catch(() => null);
   }

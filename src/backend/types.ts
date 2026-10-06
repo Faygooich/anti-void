@@ -30,6 +30,9 @@ export interface SubspaceSummary {
   cover?: string | null;
 }
 
+/** What an @name is: a player, or a subspace with its card (null: closed, and not to you). */
+export type ResolvedName = { kind: 'user'; username: string } | { kind: 'room'; id: string; handle: string; room: SubspaceSummary | null };
+
 export interface SubspaceLists {
   mine: SubspaceSummary[];
   shared: SubspaceSummary[];

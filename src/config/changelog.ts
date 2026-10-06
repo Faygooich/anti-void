@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Сменил весь шрифт, поменял акцентные цвета.',
         'Изменил описание и названия для всех характеров.',
         'Переделал страницы ошибок и страницу обновления',
+        'Теперь любые @ники и @айди сабспейсов в чате, гостевых книгах, профилях и везде-везде кликабельные.',
       ],
     },
     en: {
@@ -35,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Changed the whole font, changed the accent colours.',
         'Changed the descriptions and names of all temperaments.',
         'Redid the error pages and the update page',
+        'Now any @nicks and subspace @ids in the chat, guestbooks, profiles and everywhere else are clickable.',
       ],
     },
   },

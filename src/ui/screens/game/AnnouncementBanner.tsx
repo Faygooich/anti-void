@@ -4,6 +4,8 @@ import type { Announcement } from '../../../network/protocol';
 import { useI18n } from '../../../i18n';
 import { useStore } from '../../hooks';
 import { usePresence } from '../../motion/usePresence';
+import { MentionText } from '../../links/AtLink';
+import { UserLink } from '../../profile/UserLink';
 
 /** Long enough to read it twice: a base plus a little per letter, never forever. */
 const shownFor = (text: string) => Math.min(15_000, 6000 + text.length * 60);
@@ -34,9 +36,9 @@ export function AnnouncementBanner(props: { game: GameSession }) {
     <div className="announce-wrap" role="status" aria-live="polite">
       <button type="button" className={`announce card ${presence.className}`} key={a.id} onClick={() => setShown(null)}>
         <span className="tiny muted">
-          {t(a.all ? 'announceAll' : 'announceRoom')} · {a.from.username ? `@${a.from.username}` : a.from.name}
+          {t(a.all ? 'announceAll' : 'announceRoom')} · {a.from.username ? <UserLink username={a.from.username} nested /> : a.from.name}
         </span>
-        <span className="announce-text">{a.text}</span>
+        <span className="announce-text"><MentionText text={a.text} nested /></span>
       </button>
     </div>
   );

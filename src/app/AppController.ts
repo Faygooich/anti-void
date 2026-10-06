@@ -131,6 +131,8 @@ export class AppController {
   /** The player profile open over the screen (a big window), or null. */
   readonly profile = new Store<{ username: string } | null>(null);
   private profilePushed = false;
+  /** A subspace whose @id was clicked in some text: its card asks "go in?". `room` null: closed to you, or no server to ask. */
+  readonly roomPeek = new Store<{ handle: string; room: SubspaceSummary | null } | null>(null);
   readonly busy = new Store(false);
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
@@ -712,17 +714,33 @@ export class AppController {
     if (await this.setRoomCover(s.session.client.room.get().id, meta.id)) this.notify('coverSaved');
   }
 
-  /** An @name clicked in a profile's text: that player's profile, or into that subspace. */
+  /** An @name clicked in any text: that player's profile, or a subspace's card that asks "go in?". */
   async openAt(name: string): Promise<void> {
     const b = this.server;
-    const found = b ? await b.resolveName(name) : null;
-    if (found?.kind === 'user') return this.openProfile(found.username);
-    if (found?.kind === 'room') {
-      this.closeProfile();
-      this.requestEnter(`@${found.handle}`, null);
+    // Without a server there are no profiles; an @id can still be a subspace to join over a link.
+    if (!b) {
+      if (normalizeHandle(name)) this.roomPeek.set({ handle: name, room: null });
+      else this.notify('profileNoSuchName', { name });
       return;
     }
+    const found = await b.resolveName(name);
+    if (found?.kind === 'user') return this.openProfile(found.username);
+    if (found?.kind === 'room') return this.roomPeek.set({ handle: found.handle, room: found.room });
     this.notify('profileNoSuchName', { name });
+  }
+
+  /** "Go in" on a subspace's card: the profile (if open) closes and the room is entered. */
+  enterPeeked(): void {
+    const peek = this.roomPeek.get();
+    if (!peek) return;
+    this.roomPeek.set(null);
+    this.closeProfile();
+    this.requestEnter(`@${peek.handle}`, null);
+  }
+
+  /** The @id of the subspace you are in now, or null. */
+  currentRoomHandle(): string | null {
+    return this.roomHandle();
   }
 
   /** Opens a player's profile over whatever is on screen; the address becomes /@username. */

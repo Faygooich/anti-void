@@ -297,7 +297,7 @@ export function WorldsScreen() {
 }
 
 /** A subspace's cover in the list, or the first letter of its name. */
-function WorldIcon(props: { name: string; cover: string | null }) {
+export function WorldIcon(props: { name: string; cover: string | null }) {
   const app = useApp();
   const url = useAssetUrl(app.persistence.assets, props.cover);
   return (

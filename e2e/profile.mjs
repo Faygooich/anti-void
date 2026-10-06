@@ -303,16 +303,16 @@ if (STEP === null || STEP === 4) {
   await clickText('Публичные');
   await sleep(800);
   await shot('4-03-worlds-owner');
-  await page.evaluate(() => [...document.querySelectorAll('span.user-chip')].find((c) => c.textContent === '@faygooich').click());
+  await page.evaluate(() => [...document.querySelectorAll('span.at-link')].find((c) => c.textContent === '@faygooich').click());
   await sleep(400);
   check((await profileOf()) === 'faygooich', 'the owner chip in the public room list opens the owner’s profile');
   check((await screen()) === 'worlds', '…without entering the room');
   await closeProfile();
 
   await page.evaluate(() => window.__antiVoid.openGuestbook());
-  await page.waitForFunction((g) => [...document.querySelectorAll('.user-chip')].some((c) => c.textContent === `@${g}`), { timeout: 15000 }, guestName);
+  await page.waitForFunction((g) => [...document.querySelectorAll('.at-link')].some((c) => c.textContent === `@${g}`), { timeout: 15000 }, guestName);
   await shot('4-04-guestbook');
-  await page.evaluate((g) => [...document.querySelectorAll('.user-chip')].find((c) => c.textContent === `@${g}`).click(), guestName);
+  await page.evaluate((g) => [...document.querySelectorAll('.at-link')].find((c) => c.textContent === `@${g}`).click(), guestName);
   await sleep(400);
   check((await profileOf()) === guestName, 'a nick in the guestbook opens the profile');
   await closeProfile();

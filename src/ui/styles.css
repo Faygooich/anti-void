@@ -737,28 +737,44 @@ input[type='range']:hover::-moz-range-thumb {
   transition: opacity 260ms var(--ease-soft);
 }
 
-/* A player's @name that opens their profile. */
-button.user-chip,
-span.user-chip {
-  padding: 1px 8px;
-  font-size: 11.5px;
-  color: var(--muted);
+/* An @name in any text (a player's profile or a subspace): the text's own colour and size, with a fine pen
+   curl under it (small loops), faint until pointed at. The curl is a mask, so it takes the text's colour. */
+.at-link {
+  position: relative;
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
 }
-button.user-chip:hover,
-span.user-chip:hover {
-  color: var(--ink);
-  border-color: var(--accent);
-  background: var(--accent-soft);
+.at-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 5px;
+  background: currentColor;
+  opacity: 0.45;
+  -webkit-mask: var(--at-curl) repeat-x left center / 9px 4.8px;
+  mask: var(--at-curl) repeat-x left center / 9px 4.8px;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
 }
-button.user-chip:focus-visible,
-span.user-chip:focus-visible {
-  outline: 2px solid var(--accent);
+.at-link:hover::after,
+.at-link:focus-visible::after {
+  opacity: 0.9;
+}
+.at-link:focus-visible {
+  outline: 1.5px solid currentColor;
   outline-offset: 2px;
+  border-radius: 4px;
+}
+:root {
+  --at-curl: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='7.23'%20height='3.85'%20viewBox='0%200%207.23%203.85'%3E%3Cpath%20d='M-0.00%203.35L0.27%203.34L0.53%203.33L0.79%203.30L1.05%203.26L1.30%203.22L1.55%203.16L1.79%203.09L2.02%203.02L2.25%202.93L2.46%202.84L2.66%202.74L2.85%202.64L3.03%202.53L3.19%202.41L3.34%202.29L3.48%202.17L3.60%202.05L3.71%201.93L3.80%201.80L3.88%201.68L3.94%201.56L3.99%201.44L4.03%201.32L4.05%201.21L4.07%201.11L4.06%201.01L4.05%200.92L4.03%200.83L4.00%200.76L3.96%200.69L3.91%200.63L3.86%200.59L3.80%200.55L3.74%200.52L3.68%200.51L3.61%200.50L3.55%200.51L3.48%200.52L3.42%200.55L3.36%200.59L3.31%200.63L3.26%200.69L3.23%200.76L3.19%200.83L3.17%200.92L3.16%201.01L3.16%201.11L3.17%201.21L3.20%201.32L3.23%201.44L3.28%201.56L3.35%201.68L3.43%201.80L3.52%201.92L3.63%202.05L3.75%202.17L3.89%202.29L4.04%202.41L4.20%202.53L4.38%202.64L4.57%202.74L4.77%202.84L4.98%202.93L5.20%203.02L5.43%203.09L5.67%203.16L5.92%203.22L6.17%203.26L6.43%203.30L6.70%203.33L6.96%203.34L7.23%203.35'%20fill='none'%20stroke='black'%20stroke-width='0.55'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* ── player profile ─────────────────────────────────────── */
@@ -1832,16 +1848,6 @@ input.pf-inline {
 /* ── text and picture blocks ─────────────────────────────── */
 .pf-text-body strong {
   font-weight: 700;
-}
-.pf-mention {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--pf-accent);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
 }
 .pf-marks-hint {
   margin-top: 4px;

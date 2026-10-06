@@ -9,6 +9,7 @@ import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
 import { chatContrast } from '../../chatContrast';
 import { useBusy, useStore } from '../../hooks';
+import { MentionText } from '../../links/AtLink';
 
 /** The window goes quiet this long after the last line when you're not typing. */
 const QUIET_MS = 8000;
@@ -98,7 +99,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
         ) : (
           <strong className="matia-name" title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
         )}{' '}
-        {l.text}
+        <MentionText text={l.text} />
       </div>
     );
   };

@@ -5,6 +5,7 @@ import { useI18n } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
 import { useBusy, useStore } from '../../hooks';
 import { Icon } from '../../icons';
+import { MentionText } from '../../links/AtLink';
 
 /**
  * The room's chat while a guestbook drawing is open over the whole screen: a button with the
@@ -44,7 +45,7 @@ export function DrawingChat(props: { game: GameSession }) {
   };
   const line = (l: ChatLine) => (
     <div key={l.id} className="chat-line">
-      <strong className="matia-name">{l.name}:</strong> {l.text}
+      <strong className="matia-name">{l.name}:</strong> <MentionText text={l.text} />
     </div>
   );
 

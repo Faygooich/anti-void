@@ -6,6 +6,7 @@ import { useStore } from '../hooks';
 import { Button, Note, Segmented, Select, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { UserLink } from '../profile/UserLink';
+import { AtLink, MentionText } from '../links/AtLink';
 
 type Tab = 'users' | 'subspaces';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
@@ -260,7 +261,7 @@ export function AdminScreen() {
                     {u.playingIn.length > 0 ? (
                       <>
                         <span className="dot" data-status="online" />
-                        <span>{t('adminPlayingIn', { place: u.playingIn.map((p) => placeText(p, t)).join(', ') })}</span>
+                        <span><MentionText text={t('adminPlayingIn', { place: u.playingIn.map((p) => placeText(p, t)).join(', ') })} /></span>
                       </>
                     ) : (
                       <span className="muted">{u.lastPlayedAt === null ? t('adminNeverPlayed') : t('adminLastPlayed', { ago: agoText(u.lastPlayedAt, now, t) })}</span>
@@ -307,7 +308,7 @@ export function AdminScreen() {
                 <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
                   <span className="row" style={{ gap: 8 }}>
                     <strong className="ellipsis">{s.name}</strong>
-                    <span className="mono tiny muted">@{s.handle}</span>
+                    <span className="tiny muted"><AtLink name={s.handle} /></span>
                     {s.online > 0 && (
                       <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
                         <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
@@ -319,7 +320,7 @@ export function AdminScreen() {
                     {s.hasPassword ? ` · ${t('withPassword')}` : ''} · {t('objectsCount', { count: s.objectCount })} · {t('visitsCount', { count: s.visits })}
                   </span>
                   {s.online > 0 && (
-                    <span className="tiny">{s.players ? t('adminInside', { names: s.players.map((n) => `@${n}`).join(', ') }) : t('adminInsideHidden')}</span>
+                    <span className="tiny">{s.players ? <MentionText text={t('adminInside', { names: s.players.map((n) => `@${n}`).join(', ') })} /> : t('adminInsideHidden')}</span>
                   )}
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => app.requestEnter(s.id, null)}>

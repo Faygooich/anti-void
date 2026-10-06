@@ -8,6 +8,7 @@ import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
 import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
+import { AtLink, MentionText } from '../links/AtLink';
 import { resolveProfile } from '../../model/profiles';
 import type { CharacterData } from '../../types/character';
 import { MatiaStage } from './MatiaStage';
@@ -378,7 +379,7 @@ function ProfilePage(props: {
                 <InlineText className="profile-status" value={profile.status} max={PROFILE_LIMITS.status} placeholder={t('profileStatusPlaceholder')} onChange={(v) => set('status', v)} />
               </FontRow>
             ) : (
-              profile.status && <p className="profile-status">{profile.status}</p>
+              profile.status && <p className="profile-status"><MentionText text={profile.status} /></p>
             )}
             {editing ? (
               <FontRow field="caption" pop={pop} setPop={setPop} profile={profile} editing={editing}>
@@ -1277,7 +1278,7 @@ function AboutBlock(props: BlocksProps) {
         </FontRow>
       ) : profile.about ? (
         /* User text: always a text node, never HTML. */
-        <p className="profile-about">{profile.about}</p>
+        <p className="profile-about"><MentionText text={profile.about} /></p>
       ) : (
         <span className="pf-muted small">{props.own ? t('profileAboutEmptyOwn') : t('profileAboutEmpty')}</span>
       )}
@@ -1702,7 +1703,6 @@ function StatsBlockView(props: BlocksProps & { block: StatsBlock }) {
 
 /** Text with its simple marks: **bold**, *italic*, ~~struck~~ and @names as links in the game. */
 function RichText(props: { text: string; className?: string; align?: 'left' | 'center' | 'right' }) {
-  const app = useApp();
   return (
     <p className={props.className} style={props.align && props.align !== 'left' ? { textAlign: props.align } : undefined}>
       {parseMarks(props.text).map((m, i) =>
@@ -1715,9 +1715,7 @@ function RichText(props: { text: string; className?: string; align?: 'left' | 'c
         ) : m.kind === 'strike' ? (
           <s key={i}>{m.text}</s>
         ) : (
-          <button key={i} type="button" className="pf-mention" onClick={() => void app.openAt(m.name)}>
-            @{m.name}
-          </button>
+          <AtLink key={i} name={m.name} />
         ),
       )}
     </p>
@@ -1801,7 +1799,7 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
                 onChange={(v) => setBlock({ ...block, images: block.images.map((x, i) => (i === k ? { ...x, caption: v } : x)) })}
               />
             ) : (
-              img.caption && <figcaption className="pf-image-caption pf-caption">{img.caption}</figcaption>
+              img.caption && <figcaption className="pf-image-caption pf-caption"><MentionText text={img.caption} /></figcaption>
             )}
           </figure>
         ))}
@@ -1881,7 +1879,7 @@ function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; in
           <Icon name="close" />
         </button>
         {url && <img src={url} alt={img.caption} data-pixelated={img.pixelated || undefined} />}
-        {img.caption && <p className="pf-lightbox-caption">{img.caption}</p>}
+        {img.caption && <p className="pf-lightbox-caption"><MentionText text={img.caption} /></p>}
         {n > 1 && (
           <div className="row-wrap pf-lightbox-nav">
             <Button size="sm" onClick={() => props.onIndex((props.index + n - 1) % n)}>

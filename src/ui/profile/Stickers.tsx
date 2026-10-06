@@ -11,6 +11,7 @@ import { Button, Note, Segmented, TextField, Toggle } from '../primitives/contro
 import { Dialog } from '../primitives/Dialog';
 import { Icon } from '../icons';
 import { UserLink } from './UserLink';
+import { MentionText } from '../links/AtLink';
 
 /** A sticker drawn and waiting for its spot. */
 export interface StickerToPlace {
@@ -185,7 +186,7 @@ function StickerView(props: {
             {s.matiaName && <strong className="small matia-name">{s.matiaName}</strong>}
             <UserLink username={s.username} />
           </div>
-          {s.caption && <p className="small pf-sticker-caption">{s.caption}</p>}
+          {s.caption && (<p className="small pf-sticker-caption"><MentionText text={s.caption} /></p>)}
           <div className="row" style={{ gap: 8 }}>
             <span className="tiny muted grow">{when}</span>
             {props.onTogglePin && (

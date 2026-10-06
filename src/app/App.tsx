@@ -17,6 +17,7 @@ import { CharacterEditorScreen } from '../editor/character/CharacterEditorScreen
 import { GameScreen } from '../ui/screens/GameScreen';
 import { Button } from '../ui/primitives/controls';
 import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
+import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 
 const ControllerCtx = createContext<AppController | null>(null);
@@ -113,6 +114,7 @@ export function App() {
             <Screens app={app} />
             <PortalPasswordDialog />
             <ProfileOverlay />
+            <RoomPeekDialog />
           </ControllerCtx.Provider>
         </ToastProvider>
       </I18nProvider>
