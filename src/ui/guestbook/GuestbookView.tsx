@@ -33,7 +33,7 @@ function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: bo
       </div>
       <div className="stack-sm grow" style={{ minWidth: 0, gap: 4 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <strong>{e.matiaName || e.username}</strong>
+          <strong className={e.matiaName ? 'matia-name' : undefined}>{e.matiaName || e.username}</strong>
           <UserLink username={e.username} />
           <span className="tiny muted grow">{when(e.createdAt, lang)}</span>
           {props.canDelete && (

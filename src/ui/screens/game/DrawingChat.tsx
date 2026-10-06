@@ -44,7 +44,7 @@ export function DrawingChat(props: { game: GameSession }) {
   };
   const line = (l: ChatLine) => (
     <div key={l.id} className="chat-line">
-      <strong>{l.name}:</strong> {l.text}
+      <strong className="matia-name">{l.name}:</strong> {l.text}
     </div>
   );
 

@@ -138,8 +138,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const binds = useStore(keybinds);
-  /** The key written for an action in a hint ("E"), or "—" when it has none. */
-  const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '—';
+  /** The key written for an action in a hint ("E"), or "-" when it has none. */
+  const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '-';
   const [musicOpen, setMusicOpen] = useState(false);
   const [editorStart, setEditorStart] = useState<'choose' | 'list'>('choose');
   const [idle, setIdle] = useState(false);
@@ -316,7 +316,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
           <div className="chip hud-your-matia">
-            <span className="muted">{t('yourMatia')}:</span> <strong style={{ fontWeight: 500 }}>{props.character.name}</strong>
+            <span className="muted">{t('yourMatia')}:</span> <strong className="matia-name" style={{ fontWeight: 500 }}>{props.character.name}</strong>
           </div>
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
           {adminModes.length > 0 && (

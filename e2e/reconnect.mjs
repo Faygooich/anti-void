@@ -1,5 +1,5 @@
 // Auto-reconnect: the server goes down under a player and comes back; the game stays on screen,
-// shows "Переподключение…", gets back into the same room at the same spot and says so.
+// shows "Переподключение...", gets back into the same room at the same spot and says so.
 // Starts its own server (build first: npm run build:server && npx vite build):
 //   DATA_DIR=<empty dir> PORT=8097 node e2e/reconnect.mjs          HEADED=1 to watch
 import { spawn } from 'node:child_process';

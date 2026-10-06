@@ -5,6 +5,8 @@
  * shown while Amvera restarts the server is public/updating.html (served by the service worker).
  */
 
+import { BUCCANEER_TTF_BASE64 } from './buccaneerFont';
+
 type Lang = 'ru' | 'en';
 
 interface Copy {
@@ -23,8 +25,8 @@ const COPY: Record<number, Record<Lang, Copy>> = {
     en: { title: 'Not this way', text: 'This part of Anti-void is closed.', action: 'Home' },
   },
   404: {
-    ru: { title: 'Здесь пустота', text: 'Такой страницы нет — даже в Анти-пустоте. Возможно, ссылка устарела или в ней опечатка.', action: 'На главную' },
-    en: { title: 'Only void here', text: 'There is no such page — not even in Anti-void. The link may be old or mistyped.', action: 'Home' },
+    ru: { title: 'Здесь пустота', text: 'Такой страницы нет - даже в Анти-пустоте. Возможно, ссылка устарела или в ней опечатка.', action: 'На главную' },
+    en: { title: 'Only void here', text: 'There is no such page - not even in Anti-void. The link may be old or mistyped.', action: 'Home' },
   },
   500: {
     ru: { title: 'Что-то сломалось', text: 'У нас на сервере что-то пошло не так. Попробуйте ещё раз через минуту.', action: 'Обновить' },
@@ -74,16 +76,17 @@ export function errorPage(status: number, lang: Lang, missingName?: string): str
 </html>`;
 }
 
-/** Shared with public/updating.html: the game's colours, Manrope when it is installed. */
+/** The look of the game (src/ui/sketch/sketch.css) for pages that fetch nothing: Inter if installed, Buccaneer inline. Also in public/updating.html. */
 export const PAGE_CSS = `
-:root{--bg:#f4f3f0;--ink:#2c2a27;--muted:#938d85;--accent:#7482ee}
+@font-face{font-family:'Buccaneer Cyr';src:url(data:font/ttf;base64,${BUCCANEER_TTF_BASE64}) format('truetype');font-weight:400;font-style:normal;font-display:swap}
+:root{--bg:#f4f3f0;--ink:#2c2a27;--soft:#55524d;--muted:#7c7c7c}
 *{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15px/1.55 'Manrope Variable','Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:15px/1.55 'Inter Variable','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
 body{display:grid;place-items:center;min-height:100vh;padding:24px 16px}
 .card{width:min(440px,100%);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
-.code{margin:0;font-size:13px;font-weight:600;letter-spacing:.14em;color:var(--muted)}
-h1{margin:0;font-size:clamp(28px,6vw,38px);font-weight:300;letter-spacing:-.01em}
-.text{margin:0 0 12px;color:#5d5953;max-width:36ch}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:600}
-.btn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.code{margin:0;font-size:12px;letter-spacing:.14em;color:var(--muted)}
+h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);font-size:clamp(34px,7vw,46px);line-height:1.15;font-weight:400}
+.text{margin:0 0 12px;color:var(--soft);max-width:36ch}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 36px;border-radius:999px 990px 999px 984px/999px 996px 990px 999px;background:var(--ink);color:var(--bg);text-decoration:none;font-size:16px}
+.btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 `;

@@ -1,7 +1,9 @@
 /*
  * Anti-void UI. Principle: the interface floats above the world and never competes with it.
- * Thin lines, lots of air, soft shadows, small radii. All timing comes from the motion tokens
- * (published as CSS variables by applyMotionTokens) — no ad-hoc durations here.
+ * Thin lines, lots of air. This file lays things out and holds the structure; how it looks (fonts,
+ * flat shapes, hand-drawn outlines, ink instead of an accent colour) is decided on top of it in
+ * sketch/sketch.css. All timing comes from the motion tokens (published as CSS variables by
+ * applyMotionTokens) - no ad-hoc durations here.
  */
 @import '@fontsource-variable/manrope';
 /* Headings are Trebuchet MS from the device; Ubuntu is only downloaded where the device has none (Android, Linux). */
@@ -783,6 +785,10 @@ span.user-chip:focus-visible {
   /* A page of its own over the game: nothing from behind shows through. */
   background: var(--surface-solid);
   padding: 0;
+}
+/* The window's inside scrolls (the card itself carries the outline). */
+.dialog:has(.profile-close) > .dialog-body {
+  padding: 0;
   overflow: hidden auto;
   /* Scrolled without a bar: while there is more below, the bottom edge fades out instead. */
   scrollbar-width: none;
@@ -790,13 +796,13 @@ span.user-chip:focus-visible {
   mask-image: linear-gradient(#000 calc(100% - var(--pf-fade)), transparent);
   transition: --pf-fade var(--dur-soft) var(--ease-soft);
 }
-.dialog:has(.profile-close)::-webkit-scrollbar {
+.dialog:has(.profile-close) > .dialog-body::-webkit-scrollbar {
   display: none;
 }
 /* Not while editing: the save bar sits at the bottom. Not on a phone either: the profile is the
    whole screen there, nothing to fade into. */
 @media (min-width: 761px) {
-  .dialog[data-more]:has(.profile-close):not(:has(.pf-savebar)) {
+  .dialog:has(.profile-close) > .dialog-body[data-more]:not(:has(.pf-savebar)) {
     --pf-fade: 56px;
   }
 }
@@ -1003,6 +1009,8 @@ span.user-chip:focus-visible {
     max-height: none;
     border-radius: 0;
     border: 0;
+  }
+  .dialog:has(.profile-close) > .dialog-body {
     padding: 20px 16px 28px;
   }
   .dialog-backdrop:has(.profile-close) {

@@ -83,7 +83,7 @@ const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   twirl: { ru: 'Кружиться', en: 'Twirl' },
   shuffleFeet: { ru: 'Переступить', en: 'Shuffle feet' },
 
-  inMyDay: { ru: 'В моё время…', en: 'Back in my day…' },
+  inMyDay: { ru: 'В моё время...', en: 'Back in my day...' },
   backAche: { ru: 'Поясница', en: 'Aching back' },
   pardon: { ru: 'Ась?', en: 'Eh?' },
   radioExercise: { ru: 'Зарядка по радио', en: 'Morning exercises' },

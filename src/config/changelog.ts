@@ -16,6 +16,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w41a',
+    version: '26w41a',
+    date: '2026-10-06',
+    ru: {
+      title: 'Новый дизайн',
+      paragraphs: [
+        'Переделал интерфейс по своему макету, постарался подвести под единый стиль все элементы игры.',
+        'Сменил весь шрифт, поменял акцентные цвета.',
+        'Изменил описание и названия для всех характеров.',
+        'Переделал страницы ошибок и страницу обновления',
+      ],
+    },
+    en: {
+      title: 'New design',
+      paragraphs: [
+        'I redid the interface from my own template and tried to bring every element of the game into one style.',
+        'Changed the whole font, changed the accent colours.',
+        'Changed the descriptions and names of all temperaments.',
+        'Redid the error pages and the update page',
+      ],
+    },
+  },
+  {
     id: '26w40d',
     version: '26w40d',
     date: '2026-10-01',
@@ -49,21 +72,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Обновление редактора',
       paragraphs: [
-        'Объекты в редакторе теперь можно менять местами. Перетащите строку в списке «Объекты сабспейса» мышью, а на телефоне — за точки справа от названия. Порядок решает, кто кого закрывает: объект ниже в списке рисуется поверх тех, что выше, там, где они накладываются друг на друга.',
-        'Небо вокруг комнаты теперь может двигаться. Загрузите GIF как панораму или как любую грань куба — в редакторе, вкладка «Комната» → «Пространство вокруг» — и он будет играть за окнами и там, где убраны стены или потолок.',
-        'У редактора появились свои цвета. Нажмите на палитру рядом с «Готово» и выберите цвет маркеров в комнате — объекта, спавна, переноса Матии и прибытия — и акцент панели редактора. Выбор запоминается на этом устройстве, другие игроки его не видят.',
-        'Объекты можно объединять в группы. Выберите несколько — кликом с зажатым Ctrl или кнопкой «Выбрать несколько» под списком — и нажмите «Сгруппировать» (Ctrl+G). Клик по любому объекту группы выбирает её целиком: группу можно передвинуть, спрятать, дублировать или удалить разом, а второй клик открывает один объект. «Разгруппировать» (Ctrl+Shift+G) разбирает её обратно.',
-        'В редакторе заработали привычные клавиши: Ctrl+Z отменяет последнее изменение, Ctrl+Y возвращает его, Ctrl+C и Ctrl+V копируют и вставляют объект — даже в другую комнату, Ctrl+D дублирует, Delete удаляет, а Esc снимает выделение. Для отмены есть и кнопки со стрелками рядом с вкладками. Все клавиши редактора собраны в Меню → Клавиши.',
+        'Объекты в редакторе теперь можно менять местами. Перетащите строку в списке «Объекты сабспейса» мышью, а на телефоне - за точки справа от названия. Порядок решает, кто кого закрывает: объект ниже в списке рисуется поверх тех, что выше, там, где они накладываются друг на друга.',
+        'Небо вокруг комнаты теперь может двигаться. Загрузите GIF как панораму или как любую грань куба - в редакторе, вкладка «Комната» → «Пространство вокруг» - и он будет играть за окнами и там, где убраны стены или потолок.',
+        'У редактора появились свои цвета. Нажмите на палитру рядом с «Готово» и выберите цвет маркеров в комнате - объекта, спавна, переноса Матии и прибытия - и акцент панели редактора. Выбор запоминается на этом устройстве, другие игроки его не видят.',
+        'Объекты можно объединять в группы. Выберите несколько - кликом с зажатым Ctrl или кнопкой «Выбрать несколько» под списком - и нажмите «Сгруппировать» (Ctrl+G). Клик по любому объекту группы выбирает её целиком: группу можно передвинуть, спрятать, дублировать или удалить разом, а второй клик открывает один объект. «Разгруппировать» (Ctrl+Shift+G) разбирает её обратно.',
+        'В редакторе заработали привычные клавиши: Ctrl+Z отменяет последнее изменение, Ctrl+Y возвращает его, Ctrl+C и Ctrl+V копируют и вставляют объект - даже в другую комнату, Ctrl+D дублирует, Delete удаляет, а Esc снимает выделение. Для отмены есть и кнопки со стрелками рядом с вкладками. Все клавиши редактора собраны в Меню → Клавиши.',
       ],
     },
     en: {
       title: 'Editor update',
       paragraphs: [
         'You can now reorder objects in the editor. Drag a row in the «Subspace objects» list with the mouse, or on a phone by the dots to the right of its name. The order decides what covers what: an object lower in the list is drawn over the ones above it where they overlap.',
-        'The sky around the room can now move. Upload a GIF as the panorama or as any face of the cube — in the editor, the «Room» tab → «Space around» — and it plays behind the windows and wherever walls or the ceiling are removed.',
-        'The editor has colours of its own now. Press the palette next to «Done» to pick the colours of the markers in the room — the object, the spawn, a Matia move and an arrival — and the accent of the editor panel. The choice is remembered on this device, and other players don’t see it.',
-        'Objects can now be grouped. Select several — click with Ctrl held, or use «Select several» under the list — and press «Group» (Ctrl+G). A click on any object of a group selects all of it: move, hide, duplicate or delete the group in one go, and a second click opens a single object. «Ungroup» (Ctrl+Shift+G) takes it apart again.',
-        'The editor now knows the usual keys: Ctrl+Z undoes the last change, Ctrl+Y brings it back, Ctrl+C and Ctrl+V copy and paste an object — even into another room, Ctrl+D duplicates, Delete deletes, and Esc lets go of the selection. There are arrow buttons next to the tabs for undoing too. All the editor keys are listed in Menu → Keys.',
+        'The sky around the room can now move. Upload a GIF as the panorama or as any face of the cube - in the editor, the «Room» tab → «Space around» - and it plays behind the windows and wherever walls or the ceiling are removed.',
+        'The editor has colours of its own now. Press the palette next to «Done» to pick the colours of the markers in the room - the object, the spawn, a Matia move and an arrival - and the accent of the editor panel. The choice is remembered on this device, and other players don’t see it.',
+        'Objects can now be grouped. Select several - click with Ctrl held, or use «Select several» under the list - and press «Group» (Ctrl+G). A click on any object of a group selects all of it: move, hide, duplicate or delete the group in one go, and a second click opens a single object. «Ungroup» (Ctrl+Shift+G) takes it apart again.',
+        'The editor now knows the usual keys: Ctrl+Z undoes the last change, Ctrl+Y brings it back, Ctrl+C and Ctrl+V copy and paste an object - even into another room, Ctrl+D duplicates, Delete deletes, and Esc lets go of the selection. There are arrow buttons next to the tabs for undoing too. All the editor keys are listed in Menu → Keys.',
       ],
     },
   },
@@ -74,21 +97,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Головной убор',
       paragraphs: [
-        'У Матии появилась новая часть тела — головной убор. Нарисуйте шапку, кепку или корону в Редакторе Матии → «Головной убор» и включите «Есть головной убор». Он держится на голове и двигается вместе с ней. Аватарка Матии — в гостевой книге, на главной и в списке игроков — тоже показывает головной убор, а не только голову.',
+        'У Матии появилась новая часть тела - головной убор. Нарисуйте шапку, кепку или корону в Редакторе Матии → «Головной убор» и включите «Есть головной убор». Он держится на голове и двигается вместе с ней. Аватарка Матии - в гостевой книге, на главной и в списке игроков - тоже показывает головной убор, а не только голову.',
         'Сбоку длинного профиля больше нет полосы прокрутки. Листайте его колесом мыши, тачпадом или пальцем. Пока ниже есть что посмотреть, нижний край окна плавно растворяется.',
         'Гостевая книга сабспейса больше не открывается сама, когда вы прячете интерфейс клавишей F1. Раньше после первого же визита в книгу её окно всплывало при каждом нажатии.',
         'У Матий и объектов с гладкой, не пиксельной картинкой больше нет светлой каймы по краям. Раньше она проступала на тёмном фоне, например когда Матия стояла перед чёрным объектом.',
-        'Страницы ошибок — «Здесь пустота», «Сюда нельзя» и подобные — а также окно «Обновление загружается», которое ненадолго появляется во время выкладки новой версии, стали проще: лишние анимации убраны, остался только текст.',
+        'Страницы ошибок - «Здесь пустота», «Сюда нельзя» и подобные - а также окно «Обновление загружается», которое ненадолго появляется во время выкладки новой версии, стали проще: лишние анимации убраны, остался только текст.',
       ],
     },
     en: {
       title: 'Headwear',
       paragraphs: [
-        'Your Matia has a new body part: headwear. Draw a hat, a cap or a crown in the Matia editor → «Headwear» and turn on «Has headwear». It stays on the head and moves with it. A Matia’s avatar — in the guestbook, on the home screen and in the player list — now shows the headwear too, not just the head.',
+        'Your Matia has a new body part: headwear. Draw a hat, a cap or a crown in the Matia editor → «Headwear» and turn on «Has headwear». It stays on the head and moves with it. A Matia’s avatar - in the guestbook, on the home screen and in the player list - now shows the headwear too, not just the head.',
         'A long profile no longer has a scrollbar along its side. Scroll it with the mouse wheel, the touchpad or a finger. While there is more below, the bottom edge of the window gently fades out.',
         'A subspace’s guestbook no longer opens by itself when you hide the interface with F1. Before, once you had looked into the book, its window popped up on every press.',
         'Matias and objects with smooth, non-pixel-art pictures no longer have a light rim along their edges. Before, it showed against anything dark, say when a Matia stood in front of a black object.',
-        'Error pages — like “Only void here” and “Not this way” — and the “Update loading” screen that briefly appears while a new version is going live are simpler now: the animations are gone, leaving just the text.',
+        'Error pages - like “Only void here” and “Not this way” - and the “Update loading” screen that briefly appears while a new version is going live are simpler now: the animations are gone, leaving just the text.',
       ],
     },
   },
@@ -101,7 +124,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'У каждого игрока появился свой профиль. Откройте его через свой @ник на главной → «Мой профиль» или нажмите на имя Матии в чате и в списке игроков. Поставьте аватарку и рамку (подойдёт и GIF), фон, цвета, шрифты и вид плашек. Ниже соберите блоки: «О себе», витрину сабспейсов, своих Матий, текст, картинки и статистику.',
         'Гости могут нарисовать стикер и приклеить его в любое место вашего профиля. Во вкладке «Стикеры» при редактировании профиля стикеры можно двигать, закреплять, убирать в архив или вовсе запретить.',
-        'Ссылки стали короче: anti-void.ru/@ник открывает профиль, anti-void.ru/@сабспейс — сабспейс. Поэтому @id сабспейса больше не может совпадать с чьим-то ником. Если совпадал, к нему добавилось «_space», порталы в него работают как раньше.',
+        'Ссылки стали короче: anti-void.ru/@ник открывает профиль, anti-void.ru/@сабспейс - сабспейс. Поэтому @id сабспейса больше не может совпадать с чьим-то ником. Если совпадал, к нему добавилось «_space», порталы в него работают как раньше.',
         'Зажмите Tab в сабспейсе, и появится список игроков: название и @id сабспейса, ники, значки владельца, соредакторов и модерации, качество связи. На телефоне этот список открывает кнопка рядом с «Игроки».',
         'У кнопок интерфейса теперь свои нарисованные иконки: крестики, стрелки, карандаш, шестерёнка, кнопки музыки и другие. Они выглядят одинаково на любом устройстве, а не берутся из шрифтов телефона или компьютера.',
         'Заголовки набраны новым шрифтом, Trebuchet MS: название игры, заголовки окон, имя в профиле и карточка «Что нового». Там, где этого шрифта нет (например, на Android), показывается похожий на него Ubuntu.',
@@ -160,13 +183,13 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Анти-пустота переехала на новый, более мощный хостинг. Сама игра теперь весит примерно вчетверо меньше и открывается заметно быстрее, особенно с телефона.',
         'Если связь пропала или сервер перезапускается, игра больше не выкидывает вас в меню: сверху появится «Переподключение…», и через несколько секунд вы окажетесь в той же комнате на том же месте. Раньше в такой момент игра просто молча замирала.',
         'Если вы зайдёте в тот же сабспейс с другой вкладки или устройства, прежняя вкладка выйдет в меню и скажет почему.',
-        'В Меню появилась настройка «Частота кадров»: 30, 60 или без лимита. По умолчанию стоит 60 — так телефоны и ноутбуки меньше греются и дольше держат заряд.',
+        'В Меню появилась настройка «Частота кадров»: 30, 60 или без лимита. По умолчанию стоит 60 - так телефоны и ноутбуки меньше греются и дольше держат заряд.',
         'Подсказка с клавишами на компьютере теперь появляется вверху экрана и не закрывает кнопку «Эмоции», а список сабспейсов на телефоне целиком помещается в экран.',
         'Частые нажатия E и клики по предметам больше не заставляют игру лагать: звуки не накладываются друг на друга до бесконечности, тряска экрана не уносит камеру, а вспышки и молнии не вызывают подёргиваний. Правило предмета теперь срабатывает не чаще четырёх раз в секунду, даже если в нём стоит пауза 0.',
         'Музыку в комнате гость больше не может переключать в одиночку: трек сменится, когда он закончится у большинства. Хозяин и соавторы управляют музыкой как раньше.',
         'Большие GIF больше не подвешивают игру при загрузке, а игроки, у которых пропала связь, не висят в комнате «онлайн» и не занимают место. Игра бережнее хранит картинки на вашем устройстве: давно не нужные удаляются и при надобности скачиваются снова.',
         'Сервер стал устойчивее: исправлены ошибки, из-за которых он мог перезапуститься и выкинуть всех из комнат, добавлена защита от флуда. Если вы не заходили в Анти-пустоту 90 дней, войти в аккаунт нужно будет заново.',
-        'Это первое обновление с номером версии — 26w39a: год, неделя и буква сборки. Теперь обновления будут выходить по-новому: реже, зато в каждой версии сразу много проверенных и доработанных нововведений и исправлений.',
+        'Это первое обновление с номером версии - 26w39a: год, неделя и буква сборки. Теперь обновления будут выходить по-новому: реже, зато в каждой версии сразу много проверенных и доработанных нововведений и исправлений.',
       ],
     },
     en: {
@@ -181,7 +204,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'A guest can no longer skip the room’s music alone: a track changes once it has ended for most people in the room. The owner and co-editors control the music as before.',
         'Large GIFs no longer freeze the game while loading, and players who lost their connection no longer stay "online" in a room taking up a place. The game is more careful with pictures stored on your device: ones not needed for a long time are removed and downloaded again when needed.',
         'The server is more stable: bugs that could restart it and throw everyone out of their rooms are fixed, and there is flood protection. If you have not visited Anti-void for 90 days, you will need to sign in again.',
-        'This is the first update with a version number — 26w39a: the year, the week and the build letter. Updates now come out in a new way: less often, but each version brings many new features and fixes at once, tested and polished.',
+        'This is the first update with a version number - 26w39a: the year, the week and the build letter. Updates now come out in a new way: less often, but each version brings many new features and fixes at once, tested and polished.',
       ],
     },
   },
@@ -192,7 +215,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Новые анимации Матий',
       paragraphs: [
         'Эмоции и походки всех характеров переделаны: движения стали плавнее и живее, у жестов появились замах, пауза на главной позе и мягкое завершение.',
-        'Некоторые эмоции придуманы заново — например, «Лицом в стол» и «Спокойной ночи».',
+        'Некоторые эмоции придуманы заново - например, «Лицом в стол» и «Спокойной ночи».',
         'Руки больше не перекрывают друг друга неправильно, а локти не выламываются, и многое другое.',
       ],
     },
@@ -200,7 +223,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'New Matia animations',
       paragraphs: [
         'Emotes and gaits of every temperament have been redone: motion is smoother and livelier, gestures now wind up, hold on the main pose and settle softly.',
-        'Some emotes are new ideas altogether — like Face on the desk and Good night.',
+        'Some emotes are new ideas altogether - like Face on the desk and Good night.',
         'Arms no longer overlap each other the wrong way, elbows no longer bend out of shape, and much more.',
       ],
     },
@@ -211,7 +234,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Живая Матия на главной',
       paragraphs: [
-        'Теперь ваша Матия на главной живая: следит за курсором, отзывается на тычки и поглаживания, а если потянуть её за руку, растягивается. Её можно взять и бросить — она отскочит от краёв экрана и приземлится на кнопки или заголовок.',
+        'Теперь ваша Матия на главной живая: следит за курсором, отзывается на тычки и поглаживания, а если потянуть её за руку, растягивается. Её можно взять и бросить - она отскочит от краёв экрана и приземлится на кнопки или заголовок.',
         'Пока вас нет, она скучает, засыпает и уходит погулять, а иногда сама выбирается посидеть на заголовке. Каждый характер ведёт себя по-своему.',
         'Ваши другие Матии иногда заходят в гости. Нажмите на гостью, чтобы играть ею.',
       ],
@@ -219,7 +242,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: {
       title: 'A living Matia on the home screen',
       paragraphs: [
-        'Your Matia on the home screen is alive now: it follows the cursor, reacts to pokes and strokes, and stretches when you pull its arm. You can pick it up and throw it — it bounces off the edges of the screen and lands on the buttons or the title.',
+        'Your Matia on the home screen is alive now: it follows the cursor, reacts to pokes and strokes, and stretches when you pull its arm. You can pick it up and throw it - it bounces off the edges of the screen and lands on the buttons or the title.',
         'While you are away it gets bored, falls asleep and wanders off, and now and then it goes to sit on the title by itself. Every temperament does it its own way.',
         'Your other Matias drop by now and then. Click a guest to play as it.',
       ],
@@ -252,14 +275,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Свои клавиши',
       paragraphs: [
         'Теперь на компьютере вы можете переназначить любые клавиши управления под себя: Меню → Клавиши или ссылка «Клавиши» на главной.',
-        'У каждого действия есть основная и запасная клавиша — от ходьбы и прыжка до эмоций, чата и скрытия интерфейса. Всё запоминается на этом устройстве, а вернуть как было можно одной кнопкой.',
+        'У каждого действия есть основная и запасная клавиша - от ходьбы и прыжка до эмоций, чата и скрытия интерфейса. Всё запоминается на этом устройстве, а вернуть как было можно одной кнопкой.',
       ],
     },
     en: {
       title: 'Your own keys',
       paragraphs: [
         'On a computer you can now rebind any control key to suit you: Menu → Keys, or the Keys link on the home screen.',
-        'Every action has a main and a spare key — from walking and jumping to emotes, chat and hiding the interface. It is kept on this device, and one button brings the defaults back.',
+        'Every action has a main and a spare key - from walking and jumping to emotes, chat and hiding the interface. It is kept on this device, and one button brings the defaults back.',
       ],
     },
   },
@@ -329,9 +352,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Атмосфера комнаты',
       paragraphs: [
-        'Теперь в комнату можно напустить тумана, приглушить свет, поменять его оттенок и запустить в воздух снег, дождь, светлячков, пузыри или свои картинки. Всё это — в редакторе, Комната → Атмосфера.',
+        'Теперь в комнату можно напустить тумана, приглушить свет, поменять его оттенок и запустить в воздух снег, дождь, светлячков, пузыри или свои картинки. Всё это - в редакторе, Комната → Атмосфера.',
         'Любой объект может светиться, а в выборе объектов появилась готовая лампа.',
-        'Взаимодействия умеют менять туман и свет на ходу, включать лампы, устраивать вспышки, молнии и тряску — для всех в комнате или только для того, кто их запустил.',
+        'Взаимодействия умеют менять туман и свет на ходу, включать лампы, устраивать вспышки, молнии и тряску - для всех в комнате или только для того, кто их запустил.',
       ],
     },
     en: {
@@ -339,7 +362,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'You can now fill a room with fog, dim the light, change its tint and set snow, rain, fireflies, bubbles or your own pictures floating in the air. It is all in the editor, Room → Ambience.',
         'Any object can glow, and there is a ready-made lamp among the objects.',
-        'Interactions can change fog and light on the fly, switch lamps, and set off flashes, lightning and shakes — for everyone in the room or only for whoever triggered them.',
+        'Interactions can change fog and light on the fly, switch lamps, and set off flashes, lightning and shakes - for everyone in the room or only for whoever triggered them.',
       ],
     },
   },
@@ -350,7 +373,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Окна в полу и потолке',
       paragraphs: [
         'Теперь окна можно прорезать не только в стенах, но и в полу и потолке: выберите поверхность в разделе «Положение» или разместите объект кликом по полу или потолку.',
-        'По окну в полу можно ходить, как по стеклу, — под ногами будет видно то, что вокруг комнаты.',
+        'По окну в полу можно ходить, как по стеклу, - под ногами будет видно то, что вокруг комнаты.',
         'На пол и потолок можно класть и постеры: ковры, люки, узоры и многое другое.',
       ],
     },
@@ -370,7 +393,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Вид от первого лица',
       paragraphs: [
         'Теперь вы можете смотреть на подпространство глазами своей Матии: приблизьте камеру колесом мыши до упора и прокрутите ещё чуть-чуть. Чтобы выйти, прокрутите колесо обратно.',
-        'Щёлкните по экрану — и осматривайтесь мышью. Клик срабатывает там, куда смотрит точка в центре, а Esc возвращает курсор.',
+        'Щёлкните по экрану - и осматривайтесь мышью. Клик срабатывает там, куда смотрит точка в центре, а Esc возвращает курсор.',
         'На телефоне всё так же: разведите пальцы до упора и осматривайтесь, проводя пальцем по экрану.',
       ],
     },
@@ -410,7 +433,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Окна и небо',
       paragraphs: [
         'Теперь во вкладке «Комната» можно убрать потолок и любые стены (пол остаётся), а в разделе «Пространство вокруг» выбрать, что видно снаружи: цвет, панораму 360° или небо из шести картинок.',
-        'В «Создать объект» появилось Окно — оно прорезает дыру в стене по форме вашей маски: где маска прозрачная, стены нет. Своя картинка окна станет рамой.',
+        'В «Создать объект» появилось Окно - оно прорезает дыру в стене по форме вашей маски: где маска прозрачная, стены нет. Своя картинка окна станет рамой.',
         'Окном можно сделать и любой настенный объект, а спрятанное окно закрывается.',
       ],
     },
@@ -418,7 +441,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Windows and sky',
       paragraphs: [
         'The “Room” tab can now remove the ceiling and any walls (the floor stays), and under “Space around” you choose what is seen outside: a colour, a 360° panorama or a sky of six pictures.',
-        '“Create object” now has the Window — it cuts a hole in the wall shaped by your mask: where the mask is transparent, the wall is gone. The window’s own picture becomes its frame.',
+        '“Create object” now has the Window - it cuts a hole in the wall shaped by your mask: where the mask is transparent, the wall is gone. The window’s own picture becomes its frame.',
         'Any wall object can become a window too, and a hidden window closes.',
       ],
     },
@@ -429,7 +452,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Блинки',
       paragraphs: [
-        'Теперь в «Создать объект» есть Блинк — кнопка 88×31, как на старых сайтах. Впишите в неё @id любого сабспейса, своего или чужого, и по нажатию E ваша Матия плавно перейдёт туда.',
+        'Теперь в «Создать объект» есть Блинк - кнопка 88×31, как на старых сайтах. Впишите в неё @id любого сабспейса, своего или чужого, и по нажатию E ваша Матия плавно перейдёт туда.',
         'Так можно делать двери, лестницы и дорожки к друзьям. Место, где вы появитесь, можно выбрать в настройках Блинка.',
         'Пока у Блинка нет своей картинки, он сам рисует пиксельную кнопку с @id.',
       ],
@@ -437,7 +460,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: {
       title: 'Blinkies',
       paragraphs: [
-        '“Create object” now has the Blinkie — an 88×31 button like on old websites. Write the @id of any subspace in it, yours or someone else’s, and press E: your Matia smoothly steps over there.',
+        '“Create object” now has the Blinkie - an 88×31 button like on old websites. Write the @id of any subspace in it, yours or someone else’s, and press E: your Matia smoothly steps over there.',
         'Use them for doors, stairs and paths to your friends. Where you come out can be set in the Blinkie’s settings.',
         'Until a Blinkie has a picture of its own, it draws a pixel button with its @id.',
       ],

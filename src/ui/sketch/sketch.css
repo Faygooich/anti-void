@@ -1,0 +1,469 @@
+@import '@fontsource-variable/inter';
+
+/*
+ * The author's own look («мой шаблон меню.ai») for the whole interface: Inter for text, Buccaneer Cyr
+ * for headings and for anything creative (a Матия's name), flat shapes with a thin hand-drawn outline,
+ * no glass, blur or shadow, and only paper, ink, grey and the pale lavender of the template's swatch.
+ * It sits on top of styles.css / layout.css: the rules there still lay things out, this file decides
+ * how they look (html carries .sketchy). The outlines are drawn by surfaces.ts onto [data-sk] elements.
+ * Buccaneer lacks — @ # … %: those fall back to the next font of the stack.
+ */
+@font-face {
+  font-family: 'Buccaneer Cyr';
+  src: url('../fonts/buccaneer-cyr.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+html.sketchy {
+  --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: 'Buccaneer Cyr', 'Trebuchet MS', 'Ubuntu', var(--font);
+  --ink-soft: #55524d;
+  --muted: #7c7c7c;
+  --line: #dedbd6;
+  --line-strong: #bcbcbc;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-sunk: rgba(44, 42, 39, 0.045);
+  /* No accent colour of its own: what the old periwinkle marked is now ink, and its tint the swatch's lavender. */
+  --accent: #2c2a27;
+  --accent-soft: #e8eaf7;
+  --accent-ink: #2c2a27;
+  --shadow: none;
+  --shadow-lift: none;
+  /* The outline of a plate: fill, line, line under the pointer. */
+  --sk-fill: #ffffff;
+  --sk-stroke: #bcbcbc;
+  --sk-stroke-hover: #8f8c88;
+  font-family: var(--font);
+  font-synthesis: none;
+}
+
+/* ── headings ─────────────────────────────────────────────────── */
+.sketchy :is(h1, h2, .h2, .title, .whats-new-title, .matia-name) {
+  font-family: var(--font-heading);
+  font-weight: 400;
+}
+.sketchy .matia-name {
+  color: var(--ink);
+}
+
+/* ── the outline ──────────────────────────────────────────────── */
+/* Zero specificity: a class that positions its element (fixed, absolute) wins. */
+:where([data-sk='1']) {
+  position: relative;
+}
+.sketchy [data-sk='1'] {
+  isolation: isolate;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.sketchy [data-sk='1']::before,
+.sketchy [data-sk='1']::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--sk-bw, 0px) * -1);
+  z-index: -1;
+  pointer-events: none;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  transition: background-color var(--dur-soft) var(--ease-soft);
+}
+.sketchy [data-sk='1']::before {
+  background: var(--sk-fill);
+  -webkit-mask-image: var(--sk-fill-mask);
+  mask-image: var(--sk-fill-mask);
+}
+.sketchy [data-sk='1']::after {
+  background: var(--sk-stroke);
+  -webkit-mask-image: var(--sk-ring-mask);
+  mask-image: var(--sk-ring-mask);
+}
+/* Until the shape is cut (the first frame) nothing is drawn rather than a plain box. */
+.sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::before,
+.sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::after {
+  display: none;
+}
+/* A panel that scrolls itself cannot carry a drawn outline: a plain thin line instead. */
+.sketchy [data-sk='flat'] {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Corners where the old radius is not the template's. */
+.sketchy :is(.card, .card-plain, .whats-new, .gb-preview) {
+  --sk-r: 32px;
+}
+.sketchy :is(.gb-form, .drop-overlay-card) {
+  --sk-r: 24px;
+}
+.sketchy .rule {
+  --sk-r: 18px;
+}
+.sketchy .bubble {
+  --sk-r: 20px;
+}
+.sketchy .shot-preview {
+  --sk-r: 16px;
+}
+
+/* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
+.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
+  --sk-stroke: var(--sk-stroke-hover);
+}
+.sketchy :is(.part-pill, .profile-card, .world-row, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+.sketchy [data-sk='1']:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ── buttons ──────────────────────────────────────────────────── */
+.sketchy .btn {
+  --sk-r: 999px;
+  font-weight: 400;
+}
+.sketchy .btn:hover:not(:disabled) {
+  box-shadow: none;
+}
+.sketchy .btn-primary,
+.sketchy .btn-accent {
+  --sk-fill: var(--ink);
+  --sk-stroke: var(--ink);
+  color: var(--bg);
+}
+.sketchy .btn-primary:hover:not(:disabled),
+.sketchy .btn-accent:hover:not(:disabled) {
+  --sk-stroke: var(--ink);
+}
+.sketchy .btn-ghost {
+  font-weight: 400;
+}
+.sketchy .btn-ghost:hover:not(:disabled) {
+  background: var(--surface-sunk);
+}
+.sketchy .btn-big {
+  min-height: 56px;
+  font-size: 16.5px;
+}
+.sketchy .link-btn {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.sketchy .link-btn:hover {
+  color: var(--ink);
+  background: none;
+}
+
+/* ── fields and controls: flat, one thin grey line, ink where it was periwinkle ───────── */
+.sketchy .input,
+.sketchy select.input {
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: #fff;
+}
+.sketchy .input:focus,
+.sketchy .slider > .slider-value:focus {
+  border-color: var(--ink);
+  box-shadow: none;
+  outline: none;
+}
+.sketchy input[type='range']::-webkit-slider-thumb,
+.sketchy input[type='range']::-moz-range-thumb {
+  box-shadow: none;
+  background: #fff;
+  border: 1px solid var(--ink);
+}
+.sketchy .toggle .track {
+  background: var(--line-strong);
+}
+.sketchy .toggle .track::after {
+  box-shadow: none;
+}
+.sketchy .toggle input:checked + .track {
+  background: var(--ink);
+}
+.sketchy .toggle input:focus-visible + .track {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+}
+.sketchy .segmented {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+.sketchy .segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: none;
+}
+.sketchy .section > button {
+  font-weight: 500;
+  color: var(--ink);
+}
+.sketchy .note {
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink-soft);
+}
+.sketchy .note-error {
+  border-color: var(--calm-error);
+  color: var(--calm-error);
+}
+.sketchy .kbd {
+  border-radius: 8px;
+  background: transparent;
+}
+.sketchy .spinner {
+  border-top-color: var(--ink);
+}
+
+/* ── toasts, chips, hints ─────────────────────────────────────── */
+.sketchy .toast {
+  --sk-fill: var(--ink);
+  --sk-stroke: var(--ink);
+  color: var(--bg);
+}
+.sketchy .toast[data-tone='error'] {
+  --sk-fill: #fff;
+  --sk-stroke: var(--calm-error);
+  color: var(--calm-error);
+}
+.sketchy :is(.chip, .hint-pill, .rec-pill, .reconnect-pill, .label) {
+  color: var(--ink-soft);
+}
+
+/* ── dialogs: the outline round the whole card, the scrolling inside it ───────────────── */
+.sketchy .dialog-backdrop {
+  background: rgba(244, 243, 240, 0.72);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sketchy .card.dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  padding: 0;
+}
+.sketchy .dialog-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 24px;
+  border-radius: 32px;
+  scrollbar-width: thin;
+}
+
+/* ── home screen ──────────────────────────────────────────────── */
+/*
+ * Sizes and gaps are the artboard's (1920×1080, one pixel = one pixel): the column is laid out with
+ * its own margins, not the stack utility's, and sits where the artboard has it (a little above the middle).
+ */
+.sketchy .home {
+  gap: 0;
+  margin-bottom: 73.5px;
+}
+/* The figure stands 109px above the title. */
+.sketchy .home-stage {
+  margin: 0 auto 68px;
+}
+.sketchy .title {
+  font-size: clamp(32px, 5vw, 46.4px);
+  line-height: normal;
+  margin-bottom: 2.5px;
+}
+.sketchy .matia-chip {
+  gap: 4.2px;
+  padding: 5.6px 16px 5.6px 16.8px;
+  margin-bottom: 18px;
+  font-size: 12px;
+}
+.sketchy .matia-chip .matia-name {
+  font-size: 12px;
+}
+/* The swatch is a pebble, not a rounded square. */
+.sketchy .matia-chip .matia-chip-avatar {
+  width: 25.2px;
+  height: 26.2px;
+  margin-right: 5.3px;
+  border-radius: 52% 48% 56% 44% / 46% 54% 46% 54%;
+  background: #e8eaf7;
+}
+.sketchy .home > .stack {
+  gap: 18px;
+}
+.sketchy .home > .row-wrap {
+  gap: 9.5px;
+  margin-top: 14.5px;
+}
+.sketchy .home > .row-wrap > .muted {
+  font-size: 12px;
+}
+.sketchy .home > .tiny {
+  margin-top: 16px;
+}
+/* On a shorter screen than the artboard the extra air goes first, so the column does not start to scroll. */
+@media (max-height: 900px) {
+  .sketchy .home {
+    margin-bottom: 0;
+  }
+  .sketchy .home-stage {
+    margin-bottom: 24px;
+  }
+}
+
+/* The guestbook card: a title in the middle at the top, the entries below it. */
+.sketchy .gb-preview {
+  width: min(321px, 100%);
+  min-height: 181px;
+  margin-top: 13.9px;
+  padding: 10px 22px 20px;
+  gap: 10px;
+}
+.sketchy .gb-preview-title {
+  align-self: center;
+  font-family: var(--font-heading);
+  font-size: 12px;
+  line-height: normal;
+  font-weight: 400;
+  /* The grey of "Что нового?" - the author's call, the artboard has it dark. */
+  color: var(--muted);
+}
+.sketchy .gb-preview .matia-name {
+  font-size: 14px;
+}
+
+/* "Что нового?" in the corner, and the card it opens. */
+.sketchy .whats-new-btn {
+  position: fixed;
+  min-height: 37px;
+  padding: 0 14.5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sketchy .whats-new-title {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.sketchy .whats-new {
+  position: fixed;
+  --sk-r: 28px;
+}
+
+/* ── names of Матии: Buccaneer, a size that stays readable ───────────────────────────── */
+.sketchy .label.matia-name {
+  font-size: 13px;
+}
+.sketchy .chip .matia-name,
+.sketchy .chat-line .matia-name,
+.sketchy .tab-row-name.matia-name {
+  font-size: 13.5px;
+}
+.sketchy .chat-line .matia-name {
+  font-weight: 400;
+}
+
+/* ── pills, rows and lists ────────────────────────────────────── */
+/* The chosen one is lavender: its text goes back to ink (the old one was light on ink). */
+.sketchy :is(.part-pill, .profile-card, .world-row, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+  color: var(--ink);
+}
+.sketchy .card-plain {
+  --sk-r: 20px;
+}
+.sketchy .world-list {
+  background: transparent;
+}
+.sketchy .world-row {
+  --sk-r: 18px;
+}
+.sketchy .profile-card {
+  --sk-r: 18px;
+}
+
+/* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */
+.sketchy .chat-log {
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  color: var(--ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.sketchy .chat-line {
+  text-shadow: none;
+}
+.sketchy .chat-system {
+  color: var(--muted);
+}
+.sketchy .chat-input {
+  background: #fff;
+}
+.sketchy .chat-open {
+  background: transparent;
+}
+.sketchy .gb-entry {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+/* Small menus: corners that suit their size. */
+.sketchy .menu-pop {
+  --sk-r: 22px;
+}
+.sketchy .menu-pop.nick-menu-pop {
+  --sk-r: 16px;
+}
+.touch .dialog-body {
+  padding: 18px;
+}
+
+/* The profile is a page of its own and the whole screen on a phone: no frame there. */
+@media (max-width: 760px) {
+  .sketchy .dialog:has(.profile-close) {
+    --sk-r: 0px;
+    --sk-stroke: transparent;
+  }
+}
+
+/* ── sliders: a straight grey track, and the ink part of it winds like a pen's (a short wave, tiled) ── */
+html.sketchy {
+  --wave-fill: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='36'%20height='6'%20viewBox='0%200%2036%206'%3E%3Cpath%20d='M0%203.28%20L2%203.32%20L4%203.38%20L6%203.41%20L8%203.38%20L10%203.29%20L12%203.22%20L14%203.19%20L16%203.17%20L18%203.07%20L20%202.81%20L22%202.48%20L24%202.24%20L26%202.23%20L28%202.45%20L30%202.79%20L32%203.07%20L34%203.22%20L36%203.28'%20fill='none'%20stroke='%232c2a27'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.sketchy input[type='range'] {
+  height: 20px;
+}
+.sketchy input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 0;
+  background: linear-gradient(#bcbcbc, #bcbcbc) no-repeat left center / 100% 1.5px;
+}
+.sketchy input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 0;
+  background: linear-gradient(#bcbcbc, #bcbcbc) no-repeat left center / 100% 1.5px;
+}
+.sketchy input[type='range']::-moz-range-progress {
+  height: 6px;
+  border-radius: 0;
+  background: var(--wave-fill) repeat-x left center;
+}
+/* The thumb sits on the middle of the track. */
+.sketchy input[type='range']::-webkit-slider-thumb {
+  margin-top: -5px;
+}
+.sketchy.touch input[type='range']::-webkit-slider-thumb {
+  margin-top: -9px;
+}

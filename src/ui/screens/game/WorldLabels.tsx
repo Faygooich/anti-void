@@ -32,7 +32,7 @@ export function WorldLabels(props: { stores: GameStores }) {
   return (
     <div className="labels">
       {players.map((p) => (
-        <div key={p.id} ref={bind(`player:${p.id}`)} className="label" style={{ opacity: 0 }}>
+        <div key={p.id} ref={bind(`player:${p.id}`)} className="label matia-name" style={{ opacity: 0 }}>
           {p.name}
         </div>
       ))}

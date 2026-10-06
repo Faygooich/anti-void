@@ -41,7 +41,8 @@ export function Dialog(props: { open: boolean; onClose?: () => void; children: R
       }}
     >
       <div className={`card dialog ${className}`} role="dialog" aria-modal="true" aria-label={props.label} style={props.width ? { width: `min(${props.width}px, 100%)` } : undefined}>
-        {props.children}
+        {/* The card carries the outline, this scrolls inside it. */}
+        <div className="dialog-body">{props.children}</div>
       </div>
     </div>,
     document.body,

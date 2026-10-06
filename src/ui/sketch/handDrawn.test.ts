@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { hashSeed, outlinePath } from './handDrawn';
+
+/** Every "x y" pair of a path's numbers: anchors and control points alike. */
+function points(d: string): { x: number; y: number }[] {
+  const nums = d.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+  const out: { x: number; y: number }[] = [];
+  for (let i = 0; i + 1 < nums.length; i += 2) out.push({ x: nums[i]!, y: nums[i + 1]! });
+  return out;
+}
+
+describe('outlinePath', () => {
+  it('is the same for the same size and seed, and differs between seeds', () => {
+    const a = outlinePath({ w: 320, h: 56, radius: 999, seed: 'a' });
+    expect(outlinePath({ w: 320, h: 56, radius: 999, seed: 'a' })).toBe(a);
+    expect(outlinePath({ w: 320, h: 56, radius: 999, seed: 'b' })).not.toBe(a);
+  });
+
+  it('is a closed path of finite numbers kept inside its box', () => {
+    for (const [w, h, radius] of [
+      [320, 56, 999],
+      [320, 181, 36],
+      [100, 37, 999],
+      [24, 24, 12],
+      [800, 600, 20],
+    ] as const) {
+      for (const seed of ['x', 'y', 'z', 'q']) {
+        const d = outlinePath({ w, h, radius, seed });
+        expect(d.startsWith('M')).toBe(true);
+        expect(d.endsWith('Z')).toBe(true);
+        for (const p of points(d)) {
+          expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+          // Control points may swing a hair past an anchor, and the line's slip at its start a little more.
+          expect(p.x).toBeGreaterThanOrEqual(-2);
+          expect(p.y).toBeGreaterThanOrEqual(-2);
+          expect(p.x).toBeLessThanOrEqual(w + 2);
+          expect(p.y).toBeLessThanOrEqual(h + 2);
+        }
+      }
+    }
+  });
+
+  it('starts the line, and so misses its own start, in a different place for every shape', () => {
+    const starts = Array.from({ length: 40 }, (_, i) => {
+      const m = outlinePath({ w: 320, h: 56, radius: 999, seed: `button-${i}` }).match(/^M(-?[\d.]+) (-?[\d.]+)/)!;
+      return { x: Number(m[1]), y: Number(m[2]) };
+    });
+    // Not all at the right edge's middle, as when every shape began there: spread over the whole outline.
+    expect(starts.filter((p) => p.x < 160).length).toBeGreaterThan(8);
+    expect(starts.filter((p) => p.x >= 160).length).toBeGreaterThan(8);
+    expect(new Set(starts.map((p) => `${Math.round(p.x / 15)},${Math.round(p.y / 10)}`)).size).toBeGreaterThan(15);
+  });
+
+  it('draws nothing in a box too small to hold a shape', () => {
+    expect(outlinePath({ w: 6, h: 6, radius: 3, seed: 1 })).toBe('');
+    expect(outlinePath({ w: 0, h: 0, radius: 3, seed: 1 })).toBe('');
+  });
+
+  it('survives a zero radius and a pill', () => {
+    expect(outlinePath({ w: 100, h: 40, radius: 0, seed: 's' })).toMatch(/^M.*Z$/);
+    expect(outlinePath({ w: 100, h: 40, radius: 1000, seed: 's' })).toMatch(/^M.*Z$/);
+  });
+
+  it('hashes a seed to a stable number', () => {
+    expect(hashSeed('home-play')).toBe(hashSeed('home-play'));
+    expect(hashSeed('home-play')).not.toBe(hashSeed('home-join'));
+  });
+});

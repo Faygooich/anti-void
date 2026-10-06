@@ -99,7 +99,7 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
         className="key-slot"
         data-listening={listening}
         data-empty={!code}
-        aria-label={`${t(`key_${action}`)} — ${t(slot === 0 ? 'keysMain' : 'keysSpare')}`}
+        aria-label={`${t(`key_${action}`)} - ${t(slot === 0 ? 'keysMain' : 'keysSpare')}`}
         onClick={() => {
           setNote(null);
           setCapturing(listening ? null : { action, slot });

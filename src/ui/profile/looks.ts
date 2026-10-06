@@ -18,7 +18,7 @@ export const PALETTES: readonly { id: string; name: { ru: string; en: string }; 
 ];
 
 /** The game's own colours, for what a profile leaves unset. */
-const BASE = { text: '#2c2a27', accent: '#7482ee', panel: '#ffffff', bg: '#f4f3f0' };
+const BASE = { text: '#2c2a27', accent: '#2c2a27', panel: '#ffffff', bg: '#f4f3f0' };
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 const toHex = (c: readonly number[]) => '#' + c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');

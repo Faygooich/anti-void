@@ -496,7 +496,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (parts[3] === 'ban') {
           const body = await readJson(req, z.object({ reason: z.string().max(300), minutes: z.number().int().min(1).max(525_600 * 10).nullable(), ip: z.boolean() }));
           const until = body.minutes === null ? null : Date.now() + body.minutes * 60_000;
-          db.banUser(target.id, staff.id, body.reason.trim() || '—', until, body.ip);
+          db.banUser(target.id, staff.id, body.reason.trim() || '-', until, body.ip);
           rooms.accountBanned(target.id);
           console.log(`[admin] @${staff.username} banned @${target.username}${until ? ` until ${new Date(until).toISOString()}` : ' permanently'}${body.ip ? ' (+IP)' : ''}`);
           return send(res, 200, { ok: true });

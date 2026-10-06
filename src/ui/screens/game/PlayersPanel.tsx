@@ -147,7 +147,7 @@ function PlayerChip(props: { player: PlayerListItem; open: boolean; manageable: 
     <div style={{ position: 'relative' }}>
       <button type="button" className="chip" style={{ cursor: props.manageable ? 'pointer' : 'default' }} onClick={props.manageable ? props.onToggle : undefined} title={p.username ? `@${p.username}` : undefined}>
         <span className="dot" data-status="online" />
-        {p.name}
+        <span className="matia-name">{p.name}</span>
         {p.isSelf && <span className="muted">· {t('you')}</span>}
         {p.role !== 'guest' && <span className="muted">· {t(`role_${p.role}` as MessageKey)}</span>}
         {p.hidden && <span className="muted">· {t('adminMode_hide').toLowerCase()}</span>}

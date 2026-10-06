@@ -310,7 +310,7 @@ const frameBox = (page) => page.$eval('.draw-frame', (e) => { const r = e.getBou
 async function picture(page, where) {
   log('  picture');
   await press(page, 'Очистить');
-  check(!!(await page.$('.draw-picture button')) && (await page.evaluate(() => [...document.querySelectorAll('.draw-picture button')].some((b) => b.textContent.includes('Картинка…')))), '«Картинка…» is in the editor');
+  check(!!(await page.$('.draw-picture button')) && (await page.evaluate(() => [...document.querySelectorAll('.draw-picture button')].some((b) => b.textContent.includes('Картинка...')))), '«Картинка…» is in the editor');
   // A wide red picture: it fits across the canvas, in the middle.
   await makePicture(page, 400, 100, '#e8594a');
   // Firefox hands a synthetic paste an empty clipboard, so a drop stands in for Ctrl+V here.

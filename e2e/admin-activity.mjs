@@ -156,7 +156,7 @@ try {
   await waitText(boss, 'Где и когда играл(а)');
   await sleep(500);
   const hist = await bodyText(boss);
-  check(hist.includes(`@sad${tag}`) && hist.includes('–сейчас'), 'the history shows the stay in @sad going on now');
+  check(hist.includes(`@sad${tag}`) && hist.includes('-сейчас'), 'the history shows the stay in @sad going on now');
   await boss.bringToFront();
   await sleep(600);
   await boss.screenshot({ path: `${OUT}/admin-history.png` });
@@ -175,7 +175,7 @@ try {
   await boss.screenshot({ path: `${OUT}/admin-subspaces.png` });
   await clickText(moder, 'Сабспейсы');
   await waitText(moder, `внутри: @alice${tag}`);
-  check((await bodyText(moder)).includes('кто внутри — видно только админу'), 'moderator does not see who is in the private one');
+  check((await bodyText(moder)).includes('кто внутри - видно только админу'), 'moderator does not see who is in the private one');
 
   log('admin sends alice out');
   await clickText(boss, 'Игроки');

@@ -40,7 +40,7 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
       <span>{props.label}</span>
       <DropZone className="row" kinds={[props.accept]} hint={t(props.accept === 'image' ? 'dropImage' : 'dropSound')} onFiles={([f]) => void take(f!)}>
         {props.accept === 'image' && props.value && url && <img src={url} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 6 }} />}
-        <span className="small grow muted">{props.value ? props.value.slice(0, 8) : props.accept === 'audio' ? t('defaultSound') : '—'}</span>
+        <span className="small grow muted">{props.value ? props.value.slice(0, 8) : props.accept === 'audio' ? t('defaultSound') : '-'}</span>
         <Button size="sm" onClick={() => void choose()}>
           {t('chooseFile')}
         </Button>

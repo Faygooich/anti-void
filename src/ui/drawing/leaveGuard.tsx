@@ -72,7 +72,7 @@ export function useLeaveGuard(unsent: () => Unsent | null): { leave(then: () => 
         }}
       >
         <div className="card dialog float-in" role="alertdialog" aria-modal="true" aria-labelledby="draw-discard-title" style={{ width: 'min(360px, 100%)' }}>
-          <div className="stack">
+          <div className="dialog-body stack">
             <div className="stack-sm">
               <h2 className="h2" id="draw-discard-title">
                 {t(`discardTitle_${pending.what}`)}

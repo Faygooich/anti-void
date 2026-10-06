@@ -16,7 +16,7 @@ function MatiaRow(props: { character: CharacterData; active: boolean; selected: 
   return (
     <button type="button" className="world-row" aria-pressed={props.selected} onClick={props.onSelect} onDoubleClick={props.onOpen}>
       <MatiaAvatar character={props.character} assets={app.persistence.assets} />
-      <strong className="grow ellipsis" style={{ fontWeight: 600 }}>
+      <strong className="grow ellipsis matia-name" style={{ fontWeight: 600 }}>
         {props.character.name}
       </strong>
       {props.active && <span className="chip tiny">{t('activeMatia')}</span>}
@@ -75,7 +75,7 @@ export function MatiasScreen() {
           {current ? (
             <>
               <CharacterStage className="matia-preview" character={current} assets={app.persistence.assets} demo="walk" emote={null} />
-              <strong>{current.name}</strong>
+              <strong className="matia-name">{current.name}</strong>
               <div className="row-wrap" style={{ justifyContent: 'center' }}>
                 <Button variant="primary" disabled={current.id === active?.id} onClick={() => void app.chooseMatia(current.id)}>
                   {current.id === active?.id ? t('activeMatia') : t('playAsMatia')}

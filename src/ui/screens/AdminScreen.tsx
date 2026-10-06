@@ -82,7 +82,7 @@ function HistoryDialog(props: { user: AdminUser | null; onClose(): void; onEnter
                 {list.map((p) => (
                   <span key={p.startedAt} className="row small" style={{ gap: 8 }}>
                     <span className="mono tiny muted" style={{ minWidth: 96 }}>
-                      {time(p.startedAt)}–{p.endedAt === null ? t('adminNow') : time(p.endedAt)}
+                      {time(p.startedAt)}-{p.endedAt === null ? t('adminNow') : time(p.endedAt)}
                     </span>
                     {p.endedAt === null && <span className="dot" data-status="online" />}
                     {p.place.id && !p.place.deleted ? (

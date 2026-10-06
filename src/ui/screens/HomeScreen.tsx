@@ -26,10 +26,10 @@ function GuestbookPreview() {
   if (!entries.length) return null;
   return (
     <button type="button" className="card-plain gb-preview stack-sm" onClick={() => app.openGuestbook()}>
-      <span className="tiny muted">{t('homeGuestbook')}</span>
+      <span className="gb-preview-title">{t('homeGuestbook')}</span>
       {entries.map((e) => (
         <span key={e.id} className="small ellipsis" style={{ display: 'block' }}>
-          <strong style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || <Icon name="crayon" />}
+          <strong className={e.matiaName ? 'matia-name' : undefined} style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || <Icon name="crayon" />}
         </span>
       ))}
     </button>
@@ -172,7 +172,7 @@ export function HomeScreen() {
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
           {app.persistence && <MatiaAvatar character={character} assets={app.persistence.assets} className="matia-chip-avatar" />}
           <span className="muted">{t('yourMatia')}:</span>
-          <strong style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
+          <strong className="matia-name" style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
           <span className="muted"><Icon name="chevron" /></span>
         </button>
 
@@ -191,7 +191,7 @@ export function HomeScreen() {
               <button type="button" className="link-btn" onClick={() => setKeysOpen(true)}>
                 {t('keysMenu')}
               </button>
-              <span className="muted">·</span>
+              <span className="muted">-</span>
             </>
           )}
           <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
@@ -199,11 +199,11 @@ export function HomeScreen() {
           </button>
           {!IS_PAGES && backend && (
             <>
-              <span className="muted">·</span>
+              <span className="muted">-</span>
               <NickMenu username={backend.account.username} />
               {backend.account.role !== 'user' && (
                 <>
-                  <span className="muted">·</span>
+                  <span className="muted">-</span>
                   <button type="button" className="link-btn" onClick={() => app.openAdmin()}>
                     {t('admin')}
                   </button>

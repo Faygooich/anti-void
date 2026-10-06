@@ -19,6 +19,7 @@
     "studio": "vite --config tools/anim-studio/vite.config.ts"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource/amatic-sc": "^5.3.0",
     "@fontsource/caveat": "^5.3.0",

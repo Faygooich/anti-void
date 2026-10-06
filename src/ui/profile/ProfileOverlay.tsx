@@ -563,7 +563,7 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
   const anchored = !!props.anchor && !!layer;
   useLayoutEffect(() => {
     const pop = root.current;
-    const win = pop?.closest('.dialog');
+    const win = pop?.closest('.dialog-body');
     if (!pop || !win) return;
     /**
      * Next to its anchor: below it, or above when below there is too little room before the save
@@ -877,14 +877,14 @@ function ColorsControls(props: { profile: ProfileData; editing: Editing }) {
             }}
             onClick={() => editing.onChange({ ...profile, background: { ...profile.background, ...p.background }, colors: { ...p.colors } })}
           >
-            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#7482ee' }} />
+            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#2c2a27' }} />
             {p.name[lang]}
           </button>
         ))}
       </div>
       <div className="row-wrap">
         <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch({ text: v })} />
-        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#7482ee" onChange={(v) => patch({ accent: v })} />
+        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#2c2a27" onChange={(v) => patch({ accent: v })} />
         <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch({ panel: v })} />
       </div>
       {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
@@ -1562,7 +1562,7 @@ function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
             <div key={entry.id} className="pf-stage-label" data-missing={character ? undefined : ''}>
               {character ? (
                 <>
-                  <strong className="pf-stage-name ellipsis">{character.name}</strong>
+                  <strong className="pf-stage-name ellipsis matia-name">{character.name}</strong>
                   <span className="tiny pf-muted pf-caption ellipsis">{temperName(character, lang)}</span>
                 </>
               ) : (
@@ -1605,7 +1605,7 @@ function MatiasBlockView(props: BlocksProps & { block: MatiasBlock }) {
                   <button key={c.id} type="button" className="pf-matia-pick" onClick={() => add(c)}>
                     <MatiaAvatar character={c} assets={props.assets} className="pf-matia-pick-avatar" />
                     <span className="stack-sm" style={{ gap: 0, minWidth: 0 }}>
-                      <strong className="ellipsis">{c.name}</strong>
+                      <strong className="ellipsis matia-name">{c.name}</strong>
                       <span className="tiny muted">{temperName(c, lang)}</span>
                     </span>
                   </button>
@@ -1843,7 +1843,7 @@ function BlockPicture(props: { assets: AssetStore; asset: string; pixelated: boo
  */
 function useMoreBelow(inside: RefObject<HTMLElement | null>, content: unknown) {
   useEffect(() => {
-    const box = inside.current?.closest<HTMLElement>('.dialog');
+    const box = inside.current?.closest<HTMLElement>('.dialog-body');
     if (!box) return;
     const update = () => {
       box.toggleAttribute('data-more', box.scrollHeight - box.clientHeight - box.scrollTop > 2);

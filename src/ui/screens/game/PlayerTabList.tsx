@@ -118,7 +118,7 @@ export function PlayerTabList(props: { game: GameSession }) {
               <li key={p.id}>
                 <button type="button" className="tab-row" data-self={p.isSelf || undefined} disabled={!clickable} title={clickable ? t('openProfile') : undefined} onClick={() => openProfile(p)}>
                   <MatiaAvatar character={p.character} assets={app.persistence.assets} className="tab-row-avatar" />
-                  <span className="tab-row-name">{p.name}</span>
+                  <span className="tab-row-name matia-name">{p.name}</span>
                   {p.username && <span className="tab-row-nick mono">@{p.username}</span>}
                   <span className="tab-row-signs">
                     {signs.map(([icon, label, kind]) => (

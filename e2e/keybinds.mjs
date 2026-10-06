@@ -97,8 +97,8 @@ await page.evaluate(async () => {
 await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'game' && window.__antiVoid.game, { timeout: 30000 });
 await sleep(1500);
 
-const hint = await page.evaluate(() => document.querySelector('.hud-bc .hint-pill')?.textContent ?? '');
-if (!hint.startsWith('WASD — идти · Shift — бежать · Пробел — прыжок · E')) fail(`controls hint: ${hint}`);
+const hint = await page.evaluate(() => document.querySelector('.hud-tc .hint-pill')?.textContent ?? '');
+if (!hint.startsWith('WASD - идти · Shift - бежать · Пробел - прыжок · E')) fail(`controls hint: ${hint}`);
 
 // ── In the game: Menu → Keys ──────────────────────────────
 await clickText('Меню');
@@ -108,7 +108,7 @@ if (!(await count('.keys-row'))) fail('game: no keys dialog');
 await clickSlot('Вперёд', 0);
 await sleep(200);
 const listening = await slots('Вперёд');
-if (listening?.[0] !== 'Нажмите…') fail(`slot not listening: ${listening}`);
+if (listening?.[0] !== 'Нажмите...') fail(`slot not listening: ${listening}`);
 await shot('02-listening');
 // Esc cancels, the dialog stays.
 await page.keyboard.press('Escape');
@@ -121,7 +121,7 @@ await rebind('Вперёд', 1, 'KeyE'); // taken from Interact
 const note = await page.evaluate(() => document.querySelector('.keys-note')?.textContent ?? '');
 if (!note.includes('E') || !note.includes('Взаимодействие')) fail(`no theft note: ${note}`);
 if ((await slots('Вперёд'))?.join() !== 'I,E') fail(`forward: ${await slots('Вперёд')}`);
-if ((await slots('Взаимодействие'))?.join() !== '—,Enter') fail(`interact: ${await slots('Взаимодействие')}`);
+if ((await slots('Взаимодействие'))?.join() !== '-,Enter') fail(`interact: ${await slots('Взаимодействие')}`);
 await rebind('Скрыть / вернуть интерфейс', 0, 'KeyH');
 await rebind('Прыжок', 1, 'Backspace'); // clears (was empty anyway)
 await rebind('Открыть чат', 0, 'KeyT');
@@ -148,7 +148,7 @@ await page.keyboard.press('KeyH');
 await sleep(400);
 if (await count('.hud-br')) fail('H did not hide the interface');
 const hiddenHint = await page.evaluate(() => document.querySelector('.hint-pill')?.textContent ?? '');
-if (!hiddenHint.startsWith('H —')) fail(`hidden hint: ${hiddenHint}`);
+if (!hiddenHint.startsWith('H -')) fail(`hidden hint: ${hiddenHint}`);
 await shot('04-hidden-h');
 await page.keyboard.press('KeyH');
 await sleep(400);

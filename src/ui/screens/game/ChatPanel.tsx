@@ -77,7 +77,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const systemWho = (l: ChatLine) => (l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.text);
   const adminHelp = (l: ChatLine) =>
     l.system === 'adminHelp' || l.system === 'adminUsage'
-      ? t(`adminHelp_${l.text}` as MessageKey, { up: primaryLabel('jump', lang, binds) ?? '—', down: primaryLabel('flyDown', lang, binds) ?? '—' })
+      ? t(`adminHelp_${l.text}` as MessageKey, { up: primaryLabel('jump', lang, binds) ?? '-', down: primaryLabel('flyDown', lang, binds) ?? '-' })
       : '';
 
   const render = (l: ChatLine) => {
@@ -92,11 +92,11 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     return (
       <div key={l.id} className="chat-line">
         {l.username && !IS_PAGES ? (
-          <button type="button" className="chat-name" title={`@${l.username}`} onClick={() => app.openProfile(l.username)}>
+          <button type="button" className="chat-name matia-name" title={`@${l.username}`} onClick={() => app.openProfile(l.username)}>
             {l.name}:
           </button>
         ) : (
-          <strong title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
+          <strong className="matia-name" title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
         )}{' '}
         {l.text}
       </div>
@@ -106,7 +106,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   return (
     <div className="chat" data-quiet={quiet && !open} style={{ ['--chat-contrast' as string]: String(contrast) }} onMouseEnter={() => setQuiet(false)} onPointerDown={() => setQuiet(false)}>
       <div className="chat-log scroll" ref={log}>
-        {lines.length === 0 ? <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '—' })) : t('chatDisabled')}</div> : lines.map(render)}
+        {lines.length === 0 ? <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div> : lines.map(render)}
       </div>
       {open ? (
         <input

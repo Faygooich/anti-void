@@ -7,8 +7,11 @@ import { guardStrayFileDrops } from './ui/dnd';
 import { applyMotionTokens } from './ui/motion/tokens';
 import './ui/styles.css';
 import './ui/layout.css';
+import './ui/sketch/sketch.css';
+import { installSketchSurfaces } from './ui/sketch/surfaces';
 
 applyMotionTokens();
+installSketchSurfaces();
 watchTouchUI();
 guardStrayFileDrops();
 

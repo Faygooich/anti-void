@@ -11,6 +11,6 @@ await page.goto(BASE + '?e2e=1');
 await page.waitForFunction(() => window.__antiVoid?.screen.get().name === 'home', { timeout: 30000 });
 await click('Мои Матии'); await sleep(800);
 await click('Новая Матия'); await sleep(1500);
-await click('Дальше: характер'); await sleep(2000);
+await click('Дальше'); await sleep(2000);
 await page.screenshot({ path: 'e2e/out/v-character.png' });
 await browser.close();

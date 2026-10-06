@@ -182,7 +182,7 @@ function StickerView(props: {
           }}
         >
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {s.matiaName && <strong className="small">{s.matiaName}</strong>}
+            {s.matiaName && <strong className="small matia-name">{s.matiaName}</strong>}
             <UserLink username={s.username} />
           </div>
           {s.caption && <p className="small pf-sticker-caption">{s.caption}</p>}
@@ -314,7 +314,7 @@ function Placing(props: { to: StickerToPlace; layer: React.RefObject<HTMLDivElem
   // It starts in the middle of what the window shows now.
   useLayoutEffect(() => {
     const card = props.layer.current?.parentElement;
-    const win = card?.closest('.dialog');
+    const win = card?.closest('.dialog-body');
     if (!card || !win) return;
     const cr = card.getBoundingClientRect();
     const wr = win.getBoundingClientRect();

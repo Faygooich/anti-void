@@ -243,7 +243,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 key={s}
                 label={t('framesFor', { state: t(`state_${s}` as MessageKey) })}
                 value={part.frames[s]}
-                placeholder={`0–${part.sprite.frameCount - 1}`}
+                placeholder={`0-${part.sprite.frameCount - 1}`}
                 onCommit={(list) => setPart({ frames: { ...part.frames, [s]: list } })}
               />
             ))}

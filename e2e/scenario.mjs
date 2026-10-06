@@ -192,7 +192,7 @@ async function quickMatia(page, name) {
   await clickText(page, 'Создать Матию');
   await waitText(page, 'Не закрывайте страницу');
   await typeInto(page, 'Имя', name);
-  await clickText(page, 'Дальше: характер');
+  await clickText(page, 'Дальше');
   await clickText(page, 'Сохранить Матию');
 }
 
@@ -213,7 +213,7 @@ async function serverScenario() {
   check(true, `account @${ownerName} registered`);
   await host.screenshot({ path: `${OUT}/01-home.png` });
 
-  await clickText(host, 'Мои сабспейсы');
+  await clickText(host, 'Сёрфинг Сабспейсов');
   await waitScreen(host, 'worlds');
   await clickText(host, 'Создать новый');
   await typeInto(host, 'Название', 'Комната Облачка');
@@ -222,11 +222,11 @@ async function serverScenario() {
   check(handle === 'komnata_oblachka', `@id suggested from the name: @${handle}`);
   await host.screenshot({ path: `${OUT}/02-create-subspace.png` });
   await clickText(host, 'Создать и войти');
-  await waitText(host, 'Сначала — Матия');
+  await waitText(host, 'Сначала - Матия');
 
   log('== Матия editor: GIF head, sheet arm, facing, draft recovery');
   await clickText(host, 'Создать Матию');
-  await waitText(host, 'Не закрывайте страницу и не перезагружайте её во время создания Матии.');
+  await waitText(host, 'Не закрывайте страницу и не перезагружайте её во время редактирования.');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'blink.gif'));
   check(await host.evaluate(() => document.body.innerText.includes('Нужна картинка 256 × 240 px')), 'GIF of another size gets the calm size note');
   await clickText(host, 'Подогнать размер под картинку');
@@ -252,7 +252,7 @@ async function serverScenario() {
   });
   check(restored.name === 'Облачко' && restored.head.assetId && restored.head.frameWidth === 48 && restored.facing === 'left', `draft restored with GIF head and facing (${JSON.stringify(restored)})`);
   await installDownloadHook(host);
-  await clickText(host, 'Дальше: характер');
+  await clickText(host, 'Дальше');
   await clickText(host, 'Сохранить Матию');
   // Saving from the Матия step continues where we were heading: into the new subspace.
   await waitGame(host);
@@ -307,7 +307,7 @@ async function serverScenario() {
   log('== background music: add a file, it plays for the room');
   await clickText(host, 'Музыка');
   await waitText(host, 'Плейлист');
-  await upload(host, 'Файл (mp3, ogg, wav…)', path.join(SPRITES, 'tune.wav'));
+  await upload(host, 'Файл (mp3, ogg, wav...)', path.join(SPRITES, 'tune.wav'));
   await sleep(1200);
   st = await state(host);
   check(st.music.tracks.length === 1 && st.music.playing && st.music.playback.trackId === st.music.tracks[0].id, `music track added and playing (${st.music.tracks[0]?.name})`);
@@ -333,7 +333,7 @@ async function serverScenario() {
   await clickText(guest, 'Войти по @id');
   await guest.type('input.input-code', '@komnata_oblachka');
   await clickText(guest, 'Подключиться');
-  await waitText(guest, 'Сначала — Матия');
+  await waitText(guest, 'Сначала - Матия');
   await quickMatia(guest, 'Гость');
   await guest.waitForFunction(() => window.__antiVoid.screen.get().name === 'join' && window.__antiVoid.screen.get().needPassword, { timeout: 20000 });
   check(true, 'password asked');
@@ -391,11 +391,18 @@ async function serverScenario() {
   check(gs.room.handle === 'oblachko_home' && gs.room.id === st.room.id, `@id changed live, same subspace id (${gs.room.id})`);
   await clickText(host, 'Закрыть');
 
+  await guest.evaluate(() => {
+    window.__sawBan = false;
+    new MutationObserver(() => {
+      if (document.body.textContent.includes('Вас заблокировали')) window.__sawBan = true;
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await clickText(host, 'Гость', '.players .chip');
   await clickText(host, 'Заблокировать', '.menu-pop button');
   await clickText(host, 'Заблокировать', '.dialog button');
   await guest.waitForFunction(() => window.__antiVoid.screen.get().name !== 'game', { timeout: 10000 });
-  check((await guest.evaluate(() => document.body.innerText)).includes('Вас заблокировали'), 'banned guest was shown out with the reason');
+  // The reason is a toast that comes and goes by itself: watch for it, instead of looking at the right moment.
+  check(await guest.evaluate(() => window.__sawBan === true), 'banned guest was shown out with the reason');
   await clickText(guest, 'Назад').catch(() => undefined);
   await waitScreen(guest, 'home').catch(() => undefined);
   await clickText(guest, 'Войти по @id');
@@ -422,7 +429,7 @@ async function serverScenario() {
     return { name: m?.name, head: m ? await app.persistence.assets.has(m.parts.head.sprite.assetId) : false };
   });
   check(lib2.name === 'Облачко' && lib2.head, 'Матия and its images come along to a new device');
-  await clickText(device2, 'Мои сабспейсы');
+  await clickText(device2, 'Сёрфинг Сабспейсов');
   await waitText(device2, 'oblachko_home');
   await clickText(device2, 'Играть');
   await waitGame(device2);
@@ -440,12 +447,12 @@ async function pagesScenario() {
   const host = await newPage('pages-host');
   await host.goto(`${PAGES}?e2e=1`);
   await waitScreen(host, 'home');
-  await clickText(host, 'Мои сабспейсы');
+  await clickText(host, 'Сёрфинг Сабспейсов');
   await clickText(host, 'Создать новый');
   await typeInto(host, 'Название', 'P2P');
   await typeInto(host, '@id сабспейса', handle);
   await clickText(host, 'Создать и войти');
-  await waitText(host, 'Сначала — Матия');
+  await waitText(host, 'Сначала - Матия');
   await quickMatia(host, 'Хозяин');
   await waitGame(host);
   await host.waitForFunction(() => window.__antiVoid.screen.get().session.signaling.get() === 'online', { timeout: 30000 }).catch(() => undefined);
@@ -454,7 +461,7 @@ async function pagesScenario() {
 
   const guest = await newPage('pages-guest');
   await guest.goto(`${PAGES}?e2e=1&join=@${handle}`);
-  await waitText(guest, 'Сначала — Матия');
+  await waitText(guest, 'Сначала - Матия');
   await quickMatia(guest, 'Гость');
   await waitGame(guest);
   const gs = await state(guest);
