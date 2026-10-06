@@ -137,15 +137,16 @@ html.sketchy {
 .sketchy .btn:hover:not(:disabled) {
   box-shadow: none;
 }
+/* Accent, which is the ink everywhere but in the editor (the player's colour there). */
 .sketchy .btn-primary,
 .sketchy .btn-accent {
-  --sk-fill: var(--ink);
-  --sk-stroke: var(--ink);
+  --sk-fill: var(--accent);
+  --sk-stroke: var(--accent);
   color: var(--bg);
 }
 .sketchy .btn-primary:hover:not(:disabled),
 .sketchy .btn-accent:hover:not(:disabled) {
-  --sk-stroke: var(--ink);
+  --sk-stroke: var(--accent);
 }
 .sketchy .btn-ghost {
   font-weight: 400;
@@ -191,8 +192,9 @@ html.sketchy {
 .sketchy .toggle .track::after {
   box-shadow: none;
 }
+/* Accent, not ink: outside the editor the accent is the ink, inside it is the player's colour. */
 .sketchy .toggle input:checked + .track {
-  background: var(--ink);
+  background: var(--accent);
 }
 .sketchy .toggle input:focus-visible + .track {
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
@@ -203,7 +205,7 @@ html.sketchy {
   border-radius: 999px;
 }
 .sketchy .segmented button[aria-pressed='true'] {
-  background: var(--ink);
+  background: var(--accent);
   color: var(--bg);
   box-shadow: none;
 }
@@ -455,10 +457,21 @@ html.sketchy {
   border-radius: 0;
   background: linear-gradient(#bcbcbc, #bcbcbc) no-repeat left center / 100% 1.5px;
 }
+/* The wave is a mask, painted with the accent (the editor's own colour inside its panel). */
 .sketchy input[type='range']::-moz-range-progress {
   height: 6px;
   border-radius: 0;
-  background: var(--wave-fill) repeat-x left center;
+  background: var(--accent);
+  mask: var(--wave-fill) repeat-x left center;
+}
+/* In the editor the thumb wears the accent too. */
+.sketchy .object-panel input[type='range']::-webkit-slider-thumb {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.sketchy .object-panel input[type='range']::-moz-range-thumb {
+  border-color: var(--accent);
+  background: var(--accent);
 }
 /* The thumb sits on the middle of the track. */
 .sketchy input[type='range']::-webkit-slider-thumb {

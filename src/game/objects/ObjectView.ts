@@ -80,6 +80,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
   /** Pictures this object's rules can switch to, loaded ahead so the switch is instant. */
   private preloaded = new Map<string, SpriteTexture>();
   private clock = 0;
+  private onceStart = 0;
   private onceUntil = -1;
   private shownFrame = -1;
   private removing: (() => void) | null = null;
@@ -142,8 +143,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
   playOnce(): void {
     const anim = this.texture?.anim;
     const seconds = anim ? anim.delays.reduce((a, b) => a + b, 0) / 1000 : this.object.sprite.frameCount / Math.max(0.5, this.object.sprite.fps);
+    // From the first frame, exactly one pass (the looping clock is left alone).
+    this.onceStart = this.clock;
     this.onceUntil = this.clock + seconds;
-    this.clock = Math.floor(this.clock);
   }
 
   /** Fade and shrink out, then call `done`. */
@@ -229,9 +231,11 @@ export abstract class ObjectView<T extends SubspaceObject> {
   private updateFrame(): void {
     const s = this.object.sprite;
     const anim = this.texture?.anim ?? null;
-    const playing = this.object.animation.playing || this.clock < this.onceUntil;
+    const looping = this.object.animation.playing;
+    const playing = looping || this.clock < this.onceUntil;
+    const t = looping ? this.clock : this.clock - this.onceStart;
     if (anim) {
-      const frame = playing ? anim.frameAt(this.clock) : 0;
+      const frame = playing ? anim.frameAt(t) : 0;
       if (frame === this.shownFrame) return;
       this.shownFrame = frame;
       setUvRect(this.mesh.geometry, anim.frames[frame]!, this.object.flipX);
@@ -239,7 +243,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     }
     const count = this.sheet.frames;
     let frame = 0;
-    if (count > 1 && playing) frame = Math.floor(this.clock * s.fps) % count;
+    if (count > 1 && playing) frame = Math.floor(t * s.fps) % count;
     if (frame === this.shownFrame) return;
     this.shownFrame = frame;
     setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, this.sheet.vertical);
