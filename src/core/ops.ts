@@ -58,8 +58,8 @@ export type Fx =
   | { kind: 'teleport'; playerId: string; x: number; z: number }
   | { kind: 'animOnce'; objectId: string }
   | { kind: 'guestbook'; playerId: string }
-  /** A Blinkie sends this player to another subspace ("" = not set up yet); `arrival` null = its spawn point. */
-  | { kind: 'portal'; playerId: string; handle: string; arrival: { x: number; z: number } | null }
+  /** A Blinkie sends this player to another subspace ("" = not set up yet); `arrival` null = its spawn point; `menu` = out to the main menu instead. */
+  | { kind: 'portal'; playerId: string; handle: string; arrival: { x: number; z: number } | null; menu?: true }
   /** A personal layer over the room's ambience for this player only; null parts keep the room's. */
   | { kind: 'ambience'; playerId: string; fog: AmbienceFog | null; light: AmbienceLight | null; particles: AmbienceParticles | null; fade: number }
   /** A lamp turned on or off (and maybe recoloured) for this player only. */
@@ -91,6 +91,7 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
     playerId: z.string().max(64),
     handle: z.union([z.literal(''), z.string().regex(HANDLE_RE)]),
     arrival: z.object({ x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }).nullable(),
+    menu: z.literal(true).optional(),
   }),
   z.object({
     kind: z.literal('ambience'),

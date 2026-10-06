@@ -201,7 +201,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
   z.object({ type: z.literal('setLocalVar'), name: varName, op: varOp, value: varValueSchema }),
   z.object({ type: z.literal('setSubspaceVar'), name: varName, op: varOp, value: varValueSchema }),
   z.object({ type: z.literal('openGuestbook') }),
-  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord }),
+  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord, toMenu: z.boolean().optional() }),
   z.object({ type: z.literal('wait'), seconds: finite(0.1, 120) }),
   z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: finite(0, 100), fade, audience }),
   z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience }),

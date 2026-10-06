@@ -287,7 +287,7 @@ export class GameSession {
         } else if (fx.kind === 'guestbook') {
           if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
         } else if (fx.kind === 'portal') {
-          if (fx.playerId === client.selfId && !this.inputLocked) this.stores.portal.set({ handle: fx.handle, arrival: fx.arrival });
+          if (fx.playerId === client.selfId && !this.inputLocked) this.stores.portal.set({ handle: fx.handle, arrival: fx.arrival, menu: fx.menu });
         } else this.fx.play(fx);
       }),
       client.events.on('chat', (m) => {
@@ -643,7 +643,7 @@ export class GameSession {
       }
       const near = this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z);
       const goTo = near ? blinkieAction(near) : null;
-      const target = goTo ? normalizeHandle(goTo.handle) : null;
+      const target = goTo && !goTo.toMenu ? normalizeHandle(goTo.handle) : null;
       const hint = near ? (target ? `${near.name} → @${target}` : near.name) : null;
       if (hint !== this.stores.interactHint.get()) this.stores.interactHint.set(hint);
     } else if (this.stores.interactHint.get() !== null) this.stores.interactHint.set(null);

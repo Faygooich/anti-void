@@ -112,10 +112,11 @@ export class ScreenAnchors {
 }
 
 /** Everything the React HUD shows about the running game. */
-/** Where a Blinkie leads: an @id ("" = not set up yet) and, optionally, the spot to come out at. */
+/** Where a Blinkie leads: an @id ("" = not set up yet) and, optionally, the spot to come out at; or out to the main menu. */
 export interface PortalRequest {
   handle: string;
   arrival: { x: number; z: number } | null;
+  menu?: boolean;
 }
 
 export class GameStores {

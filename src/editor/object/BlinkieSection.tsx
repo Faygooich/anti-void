@@ -6,7 +6,7 @@ import { blinkieAction } from '../../model/subspace';
 import type { InteractionAction } from '../../types/interaction';
 import type { GameSession } from '../../game/GameSession';
 import type { SubspaceObject } from '../../types/subspace';
-import { Note, NumberField, Section, TextField, Toggle } from '../../ui/primitives/controls';
+import { Note, NumberField, Section, Segmented, TextField, Toggle } from '../../ui/primitives/controls';
 import { round } from './SpawnSection';
 import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
 
@@ -23,11 +23,12 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
   const action = blinkieAction(obj);
   const handle = action ? normalizeHandle(action.handle) : null;
   const [missing, setMissing] = useState<string | null>(null);
+  const toMenu = !!action?.toMenu;
   const arrival = useArrivalLabel(props.game, action?.handle ?? '');
-  useCoordMarkers(props.game, action?.customArrival ? [{ kind: 'floor', x: action.x, z: action.z, label: arrival.label, tone: 'arrival' }] : null);
+  useCoordMarkers(props.game, action?.customArrival && !toMenu ? [{ kind: 'floor', x: action.x, z: action.z, label: arrival.label, tone: 'arrival' }] : null);
 
   useEffect(() => {
-    if (!handle) return;
+    if (!handle || toMenu) return;
     let live = true;
     const timer = setTimeout(() => {
       void app.isHandleFree(handle).then((free) => live && setMissing(free ? handle : null));
@@ -36,7 +37,7 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
       live = false;
       clearTimeout(timer);
     };
-  }, [app, handle]);
+  }, [app, handle, toMenu]);
 
   if (!action) return null;
   const edit = (patch: Partial<GoTo>) =>
@@ -45,26 +46,40 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
 
   return (
     <Section title={t('blinkieObject')} defaultOpen>
-      <TextField label={t('blinkieTarget')} value={action.handle} maxLength={40} placeholder="@matiya" onChange={(v) => edit({ handle: v })} />
-      {raw && !handle ? (
-        <Note tone="error">{t('blinkieBadHandle')}</Note>
-      ) : handle && missing === handle ? (
-        <Note>{t('blinkieMissing')}</Note>
+      <Segmented
+        value={toMenu ? 'menu' : 'subspace'}
+        options={[
+          { value: 'subspace', label: t('blinkieToSubspace') },
+          { value: 'menu', label: t('blinkieToMenu') },
+        ]}
+        onChange={(v) => edit({ toMenu: v === 'menu' })}
+      />
+      {toMenu ? (
+        <span className="tiny muted">{t('blinkieToMenuHint')}</span>
       ) : (
-        <span className="tiny muted">{t('blinkieTargetHint')}</span>
-      )}
-      <Toggle label={t('field_customArrival')} checked={action.customArrival} onChange={(customArrival) => edit({ customArrival })} />
-      {action.customArrival && (
         <>
-          <PickButton game={props.game} what="floor" tone="arrival" onPick={(p) => p.kind === 'floor' && edit({ x: round(p.x), z: round(p.z) })} />
-          <div className="grid-2">
-            <NumberField label="X" value={action.x} min={-50} max={50} step={0.1} onChange={(x) => edit({ x })} />
-            <NumberField label="Z" value={action.z} min={-50} max={50} step={0.1} onChange={(z) => edit({ z })} />
-          </div>
-          {arrival.elsewhere && <span className="tiny muted">{t('arrivalOtherRoomHint')}</span>}
+          <TextField label={t('blinkieTarget')} value={action.handle} maxLength={40} placeholder="@matiya" onChange={(v) => edit({ handle: v })} />
+          {raw && !handle ? (
+            <Note tone="error">{t('blinkieBadHandle')}</Note>
+          ) : handle && missing === handle ? (
+            <Note>{t('blinkieMissing')}</Note>
+          ) : (
+            <span className="tiny muted">{t('blinkieTargetHint')}</span>
+          )}
+          <Toggle label={t('field_customArrival')} checked={action.customArrival} onChange={(customArrival) => edit({ customArrival })} />
+          {action.customArrival && (
+            <>
+              <PickButton game={props.game} what="floor" tone="arrival" onPick={(p) => p.kind === 'floor' && edit({ x: round(p.x), z: round(p.z) })} />
+              <div className="grid-2">
+                <NumberField label="X" value={action.x} min={-50} max={50} step={0.1} onChange={(x) => edit({ x })} />
+                <NumberField label="Z" value={action.z} min={-50} max={50} step={0.1} onChange={(z) => edit({ z })} />
+              </div>
+              {arrival.elsewhere && <span className="tiny muted">{t('arrivalOtherRoomHint')}</span>}
+            </>
+          )}
+          <span className="tiny muted">{t('blinkieArrivalHint')}</span>
         </>
       )}
-      <span className="tiny muted">{t('blinkieArrivalHint')}</span>
     </Section>
   );
 }

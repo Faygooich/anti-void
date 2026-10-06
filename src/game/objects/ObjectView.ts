@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { normalizeHandle } from '../../model/handle';
 import { hitRectsContain } from '../../model/hitbox';
 import { blinkieAction } from '../../model/subspace';
+import { BLINKIE_EXIT } from '../rendering/blinkie';
 import type { SubspaceObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
@@ -254,9 +255,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const shape = this.isBareWindow() ? 'window' : this.object.kind === 'wall' ? 'poster' : 'thing';
     const frames = s.assetId ? s.frameCount : 1;
     const size = sheetSize(s, frames);
-    // A Blinkie without a picture paints its own button, showing where it leads.
+    // A Blinkie without a picture paints its own button, showing where it leads ("EXIT" for the main menu).
     const goTo = s.assetId ? null : blinkieAction(this.object);
-    const blinkie = goTo ? (normalizeHandle(goTo.handle) ?? '') : null;
+    const blinkie = goTo ? (goTo.toMenu ? BLINKIE_EXIT : (normalizeHandle(goTo.handle) ?? '')) : null;
     const face = blinkie !== null ? `blinkie:${blinkie}` : (s.assetId ?? shape);
     const key = `${face}|${s.pixelArt}|${size.w}x${size.h}|${this.object.flipX}|${frames}|${!!s.vertical}`;
     if (key === this.pending?.key) return;

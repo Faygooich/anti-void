@@ -44,6 +44,16 @@ class PortalTransition implements VeilControl {
     return this.animate(0, REVEAL_MS);
   }
 
+  /** Off at once: the room it covered is gone (out to the menu), there is nothing to reveal. */
+  drop(): void {
+    cancelAnimationFrame(this.raf);
+    const r = this.run;
+    this.run = null;
+    this.set(0);
+    delete document.documentElement.dataset.portal;
+    r?.done();
+  }
+
   private animate(to: number, ms: number): Promise<void> {
     cancelAnimationFrame(this.raf);
     this.run?.done(); // an interrupted run still settles its promise

@@ -40,7 +40,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     // A click on the floor sets where it hangs across the room; the height stays as typed.
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
   } else if (a.type === 'goToSubspace') {
-    if (a.customArrival) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };
+    if (a.customArrival && !a.toMenu) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x), z: round(p.z) } : null);
   } else if (obj.kind === 'spatial') {
     const from = obj.position;
@@ -62,7 +62,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   }
 
   useCoordMarkers(game, marker ? [marker] : null);
-  if (a.type === 'goToSubspace' && !a.customArrival) return null;
+  if (a.type === 'goToSubspace' && (!a.customArrival || a.toMenu)) return null;
   return (
     <>
       <PickButton

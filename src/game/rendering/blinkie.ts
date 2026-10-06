@@ -6,6 +6,8 @@
 
 export const BLINKIE_W = 88;
 export const BLINKIE_H = 31;
+/** Painted in place of an @id on a Blinkie that leads out to the main menu (no handle is in capitals). */
+export const BLINKIE_EXIT = 'EXIT';
 
 /** 3×5 pixel font (the @ is 4 wide). Lowercase handles are drawn in capitals, as blinkies were. */
 const GLYPHS: Record<string, string[]> = {
@@ -103,8 +105,10 @@ export function paintBlinkie(handle: string): HTMLCanvasElement {
   if (!ctx) return canvas;
   const W = BLINKIE_W;
   const H = BLINKIE_H;
-  const hue = handle ? hash(handle) % 360 : 250;
-  const sat = handle ? 72 : 12;
+  const exit = handle === BLINKIE_EXIT;
+  // The way out is green, like an exit sign.
+  const hue = exit ? 130 : handle ? hash(handle) % 360 : 250;
+  const sat = exit ? 62 : handle ? 72 : 12;
 
   // Loud vertical gradient, then every other row a touch darker (the CRT look).
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -128,7 +132,7 @@ export function paintBlinkie(handle: string): HTMLCanvasElement {
   ctx.fillRect(1, H - 2, W - 2, 1);
   ctx.fillRect(W - 2, 1, 1, H - 2);
 
-  const text = handle ? `@${handle}` : '@ ? ? ?';
+  const text = exit ? 'exit' : handle ? `@${handle}` : '@ ? ? ?';
   const room = TEXT_X1 - TEXT_X0;
   // Short @ids get the big 2× letters; long ones go small, on two lines if they must.
   if (textWidth(text, 2) <= room) {

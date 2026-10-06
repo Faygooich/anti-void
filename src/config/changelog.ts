@@ -27,6 +27,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Изменил описание и названия для всех характеров.',
         'Переделал страницы ошибок и страницу обновления',
         'Теперь любые @ники и @айди сабспейсов в чате, гостевых книгах, профилях и везде-везде кликабельные.',
+        'Блинк теперь может вести не только в другой сабспейс, но и в главное меню, переключатель есть в его настройках.',
       ],
     },
     en: {
@@ -37,6 +38,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Changed the descriptions and names of all temperaments.',
         'Redid the error pages and the update page',
         'Now any @nicks and subspace @ids in the chat, guestbooks, profiles and everywhere else are clickable.',
+        'A blinkie can now lead not only to another subspace but to the main menu too, the switch is in its settings.',
       ],
     },
   },

@@ -880,6 +880,23 @@ export class AppController {
     }
   }
 
+  /** Through a Blinkie set to the main menu: the same pixel veil, and out of the game behind it. */
+  async portalToMenu(): Promise<void> {
+    const from = this.screen.get();
+    if (this.portalling || from.name !== 'game') return;
+    this.portalling = true;
+    this.portalPassword.set(null);
+    this.game?.setInputLocked(true);
+    try {
+      await portalTransition.cover();
+      if (this.screen.get() === from) this.leaveGame();
+    } finally {
+      this.portalling = false;
+      if (this.screen.get() === from) this.game?.setInputLocked(false);
+      portalTransition.drop();
+    }
+  }
+
   cancelPortalPassword(): void {
     this.portalPassword.set(null);
   }

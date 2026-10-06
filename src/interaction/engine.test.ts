@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fxSchema } from '../core/ops';
 import { createAmbience } from '../model/ambience';
 import { createBlinkieObject, createSpatialObject } from '../model/subspace';
 import { objectSchema, subspaceSchema } from '../model/schemas';
@@ -150,6 +151,17 @@ describe('interaction engine', () => {
     expect(runInteraction(input(obj)).fx).toEqual([{ kind: 'portal', playerId: 'p1', handle: 'matiya', arrival: { x: 2, z: -1.5 } }]);
     Object.assign(action, { handle: 'a!' });
     expect(runInteraction(input(obj)).fx[0]).toMatchObject({ kind: 'portal', handle: '' });
+  });
+
+  it('a blinkie set to the main menu sends its user out, whatever @id it still has', () => {
+    const obj = createBlinkieObject('Выход', 0, 0);
+    const action = obj.rules[0]!.actions[0]!;
+    if (action.type !== 'goToSubspace') throw new Error('not a blinkie');
+    Object.assign(action, { handle: 'matiya', customArrival: true, x: 2, z: 1, toMenu: true });
+    expect(objectSchema.safeParse(obj).success).toBe(true);
+    const fx = runInteraction(input(obj)).fx;
+    expect(fx).toEqual([{ kind: 'portal', playerId: 'p1', handle: '', arrival: null, menu: true }]);
+    expect(fxSchema.safeParse(fx[0]).success).toBe(true);
   });
 
   it('a pause holds the rest of the rule back, and the rule does not fire again meanwhile', () => {

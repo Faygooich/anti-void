@@ -586,7 +586,8 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     // A Blinkie was used: the controller carries you through.
     const offPortal = g.stores.portal.subscribe(() => {
       const req = g.stores.portal.get();
-      if (req) void app.portal(req.handle, req.arrival);
+      if (req?.menu) void app.portalToMenu();
+      else if (req) void app.portal(req.handle, req.arrival);
     });
     return () => {
       offPortal();
