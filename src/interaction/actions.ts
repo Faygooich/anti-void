@@ -415,6 +415,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
       { key: 'speaker', label: 'field_speaker', kind: 'boolean' },
       { key: 'buttons', label: 'field_menuButtons', kind: 'menuButtons' },
+      { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
     ],
     execute: (a, ctx) => {
       // An NPC's line: over its head too, and the box carries its name.
@@ -427,6 +428,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         title: (a.speaker ? ctx.object.name : fillText(a.title, ctx)).slice(0, LIMITS.maxMenuTitle),
         text: fillText(a.text, ctx).slice(0, LIMITS.maxText),
         buttons: a.buttons.map((b) => ({ ...b, label: fillText(b.label, ctx).slice(0, LIMITS.maxMenuLabel), price: fillText(b.price, ctx).slice(0, LIMITS.maxMenuPrice) })),
+        ...(a.look ? { look: a.look } : {}),
       });
     },
   },
@@ -439,9 +441,10 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'scope', label: 'field_answerScope', kind: 'select', options: VAR_SCOPE_OPTIONS },
       { key: 'name', label: 'field_answerVar', kind: 'varName', scopeKey: 'scope' },
       { key: 'signal', label: 'field_answerSignal', kind: 'signal' },
+      { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
     ],
     execute: (a, ctx) => {
-      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal });
+      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal, ...(a.look ? { look: a.look } : {}) });
     },
   },
   openGuestbook: {

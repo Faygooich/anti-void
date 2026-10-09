@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { lookAssetIds, newSign } from './look';
-import { objectSchema } from './schemas';
-import { createSpatialObject, objectAssetIds } from './subspace';
+import { lookAssetIds, newSign, plainWindowLook } from './look';
+import { objectSchema, subspaceSchema } from './schemas';
+import { createEmptySubspace, createSpatialObject, objectAssetIds, subspaceAssetIds } from './subspace';
 
 const parseSign = (sign: unknown) => objectSchema.parse({ ...createSpatialObject('Табличка', 0, 0), sign }).sign!;
 
@@ -37,5 +37,21 @@ describe('a sign\'s look', () => {
     expect(lookAssetIds(sign.look)).toEqual([a, b, c]);
     const obj = { ...createSpatialObject('Табличка', 0, 0), sign };
     expect(objectAssetIds(obj)).toEqual(expect.arrayContaining([a, b, c]));
+  });
+});
+
+describe('a window look', () => {
+  it('goes with the room: its pictures and font files, the room\'s and a step\'s own', () => {
+    const s = createEmptySubspace('Окна');
+    const [a, b] = ['d', 'e'].map((x) => x.repeat(64));
+    s.windowLook = { ...plainWindowLook(), fonts: { title: `f:${a}`, text: 'default', buttons: 'p:caveat' } };
+    const obj = createSpatialObject('Стойка', 0, 0);
+    const own = plainWindowLook();
+    own.background = { ...own.background, kind: 'image', asset: b! };
+    obj.rules = [{ id: 'r', enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'always' }], actions: [{ type: 'askPlayer', text: '?', scope: 'player', name: 'x', signal: '', look: own }], cooldown: 0 }];
+    s.objects.push(obj);
+    const back = subspaceSchema.parse(JSON.parse(JSON.stringify(s)));
+    expect(back.windowLook?.fonts.buttons).toBe('p:caveat');
+    expect(subspaceAssetIds(back)).toEqual(expect.arrayContaining([a, b]));
   });
 });

@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
+import { windowLookSchema, type WindowLook } from '../model/look';
 import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
 import type { CharacterData, Vec2 } from '../types/character';
 import type { HeldItem, VarDef, VarValue } from '../types/interaction';
@@ -132,6 +133,7 @@ export type ClientMessage =
   | { type: 'VAR_DEFS'; defs: VarDef[] }
   /** An editor saves the room's achievements. */
   | { type: 'ACHIEVEMENTS'; achievements: Achievement[] }
+  | { type: 'WINDOW_LOOK'; look: WindowLook | null }
   /** An editor sets a player's variable by hand (the live variables panel). */
   | { type: 'PLAYER_VAR_SET'; playerId: string; name: string; value: VarValue }
   /** An editor resets a player variable for everyone (remembered values too). */
@@ -188,6 +190,7 @@ export type ServerMessage =
   | { type: 'VARS_DELETE'; version: number; name: string }
   | { type: 'VAR_DEFS'; version: number; defs: VarDef[] }
   | { type: 'ACHIEVEMENTS'; version: number; achievements: Achievement[] }
+  | { type: 'WINDOW_LOOK'; version: number; look: WindowLook | null }
   /** Someone in the room earned an achievement (they see a card, everyone a line in the chat). */
   | { type: 'ACHIEVEMENT_EARNED'; playerId: string; name: string; username: string; achievement: Achievement }
   /** The room's leaderboards: each board object's rows, best first. */
@@ -226,8 +229,8 @@ export type ServerMessage =
 
 /** A menu or a question as the player sees it (the signals stay on the authority). */
 export type PromptView =
-  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[] }
-  | { id: string; kind: 'ask'; text: string };
+  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook }
+  | { id: string; kind: 'ask'; text: string; look?: WindowLook };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -248,8 +251,9 @@ const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
     title: z.string().max(LIMITS.maxMenuTitle),
     text: z.string().max(LIMITS.maxText),
     buttons: z.array(z.object({ label: z.string().max(LIMITS.maxMenuLabel), price: z.string().max(LIMITS.maxMenuPrice), image: z.string().regex(/^[0-9a-f]{64}$/).nullable() })).max(LIMITS.maxMenuButtons),
+    look: windowLookSchema.optional(),
   }),
-  z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText) }),
+  z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText), look: windowLookSchema.optional() }),
 ]);
 /** The most log lines one LOGIC_LOG carries (a longer run sends its first ones). */
 export const LOG_BATCH = 100;
@@ -360,6 +364,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('VAR_DELETE'), name: z.string().min(1).max(LIMITS.maxVarName) }),
   z.object({ type: z.literal('VAR_DEFS'), defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
   z.object({ type: z.literal('ACHIEVEMENTS'), achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ type: z.literal('WINDOW_LOOK'), look: windowLookSchema.nullable() }),
   z.object({ type: z.literal('PLAYER_VAR_SET'), playerId: pid, name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({ type: z.literal('PLAYER_VAR_RESET'), name: z.string().min(1).max(LIMITS.maxVarName) }),
   z.object({ type: z.literal('PROMPT_ANSWER'), id: z.string().min(1).max(40), choice: z.number().int().min(0).max(LIMITS.maxMenuButtons).optional(), text: z.string().max(LIMITS.maxChat).optional() }),
@@ -444,6 +449,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('VARS_DELETE'), version, name: z.string().min(1).max(40) }),
   z.object({ type: z.literal('VAR_DEFS'), version, defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
   z.object({ type: z.literal('ACHIEVEMENTS'), version, achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ type: z.literal('WINDOW_LOOK'), version, look: windowLookSchema.nullable() }),
   z.object({ type: z.literal('ACHIEVEMENT_EARNED'), playerId: pid, name: z.string().max(80), username: z.string().max(40), achievement: achievementSchema }),
   z.object({
     type: z.literal('BOARDS'),
@@ -551,6 +557,8 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'VAR_DEFS', version: v, defs: op.defs };
     case 'achievementsSet':
       return { type: 'ACHIEVEMENTS', version: v, achievements: op.achievements };
+    case 'windowLookSet':
+      return { type: 'WINDOW_LOOK', version: v, look: op.look };
     case 'logicSet':
       return { type: 'LOGIC_SLEEP', version: v, logic: op.logic };
     case 'roomUpdate':
@@ -585,6 +593,8 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'varDefsSet', defs: msg.defs }, version: msg.version };
     case 'ACHIEVEMENTS':
       return { op: { op: 'achievementsSet', achievements: msg.achievements }, version: msg.version };
+    case 'WINDOW_LOOK':
+      return { op: { op: 'windowLookSet', look: msg.look }, version: msg.version };
     case 'LOGIC_SLEEP':
       return { op: { op: 'logicSet', logic: msg.logic }, version: msg.version };
     case 'ROOM_UPDATE':

@@ -5,6 +5,7 @@ import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmb
 import type { Vec2 } from '../types/character';
 import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
+import { windowLookSchema, type WindowLook } from '../model/look';
 
 /**
  * A change to the Shared Subspace State. Only the room authority applies ops for real; everyone
@@ -24,6 +25,8 @@ export type WorldOp =
   | { op: 'varDefsSet'; defs: VarDef[] }
   /** The subspace's achievements, whole. */
   | { op: 'achievementsSet'; achievements: Achievement[] }
+  /** How the rules' windows look in the room; null: the interface's own. */
+  | { op: 'windowLookSet'; look: WindowLook | null }
   /** What the rules wait for while the room sleeps; null once it woke up. */
   | { op: 'logicSet'; logic: LogicSleep | null }
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
@@ -46,6 +49,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('varDelete'), name: z.string().min(1).max(LIMITS.maxVarName) }),
   z.object({ op: z.literal('varDefsSet'), defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
   z.object({ op: z.literal('achievementsSet'), achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ op: z.literal('windowLookSet'), look: windowLookSchema.nullable() }),
   z.object({ op: z.literal('logicSet'), logic: logicSleepSchema.nullable() }),
   z.object({
     op: z.literal('roomUpdate'),

@@ -1,18 +1,13 @@
 import { useState } from 'react';
-import { useApp } from '../../app/App';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { SIGN_FONT } from '../../game/objects/signTexture';
 import { useI18n } from '../../i18n';
 import { newSign, type Look } from '../../model/look';
-import { MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE } from '../../model/profile';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { ObjectLoop, ObjectSign, SubspaceObject } from '../../types/subspace';
-import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing } from '../../ui/looks/LookControls';
+import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
+import { useLookEditing } from '../useLookEditing';
 import { Section, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
-import { isUsableFont, registerFileFont } from '../../ui/profile/fonts';
-import { pickFile } from '../../utils/download';
-import { inspectImage } from '../imageValidation';
 import { AudioPickField } from './FieldEditor';
 
 const NEW_LOOP: ObjectLoop = { assetId: null, on: true, volume: 0.6, radius: 6 };
@@ -26,9 +21,7 @@ type SignTab = (typeof SIGN_TABS)[number];
  */
 export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
   const { t } = useI18n();
-  const app = useApp();
   const [tab, setTab] = useState<SignTab>('background');
-  const [uploading, setUploading] = useState(false);
   const { obj } = props;
   const sign = obj.sign;
   const setSign = (next: ObjectSign | null) => {
@@ -44,47 +37,7 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
     }
     setSign({ ...sign, look });
   };
-  const editing: LookEditing = {
-    uploading,
-    async pickImage() {
-      const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-      if (!file) return null;
-      setUploading(true);
-      try {
-        const info = await inspectImage(file);
-        if (!info.ok) {
-          if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
-          else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
-          else app.notify('imageUnreadable', undefined, 'error');
-          return null;
-        }
-        const meta = await props.assets.importFile(file, file.name, 'image');
-        return { id: meta.id, pixelated: Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE };
-      } finally {
-        setUploading(false);
-      }
-    },
-    async pickFont() {
-      const file = await pickFile('.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2');
-      if (!file) return null;
-      if (file.size > MAX_FONT_BYTES) {
-        app.notify('fontTooBig', { mb: Math.round(MAX_FONT_BYTES / 1024 / 1024) }, 'error');
-        return null;
-      }
-      setUploading(true);
-      try {
-        if (!(await isUsableFont(file))) {
-          app.notify('fontUnreadable', undefined, 'error');
-          return null;
-        }
-        const meta = await props.assets.importFile(file, file.name, 'font');
-        await registerFileFont(props.assets, meta.id);
-        return meta.id;
-      } finally {
-        setUploading(false);
-      }
-    },
-  };
+  const editing = useLookEditing(props.assets);
   const words = {
     profileColorPanel: t('signWord_panel'),
     profilePanelOpacity: t('signWord_opacity'),

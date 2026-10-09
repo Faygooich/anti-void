@@ -15,6 +15,36 @@ export const lookSchema = z.object({
 });
 export type Look = z.infer<typeof lookSchema>;
 
+/** The texts of a window that each have a font: its title, its text, its buttons (and the answer field). */
+export const WINDOW_FONT_FIELDS = ['title', 'text', 'buttons'] as const;
+export type WindowFontField = (typeof WINDOW_FONT_FIELDS)[number];
+const windowFontsSchema = z.object({
+  title: fontRefSchema.default('default'),
+  text: fontRefSchema.default('default'),
+  buttons: fontRefSchema.default('default'),
+});
+
+/**
+ * A rule's window (a menu, a question) dressed like a profile: the background under the whole
+ * window, the buttons and the answer field as its panels, a font for each text.
+ */
+export const windowLookSchema = z.object({
+  background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
+  colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
+  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  fonts: windowFontsSchema.default(() => windowFontsSchema.parse({})),
+});
+export type WindowLook = z.infer<typeof windowLookSchema>;
+
+/** A window look before any setting: the profile's own defaults. */
+export function plainWindowLook(): WindowLook {
+  return windowLookSchema.parse({});
+}
+
+export function windowLookAssetIds(look: WindowLook): string[] {
+  return [look.background.asset, look.panels.image.asset, ...Object.values(look.fonts).map(fontRefAsset)].filter((a): a is string => !!a);
+}
+
 /** The parts of a look the profile shares, so the same controls set both. */
 export type LookParts = Pick<ProfileData, 'background' | 'colors' | 'panels'>;
 

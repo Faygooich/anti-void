@@ -1,0 +1,188 @@
+import { useContext, useEffect, useState } from 'react';
+import type { GameSession } from '../../game/GameSession';
+import { useI18n } from '../../i18n';
+import { plainWindowLook, WINDOW_FONT_FIELDS, type WindowFontField, type WindowLook } from '../../model/look';
+import type { PromptView } from '../../network/protocol';
+import type { AssetStore } from '../../storage/AssetStore';
+import type { CharacterData } from '../../types/character';
+import type { MenuButton } from '../../types/interaction';
+import { useStore } from '../../ui/hooks';
+import { Icon } from '../../ui/icons';
+import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
+import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
+import { Dialog } from '../../ui/primitives/Dialog';
+import { PromptPreview } from '../../ui/screens/game/PromptPanel';
+import { Store } from '../../utils/emitter';
+import { useLookEditing } from '../useLookEditing';
+import { EditorGameContext } from './VarsUI';
+
+/** Whose look the window sets: the room's, or one step's own (shown with that step's own words). */
+type Target = { kind: 'room' } | { kind: 'step'; look: WindowLook; sample: PromptView; onSave(look: WindowLook): void };
+
+/** The «Вид окон» window is open, for this. */
+export const windowLookDialog = new Store<Target | null>(null);
+
+const TABS = ['background', 'colors', 'panels', 'fonts'] as const;
+type Tab = (typeof TABS)[number];
+
+/** The room's window look, kept up to date. */
+export function useRoomWindowLook(game: GameSession): WindowLook | null {
+  const state = game.session.client.state;
+  const [look, setLook] = useState(() => state.subspace.windowLook ?? null);
+  useEffect(() => {
+    const sync = () => setLook(state.subspace.windowLook ?? null);
+    const a = state.events.on('op', sync);
+    const b = state.events.on('reset', sync);
+    return () => {
+      a();
+      b();
+    };
+  }, [state]);
+  return look;
+}
+
+/**
+ * How the rules' windows look in this room («Показать меню», «Спросить игрока»), set up like a
+ * profile: a live window on top, the background, colours, panels and fonts under it. A step with
+ * its own look opens the same window for just that step.
+ */
+export function WindowLookDialog(props: { game: GameSession; assets: AssetStore; character: CharacterData }) {
+  const { t } = useI18n();
+  const target = useStore(windowLookDialog);
+  const room = useRoomWindowLook(props.game);
+  const editing = useLookEditing(props.assets);
+  const [draft, setDraft] = useState<WindowLook | null>(null);
+  const [tab, setTab] = useState<Tab>('background');
+  const [fontField, setFontField] = useState<WindowFontField>('title');
+  useEffect(() => {
+    setDraft(target?.kind === 'step' ? target.look : (props.game.session.client.state.subspace.windowLook ?? null));
+    setTab('background');
+  }, [target, props.game]);
+  const close = () => windowLookDialog.set(null);
+  const save = () => {
+    if (target?.kind === 'step') {
+      if (draft) target.onSave(draft);
+    } else props.game.session.client.setWindowLook(draft);
+    close();
+  };
+  const sample: PromptView = target?.kind === 'step' ? target.sample : sampleMenu(t);
+  const words = { profileFontUploadHint: t('signFontUploadHint') };
+  const dirty = target?.kind === 'step' ? draft !== target.look : draft !== room;
+  return (
+    <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640}>
+      <div className="stack wl-dialog">
+        <div className="row">
+          <h2 className="h2 grow">{target?.kind === 'step' ? t('wlStepWindow') : t('wlWindow')}</h2>
+          <Button variant="ghost" className="btn-icon" aria-label={t('close')} onClick={close}>
+            <Icon name="close" />
+          </Button>
+        </div>
+        {target?.kind === 'room' && <span className="small muted">{t('wlHint')}</span>}
+        <div className="wl-stage">
+          <PromptPreview prompt={{ ...sample, ...(draft ? { look: draft } : {}) }} assets={props.assets} character={props.character} />
+        </div>
+        {!draft ? (
+          <div className="row">
+            <span className="small muted grow">{t('wlGameLook')}</span>
+            <Button size="sm" variant="primary" onClick={() => setDraft(plainWindowLook())}>
+              {t('wlCustomize')}
+            </Button>
+          </div>
+        ) : (
+          <>
+            <Segmented<Tab> value={tab} onChange={setTab} options={TABS.map((value) => ({ value, label: t(`wlTab_${value}`) }))} />
+            <div className="wl-controls scroll">
+              {tab === 'background' && <BackgroundControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
+              {tab === 'colors' && <ColorsControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
+              {tab === 'panels' && <PanelControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
+              {tab === 'fonts' && (
+                <div className="stack-sm">
+                  <Segmented<WindowFontField> value={fontField} onChange={setFontField} options={WINDOW_FONT_FIELDS.map((value) => ({ value, label: t(`wlFont_${value}`) }))} />
+                  <FontList
+                    value={draft.fonts[fontField]}
+                    defaultLabel={t(fontField === 'title' ? 'wlFontDefaultTitle' : 'wlFontDefault')}
+                    defaultStack={fontField === 'title' ? 'var(--font-heading)' : undefined}
+                    uploadHint={words.profileFontUploadHint}
+                    editing={editing}
+                    onChange={(ref) => setDraft({ ...draft, fonts: { ...draft.fonts, [fontField]: ref } })}
+                  />
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <div className="row">
+          {target?.kind === 'room' && draft && (
+            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+              {t('wlReset')}
+            </Button>
+          )}
+          <span className="grow" />
+          <Button size="sm" variant="ghost" onClick={close}>
+            {t('cancel')}
+          </Button>
+          <Button size="sm" variant="primary" disabled={!dirty} onClick={save}>
+            {t('save')}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function sampleMenu(t: ReturnType<typeof useI18n>['t']): Extract<PromptView, { kind: 'menu' }> {
+  return {
+    id: 'preview',
+    kind: 'menu',
+    title: t('wlSampleTitle'),
+    text: t('wlSampleText'),
+    buttons: [
+      { label: t('wlSampleA'), price: '3', image: null },
+      { label: t('wlSampleB'), price: '2', image: null },
+      { label: t('wlSampleC'), price: '', image: null },
+    ],
+  };
+}
+
+/** A step's window as the window-look preview shows it: its own words, or the sample's where it has none. */
+function stepSample(value: { title?: string; text?: string; buttons?: MenuButton[] }, t: ReturnType<typeof useI18n>['t']): PromptView {
+  if (!value.buttons) return { id: 'preview', kind: 'ask', text: value.text || t('wlSampleAsk') };
+  const base = sampleMenu(t);
+  return {
+    ...base,
+    title: value.title || base.title,
+    text: value.text || base.text,
+    buttons: value.buttons.some((b) => b.label) ? value.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })) : base.buttons,
+  };
+}
+
+/**
+ * «Свой вид окна» of a step: off, the room's look; on, the step's own, set up in the same window as
+ * the room's (it starts as a copy of the room's).
+ */
+export function WindowLookField(props: { label: string; value: WindowLook | undefined; step: { title?: string; text?: string; buttons?: MenuButton[] }; onChange(look: WindowLook | undefined): void }) {
+  const { t } = useI18n();
+  const game = useContext(EditorGameContext);
+  const open = (look: WindowLook) => windowLookDialog.set({ kind: 'step', look, sample: stepSample(props.step, t), onSave: props.onChange });
+  return (
+    <div className="stack-sm">
+      <Toggle
+        label={props.label}
+        checked={!!props.value}
+        onChange={(on) => {
+          if (!on) return props.onChange(undefined);
+          const look = structuredClone(game?.session.client.state.subspace.windowLook ?? plainWindowLook());
+          props.onChange(look);
+          open(look);
+        }}
+      />
+      {props.value && (
+        <div>
+          <Button size="sm" onClick={() => open(props.value!)}>
+            <Icon name="palette" /> {t('wlConfigure')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

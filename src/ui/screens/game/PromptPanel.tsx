@@ -10,6 +10,7 @@ import { renderPortrait } from '../../guestbook/portrait';
 import { useStore } from '../../hooks';
 import { Icon } from '../../icons';
 import { Button } from '../../primitives/controls';
+import { useLookTheme } from '../../looks/LookTheme';
 
 function ButtonImage(props: { assets: AssetStore; id: string | null }) {
   const url = useAssetUrl(props.assets, props.id);
@@ -17,11 +18,12 @@ function ButtonImage(props: { assets: AssetStore; id: string | null }) {
 }
 
 /** The player's own Матия's face (as in the guestbook, without the tile), for the pointer at the chosen line. */
-function usePortrait(character: CharacterData, assets: AssetStore): string | null {
+function usePortrait(character: CharacterData | null, assets: AssetStore): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     let made: string | null = null;
+    if (!character) return;
     void renderPortrait(character, assets).then((blob) => {
       if (!alive) return;
       made = blob ? URL.createObjectURL(blob) : null;
@@ -47,27 +49,39 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
   const prompt = useStore(props.client.prompt);
   const face = usePortrait(props.character, props.assets);
   if (!prompt) return null;
-  return <PromptCard key={prompt.id} prompt={prompt} client={props.client} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} />;
+  return (
+    <div className="prompt-wrap">
+      <PromptCard key={prompt.id} prompt={prompt} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} onAnswer={(answer) => props.client.answerPrompt(prompt.id, answer)} />
+    </div>
+  );
 }
 
-function PromptCard(props: { prompt: PromptView; client: RoomClient; assets: AssetStore; face: string | null; initial: string }) {
+/** A menu as it looks with this look, for the window that sets it up: nothing it does goes anywhere. */
+export function PromptPreview(props: { prompt: PromptView; assets: AssetStore; character: CharacterData | null }) {
+  const face = usePortrait(props.character, props.assets);
+  return <PromptCard prompt={props.prompt} assets={props.assets} face={face} initial={props.character?.name.slice(0, 1).toUpperCase() ?? 'М'} onAnswer={() => undefined} preview />;
+}
+
+function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: string | null; initial: string; onAnswer(answer: { choice?: number; text?: string }): void; preview?: boolean }) {
   const { t } = useI18n();
-  const { prompt, client } = props;
+  const { prompt, preview } = props;
   const [pick, setPick] = useState(0);
   const [answer, setAnswer] = useState('');
   const field = useRef<HTMLInputElement>(null);
+  const theme = useLookTheme(prompt.look, props.assets);
   const buttons = prompt.kind === 'menu' ? prompt.buttons : [];
   const cols = buttons.length > 3 ? 2 : 1;
 
-  const close = () => client.answerPrompt(prompt.id, {});
-  const choose = (i: number) => client.answerPrompt(prompt.id, { choice: i });
-  const send = () => answer.trim() && client.answerPrompt(prompt.id, { text: answer });
+  const close = () => props.onAnswer({});
+  const choose = (i: number) => props.onAnswer({ choice: i });
+  const send = () => answer.trim() && props.onAnswer({ text: answer });
 
   const latest = useRef({ pick, choose, close });
   latest.current = { pick, choose, close };
 
   // The card takes the keys before the game sees them (no walking, no E on the counter behind it).
   useEffect(() => {
+    if (preview) return;
     const onKey = (e: KeyboardEvent) => {
       const { pick, choose, close } = latest.current;
       if (BACK.includes(e.code)) {
@@ -92,11 +106,11 @@ function PromptCard(props: { prompt: PromptView; client: RoomClient; assets: Ass
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [prompt.kind, buttons.length, cols]);
+  }, [prompt.kind, buttons.length, cols, preview]);
 
   useEffect(() => {
-    if (prompt.kind === 'ask') field.current?.focus();
-  }, [prompt.kind]);
+    if (prompt.kind === 'ask' && !preview) field.current?.focus();
+  }, [prompt.kind, preview]);
 
   const title = prompt.kind === 'menu' ? prompt.title : '';
   const face = (
@@ -104,46 +118,47 @@ function PromptCard(props: { prompt: PromptView; client: RoomClient; assets: Ass
       {props.face ? <img src={props.face} alt="" /> : props.initial}
     </span>
   );
+  // With a look the buttons and the answer field are its panels.
+  const plate = theme ? ' pf-panel' : '';
 
   return (
-    <div className="prompt-wrap">
-      <div className="prompt-card card float-in" role="dialog" aria-label={title || prompt.text}>
-        <div className="row prompt-head">
-          {title ? <h2 className="h2 grow prompt-title">{title}</h2> : <span className="grow" />}
-          <Button variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={close}>
-            <Icon name="close" />
-          </Button>
-        </div>
-        {prompt.text && <p className="prompt-text">{prompt.text}</p>}
-        {prompt.kind === 'menu' && (
-          <div className="prompt-choices" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
-            {buttons.map((b, i) => (
-              <button key={i} type="button" className="prompt-choice" data-picked={i === pick || undefined} onPointerEnter={() => setPick(i)} onClick={() => choose(i)}>
-                <span className="prompt-pointer">{i === pick && face}</span>
-                <ButtonImage assets={props.assets} id={b.image} />
-                <span className="prompt-label">{b.label}</span>
-                {b.price && <span className="prompt-price">{b.price}</span>}
-              </button>
-            ))}
-          </div>
-        )}
-        {prompt.kind === 'ask' && (
-          <form
-            className="prompt-ask"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            <span className="prompt-pointer">{face}</span>
-            <input ref={field} className="input grow" value={answer} maxLength={LIMITS.maxAnswer} placeholder={t('askPlaceholder')} onChange={(e) => setAnswer(e.target.value)} />
-            <Button type="submit" variant="primary" disabled={!answer.trim()}>
-              {t('askSend')}
-            </Button>
-          </form>
-        )}
-        <span className="tiny muted prompt-keys">{t(prompt.kind === 'menu' ? 'menuKeys' : 'askKeys')}</span>
+    <div {...theme?.root} className={`prompt-card card${preview ? '' : ' float-in'}${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={title || prompt.text}>
+      {theme?.layers}
+      <div className="row prompt-head">
+        {title ? <h2 className="h2 grow prompt-title">{title}</h2> : <span className="grow" />}
+        <Button variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={close}>
+          <Icon name="close" />
+        </Button>
       </div>
+      {prompt.text && <p className="prompt-text">{prompt.text}</p>}
+      {prompt.kind === 'menu' && (
+        <div className="prompt-choices" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
+          {buttons.map((b, i) => (
+            <button key={i} type="button" className={`prompt-choice${plate}`} data-picked={i === pick || undefined} onPointerEnter={() => setPick(i)} onClick={() => choose(i)}>
+              <span className="prompt-pointer">{i === pick && face}</span>
+              <ButtonImage assets={props.assets} id={b.image} />
+              <span className="prompt-label">{b.label}</span>
+              {b.price && <span className="prompt-price">{b.price}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {prompt.kind === 'ask' && (
+        <form
+          className={`prompt-ask${plate}`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <span className="prompt-pointer">{face}</span>
+          <input ref={field} className="input grow" value={answer} maxLength={LIMITS.maxAnswer} placeholder={t('askPlaceholder')} onChange={(e) => setAnswer(e.target.value)} />
+          <Button type="submit" variant="primary" disabled={!answer.trim()}>
+            {t('askSend')}
+          </Button>
+        </form>
+      )}
+      <span className="tiny muted prompt-keys">{t(prompt.kind === 'menu' ? 'menuKeys' : 'askKeys')}</span>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { objectMarker, tagNames, useRoomObjects, zoneMarkers } from './LogicPick
 import { logicLogOpen } from './LogicLogPanel';
 import { varsDialogOpen } from './VarsUI';
 import { achievementsDialogOpen } from './AchievementsUI';
+import { windowLookDialog } from './WindowLookUI';
 import { useApp } from '../../app/App';
 import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
@@ -809,8 +810,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         >
           {t('playAsGuest')}
         </Button>
-        <Button size="sm" onClick={() => achievementsDialogOpen.set(true)} title={t('achWindow')}>
+      </div>
+      <div className="row editor-quick">
+        <Button size="sm" className="grow" onClick={() => achievementsDialogOpen.set(true)} title={t('achWindow')}>
           <Icon name="crown" /> {t('achWindow')}
+        </Button>
+        <Button size="sm" className="grow" onClick={() => windowLookDialog.set({ kind: 'room' })} title={t('wlWindow')}>
+          <Icon name="chat" /> {t('wlWindow')}
         </Button>
       </div>
       <div className="row" style={{ alignItems: 'flex-start' }}>

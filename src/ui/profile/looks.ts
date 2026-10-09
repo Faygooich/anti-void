@@ -53,7 +53,7 @@ export function hardToRead(p: LookParts): boolean {
 }
 
 /** The profile's colours as CSS variables on its window. */
-export function themeVars(p: ProfileData): CSSProperties {
+export function themeVars(p: LookParts): CSSProperties {
   const c = p.colors;
   const [r, g, b] = rgb(c.panel ?? BASE.panel);
   return {

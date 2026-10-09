@@ -8,6 +8,8 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { FloorPoint, MenuButton, VarRef, VarScope, VarValue } from '../../types/interaction';
 import { EmoteField, RouteField } from './LifeFields';
 import { AchievementField } from './AchievementsUI';
+import { WindowLookField } from './WindowLookUI';
+import type { WindowLook } from '../../model/look';
 import { DropZone } from '../../ui/dnd';
 import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
@@ -180,6 +182,8 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <MenuButtonsField label={label} value={(current as MenuButton[] | undefined) ?? []} onChange={set} assets={props.assets} />;
     case 'achievement':
       return <AchievementFieldIn label={label} value={String(current ?? '')} onChange={set} />;
+    case 'windowLook':
+      return <WindowLookField label={label} value={current as WindowLook | undefined} step={value as { title?: string; text?: string; buttons?: MenuButton[] }} onChange={set} />;
   }
 }
 

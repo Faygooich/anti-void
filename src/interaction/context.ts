@@ -1,3 +1,4 @@
+import type { WindowLook } from '../model/look';
 import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
@@ -30,8 +31,8 @@ export interface Spawn {
 
 /** A window a rule opens for one player: a menu, or a question. The authority gives it an id. */
 export type Prompt =
-  | { kind: 'menu'; playerId: string; objectId: string; depth: number; title: string; text: string; buttons: MenuButton[] }
-  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string };
+  | { kind: 'menu'; playerId: string; objectId: string; depth: number; title: string; text: string; buttons: MenuButton[]; look?: WindowLook }
+  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook };
 
 /** Read-only view for conditions. */
 export interface ConditionContext {

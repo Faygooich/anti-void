@@ -18,7 +18,7 @@ import type { Achievement } from '../types/subspace';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
-import { signSchema } from './look';
+import { signSchema, windowLookSchema } from './look';
 import { defaultPart } from './character';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
@@ -295,8 +295,8 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1), ...addressed }),
   z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, ...addressed }),
   z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: finite(-1e9, 1e9).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
-  z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), ...addressed }),
-  z.object({ type: z.literal('askPlayer'), text: z.string().max(LIMITS.maxText), scope: varScope, name: varName, signal: signalName, ...addressed }),
+  z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), look: windowLookSchema.optional(), ...addressed }),
+  z.object({ type: z.literal('askPlayer'), text: z.string().max(LIMITS.maxText), scope: varScope, name: varName, signal: signalName, look: windowLookSchema.optional(), ...addressed }),
   z.object({ type: z.literal('openGuestbook'), ...addressed }),
   z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord, toMenu: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('wait'), seconds: finite(0.1, 120), ...addressed }),
@@ -568,6 +568,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   variables: varRecord,
   varDefs: z.array(varDefSchema).max(LIMITS.maxVars).optional(),
   achievements: z.array(achievementSchema).max(LIMITS.maxAchievements).optional(),
+  windowLook: windowLookSchema.optional(),
   logic: logicSleepSchema.optional(),
   spawn: vec2,
   music: musicSchema.default(defaultMusic),

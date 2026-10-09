@@ -6,7 +6,7 @@ import { newId } from '../utils/random';
 import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 import { characterAssetIds } from './character';
-import { lookAssetIds, newSign } from './look';
+import { lookAssetIds, newSign, windowLookAssetIds } from './look';
 
 export function createEmptySubspace(name: string): SubspaceData {
   const now = nowIso();
@@ -218,6 +218,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
       if (a.type === 'setParticles' && a.texture) ids.add(a.texture);
       if (a.type === 'giveItem' && a.image) ids.add(a.image);
       if (a.type === 'showMenu') for (const b of a.buttons) if (b.image) ids.add(b.image);
+      if ((a.type === 'showMenu' || a.type === 'askPlayer') && a.look) for (const id of windowLookAssetIds(a.look)) ids.add(id);
     }
   }
   return [...ids];
@@ -234,5 +235,6 @@ export function subspaceAssetIds(subspace: SubspaceData): string[] {
   for (const a of surfaceAssetIds(subspace.surfaces)) ids.add(a);
   for (const a of ambienceAssetIds(subspace.ambience)) ids.add(a);
   for (const a of subspace.achievements ?? []) if (a.image) ids.add(a.image);
+  if (subspace.windowLook) for (const a of windowLookAssetIds(subspace.windowLook)) ids.add(a);
   return [...ids];
 }

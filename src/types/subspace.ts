@@ -2,7 +2,7 @@ import type { AssetId, SpriteSheet } from './assets';
 import type { Vec2, Vec3 } from './character';
 import type { Ease, FloorPoint, InteractionAction, InteractionRule, VarDef, VarValue } from './interaction';
 import type { CharacterData } from './character';
-import type { Look } from '../model/look';
+import type { Look, WindowLook } from '../model/look';
 
 /** A rule paused on a "wait" when the room went to sleep: it goes on when the room wakes. */
 export interface SleepingWait {
@@ -397,6 +397,8 @@ export interface SubspaceData {
   varDefs?: VarDef[];
   /** The subspace's achievements, given by rules ("Выдать достижение"); they go to players' profiles. */
   achievements?: Achievement[];
+  /** How the rules' windows (menus, questions) look here; none: the interface's own card. */
+  windowLook?: WindowLook;
   /** What the rules were waiting for when the room went to sleep (see RoomAuthority.suspend). */
   logic?: LogicSleep;
   spawn: Vec2;

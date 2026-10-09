@@ -14,6 +14,7 @@ import { normalizeHandle } from '../../model/handle';
 import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
+import { windowLookAssetIds } from '../../model/look';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
@@ -584,6 +585,11 @@ export class RoomAuthority {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         this.collect(session, msg.achievements.flatMap((a) => (a.image ? [a.image] : [])));
         this.commit({ op: 'achievementsSet', achievements: msg.achievements });
+        break;
+      case 'WINDOW_LOOK':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        if (msg.look) this.collect(session, windowLookAssetIds(msg.look));
+        this.commit({ op: 'windowLookSet', look: msg.look });
         break;
       case 'PLAYER_VAR_SET': {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
@@ -1775,10 +1781,12 @@ export class RoomAuthority {
     if (!session) return;
     const id = `q${(++this.promptSeq).toString(36)}`;
     this.prompts.set(prompt.playerId, { id, prompt });
+    // The step's own look, else the room's; none: the interface's own card.
+    const look = prompt.look ?? this.state.subspace.windowLook;
     const view: PromptView =
       prompt.kind === 'menu'
-        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })) }
-        : { id, kind: 'ask', text: prompt.text };
+        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })), ...(look ? { look } : {}) }
+        : { id, kind: 'ask', text: prompt.text, ...(look ? { look } : {}) };
     this.send(session, { type: 'PROMPT', prompt: view });
   }
 

@@ -41,6 +41,8 @@ export type FieldSpec<T> = {
   | { kind: 'emote' }
   /** One of the subspace's achievements (by id). */
   | { kind: 'achievement' }
+  /** A window's own look (absent: the room's). */
+  | { kind: 'windowLook' }
 );
 
 export const TOGGLE_OPTIONS = [

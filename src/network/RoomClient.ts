@@ -3,6 +3,7 @@ import type { Fx } from '../core/ops';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
+import type { WindowLook } from '../model/look';
 import { ambienceAssetIds } from '../model/ambience';
 import type { CharacterData, Vec2 } from '../types/character';
 import type { LogEntry } from '../interaction/engine';
@@ -193,6 +194,10 @@ export class RoomClient {
 
   setAchievements(achievements: Achievement[]): void {
     this.send({ type: 'ACHIEVEMENTS', achievements });
+  }
+
+  setWindowLook(look: WindowLook | null): void {
+    this.send({ type: 'WINDOW_LOOK', look });
   }
 
   setVarDefs(defs: VarDef[]): void {

@@ -122,8 +122,13 @@ export function registerFileFont(assets: AssetStore, asset: string): Promise<boo
 
 /** Makes every font a profile uses available; re-renders once they are in. */
 export function useProfileFonts(profile: ProfileData, assets: AssetStore): void {
+  useFonts(Object.values(profile.fonts), assets);
+}
+
+/** Makes these fonts available (ready-made ones loaded, files of one's own registered); re-renders once they are in. */
+export function useFonts(fonts: readonly FontRef[], assets: AssetStore): void {
   const [, setTick] = useState(0);
-  const refs = Object.values(profile.fonts).join(',');
+  const refs = fonts.join(',');
   useEffect(() => {
     let alive = true;
     const jobs: Promise<unknown>[] = [];

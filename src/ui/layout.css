@@ -2439,7 +2439,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   cursor: pointer;
   transition: background var(--dur-soft) var(--ease-soft);
 }
-.prompt-choice[data-picked] {
+.prompt-card:not(.look-theme) .prompt-choice[data-picked] {
   background: var(--accent-soft);
 }
 /* The slot on the left where the Матия's face points at the chosen line. */
@@ -2493,6 +2493,65 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 }
 .prompt-keys {
   align-self: flex-end;
+}
+/* A window with the room's look (or its step's): the background inside the drawn outline, the
+   buttons and the answer field as the look's panels, a font for each text. */
+.prompt-card.look-theme {
+  color: var(--pf-text);
+}
+.prompt-card.look-theme > :is(.pf-bg, .pf-dim) {
+  inset: calc(var(--sk-bw, 0px) * -1);
+  border-radius: inherit;
+  -webkit-mask: var(--sk-fill-mask) 0 0 / 100% 100% no-repeat;
+  mask: var(--sk-fill-mask) 0 0 / 100% 100% no-repeat;
+}
+.look-theme .muted {
+  color: color-mix(in srgb, var(--pf-text) 62%, transparent);
+}
+.look-theme .prompt-head .btn {
+  color: var(--pf-text);
+}
+.prompt-card.look-theme .prompt-title {
+  font-family: var(--pf-font-title, var(--font-heading));
+}
+.prompt-card.look-theme .prompt-text {
+  font-family: var(--pf-font-text, var(--font));
+}
+.prompt-card.look-theme :is(.prompt-choice, .prompt-ask .input, .prompt-ask .btn) {
+  font-family: var(--pf-font-buttons, var(--font));
+}
+.look-theme .prompt-choices {
+  gap: 8px 10px;
+}
+.look-theme[data-panel-style] .prompt-choice.pf-panel,
+.look-theme[data-panel-style] .prompt-ask.pf-panel {
+  padding: 4px 10px 4px 4px;
+}
+.look-theme .prompt-choice.pf-panel[data-picked] {
+  outline: 2px solid var(--pf-accent);
+  outline-offset: 2px;
+}
+.look-theme .prompt-face {
+  color: var(--pf-text);
+}
+.look-theme .prompt-price {
+  background: color-mix(in srgb, var(--pf-text) 12%, transparent);
+}
+/* «Вид окон»: the live window on a stand-in for the room, the controls under it. */
+.wl-stage {
+  display: flex;
+  justify-content: center;
+  padding: 18px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-sunk);
+}
+.wl-stage .prompt-card {
+  width: 100%;
+}
+.wl-controls {
+  max-height: min(340px, 40vh);
+  overflow: auto;
+  padding-right: 4px;
 }
 .touch .prompt-wrap {
   bottom: max(10px, env(safe-area-inset-bottom));

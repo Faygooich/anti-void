@@ -8,6 +8,7 @@ import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/Ob
 import { logicLogOpen, LogicLogPanel } from '../../editor/object/LogicLogPanel';
 import { LiveVarsPanel, VarDefsDialog } from '../../editor/object/VarsUI';
 import { AchievementsDialog } from '../../editor/object/AchievementsUI';
+import { WindowLookDialog } from '../../editor/object/WindowLookUI';
 import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../../game/camera/wallFade';
 import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
@@ -513,6 +514,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && logOpen && <LiveVarsPanel game={game} docked={editor.active} />}
       {canEdit && <VarDefsDialog game={game} />}
       {canEdit && <AchievementsDialog game={game} assets={app.persistence.assets} />}
+      {canEdit && <WindowLookDialog game={game} assets={app.persistence.assets} character={props.character} />}
       {canEdit && asGuest && !editor.active && (
         <div className="guest-mode-pill hint-pill float-in">
           <span className="tiny">{t('guestModeOn')}</span>

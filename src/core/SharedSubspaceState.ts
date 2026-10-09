@@ -102,6 +102,10 @@ export class SharedSubspaceState {
       case 'achievementsSet':
         d.achievements = op.achievements;
         break;
+      case 'windowLookSet':
+        if (op.look) d.windowLook = op.look;
+        else delete d.windowLook;
+        break;
       case 'logicSet':
         if (op.logic) d.logic = op.logic;
         else delete d.logic;
