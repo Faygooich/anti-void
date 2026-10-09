@@ -9,6 +9,7 @@ import { Button } from '../../primitives/controls';
 import { UserLink } from '../../profile/UserLink';
 import { useLookTheme } from '../../looks/LookTheme';
 import type { Achievement } from '../../../types/subspace';
+import { boardWindowLook } from '../../../model/look';
 
 /** How long an achievement's card stays at the top, ms. */
 const CARD_MS = 4200;
@@ -60,7 +61,7 @@ export function AchievementCardView(props: { achievement: Achievement; assets: A
  * A leaderboard read up close (a click on it, or E beside it): its places in a card at the bottom
  * of the screen, each @name a link to that player's profile. Esc closes.
  */
-export function BoardCard(props: { game: GameSession }) {
+export function BoardCard(props: { game: GameSession; assets: AssetStore }) {
   const { t, lang } = useI18n();
   const { game } = props;
   const id = useStore(game.stores.board);
@@ -76,12 +77,14 @@ export function BoardCard(props: { game: GameSession }) {
     window.addEventListener('keydown', close, true);
     return () => window.removeEventListener('keydown', close, true);
   }, [id, game]);
+  const theme = useLookTheme(obj?.board && obj.sign ? boardWindowLook(obj.sign.look) : null, props.assets);
   if (!id || !obj?.board) return null;
   const rows = boards[id] ?? [];
   const number = (v: number | string | boolean) => (typeof v === 'number' ? v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return (
     <div className="prompt-wrap">
-      <div className="prompt-card board-card card float-in" role="dialog" aria-label={obj.board.title || obj.board.name}>
+      <div {...theme?.root} className={`prompt-card board-card card float-in${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={obj.board.title || obj.board.name}>
+        {theme?.layers}
         <div className="row prompt-head">
           <h2 className="h2 grow prompt-title">{obj.board.title || obj.board.name}</h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={() => game.stores.board.set(null)}>
@@ -91,7 +94,7 @@ export function BoardCard(props: { game: GameSession }) {
         {rows.length === 0 ? (
           <p className="small muted">{t('boardEmpty')}</p>
         ) : (
-          <ol className="board-rows">
+          <ol className={`board-rows${theme ? ' lt-panel' : ''}`}>
             {rows.map((r, i) => (
               <li key={`${r.username}-${i}`} className="board-row">
                 <span className="board-place">{i + 1}</span>

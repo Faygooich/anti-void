@@ -10,7 +10,7 @@ import { setUnlit } from '../ambience/lightingChunk';
 import { DEFAULT_EDITOR_COLORS, editorColors, type EditorColors } from '../editor/editorColors';
 import { createSpriteGeometry, createSpriteMaterial, hasSoftAlpha, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { drawBoard, drawSign, SIGN_FONT, signTexture, type BoardLine, type LookPaint } from './signTexture';
+import { drawBoard, drawSign, SIGN_FONT, signTexture, TEXT_FONT, type BoardLine, type LookPaint } from './signTexture';
 import type { LookResources } from './lookResources';
 import { easeAt } from '../../model/path';
 import type { Ease } from '../../types/interaction';
@@ -388,7 +388,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const text = board ? '' : ObjectView.signText(this.object);
     const { w, h } = this.object.size;
     const looks = ObjectView.looks;
-    const paint: LookPaint = { image: (id) => looks?.image(id) ?? null, family: looks ? looks.family(sign.look.font, SIGN_FONT) : SIGN_FONT };
+    const paint: LookPaint = { image: (id) => looks?.image(id) ?? null, family: looks ? looks.family(sign.look.font, SIGN_FONT) : SIGN_FONT, rowsFamily: looks && board ? looks.family(sign.look.rowsFont, TEXT_FONT) : TEXT_FONT };
     const key = JSON.stringify([sign, text, w, h, board, looks?.version]);
     const draw = (canvas?: HTMLCanvasElement) => (board ? drawBoard(sign, board.title, board.lines, board.empty, w, h, paint, canvas) : drawSign(sign, text, w, h, paint, canvas));
     if (this.sign?.key === key) return;

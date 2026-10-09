@@ -6,7 +6,7 @@ import type { ObjectSign } from '../../types/subspace';
 const PX_PER_M = 220;
 const MAX_PX = 2048;
 export const SIGN_FONT = '"Buccaneer Cyr", "Trebuchet MS", "Ubuntu", sans-serif';
-const TEXT_FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
+export const TEXT_FONT = '"Inter Variable", "Inter", system-ui, sans-serif';
 /** A plate's shorter side counts as this many of a profile's pixels: radius, borders and padding scale with it. */
 const UNITS_ACROSS = 200;
 const BASE_TEXT = '#2c2a27';
@@ -17,6 +17,8 @@ export interface LookPaint {
   image(id: string): CanvasImageSource | null;
   /** The CSS font-family for the canvas. */
   family: string;
+  /** A leaderboard's rows' font-family. */
+  rowsFamily?: string;
 }
 
 interface Box {
@@ -355,7 +357,7 @@ export function drawBoard(sign: ObjectSign, title: string, lines: BoardLine[], e
   ctx.textAlign = 'center';
   ctx.fillText(title, box.x + box.w / 2, box.y + unit * 0.65);
   const size = Math.floor(unit * 0.62);
-  ctx.font = `500 ${size}px ${TEXT_FONT}`;
+  ctx.font = `500 ${size}px ${paint.rowsFamily ?? TEXT_FONT}`;
   const top = box.y + unit * 1.6;
   if (!lines.length) {
     ctx.globalAlpha = 0.55;

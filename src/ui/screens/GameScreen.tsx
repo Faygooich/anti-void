@@ -508,7 +508,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
       <PromptPanel client={client} assets={app.persistence.assets} character={props.character} />
       {!editor.active && <HudPanels huds={game.stores.huds} />}
-      {!editor.active && <BoardCard game={game} />}
+      {!editor.active && <BoardCard game={game} assets={app.persistence.assets} />}
       <AchievementCards game={game} assets={app.persistence.assets} />
       {canEdit && logOpen && <LogicLogPanel game={game} />}
       {canEdit && logOpen && <LiveVarsPanel game={game} docked={editor.active} />}

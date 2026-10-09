@@ -1567,6 +1567,8 @@ export const en: Record<MessageKey, string> = {
   wlSampleC: 'Nothing, thanks',
   wlSampleAsk: 'What is your name?',
   field_windowLook: 'Own window look',
+  boardFontRows: 'Rows',
+  boardLookHint: 'This is how the leaderboard looks on the object and in the window a click opens.',
   signSize: 'Letter size',
   signTab_background: 'Background',
   signTab_colors: 'Colours',

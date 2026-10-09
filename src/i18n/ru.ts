@@ -1584,6 +1584,8 @@ export const ru = {
   wlSampleC: 'Ничего, спасибо',
   wlSampleAsk: 'Как вас зовут?',
   field_windowLook: 'Свой вид окна',
+  boardFontRows: 'Строки',
+  boardLookHint: 'Так выглядит таблица рекордов на объекте и в окне, которое открывается по клику.',
   signSize: 'Размер букв',
   signTab_background: 'Фон',
   signTab_colors: 'Цвета',

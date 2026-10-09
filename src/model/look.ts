@@ -12,8 +12,15 @@ export const lookSchema = z.object({
   panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
   /** 'default': the thing's own face (the heading face on a sign). */
   font: fontRefSchema.default('default'),
+  /** A leaderboard's rows ('default': the interface's text face); its title takes `font`. */
+  rowsFont: fontRefSchema.default('default'),
 });
 export type Look = z.infer<typeof lookSchema>;
+
+/** A leaderboard's plate look as its window's: the same background, colours and panels, its fonts for title and rows. */
+export function boardWindowLook(look: Look): WindowLook {
+  return { background: look.background, colors: look.colors, panels: look.panels, fonts: { title: look.font, text: look.rowsFont, buttons: look.rowsFont } };
+}
 
 /** The texts of a window that each have a font: its title, its text, its buttons (and the answer field). */
 export const WINDOW_FONT_FIELDS = ['title', 'text', 'buttons'] as const;
@@ -58,7 +65,7 @@ export function plainSignLook(): Look {
 
 /** The files a look uses: its pictures and a font of its own. */
 export function lookAssetIds(look: Look): string[] {
-  return [look.background.asset, look.panels.image.asset, fontRefAsset(look.font)].filter((a): a is string => !!a);
+  return [look.background.asset, look.panels.image.asset, fontRefAsset(look.font), fontRefAsset(look.rowsFont)].filter((a): a is string => !!a);
 }
 
 export const signAlign = z.enum(['left', 'center', 'right']);

@@ -2574,6 +2574,17 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .look-theme .prompt-price {
   background: color-mix(in srgb, var(--pf-text) 12%, transparent);
 }
+/* A leaderboard's window in its plate's look: all the places on one panel, in the rows' font. */
+.board-card.look-theme .board-rows.lt-panel {
+  padding: 8px 12px;
+}
+.prompt-card.board-card.look-theme .board-rows {
+  font-family: var(--pf-font-text, var(--font));
+}
+.board-card.look-theme .board-place,
+.board-card.look-theme .board-value {
+  color: inherit;
+}
 /* «Вид окон»: the live window on a stand-in for the room, the controls under it. */
 .wl-stage {
   display: flex;

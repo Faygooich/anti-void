@@ -22,6 +22,9 @@ type SignTab = (typeof SIGN_TABS)[number];
 export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<SignTab>('background');
+  const [fontField, setFontField] = useState<'font' | 'rowsFont'>('font');
+  // A leaderboard draws its places, not a text: only its look is set here.
+  const board = !!props.obj.board;
   const { obj } = props;
   const sign = obj.sign;
   const setSign = (next: ObjectSign | null) => {
@@ -47,8 +50,8 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
   };
   return (
     <Section title={t('section_sign')} right={sign ? <span className="tiny muted">{t('on')}</span> : undefined}>
-      <Toggle label={t('signOn')} checked={!!sign} onChange={(on) => setSign(on ? (obj.sign ?? newSign(t('signNewText'))) : null)} />
-      {sign && (
+      {!board && <Toggle label={t('signOn')} checked={!!sign} onChange={(on) => setSign(on ? (obj.sign ?? newSign(t('signNewText'))) : null)} />}
+      {sign && !board && (
         <>
           <TextField label={t('field_text')} value={sign.text} multiline maxLength={LIMITS.maxText} onChange={(text) => setSign({ ...sign, text })} />
           <span className="tiny muted">{t('hint_substitutions')}</span>
@@ -65,23 +68,39 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
             />
           </div>
           <Slider label={t('signSize')} value={sign.size} min={0.3} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(size) => setSign({ ...sign, size })} />
+        </>
+      )}
+      {sign && (
+        <>
           <Segmented<SignTab> value={tab} onChange={setTab} options={SIGN_TABS.map((value) => ({ value, label: t(`signTab_${value}`) }))} />
           {tab === 'background' && <BackgroundControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
           {tab === 'colors' && <ColorsControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
           {tab === 'panel' && <PanelControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
           {tab === 'font' && (
-            <FontList
-              value={sign.look.font}
-              defaultLabel={t('signFontDefault')}
-              defaultStack={SIGN_FONT}
-              uploadHint={t('signFontUploadHint')}
-              editing={editing}
-              onChange={(font) => setLook({ ...sign.look, font })}
-            />
+            <div className="stack-sm">
+              {board && (
+                <Segmented<'font' | 'rowsFont'>
+                  value={fontField}
+                  onChange={setFontField}
+                  options={[
+                    { value: 'font', label: t('wlFont_title') },
+                    { value: 'rowsFont', label: t('boardFontRows') },
+                  ]}
+                />
+              )}
+              <FontList
+                value={board && fontField === 'rowsFont' ? sign.look.rowsFont : sign.look.font}
+                defaultLabel={board && fontField === 'rowsFont' ? t('wlFontDefault') : t('signFontDefault')}
+                defaultStack={board && fontField === 'rowsFont' ? undefined : SIGN_FONT}
+                uploadHint={t('signFontUploadHint')}
+                editing={editing}
+                onChange={(ref) => setLook({ ...sign.look, [board && fontField === 'rowsFont' ? 'rowsFont' : 'font']: ref })}
+              />
+            </div>
           )}
         </>
       )}
-      <span className="tiny muted">{t('signHint')}</span>
+      <span className="tiny muted">{t(board ? 'boardLookHint' : 'signHint')}</span>
     </Section>
   );
 }
