@@ -466,8 +466,8 @@ html.sketchy {
 }
 
 /* A dark room (AmbienceView's roomIsDark): the HUD's bare words, the ones with no plate under them,
-   turn paper-coloured; words on plates and chips keep their ink. */
-.sketchy .hud[data-dark] :is(.hud-tl > .tiny, .hud-tr > .tiny, .hud-br .btn-ghost),
+   turn paper-coloured; words on plates and chips keep their ink, the menus' items too (they sit on a card). */
+.sketchy .hud[data-dark] :is(.hud-tl > .tiny, .hud-tr > .tiny, .hud-br .btn-ghost:not(.menu-pop *)),
 .sketchy:has(.hud[data-dark]) .chat-open {
   color: var(--bg);
 }
