@@ -29,6 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Из своей Матии можно сделать NPC, который ходит по маршруту, садится и играет эмоции. Объекты плавно двигаются, а лёгкие можно пинать.',
         'Есть шаблоны (правишь один - меняются все копии), запись правила (подвигал объекты, нажал «Стоп» - получил шаги) и готовые рецепты: дверь с ключом, лампа, магазин, викторина, день и ночь и целое кафе.',
         'И ещё комнаты теперь выдают свои достижения, они попадают в новый блок профиля, а таблица лидеров показывает лучших игроков по любой переменной.',
+        'Ещё немного подтянул интерфейс: у уведомлений появились значки, кнопки «Эмоции» и «Музыка» обводятся карандашом при наведении, а выбранный вариант в переключателях переезжает. Редактор теперь по умолчанию в цветах игры (сиреневый можно вернуть в его настройках цветов), а в тёмных комнатах подписи интерфейса стали светлыми и читаются.',
       ],
     },
     en: {
@@ -41,6 +42,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'You can make an NPC out of your own Matia: it walks a route, sits down and plays emotes. Objects move smoothly, and light ones can be kicked around.',
         'There are templates (edit one - all its copies change), rule recording (move objects around, press «Stop» - get the steps) and ready-made recipes: a door with a key, a lamp, a shop, a quiz, day and night and a whole café.',
         'And rooms now give out their own achievements, which go into a new profile block, and a leaderboard shows the best players by any variable.',
+        'I also tidied up the interface a bit: notifications got little signs, the «Emotes» and «Music» buttons get circled in pencil when you hover them, and the chosen option in switches slides over. The editor now uses the game\'s colours by default (the old lilac is back in its colour settings), and in dark rooms the interface captions turn light and stay readable.',
       ],
     },
   },
