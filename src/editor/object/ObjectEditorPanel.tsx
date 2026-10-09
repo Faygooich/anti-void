@@ -440,7 +440,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
       {!(obj.kind === 'wall' && obj.cutout) && <GlowSection obj={obj} set={set} />}
 
-      {!(obj.kind === 'wall' && obj.cutout) && <SignSection obj={obj} set={set} />}
+      {!(obj.kind === 'wall' && obj.cutout) && <SignSection obj={obj} set={set} assets={props.assets} />}
 
       <LoopSoundSection obj={obj} set={set} assets={props.assets} />
 

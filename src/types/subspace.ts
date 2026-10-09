@@ -2,6 +2,7 @@ import type { AssetId, SpriteSheet } from './assets';
 import type { Vec2, Vec3 } from './character';
 import type { Ease, FloorPoint, InteractionAction, InteractionRule, VarDef, VarValue } from './interaction';
 import type { CharacterData } from './character';
+import type { Look } from '../model/look';
 
 /** A rule paused on a "wait" when the room went to sleep: it goes on when the room wakes. */
 export interface SleepingWait {
@@ -113,10 +114,11 @@ interface SubspaceObjectBase {
 
 export interface ObjectSign {
   text: string;
-  color: string;
-  /** null: no plate behind the letters. */
-  background: string | null;
   align: 'left' | 'center' | 'right';
+  /** 0.3…1: how big the letters are next to the largest that fits. */
+  size: number;
+  /** Background, colours, plate and font, set up like a profile's. */
+  look: Look;
 }
 
 export interface ObjectLoop {

@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import { fontRefAsset, fontRefSchema, profileBackgroundSchema, profileColorsSchema, profilePanelsSchema, type ProfileData } from './profile';
+
+/**
+ * A look made like a profile's: a background, colours, a panel style and a font. Things in a room
+ * wear it (a sign; later the menu windows, achievements and boards), set up with the same controls
+ * as a profile. Every field has a default, so a part left out reads as the plain look.
+ */
+export const lookSchema = z.object({
+  background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
+  colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
+  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  /** 'default': the thing's own face (the heading face on a sign). */
+  font: fontRefSchema.default('default'),
+});
+export type Look = z.infer<typeof lookSchema>;
+
+/** The parts of a look the profile shares, so the same controls set both. */
+export type LookParts = Pick<ProfileData, 'background' | 'colors' | 'panels'>;
+
+/** A sign's look before any setting: dark letters on a white plate, as signs always were. */
+export function plainSignLook(): Look {
+  const look = lookSchema.parse({});
+  look.colors = { ...look.colors, panel: '#ffffff', panelOpacity: 1 };
+  look.panels = { ...look.panels, radius: 16, blur: false };
+  return look;
+}
+
+/** The files a look uses: its pictures and a font of its own. */
+export function lookAssetIds(look: Look): string[] {
+  return [look.background.asset, look.panels.image.asset, fontRefAsset(look.font)].filter((a): a is string => !!a);
+}
+
+export const signAlign = z.enum(['left', 'center', 'right']);
+
+/** A sign from before looks (a letter colour and a plate colour) read into one; anything else as it is. */
+export function migrateSign(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || 'look' in raw) return raw;
+  const old = raw as { text?: unknown; color?: unknown; background?: unknown; align?: unknown };
+  const look = plainSignLook();
+  if (typeof old.color === 'string') look.colors.text = old.color.toLowerCase();
+  if (typeof old.background === 'string') look.colors.panel = old.background.toLowerCase();
+  else if (old.background === null) look.panels.style = 'none';
+  return { text: old.text, align: old.align, look };
+}
+
+/** A sign as stored (texts up to `maxText`). */
+export const signSchema = (maxText: number) =>
+  z.preprocess(
+    migrateSign,
+    z.object({
+      text: z.string().max(maxText),
+      align: signAlign.default('center'),
+      /** 0.3…1: how big the letters are next to the largest that fits. */
+      size: z.number().finite().transform((v) => Math.min(1, Math.max(0.3, v))).default(1),
+      look: lookSchema.default(() => plainSignLook()),
+    }),
+  );
+
+/** A new sign with this text. */
+export function newSign(text: string, align: 'left' | 'center' | 'right' = 'center'): { text: string; align: 'left' | 'center' | 'right'; size: number; look: Look } {
+  return { text, align, size: 1, look: plainSignLook() };
+}

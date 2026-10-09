@@ -85,22 +85,22 @@ export const profileColorsSchema = z.object({
  * A font: 'default' (the game's own), 'p:<id>' (one of the ready-made or classic fonts) or
  * 'f:<asset>' (a font file of your own).
  */
-const fontRef = z.string().regex(/^(default|p:[a-z0-9-]{1,40}|f:[0-9a-f]{64})$/);
+export const fontRefSchema = z.string().regex(/^(default|p:[a-z0-9-]{1,40}|f:[0-9a-f]{64})$/);
 export type FontRef = string;
 
 /** Each text of a profile has its own font. */
 export const PROFILE_FONT_FIELDS = ['name', 'caption', 'status', 'heading', 'about', 'buttons'] as const;
 export type ProfileFontField = (typeof PROFILE_FONT_FIELDS)[number];
 export const profileFontsSchema = z.object({
-  name: fontRef.default('default'),
+  name: fontRefSchema.default('default'),
   /** @nick and «На Анти-пустоте с …». */
-  caption: fontRef.default('default'),
-  status: fontRef.default('default'),
+  caption: fontRefSchema.default('default'),
+  status: fontRefSchema.default('default'),
   /** Titles of the blocks («О себе»…). */
-  heading: fontRef.default('default'),
-  about: fontRef.default('default'),
+  heading: fontRefSchema.default('default'),
+  about: fontRefSchema.default('default'),
   /** «Ссылка на профиль», «Редактировать». */
-  buttons: fontRef.default('default'),
+  buttons: fontRefSchema.default('default'),
 });
 
 /** How the panels (the head, «О себе», later blocks) look. */

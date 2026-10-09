@@ -3,6 +3,7 @@ import type { InteractionAction, InteractionCondition, InteractionRule, VarDef, 
 import type { Achievement, SpatialObject, SubspaceObject } from '../types/subspace';
 import { newId } from '../utils/random';
 import { createGlow } from './ambience';
+import { newSign } from './look';
 import { createBoardObject, createLampObject, createSpatialObject } from './subspace';
 
 export const RECIPE_IDS = ['door', 'lamp', 'shop', 'quiz', 'daynight', 'cafe'] as const;
@@ -33,7 +34,7 @@ function plate(id: string, text: string, x: number, z: number, w: number, h: num
   o.id = id;
   o.size = { w, h };
   o.collision = { enabled: true, width: Math.min(w, 1.2), depth: 0.4 };
-  o.sign = { text, color: '#2c2a27', background: '#ffffff', align: 'center' };
+  o.sign = newSign(text);
   o.rules = rules;
   return Object.assign(o, extra);
 }

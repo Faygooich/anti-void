@@ -1,16 +1,34 @@
+import { useState } from 'react';
+import { useApp } from '../../app/App';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
+import { SIGN_FONT } from '../../game/objects/signTexture';
 import { useI18n } from '../../i18n';
+import { newSign, type Look } from '../../model/look';
+import { MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE } from '../../model/profile';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { ObjectLoop, ObjectSign, SubspaceObject } from '../../types/subspace';
+import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing } from '../../ui/looks/LookControls';
 import { Section, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
-import { AudioPickField, ColorField } from './FieldEditor';
+import { isUsableFont, registerFileFont } from '../../ui/profile/fonts';
+import { pickFile } from '../../utils/download';
+import { inspectImage } from '../imageValidation';
+import { AudioPickField } from './FieldEditor';
 
-const NEW_SIGN: ObjectSign = { text: 'Открыто', color: '#2b2b33', background: '#ffffff', align: 'center' };
 const NEW_LOOP: ObjectLoop = { assetId: null, on: true, volume: 0.6, radius: 6 };
 
-/** A live sign: the object shows a text (with {variables}) in the template's heading face instead of its picture. */
-export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void }) {
+const SIGN_TABS = ['background', 'colors', 'panel', 'font'] as const;
+type SignTab = (typeof SIGN_TABS)[number];
+
+/**
+ * A sign: the object shows a text (with {variables}) instead of its picture, on a plate set up
+ * exactly like a profile's: background, colours, plate style and font.
+ */
+export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
   const { t } = useI18n();
+  const app = useApp();
+  const [tab, setTab] = useState<SignTab>('background');
+  const [uploading, setUploading] = useState(false);
   const { obj } = props;
   const sign = obj.sign;
   const setSign = (next: ObjectSign | null) => {
@@ -18,15 +36,69 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
     if (!next) delete o.sign;
     props.set(o);
   };
+  const setLook = (look: Look) => {
+    if (!sign) return;
+    // A background put under a solid plate would not show: the plate turns see-through like a profile's.
+    if (sign.look.background.kind === 'none' && look.background.kind !== 'none' && look.colors.panelOpacity >= 1 && look.panels.style !== 'none' && look.panels.style !== 'outline') {
+      look = { ...look, colors: { ...look.colors, panelOpacity: 0.82 } };
+    }
+    setSign({ ...sign, look });
+  };
+  const editing: LookEditing = {
+    uploading,
+    async pickImage() {
+      const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
+      if (!file) return null;
+      setUploading(true);
+      try {
+        const info = await inspectImage(file);
+        if (!info.ok) {
+          if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
+          else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
+          else app.notify('imageUnreadable', undefined, 'error');
+          return null;
+        }
+        const meta = await props.assets.importFile(file, file.name, 'image');
+        return { id: meta.id, pixelated: Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE };
+      } finally {
+        setUploading(false);
+      }
+    },
+    async pickFont() {
+      const file = await pickFile('.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2');
+      if (!file) return null;
+      if (file.size > MAX_FONT_BYTES) {
+        app.notify('fontTooBig', { mb: Math.round(MAX_FONT_BYTES / 1024 / 1024) }, 'error');
+        return null;
+      }
+      setUploading(true);
+      try {
+        if (!(await isUsableFont(file))) {
+          app.notify('fontUnreadable', undefined, 'error');
+          return null;
+        }
+        const meta = await props.assets.importFile(file, file.name, 'font');
+        await registerFileFont(props.assets, meta.id);
+        return meta.id;
+      } finally {
+        setUploading(false);
+      }
+    },
+  };
+  const words = {
+    profileColorPanel: t('signWord_panel'),
+    profilePanelOpacity: t('signWord_opacity'),
+    profileHardToRead: t('signWord_hardToRead'),
+    profileBgHint: t('signWord_bgHint'),
+    profilePanelBlur: t('signWord_blur'),
+  };
   return (
     <Section title={t('section_sign')} right={sign ? <span className="tiny muted">{t('on')}</span> : undefined}>
-      <Toggle label={t('signOn')} checked={!!sign} onChange={(on) => setSign(on ? { ...NEW_SIGN, ...(obj.sign ?? {}) } : null)} />
+      <Toggle label={t('signOn')} checked={!!sign} onChange={(on) => setSign(on ? (obj.sign ?? newSign(t('signNewText'))) : null)} />
       {sign && (
         <>
           <TextField label={t('field_text')} value={sign.text} multiline maxLength={LIMITS.maxText} onChange={(text) => setSign({ ...sign, text })} />
           <span className="tiny muted">{t('hint_substitutions')}</span>
-          <ColorField label={t('signColor')} value={sign.color} onChange={(color) => setSign({ ...sign, color: color ?? sign.color })} />
-          <ColorField label={t('signBackground')} value={sign.background} auto={t('signNoPlate')} onChange={(background) => setSign({ ...sign, background })} />
           <div className="field">
             <span>{t('signAlign')}</span>
             <Segmented<ObjectSign['align']>
@@ -39,6 +111,21 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
               ]}
             />
           </div>
+          <Slider label={t('signSize')} value={sign.size} min={0.3} max={1} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(size) => setSign({ ...sign, size })} />
+          <Segmented<SignTab> value={tab} onChange={setTab} options={SIGN_TABS.map((value) => ({ value, label: t(`signTab_${value}`) }))} />
+          {tab === 'background' && <BackgroundControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
+          {tab === 'colors' && <ColorsControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
+          {tab === 'panel' && <PanelControls bare look={sign.look} onChange={setLook} editing={editing} words={words} />}
+          {tab === 'font' && (
+            <FontList
+              value={sign.look.font}
+              defaultLabel={t('signFontDefault')}
+              defaultStack={SIGN_FONT}
+              uploadHint={t('signFontUploadHint')}
+              editing={editing}
+              onChange={(font) => setLook({ ...sign.look, font })}
+            />
+          )}
         </>
       )}
       <span className="tiny muted">{t('signHint')}</span>

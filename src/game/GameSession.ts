@@ -38,6 +38,7 @@ import type { BoardLine } from './objects/signTexture';
 import type { HeldItem } from '../types/interaction';
 import { LoopSounds } from './audio/LoopSounds';
 import { ObjectView } from './objects/ObjectView';
+import { LookResources } from './objects/lookResources';
 import { defKey, fillText } from '../interaction/context';
 import { TextureCache } from './rendering/TextureCache';
 import { groundAt } from './room/collision';
@@ -242,6 +243,7 @@ export class GameSession {
     this.loops = new LoopSounds(assets);
     // Live signs fill their text in from the room as this player sees it.
     ObjectView.signText = (o) => this.signText(o);
+    ObjectView.looks = new LookResources(assets);
     ObjectView.boardLines = (o) => boardLines(o, session.client.boards.get()[o.id] ?? []);
     ObjectView.clock = () => session.client.authorityNow();
     this.wireNetwork();

@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
+import { BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { AtLink, MentionText } from '../links/AtLink';
 import { resolveProfile } from '../../model/profiles';
@@ -19,9 +19,10 @@ import { copyText, useBusy, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
-import { fontStack, FONT_GROUPS, isUsableFont, loadPreset, registerFileFont, useProfileFonts } from './fonts';
-import { FrameGuide, PanelFrameGuide } from './guides';
-import { backgroundStyle, hardToRead, PALETTES, panelVars, themeVars } from './looks';
+import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fonts';
+import { FrameGuide } from './guides';
+import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
+import { backgroundStyle, panelVars, themeVars } from './looks';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon, type IconName } from '../icons';
@@ -29,16 +30,9 @@ import { badgesFor, type Badge } from '../../model/badges';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
-/** A picked picture: its asset id and whether it looks like pixel art. */
-type Picked = { id: string; pixelated: boolean };
-
 /** Editing in place: the draft and how to change it. */
-interface Editing {
+interface Editing extends LookEditing {
   onChange(p: ProfileData): void;
-  pickImage(): Promise<Picked | null>;
-  /** Picks a font file of your own: its asset id. */
-  pickFont(): Promise<string | null>;
-  uploading: boolean;
 }
 
 /**
@@ -254,9 +248,9 @@ export function ProfileOverlay() {
               )}
               {tab && !askClose && (
                 <Popover onClose={() => setTab(null)} className="pf-pop-bar">
-                  {tab === 'background' && <BackgroundControls profile={draft} editing={editing!} />}
-                  {tab === 'colors' && <ColorsControls profile={draft} editing={editing!} />}
-                  {tab === 'panels' && <PanelControls profile={draft} editing={editing!} />}
+                  {tab === 'background' && <BackgroundControls look={draft} onChange={(l: ProfileData) => setDraft(l)} editing={editing!} />}
+                  {tab === 'colors' && <ColorsControls look={draft} onChange={(l: ProfileData) => setDraft(l)} editing={editing!} />}
+                  {tab === 'panels' && <PanelControls look={draft} onChange={(l: ProfileData) => setDraft(l)} editing={editing!} />}
                   {tab === 'stickers' && stickerDraft && <StickerControls profile={draft} editing={editing!} stickers={stickerDraft} onStickers={setStickerDraft} assets={app.persistence.assets} />}
                 </Popover>
               )}
@@ -801,218 +795,6 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
   );
 }
 
-function BackgroundControls(props: { profile: ProfileData; editing: Editing }) {
-  const { t } = useI18n();
-  const { profile, editing } = props;
-  const patch = (value: Partial<ProfileData['background']>) => editing.onChange({ ...profile, background: { ...profile.background, ...value } });
-  const bg = profile.background;
-  return (
-    <div className="stack-sm">
-      <span className="h3">{t('profileSecBackground')}</span>
-      <Segmented
-        value={bg.kind}
-        options={[
-          { value: 'none', label: t('profileBgNone') },
-          { value: 'color', label: t('profileBgColor') },
-          { value: 'gradient', label: t('profileBgGradient') },
-          { value: 'image', label: t('profileBgImage') },
-        ]}
-        onChange={(v) => patch({ kind: v })}
-      />
-      {(bg.kind === 'color' || bg.kind === 'gradient') && (
-        <div className="row-wrap">
-          <ColorField label={bg.kind === 'gradient' ? t('profileColorFrom') : t('profileBgColor')} value={bg.color} onChange={(v) => v && patch({ color: v })} />
-          {bg.kind === 'gradient' && <ColorField label={t('profileColorTo')} value={bg.color2} onChange={(v) => v && patch({ color2: v })} />}
-        </div>
-      )}
-      {bg.kind === 'gradient' && <Slider label={t('profileAngle')} value={bg.angle} min={0} max={360} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => patch({ angle: v })} />}
-      {bg.kind === 'image' && (
-        <>
-          <div className="row-wrap">
-            <Button
-              size="sm"
-              disabled={editing.uploading}
-              onClick={async () => {
-                const picked = await editing.pickImage();
-                if (picked) patch({ asset: picked.id, pixelated: picked.pixelated });
-              }}
-            >
-              {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
-            </Button>
-          </div>
-          <span className="tiny muted">{t('profileBgHint')}</span>
-          {bg.asset && <Toggle label={t('profilePixelated')} checked={bg.pixelated} onChange={(v) => patch({ pixelated: v })} />}
-          <Segmented
-            value={bg.fit}
-            options={[
-              { value: 'cover', label: t('profileFitCover') },
-              { value: 'tile', label: t('profileFitTile') },
-            ]}
-            onChange={(v) => patch({ fit: v })}
-          />
-          <Slider label={t('profileDim')} value={bg.dim} min={0} max={0.8} step={0.01} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => patch({ dim: v })} />
-          <Slider label={t('profileBlur')} value={bg.blur} min={0} max={20} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ blur: v })} />
-        </>
-      )}
-    </div>
-  );
-}
-
-function ColorsControls(props: { profile: ProfileData; editing: Editing }) {
-  const { t, lang } = useI18n();
-  const { profile, editing } = props;
-  const patch = (value: Partial<ProfileData['colors']>) => editing.onChange({ ...profile, colors: { ...profile.colors, ...value } });
-  const colors = profile.colors;
-  return (
-    <div className="stack-sm">
-      <span className="h3">{t('profileSecColors')}</span>
-      <div className="pf-palettes">
-        {PALETTES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="pf-palette"
-            style={{
-              background: p.background.kind === 'gradient' ? `linear-gradient(${p.background.angle}deg, ${p.background.color}, ${p.background.color2})` : (p.background.color ?? '#f4f3f0'),
-              color: p.colors.text ?? '#2c2a27',
-            }}
-            onClick={() => editing.onChange({ ...profile, background: { ...profile.background, ...p.background }, colors: { ...p.colors } })}
-          >
-            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#2c2a27' }} />
-            {p.name[lang]}
-          </button>
-        ))}
-      </div>
-      <div className="row-wrap">
-        <ColorField label={t('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch({ text: v })} />
-        <ColorField label={t('profileColorAccent')} value={colors.accent} fallback="#2c2a27" onChange={(v) => patch({ accent: v })} />
-        <ColorField label={t('profileColorPanel')} value={colors.panel} fallback="#ffffff" onChange={(v) => patch({ panel: v })} />
-      </div>
-      {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
-    </div>
-  );
-}
-
-/** How the panels look: a style, its fine tuning, and a 9-slice picture of your own. */
-function PanelControls(props: { profile: ProfileData; editing: Editing }) {
-  const { t } = useI18n();
-  const [guide, setGuide] = useState(false);
-  const { profile, editing } = props;
-  const panels = profile.panels;
-  const patch = (value: Partial<ProfileData['panels']>) => editing.onChange({ ...profile, panels: { ...panels, ...value } });
-  const patchImage = (value: Partial<ProfileData['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
-  const img = panels.image;
-  const tunable = panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
-  return (
-    <div className="stack-sm">
-      <span className="h3">{t('profileSecPanels')}</span>
-      <div className="pf-panel-styles">
-        {PANEL_STYLES.map((style) => (
-          <button key={style} type="button" className="pf-panel-style" aria-pressed={panels.style === style} onClick={() => patch({ style })}>
-            <span className="pf-panel-sample" data-panel-style={style} aria-hidden />
-            {t(`profilePanelStyle_${style}`)}
-          </button>
-        ))}
-      </div>
-      {panels.style !== 'none' && panels.style !== 'outline' && (
-        <Slider
-          label={t('profilePanelOpacity')}
-          value={profile.colors.panelOpacity}
-          min={0}
-          max={1}
-          step={0.01}
-          format={(v) => `${Math.round(v * 100)}%`}
-          onChange={(v) => editing.onChange({ ...profile, colors: { ...profile.colors, panelOpacity: v } })}
-        />
-      )}
-      {hardToRead(profile) && <Note tone="error">{t('profileHardToRead')}</Note>}
-      {tunable && !img.asset && <Slider label={t('profilePanelRadius')} value={panels.radius} min={0} max={32} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ radius: v })} />}
-      {panels.style !== 'none' && !img.asset && (
-        <>
-          <Slider label={t('profilePanelBorder')} value={panels.borderWidth} min={0} max={8} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patch({ borderWidth: v })} />
-          <div className="row-wrap">
-            <ColorField label={t('profilePanelBorderColor')} value={panels.borderColor} fallback="#2c2a27" onChange={(v) => patch({ borderColor: v })} />
-          </div>
-        </>
-      )}
-      {panels.style !== 'none' && (
-        <>
-          <span className="tiny muted">{t('profilePanelShadow')}</span>
-          <Segmented
-            value={panels.shadow}
-            options={[
-              { value: 'none', label: t('profileShadowNone') },
-              { value: 'soft', label: t('profileShadowSoft') },
-              { value: 'hard', label: t('profileShadowHard') },
-            ]}
-            onChange={(v) => patch({ shadow: v })}
-          />
-          <Toggle label={t('profilePanelBlur')} checked={panels.blur} onChange={(v) => patch({ blur: v })} />
-        </>
-      )}
-      <hr className="divider" />
-      <span className="h3">{t('profilePanelImage')}</span>
-      <div className="row-wrap">
-        <Button
-          size="sm"
-          disabled={editing.uploading}
-          onClick={async () => {
-            const picked = await editing.pickImage();
-            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated });
-          }}
-        >
-          {img.asset ? t('profileReplacePicture') : t('profilePickPicture')}
-        </Button>
-        {img.asset && (
-          <Button size="sm" variant="ghost" onClick={() => patchImage({ asset: null })}>
-            {t('remove')}
-          </Button>
-        )}
-      </div>
-      <span className="tiny muted">{t('profilePanelImageHint')}</span>
-      <button type="button" className="link-btn tiny guide-link" onClick={() => setGuide(true)}>
-        {t('guideHowTo')}
-      </button>
-      <PanelFrameGuide open={guide} onClose={() => setGuide(false)} />
-      {img.asset && (
-        <>
-          <Slider label={t('profilePanelSlice')} value={img.slice} min={1} max={128} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patchImage({ slice: v })} />
-          <Slider label={t('profilePanelSliceWidth')} value={img.width} min={1} max={96} step={1} format={(v) => `${Math.round(v)} px`} onChange={(v) => patchImage({ width: v })} />
-          <Segmented
-            value={img.repeat}
-            options={[
-              { value: 'stretch', label: t('profileRepeatStretch') },
-              { value: 'repeat', label: t('profileRepeatRepeat') },
-              { value: 'round', label: t('profileRepeatRound') },
-            ]}
-            onChange={(v) => patchImage({ repeat: v })}
-          />
-          <Toggle label={t('profilePanelFill')} checked={img.fill} onChange={(v) => patchImage({ fill: v })} />
-          <Toggle label={t('profilePixelated')} checked={img.pixelated} onChange={(v) => patchImage({ pixelated: v })} />
-        </>
-      )}
-    </div>
-  );
-}
-
-/** A colour swatch; with `fallback`, null means "the game's own colour" (shown as that, with a reset). */
-function ColorField(props: { label: string; value: string | null; fallback?: string; onChange(v: string | null): void }) {
-  const { t } = useI18n();
-  return (
-    <span className="pf-color">
-      <label className="pf-color-pick">
-        <input type="color" value={props.value ?? props.fallback ?? '#000000'} onChange={(e) => props.onChange(e.target.value)} />
-        <span className="tiny">{props.label}</span>
-      </label>
-      {props.fallback && props.value && (
-        <button type="button" className="link-btn tiny" onClick={() => props.onChange(null)}>
-          {t('profileColorReset')}
-        </button>
-      )}
-    </span>
-  );
-}
-
 /** Each text's font as a CSS variable on the profile (unset: the game's own). */
 function fontVars(p: ProfileData): React.CSSProperties {
   const out: Record<string, string> = {};
@@ -1052,44 +834,7 @@ function FontRow(props: { field: ProfileFontField; scope?: string; pop: Pop; set
 function FontPicker(props: { field: ProfileFontField; profile: ProfileData; editing: Editing }) {
   const { t } = useI18n();
   const { field, profile, editing } = props;
-  const current = profile.fonts[field];
-  useEffect(() => {
-    for (const g of FONT_GROUPS) for (const f of g.fonts) void loadPreset(f.id);
-  }, []);
-  const choose = (ref: FontRef) => editing.onChange({ ...profile, fonts: { ...profile.fonts, [field]: ref } });
-  const own = fontRefAsset(current);
-  const item = (ref: FontRef, label: string, stack: string | null) => (
-    <button key={ref} type="button" className="pf-font-item" aria-pressed={current === ref} style={{ fontFamily: stack ?? 'var(--font)' }} onClick={() => choose(ref)}>
-      <span className="pf-font-name">{label}</span>
-      <span className="pf-font-sample">Абв 12</span>
-    </button>
-  );
-  return (
-    <div className="stack-sm">
-      <span className="h3">{t(`profileFont_${field}`)}</span>
-      <div className="pf-font-list">
-        {item('default', t('profileFontDefault'), null)}
-        {own && item(current, t('profileFontOwn'), fontStack(current))}
-        {FONT_GROUPS.map((g) => (
-          <div key={g.id} className="pf-font-group">
-            <span className="tiny muted">{t(`profileFontGroup_${g.id}`)}</span>
-            {g.fonts.map((f) => item(`p:${f.id}`, f.family, fontStack(`p:${f.id}`)))}
-          </div>
-        ))}
-      </div>
-      <Button
-        size="sm"
-        disabled={editing.uploading}
-        onClick={async () => {
-          const id = await editing.pickFont();
-          if (id) choose(`f:${id}`);
-        }}
-      >
-        {t('profileFontUpload')}
-      </Button>
-      <span className="tiny muted">{t('profileFontUploadHint')}</span>
-    </div>
-  );
+  return <FontList title={t(`profileFont_${field}`)} value={profile.fonts[field]} editing={editing} onChange={(ref) => editing.onChange({ ...profile, fonts: { ...profile.fonts, [field]: ref } })} />;
 }
 
 type BlocksProps = {

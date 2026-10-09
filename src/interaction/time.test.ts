@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAmbience } from '../model/ambience';
+import { newSign } from '../model/look';
 import { ruleSchema, subspaceSchema } from '../model/schemas';
 import { createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
@@ -80,7 +81,7 @@ describe('the format', () => {
     }
     const s = createEmptySubspace('Кафе');
     const sign = createSpatialObject('Вывеска', 0, 0);
-    sign.sign = { text: 'Выручка: {выручка}', color: '#000000', background: null, align: 'center' };
+    sign.sign = newSign('Выручка: {выручка}');
     sign.loop = { assetId: null, on: false, volume: 0.4, radius: 8 };
     s.objects.push(sign);
     s.logic = { savedAt: 5, waits: [{ at: 9, key: 'k', ruleId: 'r', objectId: sign.id, actions: [say('потом')], depth: 0, player: { id: 'p', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false } }] };

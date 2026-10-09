@@ -18,6 +18,7 @@ import type { Achievement } from '../types/subspace';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
+import { signSchema } from './look';
 import { defaultPart } from './character';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
@@ -391,7 +392,7 @@ const objectBase = {
   unbounded: z.boolean().optional(),
   group: z.object({ id: id, name: name }).optional(),
   tags: z.array(z.string().min(1).max(LIMITS.maxTag)).max(LIMITS.maxTags).optional(),
-  sign: z.object({ text: z.string().max(LIMITS.maxText), color: hexColor, background: hexColor.nullable(), align: z.enum(['left', 'center', 'right']) }).optional(),
+  sign: signSchema(LIMITS.maxText).optional(),
   loop: z.object({ assetId: assetId.nullable(), on: z.boolean(), volume: finite(0, 1), radius: finite(0.5, 60) }).optional(),
   temp: z.object({ until: z.number().min(0), from: z.string().max(64) }).optional(),
   link: id.optional(),

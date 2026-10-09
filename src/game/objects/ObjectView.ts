@@ -10,7 +10,8 @@ import { setUnlit } from '../ambience/lightingChunk';
 import { DEFAULT_EDITOR_COLORS, editorColors, type EditorColors } from '../editor/editorColors';
 import { createSpriteGeometry, createSpriteMaterial, hasSoftAlpha, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { drawBoard, drawSign, signTexture, type BoardLine } from './signTexture';
+import { drawBoard, drawSign, SIGN_FONT, signTexture, type BoardLine, type LookPaint } from './signTexture';
+import type { LookResources } from './lookResources';
 import { easeAt } from '../../model/path';
 import type { Ease } from '../../types/interaction';
 
@@ -108,6 +109,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
   static signText: (object: SubspaceObject) => string = (o) => o.sign?.text ?? '';
   /** A leaderboard's title and rows as this player sees them (null: not a board). */
   static boardLines: (object: SubspaceObject) => { title: string; lines: BoardLine[]; empty: string } | null = () => null;
+  /** Pictures and fonts of signs' looks: set by the game, which has the room's files. */
+  static looks: LookResources | null = null;
 
   constructor(
     protected readonly textures: TextureCache,
@@ -384,8 +387,10 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const board = this.object.board ? ObjectView.boardLines(this.object) : null;
     const text = board ? '' : ObjectView.signText(this.object);
     const { w, h } = this.object.size;
-    const key = JSON.stringify([sign, text, w, h, board]);
-    const draw = (canvas?: HTMLCanvasElement) => (board ? drawBoard(sign, board.title, board.lines, board.empty, w, h, canvas) : drawSign(sign, text, w, h, canvas));
+    const looks = ObjectView.looks;
+    const paint: LookPaint = { image: (id) => looks?.image(id) ?? null, family: looks ? looks.family(sign.look.font, SIGN_FONT) : SIGN_FONT };
+    const key = JSON.stringify([sign, text, w, h, board, looks?.version]);
+    const draw = (canvas?: HTMLCanvasElement) => (board ? drawBoard(sign, board.title, board.lines, board.empty, w, h, paint, canvas) : drawSign(sign, text, w, h, paint, canvas));
     if (this.sign?.key === key) return;
     if (!this.sign) {
       // Off the picture it showed: the sign has its own texture.

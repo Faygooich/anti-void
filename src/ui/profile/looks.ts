@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { ProfileData } from '../../model/profile';
+import type { LookParts } from '../../model/look';
 
 type Background = ProfileData['background'];
 type Colors = ProfileData['colors'];
@@ -38,7 +39,7 @@ export function contrast(a: string, b: string): number {
 }
 
 /** Roughly what is behind the text: the panel over the background's middle colour. */
-export function effectiveSurface(p: ProfileData): string {
+export function effectiveSurface(p: LookParts): string {
   const bg = p.background;
   const under = bg.kind === 'color' ? bg.color : bg.kind === 'gradient' ? toHex(rgb(bg.color).map((v, i) => (v + rgb(bg.color2)[i]!) / 2)) : bg.kind === 'image' ? toHex([128 * (1 - bg.dim), 128 * (1 - bg.dim), 128 * (1 - bg.dim)]) : BASE.bg;
   const panel = rgb(p.colors.panel ?? BASE.panel);
@@ -47,7 +48,7 @@ export function effectiveSurface(p: ProfileData): string {
 }
 
 /** True when the text would be hard to read on its panels. */
-export function hardToRead(p: ProfileData): boolean {
+export function hardToRead(p: LookParts): boolean {
   return contrast(p.colors.text ?? BASE.text, effectiveSurface(p)) < 3.5;
 }
 

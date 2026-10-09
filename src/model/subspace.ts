@@ -6,6 +6,7 @@ import { newId } from '../utils/random';
 import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 import { characterAssetIds } from './character';
+import { lookAssetIds, newSign } from './look';
 
 export function createEmptySubspace(name: string): SubspaceData {
   const now = nowIso();
@@ -166,7 +167,7 @@ export function createBoardObject(name: string, x: number, z: number, varName: s
   const o = createSpatialObject(name, x, z);
   o.size = { w: 2, h: 1.6 };
   o.collision = { enabled: true, width: 1.2, depth: 0.3 };
-  o.sign = { text: '', color: '#2c2a27', background: '#ffffff', align: 'left' };
+  o.sign = newSign('', 'left');
   o.board = { name: varName, title: name, top: 5, order: 'desc' };
   return o;
 }
@@ -210,6 +211,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   // An NPC wears a Матия: its pictures go with the world.
   if (obj.npc) for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
   if (obj.loop?.assetId) ids.add(obj.loop.assetId);
+  if (obj.sign) for (const id of lookAssetIds(obj.sign.look)) ids.add(id);
   for (const rule of obj.rules) {
     for (const a of [...rule.actions, ...(rule.else ?? [])]) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);
