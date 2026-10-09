@@ -72,7 +72,7 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
 
 export type DialogState = { kind: 'draft' } | null;
 
-export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'error') => void;
+export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'done' | 'error') => void;
 
 /** A world picked from a .subspace file, waiting for its name and @id on the worlds screen. */
 export interface PendingImport {
@@ -472,7 +472,7 @@ export class AppController {
       await this.persistence.deleteDraft();
       this.draft = null;
       await this.refreshMatias();
-      this.notify('matiaSaved');
+      this.notify('matiaSaved', undefined, 'done');
       this.proceed(intent);
       return true;
     } catch (e) {
@@ -498,7 +498,7 @@ export class AppController {
       await this.api.saveMatia(result.character);
       await this.api.setActiveMatia(result.character.id);
       await this.refreshMatias();
-      this.notify('matiaLoaded');
+      this.notify('matiaLoaded', undefined, 'done');
       this.proceed(intent);
     } catch (e) {
       this.fail(e);
@@ -566,7 +566,7 @@ export class AppController {
       const data = await this.api.subspaceData(s.id);
       const blob = await writeSubspace({ type: 'subspace', character: this.character.get(), subspace: data, version: 1, assets: this.persistence.assets });
       downloadBlob(blob, `${safeFileName(s.name, 'subspace')}${FILE_EXTENSION}`);
-      this.notify('savedToFile');
+      this.notify('savedToFile', undefined, 'done');
     } catch (e) {
       this.fail(e);
     }
@@ -711,7 +711,7 @@ export class AppController {
     const shot = await game.screenshot({ scale: 2, format: 'png', labels: opts.labels, hideMatias: opts.hideMatias });
     const cover = await coverPicture(shot);
     const meta = await this.persistence.assets.importFile(cover, 'cover.jpg', 'image');
-    if (await this.setRoomCover(s.session.client.room.get().id, meta.id)) this.notify('coverSaved');
+    if (await this.setRoomCover(s.session.client.room.get().id, meta.id)) this.notify('coverSaved', undefined, 'done');
   }
 
   /** An @name clicked in any text: that player's profile, or a subspace's card that asks "go in?". */
@@ -1015,7 +1015,7 @@ export class AppController {
       const arrival = this.lastSpot.get(session) ?? s.arrival ?? null;
       session.close();
       this.enterGame(next, character, arrival);
-      this.notify('reconnected');
+      this.notify('reconnected', undefined, 'done');
     };
     job.timer = setTimeout(() => void attempt(), delay);
     delay = Math.min(delay * 2, RECONNECT.maxDelayMs);
@@ -1063,7 +1063,7 @@ export class AppController {
       assets: this.persistence.assets,
     });
     downloadBlob(blob, `${safeFileName(subspace.name, 'subspace')}${FILE_EXTENSION}`);
-    this.notify('savedToFile');
+    this.notify('savedToFile', undefined, 'done');
   }
 
   async replaceSubspaceFromFile(session: NetworkSession, file: File): Promise<void> {
@@ -1072,7 +1072,7 @@ export class AppController {
     if (!result.subspace) return this.notify('fileNoSubspace', undefined, 'error');
     // The room keeps its own id and @id; only the world inside changes.
     session.client.replaceRoom({ ...result.subspace, id: session.client.state.subspace.id });
-    this.notify('fileLoaded');
+    this.notify('fileLoaded', undefined, 'done');
   }
 }
 

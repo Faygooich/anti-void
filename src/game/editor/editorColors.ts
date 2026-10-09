@@ -17,16 +17,19 @@ export interface EditorColors {
   accent: string;
 }
 
+/** The interface's ink (--ink): as the panel's accent it means «the same as the rest of the game». */
+export const INK = '#2c2a27';
+
 export const DEFAULT_EDITOR_COLORS: EditorColors = {
   object: '#7482ee',
   spawn: '#3ecf7a',
   matia: '#ff9d3b',
   arrival: '#e96bd3',
-  accent: '#7482ee',
+  accent: INK,
 };
 
 /** Ready-made colours offered next to the free picker. */
-export const EDITOR_SWATCHES = ['#7482ee', '#ff7eb6', '#e96bd3', '#ff9d3b', '#3ecf7a', '#2fb8d6'] as const;
+export const EDITOR_SWATCHES = [INK, '#7482ee', '#ff7eb6', '#e96bd3', '#ff9d3b', '#3ecf7a', '#2fb8d6'] as const;
 
 const KEY = 'anti-void.editorColors';
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -61,8 +64,13 @@ export function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** The panel's accent as the CSS variables the interface already uses (see styles.css). */
-export function accentVars(hex: string): Record<'--accent' | '--accent-soft' | '--accent-ink', string> {
+/**
+ * The panel's accent as the CSS variables the interface already uses (see styles.css). Ink sets
+ * nothing: the panel then keeps the interface's own tokens, ink with the template's lavender tint
+ * (a tint made of ink would be a dull grey).
+ */
+export function accentVars(hex: string): Partial<Record<'--accent' | '--accent-soft' | '--accent-ink', string>> {
+  if (hex.toLowerCase() === INK) return {};
   const [r, g, b] = hexToRgb(hex);
   // The ink is the accent darkened, readable as text on a light background (#7482ee → about #4d59c4).
   const ink = (c: number) => Math.round(c * 0.68);

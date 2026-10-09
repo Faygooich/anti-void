@@ -35,7 +35,7 @@ function material(color: number, opacity: number): THREE.MeshBasicMaterial {
 }
 
 function labelTexture(text: string, color: number): { texture: THREE.CanvasTexture; aspect: number } {
-  const font = '600 88px "Manrope Variable", system-ui, sans-serif';
+  const font = '600 88px "Inter Variable", system-ui, sans-serif';
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
   ctx.font = font;

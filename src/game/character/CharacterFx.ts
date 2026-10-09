@@ -21,7 +21,7 @@ function glyphTexture(text: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  ctx.font = `800 ${text.length > 1 ? 72 : 92}px Manrope Variable, system-ui, sans-serif`;
+  ctx.font = `800 ${text.length > 1 ? 72 : 92}px "Inter Variable", system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

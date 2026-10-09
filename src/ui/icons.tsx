@@ -191,6 +191,54 @@ const PATHS = {
       <path d="M8.2 3.9l3.9 3.9M10.8 6.5l-6 6-2.3.6.6-2.3 6-6" />
     </>
   ),
+  check: <path d="M3.5 8.5l3 3 6-7" />,
+  // Kinds of object in the editor's list: a picture hung on a nail (wall), a box standing in the room (spatial).
+  kindWall: (
+    <>
+      <path d="M5.5 6L8 3l2.5 3" />
+      <rect x="3" y="6" width="10" height="7.5" rx="1.2" />
+      <path d="M5.2 11.6l2-2.1 1.5 1.4 1.3-1 1.6 1.7" />
+    </>
+  ),
+  kindSpatial: (
+    <>
+      <path d="M8 2.4l5.3 2.9v5.6L8 13.7l-5.3-2.8V5.3z" />
+      <path d="M2.8 5.4L8 8.2l5.2-2.8M8 8.2v5.4" />
+    </>
+  ),
+  // A slightly leaning stroke and a dot under it: drawn by hand, not the font's «!».
+  alert: (
+    <>
+      <path d="M8.4 3.2L7.8 9.6" />
+      <path d="M7.6 12.7h.1" />
+    </>
+  ),
+  copy: (
+    <>
+      <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" />
+      <path d="M10.5 5.5V4A1.5 1.5 0 009 2.5H4A1.5 1.5 0 002.5 4v5A1.5 1.5 0 004 10.5h1.5" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M3 4.5h10M6.5 4.5V3h3v1.5" />
+      <path d="M4.5 4.5l.6 8a1 1 0 001 .9h3.8a1 1 0 001-.9l.6-8" />
+    </>
+  ),
+  // Two objects and the signal going from one to the other.
+  signals: (
+    <>
+      <circle cx="3.5" cy="12" r="1.5" />
+      <circle cx="12.5" cy="4" r="1.5" />
+      <path d="M4.6 10.6C5.8 7 7.6 5.4 10.4 4.6M8.4 3.6l2 1-1 2" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M6.8 9.2l2.4-2.4" />
+      <path d="M7.6 4.9l1-1a2.3 2.3 0 013.3 3.3l-1 1M8.4 11.1l-1 1a2.3 2.3 0 01-3.3-3.3l1-1" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

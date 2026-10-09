@@ -112,7 +112,7 @@ export function ProfileOverlay() {
     setAskClose(false);
     setTab(null);
     setArranging(false);
-    app.notify('profileSaved');
+    app.notify('profileSaved', undefined, 'done');
   };
   const cancel = () => {
     setDraft(null);
@@ -311,7 +311,7 @@ function ProfilePage(props: {
       props.onStickersChange([...view.stickers.filter((s) => !r.archived.includes(s.id)), r.sticker]);
       setPlacing(null);
       setStickersHidden(false);
-      app.notify('stickerStuck');
+      app.notify('stickerStuck', undefined, 'done');
     } finally {
       setPosting(false);
     }
@@ -1417,7 +1417,7 @@ function RoomCard(
   const setCover = async (asset: string | null) => {
     if (!room || !(await app.setRoomCover(room.id, asset))) return;
     props.onRoomsChange({ ...props.view.rooms, [room.id]: { ...room, cover: asset } });
-    app.notify('coverSaved');
+    app.notify('coverSaved', undefined, 'done');
   };
   return (
     <article className="pf-room" data-missing={room ? undefined : ''}>

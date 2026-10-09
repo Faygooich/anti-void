@@ -8,6 +8,7 @@ export const SURFACES = [
   '.card-plain',
   '.btn:not(.btn-ghost)',
   '.chip',
+  '.segmented-thumb',
   '.matia-chip',
   '.toast',
   '.hint-pill',

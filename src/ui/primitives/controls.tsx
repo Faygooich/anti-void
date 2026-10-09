@@ -194,8 +194,35 @@ export function Select<T extends string>(props: { label: string; value: T; optio
 }
 
 export function Segmented<T extends string>(props: { value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const labels = props.options.map((o) => o.label).join('\n');
+  // The chosen part is one plate that rides over to the button pressed, not a fill that jumps.
+  useLayoutEffect(() => {
+    const root = ref.current;
+    const plate = thumb.current;
+    if (!root || !plate) return;
+    const place = () => {
+      const on = root.querySelector<HTMLElement>('button[aria-pressed="true"]');
+      plate.hidden = !on;
+      if (!on) return;
+      plate.style.width = `${on.offsetWidth}px`;
+      plate.style.height = `${on.offsetHeight}px`;
+      plate.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+    };
+    place();
+    // Only a move rides; the first placement must not slide in from the left edge.
+    const ready = requestAnimationFrame(() => (plate.dataset.ready = 'true'));
+    const resize = new ResizeObserver(place);
+    resize.observe(root);
+    return () => {
+      cancelAnimationFrame(ready);
+      resize.disconnect();
+    };
+  }, [props.value, labels]);
   return (
-    <div className="segmented" role="group">
+    <div className="segmented" role="group" ref={ref}>
+      <span className="segmented-thumb" ref={thumb} aria-hidden />
       {props.options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === props.value} onClick={() => props.onChange(o.value)}>
           {o.label}

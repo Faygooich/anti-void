@@ -17,7 +17,7 @@
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--surface);
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .matia-chip .avatar {
   width: 24px;
@@ -32,7 +32,7 @@
   padding: 2px 4px;
   color: var(--ink-soft);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   border-radius: 6px;
   transition: color var(--dur-soft) var(--ease-soft), background var(--dur-soft) var(--ease-soft);
 }
@@ -102,7 +102,7 @@
   background: transparent;
   border-radius: 999px;
   padding: 4px 11px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   cursor: pointer;
   color: var(--ink-soft);
   transition:
@@ -162,16 +162,13 @@
   cursor: pointer;
   transition:
     border-color var(--dur-soft) var(--ease-soft),
-    box-shadow var(--dur-soft) var(--ease-soft),
     transform var(--dur-bounce) var(--ease-bounce);
 }
 .profile-card:hover {
   transform: translateY(calc(var(--hover-lift) * -1));
-  box-shadow: var(--shadow);
 }
 .profile-card[aria-pressed='true'] {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 @media (max-width: 900px) {
@@ -311,7 +308,7 @@
   top: 0;
   will-change: transform;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--text-xs);
   padding: 1px 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
@@ -326,12 +323,11 @@
   max-width: 260px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 13.5px;
+  font-size: var(--text-md);
   padding: 9px 14px;
   border-radius: 16px;
   background: #fff;
   border: 1px solid var(--line);
-  box-shadow: var(--shadow);
 }
 .bubble-inner {
   animation: float-in var(--dur-bounce) var(--ease-bounce) both;
@@ -341,8 +337,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
   border: 1px solid var(--line);
-  font-size: 13px;
-  box-shadow: var(--shadow);
+  font-size: var(--text-sm);
 }
 /* Interface hidden, on a phone: the one way back, barely there. */
 .ui-reveal {
@@ -379,7 +374,6 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow);
   white-space: nowrap;
 }
 .rec-dot {
@@ -421,7 +415,6 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--line);
-  box-shadow: var(--shadow);
   white-space: nowrap;
 }
 .reconnect-pill .spinner {
@@ -462,22 +455,20 @@
   border: 1px solid var(--line-strong);
   background: var(--surface-solid);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   transition:
     border-color var(--dur-soft) var(--ease-soft),
-    background var(--dur-soft) var(--ease-soft),
-    box-shadow var(--dur-soft) var(--ease-soft);
+    background var(--dur-soft) var(--ease-soft);
 }
 .key-slot:hover {
   border-color: rgba(44, 42, 39, 0.22);
 }
 .key-slot:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--accent-soft);
   border-color: var(--accent);
 }
 .key-slot[data-empty='true'] {
@@ -509,7 +500,7 @@
   text-align: center;
 }
 .key-fixed {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -551,15 +542,14 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(244, 243, 240, 0.5);
-  backdrop-filter: blur(2px);
+  /* The same paper as behind a dialog. */
+  background: rgba(244, 243, 240, 0.72);
   cursor: pointer;
 }
 .image-overlay img {
   max-width: min(80vw, 900px);
   max-height: 80vh;
   border-radius: var(--radius);
-  box-shadow: var(--shadow-lift);
 }
 .object-panel .scroll {
   overflow-x: hidden;
@@ -586,12 +576,34 @@
   padding: 6px 8px;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-sm);
   transition: background var(--dur-soft) var(--ease-soft);
 }
 .object-list-item:hover,
 .object-list-item[aria-pressed='true'] {
   background: var(--surface-sunk);
+}
+/* A long name ends in «…» instead of running under the group tag beside it. */
+.object-list-item > .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The object's kind as a small drawn sign (its name is the tooltip). */
+.object-kind {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--muted);
+}
+.object-panel-title {
+  margin: 0;
+  font-size: var(--heading-sm);
+  text-wrap: balance;
+}
+.object-panel-tools {
+  margin-top: -4px;
 }
 /* A temperament's particle with a slot for the owner's own picture. */
 .particle-slot {
@@ -611,6 +623,7 @@
   place-items: center;
   border-radius: 8px;
   background: var(--surface-sunk);
+  /* A glyph drawn as a picture in its 32px tile, not text. */
   font-size: 18px;
   font-weight: 800;
 }
@@ -660,35 +673,706 @@
   outline-offset: -2px;
   border-radius: 4px;
 }
-.rule {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  padding: 10px;
+/*
+ * The logic window: an object's rules, wide, on the left; the room stays in view on the right (its
+ * floor points and pipette still work). The card's outline is drawn round the whole window; the
+ * rules scroll inside it.
+ */
+.logic-window {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: min(560px, calc(100vw - 340px - 64px));
+  padding: 16px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  background: var(--surface-solid);
+  gap: 10px;
+  z-index: 3;
 }
-.rule-step {
+.logic-window-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 0 20px;
+}
+.logic-window-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.logic-window-title .h2 {
+  font-size: var(--heading);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.logic-window-title > span {
+  flex: none;
+}
+.logic-tools {
+  padding: 0 20px;
+}
+.logic-linked {
+  margin: -4px 20px 0;
+}
+.logic-count {
+  font-variant-numeric: tabular-nums;
+}
+.logic-window-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 20px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.logic-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.logic-empty {
+  margin: 6px 2px;
+  max-width: 46ch;
+}
+/* While the logic window is open the log moves over beside it. */
+body:has(.logic-window) .logic-log {
+  left: 592px;
+  width: min(520px, calc(100vw - 592px - 372px));
+}
+
+/* A rule: its card (Когда → Если → То), and its sentence under it. */
+.rule-wrap {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-left: 10px;
-  border-left: 2px solid var(--line);
 }
-.rule-step > .tag {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+.rule {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px 6px 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-solid);
+}
+.rule-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+}
+.rule-head .toggle {
+  flex: none;
+  margin: 0 4px 0 2px;
+}
+.rule-head .toggle > span:first-child:empty {
+  display: none;
+}
+/* A rule's own name, quiet until typed into. */
+.rule-name {
+  min-width: 0;
+  font-weight: 600;
+}
+.rule-head .rule-name:not(:focus):not(:hover) {
+  border-color: transparent;
+  background: transparent;
+}
+.rule-chev .icon {
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.rule-chev[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 10px 6px 8px 8px;
+}
+/* A part of the rule: its word in the margin, in the headings' face; its steps beside it. */
+.rule-part {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.rule-part-word {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-family: var(--font-heading);
+  font-size: var(--heading-sm);
+  line-height: 32px;
+  color: var(--ink);
+}
+.rule-part-word .btn-icon {
+  margin-left: -6px;
+}
+.rule-part-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.rule-part-add,
+.rule-foot {
+  padding-left: 72px;
+}
+.rule-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .rule-item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 8px;
+  gap: 8px;
+  padding: 6px 8px 10px 4px;
+  border-radius: 10px;
   background: var(--surface-sunk);
+}
+.rule-item[data-folded] {
+  padding-bottom: 6px;
+}
+.rule-item > :not(.rule-item-head) {
+  margin-left: 26px;
+}
+.rule-item-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.rule-item-pick {
+  min-width: 0;
+}
+.rule-item-phrase {
+  min-width: 0;
+  padding: 5px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.rule-fold {
+  flex: none;
+  display: inline-flex;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.rule-fold:hover {
+  color: var(--ink);
+}
+.rule-fold .icon {
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.rule-fold[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+.rule-grip {
+  flex: none;
+  display: inline-flex;
+  padding: 5px 2px 5px 4px;
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+.rule-head:hover .rule-grip,
+.rule-item-head:hover .rule-grip,
+[data-sort-dragging] > .rule .rule-grip,
+.rule-item[data-sort-dragging] .rule-grip {
+  opacity: 1;
+}
+/* A step's fields, two to a row; long ones (a text, a menu, a route) take the whole width. */
+.rule-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  align-items: end;
+}
+.rule-field {
+  min-width: 0;
+}
+.rule-field[data-wide] {
+  grid-column: 1 / -1;
+}
+.rule-field .input-num {
+  width: 100%;
+}
+/* The rule read aloud, under its card: a click folds or unfolds the card. */
+.rule-sentence {
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: pretty;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color var(--dur-soft) var(--ease-soft);
+}
+.rule-sentence:hover {
+  color: var(--ink);
+}
+.rule-wrap[data-off] .rule-sentence,
+.rule-wrap[data-off] .rule-name {
+  color: var(--muted);
+}
+.rule-wrap[data-sort-dragging] {
+  background: transparent;
+}
+/* The narrow panel's list of rules: each one's name and sentence, opening the logic window. */
+.rule-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--dur-soft) var(--ease-soft);
+}
+.rule-summary:hover {
+  background: var(--surface-sunk);
+}
+.rule-summary[data-off] strong {
+  color: var(--muted);
+}
+/* The red dot of "Записать" and of the recording bar. */
+.rec-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--calm-error);
+  vertical-align: 0.5px;
+}
+.rec-dot-live {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  animation: rec-blink 1.4s var(--ease-soft) infinite;
+}
+@keyframes rec-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.rec-stop {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+  vertical-align: 0.5px;
+}
+.record-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  translate: -50% 0;
+  width: min(560px, calc(100vw - 340px - 64px));
+  padding: 10px 12px 10px 18px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+.sketchy .record-bar.card {
+  --sk-r: 22px;
+}
+.record-bar-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+/* Linked copies: under the object's form. */
+.linked-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.linked-on {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.linked-hint {
+  display: block;
+}
+/* An achievement's badge: its picture, or the first letter of its name in the headings' face. */
+.ach-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--surface-sunk);
+  font-family: var(--font-heading);
+  line-height: 1;
+  color: var(--ink);
+  overflow: hidden;
+}
+.ach-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.ach-badge img[data-pixelated] {
+  image-rendering: pixelated;
+}
+/* The window of the room's achievements: a row each, badge on the left. */
+.ach-list {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+}
+.ach-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.ach-badge-btn {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  cursor: pointer;
+}
+.ach-badge-btn:hover .ach-badge {
+  outline: 1px dashed var(--line-strong);
+  outline-offset: 2px;
+}
+.ach-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ach-name {
+  font-weight: 600;
+}
+textarea.input.input-compact.ach-desc {
+  height: auto;
+  min-height: 44px;
+  resize: vertical;
+}
+.ach-row-tools {
+  display: flex;
+  flex-direction: column;
+}
+.ach-error {
+  color: var(--calm-error);
+}
+/* "Достижение!": the card at the top of the screen for whoever earned it. */
+.ach-card-wrap {
+  position: absolute;
+  top: 18px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+  z-index: 7;
+}
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, 100%);
+  padding: 12px 18px 12px 14px;
+}
+.sketchy .ach-card.card {
+  --sk-r: 22px;
+}
+.ach-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ach-card-name {
+  font-size: 19px;
+  line-height: 1.2;
+}
+.ach-card-desc {
+  color: var(--ink-soft);
+}
+/* A leaderboard read up close: places, who (with a link to their profile), the value. */
+.board-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.board-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 2px 10px 2px 6px;
+  border-radius: var(--radius-sm);
+}
+.board-row:nth-child(1) {
+  background: var(--accent-soft);
+}
+.board-place {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  text-align: center;
+}
+.board-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Рецепты» in the list of new objects. */
+.recipes-title {
+  margin-top: 14px;
+  font-size: var(--heading-sm);
+}
+
+/* The signal map: the room's wires drawn over the room while editing. */
+.signal-map {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.signal-map-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.signal-wire {
+  opacity: 0.32;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+.signal-wire[data-strong],
+.signal-wire[data-lit] {
+  opacity: 1;
+}
+.signal-wire path {
+  fill: none;
+  stroke-linecap: round;
+}
+.signal-wire-halo {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 5;
+}
+.signal-wire-line {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 5;
+  transition: stroke-width var(--dur-soft) var(--ease-soft);
+}
+.signal-wire[data-lit] .signal-wire-line {
+  stroke-dasharray: none;
+  stroke-width: 2.8;
+}
+.signal-arrow {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.signal-wire-pulse {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.signal-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 9px 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0.6;
+  transition:
+    opacity var(--dur-soft) var(--ease-soft),
+    background var(--dur-soft) var(--ease-soft),
+    color var(--dur-soft) var(--ease-soft);
+}
+.signal-label[data-strong] {
+  opacity: 1;
+}
+.signal-label[data-lit] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .signal-wire-pulse {
+    display: none;
+  }
+  .rec-dot-live {
+    animation: none;
+  }
+}
+/* The action list: a field that opens headed sections with a search on top. */
+.action-picker {
+  position: relative;
+}
+.action-picker-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.action-picker-btn .icon {
+  transform: rotate(90deg);
+  flex: none;
+}
+.action-picker-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.action-picker-list {
+  max-height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.action-picker-head {
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 2px 8px 0;
+}
+/* The logic log: between the chat and the editor's panel, at the bottom. */
+.sketchy .logic-log.card,
+.sketchy .live-vars.card {
+  --sk-r: 14px;
+}
+.logic-log {
+  position: absolute;
+  left: 392px;
+  bottom: 16px;
+  width: min(520px, calc(100vw - 392px - 612px));
+  min-width: 300px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 3;
+}
+.logic-log-waits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 0 8px;
+}
+.logic-log-wait strong {
+  font-variant-numeric: tabular-nums;
+}
+.logic-log-list {
+  max-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+.logic-log-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: inherit;
+  cursor: pointer;
+}
+.logic-log-line:disabled {
+  cursor: default;
+}
+.logic-log-line:hover:not(:disabled) {
+  background: var(--surface-sunk);
+}
+.logic-log-line[data-outcome='fired'] .logic-log-text > span:last-child,
+.logic-log-line[data-outcome='resumed'] .logic-log-text > span:last-child {
+  color: var(--accent-ink, var(--ink));
+  font-weight: 600;
+}
+.logic-log-line[data-bad] .logic-log-text > span:last-child {
+  color: var(--danger, #c0392b);
+  font-weight: 600;
+}
+.logic-log-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .grid-2 {
   display: grid;
@@ -706,7 +1390,7 @@
 }
 .textarea-code {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 11.5px;
+  font-size: var(--text-xs);
   min-height: 90px;
   word-break: break-all;
 }
@@ -741,15 +1425,13 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition:
-    border-color var(--dur-soft) var(--ease-soft),
-    box-shadow var(--dur-soft) var(--ease-soft);
+    border-color var(--dur-soft) var(--ease-soft);
 }
 .world-row:hover {
   border-color: var(--line-strong);
 }
 .world-row[aria-pressed='true'] {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .world-bar {
   gap: 8px;
@@ -760,7 +1442,7 @@
   min-height: 30px;
   margin-left: auto;
   padding: 3px 8px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   border-radius: 999px;
   cursor: pointer;
 }
@@ -916,11 +1598,10 @@ button.matia-chip {
   border-radius: var(--radius-sm);
   background: rgba(calc(44 - 26 * var(--chat-contrast, 0)), calc(42 - 25 * var(--chat-contrast, 0)), calc(39 - 23 * var(--chat-contrast, 0)), calc(0.34 + 0.56 * var(--chat-contrast, 0)));
   color: #fff;
-  backdrop-filter: blur(6px);
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   overflow-x: hidden;
 }
 .chat-line {
@@ -1038,7 +1719,8 @@ button.matia-chip {
 /* The editor's colours: a small card over the top of the editor panel. */
 .editor-colors {
   position: absolute;
-  top: 60px;
+  /* Under the panel's title and its row of tools, so the palette button stays free to close it. */
+  top: 96px;
   left: 8px;
   right: 8px;
   z-index: 6;
@@ -1046,10 +1728,9 @@ button.matia-chip {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: calc(100% - 72px);
+  max-height: calc(100% - 108px);
   overflow-y: auto;
   background: var(--surface-solid);
-  box-shadow: var(--shadow-lift);
 }
 .editor-color-row {
   display: flex;
@@ -1106,7 +1787,7 @@ button.matia-chip {
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--surface-solid) 86%, var(--accent));
   color: var(--accent-ink);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   pointer-events: none;
   animation: drop-in 160ms var(--ease-soft);
@@ -1114,7 +1795,7 @@ button.matia-chip {
 .drop-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--z-drop);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -1127,7 +1808,6 @@ button.matia-chip {
   padding: 14px 22px;
   border-radius: var(--radius);
   background: var(--surface-solid);
-  box-shadow: var(--shadow-lift);
   color: var(--accent-ink);
   font-weight: 600;
   text-align: center;
@@ -1160,7 +1840,6 @@ button.matia-chip {
   z-index: 2;
   transition: none;
   background: var(--surface-solid);
-  box-shadow: var(--shadow-lift);
   cursor: grabbing;
 }
 [data-sort-row][data-sort-settling] {
@@ -1211,24 +1890,23 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   position: fixed;
   top: 16px;
   right: 16px;
-  z-index: 30;
+  z-index: var(--z-sheet);
   width: min(360px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   padding: 14px 16px 12px;
   background: var(--surface-solid);
-  box-shadow: var(--shadow-lift);
 }
 /* Where the card was: the pill that brings it back. */
 .whats-new-btn {
   position: fixed;
   top: 16px;
   right: 16px;
-  z-index: 30;
+  z-index: var(--z-sheet);
 }
 .whats-new-title {
   font-family: var(--font-heading);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--heading-sm);
 }
 .whats-new-x {
   width: 30px;
@@ -1390,6 +2068,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .touch .input,
 .touch select,
 .touch textarea {
+  /* Not a step of the scale: below 16px iOS zooms the page into a field it focuses. */
   font-size: 16px;
 }
 .touch input[type='range'] {
@@ -1472,10 +2151,22 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .touch .chat-log {
   max-height: 76px;
   padding: 6px 9px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .touch .chat-open {
   padding: 6px 14px;
+}
+.touch .logic-log {
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(420px, 46vw);
+  min-width: 0;
+}
+.touch .logic-window {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(8px, env(safe-area-inset-left));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: min(520px, 50vw);
 }
 .touch .object-panel {
   top: max(8px, env(safe-area-inset-top));
@@ -1492,7 +2183,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .touch-use {
   pointer-events: auto;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
   color: var(--ink);
   padding: 10px 20px;
@@ -1516,11 +2207,8 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   border-radius: 50%;
   border: 1px solid var(--line-strong);
   background: var(--surface);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: var(--shadow);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink-soft);
   touch-action: none;
   cursor: pointer;
@@ -1570,8 +2258,6 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   border-radius: 50%;
   border: 1px solid var(--line-strong);
   background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   opacity: 0.55;
   pointer-events: none;
   transition: opacity var(--dur-soft) var(--ease-soft);
@@ -1589,7 +2275,6 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   border-radius: 50%;
   background: var(--surface-solid);
   border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow);
 }
 .joy-base:not([data-active='true']) .joy-knob {
   transition: transform var(--dur-bounce) var(--ease-bounce);
@@ -1603,7 +2288,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   .touch .rotate-hint {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--z-top);
     display: grid;
     place-items: center;
     padding: 24px;
@@ -1664,7 +2349,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 }
 .announce-text {
   font-family: var(--font-heading);
-  font-size: 18px;
+  font-size: var(--heading-sm);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -1693,4 +2378,340 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
+}
+
+/* A rule's menu or question: a card of the interface at the bottom of the screen. */
+.prompt-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  z-index: 6;
+  pointer-events: none;
+}
+.sketchy .prompt-card.card {
+  --sk-r: 20px;
+}
+.prompt-card {
+  pointer-events: auto;
+  width: min(560px, 100%);
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.prompt-head {
+  align-items: flex-start;
+  min-height: 28px;
+}
+.prompt-title {
+  font-size: var(--heading);
+  line-height: 1.2;
+  padding-top: 2px;
+}
+.prompt-text {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.prompt-choices {
+  display: grid;
+  gap: 2px 12px;
+}
+.prompt-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-soft) var(--ease-soft);
+}
+.prompt-choice[data-picked] {
+  background: var(--accent-soft);
+}
+/* The slot on the left where the Матия's face points at the chosen line. */
+.prompt-pointer {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+.prompt-face {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--accent-ink);
+  animation: prompt-face-in 220ms var(--ease-soft);
+}
+.prompt-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+@keyframes prompt-face-in {
+  from {
+    transform: translateX(-6px) scale(0.85);
+    opacity: 0;
+  }
+}
+.prompt-label {
+  flex: 1;
+}
+.prompt-price {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--surface-sunk);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.prompt-image {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.prompt-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prompt-keys {
+  align-self: flex-end;
+}
+.touch .prompt-wrap {
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+/* Live variables: beside the editor's panel (docked), or at the right while playing. */
+.live-vars {
+  position: absolute;
+  right: 16px;
+  top: 96px;
+  width: 220px;
+  max-height: min(62vh, 560px);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 3;
+  border-radius: 14px;
+  --sk-r: 14px;
+}
+.live-vars .segmented {
+  align-self: stretch;
+}
+.live-vars .segmented button {
+  flex: 1;
+  padding: 2px 8px;
+  font-size: var(--text-xs);
+}
+.live-vars .btn-icon {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+}
+.live-vars[data-docked] {
+  right: 372px;
+  top: 16px;
+}
+.live-vars-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.live-vars-list .stack-sm {
+  gap: 3px;
+}
+.live-vars-player > strong {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.live-vars-player + .live-vars-player {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.live-var {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+.live-var .toggle {
+  font-size: var(--text-xs);
+}
+.live-var-input {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.live-var-input[data-unset] {
+  color: var(--muted);
+}
+/* A compact field for narrow places: the variable list and the live panel. */
+.input.input-compact,
+.sketchy .input.input-compact {
+  min-height: 0;
+  height: 26px;
+  line-height: 20px;
+  padding: 2px 8px;
+  font-size: var(--text-sm);
+  border-radius: 8px;
+  --sk-r: 8px;
+}
+select.input.input-compact {
+  padding-right: 4px;
+}
+.var-def {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.var-def:last-child {
+  border-bottom: 0;
+}
+.var-def-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.var-def-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-md);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.var-value {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 190px;
+  flex: none;
+}
+.var-value select {
+  width: 78px;
+  flex: none;
+}
+.var-def-remove {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 2px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.var-def-remove:hover {
+  color: var(--calm-error);
+}
+.var-def-desc {
+  color: var(--muted);
+}
+.var-def-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.var-def-foot .toggle {
+  flex: 1;
+}
+.var-defs {
+  max-height: 46vh;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sketchy .dialog:has(.var-defs) {
+  --sk-r: 16px;
+}
+.menu-button-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--surface-sunk);
+}
+.var-icon {
+  font-weight: 700;
+  font-size: var(--text-xs);
+  letter-spacing: -0.02em;
+}
+.guest-mode-pill {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  z-index: 4;
+}
+.touch .live-vars[data-docked] {
+  right: calc(min(340px, 48vw) + 16px);
+  width: min(200px, 30vw);
+}
+
+/* Rules' panels at the top of the screen: a score, a countdown, a bar filling up. */
+.hud-panels {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: min(720px, calc(100vw - 32px));
+  pointer-events: none;
+  z-index: 2;
+}
+.hud-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  font-size: var(--text-md);
+  --sk-r: 14px;
+}
+.hud-count {
+  font-variant-numeric: tabular-nums;
+}
+.hud-bar {
+  display: block;
+  width: 120px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-sunk);
+  overflow: hidden;
+}
+.hud-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms linear;
 }

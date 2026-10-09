@@ -23,7 +23,7 @@ import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd'
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
-import { Button, Select, Slider } from '../primitives/controls';
+import { Button, Segmented, Select, Slider } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { canManage } from '../../types/player';
@@ -39,6 +39,8 @@ import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
+import { PencilLoop } from '../sketch/PencilLoop';
+import { roomIsDark } from '../../game/ambience/AmbienceView';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
@@ -117,6 +119,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const client = session.client;
   const hint = useStore(game.stores.interactHint);
   const image = useStore(game.stores.image);
+  const roomDark = useStore(roomIsDark);
   const editor = useStore(game.stores.editor);
   const activity = useStore(game.stores.activity);
   const room = useStore(client.room);
@@ -313,7 +316,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <WorldLabels stores={game.stores} />
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
-      <div className="hud" data-idle={quiet} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
+      <div className="hud" data-idle={quiet} data-dark={roomDark || undefined} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
           <div className="chip hud-your-matia">
             <span className="muted">{t('yourMatia')}:</span> <strong className="matia-name" style={{ fontWeight: 500 }}>{props.character.name}</strong>
@@ -347,11 +350,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               )}
               <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen}>
                 {t('emotes')}
+                <PencilLoop />
               </Button>
             </div>
             <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
               {music.playing && <Icon name="note" />}
               {t('music')}
+              <PencilLoop hand={1} />
             </Button>
             {canEdit && (
               <Button variant="primary" onClick={() => openEditor(client.state.subspace.objects.length ? 'list' : 'choose')}>
@@ -402,13 +407,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   </div>
                   <div className="stack-sm" style={{ padding: '4px 8px' }}>
                     <span className="tiny muted">{t('frameRate')}</span>
-                    <div className="segmented">
-                      {FRAME_RATE_CAPS.map((c) => (
-                        <button key={c} type="button" aria-pressed={fpsCap === c} onClick={() => setFrameRate(c)}>
-                          {t(`frameRate_${c}`)}
-                        </button>
-                      ))}
-                    </div>
+                    <Segmented value={fpsCap} options={FRAME_RATE_CAPS.map((c) => ({ value: c, label: t(`frameRate_${c}`) }))} onChange={setFrameRate} />
                   </div>
                   <div className="stack-sm" style={{ padding: '4px 8px' }}>
                     <Select<WallFadeMode>
@@ -432,13 +431,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                       <hr className="divider" />
                       <div className="stack-sm" style={{ padding: '4px 8px' }}>
                         <span className="tiny muted">{t('touchControls')}</span>
-                        <div className="segmented">
-                          {TOUCH_MODES.map((m) => (
-                            <button key={m} type="button" aria-pressed={touchMode === m} onClick={() => setTouchControls(m)}>
-                              {t(`touchControls_${m}`)}
-                            </button>
-                          ))}
-                        </div>
+                        <Segmented value={touchMode} options={TOUCH_MODES.map((m) => ({ value: m, label: t(`touchControls_${m}`) }))} onChange={setTouchControls} />
                       </div>
                       {document.fullscreenEnabled && (
                         <Button variant="ghost" onClick={closeMenu(enterFullscreen)}>

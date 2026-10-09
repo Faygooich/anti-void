@@ -1,6 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { Icon, type IconName } from '../icons';
 
-export type ToastTone = 'info' | 'error';
+/** info is a plain note, done says something worked (saved, loaded, back online), error that it did not. */
+export type ToastTone = 'info' | 'done' | 'error';
+
+const TONE_ICON: Partial<Record<ToastTone, IconName>> = { done: 'check', error: 'alert' };
 
 interface ToastItem {
   id: number;
@@ -34,6 +38,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="toasts" aria-live="polite">
         {items.map((t) => (
           <div key={t.id} className={`toast ${t.leaving ? 'float-out' : 'float-in'}`} data-tone={t.tone}>
+            {TONE_ICON[t.tone] && <Icon name={TONE_ICON[t.tone]!} className="toast-icon" />}
             {t.text}
           </div>
         ))}

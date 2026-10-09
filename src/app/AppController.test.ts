@@ -80,7 +80,7 @@ describe('AppController reconnect', () => {
     expect(screen(app)).toMatchObject({ name: 'game', session: second.session, arrival: { x: 2, z: -3 } });
     expect(app.reconnecting.get()).toBe(false);
     expect(first.client.closed).toBe(true);
-    expect(notify).toHaveBeenCalledWith('reconnected');
+    expect(notify).toHaveBeenCalledWith('reconnected', undefined, 'done');
     expect(notify).not.toHaveBeenCalledWith('connectionLost', undefined, 'error');
   });
 

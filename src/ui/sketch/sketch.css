@@ -1,12 +1,10 @@
-@import '@fontsource-variable/inter';
-
 /*
  * The author's own look («мой шаблон меню.ai») for the whole interface: Inter for text, Buccaneer Cyr
  * for headings and for anything creative (a Матия's name), flat shapes with a thin hand-drawn outline,
  * no glass, blur or shadow, and only paper, ink, grey and the pale lavender of the template's swatch.
- * It sits on top of styles.css / layout.css: the rules there still lay things out, this file decides
- * how they look (html carries .sketchy). The outlines are drawn by surfaces.ts onto [data-sk] elements.
- * Buccaneer lacks — @ # … %: those fall back to the next font of the stack.
+ * It sits on top of styles.css / layout.css: the rules there lay things out and hold the colour and
+ * font tokens, this file decides how things look (html carries .sketchy). The outlines are drawn by
+ * surfaces.ts onto [data-sk] elements.
  */
 @font-face {
   font-family: 'Buccaneer Cyr';
@@ -16,26 +14,8 @@
   font-display: swap;
 }
 
+/* The tokens themselves live in styles.css :root. */
 html.sketchy {
-  --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-heading: 'Buccaneer Cyr', 'Trebuchet MS', 'Ubuntu', var(--font);
-  --ink-soft: #55524d;
-  --muted: #7c7c7c;
-  --line: #dedbd6;
-  --line-strong: #bcbcbc;
-  --surface: #ffffff;
-  --surface-solid: #ffffff;
-  --surface-sunk: rgba(44, 42, 39, 0.045);
-  /* No accent colour of its own: what the old periwinkle marked is now ink, and its tint the swatch's lavender. */
-  --accent: #2c2a27;
-  --accent-soft: #e8eaf7;
-  --accent-ink: #2c2a27;
-  --shadow: none;
-  --shadow-lift: none;
-  /* The outline of a plate: fill, line, line under the pointer. */
-  --sk-fill: #ffffff;
-  --sk-stroke: #bcbcbc;
-  --sk-stroke-hover: #8f8c88;
   font-family: var(--font);
   font-synthesis: none;
 }
@@ -58,9 +38,6 @@ html.sketchy {
   isolation: isolate;
   background: transparent !important;
   border-color: transparent !important;
-  box-shadow: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }
 .sketchy [data-sk='1']::before,
 .sketchy [data-sk='1']::after {
@@ -94,9 +71,6 @@ html.sketchy {
 .sketchy [data-sk='flat'] {
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Corners where the old radius is not the template's. */
@@ -124,18 +98,20 @@ html.sketchy {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
-.sketchy [data-sk='1']:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 3px;
+/* Where the keyboard is: a pencil dash round it, the one ring of the interface that is not a clean line.
+   A player's own page draws it in their text colour (--focus-ink), so it shows on a dark theme too. */
+.sketchy :is(button, a[href], summary, select, [tabindex]:not([tabindex='-1'])):focus-visible {
+  outline: 1.5px dashed var(--focus-ink, var(--ink));
+  outline-offset: 4px;
+}
+.sketchy .pf-theme {
+  --focus-ink: var(--pf-text);
 }
 
 /* ── buttons ──────────────────────────────────────────────────── */
 .sketchy .btn {
   --sk-r: 999px;
   font-weight: 400;
-}
-.sketchy .btn:hover:not(:disabled) {
-  box-shadow: none;
 }
 /* Accent, which is the ink everywhere but in the editor (the player's colour there). */
 .sketchy .btn-primary,
@@ -156,11 +132,11 @@ html.sketchy {
 }
 .sketchy .btn-big {
   min-height: 56px;
-  font-size: 16.5px;
+  font-size: var(--text-lg);
 }
 .sketchy .link-btn {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .sketchy .link-btn:hover {
   color: var(--ink);
@@ -177,37 +153,100 @@ html.sketchy {
 .sketchy .input:focus,
 .sketchy .slider > .slider-value:focus {
   border-color: var(--ink);
-  box-shadow: none;
   outline: none;
 }
 .sketchy input[type='range']::-webkit-slider-thumb,
 .sketchy input[type='range']::-moz-range-thumb {
-  box-shadow: none;
   background: #fff;
   border: 1px solid var(--ink);
 }
 .sketchy .toggle .track {
   background: var(--line-strong);
 }
-.sketchy .toggle .track::after {
-  box-shadow: none;
-}
 /* Accent, not ink: outside the editor the accent is the ink, inside it is the player's colour. */
 .sketchy .toggle input:checked + .track {
   background: var(--accent);
 }
 .sketchy .toggle input:focus-visible + .track {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
+  outline: 1.5px dashed var(--ink);
+  outline-offset: 4px;
 }
 .sketchy .segmented {
+  position: relative;
+  isolation: isolate;
   background: transparent;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
 }
+.sketchy .segmented button {
+  position: relative;
+  z-index: 1;
+}
 .sketchy .segmented button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--bg);
-  box-shadow: none;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+/* The chosen part: a lavender plate in an ink line (as a chosen chip anywhere else) that rides over to
+   the button pressed. Placed by Segmented; in the editor the fill is the player's colour, faint. */
+.sketchy .segmented-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  --sk-r: 999px;
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+.sketchy .segmented-thumb[data-ready] {
+  transition:
+    transform var(--dur-bounce) var(--ease-bounce),
+    width var(--dur-bounce) var(--ease-bounce);
+}
+.segmented-thumb[hidden] {
+  display: none;
+}
+
+/* A text button of the HUD gets circled in pencil under the pointer, and stays circled while its menu is open. */
+.sketchy .hud-br .btn-ghost {
+  position: relative;
+}
+.sketchy .hud-br .btn-ghost:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+.pencil-loop {
+  position: absolute;
+  left: -6px;
+  top: -4px;
+  width: calc(100% + 12px);
+  height: calc(100% + 8px);
+  overflow: visible;
+  pointer-events: none;
+}
+.pencil-loop path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 380ms var(--ease-soft);
+}
+.btn[aria-expanded='true'] > .pencil-loop path {
+  stroke-dashoffset: 0;
+}
+@media (hover: hover) {
+  .btn:hover:not(:disabled) > .pencil-loop path {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pencil-loop path,
+  .sketchy .segmented-thumb[data-ready] {
+    transition: none;
+  }
 }
 .sketchy .section > button {
   font-weight: 500;
@@ -236,6 +275,18 @@ html.sketchy {
   --sk-fill: var(--ink);
   --sk-stroke: var(--ink);
   color: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* A check when something worked, a «!» when it did not (see Toasts.tsx); a plain note has none. */
+.toast-icon {
+  flex: none;
+  align-self: flex-start;
+  width: 1.05em;
+  height: 1.05em;
+  /* On the first line's middle when a long toast wraps (line-height 1.5). */
+  margin-top: 0.22em;
 }
 .sketchy .toast[data-tone='error'] {
   --sk-fill: #fff;
@@ -247,11 +298,6 @@ html.sketchy {
 }
 
 /* ── dialogs: the outline round the whole card, the scrolling inside it ───────────────── */
-.sketchy .dialog-backdrop {
-  background: rgba(244, 243, 240, 0.72);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
 .sketchy .card.dialog {
   display: flex;
   flex-direction: column;
@@ -289,10 +335,10 @@ html.sketchy {
   gap: 4.2px;
   padding: 5.6px 16px 5.6px 16.8px;
   margin-bottom: 18px;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .sketchy .matia-chip .matia-name {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 /* The swatch is a pebble, not a rounded square. */
 .sketchy .matia-chip .matia-chip-avatar {
@@ -310,7 +356,7 @@ html.sketchy {
   margin-top: 14.5px;
 }
 .sketchy .home > .row-wrap > .muted {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .sketchy .home > .tiny {
   margin-top: 16px;
@@ -341,14 +387,14 @@ html.sketchy {
   align-self: center;
   margin-bottom: 4px;
   font-family: var(--font-heading);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: normal;
   font-weight: 400;
   /* The grey of "Что нового?" - the author's call, the artboard has it dark. */
   color: var(--muted);
 }
 .sketchy .gb-preview .matia-name {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 
 /* "Что нового?" in the corner, and the card it opens. */
@@ -356,11 +402,11 @@ html.sketchy {
   position: fixed;
   min-height: 37px;
   padding: 0 14.5px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 .sketchy .whats-new-title {
-  font-size: 18px;
+  font-size: var(--heading-sm);
   line-height: 1.25;
 }
 .sketchy .whats-new {
@@ -370,12 +416,12 @@ html.sketchy {
 
 /* ── names of Матии: Buccaneer, a size that stays readable ───────────────────────────── */
 .sketchy .label.matia-name {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .sketchy .chip .matia-name,
 .sketchy .chat-line .matia-name,
 .sketchy .tab-row-name.matia-name {
-  font-size: 13.5px;
+  font-size: var(--text-md);
 }
 .sketchy .chat-line .matia-name {
   font-weight: 400;
@@ -405,8 +451,6 @@ html.sketchy {
   border: 1px solid var(--line-strong);
   border-radius: 20px;
   color: var(--ink);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .sketchy .chat-line {
   text-shadow: none;
@@ -419,6 +463,23 @@ html.sketchy {
 }
 .sketchy .chat-open {
   background: transparent;
+}
+
+/* A dark room (AmbienceView's roomIsDark): the HUD's bare words, the ones with no plate under them,
+   turn paper-coloured; words on plates and chips keep their ink. */
+.sketchy .hud[data-dark] :is(.hud-tl > .tiny, .hud-tr > .tiny, .hud-br .btn-ghost),
+.sketchy:has(.hud[data-dark]) .chat-open {
+  color: var(--bg);
+}
+.sketchy .hud[data-dark] :is(.hud-tl > .muted, .hud-tr > .muted),
+.sketchy:has(.hud[data-dark]) .chat-open {
+  opacity: 0.85;
+}
+.sketchy .hud[data-dark] .pencil-loop path {
+  stroke: var(--bg);
+}
+.sketchy:has(.hud[data-dark]) .chat-open .kbd {
+  border-color: currentColor;
 }
 .sketchy .gb-entry {
   background: transparent;

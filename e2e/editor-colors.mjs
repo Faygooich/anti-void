@@ -100,6 +100,8 @@ await sleep(1200);
 let d = await drawn();
 log('default', d, await panelAccent());
 if (!d.markers.includes('7482ee')) fail(`default object marker is not blue: ${d.markers}`);
+// The panel itself is the interface's ink by default (its tint the lavender), only the markers are coloured.
+if ((await panelAccent()) !== '#2c2a27') fail(`default panel accent is ${await panelAccent()}, not ink`);
 if (d.tint !== 'dde6ff') log('note: default tint', d.tint);
 await shot('01-default');
 

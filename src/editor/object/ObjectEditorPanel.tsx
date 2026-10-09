@@ -566,10 +566,9 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
 
   return (
     <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties}>
-      <div className="row">
-        <h2 className="h2 grow" style={{ fontSize: 17 }}>
-          {choosing ? t('chooseObjectKind') : tab === 'room' ? t('roomLook') : t('objectsList')}
-        </h2>
+      {/* The title has a line of its own: beside the tools it broke into two to four lines. */}
+      <h2 className="h2 object-panel-title">{choosing ? t('chooseObjectKind') : tab === 'room' ? t('roomLook') : t('objectsList')}</h2>
+      <div className="row object-panel-tools">
         <Button
           variant={colorsOpen ? 'accent' : 'ghost'}
           className="btn-icon"
@@ -581,6 +580,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         >
           <Icon name="palette" />
         </Button>
+        <span className="grow" />
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
         </Button>
@@ -668,7 +668,9 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                 <span className="dot" style={{ background: o.visible ? 'var(--accent)' : 'var(--line-strong)' }} />
                 <span className="grow">{o.name}</span>
                 {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
-                <span className="tiny muted">{t(`kind_${o.kind}`)}</span>
+                <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)}>
+                  <Icon name={o.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
+                </span>
                 {objects.length > 1 && (
                   <span className="object-list-grip" title={t('objectDragHint')} {...sort.handleProps(i)}>
                     <Icon name="grip" />
