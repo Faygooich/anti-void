@@ -92,6 +92,8 @@ export const CODE_EMOTE_IDS = [
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
   // Церетэл (admin only)
   'behold', 'poof', 'selfApplause', 'beckon', 'coinFlip', 'crown',
+  // Логика: what rules ask of any Матия
+  'sitDown', 'lieDown', 'drink',
 ] as const;
 export type CodeEmoteId = (typeof CODE_EMOTE_IDS)[number];
 export type EmoteId = CodeEmoteId | (typeof KEYED_EMOTE_IDS)[number];
@@ -104,6 +106,11 @@ export const EMOTE_IDS = [
   ...CODE_EMOTE_IDS,
   ...(KEYED_EMOTE_IDS as readonly string[]).filter((id) => !(CODE_EMOTE_IDS as readonly string[]).includes(id)),
 ] as unknown as readonly [EmoteId, ...EmoteId[]];
+
+/** Whether a string (from a rule, a file) is an emote this build knows. */
+export function isEmoteId(id: string): id is EmoteId {
+  return (EMOTE_IDS as readonly string[]).includes(id);
+}
 
 /**
  * What a player is busy with in the interface — the room editor, writing in a guestbook, reading

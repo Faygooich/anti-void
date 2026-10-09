@@ -12,6 +12,10 @@ export type FieldSpec<T> = {
   label: MessageKey;
   /** Shown only while this switch of the same step is on (a custom arrival's X and Z). */
   when?: Extract<keyof T, string>;
+  /** Shown only while these fields of the same step hold these values (a zone's radius for a circle). */
+  whenValue?: Partial<Record<Extract<keyof T, string>, string>>;
+  /** Shown only while this says so (for what `when` and `whenValue` can't say). */
+  visible?(value: T): boolean;
 } & (
   | { kind: 'text'; multiline?: boolean; maxLength: number }
   | { kind: 'number'; min: number; max: number; step: number }
@@ -21,6 +25,22 @@ export type FieldSpec<T> = {
   | { kind: 'varValue' }
   /** `auto`: the value may be null, shown as a switch with this label (the sky's colour, the kind's own...). */
   | { kind: 'color'; auto?: MessageKey }
+  /** A signal's name, typed or picked from the ones the room already uses. */
+  | { kind: 'signal' }
+  /** A variable's name, picked from the owner's list for the scope in field `scopeKey`. */
+  | { kind: 'varName'; scopeKey: Extract<keyof T, string> }
+  /** Another variable (scope and name). */
+  | { kind: 'varRef' }
+  /** The buttons of a menu. */
+  | { kind: 'menuButtons' }
+  /** One object of the room (picked from a list or with a pipette). */
+  | { kind: 'objectRef' }
+  /** Points on the floor, placed by clicks one after another. */
+  | { kind: 'route' }
+  /** An emote id, picked from all emotes. */
+  | { kind: 'emote' }
+  /** One of the subspace's achievements (by id). */
+  | { kind: 'achievement' }
 );
 
 export const TOGGLE_OPTIONS = [
@@ -37,5 +57,14 @@ export const AUDIENCE_OPTIONS = [
 export const VAR_OP_OPTIONS = [
   { value: 'set', label: 'op_set' },
   { value: 'add', label: 'op_add' },
+  { value: 'sub', label: 'op_sub' },
+  { value: 'mul', label: 'op_mul' },
+  { value: 'random', label: 'op_random' },
   { value: 'toggle', label: 'op_toggle' },
+] as const satisfies readonly { value: string; label: MessageKey }[];
+
+export const VAR_SCOPE_OPTIONS = [
+  { value: 'player', label: 'scope_player' },
+  { value: 'subspace', label: 'scope_subspace' },
+  { value: 'local', label: 'scope_local' },
 ] as const satisfies readonly { value: string; label: MessageKey }[];

@@ -7,11 +7,11 @@ import type { SubspaceObject } from '../../types/subspace';
 import { round } from './SpawnSection';
 import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
 
-type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'moveObject' | 'goToSubspace' | 'showText' }>;
+type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'moveObject' | 'goToSubspace' | 'showText' | 'spawnCopy' | 'walkTo' }>;
 
 /** The actions whose fields are a place in the room (a line of text only when it is shown at a point). */
 export function isPointAction(a: InteractionAction): a is PointAction {
-  return a.type === 'moveMatia' || a.type === 'moveObject' || a.type === 'goToSubspace' || (a.type === 'showText' && !!a.atPoint);
+  return a.type === 'moveMatia' || a.type === 'moveObject' || a.type === 'goToSubspace' || a.type === 'spawnCopy' || a.type === 'walkTo' || (a.type === 'showText' && !!a.atPoint);
 }
 
 /**
@@ -38,6 +38,15 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     const to = { x: from.x + (a.x ?? 0), y: from.y + (a.y ?? 0), z: from.z + (a.z ?? 0) };
     marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_showText'), tone: 'object' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_showText'), tone: 'object' };
     // A click on the floor sets where it hangs across the room; the height stays as typed.
+    pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
+  } else if (a.type === 'walkTo') {
+    const from = a.relative ? objectFloorPosition(obj, room) : { x: 0, z: 0 };
+    marker = { kind: 'floor', x: from.x + a.x, z: from.z + a.z, label: t('action_walkTo'), tone: 'matia' };
+    pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
+  } else if (a.type === 'spawnCopy') {
+    // Where the copy appears: on the floor, measured from this object (or from the room's centre).
+    const from = a.relative ? objectFloorPosition(obj, room) : { x: 0, z: 0 };
+    marker = { kind: 'floor', x: from.x + a.x, z: from.z + a.z, label: t('action_spawnCopy'), tone: 'object' };
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
   } else if (a.type === 'goToSubspace') {
     if (a.customArrival && !a.toMenu) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };

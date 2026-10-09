@@ -87,6 +87,27 @@ describe('EditHistory', () => {
     expect(xOf(state, box.id)).toBe(0);
   });
 
+  it('the same things edited together again, quickly, stay one step', () => {
+    vi.useFakeTimers();
+    const { state, history, client } = room();
+    const a = createSpatialObject('a', 0, 0);
+    const b = createSpatialObject('b', 1, 0);
+    client.create(a);
+    client.create(b);
+    vi.advanceTimersByTime(2000);
+    for (const x of [2, 3, 4]) {
+      history.together(() => {
+        client.update(moved(a, x));
+        client.update(moved(b, x + 1));
+      });
+      vi.advanceTimersByTime(100);
+    }
+    expect(history.depth.get().undo).toBe(3);
+    history.undo();
+    expect(xOf(state, a.id)).toBe(0);
+    expect(xOf(state, b.id)).toBe(1);
+  });
+
   it('takes back everything done together in one step', () => {
     vi.useFakeTimers();
     const { state, history, client } = room();

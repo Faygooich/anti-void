@@ -3,6 +3,8 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { GameStores } from '../GameStores';
 
 const CHIME_NOTES = [659.25, 987.77];
+/** A finished countdown or bar stays this long, so "0" is seen. */
+export const HUD_LINGER_MS = 1200;
 const CHIME_SECONDS = 0.9;
 /** Sounds of one object playing at once: a new one past this cuts the oldest short. */
 const VOICES_PER_SOURCE = 2;
@@ -60,6 +62,18 @@ export class FxPlayer {
       case 'animOnce':
         this.playOnce(fx.objectId);
         break;
+      case 'hud': {
+        if (fx.playerId !== null && fx.playerId !== this.selfId()) break;
+        // A countdown is over at zero, a bar when it is full; a text with no time stays until taken away.
+        const until = fx.seconds > 0 ? now + fx.seconds * 1000 + (fx.mode === 'text' ? 0 : HUD_LINGER_MS) : Infinity;
+        const hud = { key: fx.key, label: fx.label, mode: fx.mode, since: now, until };
+        this.stores.huds.update((list) => [...list.filter((h) => h.key !== fx.key), hud]);
+        break;
+      }
+      case 'hudHide':
+        if (fx.playerId !== null && fx.playerId !== this.selfId()) break;
+        this.stores.huds.update((list) => list.filter((h) => h.key !== fx.key));
+        break;
     }
   }
 
@@ -69,6 +83,8 @@ export class FxPlayer {
     if (list.some((b) => b.until <= now)) this.stores.bubbles.set(list.filter((b) => b.until > now));
     const img = this.stores.image.get();
     if (img && img.until <= now) this.stores.image.set(null);
+    const huds = this.stores.huds.get();
+    if (huds.some((h) => h.until <= now)) this.stores.huds.set(huds.filter((h) => h.until > now));
   }
 
   private async sound(objectId: string, assetId: string | null, volume: number): Promise<void> {

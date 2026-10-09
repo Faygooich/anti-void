@@ -4,36 +4,136 @@ import type { FogMode, ParticleKind } from './subspace';
 /** Values stored in local (per object) and subspace-wide variables. */
 export type VarValue = number | boolean | string;
 
+export type ZoneShape = 'circle' | 'rect';
+export type ZoneEdge = 'in' | 'out';
+
+/**
+ * A zone around the object on the floor: a circle of `radius`, or a `w` × `d` rectangle along the
+ * room's axes. Rules from before zones (proximity, enter/leave area) are read as circles.
+ */
+export interface Zone {
+  shape: ZoneShape;
+  radius: number;
+  w: number;
+  d: number;
+}
+
 export type InteractionTrigger =
   | { type: 'click' }
   | { type: 'interact' }
   | { type: 'touch' }
-  | { type: 'proximity'; radius: number }
-  | { type: 'enterArea'; radius: number }
-  | { type: 'leaveArea'; radius: number };
+  | ({ type: 'zone'; edge: ZoneEdge } & Zone)
+  /** Another rule sent this signal to the object (the player who started the chain comes with it). */
+  | { type: 'signal'; name: string }
+  /** A player within `radius` wrote one of `words` (comma separated) in the chat. */
+  | { type: 'chat'; words: string; radius: number }
+  /** The room came to life: loaded on the server (or opened by its host), nobody needed. */
+  | { type: 'roomStart' }
+  /** Every `seconds` while the room is alive (nobody sets it off). */
+  | { type: 'every'; seconds: number }
+  /** Every day at `hour`:`minute`, Moscow time; caught up when the room was asleep at that moment. */
+  | { type: 'clock'; hour: number; minute: number }
+  /** A variable changed (a player's: that player set it off). `local`: this object's own. */
+  | { type: 'varChanged'; scope: VarScope; name: string }
+  /** Someone came into the subspace, or left it. */
+  | { type: 'playerJoin' }
+  | { type: 'playerLeave' }
+  /** A player holding a thing pressed E at the object (`item` "" = any thing). */
+  | { type: 'useItem'; item: string }
+  /** The object (an NPC) finished walking its route or reached its point. */
+  | { type: 'arrived' };
+
+/** How a smooth change runs: evenly, easing in and out, speeding up, slowing down, or with a bounce at the end. */
+export type Ease = 'linear' | 'smooth' | 'in' | 'out' | 'bounce';
+
+/** A point on the floor, metres. */
+export interface FloorPoint {
+  x: number;
+  z: number;
+}
 
 export type TriggerType = InteractionTrigger['type'];
 
-export type CompareOp = 'eq' | 'neq' | 'gt' | 'lt' | 'gte' | 'lte';
-export type VarScope = 'local' | 'subspace';
-export type PlayerStateKind = 'moving' | 'standing' | 'owner' | 'guest';
+/** Which objects an action works on. Without one: the rule's own object. */
+export type ObjectTarget =
+  | { kind: 'self' }
+  | { kind: 'object'; id: string }
+  | { kind: 'group'; id: string }
+  | { kind: 'tag'; tag: string }
+  /** Every object in the room (signals only). */
+  | { kind: 'all' };
 
-export type InteractionCondition =
+/** Which Матии an action works on. Without one: whoever set the rule off. */
+export type MatiaTarget = { kind: 'trigger' } | { kind: 'near'; radius: number } | { kind: 'room' };
+
+/** `contains`: the text holds the other text (case does not matter). */
+export type CompareOp = 'eq' | 'neq' | 'gt' | 'lt' | 'gte' | 'lte' | 'contains';
+/** Where a variable lives: on the object (`local`), in the subspace, or on each player in the subspace. */
+export type VarScope = 'local' | 'subspace' | 'player';
+
+/**
+ * A variable as the owner declared it in the room's list: rules pick names from here instead of
+ * typing them, so a typo can't make a second variable. `remember` (players only): kept between visits.
+ */
+export interface VarDef {
+  name: string;
+  scope: VarScope;
+  initial: VarValue;
+  description?: string;
+  remember?: boolean;
+}
+
+/** Another variable whose value a step takes instead of a typed one. */
+export interface VarRef {
+  scope: VarScope;
+  name: string;
+}
+/** `crew`: on the subspace's list of staff (a barista behind the counter). */
+export type PlayerStateKind = 'moving' | 'standing' | 'owner' | 'guest' | 'crew';
+
+/** A thing a Матия holds in its hand: one at a time; gone when it leaves the subspace. */
+export interface HeldItem {
+  name: string;
+  image: AssetId | null;
+  /** The player may throw it away themselves (key G). */
+  droppable: boolean;
+}
+
+type ConditionBody =
   | { type: 'always' }
   | { type: 'playerState'; state: PlayerStateKind }
   | { type: 'objectEnabled' }
   | { type: 'objectDisabled' }
-  | { type: 'variable'; scope: VarScope; name: string; op: CompareOp; value: VarValue }
-  | { type: 'distance'; op: 'lt' | 'gt'; value: number };
+  /** `useVar`: compare with the variable `from` instead of `value`. */
+  | { type: 'variable'; scope: VarScope; name: string; op: CompareOp; value: VarValue; useVar?: boolean; from?: VarRef }
+  | { type: 'distance'; op: 'lt' | 'gt'; value: number }
+  /** Passes this often, percent. */
+  | { type: 'chance'; percent: number }
+  /** The player holds a thing (named `item`; "" = anything). */
+  | { type: 'holdsItem'; item: string }
+  /** The player has already earned this subspace's achievement (by its id). */
+  | { type: 'hasAchievement'; achievement: string };
+
+/** `not`: the condition passes when it is false. */
+export type InteractionCondition = ConditionBody & { not?: boolean };
 
 export type ConditionType = InteractionCondition['type'];
 
 export type ToggleMode = 'on' | 'off' | 'toggle';
 /** Who sees an ambience action: everyone in the room (and it stays), or only whoever set it off (until they leave). */
 export type Audience = 'all' | 'self';
-export type VarOp = 'set' | 'add' | 'toggle';
+/** `random`: a whole number from `value` to `max`. */
+export type VarOp = 'set' | 'add' | 'sub' | 'mul' | 'toggle' | 'random';
 
-export type InteractionAction =
+/** One choice of a menu: what it says, its price (any text), a picture, and the signal it sends. */
+export interface MenuButton {
+  label: string;
+  price: string;
+  image: AssetId | null;
+  signal: string;
+}
+
+type ActionBody =
   /**
    * Over the object, or — `atPoint` — at a point: `relative` measures x/y/z from the object,
    * otherwise from the room's centre on the floor. Older rules have none of these: over the object.
@@ -45,13 +145,36 @@ export type InteractionAction =
   | { type: 'setVisibility'; mode: ToggleMode }
   | { type: 'setCollision'; mode: ToggleMode }
   | { type: 'setEnabled'; mode: ToggleMode }
-  | { type: 'moveObject'; relative: boolean; x: number; y: number; z: number }
+  /** `seconds` > 0: glides there (with `ease`) instead of jumping. */
+  | { type: 'moveObject'; relative: boolean; x: number; y: number; z: number; seconds?: number; ease?: Ease }
+  /** Turns the object (degrees; added to its turn when `relative`). */
+  | { type: 'turnObject'; relative: boolean; degrees: number; seconds: number; ease: Ease }
+  /** Sizes the object: `scale` is the new size, or a factor when `multiply`. */
+  | { type: 'resizeObject'; multiply: boolean; scale: number; seconds: number; ease: Ease }
+  /** How see-through the object is: 1 solid, 0 gone. */
+  | { type: 'fadeObject'; opacity: number; seconds: number; ease: Ease }
+  /** Walks (an NPC) or slides the object along the points, `speed` metres a second; `loop` goes round. */
+  | { type: 'walkRoute'; points: FloorPoint[]; loop: boolean; speed: number }
+  /** Walks to one point (from this object when `relative`). */
+  | { type: 'walkTo'; relative: boolean; x: number; z: number; speed: number }
+  /** Stops a walk where the object is now. */
+  | { type: 'stopWalking' }
+  /** The object (an NPC Матия) plays an emote. */
+  | { type: 'npcEmote'; emote: string }
   /** `relative`: x/z measured from the object (older rules: from the room's centre). */
   | { type: 'moveMatia'; x: number; z: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
   | { type: 'showImage'; assetId: AssetId | null; seconds: number }
-  | { type: 'setLocalVar'; name: string; op: VarOp; value: VarValue }
-  | { type: 'setSubspaceVar'; name: string; op: VarOp; value: VarValue }
+  /**
+   * Changes a variable of the object, the subspace or the player (older rules' setLocalVar and
+   * setSubspaceVar are read as this). `useVar`: the value comes from the variable `from`.
+   */
+  | { type: 'setVar'; scope: VarScope; name: string; op: VarOp; value: VarValue; max?: number; useVar?: boolean; from?: VarRef }
+  /** A menu at the bottom of the screen; each button signals the object that showed it. */
+  /** `speaker`: a line of an NPC: the text shows over this object too, and the box carries its name. */
+  | { type: 'showMenu'; title: string; text: string; buttons: MenuButton[]; speaker?: boolean }
+  /** Asks the player to type something: the answer goes into a variable, then `signal` goes to this object. */
+  | { type: 'askPlayer'; text: string; scope: VarScope; name: string; signal: string }
   | { type: 'openGuestbook' }
   /** A Blinkie: carry the player to another subspace by its @id ("" = not set up yet), or out to the main menu. */
   | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number; toMenu?: boolean }
@@ -79,17 +202,77 @@ export type InteractionAction =
   | { type: 'setGlow'; mode: ToggleMode; color: string | null; audience: Audience }
   | { type: 'flash'; color: string; seconds: number; strength: number; audience: Audience }
   | { type: 'lightning'; strikes: number; audience: Audience }
-  | { type: 'shake'; strength: number; seconds: number; audience: Audience };
+  | { type: 'shake'; strength: number; seconds: number; audience: Audience }
+  /** Sets off the `signal` rules named `name` of the target objects. */
+  | { type: 'sendSignal'; name: string }
+  /** Runs the steps after it `times` times over (pauses among them included). */
+  | { type: 'repeat'; times: number }
+  /** Of the next `count` steps, runs one, picked at random; the others are skipped. */
+  | { type: 'oneOf'; count: number }
+  /** Stops the pauses still waiting in the target objects' rules (the guest left: the order is off). */
+  | { type: 'cancelWaits' }
+  /** Gives the Матия's player one of the subspace's achievements (once: a second time does nothing). */
+  | { type: 'giveAchievement'; achievement: string }
+  /**
+   * A small panel at the top of the screen, under its `key`: a text, a countdown from `seconds`,
+   * or a bar filling up over `seconds`. A text with `seconds` 0 stays until "Убрать индикатор".
+   */
+  | { type: 'showHud'; key: string; label: string; mode: HudMode; seconds: number; audience: Audience }
+  | { type: 'hideHud'; key: string; audience: Audience }
+  /** Switches the object's looping sound on or off. */
+  | { type: 'setLoopSound'; mode: ToggleMode }
+  /** Puts a thing in the hand (instead of whatever was there). */
+  | { type: 'giveItem'; name: string; image: AssetId | null; droppable: boolean }
+  /** Takes the thing out of the hand (`item` "" = whatever it is; otherwise only that one). */
+  | { type: 'takeItem'; item: string }
+  /**
+   * A temporary copy of the object `template` at a point (measured from this object when
+   * `relative`): it lives `minutes`, then is gone; never saved with the world.
+   */
+  | { type: 'spawnCopy'; template: string; relative: boolean; x: number; y: number; z: number; minutes: number }
+  /** Removes the target objects if they are temporary copies (the template and other objects stay). */
+  | { type: 'deleteCopy' }
+  /**
+   * The Матия sits (or lies) on this object, at its spot, facing `facing` (+1 right, -1 left, 0 as
+   * it was); it gets up when its player walks.
+   */
+  | { type: 'sitOn'; pose: 'sit' | 'lie'; facing: number }
+  /** The Матия plays an emote (any, e.g. «Попить»), or busies itself (`activity`) for `seconds`. */
+  | { type: 'matiaEmote'; emote: string; activity: '' | 'build' | 'write' | 'read' | 'type'; seconds: number }
+  /** The player can't move for `seconds` (a cutscene). */
+  | { type: 'freezePlayer'; seconds: number }
+  /** The player's camera turns to look at this object. */
+  | { type: 'lookAt' };
+
+export type HudMode = 'text' | 'countdown' | 'progress';
+
+/**
+ * `target`: the objects an object action works on (its own object when missing); `who`: the
+ * Матии a Матия action works on (whoever set the rule off when missing). Each action reads only
+ * the one that applies to it.
+ */
+export type InteractionAction = ActionBody & { target?: ObjectTarget; who?: MatiaTarget };
 
 export type ActionType = InteractionAction['type'];
 
-/** Trigger → Conditions (all must pass) → Actions (run in order). Pure JSON, never code. */
+/**
+ * Trigger → Conditions → Actions (run in order), or the `else` actions when the conditions fail.
+ * Pure JSON, never code. Fields added later are optional: older rules read as they always did.
+ */
 export interface InteractionRule {
   id: string;
   enabled: boolean;
+  /** The owner's own name for it, shown in the editor and the log. */
+  name?: string;
   trigger: InteractionTrigger;
+  /** `all` (the default): every condition must pass; `any`: one is enough. */
+  match?: 'all' | 'any';
   conditions: InteractionCondition[];
   actions: InteractionAction[];
+  /** Run instead of `actions` when the conditions fail. */
+  else?: InteractionAction[];
   /** Minimum seconds between two firings of this rule. */
   cooldown: number;
+  /** The cooldown (and a running pause) holds for everyone, not only for whoever set it off. */
+  sharedCooldown?: boolean;
 }

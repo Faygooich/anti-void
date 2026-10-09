@@ -7,11 +7,14 @@ import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
-import type { SubspaceData } from '../src/types/subspace';
+import type { Achievement, SubspaceData } from '../src/types/subspace';
+import type { BoardEntry } from '../src/network/authority/RoomAuthority';
+import type { EarnedAchievement } from '../src/model/profile';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -101,7 +104,7 @@ export interface StoredSubspace extends SubspaceRow {
   accessRecord: AccessRecord;
 }
 
-type MemberKind = 'editor' | 'whitelist' | 'ban' | 'mute';
+type MemberKind = 'editor' | 'whitelist' | 'ban' | 'mute' | 'crew';
 
 const SCHEMA_VERSION = 2;
 /** A session unused this long (since its last_seen) is signed out. */
@@ -189,6 +192,13 @@ CREATE TABLE IF NOT EXISTS guestbook_entries (
 );
 CREATE INDEX IF NOT EXISTS guestbook_book ON guestbook_entries(book_id, created_ms);
 CREATE INDEX IF NOT EXISTS guestbook_author ON guestbook_entries(book_id, author_id, created_ms);
+CREATE TABLE IF NOT EXISTS player_vars (
+  subspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (subspace_id, user_id, name)
+);
 CREATE TABLE IF NOT EXISTS subspace_visits (
   subspace_id TEXT NOT NULL REFERENCES subspaces(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
@@ -227,6 +237,21 @@ CREATE TABLE IF NOT EXISTS profile_stickers (
 );
 CREATE INDEX IF NOT EXISTS stickers_owner ON profile_stickers(owner_id, hanging, created_ms);
 CREATE INDEX IF NOT EXISTS stickers_author ON profile_stickers(owner_id, author_id, created_ms);
+CREATE TABLE IF NOT EXISTS player_achievements (
+  user_id TEXT NOT NULL,
+  subspace_id TEXT NOT NULL,
+  achievement_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  earned_at TEXT NOT NULL,
+  earned_ms INTEGER NOT NULL,
+  PRIMARY KEY (user_id, subspace_id, achievement_id)
+);
+CREATE TABLE IF NOT EXISTS player_names (
+  subspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  matia_name TEXT NOT NULL,
+  PRIMARY KEY (subspace_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS handle_renames (
   subspace_id TEXT NOT NULL,
   owner_id TEXT NOT NULL,
@@ -743,6 +768,83 @@ export class AppDatabase {
     this.stmt('DELETE FROM guestbook_entries WHERE book_id = ? AND id = ?').run(bookId, id);
   }
 
+  /** A player's remembered variables in a subspace ("помнить между визитами"). */
+  playerVarsLoad(subspaceId: string, userId: string): Record<string, VarValue> {
+    const rows = this.stmt('SELECT name, value FROM player_vars WHERE subspace_id = ? AND user_id = ?').all(subspaceId, userId) as { name: string; value: string }[];
+    const out: Record<string, VarValue> = {};
+    for (const r of rows) {
+      try {
+        const v = JSON.parse(r.value) as unknown;
+        if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') out[r.name] = v;
+      } catch {
+        // A row this build can't read is skipped, not fatal.
+      }
+    }
+    return out;
+  }
+
+  playerVarSave(subspaceId: string, userId: string, name: string, value: VarValue | null): void {
+    if (value === null) this.stmt('DELETE FROM player_vars WHERE subspace_id = ? AND user_id = ? AND name = ?').run(subspaceId, userId, name);
+    else this.stmt('INSERT INTO player_vars(subspace_id, user_id, name, value) VALUES (?, ?, ?, ?) ON CONFLICT(subspace_id, user_id, name) DO UPDATE SET value = excluded.value').run(subspaceId, userId, name, JSON.stringify(value));
+  }
+
+  playerVarReset(subspaceId: string, name: string): void {
+    this.stmt('DELETE FROM player_vars WHERE subspace_id = ? AND name = ?').run(subspaceId, name);
+  }
+
+  /** The best stored numbers of a player variable in a subspace (a leaderboard), best first. */
+  playerVarTop(subspaceId: string, name: string, limit: number, order: 'desc' | 'asc'): BoardEntry[] {
+    const rows = this.stmt(
+      `SELECT pv.user_id AS userId, u.username AS username, COALESCE(pn.matia_name, u.username) AS matia, pv.value AS value
+       FROM player_vars pv JOIN users u ON u.id = pv.user_id
+       LEFT JOIN player_names pn ON pn.subspace_id = pv.subspace_id AND pn.user_id = pv.user_id
+       WHERE pv.subspace_id = ? AND pv.name = ? AND json_type(pv.value) IN ('integer', 'real')
+       ORDER BY CAST(pv.value AS REAL) ${order === 'asc' ? 'ASC' : 'DESC'} LIMIT ?`,
+    ).all(subspaceId, name, limit) as { userId: string; username: string; matia: string; value: string }[];
+    return rows.map((r) => ({ playerId: r.userId, username: r.username, name: r.matia, value: Number(JSON.parse(r.value)) }));
+  }
+
+  /** The Матия a player last came into a subspace as (a leaderboard shows it). */
+  playerNameSeen(subspaceId: string, userId: string, matiaName: string): void {
+    this.stmt('INSERT INTO player_names(subspace_id, user_id, matia_name) VALUES (?, ?, ?) ON CONFLICT(subspace_id, user_id) DO UPDATE SET matia_name = excluded.matia_name').run(subspaceId, userId, matiaName.slice(0, 80));
+  }
+
+  /** The ids of a subspace's achievements a player has. */
+  achievementsLoad(subspaceId: string, userId: string): string[] {
+    return (this.stmt('SELECT achievement_id AS id FROM player_achievements WHERE subspace_id = ? AND user_id = ?').all(subspaceId, userId) as { id: string }[]).map((r) => r.id);
+  }
+
+  /** Keeps an achievement a player earned (once), as it was then, with the room it came from. */
+  achievementGrant(subspaceId: string, userId: string, a: Achievement, room: { handle: string; name: string }, at = new Date()): void {
+    const data = JSON.stringify({ name: a.name, description: a.description, image: a.image, pixelated: !!a.pixelated, handle: room.handle, roomName: room.name });
+    this.stmt('INSERT OR IGNORE INTO player_achievements(user_id, subspace_id, achievement_id, data, earned_at, earned_ms) VALUES (?, ?, ?, ?, ?, ?)').run(userId, subspaceId, a.id, data, at.toISOString(), at.getTime());
+  }
+
+  /** Every achievement a player has, newest first; a room that still exists shows its current @id and name. */
+  playerAchievements(userId: string): EarnedAchievement[] {
+    const rows = this.stmt(
+      `SELECT pa.subspace_id AS roomId, pa.achievement_id AS id, pa.data AS data, pa.earned_at AS earnedAt, s.handle AS handle, s.name AS roomName
+       FROM player_achievements pa LEFT JOIN subspaces s ON s.id = pa.subspace_id
+       WHERE pa.user_id = ? ORDER BY pa.earned_ms DESC`,
+    ).all(userId) as { roomId: string; id: string; data: string; earnedAt: string; handle: string | null; roomName: string | null }[];
+    const out: EarnedAchievement[] = [];
+    for (const r of rows) {
+      try {
+        const d = JSON.parse(r.data) as { name: string; description: string; image: string | null; pixelated: boolean; handle: string; roomName: string };
+        out.push({ roomId: r.roomId, handle: r.handle ?? d.handle, roomName: r.roomName ?? d.roomName, id: r.id, name: d.name, description: d.description, image: d.image, pixelated: d.pixelated, earnedAt: r.earnedAt });
+      } catch {
+        // A row this build can't read is left out.
+      }
+    }
+    return out;
+  }
+
+  /** Badges of earned achievements (kept by the asset clean-up). */
+  achievementAssetIds(): string[] {
+    const rows = this.stmt("SELECT DISTINCT json_extract(data, '$.image') AS image FROM player_achievements").all() as { image: string | null }[];
+    return rows.flatMap((r) => (r.image ? [r.image] : []));
+  }
+
   /** Someone entered: counted once per account, ever. The owner's own visits don't count. */
   recordVisit(subspaceId: string, userId: string): void {
     this
@@ -1011,6 +1113,7 @@ export class AppDatabase {
         whitelist: list('whitelist'),
         editors: list('editor'),
         bans: list('ban'),
+        crew: list('crew'),
         mutes: list('mute'),
       },
     };
@@ -1033,6 +1136,7 @@ export class AppDatabase {
       for (const m of access.whitelist) ins.run(id, m.id, m.username, 'whitelist');
       for (const m of access.bans) ins.run(id, m.id, m.username, 'ban');
       for (const m of access.mutes) ins.run(id, m.id, m.username, 'mute');
+      for (const m of access.crew) ins.run(id, m.id, m.username, 'crew');
     });
   }
 
@@ -1050,6 +1154,9 @@ export class AppDatabase {
     this.tx(() => {
       this.stmt('DELETE FROM subspaces WHERE id = ?').run(id);
       this.stmt('DELETE FROM guestbook_entries WHERE book_id = ?').run(id);
+      this.stmt('DELETE FROM player_vars WHERE subspace_id = ?').run(id);
+      this.stmt('DELETE FROM player_names WHERE subspace_id = ?').run(id);
+      // Achievements earned there stay with their players.
     });
   }
 

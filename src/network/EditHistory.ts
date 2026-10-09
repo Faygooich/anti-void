@@ -183,13 +183,19 @@ export class EditHistory {
 }
 
 function sameTarget(a: Step, b: Step): boolean {
-  if (a.kind !== b.kind || a.kind === 'many') return false;
+  if (a.kind !== b.kind) return false;
+  // The same things edited together again (a linked object and its copies, dragging a slider).
+  if (a.kind === 'many') {
+    const other = (b as typeof a).steps;
+    return a.steps.length === other.length && a.steps.every((s, i) => s.kind !== 'many' && sameTarget(s, other[i]!));
+  }
   return a.kind !== 'object' || a.id === (b as typeof a).id;
 }
 
 /** Two edits of one thing become one: the later one's result goes into the earlier step. */
 function takeAfter(into: Step, from: Step): void {
-  if (into.kind !== 'many' && from.kind !== 'many') (into as { after: unknown }).after = (from as { after: unknown }).after;
+  if (into.kind === 'many' && from.kind === 'many') into.steps.forEach((s, i) => takeAfter(s, from.steps[i]!));
+  else if (into.kind !== 'many' && from.kind !== 'many') (into as { after: unknown }).after = (from as { after: unknown }).after;
 }
 
 /** The replica may hand out its live objects: a step keeps its own copy. */

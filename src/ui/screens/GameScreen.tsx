@@ -5,6 +5,9 @@ import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
 import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
+import { logicLogOpen, LogicLogPanel } from '../../editor/object/LogicLogPanel';
+import { LiveVarsPanel, VarDefsDialog } from '../../editor/object/VarsUI';
+import { AchievementsDialog } from '../../editor/object/AchievementsUI';
 import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../../game/camera/wallFade';
 import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
@@ -33,10 +36,14 @@ import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
 import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
+import { PromptPanel } from './game/PromptPanel';
+import { HudPanels } from './game/HudPanels';
+import { AchievementCards, BoardCard } from './game/RoomCards';
 import { ScreenshotDialog, screenshotOpen } from './game/ScreenshotDialog';
 import { SettingsDialog } from './game/SettingsDialog';
 import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
+import { SignalMap, signalMapOn } from '../../editor/object/SignalMap';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
 import { PencilLoop } from '../sketch/PencilLoop';
@@ -153,6 +160,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const hidden = useStore(uiHidden);
   const [hiddenHint, setHiddenHint] = useState(false);
   const canEdit = role !== 'guest';
+  const logOpen = useStore(logicLogOpen);
+  const mapOn = useStore(signalMapOn);
+  const asGuest = useStore(client.asGuest);
   const isOwner = canManage(role);
   const emotes = resolveProfile(props.character).emotes;
 
@@ -314,6 +324,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     <>
       <DropOverlay active={dropping} hint={dropHint} />
       <WorldLabels stores={game.stores} />
+      {canEdit && editor.active && mapOn && <SignalMap game={game} />}
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
       <div className="hud" data-idle={quiet} data-dark={roomDark || undefined} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
@@ -471,6 +482,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                 <span className="kbd">{keyOf('interact')}</span> {hint}
               </div>
             )
+          ) : editor.objectPickId ? (
+            <div className="hint-pill float-in">{t('pickObjectHint')}</div>
           ) : editor.placing ? (
             <div className="hint-pill float-in">{t(PICK_HINTS[editor.pickWhat][touch ? 1 : 0])}</div>
           ) : music.blocked ? (
@@ -492,6 +505,29 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {firstPerson && pointerLocked && <div className="crosshair" aria-hidden />}
       {touch && !editor.active && !musicOpen && <TouchControls game={game} />}
 
+      <PromptPanel client={client} assets={app.persistence.assets} character={props.character} />
+      {!editor.active && <HudPanels huds={game.stores.huds} />}
+      {!editor.active && <BoardCard game={game} />}
+      <AchievementCards game={game} assets={app.persistence.assets} />
+      {canEdit && logOpen && <LogicLogPanel game={game} />}
+      {canEdit && logOpen && <LiveVarsPanel game={game} docked={editor.active} />}
+      {canEdit && <VarDefsDialog game={game} />}
+      {canEdit && <AchievementsDialog game={game} assets={app.persistence.assets} />}
+      {canEdit && asGuest && !editor.active && (
+        <div className="guest-mode-pill hint-pill float-in">
+          <span className="tiny">{t('guestModeOn')}</span>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              client.setAsGuest(false);
+              game.enterEditor();
+            }}
+          >
+            {t('guestModeOff')}
+          </Button>
+        </div>
+      )}
       {editor.active && <ObjectEditorPanel game={game} assets={app.persistence.assets} startWith={editorStart} onDone={() => game.exitEditor()} />}
       {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
 

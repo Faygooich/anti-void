@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import type { AssetId } from '../types/assets';
-import type { ToggleMode, VarValue } from '../types/interaction';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject } from '../types/subspace';
+import type { HudMode, ToggleMode, VarDef, VarValue } from '../types/interaction';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject, Achievement } from '../types/subspace';
 import type { Vec2 } from '../types/character';
-import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, varValueSchema, vec2 } from '../model/schemas';
+import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 
 /**
@@ -18,6 +18,14 @@ export type WorldOp =
   /** Moves an object to `index` in the list (clamped); later objects draw over earlier ones. */
   | { op: 'objectMove'; id: string; index: number }
   | { op: 'varSet'; name: string; value: VarValue }
+  /** A subspace variable taken out (its value is gone). */
+  | { op: 'varDelete'; name: string }
+  /** The owner's list of variables, whole. */
+  | { op: 'varDefsSet'; defs: VarDef[] }
+  /** The subspace's achievements, whole. */
+  | { op: 'achievementsSet'; achievements: Achievement[] }
+  /** What the rules wait for while the room sleeps; null once it woke up. */
+  | { op: 'logicSet'; logic: LogicSleep | null }
   | { op: 'roomUpdate'; name: string; room: RoomDimensions }
   | { op: 'musicSet'; music: SubspaceMusic }
   | { op: 'surfacesSet'; surfaces: RoomSurfaces }
@@ -35,6 +43,10 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectDelete'), id: z.string().min(1).max(64) }),
   z.object({ op: z.literal('objectMove'), id: z.string().min(1).max(64), index: z.number().int().min(0).max(LIMITS.maxObjects) }),
   z.object({ op: z.literal('varSet'), name: z.string().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
+  z.object({ op: z.literal('varDelete'), name: z.string().min(1).max(LIMITS.maxVarName) }),
+  z.object({ op: z.literal('varDefsSet'), defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
+  z.object({ op: z.literal('achievementsSet'), achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ op: z.literal('logicSet'), logic: logicSleepSchema.nullable() }),
   z.object({
     op: z.literal('roomUpdate'),
     name: z.string().max(64),
@@ -67,7 +79,19 @@ export type Fx =
   /** Short screen effects; `playerId` null = everyone in the room. */
   | { kind: 'flash'; playerId: string | null; color: string; seconds: number; strength: number }
   | { kind: 'lightning'; playerId: string | null; strikes: number }
-  | { kind: 'shake'; playerId: string | null; strength: number; seconds: number };
+  | { kind: 'shake'; playerId: string | null; strength: number; seconds: number }
+  /** A panel at the top of the screen (see the "showHud" action). */
+  | { kind: 'hud'; playerId: string | null; key: string; label: string; mode: HudMode; seconds: number }
+  | { kind: 'hudHide'; playerId: string | null; key: string }
+  /** An NPC object plays an emote. */
+  | { kind: 'npcEmote'; objectId: string; emote: string }
+  /** This player's Матия sits or lies down at (x, z), turned to `facing` (0: as it was). */
+  | { kind: 'pose'; playerId: string; emote: string; x: number; z: number; facing: number }
+  /** This player's Матия plays an emote, or busies itself with `activity` for `seconds`. */
+  | { kind: 'emote'; playerId: string; emote: string; activity: 'build' | 'write' | 'read' | 'type' | null; seconds: number }
+  | { kind: 'freeze'; playerId: string; seconds: number }
+  /** This player's camera turns towards the point. */
+  | { kind: 'lookAt'; playerId: string; x: number; y: number; z: number };
 
 const assetIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -105,6 +129,13 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('flash'), playerId: pid.nullable(), color: hex, seconds: z.number().min(0.05).max(10), strength: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('lightning'), playerId: pid.nullable(), strikes: z.number().int().min(1).max(5) }),
   z.object({ kind: z.literal('shake'), playerId: pid.nullable(), strength: z.number().min(0).max(1), seconds: z.number().min(0.05).max(10) }),
+  z.object({ kind: z.literal('hud'), playerId: pid.nullable(), key: z.string().max(LIMITS.maxHudKey), label: z.string().max(LIMITS.maxHudLabel), mode: z.enum(['text', 'countdown', 'progress']), seconds: z.number().min(0).max(3600) }),
+  z.object({ kind: z.literal('hudHide'), playerId: pid.nullable(), key: z.string().max(LIMITS.maxHudKey) }),
+  z.object({ kind: z.literal('npcEmote'), objectId: pid, emote: z.string().max(40) }),
+  z.object({ kind: z.literal('pose'), playerId: pid, emote: z.string().max(40), x: z.number().min(-200).max(200), z: z.number().min(-200).max(200), facing: z.number().int().min(-1).max(1) }),
+  z.object({ kind: z.literal('emote'), playerId: pid, emote: z.string().max(40), activity: z.enum(['build', 'write', 'read', 'type']).nullable(), seconds: z.number().min(0).max(600) }),
+  z.object({ kind: z.literal('freeze'), playerId: pid, seconds: z.number().min(0).max(60) }),
+  z.object({ kind: z.literal('lookAt'), playerId: pid, x: z.number().min(-200).max(200), y: z.number().min(-200).max(200), z: z.number().min(-200).max(200) }),
 ]);
 
 /** Whom an effect is for: one player, or everyone in the room (null). */

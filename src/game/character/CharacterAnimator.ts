@@ -4,6 +4,7 @@ import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
 import { activityClip } from './activity';
+import { applyCarry } from './carry';
 import { mix, smooth, TAU } from './animMath';
 import { GAME_EMOTES, type EmoteTable } from './emoteTable';
 import { GAME_STYLES, type StyleTable } from './styleTable';
@@ -181,6 +182,9 @@ export function emoteEnvelope(def: EmoteDef, t: number): number {
 
 /** Fade-out of an interrupted emote, seconds. */
 const EMOTE_FADE = 0.35;
+/** The arm takes a thing up (or lets it go) over this long, seconds. */
+const HOLD_BLEND_S = 0.3;
+
 /** An activity's loop fades out this long after it ends (or another one takes its place). */
 const ACTIVITY_EXIT = 0.45;
 /** Walking off (or a jump) puts the activity away this fast… */
@@ -229,6 +233,8 @@ export class CharacterAnimator {
   private settle = 0;
   private runLinger = 0;
   private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
+  /** A loop held under a short emote played over it (see playEmote). */
+  private under: { id: EmoteId; t: number; prevT: number } | null = null;
   private activityKind: Activity | null = null;
   private activityRuns: ActivityRun[] = [];
   private frameClock = 0;
@@ -239,6 +245,9 @@ export class CharacterAnimator {
   private pin: AnimPin | null = null;
   private lastPose: Pose | null = null;
   private overlay: PoseOverlay | null = null;
+  private holding = false;
+  /** How far the arm is into its holding pose, 0..1 (eased). */
+  private holdK = 0;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -284,6 +293,11 @@ export class CharacterAnimator {
     this.pin = pin;
   }
 
+  /** Something in the right hand (a cup, a key): the arm holds it while this is on. */
+  setHolding(on: boolean): void {
+    this.holding = on;
+  }
+
   /** See PoseOverlay; null removes it. */
   setOverlay(overlay: PoseOverlay | null): void {
     this.overlay = overlay;
@@ -300,6 +314,13 @@ export class CharacterAnimator {
   }
 
   playEmote(id: EmoteId): void {
+    const cur = this.emote;
+    // The same loop again (a remote Матия hearing it once more): it goes on, not from the start.
+    if (cur && cur.fade === null && cur.id === id && this.emotes[id]?.loop) return;
+    // A short emote over a held loop (a sip while sitting): the loop stays under it and goes on after.
+    const curDef = cur && cur.fade === null ? this.emotes[cur.id] : undefined;
+    const def = this.emotes[id];
+    this.under = curDef?.loop && def && !def.loop ? { id: cur!.id, t: cur!.t, prevT: cur!.prevT } : null;
     this.emote = { id, t: 0, prevT: -1, fade: null };
   }
 
@@ -430,10 +451,21 @@ export class CharacterAnimator {
     };
 
     style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
+    const under = this.advanceUnder(dt, moving);
+    if (under) under.def.apply(pose, under.ctx);
     const emote = this.advanceEmote(dt, moving);
+    // The short one is over: the loop under it is the emote again, where it got to.
+    if (!this.emote && this.under) {
+      this.emote = { ...this.under, fade: null };
+      this.under = null;
+    }
     // The activity goes under the emote, and steps aside while one plays over it.
     this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
     if (emote) emote.def.apply(pose, emote.ctx);
+    // A thing in the hand: the right arm holds it in the temperament's manner, and lends it to an emote for a moment.
+    this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
+    this.holdK = Math.min(1, Math.max(0, this.holdK));
+    if (this.holdK > 0) applyCarry(pose, this.profile.id, this.frameClock, F, this.rig, smooth(this.holdK) * (1 - (emote?.k ?? 0)));
     this.overlay?.(pose, dt, { F, rig: this.rig });
     // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
     pose.legL -= pose.bodyRot * pose.plantLegs;
@@ -448,6 +480,22 @@ export class CharacterAnimator {
     const pool = p.idleGags ?? p.emotes;
     if (moving || this.emote || this.activityKind || !pool.length) return;
     if (Math.random() < p.idleEmoteChance * dt) this.playEmote(pool[Math.floor(Math.random() * pool.length)]!);
+  }
+
+  /** The loop under a short emote, moved on with it; walking off drops it. */
+  private advanceUnder(dt: number, moving: boolean): { def: EmoteDef; ctx: EmoteCtx } | null {
+    const u = this.under;
+    if (!u) return null;
+    const def = this.emotes[u.id];
+    if (!def || moving) {
+      this.under = null;
+      return null;
+    }
+    u.prevT = u.t;
+    u.t += dt;
+    const k = emoteEnvelope(def, u.t);
+    const fx = this.fx;
+    return { def, ctx: { t: u.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: (time) => u.prevT < time && u.t >= time, fx: (ev) => fx.push(ev) } };
   }
 
   /** Moves the emote's clock on; what to apply this frame (its weight is `ctx.k`), or null. */

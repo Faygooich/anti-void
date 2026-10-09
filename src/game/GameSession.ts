@@ -9,8 +9,8 @@ import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
-import type { Activity, CharacterData, EmoteId } from '../types/character';
-import type { SurfaceId, WallId } from '../types/subspace';
+import { isEmoteId, type Activity, type CharacterData, type EmoteId } from '../types/character';
+import type { SubspaceObject, SurfaceId, WallId } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
 import { IsoCameraController } from './camera/IsoCameraController';
@@ -33,12 +33,18 @@ import { SpatialObjectView } from './objects/SpatialObjectView';
 import { LocalPlayer } from './player/LocalPlayer';
 import { RemotePlayers } from './player/RemotePlayers';
 import { TriggerDetector } from './player/TriggerDetector';
+import type { BoardRow, PlayerTrigger } from '../network/protocol';
+import type { BoardLine } from './objects/signTexture';
+import type { HeldItem } from '../types/interaction';
+import { LoopSounds } from './audio/LoopSounds';
+import { ObjectView } from './objects/ObjectView';
+import { defKey, fillText } from '../interaction/context';
 import { TextureCache } from './rendering/TextureCache';
 import { groundAt } from './room/collision';
 import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
-import { fxTarget } from '../core/ops';
+import { fxTarget, type Fx } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
@@ -53,6 +59,8 @@ const DRAW_SLOTS = { start: 1, span: 8 } as const;
 export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
+/** How often objects' looping sounds follow the Матия around, seconds. */
+const LOOP_EVERY_S = 0.2;
 /** How long the GIF worker may take to finish after the last frame before the recording counts as failed. */
 const GIF_ENCODE_TIMEOUT_MS = 60_000;
 /** Emote keys, in the order of the profile's emotes. */
@@ -111,12 +119,20 @@ export class GameSession {
   private sendAccumulator = 0;
   private expireAccumulator = 0;
   private placeHandler: ((p: Placement) => void) | null = null;
+  /** A rule's pipette: the next object clicked in the editor goes here. */
+  private objectPickHandler: ((id: string) => void) | null = null;
   /** Which spots the armed pick takes (the rest are ignored), and the colour of its ghost. */
   private placeAccept: (p: Placement) => boolean = () => true;
   private placeTone: MarkerTone = 'ghost';
   /** Editor pointers: where the coordinates in the open forms land in the room. */
   private readonly markers: CoordMarkers;
   private character: CharacterData;
+  private readonly loops: LoopSounds;
+  /** A rule's «Заморозить управление» holds the Матия until then (performance.now ms). */
+  private frozenUntil = 0;
+  /** A rule's «Занятие»: what and until when. */
+  private ruleActivity: { kind: Activity; until: number } | null = null;
+  private loopClock = 0;
   readonly music: MusicPlayer;
   /** Your own @username, for the player list. */
   private selfUsername = '';
@@ -210,7 +226,12 @@ export class GameSession {
 
     // Esc lets go of a spot being picked in the editor.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !this.placeHandler || !this.stores.editor.get().active) return;
+      if (e.key !== 'Escape' || !this.stores.editor.get().active) return;
+      if (this.objectPickHandler) {
+        e.preventDefault();
+        return this.setObjectPicking(null);
+      }
+      if (!this.placeHandler) return;
       e.preventDefault();
       this.setPlacing(null);
     };
@@ -218,6 +239,11 @@ export class GameSession {
     this.unsubs.push(() => window.removeEventListener('keydown', onKey));
 
     this.music = new MusicPlayer(session.client, assets);
+    this.loops = new LoopSounds(assets);
+    // Live signs fill their text in from the room as this player sees it.
+    ObjectView.signText = (o) => this.signText(o);
+    ObjectView.boardLines = (o) => boardLines(o, session.client.boards.get()[o.id] ?? []);
+    ObjectView.clock = () => session.client.authorityNow();
     this.wireNetwork();
     this.engine.add((dt) => this.tick(dt));
     this.engine.start();
@@ -231,10 +257,13 @@ export class GameSession {
       client.events.on('ready', ({ players }) => {
         for (const p of players) this.remotes.upsert(p.info, p.character, p.state);
         this.refreshPlayers();
+        this.showItems();
       }),
+      client.heldItems.subscribe(() => this.showItems()),
       client.events.on('playerJoin', ({ player, character }) => {
         this.remotes.upsert(player, character, null);
         this.refreshPlayers();
+        this.showItems();
         this.system('joined', player.username ? `@${player.username}` : player.name);
       }),
       client.events.on('playerLeave', ({ playerId }) => {
@@ -269,6 +298,11 @@ export class GameSession {
         this.stores.announcement.set(a);
         this.system('announce', a.text);
       }),
+      // An achievement: a card for whoever earned it, a line in everyone's chat.
+      client.events.on('achievement', (e) => {
+        if (e.playerId === client.selfId) this.stores.achievementCards.update((list) => [...list, { key: ++this.chatSeq, achievement: e.achievement }]);
+        this.pushChat({ id: `s${++this.chatSeq}`, kind: 'system', system: 'achievement', name: '', username: '', authorId: e.playerId, text: e.username ? `@${e.username}` : e.name, title: e.achievement.name, at: Date.now() });
+      }),
       client.hidden.subscribe(() => {
         const hidden = client.hidden.get();
         this.refreshPlayers();
@@ -286,6 +320,10 @@ export class GameSession {
           if (target === null || target === client.selfId) this.ambience.play(fx, state.subspace.objects);
         } else if (fx.kind === 'guestbook') {
           if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
+        } else if (fx.kind === 'npcEmote') {
+          this.objects.playNpcEmote(fx.objectId, fx.emote);
+        } else if (fx.kind === 'pose' || fx.kind === 'emote' || fx.kind === 'freeze' || fx.kind === 'lookAt') {
+          if (fx.playerId === client.selfId) this.ruleOnMatia(fx);
         } else if (fx.kind === 'portal') {
           if (fx.playerId === client.selfId && !this.inputLocked) this.stores.portal.set({ handle: fx.handle, arrival: fx.arrival, menu: fx.menu });
         } else this.fx.play(fx);
@@ -375,6 +413,10 @@ export class GameSession {
       return;
     }
     const id = this.objects.pick(this.raycaster);
+    if (editor.active && this.objectPickHandler) {
+      if (id) this.objectPickHandler(id);
+      return;
+    }
     if (editor.active) {
       this.pickInEditor(id, add);
       return;
@@ -389,7 +431,8 @@ export class GameSession {
         return;
       }
     }
-    if (id) this.session.client.interact(id, 'click');
+    if (id && this.session.client.state.getObject(id)?.board) this.openBoard(id);
+    if (id) this.report(id, 'click');
   }
 
   // ── phone controls ──────────────────────────────────────────
@@ -426,9 +469,34 @@ export class GameSession {
 
   /** What E does: use the nearest thing that can be used. */
   interactNearest(): void {
-    if (this.stores.editor.get().active || this.inputLocked) return;
+    if (this.stores.editor.get().active || this.inputLocked || this.session.client.prompt.get()) return;
+    // With a thing in hand, E at something that takes it applies the thing; elsewhere it is plain E.
+    const held = this.heldItem();
+    const usable = held ? this.detector.nearestUsable(this.session.client.state.subspace, this.player.x, this.player.z, held.name) : null;
+    if (usable) return this.report(usable.id, 'useItem');
     const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z);
-    if (target) this.session.client.interact(target.id, 'interact');
+    if (target?.board) this.openBoard(target.id);
+    if (target) this.report(target.id, 'interact');
+  }
+
+  /** What the local Матия holds. */
+  heldItem(): HeldItem | null {
+    const client = this.session.client;
+    return client.heldItems.get()[client.selfId] ?? null;
+  }
+
+  /** G: throws away what the Матия holds, when the thing may be thrown away. */
+  dropItem(): void {
+    if (this.stores.editor.get().active || this.inputLocked) return;
+    if (this.heldItem()?.droppable) this.session.client.dropItem();
+  }
+
+  /** Every Матия's hand shows what its player holds. */
+  private showItems(): void {
+    const client = this.session.client;
+    const items = client.heldItems.get();
+    this.avatar.setHeldItem(items[client.selfId]);
+    for (const [id, a] of this.remotes.avatars) a.renderer.setHeldItem(items[id]);
   }
 
   /** Turns the tap target or the joystick into the same screen-relative push the keys give. */
@@ -487,6 +555,7 @@ export class GameSession {
       this.bump();
       if (this.keys.matches(code, 'jump')) this.player.jump();
       else if (this.keys.matches(code, 'interact')) this.interactNearest();
+      else if (this.keys.matches(code, 'dropItem')) this.dropItem();
       else if (EMOTE_KEYS.some((a) => this.keys.matches(code, a))) {
         const profile = resolveProfile(this.character);
         const emote = profile.emotes[EMOTE_KEYS.findIndex((a) => this.keys.matches(code, a))];
@@ -536,6 +605,31 @@ export class GameSession {
     this.player.teleport(Math.max(-room.width / 2 + r, Math.min(room.width / 2 - r, x)), Math.max(-room.depth / 2 + r, Math.min(room.depth / 2 - r, z)));
   }
 
+  /** A rule did something to this player's Матия: sat it down, played an emote, froze it, turned the camera. */
+  private ruleOnMatia(fx: Extract<Fx, { kind: 'pose' | 'emote' | 'freeze' | 'lookAt' }>): void {
+    switch (fx.kind) {
+      case 'pose':
+        // Onto the seat, turned the asked way; the sit (a loop) ends when the player walks.
+        this.stopWalking();
+        this.teleport(fx.x, fx.z);
+        this.detector.unsettle();
+        if (fx.facing === 1 || fx.facing === -1) this.player.facing = fx.facing;
+        if (isEmoteId(fx.emote)) this.emote(fx.emote);
+        break;
+      case 'emote':
+        if (fx.activity) this.ruleActivity = { kind: fx.activity, until: performance.now() + fx.seconds * 1000 };
+        else if (isEmoteId(fx.emote)) this.emote(fx.emote);
+        break;
+      case 'freeze':
+        this.stopWalking();
+        this.frozenUntil = performance.now() + fx.seconds * 1000;
+        break;
+      case 'lookAt':
+        this.cameraCtl.faceToward(fx.x - this.player.x, fx.z - this.player.z);
+        break;
+    }
+  }
+
   emote(id: EmoteId): void {
     this.avatar.playEmote(id);
   }
@@ -561,6 +655,8 @@ export class GameSession {
 
   /** What the Матия shows: typing wins over writing, writing over building, building over reading. */
   private currentActivity(): Activity | null {
+    // A rule busied the Матия for a while.
+    if (this.ruleActivity && performance.now() < this.ruleActivity.until) return this.ruleActivity.kind;
     const on = (kind: Activity) => this.busyCount.has(kind);
     if (on('type')) return 'type';
     if (on('write')) return 'write';
@@ -582,7 +678,8 @@ export class GameSession {
     if (this.keys.isDown('rotateRight')) cam.rotateBy(-CAMERA.keyYawSpeed * dt);
 
     const editing = this.stores.editor.get().active;
-    this.player.enabled = !editing && !this.inputLocked;
+    // A menu or a question at the bottom of the screen holds the Матия where it stands.
+    this.player.enabled = !editing && !this.inputLocked && this.session.client.prompt.get() === null && performance.now() >= this.frozenUntil;
     // In the editor the Матия stands still: the movement keys slide the camera instead.
     if (editing) {
       const kx = (this.keys.isDown('right') ? 1 : 0) - (this.keys.isDown('left') ? 1 : 0);
@@ -633,18 +730,25 @@ export class GameSession {
     this.fader.update(targets, this.avatar.height / 1.7, inHead);
     this.roomView.update(dt);
     this.updateAmbience(dt);
+    this.loopClock += dt;
+    if (this.loopClock > LOOP_EVERY_S) {
+      this.loopClock = 0;
+      this.loops.update(state.subspace.objects, room, this.player.x, this.player.z);
+    }
 
     if (this.inputLocked) {
       // Veiled: nothing fires, and zones are looked at afresh once the veil lifts.
       this.detector.unsettle();
     } else if (!this.stores.editor.get().active) {
       for (const t of this.detector.update(state.subspace, this.player.x, this.player.z, this.player.touched)) {
-        this.session.client.interact(t.objectId, t.trigger);
+        this.report(t.objectId, t.trigger, t.ruleId);
       }
-      const near = this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z);
+      const held = this.heldItem();
+      const usable = held ? this.detector.nearestUsable(state.subspace, this.player.x, this.player.z, held.name) : null;
+      const near = usable ? null : this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z);
       const goTo = near ? blinkieAction(near) : null;
       const target = goTo && !goTo.toMenu ? normalizeHandle(goTo.handle) : null;
-      const hint = near ? (target ? `${near.name} → @${target}` : near.name) : null;
+      const hint = usable && held ? `${held.name || '…'} → ${usable.name}` : near ? (target ? `${near.name} → @${target}` : near.name) : null;
       if (hint !== this.stores.interactHint.get()) this.stores.interactHint.set(hint);
     } else if (this.stores.interactHint.get() !== null) this.stores.interactHint.set(null);
 
@@ -718,11 +822,26 @@ export class GameSession {
     this.sendAccumulator += dt;
     if (this.sendAccumulator < 1 / NET.moveSendHz) return;
     this.sendAccumulator = 0;
+    this.flushMovement();
+  }
+
+  /**
+   * Sends where the Матия is right now, if that is news. Before a click, E or a zone is reported:
+   * the authority checks it against the last position it heard, and after a jump (a teleport, a
+   * Blinkie's arrival) the throttled one may still be the old spot.
+   */
+  private flushMovement(): void {
     const snap = this.player.snapshot();
     const key = JSON.stringify(snap);
     if (key === this.lastSent) return;
     this.lastSent = key;
     this.session.client.sendMove(snap);
+  }
+
+  /** Reports a trigger to the authority, right after the position it will be checked against. */
+  private report(objectId: string, trigger: PlayerTrigger, ruleId?: string): void {
+    this.flushMovement();
+    this.session.client.interact(objectId, trigger, ruleId);
   }
 
   private project(p: THREE.Vector3, key: string): void {
@@ -733,6 +852,10 @@ export class GameSession {
   }
 
   private updateAnchors(): void {
+    for (const id of this.stores.tracked) {
+      if (this.objects.centerOf(id, this.tmp)) this.project(this.tmp, `obj:${id}`);
+      else this.stores.anchors.set(`obj:${id}`, 0, 0, false);
+    }
     const selfId = this.session.client.selfId;
     this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + LABEL_LIFT, this.player.z), `player:${selfId}`);
     // Your own name and speech bubble would hang right in front of your eyes.
@@ -922,6 +1045,7 @@ export class GameSession {
     this.objects.setEditorMode(false);
     this.objects.setSelected(null);
     this.placeHandler = null;
+    this.objectPickHandler = null;
     this.markers.setGhost(null);
     this.stores.editor.set({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   }
@@ -1036,7 +1160,37 @@ export class GameSession {
     this.placeAccept = opts.accept ?? (() => true);
     this.placeTone = opts.tone ?? 'ghost';
     if (!handler) this.markers.setGhost(null);
-    this.stores.editor.update((e) => ({ ...e, placing: handler !== null, pickId: handler ? (opts.id ?? null) : null, pickWhat: opts.what ?? 'any' }));
+    // One pick at a time: a spot being picked lets go of a pipette.
+    if (handler) this.objectPickHandler = null;
+    this.stores.editor.update((e) => ({ ...e, placing: handler !== null, pickId: handler ? (opts.id ?? null) : null, pickWhat: opts.what ?? 'any', ...(handler ? { objectPickId: null } : {}) }));
+  }
+
+  /** Opens a leaderboard's card (a click on it, or E beside it). */
+  openBoard(objectId: string): void {
+    this.stores.board.set(objectId);
+  }
+
+  /** A live sign's text with {variables}, {игрок.*} and {сейчас.*} filled in, as this player sees the room. */
+  private signText(o: SubspaceObject): string {
+    const client = this.session.client;
+    const s = client.state.subspace;
+    const me = this.stores.players.get().find((p) => p.isSelf);
+    return fillText(o.sign?.text ?? '', {
+      object: o,
+      vars: s.variables,
+      playerVars: client.playerVars.get()[client.selfId] ?? {},
+      defs: new Map((s.varDefs ?? []).map((d) => [defKey(d.scope, d.name), d])),
+      player: { id: client.selfId, position: { x: this.player.x, y: 0, z: this.player.z }, moving: false, isOwner: false, username: me?.username, name: this.character.name },
+      distance: 0,
+      clock: client.authorityNow(),
+    });
+  }
+
+  /** The next object clicked in the editor is reported to `handler` (null cancels); `id` names the armed pipette. */
+  setObjectPicking(handler: ((id: string) => void) | null, id: string | null = null): void {
+    this.objectPickHandler = handler;
+    if (handler) this.setPlacing(null);
+    this.stores.editor.update((e) => ({ ...e, objectPickId: handler ? id : null }));
   }
 
   /** Editor pointers published by `owner` (a form); null or [] takes them away. */
@@ -1183,6 +1337,7 @@ export class GameSession {
     this.pointer.dispose();
     this.fx.dispose();
     this.music.dispose();
+    this.loops.dispose();
     this.objects.dispose();
     this.remotes.dispose();
     this.avatar.dispose();
@@ -1207,4 +1362,16 @@ export interface PickOptions {
 /** The ghost marker for a spot under the cursor. */
 function placementMarker(p: Placement, tone: MarkerTone): CoordMarker {
   return p.kind === 'floor' ? { kind: 'floor', x: p.x, z: p.z, label: '', tone } : { kind: 'surface', surface: p.wallId, x: p.x, y: p.y, label: '', tone };
+}
+
+/** A leaderboard's rows as they are drawn on it: "1. Фейга (@faygooich)" and the value. */
+export function boardLines(o: SubspaceObject, rows: readonly BoardRow[]): { title: string; lines: BoardLine[]; empty: string } | null {
+  if (!o.board) return null;
+  const ru = document.documentElement.lang !== 'en';
+  const number = (v: BoardRow['value']) => (typeof v === 'number' ? v.toLocaleString(ru ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
+  return {
+    title: o.board.title || o.board.name,
+    lines: rows.map((r, i) => ({ left: `${i + 1}. ${r.name}${r.username ? ` (@${r.username})` : ''}`, right: number(r.value) })),
+    empty: ru ? 'Пока никого' : 'Nobody yet',
+  };
 }

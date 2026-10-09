@@ -146,6 +146,17 @@ export class IsoCameraController {
     this.fz.target = clamp(this.fz.target + dz, -PAN_LIMIT, PAN_LIMIT);
   }
 
+  /** Turns the camera (following the Матия) to look along (dx, dz) on the floor: a rule's «Повернуть камеру». */
+  faceToward(dx: number, dz: number): void {
+    if (Math.hypot(dx, dz) < 1e-3) return;
+    const want = Math.atan2(-dx, -dz);
+    // The nearest way round from where it is.
+    let d = want - this.yaw.target;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw.target += d;
+    this.yawVelocity = 0;
+  }
+
   /** Editor mode: glide the free focus towards something (e.g. the selected object). */
   lookAt(x: number, y: number, z: number): void {
     if (this.mode !== 'editor' || this.frozen) return;

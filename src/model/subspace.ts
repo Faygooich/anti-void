@@ -5,6 +5,7 @@ import type { ObjectShadow, RemovableSurface, RoomSurfaces, SkyLook, SpatialObje
 import { newId } from '../utils/random';
 import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
+import { characterAssetIds } from './character';
 
 export function createEmptySubspace(name: string): SubspaceData {
   const now = nowIso();
@@ -160,6 +161,16 @@ export function createLampObject(name: string, x: number, z: number, sprite: { a
   return o;
 }
 
+/** A leaderboard: a white plate that shows the top players by one of their variables. */
+export function createBoardObject(name: string, x: number, z: number, varName: string): SpatialObject {
+  const o = createSpatialObject(name, x, z);
+  o.size = { w: 2, h: 1.6 };
+  o.collision = { enabled: true, width: 1.2, depth: 0.3 };
+  o.sign = { text: '', color: '#2c2a27', background: '#ffffff', align: 'left' };
+  o.board = { name: varName, title: name, top: 5, order: 'desc' };
+  return o;
+}
+
 /** The "go to a subspace" action that makes an object a Blinkie, if it has one. */
 export function blinkieAction(obj: Readonly<SubspaceObject>): Extract<InteractionAction, { type: 'goToSubspace' }> | null {
   for (const r of obj.rules) for (const a of r.actions) if (a.type === 'goToSubspace') return a;
@@ -185,6 +196,8 @@ export function duplicateObject(obj: SubspaceObject): SubspaceObject {
   const copy = structuredClone(obj);
   copy.id = newId('o_');
   copy.rules = copy.rules.map((r) => ({ ...r, id: newId('r_') }));
+  // A duplicate is an object of its own; "Поставить ещё" makes a linked copy.
+  delete copy.link;
   if (copy.kind === 'wall') copy.local = { x: copy.local.x + 0.4, y: copy.local.y };
   else copy.position = { ...copy.position, x: copy.position.x + 0.6 };
   return copy;
@@ -194,10 +207,15 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   const ids = new Set<string>();
   if (obj.sprite.assetId) ids.add(obj.sprite.assetId);
   if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
+  // An NPC wears a Матия: its pictures go with the world.
+  if (obj.npc) for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
+  if (obj.loop?.assetId) ids.add(obj.loop.assetId);
   for (const rule of obj.rules) {
-    for (const a of rule.actions) {
+    for (const a of [...rule.actions, ...(rule.else ?? [])]) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);
       if (a.type === 'setParticles' && a.texture) ids.add(a.texture);
+      if (a.type === 'giveItem' && a.image) ids.add(a.image);
+      if (a.type === 'showMenu') for (const b of a.buttons) if (b.image) ids.add(b.image);
     }
   }
   return [...ids];
@@ -213,5 +231,6 @@ export function subspaceAssetIds(subspace: SubspaceData): string[] {
   for (const a of musicAssetIds(subspace.music)) ids.add(a);
   for (const a of surfaceAssetIds(subspace.surfaces)) ids.add(a);
   for (const a of ambienceAssetIds(subspace.ambience)) ids.add(a);
+  for (const a of subspace.achievements ?? []) if (a.image) ids.add(a.image);
   return [...ids];
 }

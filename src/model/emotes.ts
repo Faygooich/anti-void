@@ -4,6 +4,9 @@ import type { CodeEmoteId, EmoteId } from '../types/character';
 /** Display names of the code emotes and idle gags. */
 const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   wave: { ru: 'Помахать', en: 'Wave' },
+  sitDown: { ru: 'Сесть', en: 'Sit down' },
+  lieDown: { ru: 'Лечь', en: 'Lie down' },
+  drink: { ru: 'Попить', en: 'Drink' },
   hop: { ru: 'Подпрыгнуть', en: 'Hop' },
   nod: { ru: 'Кивнуть', en: 'Nod' },
   shiver: { ru: 'Поёжиться', en: 'Shiver' },

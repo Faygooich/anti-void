@@ -41,6 +41,8 @@ export interface RoomSettings {
   bans: RoomMember[];
   /** People who may not write in this subspace's chat. */
   mutes: RoomMember[];
+  /** The subspace's staff, for rules ("игрок - сотрудник"). */
+  crew: RoomMember[];
 }
 
 /** A change to settings. `password: null` removes the password; lists hold usernames (or ids). */
@@ -51,6 +53,7 @@ export interface SettingsPatch {
   password?: string | null;
   whitelist?: string[];
   editors?: string[];
+  crew?: string[];
   openWhenAway?: boolean;
   chatEnabled?: boolean;
   guestbookEnabled?: boolean;

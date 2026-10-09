@@ -48,6 +48,12 @@ export class ObjectLayer {
     );
   }
 
+  /** An NPC object plays an emote. */
+  playNpcEmote(objectId: string, emote: string): void {
+    const v = this.views.get(objectId);
+    if (v instanceof SpatialObjectView) v.playEmote(emote);
+  }
+
   private create(obj: SubspaceObject): AnyView {
     const view = obj.kind === 'wall' ? new WallObjectView(this.textures, obj, this.state.subspace.room) : new SpatialObjectView(this.textures, obj);
     view.editorMode = this.editorMode;

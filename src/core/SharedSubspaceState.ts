@@ -90,6 +90,22 @@ export class SharedSubspaceState {
       case 'varSet':
         d.variables = { ...d.variables, [op.name]: op.value };
         break;
+      case 'varDelete': {
+        const vars = { ...d.variables };
+        delete vars[op.name];
+        d.variables = vars;
+        break;
+      }
+      case 'varDefsSet':
+        d.varDefs = op.defs;
+        break;
+      case 'achievementsSet':
+        d.achievements = op.achievements;
+        break;
+      case 'logicSet':
+        if (op.logic) d.logic = op.logic;
+        else delete d.logic;
+        break;
       case 'roomUpdate':
         d.name = op.name;
         d.room = { ...op.room };

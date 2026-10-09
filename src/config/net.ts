@@ -1,5 +1,5 @@
 /** Networking constants. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 8;
 /** GitHub Pages build: a hosted subspace registers at the PeerJS broker as prefix + @handle. */
 export const PEER_ID_PREFIX = 'anti-void-v2-';
 

@@ -12,7 +12,9 @@ import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
 import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
-import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, VarValue } from '../types/interaction';
+import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarDef, VarValue } from '../types/interaction';
+import type { LogicSleep } from '../types/subspace';
+import type { Achievement } from '../types/subspace';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
@@ -21,9 +23,34 @@ import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
   maxObjects: 400,
-  maxRules: 24,
+  maxRules: 32,
   maxConditions: 12,
-  maxActions: 16,
+  maxActions: 24,
+  maxRuleName: 60,
+  maxSignalName: 40,
+  maxTag: 30,
+  maxTags: 8,
+  maxMenuButtons: 6,
+  maxRepeat: 20,
+  maxItemName: 40,
+  maxAchievements: 50,
+  maxAchievementName: 60,
+  maxAchievementText: 200,
+  maxBoardTop: 10,
+  /** Temporary copies one room may hold at once. */
+  maxCopies: 50,
+  maxRoutePoints: 32,
+  maxHudKey: 30,
+  maxHudLabel: 120,
+  /** Pauses a sleeping room keeps. */
+  maxSleepingWaits: 200,
+  maxMenuLabel: 60,
+  maxMenuPrice: 20,
+  maxMenuTitle: 60,
+  maxChatWords: 200,
+  maxVarDescription: 200,
+  /** Longest answer a player may type into "Спросить у игрока". */
+  maxAnswer: 100,
   maxVars: 200,
   maxText: 500,
   maxVarName: 40,
@@ -150,34 +177,90 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
 
 const radius = finite(0.1, 50);
 
-export const triggerSchema: z.ZodType<InteractionTrigger> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('click') }),
-  z.object({ type: z.literal('interact') }),
-  z.object({ type: z.literal('touch') }),
-  z.object({ type: z.literal('proximity'), radius }),
-  z.object({ type: z.literal('enterArea'), radius }),
-  z.object({ type: z.literal('leaveArea'), radius }),
-]);
+const signalName = z.string().max(LIMITS.maxSignalName);
 
-const compareOp = z.enum(['eq', 'neq', 'gt', 'lt', 'gte', 'lte']);
+/** Rules from before zones: "Матия рядом" and "Вход в зону" are an entering circle, "Выход из зоны" a leaving one. */
+function migrateTrigger(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const t = raw as { type?: unknown; radius?: unknown };
+  if (t.type !== 'proximity' && t.type !== 'enterArea' && t.type !== 'leaveArea') return raw;
+  const r = typeof t.radius === 'number' ? t.radius : 1.5;
+  return { type: 'zone', edge: t.type === 'leaveArea' ? 'out' : 'in', shape: 'circle', radius: r, w: r * 2, d: r * 2 };
+}
+
+export const triggerSchema: z.ZodType<InteractionTrigger> = z.preprocess(
+  migrateTrigger,
+  z.discriminatedUnion('type', [
+    z.object({ type: z.literal('click') }),
+    z.object({ type: z.literal('interact') }),
+    z.object({ type: z.literal('touch') }),
+    z.object({ type: z.literal('zone'), edge: z.enum(['in', 'out']), shape: z.enum(['circle', 'rect']), radius, w: finite(0.2, 100), d: finite(0.2, 100) }),
+    z.object({ type: z.literal('signal'), name: signalName }),
+    z.object({ type: z.literal('chat'), words: z.string().max(LIMITS.maxChatWords), radius }),
+    z.object({ type: z.literal('roomStart') }),
+    z.object({ type: z.literal('every'), seconds: finite(1, 86_400) }),
+    z.object({ type: z.literal('clock'), hour: z.number().int().min(0).max(23), minute: z.number().int().min(0).max(59) }),
+    z.object({ type: z.literal('varChanged'), scope: z.enum(['local', 'subspace', 'player']), name: z.string().min(1).max(LIMITS.maxVarName) }),
+    z.object({ type: z.literal('playerJoin') }),
+    z.object({ type: z.literal('playerLeave') }),
+    z.object({ type: z.literal('useItem'), item: z.string().max(LIMITS.maxItemName) }),
+    z.object({ type: z.literal('arrived') }),
+  ]),
+) as unknown as z.ZodType<InteractionTrigger>;
+
+const compareOp = z.enum(['eq', 'neq', 'gt', 'lt', 'gte', 'lte', 'contains']);
+const varScope = z.enum(['local', 'subspace', 'player']);
+const varRef = z.object({ scope: varScope, name: varName });
+const not = z.boolean().optional();
 
 export const conditionSchema: z.ZodType<InteractionCondition> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('always') }),
-  z.object({ type: z.literal('playerState'), state: z.enum(['moving', 'standing', 'owner', 'guest']) }),
-  z.object({ type: z.literal('objectEnabled') }),
-  z.object({ type: z.literal('objectDisabled') }),
-  z.object({ type: z.literal('variable'), scope: z.enum(['local', 'subspace']), name: varName, op: compareOp, value: varValueSchema }),
-  z.object({ type: z.literal('distance'), op: z.enum(['lt', 'gt']), value: finite(0, 100) }),
+  z.object({ type: z.literal('always'), not }),
+  z.object({ type: z.literal('playerState'), state: z.enum(['moving', 'standing', 'owner', 'guest', 'crew']), not }),
+  z.object({ type: z.literal('holdsItem'), item: z.string().max(LIMITS.maxItemName), not }),
+  z.object({ type: z.literal('objectEnabled'), not }),
+  z.object({ type: z.literal('objectDisabled'), not }),
+  z.object({ type: z.literal('variable'), scope: varScope, name: varName, op: compareOp, value: varValueSchema, useVar: z.boolean().optional(), from: varRef.optional(), not }),
+  z.object({ type: z.literal('distance'), op: z.enum(['lt', 'gt']), value: finite(0, 100), not }),
+  z.object({ type: z.literal('chance'), percent: finite(0, 100), not }),
+  z.object({ type: z.literal('hasAchievement'), achievement: z.string().max(64), not }),
 ]);
 
 const toggleMode = z.enum(['on', 'off', 'toggle']);
-const varOp = z.enum(['set', 'add', 'toggle']);
+const ease = z.enum(['linear', 'smooth', 'in', 'out', 'bounce']);
+const floorPoint = z.object({ x: coord, z: coord });
+const varOp = z.enum(['set', 'add', 'sub', 'mul', 'toggle', 'random']);
+
+/** Rules from before the one "Изменить переменную": the object's and the subspace's own steps. */
+function migrateAction(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const a = raw as { type?: unknown };
+  if (a.type === 'setLocalVar') return { ...a, type: 'setVar', scope: 'local' };
+  if (a.type === 'setSubspaceVar') return { ...a, type: 'setVar', scope: 'subspace' };
+  return raw;
+}
+
+const menuButton = z.object({ label: z.string().max(LIMITS.maxMenuLabel), price: z.string().max(LIMITS.maxMenuPrice), image: assetId.nullable(), signal: signalName });
 const seconds = finite(0.2, 120);
 const unitRange = finite(0, 1);
 const fade = finite(0, 60);
 const audience = z.enum(['all', 'self']);
 
-export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('type', [
+const objectTarget: z.ZodType<ObjectTarget> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('self') }),
+  z.object({ kind: z.literal('object'), id }),
+  z.object({ kind: z.literal('group'), id }),
+  z.object({ kind: z.literal('tag'), tag: z.string().max(LIMITS.maxTag) }),
+  z.object({ kind: z.literal('all') }),
+]);
+const matiaTarget: z.ZodType<MatiaTarget> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('trigger') }),
+  z.object({ kind: z.literal('near'), radius }),
+  z.object({ kind: z.literal('room') }),
+]);
+/** Whom an action works on: every action may carry both, each reads the one it needs. */
+const addressed = { target: objectTarget.optional(), who: matiaTarget.optional() };
+
+export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAction, z.discriminatedUnion('type', [
   z.object({
     type: z.literal('showText'),
     text: z.string().max(LIMITS.maxText),
@@ -188,23 +271,36 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
     x: coord.optional(),
     y: coord.optional(),
     z: coord.optional(),
+    ...addressed,
   }),
-  z.object({ type: z.literal('playAnimation'), mode: z.enum(['play', 'stop', 'toggle', 'once']) }),
-  z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES) }),
-  z.object({ type: z.literal('setVisibility'), mode: toggleMode }),
-  z.object({ type: z.literal('setCollision'), mode: toggleMode }),
-  z.object({ type: z.literal('setEnabled'), mode: toggleMode }),
-  z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord }),
-  z.object({ type: z.literal('moveMatia'), x: coord, z: coord, relative: z.boolean().optional() }),
-  z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1) }),
-  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds }),
-  z.object({ type: z.literal('setLocalVar'), name: varName, op: varOp, value: varValueSchema }),
-  z.object({ type: z.literal('setSubspaceVar'), name: varName, op: varOp, value: varValueSchema }),
-  z.object({ type: z.literal('openGuestbook') }),
-  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord, toMenu: z.boolean().optional() }),
-  z.object({ type: z.literal('wait'), seconds: finite(0.1, 120) }),
-  z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: finite(0, 100), fade, audience }),
-  z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience }),
+  z.object({ type: z.literal('playAnimation'), mode: z.enum(['play', 'stop', 'toggle', 'once']), ...addressed }),
+  z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES), ...addressed }),
+  z.object({ type: z.literal('setVisibility'), mode: toggleMode, ...addressed }),
+  z.object({ type: z.literal('setCollision'), mode: toggleMode, ...addressed }),
+  z.object({ type: z.literal('setEnabled'), mode: toggleMode, ...addressed }),
+  z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord, seconds: finite(0, 600).optional(), ease: ease.optional(), ...addressed }),
+  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), seconds: finite(0, 600), ease, ...addressed }),
+  z.object({ type: z.literal('resizeObject'), multiply: z.boolean(), scale: finite(0.05, 20), seconds: finite(0, 600), ease, ...addressed }),
+  z.object({ type: z.literal('fadeObject'), opacity: finite(0, 1), seconds: finite(0, 600), ease, ...addressed }),
+  z.object({ type: z.literal('walkRoute'), points: z.array(floorPoint).max(LIMITS.maxRoutePoints), loop: z.boolean(), speed: finite(0.1, 20), ...addressed }),
+  z.object({ type: z.literal('walkTo'), relative: z.boolean(), x: coord, z: coord, speed: finite(0.1, 20), ...addressed }),
+  z.object({ type: z.literal('stopWalking'), ...addressed }),
+  z.object({ type: z.literal('npcEmote'), emote: z.string().max(40), ...addressed }),
+  z.object({ type: z.literal('sitOn'), pose: z.enum(['sit', 'lie']), facing: z.number().int().min(-1).max(1), ...addressed }),
+  z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: finite(0, 600), ...addressed }),
+  z.object({ type: z.literal('freezePlayer'), seconds: finite(0.1, 60), ...addressed }),
+  z.object({ type: z.literal('lookAt'), ...addressed }),
+  z.object({ type: z.literal('moveMatia'), x: coord, z: coord, relative: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1), ...addressed }),
+  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, ...addressed }),
+  z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: finite(-1e9, 1e9).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
+  z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('askPlayer'), text: z.string().max(LIMITS.maxText), scope: varScope, name: varName, signal: signalName, ...addressed }),
+  z.object({ type: z.literal('openGuestbook'), ...addressed }),
+  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord, toMenu: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('wait'), seconds: finite(0.1, 120), ...addressed }),
+  z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: finite(0, 100), fade, audience, ...addressed }),
+  z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience, ...addressed }),
   z.object({
     type: z.literal('setParticles'),
     kind: z.enum(PARTICLE_KINDS),
@@ -216,21 +312,46 @@ export const actionSchema: z.ZodType<InteractionAction> = z.discriminatedUnion('
     size: finite(0.2, 5).default(1),
     fade,
     audience,
+    ...addressed,
   }),
-  z.object({ type: z.literal('resetAmbience'), fade }),
-  z.object({ type: z.literal('setGlow'), mode: toggleMode, color: hexColor.nullable(), audience }),
-  z.object({ type: z.literal('flash'), color: hexColor, seconds: finite(0.05, 10), strength: unitRange, audience }),
-  z.object({ type: z.literal('lightning'), strikes: z.number().int().min(1).max(5), audience }),
-  z.object({ type: z.literal('shake'), strength: unitRange, seconds: finite(0.05, 10), audience }),
-]);
+  z.object({ type: z.literal('resetAmbience'), fade, ...addressed }),
+  z.object({ type: z.literal('setGlow'), mode: toggleMode, color: hexColor.nullable(), audience, ...addressed }),
+  z.object({ type: z.literal('flash'), color: hexColor, seconds: finite(0.05, 10), strength: unitRange, audience, ...addressed }),
+  z.object({ type: z.literal('lightning'), strikes: z.number().int().min(1).max(5), audience, ...addressed }),
+  z.object({ type: z.literal('shake'), strength: unitRange, seconds: finite(0.05, 10), audience, ...addressed }),
+  z.object({ type: z.literal('sendSignal'), name: signalName, ...addressed }),
+  z.object({ type: z.literal('repeat'), times: z.number().int().min(1).max(LIMITS.maxRepeat), ...addressed }),
+  z.object({ type: z.literal('oneOf'), count: z.number().int().min(1).max(LIMITS.maxActions), ...addressed }),
+  z.object({ type: z.literal('cancelWaits'), ...addressed }),
+  z.object({ type: z.literal('giveAchievement'), achievement: z.string().max(64), ...addressed }),
+  z.object({
+    type: z.literal('showHud'),
+    key: z.string().max(LIMITS.maxHudKey),
+    label: z.string().max(LIMITS.maxHudLabel),
+    mode: z.enum(['text', 'countdown', 'progress']),
+    seconds: finite(0, 3600),
+    audience,
+    ...addressed,
+  }),
+  z.object({ type: z.literal('hideHud'), key: z.string().max(LIMITS.maxHudKey), audience, ...addressed }),
+  z.object({ type: z.literal('setLoopSound'), mode: toggleMode, ...addressed }),
+  z.object({ type: z.literal('giveItem'), name: z.string().max(LIMITS.maxItemName), image: assetId.nullable(), droppable: z.boolean(), ...addressed }),
+  z.object({ type: z.literal('takeItem'), item: z.string().max(LIMITS.maxItemName), ...addressed }),
+  z.object({ type: z.literal('spawnCopy'), template: z.string().max(64), relative: z.boolean(), x: coord, y: coord, z: coord, minutes: finite(0.1, 1440), ...addressed }),
+  z.object({ type: z.literal('deleteCopy'), ...addressed }),
+])) as unknown as z.ZodType<InteractionAction>;
 
 export const ruleSchema: z.ZodType<InteractionRule> = z.object({
   id: id,
   enabled: z.boolean(),
+  name: z.string().max(LIMITS.maxRuleName).optional(),
   trigger: triggerSchema,
+  match: z.enum(['all', 'any']).optional(),
   conditions: z.array(conditionSchema).max(LIMITS.maxConditions),
   actions: z.array(actionSchema).max(LIMITS.maxActions),
+  else: z.array(actionSchema).max(LIMITS.maxActions).optional(),
   cooldown: finite(0, 600),
+  sharedCooldown: z.boolean().optional(),
 });
 
 const unit = finite(0, 1);
@@ -269,6 +390,17 @@ const objectBase = {
   glow: glowSchema.optional(),
   unbounded: z.boolean().optional(),
   group: z.object({ id: id, name: name }).optional(),
+  tags: z.array(z.string().min(1).max(LIMITS.maxTag)).max(LIMITS.maxTags).optional(),
+  sign: z.object({ text: z.string().max(LIMITS.maxText), color: hexColor, background: hexColor.nullable(), align: z.enum(['left', 'center', 'right']) }).optional(),
+  loop: z.object({ assetId: assetId.nullable(), on: z.boolean(), volume: finite(0, 1), radius: finite(0.5, 60) }).optional(),
+  temp: z.object({ until: z.number().min(0), from: z.string().max(64) }).optional(),
+  link: id.optional(),
+  board: z.object({ name: varName, title: z.string().max(LIMITS.maxAchievementName), top: z.number().int().min(1).max(LIMITS.maxBoardTop), order: z.enum(['desc', 'asc']) }).optional(),
+  opacity: finite(0, 1).optional(),
+  glide: z.object({ seconds: finite(0, 600), ease, at: z.number().min(0) }).optional(),
+  path: z.object({ points: z.array(floorPoint).min(1).max(LIMITS.maxRoutePoints), start: z.number().min(0), speed: finite(0.1, 20), loop: z.boolean() }).optional(),
+  npc: z.object({ character: z.lazy(() => characterSchema) }).optional(),
+  push: z.object({ weight: z.enum(['light', 'heavy']) }).optional(),
 };
 
 export const wallObjectSchema: z.ZodType<WallObject> = z.object({
@@ -385,6 +517,46 @@ export const ambienceSchema: z.ZodType<RoomAmbience> = z.object({
   particles: particlesSchema.default(createParticles),
 });
 
+export const varDefSchema: z.ZodType<VarDef> = z.object({
+  name: varName,
+  scope: varScope,
+  initial: varValueSchema,
+  description: z.string().max(LIMITS.maxVarDescription).optional(),
+  remember: z.boolean().optional(),
+});
+
+export const achievementSchema: z.ZodType<Achievement> = z.object({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+  name: z.string().min(1).max(LIMITS.maxAchievementName),
+  description: z.string().max(LIMITS.maxAchievementText),
+  image: assetId.nullable(),
+  pixelated: z.boolean().optional(),
+});
+
+export const logicSleepSchema: z.ZodType<LogicSleep> = z.object({
+  savedAt: z.number().min(0),
+  waits: z
+    .array(
+      z.object({
+        at: z.number().min(0),
+        key: z.string().max(200),
+        ruleId: id,
+        objectId: id,
+        actions: z.array(actionSchema).max(LIMITS.maxActions * LIMITS.maxRepeat),
+        depth: z.number().int().min(0).max(64),
+        player: z.object({
+          id: z.string().max(64),
+          position: vec3,
+          moving: z.boolean(),
+          isOwner: z.boolean(),
+          username: z.string().max(64).optional(),
+          name: z.string().max(200).optional(),
+        }),
+      }),
+    )
+    .max(LIMITS.maxSleepingWaits),
+});
+
 export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   id: id,
   name: name,
@@ -393,6 +565,9 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   room: z.object({ width: finite(2, 60), depth: finite(2, 60), height: finite(2, 20) }),
   objects: z.array(objectSchema).max(LIMITS.maxObjects),
   variables: varRecord,
+  varDefs: z.array(varDefSchema).max(LIMITS.maxVars).optional(),
+  achievements: z.array(achievementSchema).max(LIMITS.maxAchievements).optional(),
+  logic: logicSleepSchema.optional(),
   spawn: vec2,
   music: musicSchema.default(defaultMusic),
   // Worlds from before painted surfaces keep their white box.

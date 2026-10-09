@@ -55,13 +55,14 @@ export class WallObjectView extends ObjectView<WallObject> {
     // The sprite's x, y and face turn to the surface's right, up and normal.
     basis.makeBasis(axis.right.copy(f.right), axis.up.copy(f.up), axis.normal.copy(f.normal));
     this.group.quaternion.setFromRotationMatrix(basis);
-    this.mesh.rotation.z = (-o.rotation * Math.PI) / 180;
+
   }
 
   protected frameUpdate(dt: number, _camera: THREE.Camera): void {
     const n = surfaceFrame(this.object.wallId, this.room).normal;
     // While appearing, the poster drifts in along the surface normal and settles on it.
     const drift = (1 - Math.min(1, this.appear.value)) * FLOAT_IN_DISTANCE;
+    this.mesh.rotation.z = (-this.shown.rotation * Math.PI) / 180;
     this.group.position.set(this.px.update(dt) + n.x * drift, this.py.update(dt) + n.y * drift, this.pz.update(dt) + n.z * drift);
     // `local` is the picture's centre: the pivot sits off it by its share of the (scaled) size.
     const pv = this.anchor();

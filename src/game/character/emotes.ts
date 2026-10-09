@@ -62,6 +62,9 @@ function to(p: Pose, key: NumKey, value: number, k: number): void {
 const osc = (t: number, hz: number, phase = 0): number => Math.sin(t * TAU * hz + phase);
 
 /** Lying down: tilt the whole figure `rot` around the feet, lifted by half the body's thickness. */
+/** A soft rise and fall across [a, b] that starts and ends at rest (a sine bump jolts at its ends). */
+const hump = (t: number, a: number, b: number): number => seg(t, a, (a + b) / 2) * (1 - seg(t, (a + b) / 2, b));
+
 function lie(p: Pose, rot: number, k: number): void {
   p.figureRot = mix(p.figureRot, rot, k);
   p.figureY = mix(p.figureY, 0.14 * Math.abs(Math.sin(rot)), k);
@@ -2251,6 +2254,85 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       const proud = KC.pulse(t, 2.25, 3.15, 0.2, 0.5);
       p.headRot += F * (0.06 * float - 0.06 * bump(t, 2.15, 2.4) + 0.14 * proud) * e.k;
       p.bodyRot += F * 0.05 * proud * e.k;
+    },
+  },
+
+  // ─── Логика: what rules ask of any Матия (every temperament plays these the same way) ──────
+  sitDown: {
+    // 0–0.15 a small dip (it aims), 0.15–0.6 lowers onto the seat, the thighs swing forward and the
+    // shins hang · settles with a tiny bounce at 0.62 · then sits: slow breathing, hands on the knees,
+    // a look around now and then. Held until the player walks off (a loop that walking stops).
+    seconds: 4,
+    loop: true,
+    ease: 0.25,
+    apply(p, e) {
+      const t = e.t;
+      const F = e.F;
+      const r = e.rig;
+      const down = seg(t, 0.12, 0.6);
+      const antic = hump(t, 0, 0.15);
+      const settle = KS.settle(t, 0.6, 0.35, 10);
+      const legLen = r.legL.length * (r.scale ?? 1);
+      p.figureY += (-0.48 * legLen * down - 0.02 * antic + 0.012 * settle) * e.k;
+      // Thighs forward, the strip curling down at the far end: feet under the knees.
+      for (const leg of ['legL', 'legR'] as const) {
+        p[leg] = mix(p[leg], F * 1.55, e.k * down);
+        p[`${leg}Bend` as 'legLBend'] = mix(p[`${leg}Bend` as 'legLBend'], -F * 0.45, e.k * down);
+      }
+      p.legR += F * 0.05 * down * e.k;
+      // Hands come to rest on the knees.
+      const knees = { x: F * 0.75 * r.legL.length, y: r.legL.y - 0.12 * r.legL.length };
+      reach(p, r, 'L', { x: knees.x - F * 0.08, y: knees.y }, F, e.k * seg(t, 0.3, 0.75), { layer: FRONT });
+      reach(p, r, 'R', knees, F, e.k * seg(t, 0.36, 0.8), { layer: FRONT });
+      p.bodyRot += -F * (0.08 * antic - 0.03 * down) * e.k;
+      const sitting = seg(t, 0.8, 1.3);
+      p.squash += 0.012 * Math.sin(t * 1.6) * sitting * e.k;
+      p.headRot += F * 0.12 * KS.every(t, 2.2, 1.4, 4.2) * sitting * e.k;
+      p.frameState = 'idle';
+    },
+  },
+  lieDown: {
+    // 0–0.25 bends at the knees (a dip) · 0.25–1.1 tips back onto the floor, softly · lies on its
+    // back: breathing, a hand on the chest. Held until the player walks off.
+    seconds: 4,
+    loop: true,
+    ease: 0.3,
+    apply(p, e) {
+      const t = e.t;
+      const F = e.F;
+      const r = e.rig;
+      const antic = hump(t, 0, 0.25);
+      const fall = smooth((t - 0.2) / 0.9);
+      const cushion = KS.settle(t, 1.1, 0.35, 9);
+      lie(p, F * (1.5 * fall - 0.04 * cushion), e.k);
+      p.figureY -= 0.03 * antic * e.k;
+      p.squash -= 0.04 * antic * e.k;
+      // One hand rests on the chest; the other lies along the body.
+      handOnChest(p, r, F > 0 ? 'R' : 'L', F, e.k * seg(t, 0.8, 1.4));
+      const lying = seg(t, 1.2, 1.8);
+      p.squash += 0.025 * Math.sin(t * 1.3) * lying * e.k;
+      p.legR += F * 0.1 * lying * e.k;
+      p.frameState = 'idle';
+    },
+  },
+  drink: {
+    // 0–0.45 the cup comes up to the mouth (right hand) · 0.5–1.4 a long sip, the head tipping back
+    // · 1.45 a small "ah" (a bob) · 1.6–2.2 the cup comes down. Plays over whatever the Матия does.
+    seconds: 2.4,
+    ease: 0.15,
+    apply(p, e) {
+      const t = e.t;
+      const F = e.F;
+      const r = e.rig;
+      const up = seg(t, 0.05, 0.45) * (1 - seg(t, 1.6, 2.2));
+      const sip = seg(t, 0.5, 1.0) * (1 - seg(t, 1.3, 1.6));
+      handToFace(p, r, 'R', F, e.k * up, -0.28, 0.12);
+      p.headRot += -F * -0.22 * sip * e.k;
+      p.bodyRot += -F * -0.05 * sip * e.k;
+      const ah = hump(t, 1.4, 1.65);
+      p.bodyY += 0.012 * ah * e.k;
+      p.squash += 0.02 * ah * e.k;
+      p.frameState = 'idle';
     },
   },
 };

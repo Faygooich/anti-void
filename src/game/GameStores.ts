@@ -1,7 +1,9 @@
 import type { AdminMode } from './admin/commands';
 import type { Announcement } from '../network/protocol';
+import type { Achievement } from '../types/subspace';
 import type { CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
+import type { HudMode } from '../types/interaction';
 import { Store } from '../utils/emitter';
 
 export interface PlayerListItem {
@@ -17,6 +19,15 @@ export interface PlayerListItem {
   /** An invisible admin (staff alone see them, with this mark). */
   hidden?: boolean;
   character: CharacterData;
+}
+
+/** A rule's panel at the top of the screen: `since` and `until` are performance.now() ms (until: Infinity = stays). */
+export interface Hud {
+  key: string;
+  label: string;
+  mode: HudMode;
+  since: number;
+  until: number;
 }
 
 export interface Bubble {
@@ -45,7 +56,9 @@ export interface ChatLine {
   /** Chat: the message. System: a message key's params are already applied by the UI. */
   text: string;
   /** System lines: which note it is. */
-  system?: 'joined' | 'left' | 'music' | 'muted' | 'chatOff' | 'tooFast' | AdminNote;
+  system?: 'joined' | 'left' | 'music' | 'muted' | 'chatOff' | 'tooFast' | 'achievement' | AdminNote;
+  /** System lines: a second thing they name (an achievement's title). */
+  title?: string;
   at: number;
 }
 
@@ -91,6 +104,8 @@ export interface EditorUiState {
   pickId: string | null;
   /** What the current pick takes, for the hint: any surface, only the floor, or one surface. */
   pickWhat: PickWhat;
+  /** A rule's pipette is armed (its id): the next click on an object picks it instead of selecting it. */
+  objectPickId?: string | null;
 }
 
 export type PickWhat = 'any' | 'floor' | 'surface';
@@ -123,9 +138,17 @@ export class GameStores {
   readonly players = new Store<PlayerListItem[]>([]);
   readonly interactHint = new Store<string | null>(null);
   readonly bubbles = new Store<Bubble[]>([]);
+  /** Panels at the top of the screen that rules show (a score, a countdown, a progress bar). */
+  readonly huds = new Store<Hud[]>([]);
   readonly image = new Store<ShownImage | null>(null);
   readonly editor = new Store<EditorUiState>({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   readonly anchors = new ScreenAnchors();
+  /** The leaderboard whose card is open (its object id). */
+  readonly board = new Store<string | null>(null);
+  /** Achievements this player just earned, shown one card at a time at the top. */
+  readonly achievementCards = new Store<{ key: number; achievement: Achievement }[]>([]);
+  /** Objects whose middle is projected to the screen every frame (as `obj:<id>`), for the signal map. */
+  readonly tracked = new Set<string>();
   /** The editor camera is frozen in place. */
   readonly cameraLocked = new Store(false);
   /** Bumps on any user input — the HUD uses it to fade out when idle. */

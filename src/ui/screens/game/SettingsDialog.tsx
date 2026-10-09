@@ -148,6 +148,11 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
         <AddMember onAdd={(n) => client.updateSettings({ editors: [...names(settings.editors), n] })} />
         <span className="tiny muted">{t('editorsHint')}</span>
 
+        <span className="h3">{t('crew')}</span>
+        <MemberList members={settings.crew ?? []} empty="crewEmpty" action={t('remove')} onAction={(m) => client.updateSettings({ crew: names(settings.crew ?? []).filter((id) => id !== m.id) })} />
+        <AddMember onAdd={(n) => client.updateSettings({ crew: [...names(settings.crew ?? []), n] })} />
+        <span className="tiny muted">{t('crewHint')}</span>
+
         <hr className="divider" />
         <span className="h3">{t('chat')}</span>
         <Toggle label={t('chatEnabled')} checked={settings.chatEnabled} onChange={(chatEnabled) => client.updateSettings({ chatEnabled })} />

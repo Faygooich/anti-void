@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock } from '../../model/profile';
+import { BLOCKS_MAX, fontRefAsset, IMAGES_MAX, MAX_FONT_BYTES, PANEL_STYLES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type FontRef, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { AtLink, MentionText } from '../links/AtLink';
 import { resolveProfile } from '../../model/profiles';
@@ -1166,7 +1166,9 @@ function Blocks(props: BlocksProps) {
               ? { id: newBlockId(), type: 'images', title: '', layout: 'grid', height: 240, fit: 'cover', images: [] }
               : type === 'stats'
                 ? { id: newBlockId(), type: 'stats', title: '' }
-                : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
+                : type === 'achievements'
+                  ? { id: newBlockId(), type: 'achievements', title: '', hidden: [] }
+                  : { id: newBlockId(), type: 'rooms', title: '', rooms: [] },
     ]);
   };
   const hasAbout = blocks.some((b) => b.type === 'about');
@@ -1209,6 +1211,8 @@ function Blocks(props: BlocksProps) {
             <ImagesBlockView {...props} block={b} />
           ) : b.type === 'stats' ? (
             <StatsBlockView {...props} block={b} />
+          ) : b.type === 'achievements' ? (
+            <AchievementsBlockView {...props} block={b} />
           ) : (
             <RoomsBlockView {...props} block={b} index={i} />
           )}
@@ -1243,6 +1247,12 @@ function Blocks(props: BlocksProps) {
                   <button type="button" className="pf-block-kind" onClick={() => add('stats')}>
                     <strong>{t('profileBlock_stats')}</strong>
                     <span className="tiny muted">{t('profileBlockHint_stats')}</span>
+                  </button>
+                )}
+                {!blocks.some((b) => b.type === 'achievements') && (
+                  <button type="button" className="pf-block-kind" onClick={() => add('achievements')}>
+                    <strong>{t('profileBlock_achievements')}</strong>
+                    <span className="tiny muted">{t('profileBlockHint_achievements')}</span>
                   </button>
                 )}
                 {!hasAbout && (
@@ -1697,6 +1707,87 @@ function StatsBlockView(props: BlocksProps & { block: StatsBlock }) {
           </div>
         ))}
       </dl>
+    </>
+  );
+}
+
+/** An achievement's badge: its picture, or the first letter of its name. */
+function AchievementBadge(props: { assets: AssetStore; image: string | null; pixelated: boolean; name: string }) {
+  const url = useAssetUrl(props.assets, props.image);
+  return (
+    <span className="pf-ach-badge" aria-hidden>
+      {url ? <img src={url} alt="" draggable={false} data-pixelated={props.pixelated || undefined} /> : props.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * «Достижения»: what the player earned in subspaces, grouped by room, newest first. While editing,
+ * the eye beside a room or an achievement hides it from everyone else.
+ */
+function AchievementsBlockView(props: BlocksProps & { block: AchievementsBlock }) {
+  const { t, lang } = useI18n();
+  const { editing, profile, block, view } = props;
+  const hidden = new Set(block.hidden);
+  const setBlock = (next: AchievementsBlock) => editing?.onChange({ ...profile, blocks: profile.blocks.map((b) => (b.id === block.id ? next : b)) });
+  const toggle = (key: string) => setBlock({ ...block, hidden: hidden.has(key) ? block.hidden.filter((k) => k !== key) : [...block.hidden, key] });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Rooms in the order of their newest achievement (the list comes newest first).
+  const rooms = new Map<string, EarnedAchievement[]>();
+  for (const a of view.achievements) {
+    const off = hidden.has(a.roomId) || hidden.has(achievementKey(a));
+    if (off && !editing) continue;
+    rooms.set(a.roomId, [...(rooms.get(a.roomId) ?? []), a]);
+  }
+  const setTitle = (title: string) => setBlock({ ...block, title });
+  return (
+    <>
+      {editing ? (
+        <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+          <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBlock_achievements')} fallback={t('profileBlock_achievements')} onChange={setTitle} />
+        </FontRow>
+      ) : (
+        <h3 className="h3 pf-heading">{block.title || t('profileBlock_achievements')}</h3>
+      )}
+      {rooms.size === 0 && <p className="pf-caption tiny pf-muted">{t(view.achievements.length && props.own ? 'profileAchAllHidden' : props.own ? 'profileAchievementsNoneOwn' : 'profileAchievementsNone')}</p>}
+      <div className="pf-ach-rooms">
+        {[...rooms].map(([roomId, list]) => {
+          const roomOff = hidden.has(roomId);
+          return (
+            <section key={roomId} className="pf-ach-room" data-off={roomOff || undefined}>
+              <div className="pf-ach-room-head">
+                <span className="pf-ach-room-name">{list[0]!.roomName}</span>
+                {list[0]!.handle && <AtLink name={list[0]!.handle} />}
+                {editing && (
+                  <button type="button" className="pf-ach-eye" aria-pressed={!roomOff} title={roomOff ? t('profileAchShow') : t('profileAchHideRoom')} onClick={() => toggle(roomId)}>
+                    <Icon name="eye" /> {roomOff ? t('profileAchHidden') : t('profileAchShown')}
+                  </button>
+                )}
+              </div>
+              <ul className="pf-ach-list">
+                {list.map((a) => {
+                  const off = hidden.has(achievementKey(a));
+                  return (
+                    <li key={a.id} className="pf-ach" data-off={off || undefined}>
+                      <AchievementBadge assets={props.assets} image={a.image} pixelated={a.pixelated} name={a.name} />
+                      <div className="pf-ach-text">
+                        <strong className="pf-ach-name">{a.name}</strong>
+                        {a.description && <span className="pf-caption tiny pf-muted">{a.description}</span>}
+                        <span className="pf-caption tiny pf-muted pf-ach-date">{date(a.earnedAt)}</span>
+                      </div>
+                      {editing && !roomOff && (
+                        <button type="button" className="pf-ach-eye" aria-pressed={!off} title={off ? t('profileAchShow') : t('profileAchHide')} onClick={() => toggle(achievementKey(a))}>
+                          <Icon name="eye" />
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
     </>
   );
 }

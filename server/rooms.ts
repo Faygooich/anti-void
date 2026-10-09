@@ -94,6 +94,17 @@ export class RoomRegistry {
           this.rooms.get(dest.roomId)?.authority.grantPass(target.id);
           this.rooms.get(target.roomId)?.authority.summonPlayer(target.id, { handle: dest.handle, arrival: dest.arrival }, by);
         },
+        playerVars: {
+          load: async (userId) => this.db.playerVarsLoad(id, userId),
+          save: (userId, name, value) => this.db.playerVarSave(id, userId, name, value),
+          reset: (name) => this.db.playerVarReset(id, name),
+          top: async (name, limit, order) => this.db.playerVarTop(id, name, limit, order),
+          seen: (userId, matiaName) => this.db.playerNameSeen(id, userId, matiaName),
+        },
+        achievements: {
+          load: async (userId) => this.db.achievementsLoad(id, userId),
+          grant: (userId, achievement) => this.db.achievementGrant(id, userId, achievement, { handle: authority.info.handle, name: authority.state.subspace.name }),
+        },
         guestbook: {
           list: async (limit) => this.db.guestbookList(id, limit),
           get: async (entryId) => this.db.guestbookGet(id, entryId),
@@ -183,6 +194,7 @@ export class RoomRegistry {
   private unload(id: string): void {
     const live = this.rooms.get(id);
     if (!live || live.authority.playerCount > 0) return;
+    live.authority.suspend();
     live.saveWorld.flush();
     this.endStays(live);
     live.authority.close();
@@ -223,7 +235,11 @@ export class RoomRegistry {
   }
 
   flushAll(): void {
-    for (const live of this.rooms.values()) live.saveWorld.flush();
+    // Shutting down (a deploy, a restart): what the rules wait for is kept, and goes on after.
+    for (const live of this.rooms.values()) {
+      live.authority.suspend();
+      live.saveWorld.flush();
+    }
   }
 
   /** Shutting down: every stay ends now. */

@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { objectFloorPosition } from '../../interaction/context';
+import { objectMarker, tagNames, useRoomObjects, zoneMarkers } from './LogicPickers';
+import { logicLogOpen } from './LogicLogPanel';
+import { varsDialogOpen } from './VarsUI';
+import { achievementsDialogOpen } from './AchievementsUI';
 import { useApp } from '../../app/App';
 import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
+import type { CharacterData } from '../../types/character';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
 import { isFlatSurface } from '../../model/walls';
-import { createBlinkieObject, createGuestbookObject, createLampObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
+import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
@@ -26,16 +32,22 @@ import { useAssetUrl } from '../useAssetUrl';
 import { BlinkieSection } from './BlinkieSection';
 import { EditorColorsMenu } from './EditorColorsMenu';
 import { GlowSection } from './GlowSection';
+import { LoopSoundSection, SignSection } from './SignSoundSections';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { LAMP_SPRITE, lampSprite } from './lampSprite';
 import { RoomAmbienceForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
-import { RuleBuilder } from './RuleBuilder';
+import { RuleSummary } from './RuleBuilder';
+import { LogicWindow, logicWindowOpen, openLogic } from './LogicWindow';
+import { RecordBar, recording, startRecording } from './RecordBar';
+import { buildRecipe, mergeVarDefs, placeRecipe, RECIPE_IDS, type RecipeId } from '../../model/recipes';
+import { anotherLinked, followLinked, linkedWith, makeLinked, sameLinked, unlinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { useCoordMarkers } from './useCoordMarkers';
 import { PivotPicker, withAnchor } from './PivotPicker';
 import { ShadowSection } from './ShadowSection';
+import { BoardSection } from './BoardSection';
 import { VariablesSection } from './VariablesSection';
 import { WindowSection } from './WindowSection';
 
@@ -57,8 +69,8 @@ function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
 }
 
 function pickCommon(o: SubspaceObject) {
-  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded, group } = o;
-  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(group ? { group } : {}) };
+  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded, group, tags, sign, loop } = o;
+  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(group ? { group } : {}), ...(tags ? { tags } : {}), ...(sign ? { sign } : {}), ...(loop ? { loop } : {}) };
 }
 
 const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -84,6 +96,50 @@ function typingIn(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
   return target instanceof HTMLInputElement && !['range', 'checkbox', 'radio', 'button', 'color', 'file'].includes(target.type);
+}
+
+/**
+ * The object's tags, typed with commas ("столик, у окна"). The text is kept as typed while the
+ * field has focus; the tags themselves are cleaned up (trimmed, no repeats, at most a few).
+ */
+function TagsField(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
+  const { t } = useI18n();
+  const { obj } = props;
+  const objects = useRoomObjects(props.game);
+  const known = useMemo(() => tagNames(objects), [objects]);
+  const [draft, setDraft] = useState<string | null>(null);
+  const list = useId();
+  const apply = (text: string) => {
+    const tags = [...new Set(text.split(',').map((s) => s.trim().slice(0, LIMITS.maxTag)).filter(Boolean))].slice(0, LIMITS.maxTags);
+    const next: SubspaceObject = { ...obj, tags };
+    if (!tags.length) delete next.tags;
+    props.set(next);
+  };
+  // Suggestions finish the tag being typed: what came before the last comma stays.
+  const head = (draft ?? '').includes(',') ? (draft ?? '').slice(0, (draft ?? '').lastIndexOf(',') + 1) + ' ' : '';
+  return (
+    <label className="field">
+      <span>{t('field_tags')}</span>
+      <input
+        className="input"
+        list={list}
+        value={draft ?? (obj.tags ?? []).join(', ')}
+        placeholder={t('tagsPlaceholder')}
+        maxLength={(LIMITS.maxTag + 2) * LIMITS.maxTags}
+        onFocus={() => setDraft((obj.tags ?? []).join(', '))}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          apply(e.target.value);
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      <datalist id={list}>
+        {known.filter((k) => !(obj.tags ?? []).includes(k)).map((k) => (
+          <option key={k} value={head + k} />
+        ))}
+      </datalist>
+    </label>
+  );
 }
 
 /** Applies a change to the latest version of an object (not a copy captured before an await). */
@@ -227,14 +283,9 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
   const W = LIMITS.worldCoord;
   const placingHere = editor.placing && editor.pickId === null;
 
-  // Where the open object stands: a dot in the air with a beam to the floor, or a ring on its surface.
-  useCoordMarkers(game, [
-    obj.kind === 'spatial'
-      ? obj.position.y > 0.05
-        ? { kind: 'space', x: obj.position.x, y: obj.position.y, z: obj.position.z, label: obj.name, tone: 'object' }
-        : { kind: 'floor', x: obj.position.x, z: obj.position.z, label: obj.name, tone: 'object' }
-      : { kind: 'surface', surface: obj.wallId, x: obj.local.x, y: obj.local.y, label: obj.name, tone: 'object' },
-  ]);
+  // Where the open object stands: a dot in the air with a beam to the floor, or a ring on its surface;
+  // and the zones its rules watch, on the floor around it.
+  useCoordMarkers(game, [objectMarker(obj, obj.name), ...zoneMarkers(obj, objectFloorPosition(obj, room))]);
 
   const place = () => game.setPlacing((p) => {
     set(applyPlacement(obj, p));
@@ -247,6 +298,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
       {obj.kind === 'wall' && obj.cutout && <WindowSection obj={obj} set={set} update={update} assets={props.assets} />}
       <Section title={t('section_basic')} defaultOpen>
         <TextField label={t('objectName')} value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
+        <TagsField obj={obj} set={set} game={game} />
         <div className="field">
           <span>{t('objectType')}</span>
           <Segmented<'wall' | 'spatial'>
@@ -335,6 +387,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
       <Section title={t('section_behavior')}>
         <Toggle label={t('visible')} checked={obj.visible} onChange={(visible) => set({ ...obj, visible })} />
+        <Slider label={t('field_opacity')} value={obj.opacity ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(opacity) => set({ ...obj, opacity })} />
         <Toggle label={t('enabled')} checked={obj.enabled} onChange={(enabled) => set({ ...obj, enabled })} />
         <Toggle label={t('animation')} checked={obj.animation.playing} onChange={(playing) => set({ ...obj, animation: { ...obj.animation, playing } })} />
         <span className="tiny muted">{t('animationHint')}</span>
@@ -349,6 +402,26 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
               options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
               onChange={(billboard) => set({ ...obj, billboard })}
             />
+            <Toggle
+              label={t('pushable')}
+              checked={!!obj.push}
+              onChange={(on) => {
+                const next: SubspaceObject = { ...obj, ...(on ? { push: { weight: 'light' as const } } : {}) };
+                if (!on) delete next.push;
+                set(next);
+              }}
+            />
+            {obj.push && (
+              <Segmented<'light' | 'heavy'>
+                value={obj.push.weight}
+                onChange={(weight) => set({ ...obj, push: { weight } })}
+                options={[
+                  { value: 'light', label: t('push_light') },
+                  { value: 'heavy', label: t('push_heavy') },
+                ]}
+              />
+            )}
+            {obj.push && <span className="tiny muted">{t('pushHint')}</span>}
             <Toggle label={t('collision')} checked={obj.collision.enabled} onChange={(enabled) => set({ ...obj, collision: { ...obj.collision, enabled } })} />
             {obj.collision.enabled && (
               <div className="grid-2">
@@ -367,17 +440,60 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
 
       {!(obj.kind === 'wall' && obj.cutout) && <GlowSection obj={obj} set={set} />}
 
+      {!(obj.kind === 'wall' && obj.cutout) && <SignSection obj={obj} set={set} />}
+
+      <LoopSoundSection obj={obj} set={set} assets={props.assets} />
+
       {obj.kind === 'spatial' && <ShadowSection obj={obj} set={set} />}
+
+      <BoardSection obj={obj} set={set} game={game} />
 
       <Section title={t('section_hitbox')}>
         <HitboxEditor obj={obj} set={set} update={update} assets={props.assets} />
       </Section>
 
-      <Section title={t('section_interaction')} right={obj.rules.length ? <span className="tiny muted">{obj.rules.length}</span> : undefined}>
-        <RuleBuilder rules={obj.rules} onChange={(rules) => set({ ...obj, rules })} assets={props.assets} game={game} obj={obj} />
+      <Section title={t('section_interaction')} defaultOpen={obj.rules.length > 0} right={obj.rules.length ? <span className="tiny muted">{obj.rules.length}</span> : undefined}>
+        <RuleSummary rules={obj.rules} game={game} onOpen={openLogic} />
       </Section>
 
       <VariablesSection obj={obj} set={set} game={game} />
+    </div>
+  );
+}
+
+/**
+ * Linked copies: "Сделать шаблоном" links the object with the copies "Поставить ещё" puts beside
+ * it; an edit to any of them changes all; "Отвязать" makes it an ordinary object again.
+ */
+function LinkedRow(props: { obj: SubspaceObject; objects: readonly SubspaceObject[]; set(o: SubspaceObject): void; place(o: SubspaceObject): void }) {
+  const { t } = useI18n();
+  const { obj } = props;
+  if (obj.temp) return null;
+  if (!obj.link) {
+    return (
+      <div className="linked-row">
+        <Button size="sm" title={t('linkMakeHint')} onClick={() => props.set(makeLinked(obj))}>
+          <Icon name="link" /> {t('linkMake')}
+        </Button>
+      </div>
+    );
+  }
+  const count = linkedWith(props.objects, obj).filter((o) => !o.temp).length + 1;
+  const full = props.objects.length >= LIMITS.maxObjects;
+  return (
+    <div className="linked-row linked-on">
+      <span className="small grow">
+        <Icon name="link" /> {t('linkedCount', { n: count })}
+        <span className="tiny muted linked-hint">{t('linkedHint')}</span>
+      </span>
+      <div className="row-wrap">
+        <Button size="sm" disabled={full} onClick={() => props.place(anotherLinked(obj))}>
+          + {t('linkPlace')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => props.set(unlinked(obj))}>
+          {t('linkUnlink')}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -387,7 +503,7 @@ function ObjectForm(props: { obj: SubspaceObject; set(o: SubspaceObject): void; 
  * spatial objects, pick them by clicking, tweak them in grouped, collapsible sections.
  */
 export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore; startWith: 'choose' | 'list'; onDone(): void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const touch = useStore(touchUI);
   const { game } = props;
   const client = game.session.client;
@@ -395,7 +511,12 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const cameraLocked = useStore(game.stores.cameraLocked);
   const accent = useStore(editorColors).accent;
   const [colorsOpen, setColorsOpen] = useState(false);
+  const logOpen = useStore(logicLogOpen);
+  const logicOpen = useStore(logicWindowOpen);
+  const rec = useStore(recording);
   const [choosing, setChoosing] = useState(props.startWith === 'choose');
+  const [npcPicking, setNpcPicking] = useState(false);
+  const matias = useStore(useApp().matias);
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
@@ -406,7 +527,22 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const multi = editor.multi ?? [];
   useGroupKeys(game, !choosing && tab === 'objects');
   const lastLocalEdit = useRef(0);
-  const send = useMemo(() => debounce((o: SubspaceObject) => client.updateObject(o), SEND_DEBOUNCE_MS), [client]);
+  // An edit to a linked object goes to its copies too, as one step of Ctrl+Z.
+  const send = useMemo(
+    () =>
+      debounce((o: SubspaceObject) => {
+        const copies = linkedWith(client.state.subspace.objects, o)
+          .filter((c) => !c.temp && !sameLinked(c, o))
+          .map((c) => followLinked(c, o))
+          .filter((c): c is SubspaceObject => c !== null);
+        if (!copies.length) return client.updateObject(o);
+        client.history.together(() => {
+          client.updateObject(o);
+          for (const c of copies) client.updateObject(c);
+        });
+      }, SEND_DEBOUNCE_MS),
+    [client],
+  );
 
   useEffect(() => {
     const sync = () => setObjects(client.state.subspace.objects);
@@ -469,6 +605,17 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     client.moveObject(moved.id, to);
   });
 
+  /** A leaderboard, ranking by the first of the room's player variables (picked again in its form). */
+  const createBoard = () => {
+    const p = game.suggestPlacement('spatial');
+    const at = p.kind === 'floor' ? p : { x: 0, z: 0 };
+    const first = (client.state.subspace.varDefs ?? []).find((d) => d.scope === 'player');
+    const obj = createBoardObject(t('boardObject'), at.x, at.z, first?.name ?? '');
+    client.createObject(obj);
+    setChoosing(false);
+    selectWhenMade(obj.id);
+  };
+
   const create = async (kind: 'wall' | 'spatial' | 'guestbook' | 'blinkie' | 'window' | 'lamp') => {
     const p = game.suggestPlacement(kind === 'wall' || kind === 'window' ? 'wall' : 'spatial');
     // The lamp comes with a picture of its own, drawn here and stored like any upload.
@@ -487,6 +634,43 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             : createSpatialObject(t('newObject'), p.x, p.z);
     client.createObject(obj);
     setChoosing(false);
+    selectWhenMade(obj.id);
+  };
+
+  /**
+   * A recipe: its objects as one group near the Матия, its variables added to the room's list.
+   * The café's barista wears the first of your Матии (none: the café has no barista).
+   */
+  const placeFrom = async (id: RecipeId) => {
+    const lamp = id === 'lamp' ? await lampSprite(props.assets).catch(() => null) : null;
+    const recipe = buildRecipe(id, { lang, ...(lamp ? { lampSprite: { assetId: lamp, ...LAMP_SPRITE } } : {}), ...(matias[0] ? { npc: matias[0] } : {}) });
+    const p = game.suggestPlacement('spatial');
+    const at = p.kind === 'floor' ? p : { x: 0, z: 0 };
+    const placed = placeRecipe(recipe, at, client.state.subspace.room).slice(0, Math.max(0, LIMITS.maxObjects - objects.length));
+    if (!placed.length) return;
+    client.history.together(() => {
+      for (const o of placed) client.createObject(o);
+    });
+    const defs = mergeVarDefs(client.state.subspace.varDefs ?? [], recipe.varDefs);
+    if (defs.length !== (client.state.subspace.varDefs ?? []).length) client.setVarDefs(defs);
+    const own = client.state.subspace.achievements ?? [];
+    if (recipe.achievements.length) client.setAchievements([...own, ...recipe.achievements].slice(0, LIMITS.maxAchievements));
+    setChoosing(false);
+    selectWhenMade(placed[0]!.id);
+  };
+
+  /** An NPC: a standing object that wears one of your Матии and walks its gait. */
+  const createNpc = (m: CharacterData) => {
+    const p = game.suggestPlacement('spatial');
+    const at = p.kind === 'floor' ? p : { x: 0, z: 0 };
+    const obj = createSpatialObject(m.name, at.x, at.z);
+    obj.npc = { character: structuredClone(m) };
+    obj.size = { w: 0.7, h: Math.max(0.6, m.proportions.height * 1.6) };
+    obj.anchor = { x: 0.5, y: 0 };
+    obj.collision = { ...obj.collision, enabled: false };
+    client.createObject(obj);
+    setChoosing(false);
+    setNpcPicking(false);
     selectWhenMade(obj.id);
   };
 
@@ -564,8 +748,21 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     return () => window.removeEventListener('keydown', onKey);
   }, [client, game]);
 
+  const showLogic = logicOpen && !!draft && !choosing && tab === 'objects' && !rec;
+
   return (
-    <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties}>
+    <>
+    {showLogic && draft && (
+      <LogicWindow
+        obj={draft}
+        game={game}
+        assets={props.assets}
+        onRules={(rules) => set({ ...draftRef.current!, rules })}
+        onRecord={(ruleId, branch) => startRecording(game, draft.id, ruleId, branch)}
+      />
+    )}
+    <RecordBar game={game} update={update} />
+    <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties} data-beside-logic={showLogic || undefined}>
       {/* The title has a line of its own: beside the tools it broke into two to four lines. */}
       <h2 className="h2 object-panel-title">{choosing ? t('chooseObjectKind') : tab === 'room' ? t('roomLook') : t('objectsList')}</h2>
       <div className="row object-panel-tools">
@@ -580,12 +777,42 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         >
           <Icon name="palette" />
         </Button>
+        <Button
+          variant={logOpen ? 'accent' : 'ghost'}
+          className="btn-icon"
+          aria-pressed={logOpen}
+          onClick={() => logicLogOpen.set(!logOpen)}
+          aria-label={t('logTitle')}
+          title={t('logTitle')}
+        >
+          <Icon name="list" />
+        </Button>
+        <Button variant="ghost" className="btn-icon" onClick={() => varsDialogOpen.set(true)} aria-label={t('varsWindow')} title={t('varsWindow')}>
+          <span className="var-icon" aria-hidden>
+            {'{x}'}
+          </span>
+        </Button>
         <span className="grow" />
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
         </Button>
       </div>
       {colorsOpen && <EditorColorsMenu onClose={() => setColorsOpen(false)} />}
+      <div className="row editor-quick">
+        <Button
+          size="sm"
+          className="grow"
+          onClick={() => {
+            client.setAsGuest(true);
+            props.onDone();
+          }}
+        >
+          {t('playAsGuest')}
+        </Button>
+        <Button size="sm" onClick={() => achievementsDialogOpen.set(true)} title={t('achWindow')}>
+          <Icon name="crown" /> {t('achWindow')}
+        </Button>
+      </div>
       <div className="row" style={{ alignItems: 'flex-start' }}>
         <span className="tiny muted grow">{cameraLocked ? t('cameraLockedHint') : t(touch ? 'cameraPanHintTouch' : 'cameraPanHint')}</span>
         <Button
@@ -619,7 +846,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       )}
 
       {choosing ? (
-        <div className="stack stagger">
+        <div className="stack stagger scroll" style={{ minHeight: 0, flex: 1 }}>
           {(['wall', 'spatial'] as const).map((k) => (
             <button key={k} type="button" className="profile-card" onClick={() => void create(k)}>
               <strong>{t(`kind_${k}`)}</strong>
@@ -638,10 +865,36 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             <strong>{t('guestbookObject')}</strong>
             <span className="small muted">{t('guestbookObjectHint')}</span>
           </button>
+          <button type="button" className="profile-card" onClick={() => setNpcPicking(true)}>
+            <strong>{t('npcObject')}</strong>
+            <span className="small muted">{t('npcObjectHint')}</span>
+          </button>
+          {npcPicking && (
+            <div className="stack-sm">
+              {matias.length === 0 && <span className="tiny muted">{t('npcNoMatias')}</span>}
+              {matias.map((m) => (
+                <button key={m.id} type="button" className="object-list-item" onClick={() => createNpc(m)}>
+                  <span className="grow">{m.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="profile-card" onClick={createBoard}>
+            <strong>{t('boardObject')}</strong>
+            <span className="small muted">{t('boardObjectHint')}</span>
+          </button>
           <button type="button" className="profile-card" onClick={() => void create('blinkie')}>
             <strong>{t('blinkieObject')}</strong>
             <span className="small muted">{t('blinkieObjectHint')}</span>
           </button>
+          <h3 className="h2 recipes-title">{t('recipesTitle')}</h3>
+          <span className="tiny muted">{t('recipesHint')}</span>
+          {RECIPE_IDS.map((id) => (
+            <button key={id} type="button" className="profile-card" onClick={() => void placeFrom(id)}>
+              <strong>{t(`recipe_${id}`)}</strong>
+              <span className="small muted">{t(`recipe_${id}Hint`)}</span>
+            </button>
+          ))}
           {objects.length > 0 && (
             <Button variant="ghost" onClick={() => setChoosing(false)}>
               {t('back')}
@@ -668,6 +921,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                 <span className="dot" style={{ background: o.visible ? 'var(--accent)' : 'var(--line-strong)' }} />
                 <span className="grow">{o.name}</span>
                 {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
+                {o.temp && <span className="object-group-tag tiny">{t('copyTag')}</span>}
+                {o.link && !o.temp && <span className="object-group-tag tiny" title={t('linkedHint')}>{t('linkedTag')}</span>}
                 <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)}>
                   <Icon name={o.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
                 </span>
@@ -698,6 +953,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <hr className="divider" />
               <MemberNote game={game} obj={draft} objects={objects} />
               <ObjectForm obj={draft} set={set} update={update} game={game} assets={props.assets} />
+              <LinkedRow obj={draft} objects={objects} set={set} place={(o) => {
+                client.createObject(o);
+                selectWhenMade(o.id);
+              }} />
               <div className="row-wrap">
                 <Button size="sm" title="Ctrl+D" onClick={() => duplicate(draft)}>
                   {t('duplicate')}
@@ -711,5 +970,6 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </div>
       )}
     </aside>
+    </>
   );
 }

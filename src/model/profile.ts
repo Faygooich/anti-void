@@ -185,6 +185,26 @@ export const textBlockSchema = z.object({
 /** «Статистика»: what the server counts about the player. */
 export const statsBlockSchema = z.object({ id: blockId, type: z.literal('stats'), title: line(60).default('') });
 
+/**
+ * «Достижения»: what the player earned in subspaces, grouped by room. `hidden` holds what they
+ * chose not to show: a room's id (all of its), or `roomId/achievementId`.
+ */
+export const achievementsBlockSchema = z.object({
+  id: blockId,
+  type: z.literal('achievements'),
+  title: line(60).default(''),
+  hidden: z.array(z.string().max(140)).max(500).default([]),
+});
+
+/** The key a hidden achievement is kept under. */
+export const achievementKey = (a: { roomId: string; id: string }) => `${a.roomId}/${a.id}`;
+
+/** Whether a profile hides this achievement (by itself, or its whole room). */
+export function achievementHidden(p: ProfileData, a: { roomId: string; id: string }): boolean {
+  const key = achievementKey(a);
+  return p.blocks.some((b) => b.type === 'achievements' && (b.hidden.includes(a.roomId) || b.hidden.includes(key)));
+}
+
 /** «Картинки»: up to 6 pictures or GIFs with captions, laid out one under another, in a grid or a strip. */
 export const IMAGES_MAX = 6;
 export const imagesBlockSchema = z.object({
@@ -202,14 +222,15 @@ export const imagesBlockSchema = z.object({
     .default([]),
 });
 
-export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema, textBlockSchema, imagesBlockSchema, statsBlockSchema]);
+export const profileBlockSchema = z.discriminatedUnion('type', [aboutBlockSchema, roomsBlockSchema, matiasBlockSchema, textBlockSchema, imagesBlockSchema, statsBlockSchema, achievementsBlockSchema]);
 export type ProfileBlock = z.infer<typeof profileBlockSchema>;
 export type RoomsBlock = z.infer<typeof roomsBlockSchema>;
 export type MatiasBlock = z.infer<typeof matiasBlockSchema>;
 export type TextBlock = z.infer<typeof textBlockSchema>;
 export type ImagesBlock = z.infer<typeof imagesBlockSchema>;
 export type StatsBlock = z.infer<typeof statsBlockSchema>;
-export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images', 'stats'] as const;
+export type AchievementsBlock = z.infer<typeof achievementsBlockSchema>;
+export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images', 'stats', 'achievements'] as const;
 
 export const profileSchema = z.object({
   displayName: line(PROFILE_LIMITS.displayName).default(''),
@@ -273,6 +294,19 @@ export function readProfile(raw: unknown): ProfileData {
   return parsed.success ? parsed.data : emptyProfile();
 }
 
+/** An achievement a player earned in a subspace, as their profile shows it. */
+export interface EarnedAchievement {
+  roomId: string;
+  handle: string;
+  roomName: string;
+  id: string;
+  name: string;
+  description: string;
+  image: string | null;
+  pixelated: boolean;
+  earnedAt: string;
+}
+
 /** What anyone signed in sees at anti-void.ru/@nick. */
 export interface ProfileView {
   username: string;
@@ -291,4 +325,6 @@ export interface ProfileView {
   stickers: Sticker[];
   /** What the server counts about the player (the badges come from it too). */
   stats: ProfileStats;
+  /** The achievements earned in subspaces, newest first (others don't get the ones hidden). */
+  achievements: EarnedAchievement[];
 }

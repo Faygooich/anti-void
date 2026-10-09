@@ -5,15 +5,16 @@ import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
 import { ambienceAssetIds } from '../model/ambience';
 import type { CharacterData, Vec2 } from '../types/character';
-import type { TriggerType, VarValue } from '../types/interaction';
+import type { LogEntry } from '../interaction/engine';
+import type { HeldItem, VarDef, VarValue } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { Achievement, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import { EditHistory } from './EditHistory';
 import type { Link } from './link';
-import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type ClientMessage, type ErrorCode, type PlayerSnapshot, type ServerMessage } from './protocol';
+import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type BoardRow, type ClientMessage, type ErrorCode, type PlayerSnapshot, type PlayerTrigger, type PromptView, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
   ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
@@ -35,7 +36,15 @@ export interface RoomClientEvents extends Record<string, unknown> {
   closed: undefined;
   assets: { pending: number };
   ping: number;
+  /** Someone here earned an achievement. */
+  achievement: { playerId: string; name: string; username: string; achievement: Achievement };
 }
+
+/** A line of the editor's logic log: when (authority clock, ms) and a running number for React keys. */
+export type LogicLine = LogEntry & { at: number; seq: number };
+
+/** Lines the editor's log keeps; older ones fall off the top. */
+const LOG_KEEP = 200;
 
 export interface Hello {
   playerId: string;
@@ -67,6 +76,21 @@ export class RoomClient {
   readonly settings = new Store<RoomSettings | null>(null);
   /** Everyone's round trip (ms) as the authority last shared it; your own is measured here. */
   readonly pings = new Store<Record<string, number>>({});
+  /** What the room's rules did lately (only editors receive it). */
+  readonly logicLog = new Store<LogicLine[]>([]);
+  /** The menu or question a rule opened for you. */
+  readonly prompt = new Store<PromptView | null>(null);
+  /** Players' variables: everyone's for editors, your own otherwise. */
+  readonly playerVars = new Store<Record<string, Record<string, VarValue>>>({});
+  /** You (an editor) play as a guest. */
+  readonly asGuest = new Store(false);
+  /** What everyone holds in their hand, by player id. */
+  readonly heldItems = new Store<Record<string, HeldItem>>({});
+  /** What the room's rules are waiting for (editors only). */
+  readonly logicWaits = new Store<{ objectId: string; ruleId: string; at: number }[]>([]);
+  /** The room's leaderboards, by board object id. */
+  readonly boards = new Store<Record<string, BoardRow[]>>({});
+  private logSeq = 0;
   private lastRtt: number | null = null;
   selfId = '';
   /** Players present at the last snapshot — the game adopts them when it starts. */
@@ -161,8 +185,43 @@ export class RoomClient {
     this.send({ type: 'CHARACTER_DATA', character });
   }
 
-  interact(objectId: string, trigger: TriggerType): void {
-    this.send({ type: 'INTERACTION', objectId, trigger });
+  /** A menu's button (`choice`), a typed answer (`text`), or neither: the window was closed. */
+  answerPrompt(id: string, answer: { choice?: number; text?: string }): void {
+    if (this.prompt.get()?.id === id) this.prompt.set(null);
+    this.send({ type: 'PROMPT_ANSWER', id, ...answer });
+  }
+
+  setAchievements(achievements: Achievement[]): void {
+    this.send({ type: 'ACHIEVEMENTS', achievements });
+  }
+
+  setVarDefs(defs: VarDef[]): void {
+    this.send({ type: 'VAR_DEFS', defs });
+  }
+
+  deleteVariable(name: string): void {
+    this.send({ type: 'VAR_DELETE', name });
+  }
+
+  setPlayerVar(playerId: string, name: string, value: VarValue): void {
+    this.send({ type: 'PLAYER_VAR_SET', playerId, name, value });
+  }
+
+  resetPlayerVar(name: string): void {
+    this.send({ type: 'PLAYER_VAR_RESET', name });
+  }
+
+  /** Throws away what you hold (the authority checks it may be thrown away). */
+  dropItem(): void {
+    this.send({ type: 'DROP_ITEM' });
+  }
+
+  setAsGuest(on: boolean): void {
+    this.send({ type: 'AS_GUEST', on });
+  }
+
+  interact(objectId: string, trigger: PlayerTrigger, ruleId?: string): void {
+    this.send({ type: 'INTERACTION', objectId, trigger, ...(ruleId ? { ruleId } : {}) });
   }
 
   createObject(object: SubspaceObject): void {
@@ -327,6 +386,35 @@ export class RoomClient {
         if ((msg.fx.kind === 'image' || msg.fx.kind === 'sound') && msg.fx.assetId) void this.fetchAssets([msg.fx.assetId]);
         this.events.emit('fx', msg.fx);
         break;
+      case 'PROMPT':
+        for (const b of msg.prompt?.kind === 'menu' ? msg.prompt.buttons : []) if (b.image) void this.fetchAssets([b.image]);
+        this.prompt.set(msg.prompt);
+        break;
+      case 'PLAYER_VARS':
+        this.playerVars.set(msg.replace ? msg.players : { ...this.playerVars.get(), ...msg.players });
+        break;
+      case 'AS_GUEST':
+        this.asGuest.set(msg.on);
+        break;
+      case 'PLAYER_ITEMS':
+        for (const item of Object.values(msg.items)) if (item.image) void this.fetchAssets([item.image]);
+        this.heldItems.set(msg.items);
+        break;
+      case 'LOGIC_WAITS':
+        this.logicWaits.set(msg.waits);
+        break;
+      case 'BOARDS':
+        this.boards.set(msg.boards);
+        break;
+      case 'ACHIEVEMENT_EARNED':
+        if (msg.achievement.image) void this.fetchAssets([msg.achievement.image]);
+        this.events.emit('achievement', { playerId: msg.playerId, name: msg.name, username: msg.username, achievement: msg.achievement });
+        break;
+      case 'LOGIC_LOG': {
+        const lines = msg.entries.map((e) => ({ ...e, at: msg.at, seq: ++this.logSeq }));
+        this.logicLog.set([...this.logicLog.get(), ...lines].slice(-LOG_KEEP));
+        break;
+      }
       case 'ASSET_REQUEST':
         for (const id of msg.ids) void this.upload(id);
         break;

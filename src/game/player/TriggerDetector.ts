@@ -1,18 +1,20 @@
 import { MOVEMENT } from '../../config/player';
 import { objectFloorPosition } from '../../interaction/context';
-import { TRIGGERS } from '../../interaction/triggers';
-import type { TriggerType } from '../../types/interaction';
+import { inZone } from '../../interaction/triggers';
+import type { PlayerTrigger } from '../../network/protocol';
 import type { SubspaceData, SubspaceObject } from '../../types/subspace';
 
 export interface DetectedTrigger {
   objectId: string;
-  trigger: TriggerType;
+  trigger: PlayerTrigger;
+  /** For a zone: the rule whose zone was crossed. */
+  ruleId?: string;
 }
 
 /**
- * Watches the local Матия against objects' rules and reports zone crossings (proximity,
- * enter/leave area) and contacts (touch). Detection is edge-based: standing inside a zone fires
- * once, not every frame. The authority then evaluates conditions and actions.
+ * Watches the local Матия against objects' rules and reports zone crossings and contacts
+ * (touch). Detection is edge-based: standing inside a zone fires once, not every frame. The
+ * authority then checks the distance and evaluates conditions and actions.
  */
 export class TriggerDetector {
   private inside = new Set<string>();
@@ -35,14 +37,13 @@ export class TriggerDetector {
       for (const rule of obj.rules) {
         if (!rule.enabled) continue;
         const t = rule.trigger;
-        const handler = TRIGGERS[t.type];
-        if (handler.detection !== 'zone' || !('radius' in t)) continue;
+        if (t.type !== 'zone') continue;
         const p = objectFloorPosition(obj, subspace.room);
         const key = `${obj.id}|${rule.id}`;
-        const isIn = Math.hypot(x - p.x, z - p.z) <= t.radius;
+        const isIn = inZone(t, x - p.x, z - p.z);
         if (isIn) nowInside.add(key);
         const wasIn = this.inside.has(key);
-        if (this.settled && isIn !== wasIn && (handler.edge === 'in') === isIn) out.push({ objectId: obj.id, trigger: t.type });
+        if (this.settled && isIn !== wasIn && (t.edge === 'in') === isIn) out.push({ objectId: obj.id, trigger: 'zone', ruleId: rule.id });
       }
     }
     this.inside = nowInside;
@@ -58,12 +59,29 @@ export class TriggerDetector {
     return dedupe(out);
   }
 
+  /** The closest object within reach with a "Применил предмет" rule for a thing named `item`. */
+  nearestUsable(subspace: Readonly<SubspaceData>, x: number, z: number, item: string): SubspaceObject | null {
+    let best: SubspaceObject | null = null;
+    let bestD: number = MOVEMENT.interactRadius;
+    for (const obj of subspace.objects) {
+      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'useItem' && (!r.trigger.item.trim() || r.trigger.item.trim() === item))) continue;
+      const p = objectFloorPosition(obj, subspace.room);
+      const d = Math.hypot(x - p.x, z - p.z);
+      if (d <= bestD) {
+        best = obj;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
   /** The closest object with an `interact` rule within reach, for the E key and its hint. */
   nearestInteractable(subspace: Readonly<SubspaceData>, x: number, z: number): SubspaceObject | null {
     let best: SubspaceObject | null = null;
     let bestD: number = MOVEMENT.interactRadius;
     for (const obj of subspace.objects) {
-      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
+      // A leaderboard is read with E too.
+      if (!obj.board && !obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
       const p = objectFloorPosition(obj, subspace.room);
       const d = Math.hypot(x - p.x, z - p.z);
       if (d <= bestD) {
@@ -78,7 +96,7 @@ export class TriggerDetector {
 function dedupe(list: DetectedTrigger[]): DetectedTrigger[] {
   const seen = new Set<string>();
   return list.filter((t) => {
-    const k = `${t.objectId}|${t.trigger}`;
+    const k = `${t.objectId}|${t.trigger}|${t.ruleId ?? ''}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;

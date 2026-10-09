@@ -2,8 +2,12 @@ import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes } from '../../core/music';
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
-import type { InteractionPlayer } from '../../interaction/context';
-import { continueInteraction, runInteraction, type InteractionResult, type PausedChain } from '../../interaction/engine';
+import { MOVEMENT } from '../../config/player';
+import { moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
+import { continueLogic, NOBODY, runLogic, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
+import { chatMatches, inZone } from '../../interaction/triggers';
+import { pathDuration } from '../../model/path';
+import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
 import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
@@ -11,14 +15,13 @@ import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import type { CharacterData } from '../../types/character';
-import type { TriggerType } from '../../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { SubspaceData, SubspaceObject } from '../../types/subspace';
+import type { Achievement, SubspaceData, SubspaceObject } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
-import { decodeChunk, opMessage, parseClientMessage, type AdminDestination, type AdminRequest, type Announcement, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeChunk, LOG_BATCH, opMessage, parseClientMessage, type PlayerTrigger, type PromptView, type AdminDestination, type AdminRequest, type Announcement, type BoardRow, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
 import { RateLimits, type RateKind } from './rateLimit';
 
@@ -48,6 +51,58 @@ export interface FoundPlayer {
   staff: boolean;
 }
 
+/**
+ * How far the authority lets a reported trigger be from where it last saw the player, metres: the
+ * position it knows is a moment old, so a player walking into a zone is believed with this much to spare.
+ */
+const REACH_SLACK = 1.5;
+/** A click works from across the room, but not from beyond it. */
+const CLICK_REACH = 15;
+/** Actions all the rules of a room may take per second (signals included). */
+export const ROOM_ACTIONS_PER_SECOND = 400;
+
+/** A Матия's own half-width for pushing, metres. */
+const PUSH_BODY = 0.3;
+/** Pushing speeds, m/s: the least a push gives, the most a thing goes; a light thing is kicked a bit faster. */
+const PUSH_MIN_SPEED = 1.2;
+const PUSH_MAX_SPEED = 6;
+const PUSH_KICK = 1.4;
+/** How much speed a light thing keeps bouncing off a wall, and how fast it slows down (per second). */
+const PUSH_BOUNCE = 0.6;
+const PUSH_FRICTION = 1.6;
+
+/** How often the room's clock looks at its pauses and timers, ms. */
+const TICK_MS = 100;
+
+/** A rule waiting on a pause: due at `at` (ms since epoch). */
+interface Wait {
+  at: number;
+  chain: PausedChain;
+  player: InteractionPlayer;
+}
+
+/** A variable some run changed. */
+interface VarChange {
+  scope: VarScope;
+  name: string;
+  objectId?: string;
+  playerId?: string;
+}
+
+/** The Moscow date of a moment, "2026-10-07". */
+function moscowDay(ms: number): string {
+  return new Date(ms + 3 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** The latest moment at or before `now` when Moscow clocks showed hour:minute. */
+function lastClockTime(now: number, hour: number, minute: number): number {
+  const d = new Date(now + 3 * 3600_000);
+  d.setUTCHours(hour, minute, 0, 0);
+  let t = d.getTime() - 3 * 3600_000;
+  if (t > now) t -= 86_400_000;
+  return t;
+}
+
 /** How long a /pull pass lets its player in (the trip takes a second or two). */
 const PASS_MS = 30_000;
 
@@ -71,6 +126,39 @@ export interface AuthorityHooks {
   summon?(target: FoundPlayer, dest: AdminDestination & { roomId: string }, by: string): void;
   log?(message: string): void;
   guestbook?: GuestbookStore;
+  /** Where players' "помнить между визитами" variables are kept (database, or the host tab's storage). */
+  playerVars?: PlayerVarStore;
+  /** Where the achievements players earn here are kept (their profiles show them). */
+  achievements?: AchievementStore;
+}
+
+/** Players' achievements in this subspace. */
+export interface AchievementStore {
+  /** The ids a player has earned here. */
+  load(playerId: string): Promise<string[]>;
+  /** Keeps a newly earned one (as it was when earned: its name, text and picture). */
+  grant(playerId: string, achievement: Achievement): void;
+}
+
+/** A stored value on a leaderboard, with whose it is. */
+export interface BoardEntry {
+  playerId: string;
+  username: string;
+  name: string;
+  value: number;
+}
+
+/** Players' remembered variables of this subspace. */
+export interface PlayerVarStore {
+  load(playerId: string): Promise<Record<string, VarValue>>;
+  /** null forgets it. */
+  save(playerId: string, name: string, value: VarValue | null): void;
+  /** Forgets a variable for everyone. */
+  reset(name: string): void;
+  /** The best stored numbers of a variable (a leaderboard), best first. */
+  top?(name: string, limit: number, order: 'desc' | 'asc'): Promise<BoardEntry[]>;
+  /** The Матия a player came in as (the name a leaderboard shows). */
+  seen?(playerId: string, matiaName: string): void;
 }
 
 export interface AuthorityOptions {
@@ -110,6 +198,8 @@ interface Session {
   rtt: number | null;
   /** The admin's /hide: only staff are told this player is here at all. */
   hidden: boolean;
+  /** An editor playing as a guest: the rules see a guest, with player variables of its own. */
+  asGuest: boolean;
 }
 
 /**
@@ -132,9 +222,38 @@ export class RoomAuthority {
   private readonly assetWaiters = new Map<string, Set<Session>>();
   private readonly requested = new Set<string>();
   private readonly cooldowns = new Map<string, number>();
-  /** Rules waiting on a pause, by `ruleId:playerId`. */
-  private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly startTime = Date.now();
+  /** Rules waiting on a pause, by cooldown key (`ruleId:playerId`, or `ruleId:*`). */
+  private waits: Wait[] = [];
+  /** Walks that end on their own: when, and which walk (its start) — a newer walk replaces it. */
+  private arrivals: { objectId: string; start: number; at: number; player: InteractionPlayer }[] = [];
+  /** Velocities of pushed things, m/s, by object id. */
+  private readonly pushes = new Map<string, { vx: number; vz: number }>();
+  private lastTick = 0;
+  /** What each player holds, by player id. */
+  private readonly heldItems = new Map<string, HeldItem>();
+  private copySeq = 0;
+  /** The room's one clock: pauses, "каждые N секунд", "в чч:мм". Runs while the room is loaded. */
+  private ticker: ReturnType<typeof setInterval> | null = null;
+  /** When each "каждые N секунд" rule is next due, ms, by `objectId:ruleId`. */
+  private readonly everyNext = new Map<string, number>();
+  /** The Moscow day each "в чч:мм" rule last fired on, by `objectId:ruleId`. */
+  private readonly clockFired = new Map<string, string>();
+  /** What the editors were last told is waiting (to send only changes). */
+  private waitsShown = '';
+  /** The room's action budget: which second it is, and how much of it the rules have spent. */
+  private readonly budget = { second: -1, spent: 0 };
+  /** Players' variables while they are here, by varsKey (an editor playing as a guest has a separate set). */
+  private readonly playerVars = new Map<string, Record<string, VarValue>>();
+  /** The achievements each player has here, by the same key as their variables (a guest test has its own). */
+  private readonly earned = new Map<string, Set<string>>();
+  /** The leaderboards as last sent (a newcomer gets them at once), and the timer of the next count. */
+  private boards: Record<string, BoardRow[]> = {};
+  private boardsTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The room was closed: nothing is scheduled any more. */
+  private closed = false;
+  /** The menu or question open for each player, by player id. */
+  private readonly prompts = new Map<string, { id: string; prompt: Prompt }>();
+  private promptSeq = 0;
   private readonly hooks: AuthorityHooks;
   private readonly assets: AssetRepository;
   private readonly now: () => number;
@@ -154,6 +273,8 @@ export class RoomAuthority {
     this.assets = opts.assets;
     this.now = opts.now ?? Date.now;
     this.state = new SharedSubspaceState(opts.subspace, opts.version ?? 0);
+    // The room comes to life once whoever made it has wired it up (hooks, the first peer).
+    queueMicrotask(() => this.start());
   }
 
   get info(): RoomInfo {
@@ -201,6 +322,7 @@ export class RoomAuthority {
       strikes: 0,
       rtt: null,
       hidden: false,
+      asGuest: false,
       expectedUploads: new Set(),
       sentAssets: new Set(),
       receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
@@ -223,8 +345,12 @@ export class RoomAuthority {
   }
 
   close(): void {
-    for (const timer of this.pauses.values()) clearTimeout(timer);
-    this.pauses.clear();
+    this.closed = true;
+    if (this.boardsTimer) clearTimeout(this.boardsTimer);
+    this.boardsTimer = null;
+    if (this.ticker) clearInterval(this.ticker);
+    this.ticker = null;
+    this.waits = [];
     this.stopSweep();
     for (const s of [...this.sessions]) s.link.close();
     this.sessions.clear();
@@ -291,6 +417,8 @@ export class RoomAuthority {
     if (v === null) return;
     if (op.op === 'musicSet') this.endedVotes = null;
     this.broadcast(opMessage(op, v));
+    // A leaderboard made, changed or taken away: counted again.
+    if (((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.board) || (op.op === 'objectDelete' && this.boards[op.id])) this.scheduleBoards();
     this.hooks.onWorldChanged?.(this.state.subspace, v);
   }
 
@@ -397,7 +525,7 @@ export class RoomAuthority {
         this.shareCharacter(session);
         break;
       case 'INTERACTION':
-        this.interaction(session, info, msg.objectId, msg.trigger);
+        this.interaction(session, info, msg.objectId, msg.trigger, msg.ruleId);
         break;
       case 'OBJECT_CREATE':
       case 'OBJECT_UPDATE':
@@ -438,9 +566,50 @@ export class RoomAuthority {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         const vars = this.state.subspace.variables;
         if (!(msg.name in vars) && Object.keys(vars).length >= LIMITS.maxVars) return;
+        const changed = vars[msg.name] !== msg.value;
         this.commit({ op: 'varSet', name: msg.name, value: msg.value });
+        if (changed) this.varsChanged([{ scope: 'subspace', name: msg.name }], NOBODY, 0);
         break;
       }
+      case 'VAR_DELETE':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        if (msg.name in this.state.subspace.variables) this.commit({ op: 'varDelete', name: msg.name });
+        break;
+      case 'VAR_DEFS':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        this.commit({ op: 'varDefsSet', defs: msg.defs });
+        this.scheduleBoards();
+        break;
+      case 'ACHIEVEMENTS':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        this.collect(session, msg.achievements.flatMap((a) => (a.image ? [a.image] : [])));
+        this.commit({ op: 'achievementsSet', achievements: msg.achievements });
+        break;
+      case 'PLAYER_VAR_SET': {
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        const target = this.players.get(msg.playerId);
+        if (!target?.info) return;
+        const old = this.playerVars.get(this.varsKey(target))?.[msg.name];
+        this.setPlayerVars(target, [[msg.name, msg.value]]);
+        if (old !== msg.value) this.varsChanged([{ scope: 'player', name: msg.name, playerId: msg.playerId }], this.interactionPlayer(target, target.info), 0);
+        break;
+      }
+      case 'PLAYER_VAR_RESET':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        this.resetPlayerVar(msg.name);
+        break;
+      case 'PROMPT_ANSWER':
+        this.answer(session, info, msg.id, msg.choice, msg.text);
+        break;
+      case 'DROP_ITEM': {
+        const held = this.heldItems.get(info.id);
+        if (held?.droppable) this.setItems([[info.id, null]]);
+        break;
+      }
+      case 'AS_GUEST':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        this.playAsGuest(session, msg.on);
+        break;
       case 'MUSIC':
         this.music(session, info, msg.control);
         break;
@@ -516,6 +685,17 @@ export class RoomAuthority {
 
     this.sendRoomState(session);
     if (canManage(info.role)) this.sendSettings(session);
+    if (this.heldItems.size) this.sendItems();
+    if (!session.hidden) this.hooks.playerVars?.seen?.(info.id, info.name);
+    if (Object.keys(this.boards).length) this.send(session, { type: 'BOARDS', boards: this.boards });
+    this.detach(
+      Promise.all([this.loadPlayerVars(session), this.loadAchievements(session)]).then(() => {
+        this.scheduleBoards();
+        // "Игрок вошёл" once the remembered variables are back, so the rules see them.
+        if (!session.hidden && this.players.get(info.id) === session) this.comings('playerJoin', this.interactionPlayer(session, info));
+      }),
+      'player variables',
+    );
     if (session.hidden) this.send(session, { type: 'ADMIN_STATE', hidden: true });
     this.broadcastAbout(session, { type: 'PLAYER_JOIN', player: info, character });
     this.hooks.onPlayersChanged?.(this.players.size);
@@ -648,6 +828,7 @@ export class RoomAuthority {
     if (patch.password !== undefined) this.access.passwordHash = patch.password ? await this.hooks.hashPassword(patch.password) : null;
     if (patch.whitelist) this.access.whitelist = await this.hooks.resolveMembers(patch.whitelist);
     if (patch.editors) this.access.editors = (await this.hooks.resolveMembers(patch.editors)).filter((m) => m.id !== this.access.ownerId);
+    if (patch.crew) this.access.crew = await this.hooks.resolveMembers(patch.crew);
     if (patch.openWhenAway !== undefined) this.access.openWhenAway = patch.openWhenAway;
     if (patch.chatEnabled !== undefined) this.access.chatEnabled = patch.chatEnabled;
     if (patch.guestbookEnabled !== undefined) this.access.guestbookEnabled = patch.guestbookEnabled;
@@ -775,6 +956,7 @@ export class RoomAuthority {
     if (session.limits.check('chat', t) !== 'ok') return this.error(session, 'tooFast');
     // Not stored anywhere: whoever is in the room sees it, like a real conversation.
     this.broadcast({ type: 'CHAT', message: { id: `c${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: { id: info.id, name: info.name, username: info.username }, text, at: t } });
+    this.chatRules(session, info, text);
   }
 
   // ── guestbook ───────────────────────────────────────────────
@@ -821,50 +1003,441 @@ export class RoomAuthority {
   }
 
   // ── world ───────────────────────────────────────────────────
-  private interaction(session: Session, info: PlayerInfo, objectId: string, trigger: TriggerType): void {
+  private interaction(session: Session, info: PlayerInfo, objectId: string, trigger: PlayerTrigger, ruleId?: string): void {
     if (session.limits.check('interact', this.now()) !== 'ok') return;
     const object = this.state.getObject(objectId);
     if (!object) return;
     const player = this.interactionPlayer(session, info);
-    const result = runInteraction({
-      object,
-      room: this.state.subspace.room,
-      vars: this.state.subspace.variables,
-      ambience: this.state.subspace.ambience,
-      trigger,
-      player,
-      now: (Date.now() - this.startTime) / 1000,
+    if (!this.within(object, trigger, ruleId, player)) {
+      // Not believed: a lagging position, or a forged "pressed E at the till" from across the room.
+      this.sendLog([{ objectId, ruleId: ruleId ?? null, outcome: 'far', trigger, playerId: info.id, depth: 0 }]);
+      return;
+    }
+    const result = runLogic(this.world(), [{ objectId, trigger, ...(ruleId ? { ruleId } : {}), player, depth: 0 }], this.clock());
+    this.apply(result, player);
+  }
+
+  /**
+   * Whether the player could have set this trigger off from where the authority last saw them.
+   * The client detects clicks, keys, contacts and zones; the authority only checks the distance.
+   */
+  private within(object: SubspaceObject, trigger: PlayerTrigger, ruleId: string | undefined, player: InteractionPlayer): boolean {
+    const p = objectFloorPosition(object, this.state.subspace.room);
+    const dx = player.position.x - p.x;
+    const dz = player.position.z - p.z;
+    const d = Math.hypot(dx, dz);
+    switch (trigger) {
+      case 'click':
+        return d <= CLICK_REACH;
+      case 'interact':
+        return d <= MOVEMENT.interactRadius + REACH_SLACK;
+      case 'touch':
+        return d <= (Math.max(object.size.w, object.size.h) * object.scale) / 2 + REACH_SLACK;
+      case 'zone': {
+        const rule = object.rules.find((r) => r.id === ruleId);
+        if (rule?.trigger.type !== 'zone') return false;
+        const zone = rule.trigger;
+        return zone.edge === 'in' ? inZone(zone, dx, dz, REACH_SLACK) : !inZone(zone, dx, dz, -REACH_SLACK);
+      }
+      case 'useItem':
+        // E with a thing in hand: only with something in it, and close enough to press E.
+        return !!player.item && d <= MOVEMENT.interactRadius + REACH_SLACK;
+    }
+  }
+
+  private world(): LogicWorld {
+    const s = this.state.subspace;
+    return {
+      objects: s.objects,
+      room: s.room,
+      vars: s.variables,
+      ambience: s.ambience,
+      defs: s.varDefs ?? [],
+      playerVars: (id) => {
+        const session = this.players.get(id);
+        return (session?.info ? this.playerVars.get(this.varsKey(session)) : this.playerVars.get(id)) ?? {};
+      },
+    };
+  }
+
+  /** Cooldowns, pauses, everyone inside and what is left of this second's action budget. */
+  private clock(): LogicClock {
+    const second = Math.floor(this.now() / 1000);
+    if (second !== this.budget.second) {
+      this.budget.second = second;
+      this.budget.spent = 0;
+    }
+    const players = [...this.players.values()].filter((s) => s.info).map((s) => this.interactionPlayer(s, s.info!));
+    return {
+      now: this.now() / 1000,
+      clock: this.now(),
       cooldowns: this.cooldowns,
-      paused: new Set(this.pauses.keys()),
-    });
-    this.apply(result, objectId, player);
+      paused: new Set(this.waits.map((w) => w.chain.key)),
+      players,
+      budget: Math.max(0, ROOM_ACTIONS_PER_SECOND - this.budget.spent),
+    };
   }
 
   private interactionPlayer(session: Session, info: PlayerInfo): InteractionPlayer {
     const st = session.state;
     const speed = st ? Math.hypot(st.velocity.x, st.velocity.z) : 0;
-    return { id: info.id, position: st?.position ?? { x: 0, y: 0, z: 0 }, moving: speed > 0.2, isOwner: canManage(info.role) };
+    const spawn = this.state.subspace.spawn;
+    return {
+      id: info.id,
+      position: st?.position ?? { x: spawn.x, y: 0, z: spawn.y },
+      moving: speed > 0.2,
+      isOwner: canManage(info.role) && !session.asGuest,
+      item: this.heldItems.get(info.id) ?? null,
+      isCrew: this.access.crew.some((m) => m.id === info.id),
+      username: info.username,
+      name: info.name,
+      achievements: [...(this.earned.get(this.varsKey(session)) ?? [])],
+    };
   }
 
-  private apply(result: InteractionResult, objectId: string, player: InteractionPlayer): void {
+  private apply(result: InteractionResult, player: InteractionPlayer): void {
+    this.budget.spent += result.spent;
+    const changed = this.changedVars(result);
     for (const op of result.ops) this.commit(op);
+    if (result.cancels.length) this.cancelWaits(new Set(result.cancels), player);
     for (const fx of result.fx) this.routeFx(fx);
-    for (const chain of result.paused) this.resumeLater(chain, objectId, player);
+    for (const chain of result.paused) this.resumeLater(chain, player);
+    const changes = new Map<string, [string, VarValue][]>();
+    for (const c of result.playerVars) changes.set(c.playerId, [...(changes.get(c.playerId) ?? []), [c.name, c.value]]);
+    for (const [id, list] of changes) {
+      const s = this.players.get(id);
+      if (s?.info) this.setPlayerVars(s, list);
+    }
+    for (const p of result.prompts) this.openPrompt(p);
+    if (result.items.length) this.setItems(result.items.map((c) => [c.playerId, c.item]));
+    if (result.achievements.length) this.grantAchievements(result.achievements);
+    for (const id of result.deletes) if (this.state.getObject(id)?.temp) this.commit({ op: 'objectDelete', id });
+    for (const s of result.spawns) this.spawnCopy(s);
+    // A walk started: its end is put on the room's clock.
+    for (const op of result.ops) if (op.op === 'objectUpdate') this.trackWalk(op.object, player);
+    this.sendLog(result.log);
+    this.sendWaits();
+    const depth = Math.max(0, ...result.log.map((l) => l.depth)) + 1;
+    if (changed.length) this.varsChanged(changed, player, depth);
   }
 
-  /** Runs the rest of a paused rule when its pause is over — unless the object is gone by then. */
-  private resumeLater(chain: PausedChain, objectId: string, player: InteractionPlayer): void {
-    const timer = setTimeout(() => {
-      this.pauses.delete(chain.key);
-      const object = this.state.getObject(objectId);
-      if (!object) return;
-      // A player who stayed is seen where they are now; one who left, where they last were.
-      const session = this.players.get(player.id);
-      const now = session?.info ? this.interactionPlayer(session, session.info) : player;
-      const result = continueInteraction({ object, room: this.state.subspace.room, vars: this.state.subspace.variables, ambience: this.state.subspace.ambience, player: now }, chain);
-      this.apply(result, objectId, now);
-    }, chain.delay * 1000);
-    this.pauses.set(chain.key, timer);
+  /** The editor's log: what the rules did, to whoever may change them. */
+  private sendLog(entries: LogEntry[]): void {
+    if (!entries.length) return;
+    const text = JSON.stringify({ type: 'LOGIC_LOG', at: this.now(), entries: entries.slice(0, LOG_BATCH) } satisfies ServerMessage);
+    for (const s of this.players.values()) if (this.canEdit(s)) s.link.send(text);
+  }
+
+  /** Queues the rest of a paused rule for the room's clock. */
+  private resumeLater(chain: PausedChain, player: InteractionPlayer): void {
+    this.waits.push({ at: this.now() + chain.delay * 1000, chain, player });
+  }
+
+  /** Runs the rest of a paused rule — unless its object is gone by then. */
+  private resume(wait: Wait): void {
+    const { chain, player } = wait;
+    if (!this.state.getObject(chain.objectId)) return;
+    // A player who stayed is seen where they are now; one who left, where they last were.
+    const session = player.id ? this.players.get(player.id) : undefined;
+    const now = session?.info ? this.interactionPlayer(session, session.info) : player;
+    this.apply(continueLogic(this.world(), chain, now, this.clock()), now);
+  }
+
+  /** "Остановить ожидания": the pauses of these objects' rules are dropped, and the log says so. */
+  private cancelWaits(objectIds: Set<string>, player: InteractionPlayer): void {
+    const gone = this.waits.filter((w) => objectIds.has(w.chain.objectId));
+    if (!gone.length) return;
+    this.waits = this.waits.filter((w) => !objectIds.has(w.chain.objectId));
+    this.sendLog(gone.map((w) => ({ objectId: w.chain.objectId, ruleId: w.chain.ruleId, outcome: 'cancelled' as const, trigger: 'signal' as const, playerId: player.id, depth: w.chain.depth })));
+  }
+
+  /** Editors see what the rules are waiting for, and how long is left. */
+  private sendWaits(): void {
+    const waits = this.waits.map((w) => ({ objectId: w.chain.objectId, ruleId: w.chain.ruleId, at: Math.round(w.at) }));
+    const key = JSON.stringify(waits);
+    if (key === this.waitsShown) return;
+    this.waitsShown = key;
+    const text = JSON.stringify({ type: 'LOGIC_WAITS', waits: waits.slice(0, LOG_BATCH) } satisfies ServerMessage);
+    for (const s of this.players.values()) if (this.canEdit(s)) s.link.send(text);
+  }
+
+  // ── the room's clock ────────────────────────────────────────
+
+  /**
+   * The room came to life: what it was waiting for while asleep goes on (whatever fell due in
+   * the meantime, at once), "в чч:мм" rules whose time passed while it slept fire once, and the
+   * "Комната ожила" rules run.
+   */
+  private start(): void {
+    if (this.ticker) return;
+    const now = this.now();
+    const sleep = this.state.subspace.logic;
+    if (sleep) {
+      for (const w of sleep.waits) {
+        const { at, player, ...chain } = w;
+        this.waits.push({ at, chain: { ...chain, delay: 0 }, player });
+      }
+      this.commit({ op: 'logicSet', logic: null });
+    }
+    const events: LogicEvent[] = [];
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) {
+        if (!rule.enabled) continue;
+        const t = rule.trigger;
+        if (t.type === 'roomStart') events.push({ objectId: object.id, trigger: 'roomStart', ruleId: rule.id, player: NOBODY, depth: 0 });
+        if (t.type === 'clock') {
+          const key = `${object.id}:${rule.id}`;
+          const last = lastClockTime(now, t.hour, t.minute);
+          if (sleep && last > sleep.savedAt) events.push({ objectId: object.id, trigger: 'clock', ruleId: rule.id, player: NOBODY, depth: 0 });
+          // Today's time already past (fired now, or before the room fell asleep): not again today.
+          if (sleep ? last > sleep.savedAt || moscowDay(last) === moscowDay(now) : moscowDay(last) === moscowDay(now)) this.clockFired.set(key, moscowDay(last));
+        }
+      }
+    }
+    // Copies are never kept: any left from before (a crash before the room could sleep) go.
+    this.dropCopies(() => true);
+    // Walks in progress go on (a finished one ends at once on the next tick).
+    for (const o of this.state.subspace.objects) this.trackWalk(o, NOBODY);
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), NOBODY);
+    this.ticker = setInterval(() => this.tick(), TICK_MS);
+    this.tick();
+  }
+
+  /** The room goes to sleep (unloaded): what the rules wait for is kept in the world for its waking. */
+  suspend(): void {
+    if (this.ticker) clearInterval(this.ticker);
+    this.ticker = null;
+    const waits = this.waits.slice(0, LIMITS.maxSleepingWaits).map((w) => ({ at: w.at, key: w.chain.key, ruleId: w.chain.ruleId, objectId: w.chain.objectId, actions: w.chain.actions, depth: w.chain.depth, player: w.player }));
+    this.waits = [];
+    this.dropCopies(() => true);
+    this.commit({ op: 'logicSet', logic: { savedAt: this.now(), waits } });
+  }
+
+  /** Removes the temporary copies `which` picks. */
+  private dropCopies(which: (o: SubspaceObject) => boolean): void {
+    for (const o of [...this.state.subspace.objects]) if (o.temp && which(o)) this.commit({ op: 'objectDelete', id: o.id });
+  }
+
+  /** A rule's copy of an object, at its point, for its minutes (never more than LIMITS.maxCopies at once). */
+  private spawnCopy(s: Spawn): void {
+    const template = this.state.getObject(s.template);
+    if (!template) return;
+    const objects = this.state.subspace.objects;
+    if (objects.filter((o) => o.temp).length >= LIMITS.maxCopies || objects.length >= LIMITS.maxObjects) {
+      this.sendLog([{ objectId: template.id, ruleId: null, outcome: 'budget', trigger: 'signal', playerId: '', depth: 0 }]);
+      return;
+    }
+    const copy = structuredClone(template) as SubspaceObject;
+    copy.id = `o_${(++this.copySeq).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    copy.visible = true;
+    copy.temp = { until: this.now() + s.minutes * 60_000, from: template.id };
+    delete copy.group;
+    if (copy.kind === 'spatial') copy.position = { ...s.at };
+    else copy.local = { x: copy.local.x + s.at.x, y: copy.local.y + s.at.y };
+    this.commit({ op: 'objectCreate', object: copy });
+  }
+
+  /** Puts a walk that ends by itself on the clock (and forgets one that was replaced). */
+  private trackWalk(o: SubspaceObject, player: InteractionPlayer): void {
+    if (o.kind !== 'spatial' || !o.path || o.path.loop) return;
+    const start = o.path.start;
+    if (this.arrivals.some((a) => a.objectId === o.id && a.start === start)) return;
+    this.arrivals = this.arrivals.filter((a) => a.objectId !== o.id);
+    this.arrivals.push({ objectId: o.id, start, at: start + pathDuration(o.path), player });
+  }
+
+  /** Walks that reached their end: the object stands at the last point, and its "Дошёл" rules run. */
+  private arrive(now: number): void {
+    const due = this.arrivals.filter((a) => a.at <= now);
+    if (!due.length) return;
+    this.arrivals = this.arrivals.filter((a) => a.at > now);
+    const events: LogicEvent[] = [];
+    for (const a of due) {
+      const o = this.state.getObject(a.objectId);
+      if (o?.kind !== 'spatial' || o.path?.start !== a.start) continue;
+      const end = o.path.points[o.path.points.length - 1]!;
+      const done = { ...o, position: { ...o.position, x: end.x, z: end.z } };
+      delete done.path;
+      this.commit({ op: 'objectUpdate', object: done });
+      for (const rule of done.rules) if (rule.enabled && rule.trigger.type === 'arrived') events.push({ objectId: done.id, trigger: 'arrived', ruleId: rule.id, player: a.player, depth: 0 });
+    }
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), NOBODY);
+  }
+
+  /**
+   * Things Матии walk into are pushed: away from the Матия, as fast as it walks. A light one rolls
+   * on and slows down, a heavy one stops as soon as it is let go; both bounce off the walls.
+   */
+  private physics(now: number): void {
+    const dt = Math.min(0.25, Math.max(0, (now - (this.lastTick || now)) / 1000));
+    this.lastTick = now;
+    if (dt <= 0) return;
+    const { width, depth } = this.state.subspace.room;
+    const bodies = [...this.players.values()].filter((s) => s.state && !s.hidden).map((s) => s.state!);
+    for (const o of this.state.subspace.objects) {
+      if (o.kind !== 'spatial' || !o.push || o.path) continue;
+      const r = Math.max(0.15, (o.size.w * o.scale) / 2);
+      const v = this.pushes.get(o.id) ?? { vx: 0, vz: 0 };
+      const heavy = o.push.weight === 'heavy';
+      if (heavy) {
+        v.vx = 0;
+        v.vz = 0;
+      }
+      for (const b of bodies) {
+        const dx = o.position.x - b.position.x;
+        const dz = o.position.z - b.position.z;
+        const d = Math.hypot(dx, dz);
+        const reach = r + PUSH_BODY;
+        if (d >= reach || d < 1e-4) continue;
+        // Out of the Матия's way, at least as fast as it walks into it.
+        const speed = Math.max(PUSH_MIN_SPEED, Math.hypot(b.velocity.x, b.velocity.z)) * (heavy ? 1 : PUSH_KICK);
+        v.vx += (dx / d) * speed * (heavy ? 1 : (reach - d) / reach + 0.5);
+        v.vz += (dz / d) * speed * (heavy ? 1 : (reach - d) / reach + 0.5);
+      }
+      const sp = Math.hypot(v.vx, v.vz);
+      if (sp > PUSH_MAX_SPEED) {
+        v.vx *= PUSH_MAX_SPEED / sp;
+        v.vz *= PUSH_MAX_SPEED / sp;
+      }
+      if (sp < 0.02) {
+        this.pushes.delete(o.id);
+        continue;
+      }
+      let x = o.position.x + v.vx * dt;
+      let z = o.position.z + v.vz * dt;
+      const hw = width / 2 - r;
+      const hd = depth / 2 - r;
+      if (Math.abs(x) > hw) {
+        x = Math.sign(x) * hw;
+        v.vx = -v.vx * PUSH_BOUNCE;
+      }
+      if (Math.abs(z) > hd) {
+        z = Math.sign(z) * hd;
+        v.vz = -v.vz * PUSH_BOUNCE;
+      }
+      if (!heavy) {
+        const f = Math.exp(-PUSH_FRICTION * dt);
+        v.vx *= f;
+        v.vz *= f;
+      }
+      this.pushes.set(o.id, v);
+      const moved = { ...o, position: { ...o.position, x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 } };
+      delete moved.glide;
+      this.commit({ op: 'objectUpdate', object: moved });
+    }
+  }
+
+  /** Puts things in hands or takes them out, and tells everyone (the hands are seen by all). */
+  private setItems(changes: [string, HeldItem | null][]): void {
+    for (const [id, item] of changes) {
+      if (item) this.heldItems.set(id, item);
+      else this.heldItems.delete(id);
+    }
+    this.sendItems();
+  }
+
+  private sendItems(): void {
+    const items: Record<string, HeldItem> = {};
+    for (const [id, item] of this.heldItems) if (this.players.has(id)) items[id] = item;
+    // An invisible admin's hand is seen only by staff, like the admin.
+    const open: Record<string, HeldItem> = {};
+    for (const [id, item] of Object.entries(items)) if (!this.players.get(id)?.hidden) open[id] = item;
+    const all = JSON.stringify({ type: 'PLAYER_ITEMS', items } satisfies ServerMessage);
+    const seen = JSON.stringify({ type: 'PLAYER_ITEMS', items: open } satisfies ServerMessage);
+    for (const s of this.players.values()) s.link.send(this.seesHidden(s) ? all : seen);
+  }
+
+  private tick(): void {
+    const now = this.now();
+    this.dropCopies((o) => o.temp!.until <= now);
+    this.arrive(now);
+    this.physics(now);
+    // Pauses that are over, oldest first (one may queue another: that one waits for the next tick).
+    const due = this.waits.filter((w) => w.at <= now).sort((a, b) => a.at - b.at);
+    if (due.length) {
+      this.waits = this.waits.filter((w) => w.at > now);
+      for (const w of due) this.resume(w);
+    }
+    const events: LogicEvent[] = [];
+    const live = new Set<string>();
+    const day = moscowDay(now);
+    const { hours, minutes } = moscowTime(now);
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) {
+        if (!rule.enabled) continue;
+        const t = rule.trigger;
+        const key = `${object.id}:${rule.id}`;
+        if (t.type === 'every') {
+          live.add(key);
+          const next = this.everyNext.get(key);
+          if (next === undefined) this.everyNext.set(key, now + t.seconds * 1000);
+          else if (now >= next) {
+            // Fallen behind (the clock jumped): the next one is a whole period from now, not at once again.
+            const after = next + t.seconds * 1000;
+            this.everyNext.set(key, after > now ? after : now + t.seconds * 1000);
+            events.push({ objectId: object.id, trigger: 'every', ruleId: rule.id, player: NOBODY, depth: 0 });
+          }
+        } else if (t.type === 'clock' && t.hour === hours && t.minute === minutes && this.clockFired.get(key) !== day) {
+          this.clockFired.set(key, day);
+          events.push({ objectId: object.id, trigger: 'clock', ruleId: rule.id, player: NOBODY, depth: 0 });
+        }
+      }
+    }
+    for (const key of this.everyNext.keys()) if (!live.has(key)) this.everyNext.delete(key);
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), NOBODY);
+    this.sendWaits();
+  }
+
+  /** Rules about players coming and going: `player` is who came or went. */
+  private comings(trigger: 'playerJoin' | 'playerLeave', player: InteractionPlayer): void {
+    const events: LogicEvent[] = [];
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) if (rule.enabled && rule.trigger.type === trigger) events.push({ objectId: object.id, trigger, ruleId: rule.id, player, depth: 0 });
+    }
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), player);
+  }
+
+  /** The variables a run is about to change (before its ops are committed), for "Переменная изменилась". */
+  private changedVars(result: InteractionResult): VarChange[] {
+    const out: VarChange[] = [];
+    for (const op of result.ops) {
+      if (op.op === 'varSet' && this.state.subspace.variables[op.name] !== op.value) out.push({ scope: 'subspace', name: op.name });
+      if (op.op === 'objectUpdate') {
+        const before = this.state.getObject(op.object.id)?.localVars ?? {};
+        const after = op.object.localVars;
+        for (const name of new Set([...Object.keys(before), ...Object.keys(after)])) if (before[name] !== after[name]) out.push({ scope: 'local', name, objectId: op.object.id });
+      }
+    }
+    for (const c of result.playerVars) {
+      const session = this.players.get(c.playerId);
+      const old = session?.info ? this.playerVars.get(this.varsKey(session))?.[c.name] : undefined;
+      if (old !== c.value) out.push({ scope: 'player', name: c.name, playerId: c.playerId });
+    }
+    return out;
+  }
+
+  /** Sets off the "Переменная изменилась" rules for these changes, one level deeper than what changed them. */
+  private varsChanged(changes: VarChange[], player: InteractionPlayer, depth: number): void {
+    const events: LogicEvent[] = [];
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) {
+        const t = rule.trigger;
+        if (!rule.enabled || t.type !== 'varChanged') continue;
+        for (const c of changes) {
+          if (c.scope !== t.scope || c.name !== t.name) continue;
+          if (c.scope === 'local' && c.objectId !== object.id) continue;
+          const who = c.scope === 'player' ? this.playerById(c.playerId!) ?? player : player;
+          events.push({ objectId: object.id, trigger: 'varChanged', ruleId: rule.id, player: who, depth });
+          break;
+        }
+      }
+    }
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), player);
+  }
+
+  private playerById(id: string): InteractionPlayer | undefined {
+    const s = this.players.get(id);
+    return s?.info ? this.interactionPlayer(s, s.info) : undefined;
   }
 
   /** Personal effects go to the triggering player only; the rest is shared with the room. */
@@ -1033,10 +1606,222 @@ export class RoomAuthority {
     }
     const info = session.info;
     if (info && this.players.get(info.id) === session) {
+      const leaving = this.interactionPlayer(session, info);
       this.players.delete(info.id);
+      if (!session.hidden) this.comings('playerLeave', leaving);
       this.broadcastAbout(session, { type: 'PLAYER_LEAVE', playerId: info.id });
       this.hooks.onPlayersChanged?.(this.players.size);
       this.recountEnded();
+      // What was not remembered is forgotten; the remembered values are already stored.
+      this.playerVars.delete(info.id);
+      this.playerVars.delete(`${info.id}#guest`);
+      this.earned.delete(info.id);
+      this.earned.delete(`${info.id}#guest`);
+      this.scheduleBoards();
+      this.prompts.delete(info.id);
+      // The thing in the hand stays here: it never leaves the subspace with its player.
+      if (this.heldItems.delete(info.id)) this.sendItems();
+      this.sendPlayerVars();
     }
+  }
+
+  // ── players' variables, menus and questions ─────────────────
+
+  /** Whose variables a session's rules use: its own, or (playing as a guest) a temporary set. */
+  private varsKey(session: Session): string {
+    return session.asGuest ? `${session.info!.id}#guest` : session.info!.id;
+  }
+
+  private varsOf(session: Session): Record<string, VarValue> {
+    const key = this.varsKey(session);
+    let vars = this.playerVars.get(key);
+    if (!vars) this.playerVars.set(key, (vars = {}));
+    return vars;
+  }
+
+  private rememberedNames(): Set<string> {
+    return new Set((this.state.subspace.varDefs ?? []).filter((d) => d.scope === 'player' && d.remember).map((d) => d.name));
+  }
+
+  /** Brings back what this player's remembered variables held on their last visit. */
+  private async loadPlayerVars(session: Session): Promise<void> {
+    const store = this.hooks.playerVars;
+    const stored = store && session.info ? await store.load(session.info.id) : {};
+    if (!this.sessions.has(session) || !session.info) return;
+    const keep = this.rememberedNames();
+    const vars = this.varsOf(session);
+    for (const [name, value] of Object.entries(stored)) if (keep.has(name) && !Object.hasOwn(vars, name)) vars[name] = value;
+    this.sendPlayerVars();
+  }
+
+  private setPlayerVars(session: Session, changes: [string, VarValue][]): void {
+    const vars = this.varsOf(session);
+    const keep = this.rememberedNames();
+    for (const [name, value] of changes) {
+      if (!Object.hasOwn(vars, name) && Object.keys(vars).length >= LIMITS.maxVars) continue;
+      vars[name] = value;
+      if (!session.asGuest && keep.has(name)) this.hooks.playerVars?.save(session.info!.id, name, value);
+    }
+    this.sendPlayerVars();
+    const ranked = new Set(this.state.subspace.objects.flatMap((o) => (o.board ? [o.board.name] : [])));
+    if (changes.some(([name]) => ranked.has(name))) this.scheduleBoards();
+  }
+
+  // ── achievements and leaderboards ───────────────────────────
+
+  /** The achievements this player earned here before. */
+  private async loadAchievements(session: Session): Promise<void> {
+    const store = this.hooks.achievements;
+    const ids = store && session.info ? await store.load(session.info.id) : [];
+    if (!this.sessions.has(session) || !session.info) return;
+    const mine = this.earned.get(session.info.id) ?? new Set<string>();
+    for (const id of ids) mine.add(id);
+    this.earned.set(session.info.id, mine);
+  }
+
+  /**
+   * Gives each player the achievement a rule handed out, once: kept with their account (not
+   * while an editor plays as a guest), a card for them and a line in everyone's chat.
+   */
+  private grantAchievements(list: { playerId: string; id: string }[]): void {
+    const defs = this.state.subspace.achievements ?? [];
+    for (const { playerId, id } of list) {
+      const session = this.players.get(playerId);
+      const def = defs.find((a) => a.id === id);
+      if (!session?.info || !def) continue;
+      const key = this.varsKey(session);
+      let mine = this.earned.get(key);
+      if (!mine) this.earned.set(key, (mine = new Set()));
+      if (mine.has(id)) continue;
+      mine.add(id);
+      if (!session.asGuest) this.hooks.achievements?.grant(session.info.id, def);
+      this.broadcast({ type: 'ACHIEVEMENT_EARNED', playerId, name: session.info.name, username: session.info.username, achievement: def });
+    }
+  }
+
+  /** The leaderboards are counted again a moment after something they show changed. */
+  private scheduleBoards(): void {
+    if (this.boardsTimer || this.closed) return;
+    this.boardsTimer = setTimeout(() => {
+      this.boardsTimer = null;
+      this.detach(this.countBoards(), 'leaderboards');
+    }, 300);
+  }
+
+  /**
+   * Each board's top: the stored values of everyone who ever played here, with those inside right
+   * now as they are this moment (a player testing as a guest is left out).
+   */
+  private async countBoards(): Promise<void> {
+    const boards = this.state.subspace.objects.flatMap((o) => (o.board ? [{ id: o.id, board: o.board }] : []));
+    const out: Record<string, BoardRow[]> = {};
+    for (const { id, board } of boards) {
+      const stored = (await this.hooks.playerVars?.top?.(board.name, board.top + this.players.size, board.order)) ?? [];
+      const rows = new Map<string, BoardEntry>(stored.map((e) => [e.playerId, e]));
+      for (const s of this.players.values()) {
+        if (!s.info || s.asGuest || s.hidden) continue;
+        const v = this.playerVars.get(s.info.id)?.[board.name];
+        if (typeof v === 'number') rows.set(s.info.id, { playerId: s.info.id, username: s.info.username, name: s.info.name, value: v });
+        else rows.delete(s.info.id);
+      }
+      const sign = board.order === 'asc' ? 1 : -1;
+      out[id] = [...rows.values()]
+        .sort((a, b) => sign * (a.value - b.value) || a.name.localeCompare(b.name))
+        .slice(0, board.top)
+        .map((e) => ({ username: e.username, name: e.name, value: e.value }));
+    }
+    const text = JSON.stringify(out);
+    if (text === JSON.stringify(this.boards)) return;
+    this.boards = out;
+    this.broadcast({ type: 'BOARDS', boards: out });
+  }
+
+  private resetPlayerVar(name: string): void {
+    for (const [key, vars] of this.playerVars) {
+      if (!Object.hasOwn(vars, name)) continue;
+      const next = { ...vars };
+      delete next[name];
+      this.playerVars.set(key, next);
+    }
+    this.hooks.playerVars?.reset(name);
+    this.sendPlayerVars();
+  }
+
+  /** Editors see everyone's variables (the live panel); everyone else only their own. */
+  private sendPlayerVars(): void {
+    const all: Record<string, Record<string, VarValue>> = {};
+    for (const s of this.players.values()) if (s.info) all[s.info.id] = { ...(this.playerVars.get(this.varsKey(s)) ?? {}) };
+    const full = JSON.stringify({ type: 'PLAYER_VARS', players: all, replace: true } satisfies ServerMessage);
+    for (const s of this.players.values()) {
+      if (!s.info) continue;
+      if (this.canEdit(s)) s.link.send(full);
+      else this.send(s, { type: 'PLAYER_VARS', players: { [s.info.id]: all[s.info.id] ?? {} }, replace: true });
+    }
+  }
+
+  private playAsGuest(session: Session, on: boolean): void {
+    if (session.asGuest !== on) {
+      // A fresh start every time: the temporary set never outlives the test.
+      this.playerVars.delete(`${session.info!.id}#guest`);
+      session.asGuest = on;
+    }
+    this.send(session, { type: 'AS_GUEST', on });
+    this.sendPlayerVars();
+  }
+
+  /** Opens a menu or a question for its player (one at a time: a new one replaces the open one). */
+  private openPrompt(prompt: Prompt): void {
+    const session = this.players.get(prompt.playerId);
+    if (!session) return;
+    const id = `q${(++this.promptSeq).toString(36)}`;
+    this.prompts.set(prompt.playerId, { id, prompt });
+    const view: PromptView =
+      prompt.kind === 'menu'
+        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })) }
+        : { id, kind: 'ask', text: prompt.text };
+    this.send(session, { type: 'PROMPT', prompt: view });
+  }
+
+  /** The player chose a button, typed an answer, or closed the window. */
+  private answer(session: Session, info: PlayerInfo, id: string, choice: number | undefined, text: string | undefined): void {
+    const open = this.prompts.get(info.id);
+    if (!open || open.id !== id) return;
+    this.prompts.delete(info.id);
+    const { prompt } = open;
+    const object = this.state.getObject(prompt.objectId);
+    if (!object) return;
+    const player = this.interactionPlayer(session, info);
+    let signal: string;
+    if (prompt.kind === 'menu') {
+      const button = choice === undefined ? undefined : prompt.buttons[choice];
+      if (!button) return;
+      signal = button.signal;
+    } else {
+      if (text === undefined) return;
+      const answer = text.replace(/\s+/g, ' ').trim().slice(0, LIMITS.maxAnswer);
+      if (prompt.scope === 'player') this.setPlayerVars(session, [[prompt.name, answer]]);
+      else if (prompt.scope === 'subspace') this.commit({ op: 'varSet', name: prompt.name, value: answer });
+      else this.commit({ op: 'objectUpdate', object: { ...object, localVars: { ...object.localVars, [prompt.name]: answer } } });
+      signal = prompt.signal;
+    }
+    if (!signal) return;
+    const result = runLogic(this.world(), [{ objectId: prompt.objectId, trigger: 'signal', signal, player, depth: prompt.depth + 1, from: prompt.objectId }], this.clock());
+    this.apply(result, player);
+  }
+
+  /** A chat line sets off the "Игрок написал слово" rules of the objects near whoever wrote it. */
+  private chatRules(session: Session, info: PlayerInfo, text: string): void {
+    const player = this.interactionPlayer(session, info);
+    const room = this.state.subspace.room;
+    const events: LogicEvent[] = [];
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) {
+        if (!rule.enabled || rule.trigger.type !== 'chat' || !chatMatches(rule.trigger.words, text)) continue;
+        const p = objectFloorPosition(object, room);
+        if (Math.hypot(player.position.x - p.x, player.position.z - p.z) > rule.trigger.radius + REACH_SLACK) continue;
+        events.push({ objectId: object.id, trigger: 'chat', ruleId: rule.id, player, depth: 0 });
+      }
+    }
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), player);
   }
 }

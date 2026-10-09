@@ -1,12 +1,16 @@
 import type { MessageKey } from '../i18n/ru';
-import type { ActionType, Audience, InteractionAction, ToggleMode } from '../types/interaction';
+import type { ActionType, Audience, Ease, FloorPoint, InteractionAction, ToggleMode } from '../types/interaction';
+import type { SpatialObject } from '../types/subspace';
+import { pathAt } from '../model/path';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/subspace';
 import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
 import { normalizeHandle } from '../model/handle';
 import { LIMITS } from '../model/schemas';
-import { applyVarOp, fillVars, objectFloorPosition, objectWorldPoint, type ActionContext } from './context';
-import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, type FieldSpec } from './fields';
+import { applyVarOp, fillText, hasAchievement, heldBy, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
+import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
+
+const asNum = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
 type ActionOf<T extends ActionType> = Extract<InteractionAction, { type: T }>;
 
@@ -17,6 +21,34 @@ export interface ActionHandler<T extends ActionType> {
   fields: FieldSpec<ActionOf<T>>[];
   /** Mutates the working copies in `ctx` and/or pushes presentation effects. Never runs user code. */
   execute(action: ActionOf<T>, ctx: ActionContext): void;
+}
+
+const secondsGlide = { key: 'seconds', label: 'field_glideSeconds', kind: 'number', min: 0, max: 600, step: 0.1 } as const;
+const easeField = {
+  key: 'ease',
+  label: 'field_ease',
+  kind: 'select',
+  options: [
+    { value: 'smooth', label: 'ease_smooth' },
+    { value: 'linear', label: 'ease_linear' },
+    { value: 'in', label: 'ease_in' },
+    { value: 'out', label: 'ease_out' },
+    { value: 'bounce', label: 'ease_bounce' },
+  ],
+} as const;
+const round2 = (v: number) => Math.round(v * 100) / 100;
+
+/** The change this step makes runs over `seconds` on every screen (none: at once). */
+function glide(ctx: ActionContext, seconds: number, ease: Ease): void {
+  if (seconds > 0) ctx.object.glide = { seconds, ease, at: ctx.clock };
+  else delete ctx.object.glide;
+}
+
+/** Where a walk starts from: where the object is on its current walk, else where it stands. */
+function walkingFrom(o: SpatialObject, now: number): FloorPoint {
+  if (!o.path) return { x: o.position.x, z: o.position.z };
+  const p = pathAt(o.path, now);
+  return { x: round2(p.x), z: round2(p.z) };
 }
 
 const toggle = (current: boolean, mode: ToggleMode): boolean => (mode === 'toggle' ? !current : mode === 'on');
@@ -65,7 +97,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
         at = { x: base.x + (a.x ?? 0), y: base.y + (a.y ?? 0), z: base.z + (a.z ?? 0) };
       }
-      const text = a.vars ? fillVars(a.text, ctx.object.localVars, ctx.vars).slice(0, LIMITS.maxText) : a.text;
+      const text = a.vars ? fillText(a.text, ctx).slice(0, LIMITS.maxText) : a.text;
       ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text, seconds: a.seconds, ...(at ? { at } : {}) });
     },
   },
@@ -141,9 +173,14 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
       { key: 'y', label: 'field_y', kind: 'number', min: -50, max: 50, step: 0.1 },
       { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
+      secondsGlide,
+      easeField,
     ],
     execute: (a, ctx) => {
       const o = ctx.object;
+      glide(ctx, a.seconds ?? 0, a.ease ?? 'smooth');
+      // A move stops a walk: the object goes from where it is.
+      delete o.path;
       if (o.kind === 'wall') {
         // On a surface: x runs along it, y up it (height on a wall, towards the far wall on the floor); z has no meaning.
         o.local = a.relative ? { x: o.local.x + a.x, y: o.local.y + a.y } : { x: a.x, y: a.y };
@@ -151,6 +188,169 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         const p = o.position;
         o.position = a.relative ? { x: p.x + a.x, y: p.y + a.y, z: p.z + a.z } : { x: a.x, y: a.y, z: a.z };
       }
+    },
+  },
+  turnObject: {
+    type: 'turnObject',
+    label: 'action_turnObject',
+    create: () => ({ type: 'turnObject', relative: true, degrees: 90, seconds: 1, ease: 'smooth' }),
+    fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, secondsGlide, easeField],
+    execute: (a, ctx) => {
+      glide(ctx, a.seconds, a.ease);
+      ctx.object.rotation = a.relative ? ctx.object.rotation + a.degrees : a.degrees;
+    },
+  },
+  resizeObject: {
+    type: 'resizeObject',
+    label: 'action_resizeObject',
+    create: () => ({ type: 'resizeObject', multiply: true, scale: 1.5, seconds: 1, ease: 'bounce' }),
+    fields: [{ key: 'multiply', label: 'field_multiply', kind: 'boolean' }, { key: 'scale', label: 'scale', kind: 'number', min: 0.05, max: 20, step: 0.05 }, secondsGlide, easeField],
+    execute: (a, ctx) => {
+      glide(ctx, a.seconds, a.ease);
+      ctx.object.scale = Math.min(20, Math.max(0.05, a.multiply ? ctx.object.scale * a.scale : a.scale));
+    },
+  },
+  fadeObject: {
+    type: 'fadeObject',
+    label: 'action_fadeObject',
+    create: () => ({ type: 'fadeObject', opacity: 0.3, seconds: 1, ease: 'smooth' }),
+    fields: [unitField('opacity', 'field_opacity'), secondsGlide, easeField],
+    execute: (a, ctx) => {
+      glide(ctx, a.seconds, a.ease);
+      ctx.object.opacity = a.opacity;
+    },
+  },
+  walkRoute: {
+    type: 'walkRoute',
+    label: 'action_walkRoute',
+    create: () => ({ type: 'walkRoute', points: [], loop: false, speed: 1.4 }),
+    fields: [
+      { key: 'points', label: 'field_route', kind: 'route' },
+      { key: 'loop', label: 'field_loop', kind: 'boolean' },
+      { key: 'speed', label: 'field_speed', kind: 'number', min: 0.1, max: 20, step: 0.1 },
+    ],
+    execute: (a, ctx) => {
+      const o = ctx.object;
+      if (o.kind !== 'spatial' || !a.points.length) return;
+      const here = walkingFrom(o, ctx.clock);
+      o.path = { points: [here, ...a.points], start: ctx.clock, speed: a.speed, loop: a.loop };
+      delete o.glide;
+    },
+  },
+  walkTo: {
+    type: 'walkTo',
+    label: 'action_walkTo',
+    create: () => ({ type: 'walkTo', relative: false, x: 0, z: 0, speed: 1.4 }),
+    fields: [
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'speed', label: 'field_speed', kind: 'number', min: 0.1, max: 20, step: 0.1 },
+    ],
+    execute: (a, ctx) => {
+      const o = ctx.object;
+      if (o.kind !== 'spatial') return;
+      const here = walkingFrom(o, ctx.clock);
+      const to = a.relative ? { x: here.x + a.x, z: here.z + a.z } : { x: a.x, z: a.z };
+      o.path = { points: [here, to], start: ctx.clock, speed: a.speed, loop: false };
+      delete o.glide;
+    },
+  },
+  stopWalking: {
+    type: 'stopWalking',
+    label: 'action_stopWalking',
+    create: () => ({ type: 'stopWalking' }),
+    fields: [],
+    execute: (_a, ctx) => {
+      const o = ctx.object;
+      if (o.kind !== 'spatial' || !o.path) return;
+      const p = pathAt(o.path, ctx.clock);
+      o.position = { ...o.position, x: round2(p.x), z: round2(p.z) };
+      delete o.path;
+    },
+  },
+  npcEmote: {
+    type: 'npcEmote',
+    label: 'action_npcEmote',
+    create: () => ({ type: 'npcEmote', emote: 'wave' }),
+    fields: [{ key: 'emote', label: 'field_emote', kind: 'emote' }],
+    execute: (a, ctx) => {
+      if (ctx.object.npc) ctx.fx.push({ kind: 'npcEmote', objectId: ctx.object.id, emote: a.emote });
+    },
+  },
+  sitOn: {
+    type: 'sitOn',
+    label: 'action_sitOn',
+    create: () => ({ type: 'sitOn', pose: 'sit', facing: 0 }),
+    fields: [
+      {
+        key: 'pose',
+        label: 'field_pose',
+        kind: 'select',
+        options: [
+          { value: 'sit', label: 'pose_sit' },
+          { value: 'lie', label: 'pose_lie' },
+        ],
+      },
+      {
+        key: 'facing',
+        label: 'field_facing',
+        kind: 'select',
+        options: [
+          { value: '0', label: 'facing_keep' },
+          { value: '1', label: 'facing_right' },
+          { value: '-1', label: 'facing_left' },
+        ],
+      },
+    ],
+    execute: (a, ctx) => {
+      if (!ctx.player.id) return;
+      const p = objectFloorPosition(ctx.object, ctx.room);
+      ctx.fx.push({ kind: 'pose', playerId: ctx.player.id, emote: a.pose === 'lie' ? 'lieDown' : 'sitDown', x: p.x, z: p.z, facing: Number(a.facing) });
+    },
+  },
+  matiaEmote: {
+    type: 'matiaEmote',
+    label: 'action_matiaEmote',
+    create: () => ({ type: 'matiaEmote', emote: 'drink', activity: '', seconds: 5 }),
+    fields: [
+      { key: 'emote', label: 'field_emote', kind: 'emote' },
+      {
+        key: 'activity',
+        label: 'field_activity',
+        kind: 'select',
+        options: [
+          { value: '', label: 'activity_none' },
+          { value: 'build', label: 'activity_build' },
+          { value: 'write', label: 'activity_write' },
+          { value: 'read', label: 'activity_read' },
+          { value: 'type', label: 'activity_type' },
+        ],
+      },
+      { key: 'seconds', label: 'field_seconds', kind: 'number', min: 0, max: 600, step: 0.5, visible: (a) => !!a.activity },
+    ],
+    execute: (a, ctx) => {
+      if (ctx.player.id) ctx.fx.push({ kind: 'emote', playerId: ctx.player.id, emote: a.emote, activity: a.activity || null, seconds: a.seconds });
+    },
+  },
+  freezePlayer: {
+    type: 'freezePlayer',
+    label: 'action_freezePlayer',
+    create: () => ({ type: 'freezePlayer', seconds: 3 }),
+    fields: [{ key: 'seconds', label: 'field_seconds', kind: 'number', min: 0.1, max: 60, step: 0.1 }],
+    execute: (a, ctx) => {
+      if (ctx.player.id) ctx.fx.push({ kind: 'freeze', playerId: ctx.player.id, seconds: a.seconds });
+    },
+  },
+  lookAt: {
+    type: 'lookAt',
+    label: 'action_lookAt',
+    create: () => ({ type: 'lookAt' }),
+    fields: [],
+    execute: (_a, ctx) => {
+      if (!ctx.player.id) return;
+      const p = objectWorldPoint(ctx.object, ctx.room);
+      ctx.fx.push({ kind: 'lookAt', playerId: ctx.player.id, x: p.x, y: p.y, z: p.z });
     },
   },
   moveMatia: {
@@ -188,34 +388,60 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       ctx.fx.push({ kind: 'image', playerId: ctx.player.id, assetId: a.assetId, seconds: a.seconds });
     },
   },
-  setLocalVar: {
-    type: 'setLocalVar',
-    label: 'action_setLocalVar',
-    create: () => ({ type: 'setLocalVar', name: 'count', op: 'add', value: 1 }),
+  setVar: {
+    type: 'setVar',
+    label: 'action_setVar',
+    create: () => ({ type: 'setVar', scope: 'subspace', name: 'count', op: 'add', value: 1 }),
     fields: [
-      { key: 'name', label: 'field_name', kind: 'text', maxLength: 40 },
+      { key: 'scope', label: 'field_scope', kind: 'select', options: VAR_SCOPE_OPTIONS },
+      { key: 'name', label: 'field_name', kind: 'varName', scopeKey: 'scope' },
       { key: 'op', label: 'field_op', kind: 'select', options: VAR_OP_OPTIONS },
-      { key: 'value', label: 'field_value', kind: 'varValue' },
+      { key: 'useVar', label: 'field_useVar', kind: 'boolean', visible: (a) => a.op !== 'toggle' && a.op !== 'random' },
+      { key: 'from', label: 'field_fromVar', kind: 'varRef', visible: (a) => !!a.useVar && a.op !== 'toggle' && a.op !== 'random' },
+      { key: 'value', label: 'field_value', kind: 'varValue', visible: (a) => a.op === 'random' || (a.op !== 'toggle' && !a.useVar) },
+      { key: 'max', label: 'field_randomMax', kind: 'number', min: -1e6, max: 1e6, step: 1, visible: (a) => a.op === 'random' },
     ],
     execute: (a, ctx) => {
-      if (Object.hasOwn(ctx.vars, a.name)) return; // the name belongs to the subspace
-      const o = ctx.object;
-      o.localVars = { ...o.localVars, [a.name]: applyVarOp(o.localVars[a.name], a.op, a.value) };
+      const value = a.useVar && a.from ? (readVar(ctx, a.from.scope, a.from.name) ?? 0) : a.value;
+      writeVar(ctx, a.scope, a.name, applyVarOp(readVar(ctx, a.scope, a.name), a.op, value, a.max ?? asNum(a.value)));
     },
   },
-  setSubspaceVar: {
-    type: 'setSubspaceVar',
-    label: 'action_setSubspaceVar',
-    create: () => ({ type: 'setSubspaceVar', name: 'score', op: 'add', value: 1 }),
+  showMenu: {
+    type: 'showMenu',
+    label: 'action_showMenu',
+    create: () => ({ type: 'showMenu', title: '', text: '', buttons: [{ label: '', price: '', image: null, signal: '' }] }),
     fields: [
-      { key: 'name', label: 'field_name', kind: 'text', maxLength: 40 },
-      { key: 'op', label: 'field_op', kind: 'select', options: VAR_OP_OPTIONS },
-      { key: 'value', label: 'field_value', kind: 'varValue' },
+      { key: 'title', label: 'field_menuTitle', kind: 'text', maxLength: LIMITS.maxMenuTitle },
+      { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
+      { key: 'speaker', label: 'field_speaker', kind: 'boolean' },
+      { key: 'buttons', label: 'field_menuButtons', kind: 'menuButtons' },
     ],
     execute: (a, ctx) => {
-      if (Object.hasOwn(ctx.object.localVars, a.name)) return; // the name belongs to the object
-      ctx.vars[a.name] = applyVarOp(ctx.vars[a.name], a.op, a.value);
-      ctx.changedVars.add(a.name);
+      // An NPC's line: over its head too, and the box carries its name.
+      if (a.speaker) ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), seconds: 4 });
+      ctx.prompts.push({
+        kind: 'menu',
+        playerId: ctx.player.id,
+        objectId: ctx.object.id,
+        depth: 0,
+        title: (a.speaker ? ctx.object.name : fillText(a.title, ctx)).slice(0, LIMITS.maxMenuTitle),
+        text: fillText(a.text, ctx).slice(0, LIMITS.maxText),
+        buttons: a.buttons.map((b) => ({ ...b, label: fillText(b.label, ctx).slice(0, LIMITS.maxMenuLabel), price: fillText(b.price, ctx).slice(0, LIMITS.maxMenuPrice) })),
+      });
+    },
+  },
+  askPlayer: {
+    type: 'askPlayer',
+    label: 'action_askPlayer',
+    create: () => ({ type: 'askPlayer', text: '', scope: 'player', name: 'ответ', signal: '' }),
+    fields: [
+      { key: 'text', label: 'field_question', kind: 'text', multiline: true, maxLength: 500 },
+      { key: 'scope', label: 'field_answerScope', kind: 'select', options: VAR_SCOPE_OPTIONS },
+      { key: 'name', label: 'field_answerVar', kind: 'varName', scopeKey: 'scope' },
+      { key: 'signal', label: 'field_answerSignal', kind: 'signal' },
+    ],
+    execute: (a, ctx) => {
+      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal });
     },
   },
   openGuestbook: {
@@ -357,6 +583,251 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       ctx.fx.push({ kind: 'shake', playerId: screenTarget(ctx, a.audience), strength: a.strength, seconds: a.seconds });
     },
   },
+  repeat: {
+    type: 'repeat',
+    label: 'action_repeat',
+    create: () => ({ type: 'repeat', times: 3 }),
+    fields: [{ key: 'times', label: 'field_times', kind: 'number', min: 1, max: LIMITS.maxRepeat, step: 1 }],
+    // The engine runs the steps after it this many times.
+    execute: () => {},
+  },
+  oneOf: {
+    type: 'oneOf',
+    label: 'action_oneOf',
+    create: () => ({ type: 'oneOf', count: 2 }),
+    fields: [{ key: 'count', label: 'field_oneOfCount', kind: 'number', min: 1, max: LIMITS.maxActions, step: 1 }],
+    // The engine keeps one of the next steps.
+    execute: () => {},
+  },
+  cancelWaits: {
+    type: 'cancelWaits',
+    label: 'action_cancelWaits',
+    create: () => ({ type: 'cancelWaits' }),
+    fields: [],
+    execute: (_a, ctx) => {
+      ctx.cancels.add(ctx.object.id);
+    },
+  },
+  showHud: {
+    type: 'showHud',
+    label: 'action_showHud',
+    create: () => ({ type: 'showHud', key: 'счёт', label: 'Счёт: {счёт}', mode: 'text', seconds: 0, audience: 'self' }),
+    fields: [
+      { key: 'key', label: 'field_hudKey', kind: 'text', maxLength: LIMITS.maxHudKey },
+      {
+        key: 'mode',
+        label: 'field_hudMode',
+        kind: 'select',
+        options: [
+          { value: 'text', label: 'hud_text' },
+          { value: 'countdown', label: 'hud_countdown' },
+          { value: 'progress', label: 'hud_progress' },
+        ],
+      },
+      { key: 'label', label: 'field_text', kind: 'text', maxLength: LIMITS.maxHudLabel },
+      { key: 'seconds', label: 'field_seconds', kind: 'number', min: 0, max: 3600, step: 0.5 },
+      audienceField,
+    ],
+    execute: (a, ctx) => {
+      ctx.fx.push({ kind: 'hud', playerId: screenTarget(ctx, a.audience), key: a.key, label: fillText(a.label, ctx).slice(0, LIMITS.maxHudLabel), mode: a.mode, seconds: a.seconds });
+    },
+  },
+  hideHud: {
+    type: 'hideHud',
+    label: 'action_hideHud',
+    create: () => ({ type: 'hideHud', key: 'счёт', audience: 'self' }),
+    fields: [{ key: 'key', label: 'field_hudKey', kind: 'text', maxLength: LIMITS.maxHudKey }, audienceField],
+    execute: (a, ctx) => {
+      ctx.fx.push({ kind: 'hudHide', playerId: screenTarget(ctx, a.audience), key: a.key });
+    },
+  },
+  setLoopSound: {
+    type: 'setLoopSound',
+    label: 'action_setLoopSound',
+    create: () => ({ type: 'setLoopSound', mode: 'toggle' }),
+    fields: [modeField],
+    execute: (a, ctx) => {
+      const loop = ctx.object.loop;
+      if (loop) ctx.object.loop = { ...loop, on: toggle(loop.on, a.mode) };
+    },
+  },
+  giveAchievement: {
+    type: 'giveAchievement',
+    label: 'action_giveAchievement',
+    create: () => ({ type: 'giveAchievement', achievement: '' }),
+    fields: [{ key: 'achievement', label: 'field_achievement', kind: 'achievement' }],
+    execute: (a, ctx) => {
+      if (!ctx.player.id || !a.achievement || hasAchievement(ctx, a.achievement)) return;
+      ctx.achievements.push({ playerId: ctx.player.id, id: a.achievement });
+    },
+  },
+  giveItem: {
+    type: 'giveItem',
+    label: 'action_giveItem',
+    create: () => ({ type: 'giveItem', name: 'чашка', image: null, droppable: false }),
+    fields: [
+      { key: 'name', label: 'field_itemName', kind: 'text', maxLength: LIMITS.maxItemName },
+      { key: 'image', label: 'field_asset', kind: 'asset', accept: 'image' },
+      { key: 'droppable', label: 'field_droppable', kind: 'boolean' },
+    ],
+    execute: (a, ctx) => {
+      if (ctx.player.id) ctx.items.set(ctx.player.id, { name: a.name.trim(), image: a.image, droppable: a.droppable });
+    },
+  },
+  takeItem: {
+    type: 'takeItem',
+    label: 'action_takeItem',
+    create: () => ({ type: 'takeItem', item: '' }),
+    fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: LIMITS.maxItemName }],
+    execute: (a, ctx) => {
+      const held = heldBy(ctx);
+      if (held && (!a.item.trim() || held.name === a.item.trim())) ctx.items.set(ctx.player.id, null);
+    },
+  },
+  spawnCopy: {
+    type: 'spawnCopy',
+    label: 'action_spawnCopy',
+    create: () => ({ type: 'spawnCopy', template: '', relative: true, x: 1, y: 0, z: 0, minutes: 10 }),
+    fields: [
+      { key: 'template', label: 'field_template', kind: 'objectRef' },
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'y', label: 'field_y', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'minutes', label: 'field_minutes', kind: 'number', min: 0.1, max: 1440, step: 0.5 },
+    ],
+    execute: (a, ctx) => {
+      if (!a.template) return;
+      const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
+      ctx.spawns.push({ template: a.template, at: { x: base.x + a.x, y: (a.relative ? 0 : base.y) + a.y, z: base.z + a.z }, minutes: a.minutes });
+    },
+  },
+  deleteCopy: {
+    type: 'deleteCopy',
+    label: 'action_deleteCopy',
+    create: () => ({ type: 'deleteCopy' }),
+    fields: [],
+    execute: (_a, ctx) => {
+      if (ctx.object.temp) ctx.deletes.add(ctx.object.id);
+    },
+  },
+  sendSignal: {
+    type: 'sendSignal',
+    label: 'action_sendSignal',
+    create: () => ({ type: 'sendSignal', name: '', target: { kind: 'all' } }),
+    fields: [{ key: 'name', label: 'field_signal', kind: 'signal' }],
+    // The engine queues the signal for the target objects' rules.
+    execute: () => {},
+  },
 };
 
 export const ACTION_TYPES = Object.keys(ACTIONS) as ActionType[];
+
+/** The headings of the action list, in the order shown. */
+export const ACTION_SECTIONS = ['object', 'life', 'matia', 'vars', 'signals', 'ambience', 'screen', 'travel'] as const;
+export type ActionSection = (typeof ACTION_SECTIONS)[number];
+
+/** Where each action is listed, in the order shown within its heading. */
+export const ACTION_SECTION: Record<ActionType, ActionSection> = {
+  setVisibility: 'object',
+  setEnabled: 'object',
+  setCollision: 'object',
+  setGlow: 'object',
+  playAnimation: 'object',
+  setSprite: 'object',
+  moveObject: 'object',
+  showText: 'object',
+  playSound: 'object',
+  moveMatia: 'matia',
+  setVar: 'vars',
+  showMenu: 'matia',
+  askPlayer: 'matia',
+  sendSignal: 'signals',
+  wait: 'signals',
+  turnObject: 'object',
+  resizeObject: 'object',
+  fadeObject: 'object',
+  walkRoute: 'life',
+  walkTo: 'life',
+  stopWalking: 'life',
+  npcEmote: 'life',
+  sitOn: 'matia',
+  matiaEmote: 'matia',
+  freezePlayer: 'matia',
+  lookAt: 'matia',
+  repeat: 'signals',
+  oneOf: 'signals',
+  cancelWaits: 'signals',
+  spawnCopy: 'object',
+  deleteCopy: 'object',
+  giveItem: 'matia',
+  takeItem: 'matia',
+  giveAchievement: 'matia',
+  showHud: 'screen',
+  hideHud: 'screen',
+  setLoopSound: 'object',
+  setFog: 'ambience',
+  setLight: 'ambience',
+  setParticles: 'ambience',
+  resetAmbience: 'ambience',
+  showImage: 'screen',
+  flash: 'screen',
+  lightning: 'screen',
+  shake: 'screen',
+  goToSubspace: 'travel',
+  openGuestbook: 'travel',
+};
+
+/**
+ * Whom an action works on: `object` actions take a target object ("Кому": this one, another, a
+ * group, a tag), `matia` actions a set of Матии; the rest speak to the room or to an audience.
+ */
+export const ACTION_ADDRESSING: Record<ActionType, 'object' | 'matia' | 'none'> = {
+  showText: 'object',
+  playAnimation: 'object',
+  setSprite: 'object',
+  setVisibility: 'object',
+  setCollision: 'object',
+  setEnabled: 'object',
+  moveObject: 'object',
+  playSound: 'object',
+  setVar: 'object',
+  setGlow: 'object',
+  sendSignal: 'object',
+  turnObject: 'object',
+  resizeObject: 'object',
+  fadeObject: 'object',
+  walkRoute: 'object',
+  walkTo: 'object',
+  stopWalking: 'object',
+  npcEmote: 'object',
+  sitOn: 'matia',
+  matiaEmote: 'matia',
+  freezePlayer: 'matia',
+  lookAt: 'matia',
+  cancelWaits: 'object',
+  setLoopSound: 'object',
+  deleteCopy: 'object',
+  giveItem: 'matia',
+  takeItem: 'matia',
+  giveAchievement: 'matia',
+  spawnCopy: 'none',
+  repeat: 'none',
+  oneOf: 'none',
+  showHud: 'none',
+  hideHud: 'none',
+  moveMatia: 'matia',
+  showImage: 'matia',
+  openGuestbook: 'matia',
+  goToSubspace: 'matia',
+  resetAmbience: 'matia',
+  showMenu: 'matia',
+  askPlayer: 'matia',
+  wait: 'none',
+  setFog: 'none',
+  setLight: 'none',
+  setParticles: 'none',
+  flash: 'none',
+  lightning: 'none',
+  shake: 'none',
+};

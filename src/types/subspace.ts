@@ -1,6 +1,25 @@
 import type { AssetId, SpriteSheet } from './assets';
 import type { Vec2, Vec3 } from './character';
-import type { InteractionRule, VarValue } from './interaction';
+import type { Ease, FloorPoint, InteractionAction, InteractionRule, VarDef, VarValue } from './interaction';
+import type { CharacterData } from './character';
+
+/** A rule paused on a "wait" when the room went to sleep: it goes on when the room wakes. */
+export interface SleepingWait {
+  /** When it is due, ms since epoch. */
+  at: number;
+  key: string;
+  ruleId: string;
+  objectId: string;
+  actions: InteractionAction[];
+  depth: number;
+  /** Who set it off, as they were then. */
+  player: { id: string; position: Vec3; moving: boolean; isOwner: boolean; username?: string; name?: string };
+}
+
+export interface LogicSleep {
+  savedAt: number;
+  waits: SleepingWait[];
+}
 
 export const WALL_IDS = ['north', 'east', 'south', 'west'] as const;
 export type WallId = (typeof WALL_IDS)[number];
@@ -61,12 +80,79 @@ interface SubspaceObjectBase {
   unbounded?: boolean;
   /** The group it belongs to in the editor (every member carries the same id and name). */
   group?: ObjectGroup;
+  /** The owner's labels ("столик"): rules can work on every object that carries one. */
+  tags?: string[];
+  /** A live sign: the object shows this text (variables filled in) instead of its picture. */
+  sign?: ObjectSign;
+  /** A sound playing round and round around the object, quieter with distance. */
+  loop?: ObjectLoop;
+  /**
+   * Linked copies ("Сделать шаблоном", "Поставить ещё"): every object with the same `link` looks
+   * and behaves the same; each keeps only its own place and variables. An edit in the editor to
+   * one goes to all of them.
+   */
+  link?: string;
+  /** A leaderboard: the object shows the top players by a variable instead of its picture. */
+  board?: ObjectBoard;
+  /** A temporary copy made by a rule: gone at `until` (ms since epoch), never kept with the world. */
+  temp?: { until: number; from: string };
+  /** How see-through: 1 (or missing) solid, 0 invisible. */
+  opacity?: number;
+  /**
+   * The last change a rule made to its place, turn, size or see-through-ness runs over `seconds`
+   * (every client glides it the same way). `at` tells one change from the next.
+   */
+  glide?: { seconds: number; ease: Ease; at: number };
+  /** Walking a route: along `points`, from `start` (authority clock, ms), `speed` m/s; round and round when `loop`. */
+  path?: { points: FloorPoint[]; start: number; speed: number; loop: boolean };
+  /** An NPC: drawn as this Матия (walking with its temperament's gait) instead of a picture. */
+  npc?: { character: CharacterData };
+  /** Pushed by Матии walking into it: a light thing rolls on, a heavy one stops when let go. */
+  push?: { weight: 'light' | 'heavy' };
+}
+
+export interface ObjectSign {
+  text: string;
+  color: string;
+  /** null: no plate behind the letters. */
+  background: string | null;
+  align: 'left' | 'center' | 'right';
+}
+
+export interface ObjectLoop {
+  assetId: AssetId | null;
+  on: boolean;
+  volume: number;
+  /** Silent past this many metres. */
+  radius: number;
 }
 
 /**
  * Objects grouped in the editor are picked, moved, hidden, copied and deleted together. A group
  * is nothing but this mark on each member: it lives as long as two or more objects carry it.
  */
+/** One of a subspace's achievements: what a player earns there and keeps in their profile. */
+export interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  /** Its badge (a picture or a GIF); null: the first letter of the name. */
+  image: AssetId | null;
+  /** The picture is pixel art: drawn without smoothing. */
+  pixelated?: boolean;
+}
+
+/** A leaderboard on an object: the top players by one of their variables, drawn on the object. */
+export interface ObjectBoard {
+  /** The player variable it ranks by. */
+  name: string;
+  title: string;
+  /** How many places it shows. */
+  top: number;
+  /** 'desc': the biggest first (scores); 'asc': the smallest first (times). */
+  order: 'desc' | 'asc';
+}
+
 export interface ObjectGroup {
   id: string;
   name: string;
@@ -305,6 +391,12 @@ export interface SubspaceData {
   room: RoomDimensions;
   objects: SubspaceObject[];
   variables: Record<string, VarValue>;
+  /** The owner's list of variables (names, scopes, starting values). Absent in older worlds. */
+  varDefs?: VarDef[];
+  /** The subspace's achievements, given by rules ("Выдать достижение"); they go to players' profiles. */
+  achievements?: Achievement[];
+  /** What the rules were waiting for when the room went to sleep (see RoomAuthority.suspend). */
+  logic?: LogicSleep;
   spawn: Vec2;
   music: SubspaceMusic;
   surfaces: RoomSurfaces;

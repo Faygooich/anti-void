@@ -4,9 +4,10 @@ import { createDefaultCharacter } from '../model/character';
 import { createAmbience } from '../model/ambience';
 import { BUILTIN_PROFILES } from '../model/profiles';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
+import type { InteractionRule, VarValue } from '../types/interaction';
 import type { PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
-import type { MusicTrack, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { MusicTrack, SpatialObject, SubspaceData, SubspaceObject } from '../types/subspace';
 import { sha256Hex } from '../utils/hash';
 import { defaultAccess, type AccessRecord } from './authority/access';
 import type { AuthorityHooks } from './authority/RoomAuthority';
@@ -49,6 +50,21 @@ function memoryGuestbook() {
   };
 }
 
+/** Remembered player variables, shared by every room of a test (like the database). */
+const rememberedVars = new Map<string, Record<string, VarValue>>();
+const memoryPlayerVars = {
+  load: async (id: string) => ({ ...(rememberedVars.get(id) ?? {}) }),
+  save: (id: string, name: string, value: VarValue | null) => {
+    const mine = { ...(rememberedVars.get(id) ?? {}) };
+    if (value === null) delete mine[name];
+    else mine[name] = value;
+    rememberedVars.set(id, mine);
+  },
+  reset: (name: string) => {
+    for (const vars of rememberedVars.values()) delete vars[name];
+  },
+};
+
 function hooks(saved: { access?: AccessRecord } = {}): AuthorityHooks {
   return {
     guestbook: memoryGuestbook(),
@@ -57,6 +73,7 @@ function hooks(saved: { access?: AccessRecord } = {}): AuthorityHooks {
     resolveMembers: async (names) => known.filter((m) => names.includes(m.username) || names.includes(m.id)),
     claimHandle: async (h) => h !== 'taken_handle',
     onAccessChanged: (a) => (saved.access = structuredClone(a)),
+    playerVars: memoryPlayerVars,
   };
 }
 
@@ -164,7 +181,7 @@ describe('room authority over loopback links', () => {
       actions: [
         { type: 'showText', text: 'щёлк', seconds: 1 },
         { type: 'wait', seconds: 0.1 },
-        { type: 'setLocalVar', name: 'n', op: 'add', value: 1 },
+        { type: 'setVar', scope: 'local', name: 'n', op: 'add', value: 1 },
       ],
       cooldown: 0,
     });
@@ -1064,6 +1081,458 @@ describe('what a player is busy with', () => {
     await tick();
     expect(seen.get('u_raw')?.position).toEqual({ x: 1, y: 0, z: 2 });
     expect(seen.get('u_raw')?.activity).toBeUndefined();
+    authority.close();
+  });
+});
+
+describe('logic over the network', () => {
+  const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+
+  it('believes E only near the object, signals reach another object, and editors get the log', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+
+    const machine = createSpatialObject('Кофемашина', 3, 0);
+    machine.rules.push({ id: 'brew', enabled: true, trigger: { type: 'signal', name: 'кофе' }, conditions: [], actions: [{ type: 'setEnabled', mode: 'off' }], cooldown: 0 });
+    const counter = createSpatialObject('Стойка', 0, 0);
+    counter.rules.push({ id: 'order', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'sendSignal', name: 'кофе', target: { kind: 'object', id: machine.id } }], cooldown: 0 });
+    owner.client.createObject(machine);
+    owner.client.createObject(counter);
+    await tick();
+
+    // From the far corner: not believed, nothing happens, the editor's log says why.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -5, y: 0, z: -5 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: counter.id, trigger: 'interact' });
+    await tick();
+    expect(owner.client.state.getObject(machine.id)?.enabled).toBe(true);
+    expect(owner.client.logicLog.get().at(-1)).toMatchObject({ outcome: 'far', objectId: counter.id });
+    expect(guest.received.some((m) => m.type === 'LOGIC_LOG')).toBe(false);
+
+    // At the counter: the signal switches the machine off.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.5, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: counter.id, trigger: 'interact' });
+    await tick();
+    expect(owner.client.state.getObject(machine.id)?.enabled).toBe(false);
+    expect(owner.client.logicLog.get().map((l) => [l.objectId, l.outcome])).toEqual(
+      expect.arrayContaining([
+        [counter.id, 'fired'],
+        [machine.id, 'fired'],
+      ]),
+    );
+  });
+
+  it('a zone crossing is checked against the zone of the rule it names', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    const bell = createSpatialObject('Колокольчик', 0, 0);
+    bell.rules.push({ id: 'door', enabled: true, trigger: { type: 'zone', edge: 'in', shape: 'rect', radius: 1, w: 2, d: 1 }, conditions: [], actions: [{ type: 'setEnabled', mode: 'toggle' }], cooldown: 0 });
+    owner.client.createObject(bell);
+    await tick();
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0, y: 0, z: 4 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: bell.id, trigger: 'zone', ruleId: 'door' });
+    await tick();
+    expect(owner.client.state.getObject(bell.id)?.enabled).toBe(true);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.8, y: 0, z: 0.3 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: bell.id, trigger: 'zone', ruleId: 'door' });
+    await tick();
+    expect(owner.client.state.getObject(bell.id)?.enabled).toBe(false);
+  });
+});
+
+describe('guests and their variables over the network', () => {
+  const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+  const last = <T extends ServerMessage['type']>(peer: { received: ServerMessage[] }, type: T) => peer.received.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type).at(-1);
+
+  it('a menu goes to the player, the chosen button signals the object, coins are remembered between visits', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    owner.client.setVarDefs([{ name: 'монетки', scope: 'player', initial: 10, remember: true }]);
+    const counter = createSpatialObject('Стойка', 0, 0);
+    counter.rules.push(
+      {
+        id: 'menu',
+        enabled: true,
+        trigger: { type: 'interact' },
+        conditions: [],
+        actions: [{ type: 'showMenu', title: 'Кофе', text: 'Что будешь?', buttons: [{ label: 'Капучино', price: '3', image: null, signal: 'капучино' }] }],
+        cooldown: 0,
+      },
+      {
+        id: 'pay',
+        enabled: true,
+        trigger: { type: 'signal', name: 'капучино' },
+        conditions: [{ type: 'variable', scope: 'player', name: 'монетки', op: 'gte', value: 3 }],
+        actions: [{ type: 'setVar', scope: 'player', name: 'монетки', op: 'sub', value: 3 }],
+        cooldown: 0,
+      },
+    );
+    owner.client.createObject(counter);
+    await tick();
+
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.5, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: counter.id, trigger: 'interact' });
+    await tick();
+    const prompt = last(guest, 'PROMPT')?.prompt;
+    expect(prompt).toMatchObject({ kind: 'menu', title: 'Кофе', buttons: [{ label: 'Капучино', price: '3' }] });
+    // The guest never sees the signal names.
+    expect(JSON.stringify(prompt)).not.toContain('капучино');
+
+    // A forged answer (wrong id) does nothing; the real one pays.
+    guest.send({ type: 'PROMPT_ANSWER', id: 'nope', choice: 0 });
+    await tick();
+    expect(last(guest, 'PLAYER_VARS')?.players['u_guest']?.['монетки']).toBeUndefined();
+    guest.send({ type: 'PROMPT_ANSWER', id: prompt!.id, choice: 0 });
+    await tick();
+    expect(last(guest, 'PLAYER_VARS')?.players).toEqual({ u_guest: { монетки: 7 } });
+    // The owner (an editor) sees everyone's variables.
+    expect(owner.client.playerVars.get()['u_guest']).toEqual({ монетки: 7 });
+
+    // Gone and back: 7 is still there.
+    guest.link.close();
+    await tick(60);
+    const again = rawPeer(authority, known[1]!);
+    again.hello();
+    await tick(80);
+    expect(last(again, 'PLAYER_VARS')?.players['u_guest']).toEqual({ монетки: 7 });
+
+    // "Сбросить всем": forgotten here and in the store.
+    owner.client.resetPlayerVar('монетки');
+    await tick();
+    expect(last(again, 'PLAYER_VARS')?.players['u_guest']).toEqual({});
+    expect(rememberedVars.get('u_guest')).toEqual({});
+  });
+
+  it('a question writes the answer into a variable, then signals; chat words set rules off nearby', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    const cup = createSpatialObject('Стаканчик', 0, 0);
+    cup.rules.push(
+      { id: 'ask', enabled: true, trigger: { type: 'chat', words: 'кофе', radius: 3 }, conditions: [], actions: [{ type: 'askPlayer', text: 'Имя?', scope: 'subspace', name: 'имя', signal: 'есть' }], cooldown: 0 },
+      { id: 'done', enabled: true, trigger: { type: 'signal', name: 'есть' }, conditions: [], actions: [{ type: 'setEnabled', mode: 'off' }], cooldown: 0 },
+    );
+    owner.client.createObject(cup);
+    await tick();
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 8, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'CHAT', text: 'Кофе!' });
+    await tick();
+    expect(last(guest, 'PROMPT')).toBeUndefined();
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 1, y: 0, z: 0 } } });
+    await tick();
+    await tick(1100);
+    guest.send({ type: 'CHAT', text: 'один кофе, пожалуйста' });
+    await tick();
+    const prompt = last(guest, 'PROMPT')?.prompt;
+    expect(prompt).toMatchObject({ kind: 'ask', text: 'Имя?' });
+    guest.send({ type: 'PROMPT_ANSWER', id: prompt!.id, text: '   Маша    с   третьего   ' });
+    await tick();
+    expect(owner.client.state.subspace.variables['имя']).toBe('Маша с третьего');
+    expect(owner.client.state.getObject(cup.id)?.enabled).toBe(false);
+  });
+
+  it('playing as a guest: rules see a guest, variables are a temporary set', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    owner.client.setVarDefs([{ name: 'n', scope: 'player', initial: 0, remember: true }]);
+    const sign = createSpatialObject('Табличка', 0, 0);
+    sign.rules.push({ id: 'g', enabled: true, trigger: { type: 'click' }, conditions: [{ type: 'playerState', state: 'guest' }], actions: [{ type: 'setVar', scope: 'player', name: 'n', op: 'add', value: 1 }], cooldown: 0 });
+    owner.client.createObject(sign);
+    await tick();
+    owner.client.interact(sign.id, 'click');
+    await tick();
+    expect(owner.client.playerVars.get()['u_owner'] ?? {}).toEqual({});
+    owner.client.setAsGuest(true);
+    await tick();
+    expect(owner.client.asGuest.get()).toBe(true);
+    owner.client.interact(sign.id, 'click');
+    await tick();
+    expect(owner.client.playerVars.get()['u_owner']).toEqual({ n: 1 });
+    owner.client.setAsGuest(false);
+    await tick();
+    expect(owner.client.playerVars.get()['u_owner']).toEqual({});
+    expect(rememberedVars.get('u_owner')).toBeUndefined();
+  });
+});
+
+describe("the room's clock", () => {
+  const MSK = 3 * 3600_000;
+  /** A moment given in Moscow time on 2026-10-07. */
+  const msk = (h: number, m: number, s = 0) => Date.UTC(2026, 9, 7, h, m, s) - MSK;
+  const withRule = (rule: Omit<InteractionRule, 'id' | 'enabled' | 'conditions' | 'cooldown'>) => {
+    const s = createEmptySubspace('Кафе');
+    const o = createSpatialObject('Вывеска', 0, 0);
+    o.id = 'o_sign';
+    o.rules = [{ id: 'r', enabled: true, conditions: [], cooldown: 0, ...rule }];
+    s.objects.push(o);
+    return s;
+  };
+
+  it('"в 23:00 по Москве" fires once when the clocks show it', async () => {
+    let t = msk(22, 59, 58);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: withRule({ trigger: { type: 'clock', hour: 23, minute: 0 }, actions: [{ type: 'setVar', scope: 'subspace', name: 'закрыто', op: 'add', value: 1 }] }) });
+    await tick(150);
+    expect(authority.state.subspace.variables['закрыто']).toBeUndefined();
+    t = msk(23, 0, 1);
+    await tick(250);
+    t = msk(23, 0, 40);
+    await tick(250);
+    expect(authority.state.subspace.variables['закрыто']).toBe(1);
+    authority.close();
+  });
+
+  it('a sleeping room goes on where it stopped: due pauses run, a missed 23:00 fires once', async () => {
+    let t = msk(22, 50);
+    const s = withRule({ trigger: { type: 'interact' }, actions: [{ type: 'wait', seconds: 60 }, { type: 'setEnabled', mode: 'off' }] });
+    s.objects[0]!.rules.push({ id: 'night', enabled: true, conditions: [], cooldown: 0, trigger: { type: 'clock', hour: 23, minute: 0 }, actions: [{ type: 'setVar', scope: 'subspace', name: 'закрыто', op: 'add', value: 1 }] });
+    const first = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(first.authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    guest.send({ type: 'INTERACTION', objectId: 'o_sign', trigger: 'interact' });
+    await tick();
+    guest.link.close();
+    await tick();
+    first.authority.suspend();
+    first.authority.close();
+    const asleep = structuredClone(first.authority.state.subspace) as SubspaceData;
+    expect(asleep.logic?.waits).toHaveLength(1);
+
+    t = msk(23, 30);
+    const second = room(undefined, {}, { now: () => t, subspace: asleep });
+    await tick(250);
+    expect(second.authority.state.getObject('o_sign')?.enabled).toBe(false);
+    expect(second.authority.state.subspace.variables['закрыто']).toBe(1);
+    expect(second.authority.state.subspace.logic).toBeUndefined();
+    await tick(250);
+    expect(second.authority.state.subspace.variables['закрыто']).toBe(1);
+    second.authority.close();
+  });
+
+  it('"каждые N секунд" ticks with nobody inside; "Комната ожила" runs at the start', async () => {
+    let t = 1_000_000;
+    const s = withRule({ trigger: { type: 'every', seconds: 2 }, actions: [{ type: 'setVar', scope: 'subspace', name: 'тики', op: 'add', value: 1 }] });
+    s.objects[0]!.rules.push({ id: 'alive', enabled: true, conditions: [], cooldown: 0, trigger: { type: 'roomStart' }, actions: [{ type: 'setVar', scope: 'subspace', name: 'ожила', op: 'set', value: true }] });
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    await tick(150);
+    expect(authority.state.subspace.variables['ожила']).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      t += 2000;
+      await tick(150);
+    }
+    expect(authority.state.subspace.variables['тики']).toBe(3);
+    authority.close();
+  });
+
+  it('players coming and going, and a variable changing, set rules off', async () => {
+    const s = withRule({ trigger: { type: 'playerJoin' }, actions: [{ type: 'setVar', scope: 'subspace', name: 'гостей', op: 'add', value: 1 }] });
+    const rules = s.objects[0]!.rules;
+    rules.push({ id: 'out', enabled: true, conditions: [], cooldown: 0, trigger: { type: 'playerLeave' }, actions: [{ type: 'setVar', scope: 'subspace', name: 'гостей', op: 'sub', value: 1 }] });
+    rules.push({ id: 'watch', enabled: true, conditions: [], cooldown: 0, trigger: { type: 'varChanged', scope: 'subspace', name: 'гостей' }, actions: [{ type: 'setVar', scope: 'subspace', name: 'изменений', op: 'add', value: 1 }] });
+    const { authority } = room(undefined, {}, { subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(100);
+    expect(authority.state.subspace.variables['гостей']).toBe(1);
+    guest.link.close();
+    await tick(100);
+    expect(authority.state.subspace.variables['гостей']).toBe(0);
+    expect(authority.state.subspace.variables['изменений']).toBe(2);
+    authority.close();
+  });
+});
+
+describe('things and copies over the network', () => {
+  const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+  const lastItems = (peer: { received: ServerMessage[] }) => {
+    const m = peer.received.filter((x) => x.type === 'PLAYER_ITEMS').at(-1);
+    return m?.type === 'PLAYER_ITEMS' ? m.items : undefined;
+  };
+
+  it('a cup in the hand is seen by everyone; E at the sink with it takes it; G drops only a droppable thing', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    const counter = createSpatialObject('Стойка', 0, 0);
+    counter.rules.push({ id: 'give', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'giveItem', name: 'чашка', image: null, droppable: false }], cooldown: 0 });
+    const sink = createSpatialObject('Мойка', 6, 0);
+    sink.rules.push({ id: 'wash', enabled: true, trigger: { type: 'useItem', item: 'чашка' }, conditions: [], actions: [{ type: 'takeItem', item: '' }, { type: 'setVar', scope: 'subspace', name: 'вымыто', op: 'add', value: 1 }], cooldown: 0 });
+    owner.client.createObject(counter);
+    owner.client.createObject(sink);
+    await tick();
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.5, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: counter.id, trigger: 'interact' });
+    await tick();
+    expect(owner.client.heldItems.get()).toEqual({ u_guest: { name: 'чашка', image: null, droppable: false } });
+    guest.send({ type: 'DROP_ITEM' });
+    await tick();
+    expect(owner.client.heldItems.get()['u_guest']?.name).toBe('чашка');
+    // Far from the sink: not believed. At the sink: washed.
+    guest.send({ type: 'INTERACTION', objectId: sink.id, trigger: 'useItem' });
+    await tick();
+    expect(owner.client.state.subspace.variables['вымыто']).toBeUndefined();
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 5.4, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: sink.id, trigger: 'useItem' });
+    await tick();
+    expect(owner.client.state.subspace.variables['вымыто']).toBe(1);
+    expect(lastItems(guest)).toEqual({});
+  });
+
+  it('a droppable thing goes with G, and any thing goes when its player leaves', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    const box = createSpatialObject('Коробка', 0, 0);
+    box.rules.push({ id: 'give', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'giveItem', name: 'мяч', image: null, droppable: true }], cooldown: 0 });
+    owner.client.createObject(box);
+    await tick();
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.4, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: box.id, trigger: 'interact' });
+    await tick();
+    expect(owner.client.heldItems.get()['u_guest']?.name).toBe('мяч');
+    guest.send({ type: 'DROP_ITEM' });
+    await tick();
+    expect(owner.client.heldItems.get()).toEqual({});
+    await tick(300);
+    guest.send({ type: 'INTERACTION', objectId: box.id, trigger: 'interact' });
+    await tick(300);
+    expect(owner.client.heldItems.get()['u_guest']?.name).toBe('мяч');
+    guest.link.close();
+    await tick();
+    expect(owner.client.heldItems.get()).toEqual({});
+  });
+
+  it('copies appear, vanish when their time is up, never sleep with the room, and stop at the limit', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    const tmpl = createSpatialObject('Чашка', 5, 5);
+    tmpl.id = 'o_cup';
+    tmpl.visible = false;
+    const machine = createSpatialObject('Машина', 0, 0);
+    machine.id = 'o_machine';
+    machine.rules = [{ id: 'pour', enabled: true, trigger: { type: 'every', seconds: 1 }, conditions: [], actions: [{ type: 'spawnCopy', template: 'o_cup', relative: true, x: 1, y: 0, z: 0, minutes: 1 }], cooldown: 0 }];
+    s.objects.push(tmpl, machine);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    await tick(150);
+    t += 1000;
+    await tick(150);
+    const copies = () => authority.state.subspace.objects.filter((o) => o.temp);
+    expect(copies()).toHaveLength(1);
+    expect(copies()[0]).toMatchObject({ visible: true, position: { x: 1, y: 0, z: 0 }, temp: { from: 'o_cup' } });
+    t += 61_000;
+    await tick(150);
+    // The old one is gone; the clock made one fresh copy since.
+    expect(copies()).toHaveLength(1);
+    expect(copies()[0]!.temp!.until).toBe(t + 60_000);
+    for (let i = 0; i < 60; i++) {
+      t += 1000;
+      await tick(110);
+    }
+    expect(copies().length).toBe(50);
+    authority.suspend();
+    expect(copies()).toHaveLength(0);
+    authority.close();
+  }, 20_000);
+});
+
+describe('life in the room', () => {
+  const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
+
+  it('a walk ends at its last point, "Дошёл" fires, and a sleeping room finishes it on waking', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    const barista = createSpatialObject('Бариста', 0, 0);
+    barista.id = 'o_b';
+    barista.rules = [
+      { id: 'go', enabled: true, trigger: { type: 'roomStart' }, conditions: [], actions: [{ type: 'walkRoute', points: [{ x: 2, z: 0 }, { x: 2, z: 2 }], loop: false, speed: 2 }], cooldown: 0 },
+      { id: 'there', enabled: true, trigger: { type: 'arrived' }, conditions: [], actions: [{ type: 'setVar', scope: 'subspace', name: 'дошёл', op: 'add', value: 1 }], cooldown: 0 },
+    ];
+    s.objects.push(barista);
+    const first = room(undefined, {}, { now: () => t, subspace: s });
+    await tick(150);
+    expect(first.authority.state.getObject('o_b')).toMatchObject({ path: { start: t, speed: 2 } });
+    t += 1500;
+    await tick(150);
+    expect(first.authority.state.subspace.variables['дошёл']).toBeUndefined();
+    t += 1000;
+    await tick(150);
+    const b = first.authority.state.getObject('o_b');
+    expect(b?.kind === 'spatial' && b.position).toMatchObject({ x: 2, z: 2 });
+    expect(b?.kind === 'spatial' && b.path).toBeUndefined();
+    expect(first.authority.state.subspace.variables['дошёл']).toBe(1);
+    first.authority.close();
+  });
+
+  it('a light ball rolls away from a Матия walking into it and keeps rolling; a heavy chair stops', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Двор');
+    const ball = createSpatialObject('Мяч', 0.3, 0);
+    ball.id = 'o_ball';
+    ball.size = { w: 0.4, h: 0.4 };
+    ball.push = { weight: 'light' };
+    const chair = createSpatialObject('Стул', -3, 0);
+    chair.id = 'o_chair';
+    chair.size = { w: 0.6, h: 1 };
+    chair.push = { weight: 'heavy' };
+    s.objects.push(ball, chair);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0, y: 0, z: 0 }, velocity: { x: 2, y: 0, z: 0 }, motion: 'walk' } });
+    await tick(30);
+    for (let i = 0; i < 3; i++) {
+      t += 100;
+      await tick(110);
+    }
+    const x1 = (authority.state.getObject('o_ball') as SpatialObject).position.x;
+    expect(x1).toBeGreaterThan(0.6);
+    // The Матия walks off; the ball rolls on a bit.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -5, y: 0, z: 5 } } });
+    await tick(30);
+    t += 100;
+    await tick(110);
+    expect((authority.state.getObject('o_ball') as SpatialObject).position.x).toBeGreaterThan(x1);
+    // The chair: pushed only while touched.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -2.6, y: 0, z: 0 }, velocity: { x: -2, y: 0, z: 0 }, motion: 'walk' } });
+    await tick(30);
+    t += 100;
+    await tick(110);
+    const c1 = (authority.state.getObject('o_chair') as SpatialObject).position.x;
+    expect(c1).toBeLessThan(-3);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 5, y: 0, z: 5 } } });
+    await tick(30);
+    t += 300;
+    await tick(150);
+    expect((authority.state.getObject('o_chair') as SpatialObject).position.x).toBe(c1);
     authority.close();
   });
 });

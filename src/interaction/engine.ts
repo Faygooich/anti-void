@@ -1,40 +1,10 @@
 import type { Fx, WorldOp } from '../core/ops';
-import type { InteractionAction, InteractionCondition, TriggerType, VarValue } from '../types/interaction';
+import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
-import { ACTIONS } from './actions';
+import { LIMITS } from '../model/schemas';
+import { ACTION_ADDRESSING, ACTIONS } from './actions';
 import { CONDITIONS } from './conditions';
-import { objectFloorPosition, type ActionContext, type ConditionContext, type InteractionPlayer } from './context';
-
-export interface InteractionInput {
-  object: SubspaceObject;
-  room: RoomDimensions;
-  vars: Readonly<Record<string, VarValue>>;
-  ambience: RoomAmbience;
-  trigger: TriggerType;
-  player: InteractionPlayer;
-  /** Seconds; used for per-rule cooldowns. */
-  now: number;
-  /** Last firing time per `ruleId:playerId`. Mutated. */
-  cooldowns: Map<string, number>;
-  /** `ruleId:playerId` of rules still waiting on a pause — they don't fire again until done. */
-  paused?: ReadonlySet<string>;
-}
-
-/** The rest of a rule held back by a `wait` action, for the authority to run after `delay` seconds. */
-export interface PausedChain {
-  /** `ruleId:playerId`. */
-  key: string;
-  ruleId: string;
-  delay: number;
-  actions: InteractionAction[];
-}
-
-export interface InteractionResult {
-  ops: WorldOp[];
-  fx: Fx[];
-  firedRules: string[];
-  paused: PausedChain[];
-}
+import { defKey, objectFloorPosition, type ActionContext, type ConditionContext, type InteractionPlayer, type Prompt, type Spawn } from './context';
 
 /**
  * The shortest pause between two firings of a rule by one player, whatever the rule says: with
@@ -43,12 +13,132 @@ export interface InteractionResult {
  */
 export const MIN_RULE_COOLDOWN = 0.25;
 
-export type ContinueInput = Omit<InteractionInput, 'trigger' | 'now' | 'cooldowns' | 'paused'>;
+/** Triggers the room sets off by itself (its clock, players coming and going, variables changing). */
+const SERVER_TRIGGERS: ReadonlySet<TriggerType> = new Set(['roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave']);
+
+/** How many signals deep a chain may go (A tells B tells C...): past it the signal is dropped and logged. */
+export const MAX_SIGNAL_DEPTH = 8;
+
+/** The most actions (and delivered signals) one run may take, whatever the room's budget says. */
+export const RUN_ACTION_CAP = 300;
+
+/** The room as the rules see it. Never mutated: a run works on copies. */
+export interface LogicWorld {
+  objects: readonly SubspaceObject[];
+  room: RoomDimensions;
+  vars: Readonly<Record<string, VarValue>>;
+  ambience: RoomAmbience;
+  /** The owner's variable list. */
+  defs?: readonly VarDef[];
+  /** A player's own variables in this subspace (what they hold now). */
+  playerVars?(playerId: string): Readonly<Record<string, VarValue>>;
+}
+
+/** Something that sets rules off: a player's click, key or zone, or a signal from another rule. */
+export interface LogicEvent {
+  objectId: string;
+  trigger: TriggerType;
+  /** Only this rule (a zone crossing is detected per rule). */
+  ruleId?: string;
+  /** For `signal`: its name. */
+  signal?: string;
+  /** Who started the chain; a signal carries them along. */
+  player: InteractionPlayer;
+  /** Signals deep: 0 for what a player did. */
+  depth: number;
+  /** For `signal`: the object that sent it. */
+  from?: string;
+}
+
+export interface LogicClock {
+  /** Seconds; used for cooldowns. */
+  now: number;
+  /** Last firing time per cooldown key (see cooldownKey). Mutated. */
+  cooldowns: Map<string, number>;
+  /** Cooldown keys of rules still waiting on a pause: they don't fire again until done. */
+  paused?: ReadonlySet<string>;
+  /** Everyone in the room, for actions on "all the Матии in the room / near the object". */
+  players?: readonly InteractionPlayer[];
+  /** Actions the room may still spend this second (capped at RUN_ACTION_CAP). */
+  budget?: number;
+  /** Authority clock, ms since epoch, for {сейчас.часы}. */
+  clock?: number;
+}
+
+/** A player's variable a run changed. */
+export interface PlayerVarChange {
+  playerId: string;
+  name: string;
+  value: VarValue;
+}
+
+/**
+ * One line of the editor's log: a rule that heard its trigger, and what came of it.
+ *  - `fired` / `else`: ran its actions / its "иначе" actions;
+ *  - `failed`: the conditions did not pass (`condition`: the first that failed, -1 = none of "any");
+ *  - `cooldown` / `busy`: too soon, or still in a pause;
+ *  - `depth`: a signal went past MAX_SIGNAL_DEPTH; `budget`: the room spent its actions;
+ *  - `resumed`: a pause ended and the rest of the rule ran;
+ *  - `far`: the authority did not believe the player was close enough (set by the authority);
+ *  - `cancelled`: "Остановить ожидания" dropped the rest of a paused rule (set by the authority).
+ */
+export type LogOutcome = 'fired' | 'else' | 'failed' | 'cooldown' | 'busy' | 'depth' | 'budget' | 'resumed' | 'far' | 'cancelled';
+
+export interface LogEntry {
+  objectId: string;
+  ruleId: string | null;
+  outcome: LogOutcome;
+  trigger: TriggerType;
+  playerId: string;
+  depth: number;
+  signal?: string;
+  from?: string;
+  condition?: number;
+}
+
+/** The rest of a rule held back by a `wait` action, for the authority to run after `delay` seconds. */
+export interface PausedChain {
+  /** The rule's cooldown key. */
+  key: string;
+  ruleId: string;
+  objectId: string;
+  delay: number;
+  actions: InteractionAction[];
+  depth: number;
+}
+
+export interface InteractionResult {
+  ops: WorldOp[];
+  fx: Fx[];
+  firedRules: string[];
+  paused: PausedChain[];
+  log: LogEntry[];
+  /** Actions taken, for the room's budget. */
+  spent: number;
+  playerVars: PlayerVarChange[];
+  /** Menus and questions to show. */
+  prompts: Prompt[];
+  /** Objects whose waiting pauses the authority is to stop. */
+  cancels: string[];
+  /** Hands that changed: what each player holds now (null = nothing). */
+  items: { playerId: string; item: HeldItem | null }[];
+  spawns: Spawn[];
+  /** Temporary copies to remove. */
+  deletes: string[];
+  /** Achievements given: each to its player, once (the authority checks what they already have). */
+  achievements: { playerId: string; id: string }[];
+}
+
+/**
+ * Who sets off what nobody did — the room's clock, a variable changing by itself: no Матия, so
+ * steps about "whoever set it off" do nothing and conditions about a player fail.
+ */
+export const NOBODY: InteractionPlayer = { id: '', position: { x: 1e6, y: 0, z: 1e6 }, moving: false, isOwner: false };
 
 // The registries are keyed by the discriminant, so these casts only re-join what TS splits apart.
 function evaluate(c: InteractionCondition, ctx: ConditionContext): boolean {
   const handler = CONDITIONS[c.type] as { evaluate(c: InteractionCondition, ctx: ConditionContext): boolean };
-  return handler.evaluate(c, ctx);
+  return handler.evaluate(c, ctx) !== !!c.not;
 }
 
 function execute(a: InteractionAction, ctx: ActionContext): void {
@@ -56,75 +146,316 @@ function execute(a: InteractionAction, ctx: ActionContext): void {
   handler.execute(a, ctx);
 }
 
-function createContext(input: ContinueInput): ActionContext {
-  const { object, player } = input;
-  const floor = objectFloorPosition(object, input.room);
-  return {
-    object: structuredClone(object),
-    vars: { ...input.vars },
-    player,
-    distance: Math.hypot(player.position.x - floor.x, player.position.z - floor.z),
-    changedVars: new Set(),
-    fx: [],
-    ambience: structuredClone(input.ambience),
-    ambienceFade: 0,
-    room: input.room,
-  };
+/**
+ * The key a rule's cooldown and pause are kept under: per player, or one for everyone. The object is
+ * part of it: a duplicated object keeps its rules' ids, and its copies must not share a cooldown.
+ */
+export function cooldownKey(objectId: string, rule: Pick<InteractionRule, 'id' | 'sharedCooldown'>, playerId: string): string {
+  return `${objectId}:${rule.id}:${rule.sharedCooldown ? '*' : playerId}`;
 }
 
-/** Runs `actions` in order up to the first `wait`; whatever follows it goes to `paused`. */
-function runChain(ruleId: string, key: string, actions: InteractionAction[], ctx: ActionContext, paused: PausedChain[]): void {
-  for (let i = 0; i < actions.length; i++) {
-    const action = actions[i]!;
-    if (action.type === 'wait') {
-      paused.push({ key, ruleId, delay: action.seconds, actions: actions.slice(i + 1) });
-      return;
+/** -2: the conditions pass; otherwise the first that failed (-1: "any" and none passed). */
+function firstFailure(rule: InteractionRule, ctx: ConditionContext): number {
+  if (!rule.conditions.length) return -2;
+  if (rule.match === 'any') return rule.conditions.some((c) => evaluate(c, ctx)) ? -2 : -1;
+  const i = rule.conditions.findIndex((c) => !evaluate(c, ctx));
+  return i < 0 ? -2 : i;
+}
+
+type Ctx = { -readonly [K in keyof ActionContext]: ActionContext[K] };
+
+/** One pass of the rules over the room: events in, ops and effects out. */
+class Run {
+  private readonly originals = new Map<string, SubspaceObject>();
+  private readonly work = new Map<string, SubspaceObject>();
+  private readonly queue: LogicEvent[] = [];
+  private readonly pausedNow = new Set<string>();
+  /** Working copies of players' variables, and which names changed. */
+  private readonly pvars = new Map<string, { vars: Record<string, VarValue>; changed: Set<string> }>();
+  private readonly budget: number;
+  private overBudget = false;
+  readonly ctx: Ctx;
+  readonly fired: string[] = [];
+  readonly paused: PausedChain[] = [];
+  readonly log: LogEntry[] = [];
+  spent = 0;
+
+  constructor(
+    private readonly world: LogicWorld,
+    private readonly clock: LogicClock,
+  ) {
+    for (const o of world.objects) this.originals.set(o.id, o);
+    this.budget = Math.min(RUN_ACTION_CAP, clock.budget ?? RUN_ACTION_CAP);
+    this.ctx = {
+      object: undefined as unknown as SubspaceObject,
+      vars: { ...world.vars },
+      playerVars: {},
+      changedPlayerVars: new Set(),
+      defs: new Map((world.defs ?? []).map((d) => [defKey(d.scope, d.name), d])),
+      clock: clock.clock ?? Date.now(),
+      player: undefined as unknown as InteractionPlayer,
+      distance: 0,
+      changedVars: new Set(),
+      fx: [],
+      prompts: [],
+      cancels: new Set(),
+      items: new Map(),
+      spawns: [],
+      deletes: new Set(),
+      achievements: [],
+      ambience: structuredClone(world.ambience),
+      ambienceFade: 0,
+      room: world.room,
+    };
+  }
+
+  /** The working copy of an object (made on first use), or undefined if there is no such object. */
+  obj(id: string): SubspaceObject | undefined {
+    let o = this.work.get(id);
+    if (!o) {
+      const original = this.originals.get(id);
+      if (!original) return undefined;
+      o = structuredClone(original);
+      this.work.set(id, o);
     }
-    execute(action, ctx);
+    return o;
   }
-}
 
-function finish(input: ContinueInput, ctx: ActionContext, firedRules: string[], paused: PausedChain[]): InteractionResult {
-  const ops: WorldOp[] = [];
-  if (JSON.stringify(ctx.object) !== JSON.stringify(input.object)) ops.push({ op: 'objectUpdate', object: ctx.object });
-  if (JSON.stringify(ctx.ambience) !== JSON.stringify(input.ambience)) ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade });
-  for (const name of ctx.changedVars) {
-    const value = ctx.vars[name];
-    if (value !== undefined) ops.push({ op: 'varSet', name, value });
+  private bind(object: SubspaceObject, player: InteractionPlayer): void {
+    const floor = objectFloorPosition(object, this.world.room);
+    let pv = this.pvars.get(player.id);
+    if (!pv) {
+      pv = { vars: { ...(this.world.playerVars?.(player.id) ?? {}) }, changed: new Set() };
+      this.pvars.set(player.id, pv);
+    }
+    this.ctx.object = object;
+    this.ctx.player = player;
+    this.ctx.playerVars = pv.vars;
+    this.ctx.changedPlayerVars = pv.changed;
+    this.ctx.distance = Math.hypot(player.position.x - floor.x, player.position.z - floor.z);
   }
-  return { ops, fx: ctx.fx, firedRules, paused };
+
+  push(ev: LogicEvent): void {
+    this.queue.push(ev);
+  }
+
+  drain(): void {
+    for (let ev = this.queue.shift(); ev; ev = this.queue.shift()) this.handle(ev);
+  }
+
+  private note(ev: LogicEvent, ruleId: string | null, outcome: LogOutcome, extra?: Partial<LogEntry>): void {
+    this.log.push({
+      objectId: ev.objectId,
+      ruleId,
+      outcome,
+      trigger: ev.trigger,
+      playerId: ev.player.id,
+      depth: ev.depth,
+      ...(ev.signal !== undefined ? { signal: ev.signal } : {}),
+      ...(ev.from !== undefined ? { from: ev.from } : {}),
+      ...extra,
+    });
+  }
+
+  private handle(ev: LogicEvent): void {
+    if (ev.depth > MAX_SIGNAL_DEPTH) return this.note(ev, null, 'depth');
+    const object = this.obj(ev.objectId);
+    if (!object) return;
+    const { now, cooldowns } = this.clock;
+    for (const rule of object.rules) {
+      if (!rule.enabled || rule.trigger.type !== ev.trigger) continue;
+      if (ev.ruleId !== undefined && rule.id !== ev.ruleId) continue;
+      if (rule.trigger.type === 'signal' && rule.trigger.name !== ev.signal) continue;
+      const key = cooldownKey(object.id, rule, ev.player.id);
+      if (this.clock.paused?.has(key) || this.pausedNow.has(key)) {
+        this.note(ev, rule.id, 'busy');
+        continue;
+      }
+      const last = cooldowns.get(key);
+      // The shortest pause guards against keys hammered by a player; the room's own triggers only keep the rule's.
+      const least = SERVER_TRIGGERS.has(ev.trigger) ? rule.cooldown : Math.max(MIN_RULE_COOLDOWN, rule.cooldown);
+      if (last !== undefined && now - last < least) {
+        this.note(ev, rule.id, 'cooldown');
+        continue;
+      }
+      this.bind(object, ev.player);
+      const failed = firstFailure(rule, this.ctx);
+      const passed = failed === -2;
+      if (!passed && !rule.else?.length) {
+        this.note(ev, rule.id, 'failed', { condition: failed });
+        continue;
+      }
+      cooldowns.set(key, now);
+      this.fired.push(rule.id);
+      this.note(ev, rule.id, passed ? 'fired' : 'else', passed ? {} : { condition: failed });
+      this.chain(rule.id, key, object.id, passed ? rule.actions : rule.else!, ev.player, ev.depth);
+    }
+  }
+
+  /** Runs `actions` in order up to the first `wait`; whatever follows it goes to `paused`. */
+  chain(ruleId: string, key: string, homeId: string, actions: InteractionAction[], player: InteractionPlayer, depth: number): void {
+    for (let i = 0; i < actions.length; i++) {
+      const action = actions[i]!;
+      if (action.type === 'repeat') {
+        // The steps after it, `times` times in a row: one plain list, so a pause among them works as anywhere.
+        const rest = actions.slice(i + 1);
+        const times = Math.max(1, Math.min(LIMITS.maxRepeat, Math.floor(action.times)));
+        actions = [...actions.slice(0, i + 1), ...Array.from({ length: times }, () => rest).flat()];
+        continue;
+      }
+      if (action.type === 'oneOf') {
+        // Keeps one of the next `count` steps; the rest are dropped from this run.
+        const count = Math.max(1, Math.min(actions.length - i - 1, Math.floor(action.count)));
+        if (count < 1) continue;
+        const keep = i + 1 + Math.floor(Math.random() * count);
+        actions = [...actions.slice(0, i + 1), actions[keep]!, ...actions.slice(i + 1 + count)];
+        continue;
+      }
+      if (action.type === 'wait') {
+        this.paused.push({ key, ruleId, objectId: homeId, delay: action.seconds, actions: actions.slice(i + 1), depth });
+        this.pausedNow.add(key);
+        return;
+      }
+      if (!this.spend(homeId, ruleId, player, depth)) return;
+      const home = this.obj(homeId);
+      if (!home) return;
+      if (action.type === 'sendSignal') {
+        for (const id of this.targets(action.target ?? { kind: 'all' }, homeId)) {
+          if (!this.spend(homeId, ruleId, player, depth)) return;
+          this.push({ objectId: id, trigger: 'signal', signal: action.name, player, depth: depth + 1, from: homeId });
+        }
+        continue;
+      }
+      switch (ACTION_ADDRESSING[action.type]) {
+        case 'object':
+          for (const id of this.targets(action.target ?? { kind: 'self' }, homeId)) {
+            const o = this.obj(id);
+            if (!o) continue;
+            this.bind(o, player);
+            this.run(action, depth);
+          }
+          break;
+        case 'matia':
+          for (const p of this.matiae(action.who ?? { kind: 'trigger' }, home, player)) {
+            this.bind(home, p);
+            this.run(action, depth);
+          }
+          break;
+        case 'none':
+          this.bind(home, player);
+          this.run(action, depth);
+          break;
+      }
+    }
+  }
+
+  /** One step on the bound object and player; a window it opens remembers how deep the chain was. */
+  private run(action: InteractionAction, depth: number): void {
+    const before = this.ctx.prompts.length;
+    execute(action, this.ctx);
+    for (let i = before; i < this.ctx.prompts.length; i++) this.ctx.prompts[i]!.depth = depth;
+  }
+
+  /** Takes one action from the budget; false (and one line in the log) once it is spent. */
+  private spend(objectId: string, ruleId: string, player: InteractionPlayer, depth: number): boolean {
+    if (this.spent < this.budget) {
+      this.spent++;
+      return true;
+    }
+    if (!this.overBudget) {
+      this.overBudget = true;
+      this.log.push({ objectId, ruleId, outcome: 'budget', trigger: 'signal', playerId: player.id, depth });
+    }
+    return false;
+  }
+
+  private targets(t: ObjectTarget, selfId: string): string[] {
+    switch (t.kind) {
+      case 'self':
+        return [selfId];
+      case 'object':
+        return this.originals.has(t.id) ? [t.id] : [];
+      case 'group':
+        return this.world.objects.filter((o) => o.group?.id === t.id).map((o) => o.id);
+      case 'tag':
+        return this.world.objects.filter((o) => o.tags?.includes(t.tag)).map((o) => o.id);
+      case 'all':
+        return this.world.objects.map((o) => o.id);
+    }
+  }
+
+  private matiae(who: MatiaTarget, home: SubspaceObject, player: InteractionPlayer): readonly InteractionPlayer[] {
+    if (who.kind === 'trigger') return player.id ? [player] : [];
+    const everyone = this.clock.players?.length ? this.clock.players : [player];
+    if (who.kind === 'room') return everyone;
+    const p = objectFloorPosition(home, this.world.room);
+    return everyone.filter((m) => Math.hypot(m.position.x - p.x, m.position.z - p.z) <= who.radius);
+  }
+
+  finish(): InteractionResult {
+    const ops: WorldOp[] = [];
+    for (const [id, o] of this.work) {
+      if (JSON.stringify(o) !== JSON.stringify(this.originals.get(id))) ops.push({ op: 'objectUpdate', object: o });
+    }
+    const ctx = this.ctx;
+    if (JSON.stringify(ctx.ambience) !== JSON.stringify(this.world.ambience)) ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade });
+    for (const name of ctx.changedVars) {
+      const value = ctx.vars[name];
+      if (value !== undefined) ops.push({ op: 'varSet', name, value });
+    }
+    const playerVars: PlayerVarChange[] = [];
+    for (const [playerId, pv] of this.pvars) for (const name of pv.changed) playerVars.push({ playerId, name, value: pv.vars[name]! });
+    return { ops, fx: ctx.fx, firedRules: this.fired, paused: this.paused, log: this.log, spent: this.spent, playerVars, prompts: ctx.prompts, cancels: [...ctx.cancels], items: [...ctx.items].map(([playerId, item]) => ({ playerId, item })), spawns: ctx.spawns, deletes: [...ctx.deletes], achievements: ctx.achievements };
+  }
 }
 
 /**
- * Runs every enabled rule of `object` listening to `trigger`. Pure: returns the world ops and
- * effects instead of touching any state, so the authority decides what is committed.
+ * Runs every rule the events set off, and every rule their signals set off in turn. Pure: returns
+ * the world ops and effects instead of touching any state, so the authority decides what is committed.
  */
-export function runInteraction(input: InteractionInput): InteractionResult {
-  const { object, trigger, player, now, cooldowns } = input;
-  const ctx = createContext(input);
-  const firedRules: string[] = [];
-  const paused: PausedChain[] = [];
-
-  for (const rule of object.rules) {
-    if (!rule.enabled || rule.trigger.type !== trigger) continue;
-    const key = `${rule.id}:${player.id}`;
-    if (input.paused?.has(key)) continue;
-    const last = cooldowns.get(key);
-    if (last !== undefined && now - last < Math.max(MIN_RULE_COOLDOWN, rule.cooldown)) continue;
-    if (!rule.conditions.every((c) => evaluate(c, ctx))) continue;
-    cooldowns.set(key, now);
-    firedRules.push(rule.id);
-    runChain(rule.id, key, rule.actions, ctx, paused);
-  }
-
-  if (!firedRules.length) return { ops: [], fx: [], firedRules, paused };
-  return finish(input, ctx, firedRules, paused);
+export function runLogic(world: LogicWorld, events: LogicEvent[], clock: LogicClock): InteractionResult {
+  const run = new Run(world, clock);
+  for (const ev of events) run.push(ev);
+  run.drain();
+  return run.finish();
 }
 
 /** Picks a paused rule up where its `wait` left it, against the world as it is now. */
+export function continueLogic(world: LogicWorld, chain: PausedChain, player: InteractionPlayer, clock: LogicClock): InteractionResult {
+  const run = new Run(world, clock);
+  run.log.push({ objectId: chain.objectId, ruleId: chain.ruleId, outcome: 'resumed', trigger: 'signal', playerId: player.id, depth: chain.depth });
+  run.chain(chain.ruleId, chain.key, chain.objectId, chain.actions, player, chain.depth);
+  run.drain();
+  return run.finish();
+}
+
+// ── one object at a time (the shape the rules had before signals) ──
+
+export interface InteractionInput {
+  object: SubspaceObject;
+  room: RoomDimensions;
+  vars: Readonly<Record<string, VarValue>>;
+  ambience: RoomAmbience;
+  trigger: TriggerType;
+  player: InteractionPlayer;
+  now: number;
+  cooldowns: Map<string, number>;
+  paused?: ReadonlySet<string>;
+}
+
+export type ContinueInput = Omit<InteractionInput, 'trigger' | 'now' | 'cooldowns' | 'paused'>;
+
+/** Runs every enabled rule of `object` listening to `trigger`. */
+export function runInteraction(input: InteractionInput): InteractionResult {
+  const world = { objects: [input.object], room: input.room, vars: input.vars, ambience: input.ambience };
+  return runLogic(world, [{ objectId: input.object.id, trigger: input.trigger, player: input.player, depth: 0 }], {
+    now: input.now,
+    cooldowns: input.cooldowns,
+    paused: input.paused,
+  });
+}
+
 export function continueInteraction(input: ContinueInput, chain: PausedChain): InteractionResult {
-  const ctx = createContext(input);
-  const paused: PausedChain[] = [];
-  runChain(chain.ruleId, chain.key, chain.actions, ctx, paused);
-  return finish(input, ctx, [chain.ruleId], paused);
+  const world = { objects: [input.object], room: input.room, vars: input.vars, ambience: input.ambience };
+  return continueLogic(world, chain, input.player, { now: 0, cooldowns: new Map() });
 }

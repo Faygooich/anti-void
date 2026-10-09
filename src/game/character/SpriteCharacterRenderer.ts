@@ -7,7 +7,7 @@ import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
-import { createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
 import { CharacterFx } from './CharacterFx';
@@ -23,6 +23,8 @@ const LAYER_DEPTH = 0.02;
  * overlapping ones never z-fight. BONE_ORDER.length × this stays below one LAYER_DEPTH.
  */
 const TIE_DEPTH = 0.0025;
+/** A thing held in the hand is this many heads tall. */
+const HELD_SIZE = 0.75;
 /** Two Матии standing in one spot get slightly different depths, so they never flicker. */
 const INSTANCE_DEPTH_JITTER = 0.03;
 /** Part layers run -MAX_LAYER..MAX_LAYER (see the character schema). */
@@ -115,6 +117,8 @@ export class SpriteCharacterRenderer {
   private armTop: 'L' | 'R' = 'R';
   /** Temperament numbers shown instead of the Матия's own (see setProfileOverride). */
   private profileOverride: AnimationProfile | null = null;
+  /** The thing in the right hand: a picture at the hand, drawn just over the arm. */
+  private held: { assetId: string | null; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; texture: SpriteTexture; unsub: () => void } | null = null;
 
   constructor(
     private readonly textures: TextureCache,
@@ -444,6 +448,47 @@ export class SpriteCharacterRenderer {
     };
   }
 
+  /** Puts a thing in the right hand (its picture; null = a plain one), or takes it away (`undefined`). */
+  setHeldItem(item: { image: string | null } | undefined): void {
+    const assetId = item ? item.image : undefined;
+    if (this.held && item && this.held.assetId === assetId) return;
+    if (this.held) {
+      this.held.unsub();
+      this.held.texture.release();
+      this.held.mesh.geometry.dispose();
+      this.held.mesh.material.dispose();
+      this.held.mesh.removeFromParent();
+      this.held = null;
+    }
+    this.animator.setHolding(!!item);
+    if (!item) return;
+    const texture = this.textures.acquire(item.image, false, 'thing', 64, 64);
+    const mesh = new THREE.Mesh(createSpriteGeometry(0.5, 0.15), createSpriteMaterial(texture.texture));
+    mesh.material.alphaTest = 0.02;
+    this.lift.add(mesh);
+    const held = { assetId: item.image, mesh, texture, unsub: () => {} };
+    held.unsub = texture.onChange((t) => {
+      mesh.material.map = t;
+      mesh.material.needsUpdate = true;
+    });
+    this.held = held;
+  }
+
+  /** The thing in the hand follows the hand's tip, upright, a head's height tall, over the arm. */
+  private placeHeld(): void {
+    const held = this.held;
+    if (!held) return;
+    const arm = this.nodes.rightArm;
+    const tip = this.lift.worldToLocal(this.handles().handR);
+    const img = held.texture.texture.image as { width?: number; height?: number } | undefined;
+    const aspect = img?.width && img.height ? img.width / img.height : 1;
+    const h = this.rig.head.h * HELD_SIZE;
+    held.mesh.scale.set(h * aspect, h, 1);
+    held.mesh.position.set(tip.x, tip.y - h * 0.15, arm.mesh.position.z + TIE_DEPTH * 0.5);
+    held.mesh.renderOrder = arm.mesh.renderOrder + 0.0001;
+    held.mesh.visible = arm.mesh.visible;
+  }
+
   get emote(): EmoteId | null {
     return this.animator.currentEmote;
   }
@@ -455,6 +500,7 @@ export class SpriteCharacterRenderer {
     this.facing.target = input.facing * (this.character.artFacing === 'left' ? -1 : 1);
     this.billboard.scale.x = this.facing.update(dt) * pose.spin;
     this.applyPose(pose, input.lift);
+    this.placeHeld();
     this.updateFrames(pose.frameState);
     for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
     this.fx.update(dt);
@@ -555,6 +601,7 @@ export class SpriteCharacterRenderer {
       node.mesh.geometry.dispose();
       node.mesh.material.dispose();
     }
+    this.setHeldItem(undefined);
     this.fx.dispose();
     for (const held of this.particleImages.values()) held.texture.release();
     this.particleImages.clear();

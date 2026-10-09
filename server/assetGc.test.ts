@@ -24,6 +24,7 @@ function source(over: Partial<{ subspaces: { id: string; data: string }[]; matia
     matiaDataRows: () => over.matias ?? [{ userId: 'u_1', id: matia.id, data: JSON.stringify(matia) }],
     guestbookAssetIds: () => over.guestbook ?? [id('c')],
     profileAssetIds: () => [id('f')],
+    achievementAssetIds: () => [],
     coverAssetIds: () => [id('9')],
     stickerAssetIds: () => [id('8')],
   };

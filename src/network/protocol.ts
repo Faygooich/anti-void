@@ -9,15 +9,22 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
-import { ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, varValueSchema, vec2 } from '../model/schemas';
+import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
 import type { CharacterData, Vec2 } from '../types/character';
-import type { VarValue } from '../types/interaction';
+import type { HeldItem, VarDef, VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
-import type { TriggerType } from '../types/interaction';
+import type { Achievement, LogicSleep, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { LogEntry } from '../interaction/engine';
 
 export { PROTOCOL_VERSION };
+
+/** A row of a leaderboard: the player's @name, the Матия they last played as there, the value. */
+export interface BoardRow {
+  username: string;
+  name: string;
+  value: VarValue;
+}
 
 export type ErrorCode =
   | 'roomNotFound'
@@ -99,7 +106,8 @@ export type ClientMessage =
   /** The admin's chat commands that need the authority (admins only). */
   | { type: 'ADMIN'; cmd: AdminRequest }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
-  | { type: 'INTERACTION'; objectId: string; trigger: TriggerType }
+  /** `ruleId`: a zone crossing names the one rule whose zone it was. Signals never come from a client. */
+  | { type: 'INTERACTION'; objectId: string; trigger: PlayerTrigger; ruleId?: string }
   | { type: 'OBJECT_CREATE'; object: SubspaceObject }
   | { type: 'OBJECT_UPDATE'; object: SubspaceObject }
   | { type: 'OBJECT_DELETE'; id: string }
@@ -118,6 +126,22 @@ export type ClientMessage =
   | { type: 'AMBIENCE'; ambience: RoomAmbience }
   /** An editor sets a subspace variable by hand (the variables panel of the object editor). */
   | { type: 'VAR_SET'; name: string; value: VarValue }
+  /** An editor takes a subspace variable out. */
+  | { type: 'VAR_DELETE'; name: string }
+  /** An editor saves the room's variable list. */
+  | { type: 'VAR_DEFS'; defs: VarDef[] }
+  /** An editor saves the room's achievements. */
+  | { type: 'ACHIEVEMENTS'; achievements: Achievement[] }
+  /** An editor sets a player's variable by hand (the live variables panel). */
+  | { type: 'PLAYER_VAR_SET'; playerId: string; name: string; value: VarValue }
+  /** An editor resets a player variable for everyone (remembered values too). */
+  | { type: 'PLAYER_VAR_RESET'; name: string }
+  /** The player's answer to a menu (`choice`: the button) or a question (`text`); neither = closed. */
+  | { type: 'PROMPT_ANSWER'; id: string; choice?: number; text?: string }
+  /** An editor plays as a guest (true) or stops (false). */
+  | { type: 'AS_GUEST'; on: boolean }
+  /** The player throws away what they hold (if it may be thrown away). */
+  | { type: 'DROP_ITEM' }
   | { type: 'MODERATE'; action: ModerationAction; target: RoomMember }
   | { type: 'SETTINGS'; patch: SettingsPatch }
   | { type: 'CHAT'; text: string }
@@ -161,12 +185,32 @@ export type ServerMessage =
   | { type: 'OBJECT_DELETE'; version: number; id: string }
   | { type: 'OBJECT_MOVE'; version: number; id: string; index: number }
   | { type: 'VARS_UPDATE'; version: number; name: string; value: VarValue }
+  | { type: 'VARS_DELETE'; version: number; name: string }
+  | { type: 'VAR_DEFS'; version: number; defs: VarDef[] }
+  | { type: 'ACHIEVEMENTS'; version: number; achievements: Achievement[] }
+  /** Someone in the room earned an achievement (they see a card, everyone a line in the chat). */
+  | { type: 'ACHIEVEMENT_EARNED'; playerId: string; name: string; username: string; achievement: Achievement }
+  /** The room's leaderboards: each board object's rows, best first. */
+  | { type: 'BOARDS'; boards: Record<string, BoardRow[]> }
+  | { type: 'LOGIC_SLEEP'; version: number; logic: LogicSleep | null }
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
   | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
   | { type: 'SURFACES_UPDATE'; version: number; surfaces: RoomSurfaces }
   | { type: 'SPAWN_UPDATE'; version: number; spawn: Vec2 }
   | { type: 'AMBIENCE_UPDATE'; version: number; ambience: RoomAmbience; fade: number }
   | { type: 'FX'; fx: Fx }
+  /** What the rules just did and why not, for those who may edit the room (the editor's log). */
+  | { type: 'LOGIC_LOG'; at: number; entries: LogEntry[] }
+  /** A menu or a question for this player; null takes the open one away. */
+  | { type: 'PROMPT'; prompt: PromptView | null }
+  /** Players' variables: everyone's for editors, your own for the rest. `replace`: a full list, not changes. */
+  | { type: 'PLAYER_VARS'; players: Record<string, Record<string, VarValue>>; replace?: boolean }
+  /** Whether you play as a guest now. */
+  | { type: 'AS_GUEST'; on: boolean }
+  /** What everyone in the room holds (players holding nothing are left out). */
+  | { type: 'PLAYER_ITEMS'; items: Record<string, HeldItem> }
+  /** What the rules are waiting for (paused rules and when they go on), for editors. */
+  | { type: 'LOGIC_WAITS'; waits: { objectId: string; ruleId: string; at: number }[] }
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'ERROR'; code: ErrorCode }
@@ -180,6 +224,11 @@ export type ServerMessage =
   /** The admin's /pull: go there now (a Blinkie without a Blinkie). */
   | ({ type: 'SUMMONED'; by: string } & AdminDestination);
 
+/** A menu or a question as the player sees it (the signals stay on the authority). */
+export type PromptView =
+  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[] }
+  | { id: string; kind: 'ask'; text: string };
+
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
   id: string;
@@ -192,11 +241,36 @@ export interface ChunkHeader {
 }
 
 const pid = z.string().min(1).max(64);
+const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
+  z.object({
+    id: z.string().min(1).max(40),
+    kind: z.literal('menu'),
+    title: z.string().max(LIMITS.maxMenuTitle),
+    text: z.string().max(LIMITS.maxText),
+    buttons: z.array(z.object({ label: z.string().max(LIMITS.maxMenuLabel), price: z.string().max(LIMITS.maxMenuPrice), image: z.string().regex(/^[0-9a-f]{64}$/).nullable() })).max(LIMITS.maxMenuButtons),
+  }),
+  z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText) }),
+]);
+/** The most log lines one LOGIC_LOG carries (a longer run sends its first ones). */
+export const LOG_BATCH = 100;
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
 const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects);
 const room = z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) });
-const triggerType = z.enum(['click', 'interact', 'touch', 'proximity', 'enterArea', 'leaveArea']);
+const playerTrigger = z.enum(['click', 'interact', 'touch', 'zone', 'useItem']);
+/** The triggers a player may report; `signal` only ever comes from another rule. */
+export type PlayerTrigger = z.infer<typeof playerTrigger>;
+const logEntry: z.ZodType<LogEntry> = z.object({
+  objectId: pid,
+  ruleId: pid.nullable(),
+  outcome: z.enum(['fired', 'else', 'failed', 'cooldown', 'busy', 'depth', 'budget', 'resumed', 'far', 'cancelled']),
+  trigger: z.enum(['click', 'interact', 'touch', 'zone', 'signal', 'chat', 'roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'useItem']),
+  playerId: z.string().max(64),
+  depth: z.number().int().min(0).max(64),
+  signal: z.string().max(LIMITS.maxSignalName).optional(),
+  from: pid.optional(),
+  condition: z.number().int().min(-1).max(LIMITS.maxConditions).optional(),
+});
 const errorCode = z.enum([
   'roomNotFound',
   'roomFull',
@@ -265,7 +339,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
-  z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: triggerType }),
+  z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: playerTrigger, ruleId: pid.optional() }),
   z.object({ type: z.literal('OBJECT_CREATE'), object: objectSchema }),
   z.object({ type: z.literal('OBJECT_UPDATE'), object: objectSchema }),
   z.object({ type: z.literal('OBJECT_DELETE'), id: pid }),
@@ -283,6 +357,14 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('SPAWN'), spawn: vec2 }),
   z.object({ type: z.literal('AMBIENCE'), ambience: ambienceSchema }),
   z.object({ type: z.literal('VAR_SET'), name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
+  z.object({ type: z.literal('VAR_DELETE'), name: z.string().min(1).max(LIMITS.maxVarName) }),
+  z.object({ type: z.literal('VAR_DEFS'), defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
+  z.object({ type: z.literal('ACHIEVEMENTS'), achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ type: z.literal('PLAYER_VAR_SET'), playerId: pid, name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
+  z.object({ type: z.literal('PLAYER_VAR_RESET'), name: z.string().min(1).max(LIMITS.maxVarName) }),
+  z.object({ type: z.literal('PROMPT_ANSWER'), id: z.string().min(1).max(40), choice: z.number().int().min(0).max(LIMITS.maxMenuButtons).optional(), text: z.string().max(LIMITS.maxChat).optional() }),
+  z.object({ type: z.literal('AS_GUEST'), on: z.boolean() }),
+  z.object({ type: z.literal('DROP_ITEM') }),
   z.object({ type: z.literal('MODERATE'), action: z.enum(['kick', 'ban', 'unban', 'makeEditor', 'removeEditor', 'mute', 'unmute']), target: member }),
   z.object({
     type: z.literal('SETTINGS'),
@@ -293,6 +375,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
       password: z.string().max(128).nullable().optional(),
       whitelist: nameList.optional(),
       editors: nameList.optional(),
+      crew: nameList.optional(),
       openWhenAway: z.boolean().optional(),
       chatEnabled: z.boolean().optional(),
       guestbookEnabled: z.boolean().optional(),
@@ -322,6 +405,8 @@ export const roomSettingsSchema: z.ZodType<RoomSettings> = z.object({
   editors: z.array(member).max(500),
   bans: z.array(member).max(5000),
   mutes: z.array(member).max(5000),
+  // Settings from a server before the staff list: nobody on it.
+  crew: z.array(member).max(500).default([]),
 });
 
 export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnion('type', [
@@ -356,12 +441,27 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('OBJECT_DELETE'), version, id: pid }),
   z.object({ type: z.literal('OBJECT_MOVE'), version, id: pid, index: objectIndex }),
   z.object({ type: z.literal('VARS_UPDATE'), version, name: z.string().min(1).max(40), value: varValueSchema }),
+  z.object({ type: z.literal('VARS_DELETE'), version, name: z.string().min(1).max(40) }),
+  z.object({ type: z.literal('VAR_DEFS'), version, defs: z.array(varDefSchema).max(LIMITS.maxVars) }),
+  z.object({ type: z.literal('ACHIEVEMENTS'), version, achievements: z.array(achievementSchema).max(LIMITS.maxAchievements) }),
+  z.object({ type: z.literal('ACHIEVEMENT_EARNED'), playerId: pid, name: z.string().max(80), username: z.string().max(40), achievement: achievementSchema }),
+  z.object({
+    type: z.literal('BOARDS'),
+    boards: z.record(z.string().max(64), z.array(z.object({ username: z.string().max(40), name: z.string().max(80), value: varValueSchema })).max(LIMITS.maxBoardTop)),
+  }),
+  z.object({ type: z.literal('LOGIC_SLEEP'), version, logic: logicSleepSchema.nullable() }),
+  z.object({ type: z.literal('PROMPT'), prompt: promptView.nullable() }),
+  z.object({ type: z.literal('PLAYER_VARS'), players: z.record(pid, z.record(z.string().max(LIMITS.maxVarName), varValueSchema)), replace: z.boolean().optional() }),
+  z.object({ type: z.literal('AS_GUEST'), on: z.boolean() }),
+  z.object({ type: z.literal('PLAYER_ITEMS'), items: z.record(pid, z.object({ name: z.string().max(LIMITS.maxItemName), image: z.string().regex(/^[0-9a-f]{64}$/).nullable(), droppable: z.boolean() })) }),
+  z.object({ type: z.literal('LOGIC_WAITS'), waits: z.array(z.object({ objectId: pid, ruleId: pid, at: z.number() })).max(LOG_BATCH) }),
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
   z.object({ type: z.literal('SURFACES_UPDATE'), version, surfaces: roomSurfacesSchema }),
   z.object({ type: z.literal('SPAWN_UPDATE'), version, spawn: vec2 }),
   z.object({ type: z.literal('AMBIENCE_UPDATE'), version, ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
   z.object({ type: z.literal('FX'), fx: fxSchema }),
+  z.object({ type: z.literal('LOGIC_LOG'), at: z.number(), entries: z.array(logEntry).max(LOG_BATCH) }),
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('ERROR'), code: errorCode }),
@@ -445,6 +545,14 @@ export function opMessage(op: WorldOp, v: number): ServerMessage {
       return { type: 'OBJECT_MOVE', version: v, id: op.id, index: op.index };
     case 'varSet':
       return { type: 'VARS_UPDATE', version: v, name: op.name, value: op.value };
+    case 'varDelete':
+      return { type: 'VARS_DELETE', version: v, name: op.name };
+    case 'varDefsSet':
+      return { type: 'VAR_DEFS', version: v, defs: op.defs };
+    case 'achievementsSet':
+      return { type: 'ACHIEVEMENTS', version: v, achievements: op.achievements };
+    case 'logicSet':
+      return { type: 'LOGIC_SLEEP', version: v, logic: op.logic };
     case 'roomUpdate':
       return { type: 'ROOM_UPDATE', version: v, name: op.name, room: op.room };
     case 'musicSet':
@@ -471,6 +579,14 @@ export function messageOp(msg: ServerMessage): { op: WorldOp; version: number } 
       return { op: { op: 'objectMove', id: msg.id, index: msg.index }, version: msg.version };
     case 'VARS_UPDATE':
       return { op: { op: 'varSet', name: msg.name, value: msg.value }, version: msg.version };
+    case 'VARS_DELETE':
+      return { op: { op: 'varDelete', name: msg.name }, version: msg.version };
+    case 'VAR_DEFS':
+      return { op: { op: 'varDefsSet', defs: msg.defs }, version: msg.version };
+    case 'ACHIEVEMENTS':
+      return { op: { op: 'achievementsSet', achievements: msg.achievements }, version: msg.version };
+    case 'LOGIC_SLEEP':
+      return { op: { op: 'logicSet', logic: msg.logic }, version: msg.version };
     case 'ROOM_UPDATE':
       return { op: { op: 'roomUpdate', name: msg.name, room: msg.room }, version: msg.version };
     case 'MUSIC_UPDATE':

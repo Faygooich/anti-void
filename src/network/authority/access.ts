@@ -19,12 +19,14 @@ export interface AccessRecord {
   editors: RoomMember[];
   bans: RoomMember[];
   mutes: RoomMember[];
+  /** The subspace's staff (a barista): rules can tell them apart ("игрок - сотрудник"). No editing rights. */
+  crew: RoomMember[];
 }
 
 export type Admission = { ok: true; role: PlayerRole } | { ok: false; code: ErrorCode };
 
 export function defaultAccess(ownerId: string): AccessRecord {
-  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: false, whitelist: [], editors: [], bans: [], mutes: [] };
+  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: false, whitelist: [], editors: [], bans: [], mutes: [], crew: [] };
 }
 
 /** Rows saved before a field existed get its default. */
@@ -93,6 +95,7 @@ export function toSettings(rec: AccessRecord, handle: string, name: string): Roo
     editors: rec.editors,
     bans: rec.bans,
     mutes: rec.mutes,
+    crew: rec.crew,
   };
 }
 

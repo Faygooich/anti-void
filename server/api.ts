@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { achievementHidden, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
@@ -346,6 +346,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         activeMatiaId: owner.activeMatiaId,
         stickers: db.stickers(owner.id),
         stats: db.profileStats(owner.id),
+        // The owner sees everything (to choose what to hide); others only what is shown.
+        achievements: db.playerAchievements(owner.id).filter((a) => owner.id === viewer.id || (profile.blocks.some((b) => b.type === 'achievements') && !achievementHidden(profile, a))),
       };
       return send(res, 200, view);
     }

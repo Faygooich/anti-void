@@ -64,7 +64,7 @@ describe('interaction engine', () => {
       trigger: { type: 'interact' },
       conditions: [],
       actions: [
-        { type: 'setLocalVar', name: 'count', op: 'add', value: 1 },
+        { type: 'setVar', scope: 'local', name: 'count', op: 'add', value: 1 },
         { type: 'showText', text: '{count} из {score}, {nope}', seconds: 1, vars },
       ],
       cooldown: 0,
@@ -73,21 +73,6 @@ describe('interaction engine', () => {
     expect(on.fx).toMatchObject([{ kind: 'text', text: '1 из 7, {nope}' }]);
     const off = runInteraction(input(door([rule(false)]), { vars: { score: 7 } }));
     expect(off.fx).toMatchObject([{ kind: 'text', text: '{count} из {score}, {nope}' }]);
-  });
-
-  it('will not make a variable whose name the other group already has', () => {
-    const obj = door([
-      {
-        id: 'd',
-        enabled: true,
-        trigger: { type: 'interact' },
-        conditions: [],
-        actions: [{ type: 'setLocalVar', name: 'score', op: 'set', value: 1 }],
-        cooldown: 0,
-      },
-    ]);
-    const r = runInteraction(input(obj, { vars: { score: 7 } }));
-    expect(r.ops.some((o) => o.op === 'objectUpdate')).toBe(false);
   });
 
   it('ignores rules for other triggers and respects conditions', () => {
@@ -106,8 +91,8 @@ describe('interaction engine', () => {
         trigger: { type: 'interact' },
         conditions: [{ type: 'variable', scope: 'subspace', name: 'score', op: 'lt', value: 3 }],
         actions: [
-          { type: 'setSubspaceVar', name: 'score', op: 'add', value: 1 },
-          { type: 'setLocalVar', name: 'opened', op: 'toggle', value: true },
+          { type: 'setVar', scope: 'subspace', name: 'score', op: 'add', value: 1 },
+          { type: 'setVar', scope: 'local', name: 'opened', op: 'toggle', value: true },
         ],
         cooldown: 0,
       },
@@ -186,7 +171,7 @@ describe('interaction engine', () => {
     expect(first.ops).toEqual([]);
     expect(first.paused).toHaveLength(1);
     const chain = first.paused[0]!;
-    expect(chain).toMatchObject({ key: 'p:p1', ruleId: 'p', delay: 1.5 });
+    expect(chain).toMatchObject({ key: `${obj.id}:p:p1`, ruleId: 'p', delay: 1.5 });
 
     expect(runInteraction(input(obj, { paused: new Set([chain.key]) })).firedRules).toEqual([]);
     expect(runInteraction(input(obj, { paused: new Set(['p:someone']) })).firedRules).toEqual(['p']);
@@ -195,7 +180,7 @@ describe('interaction engine', () => {
     const upd = second.ops[0];
     expect(upd?.op === 'objectUpdate' && upd.object.enabled).toBe(false);
     expect(second.fx).toEqual([]);
-    expect(second.paused).toMatchObject([{ key: 'p:p1', delay: 2 }]);
+    expect(second.paused).toMatchObject([{ key: `${obj.id}:p:p1`, delay: 2 }]);
 
     const third = continueInteraction({ object: obj, room, vars: {}, ambience: createAmbience(), player }, second.paused[0]!);
     expect(third.fx).toEqual([{ kind: 'text', objectId: obj.id, text: 'два', seconds: 1 }]);

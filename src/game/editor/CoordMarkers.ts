@@ -14,7 +14,11 @@ export type MarkerTone = 'spawn' | 'object' | 'matia' | 'arrival' | 'ghost';
 export type CoordMarker =
   | { kind: 'floor'; x: number; z: number; label: string; tone: MarkerTone }
   | { kind: 'space'; x: number; y: number; z: number; label: string; tone: MarkerTone }
-  | { kind: 'surface'; surface: SurfaceId; x: number; y: number; label: string; tone: MarkerTone };
+  | { kind: 'surface'; surface: SurfaceId; x: number; y: number; label: string; tone: MarkerTone }
+  /** A route on the floor: a line through the points. */
+  | { kind: 'path'; points: { x: number; z: number }[]; label: string; tone: MarkerTone }
+  /** A rule's zone on the floor around (x, z): a circle of `radius`, or a `w` × `d` rectangle. */
+  | { kind: 'zone'; x: number; z: number; shape: 'circle' | 'rect'; radius: number; w: number; d: number; label: string; tone: MarkerTone };
 
 /** A tone's colour: the ghost is always white, the rest are the player's editor colours. */
 function toneColor(tone: MarkerTone): number {
@@ -63,19 +67,75 @@ function labelTexture(text: string, color: number): { texture: THREE.CanvasTextu
 
 const Z = new THREE.Vector3(0, 0, 1);
 
+/** The line around a zone and its faint fill, lying flat on the floor. */
+function zoneMeshes(m: Extract<CoordMarker, { kind: 'zone' }>, color: number, keep: { dispose(): void }[]): THREE.Object3D[] {
+  const line = 0.05;
+  let outline: THREE.BufferGeometry;
+  let fill: THREE.BufferGeometry;
+  if (m.shape === 'circle') {
+    outline = new THREE.RingGeometry(Math.max(0.01, m.radius - line), m.radius + line, 96);
+    fill = new THREE.CircleGeometry(m.radius, 96);
+  } else {
+    const shape = new THREE.Shape();
+    shape.moveTo(-m.w / 2 - line, -m.d / 2 - line).lineTo(m.w / 2 + line, -m.d / 2 - line).lineTo(m.w / 2 + line, m.d / 2 + line).lineTo(-m.w / 2 - line, m.d / 2 + line).closePath();
+    const hole = new THREE.Path();
+    const iw = Math.max(0.01, m.w / 2 - line);
+    const id = Math.max(0.01, m.d / 2 - line);
+    hole.moveTo(-iw, -id).lineTo(-iw, id).lineTo(iw, id).lineTo(iw, -id).closePath();
+    shape.holes.push(hole);
+    outline = new THREE.ShapeGeometry(shape);
+    fill = new THREE.PlaneGeometry(m.w, m.d);
+  }
+  const lineMat = material(color, 0.85);
+  const fillMat = material(color, 0.12);
+  keep.push(outline, fill, lineMat, fillMat);
+  return [new THREE.Mesh(outline, lineMat), new THREE.Mesh(fill, fillMat)].map((mesh) => {
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(m.x, 0.025, m.z);
+    return mesh;
+  });
+}
+
 /** One marker's meshes: a ring on the surface, a beam, a dot for points in the air, a label. */
 class MarkerView {
   readonly group = new THREE.Group();
-  private ring: THREE.Mesh;
+  private ring: THREE.Mesh | null = null;
   private label: THREE.Sprite | null = null;
   private disposables: { dispose(): void }[] = [];
 
   constructor(m: CoordMarker, room: RoomDimensions) {
     const color = toneColor(m.tone);
+    if (m.kind === 'path') {
+      // A thin band along each leg, lying on the floor.
+      const mat = material(color, 0.8);
+      this.disposables.push(mat);
+      for (let i = 0; i + 1 < m.points.length; i++) {
+        const a = m.points[i]!;
+        const b = m.points[i + 1]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < 1e-3) continue;
+        const geo = new THREE.PlaneGeometry(len, 0.06);
+        this.disposables.push(geo);
+        const leg = new THREE.Mesh(geo, mat);
+        leg.rotation.set(-Math.PI / 2, 0, -Math.atan2(b.z - a.z, b.x - a.x));
+        leg.position.set((a.x + b.x) / 2, 0.022, (a.z + b.z) / 2);
+        this.group.add(leg);
+      }
+      this.group.traverse((o) => (o.renderOrder = ORDER));
+      return;
+    }
+    if (m.kind === 'zone') {
+      // A zone is a region, not a point: it lies still on the floor, without a beam or a pulse.
+      this.group.add(...zoneMeshes(m, color, this.disposables));
+      if (m.label) this.addLabel(m.label, color, new THREE.Vector3(m.x, 0.35, m.z), false);
+      this.group.traverse((o) => (o.renderOrder = ORDER));
+      return;
+    }
     const ghost = m.tone === 'ghost';
     const ringGeo = new THREE.RingGeometry(0.2, 0.3, 48);
     const ringMat = material(color, ghost ? 0.55 : 0.9);
-    this.ring = new THREE.Mesh(ringGeo, ringMat);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    this.ring = ring;
     this.disposables.push(ringGeo, ringMat);
     const dotGeo = new THREE.CircleGeometry(0.07, 24);
     const dot = new THREE.Mesh(dotGeo, ringMat);
@@ -99,11 +159,11 @@ class MarkerView {
     const top = base.clone().addScaledVector(normal, beamLen);
 
     const facing = new THREE.Quaternion().setFromUnitVectors(Z, normal);
-    for (const mesh of [this.ring, dot]) {
+    for (const mesh of [ring, dot]) {
       mesh.position.copy(base);
       mesh.quaternion.copy(facing);
     }
-    this.group.add(this.ring, dot);
+    this.group.add(ring, dot);
 
     const beamGeo = new THREE.CylinderGeometry(0.018, 0.018, beamLen, 8);
     const beamMat = material(color, ghost ? 0.4 : 0.75);
@@ -121,22 +181,24 @@ class MarkerView {
       this.disposables.push(ballGeo);
     }
 
-    if (m.label) {
-      const { texture, aspect } = labelTexture(m.label, color);
-      const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, opacity: ghost ? 0.7 : 1 });
-      this.label = new THREE.Sprite(spriteMat);
-      this.label.scale.set(LABEL_H * aspect, LABEL_H, 1);
-      // Labels always stand upright above the point, whatever the surface faces.
-      this.label.position.copy(top).add(new THREE.Vector3(0, LABEL_LIFT, 0));
-      this.group.add(this.label);
-      this.disposables.push(texture, spriteMat);
-    }
+    // Labels always stand upright above the point, whatever the surface faces.
+    if (m.label) this.addLabel(m.label, color, top.clone().add(new THREE.Vector3(0, LABEL_LIFT, 0)), ghost);
     this.group.traverse((o) => (o.renderOrder = ORDER));
+  }
+
+  private addLabel(text: string, color: number, at: THREE.Vector3, ghost: boolean): void {
+    const { texture, aspect } = labelTexture(text, color);
+    const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false, opacity: ghost ? 0.7 : 1 });
+    this.label = new THREE.Sprite(spriteMat);
+    this.label.scale.set(LABEL_H * aspect, LABEL_H, 1);
+    this.label.position.copy(at);
+    this.group.add(this.label);
+    this.disposables.push(texture, spriteMat);
   }
 
   pulse(t: number): void {
     const s = 1 + 0.12 * Math.sin(t);
-    this.ring.scale.set(s, s, 1);
+    this.ring?.scale.set(s, s, 1);
   }
 
   dispose(): void {

@@ -1,7 +1,7 @@
 import type { MessageKey } from '../i18n/ru';
 import type { ConditionType, InteractionCondition } from '../types/interaction';
-import { compareValues, type ConditionContext } from './context';
-import type { FieldSpec } from './fields';
+import { compareValues, hasAchievement, heldBy, readVar, type ConditionContext } from './context';
+import { VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
 
 type ConditionOf<T extends ConditionType> = Extract<InteractionCondition, { type: T }>;
 
@@ -20,9 +20,34 @@ const COMPARE_OPTIONS = [
   { value: 'lt', text: '<' },
   { value: 'gte', text: '≥' },
   { value: 'lte', text: '≤' },
+  { value: 'contains', label: 'op_contains' },
 ] as const;
 
 export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
+  hasAchievement: {
+    type: 'hasAchievement',
+    label: 'cond_hasAchievement',
+    create: () => ({ type: 'hasAchievement', achievement: '' }),
+    fields: [{ key: 'achievement', label: 'field_achievement', kind: 'achievement' }],
+    evaluate: (c, ctx) => !!c.achievement && hasAchievement(ctx, c.achievement),
+  },
+  holdsItem: {
+    type: 'holdsItem',
+    label: 'cond_holdsItem',
+    create: () => ({ type: 'holdsItem', item: '' }),
+    fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: 40 }],
+    evaluate: (c, ctx) => {
+      const held = heldBy(ctx);
+      return !!held && (!c.item.trim() || held.name === c.item.trim());
+    },
+  },
+  chance: {
+    type: 'chance',
+    label: 'cond_chance',
+    create: () => ({ type: 'chance', percent: 50 }),
+    fields: [{ key: 'percent', label: 'field_percent', kind: 'number', min: 0, max: 100, step: 1 }],
+    evaluate: (c) => Math.random() * 100 < c.percent,
+  },
   always: { type: 'always', label: 'cond_always', create: () => ({ type: 'always' }), fields: [], evaluate: () => true },
   playerState: {
     type: 'playerState',
@@ -38,6 +63,7 @@ export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
           { value: 'moving', label: 'pstate_moving' },
           { value: 'owner', label: 'pstate_owner' },
           { value: 'guest', label: 'pstate_guest' },
+          { value: 'crew', label: 'pstate_crew' },
         ],
       },
     ],
@@ -51,6 +77,8 @@ export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
           return player.isOwner;
         case 'guest':
           return !player.isOwner;
+        case 'crew':
+          return !!player.isCrew;
       }
     },
   },
@@ -73,20 +101,14 @@ export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
     label: 'cond_variable',
     create: () => ({ type: 'variable', scope: 'local', name: 'count', op: 'gte', value: 1 }),
     fields: [
-      {
-        key: 'scope',
-        label: 'field_scope',
-        kind: 'select',
-        options: [
-          { value: 'local', label: 'scope_local' },
-          { value: 'subspace', label: 'scope_subspace' },
-        ],
-      },
-      { key: 'name', label: 'field_name', kind: 'text', maxLength: 40 },
+      { key: 'scope', label: 'field_scope', kind: 'select', options: VAR_SCOPE_OPTIONS },
+      { key: 'name', label: 'field_name', kind: 'varName', scopeKey: 'scope' },
       { key: 'op', label: 'field_op', kind: 'select', options: COMPARE_OPTIONS },
-      { key: 'value', label: 'field_value', kind: 'varValue' },
+      { key: 'useVar', label: 'field_useVar', kind: 'boolean' },
+      { key: 'from', label: 'field_fromVar', kind: 'varRef', when: 'useVar' },
+      { key: 'value', label: 'field_value', kind: 'varValue', visible: (c) => !c.useVar },
     ],
-    evaluate: (c, { object, vars }) => compareValues(c.scope === 'local' ? object.localVars[c.name] : vars[c.name], c.op, c.value),
+    evaluate: (c, ctx) => compareValues(readVar(ctx, c.scope, c.name), c.op, c.useVar && c.from ? readVar(ctx, c.from.scope, c.from.name) : c.value),
   },
   distance: {
     type: 'distance',

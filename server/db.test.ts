@@ -239,3 +239,39 @@ describe('showcases', () => {
     db.close();
   });
 });
+
+describe('leaderboards and achievements', () => {
+  it('the top of a variable with the Матия each player came as; numbers only', async () => {
+    const db = new AppDatabase(':memory:');
+    const a = (await db.createUser('masha', 'secret-pass'))!;
+    const b = (await db.createUser('petya', 'secret-pass'))!;
+    const c = (await db.createUser('lisa', 'secret-pass'))!;
+    db.playerVarSave('s_1', a.id, 'кофе', 12);
+    db.playerVarSave('s_1', b.id, 'кофе', 30);
+    db.playerVarSave('s_1', c.id, 'кофе', 'много');
+    db.playerVarSave('s_2', c.id, 'кофе', 99);
+    db.playerNameSeen('s_1', a.id, 'Фейга');
+    expect(db.playerVarTop('s_1', 'кофе', 5, 'desc')).toEqual([
+      { playerId: b.id, username: 'petya', name: 'petya', value: 30 },
+      { playerId: a.id, username: 'masha', name: 'Фейга', value: 12 },
+    ]);
+    expect(db.playerVarTop('s_1', 'кофе', 1, 'asc').map((r) => r.value)).toEqual([12]);
+    db.close();
+  });
+
+  it('an achievement is kept once, survives its room, and its badge is kept from the clean-up', async () => {
+    const db = new AppDatabase(':memory:');
+    const u = (await db.createUser('masha', 'secret-pass'))!;
+    const owner = (await db.createUser('owner', 'secret-pass'))!;
+    const room = db.createSubspace(owner.id, 'cafe', createEmptySubspace('Кафе'))!;
+    const badge = 'a'.repeat(64);
+    db.achievementGrant(room.id, u.id, { id: 'a_1', name: 'Выпил 10 капучино', description: 'Десять', image: badge }, { handle: 'cafe', name: 'Кафе' });
+    db.achievementGrant(room.id, u.id, { id: 'a_1', name: 'Другое имя', description: '', image: null }, { handle: 'cafe', name: 'Кафе' });
+    expect(db.achievementsLoad(room.id, u.id)).toEqual(['a_1']);
+    expect(db.playerAchievements(u.id)).toMatchObject([{ roomId: room.id, handle: 'cafe', roomName: 'Кафе', id: 'a_1', name: 'Выпил 10 капучино', image: badge }]);
+    expect(db.achievementAssetIds()).toEqual([badge]);
+    db.deleteSubspace(room.id);
+    expect(db.playerAchievements(u.id)).toMatchObject([{ handle: 'cafe', roomName: 'Кафе', name: 'Выпил 10 капучино' }]);
+    db.close();
+  });
+});

@@ -10,6 +10,9 @@ import { setUnlit } from '../ambience/lightingChunk';
 import { DEFAULT_EDITOR_COLORS, editorColors, type EditorColors } from '../editor/editorColors';
 import { createSpriteGeometry, createSpriteMaterial, hasSoftAlpha, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
+import { drawBoard, drawSign, signTexture, type BoardLine } from './signTexture';
+import { easeAt } from '../../model/path';
+import type { Ease } from '../../types/interaction';
 
 const WHITE = new THREE.Color(0xffffff);
 /** The selected object's tint while editing: a light wash of the object marker's colour. */
@@ -86,6 +89,25 @@ export abstract class ObjectView<T extends SubspaceObject> {
   private removing: (() => void) | null = null;
   selected = false;
   editorMode = false;
+  /** A live sign's own canvas and texture, and what is drawn on it now. */
+  private sign: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; key: string } | null = null;
+  private signClock = 0;
+
+  /** The authority's clock (ms): walks are worked out from it, so every screen shows the same spot. */
+  static clock: () => number = () => Date.now();
+
+  /** Turn, size and see-through-ness as shown this frame (a rule's glide runs between old and new). */
+  protected readonly shown = { rotation: 0, scale: 1, opacity: 1 };
+  /** The glide in progress: where it started (as shown then), when, for how long, how. */
+  private glideRun: { from: { x: number; y: number; z: number; rotation: number; scale: number; opacity: number }; to: { x: number; y: number; z: number }; start: number; ms: number; ease: Ease } | null = null;
+  private glideAt = -1;
+  /** True while the object stands for something else (an NPC's Матия): the picture stays clickable but unseen. */
+  protected pictureHidden = false;
+
+  /** Fills a sign's text in (variables, the time): set by the game, which knows the room's values. */
+  static signText: (object: SubspaceObject) => string = (o) => o.sign?.text ?? '';
+  /** A leaderboard's title and rows as this player sees them (null: not a board). */
+  static boardLines: (object: SubspaceObject) => { title: string; lines: BoardLine[]; empty: string } | null = () => null;
 
   constructor(
     protected readonly textures: TextureCache,
@@ -134,10 +156,42 @@ export abstract class ObjectView<T extends SubspaceObject> {
   /** Apply new data from the shared state. */
   apply(object: T): void {
     const moved = this.placementKey(object) !== this.placementKey(this.object);
+    const g = object.glide;
+    const gliding = !!g && g.at !== this.glideAt;
+    if (gliding) {
+      // From what is on screen now to the new values, over the rule's seconds.
+      this.glideAt = g.at;
+      this.glideRun = {
+        from: { x: this.px.value, y: this.py.value, z: this.pz.value, ...this.shown },
+        to: { x: 0, y: 0, z: 0 },
+        start: performance.now(),
+        ms: g.seconds * 1000,
+        ease: g.ease,
+      };
+    }
     this.object = object;
     this.bindTexture();
     this.layout();
-    if (moved) this.squash.impulse(-1.4); // a soft crouch, then it settles
+    // Where the glide ends: the targets the new data set.
+    if (gliding && this.glideRun) this.glideRun.to = { x: this.px.target, y: this.py.target, z: this.pz.target };
+    // A crouch says "put here by hand"; a glide or a walk is its own motion.
+    if (moved && !gliding && !object.glide && !object.path) this.squash.impulse(-1.4);
+  }
+
+  /** The glide this frame: 0..1 eased (1 once over or without one). */
+  private glideK(): number {
+    const run = this.glideRun;
+    if (!run) return 1;
+    const u = (performance.now() - run.start) / Math.max(1, run.ms);
+    if (u >= 1) {
+      const { to } = run;
+      this.px.target = to.x;
+      this.py.target = to.y;
+      this.pz.target = to.z;
+      this.glideRun = null;
+      return 1;
+    }
+    return easeAt(run.ease, u);
   }
 
   playOnce(): void {
@@ -191,12 +245,29 @@ export abstract class ObjectView<T extends SubspaceObject> {
   update(dt: number, camera: THREE.Camera, fade = 1): void {
     this.clock += dt;
     const o = this.object;
+    const gk = this.glideK();
+    const from = this.glideRun?.from;
+    this.shown.rotation = from ? from.rotation + (o.rotation - from.rotation) * gk : o.rotation;
+    this.shown.scale = from ? from.scale + (o.scale - from.scale) * gk : o.scale;
+    this.shown.opacity = from ? from.opacity + ((o.opacity ?? 1) - from.opacity) * gk : (o.opacity ?? 1);
+    const run = this.glideRun;
+    if (from && run) {
+      // The springs follow the glide exactly: their target is the glide's point this frame.
+      for (const [s, a, b] of [
+        [this.px, from.x, run.to.x],
+        [this.py, from.y, run.to.y],
+        [this.pz, from.z, run.to.z],
+      ] as const) {
+        s.target = a + (b - a) * gk;
+        s.snap(s.target);
+      }
+    }
     const a = Math.max(0, Math.min(1.05, this.appear.update(dt)));
     const visibleTarget = o.visible ? 1 : this.editorMode ? GHOST_OPACITY : 0;
     const m = this.mesh.material;
     // A window without a frame is only its hole; its outline shows while editing.
     const bareHole = this.isBareWindow() && !this.editorMode;
-    m.opacity = bareHole ? 0 : Math.min(1, a * visibleTarget) * fade;
+    m.opacity = bareHole || this.pictureHidden ? 0 : Math.min(1, a * visibleTarget) * fade * this.shown.opacity;
     m.transparent = true;
     m.depthWrite = m.opacity > SOLID_ALPHA;
     // A see-through picture: the main pass keeps only its solid texels, the soft pass the rest.
@@ -205,7 +276,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const faded = fade < 0.985;
     this.mesh.renderOrder = faded ? FADED_ORDER : this.drawSlot.start;
     // Still there to click while invisible.
-    this.mesh.visible = bareHole ? o.visible && a > 0.01 : m.opacity > 0.01;
+    this.mesh.visible = bareHole || this.pictureHidden ? o.visible && a > 0.01 : m.opacity > 0.01;
     m.color.lerpColors(WHITE, SELECTED_TINT, this.selected && this.editorMode ? 1 : 0);
     const sm = this.soft.material;
     this.soft.visible = this.softPass && this.mesh.visible && !bareHole;
@@ -216,10 +287,16 @@ export abstract class ObjectView<T extends SubspaceObject> {
 
     const sq = this.squash.update(dt);
     const grow = 0.94 + 0.06 * a;
-    this.mesh.scale.set(o.size.w * o.scale * grow * (2 - sq), o.size.h * o.scale * grow * sq, 1);
+    this.mesh.scale.set(o.size.w * this.shown.scale * grow * (2 - sq), o.size.h * this.shown.scale * grow * sq, 1);
 
     this.frameUpdate(dt, camera);
     this.updateFrame();
+    // A sign looks at its text twice a second: a variable in it, or the time, may have changed.
+    this.signClock += dt;
+    if (this.object.sign && this.signClock > 0.5) {
+      this.signClock = 0;
+      this.bindSign();
+    }
 
     if (this.removing && a < 0.02) {
       const done = this.removing;
@@ -254,6 +331,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
   }
 
   private bindTexture(): void {
+    if (this.object.sign) return this.bindSign();
+    this.dropSign();
     this.preloadRuleSprites();
     const s = this.object.sprite;
     const shape = this.isBareWindow() ? 'window' : this.object.kind === 'wall' ? 'poster' : 'thing';
@@ -299,6 +378,45 @@ export abstract class ObjectView<T extends SubspaceObject> {
     });
   }
 
+  /** A live sign: its text drawn on a canvas, redrawn when the text (a variable in it, the time) changes. */
+  private bindSign(): void {
+    const sign = this.object.sign!;
+    const board = this.object.board ? ObjectView.boardLines(this.object) : null;
+    const text = board ? '' : ObjectView.signText(this.object);
+    const { w, h } = this.object.size;
+    const key = JSON.stringify([sign, text, w, h, board]);
+    const draw = (canvas?: HTMLCanvasElement) => (board ? drawBoard(sign, board.title, board.lines, board.empty, w, h, canvas) : drawSign(sign, text, w, h, canvas));
+    if (this.sign?.key === key) return;
+    if (!this.sign) {
+      // Off the picture it showed: the sign has its own texture.
+      this.dropPending();
+      this.unsub?.();
+      this.unsub = null;
+      this.texture?.release();
+      this.texture = null;
+      this.textureKey = '';
+      const canvas = draw();
+      this.sign = { canvas, texture: signTexture(canvas), key };
+      this.sheet = { frames: 1, vertical: false };
+      this.shownFrame = -1;
+      this.setMap(this.sign.texture);
+      // The heading face may still be loading: draw again once it is in.
+      void document.fonts?.ready.then(() => {
+        if (this.sign) this.sign.key = '';
+      });
+      return;
+    }
+    draw(this.sign.canvas);
+    this.sign.texture.needsUpdate = true;
+    this.sign.key = key;
+  }
+
+  private dropSign(): void {
+    if (!this.sign) return;
+    this.sign.texture.dispose();
+    this.sign = null;
+  }
+
   private dropPending(): void {
     if (!this.pending) return;
     this.pending.unsub();
@@ -337,6 +455,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.unsub?.();
     this.texture?.release();
     this.dropPending();
+    this.dropSign();
     for (const tex of this.preloaded.values()) tex.release();
     this.preloaded.clear();
     this.mesh.geometry.dispose();

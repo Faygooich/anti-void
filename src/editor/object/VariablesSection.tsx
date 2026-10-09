@@ -61,11 +61,9 @@ function AddVar(props: { taken: Record<string, VarValue>; other: Record<string, 
 export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
   const { t } = useI18n();
   const { obj, set, game } = props;
-  const client = game.session.client;
   const shared = useSubspaceVars(game);
   const local = obj.localVars;
   const localNames = Object.keys(local).sort();
-  const sharedNames = Object.keys(shared).sort();
   const setLocal = (name: string, value: VarValue) => set({ ...obj, localVars: { ...obj.localVars, [name]: value } });
   const removeLocal = (name: string) => {
     const next = { ...obj.localVars };
@@ -73,7 +71,7 @@ export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceOb
     set({ ...obj, localVars: next });
   };
   return (
-    <Section title={t('section_variables')} right={<span className="tiny muted">{localNames.length + sharedNames.length || ''}</span>}>
+    <Section title={t('section_variables')} right={<span className="tiny muted">{localNames.length || ''}</span>}>
       <strong className="small">{t('varsObject')}</strong>
       {localNames.length === 0 && <span className="tiny muted">{t('varNone')}</span>}
       {localNames.map((name) => (
@@ -87,13 +85,6 @@ export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceOb
         </div>
       ))}
       <AddVar taken={local} other={shared} full={localNames.length >= LIMITS.maxVars} onAdd={(name) => setLocal(name, 0)} />
-      <hr className="divider" />
-      <strong className="small">{t('varsSubspace')}</strong>
-      {sharedNames.length === 0 && <span className="tiny muted">{t('varNone')}</span>}
-      {sharedNames.map((name) => (
-        <VarValueField key={name} label={name} value={shared[name]!} onChange={(v) => client.setVariable(name, v)} />
-      ))}
-      <AddVar taken={shared} other={local} full={sharedNames.length >= LIMITS.maxVars} onAdd={(name) => client.setVariable(name, 0)} />
       <span className="tiny muted">{t('varLiveHint')}</span>
     </Section>
   );

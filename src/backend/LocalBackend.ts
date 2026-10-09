@@ -12,6 +12,7 @@ import type { AssetStore } from '../storage/AssetStore';
 import type { Kv } from '../storage/db';
 import type { CharacterData } from '../types/character';
 import type { GuestbookEntry, RoomMember } from '../types/room';
+import type { VarValue } from '../types/interaction';
 import type { SubspaceData } from '../types/subspace';
 import { sha256Hex } from '../utils/hash';
 import { newId } from '../utils/random';
@@ -30,6 +31,12 @@ interface LocalSubspaceRecord {
   seenIds?: string[];
   /** Newest first. Absent in rows saved before guestbooks existed. */
   guestbook?: GuestbookEntry[];
+  /** Players' remembered variables, by player id. Absent in older rows. */
+  playerVars?: Record<string, Record<string, VarValue>>;
+  /** The Матия each player last came in as (a leaderboard shows it). Absent in older rows. */
+  playerNames?: Record<string, string>;
+  /** The achievements each player earned here, by player id. Absent in older rows. */
+  achievements?: Record<string, string[]>;
   savedAt: string;
 }
 
@@ -220,6 +227,52 @@ export class LocalBackend implements Backend {
           current = { ...current, subspace: { ...(subspace as SubspaceData), name: current.subspace.name }, version };
           saveWorld();
         },
+        // Kept in this tab's storage: remembered only while the owner hosts (the editor says so).
+        playerVars: {
+          load: async (playerId) => ({ ...(current.playerVars?.[playerId] ?? {}) }),
+          save: (playerId, name, value) => {
+            const mine = { ...(current.playerVars?.[playerId] ?? {}) };
+            if (value === null) delete mine[name];
+            else mine[name] = value;
+            current = { ...current, playerVars: { ...current.playerVars, [playerId]: mine } };
+            saveWorld();
+          },
+          reset: (name) => {
+            const all: Record<string, Record<string, VarValue>> = {};
+            for (const [id, vars] of Object.entries(current.playerVars ?? {})) {
+              const next = { ...vars };
+              delete next[name];
+              all[id] = next;
+            }
+            current = { ...current, playerVars: all };
+            saveWorld();
+          },
+          top: async (name, limit, order) => {
+            const sign = order === 'asc' ? 1 : -1;
+            return Object.entries(current.playerVars ?? {})
+              .flatMap(([playerId, vars]) => {
+                const value = vars[name];
+                const member = current.visitors.find((v) => v.id === playerId);
+                return typeof value === 'number' ? [{ playerId, username: member?.username ?? '', name: current.playerNames?.[playerId] ?? member?.username ?? '?', value }] : [];
+              })
+              .sort((a, b) => sign * (a.value - b.value))
+              .slice(0, limit);
+          },
+          seen: (playerId, matiaName) => {
+            current = { ...current, playerNames: { ...current.playerNames, [playerId]: matiaName } };
+            saveWorld();
+          },
+        },
+        // In the host tab, like the variables: the profile shows the server's only.
+        achievements: {
+          load: async (playerId) => [...(current.achievements?.[playerId] ?? [])],
+          grant: (playerId, a) => {
+            const mine = current.achievements?.[playerId] ?? [];
+            if (mine.includes(a.id)) return;
+            current = { ...current, achievements: { ...current.achievements, [playerId]: [...mine, a.id] } };
+            saveWorld();
+          },
+        },
         guestbook: {
           list: async (limit) => (current.guestbook ?? []).slice(0, limit),
           get: async (id) => (current.guestbook ?? []).find((e) => e.id === id) ?? null,
@@ -272,6 +325,8 @@ export class LocalBackend implements Backend {
       closed = true;
       offRoom();
       hostHandle?.close();
+      // The tab stops hosting: the rules' pauses wait in the saved world for the next time.
+      authority.suspend();
       authority.close();
       saveWorld.flush();
     });

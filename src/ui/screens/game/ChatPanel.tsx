@@ -85,7 +85,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     if (l.kind === 'system') {
       return (
         <div key={l.id} className="chat-line chat-system">
-          {t(`chatSystem_${l.system}` as MessageKey, { who: systemWho(l), track: l.text, desc: adminHelp(l) })}
+          {t(`chatSystem_${l.system}` as MessageKey, { who: systemWho(l), track: l.text, desc: adminHelp(l), title: l.title ?? '' })}
         </div>
       );
     }

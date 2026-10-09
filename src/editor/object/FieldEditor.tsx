@@ -1,8 +1,13 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { LIMITS } from '../../model/schemas';
+import { ObjectRefField, SignalsContext, SuggestField } from './LogicPickers';
+import { EditorGameContext, MenuButtonsField, VarNameField, VarRefField } from './VarsUI';
 import { useI18n } from '../../i18n';
 import type { FieldSpec } from '../../interaction/fields';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { VarValue } from '../../types/interaction';
+import type { FloorPoint, MenuButton, VarRef, VarScope, VarValue } from '../../types/interaction';
+import { EmoteField, RouteField } from './LifeFields';
+import { AchievementField } from './AchievementsUI';
 import { DropZone } from '../../ui/dnd';
 import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
@@ -22,6 +27,16 @@ function convertVar(v: VarValue, to: VarKind): VarValue {
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return v !== 0;
   return ['true', 'да', 'yes', '1'].includes(v.trim().toLowerCase());
+}
+
+/** A sound for an object (its ambient loop): pick a file or drop one. */
+export function AudioPickField(props: { label: string; value: string | null; assets: AssetStore; onChange(id: string | null): void }) {
+  return <AssetField label={props.label} value={props.value} accept="audio" assets={props.assets} onChange={props.onChange} />;
+}
+
+/** A picture for a step (a menu button's): pick a file or drop one. */
+export function ImagePickField(props: { label: string; value: string | null; assets: AssetStore; onChange(id: string | null): void }) {
+  return <AssetField label={props.label} value={props.value} accept="image" assets={props.assets} onChange={props.onChange} />;
 }
 
 function AssetField(props: { label: string; value: string | null; accept: 'image' | 'audio'; assets: AssetStore; onChange(id: string | null): void }) {
@@ -149,5 +164,44 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <VarValueField label={label} value={current as VarValue} onChange={set} />;
     case 'color':
       return <ColorField label={label} value={(current as string | null) ?? null} auto={spec.auto ? t(spec.auto) : undefined} onChange={set} />;
+    case 'signal':
+      return <SignalField label={label} value={String(current ?? '')} onChange={set} />;
+    case 'varName':
+      return <VarNameField label={label} scope={(value as Record<string, unknown>)[spec.scopeKey] as VarScope} value={String(current ?? '')} onChange={set} />;
+    case 'varRef':
+      return <VarRefField label={label} value={current as VarRef | undefined} onChange={set} />;
+    case 'route':
+      return <RouteFieldIn label={label} value={(current as FloorPoint[] | undefined) ?? []} loop={!!(value as Record<string, unknown>).loop} onChange={set} />;
+    case 'emote':
+      return <EmoteField label={label} value={String(current ?? '')} onChange={set} />;
+    case 'objectRef':
+      return <ObjectRefFieldIn label={label} value={String(current ?? '')} onChange={set} />;
+    case 'menuButtons':
+      return <MenuButtonsField label={label} value={(current as MenuButton[] | undefined) ?? []} onChange={set} assets={props.assets} />;
+    case 'achievement':
+      return <AchievementFieldIn label={label} value={String(current ?? '')} onChange={set} />;
   }
+}
+
+function AchievementFieldIn(props: { label: string; value: string; onChange(id: string): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <AchievementField {...props} game={game} /> : null;
+}
+
+function RouteFieldIn(props: { label: string; value: FloorPoint[]; loop: boolean; onChange(v: FloorPoint[]): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <RouteField {...props} game={game} /> : null;
+}
+
+/** The rule builder's game reaches the object picker through the context it provides. */
+function ObjectRefFieldIn(props: { label: string; value: string; onChange(id: string): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <ObjectRefField {...props} game={game} /> : null;
+}
+
+function SignalField(props: { label: string; value: string; onChange(v: string): void }) {
+  const { t } = useI18n();
+  const signals = useContext(SignalsContext);
+  // Spaces would make "кофе готов" and "кофе  готов" two signals: the name keeps to one word.
+  return <SuggestField label={props.label} value={props.value} suggestions={signals} maxLength={LIMITS.maxSignalName} placeholder={t('signalPlaceholder')} onChange={(v) => props.onChange(v.replace(/\s+/g, '_'))} />;
 }
