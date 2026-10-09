@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ProfileStats } from './badges';
 import type { Sticker } from './stickers';
 import type { CharacterData } from '../types/character';
+import type { WindowLook } from './look';
 
 /**
  * A player's profile: what they tell about themselves on anti-void.ru/@nick. Stored as one JSON
@@ -305,6 +306,8 @@ export interface EarnedAchievement {
   image: string | null;
   pixelated: boolean;
   earnedAt: string;
+  /** How its card looked in its room when it was earned (none: the plain row). */
+  look?: WindowLook;
 }
 
 /** What anyone signed in sees at anti-void.ru/@nick. */

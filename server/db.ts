@@ -7,6 +7,7 @@ import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
 import type { AccessRecord } from '../src/network/authority/access';
@@ -816,7 +817,7 @@ export class AppDatabase {
 
   /** Keeps an achievement a player earned (once), as it was then, with the room it came from. */
   achievementGrant(subspaceId: string, userId: string, a: Achievement, room: { handle: string; name: string }, at = new Date()): void {
-    const data = JSON.stringify({ name: a.name, description: a.description, image: a.image, pixelated: !!a.pixelated, handle: room.handle, roomName: room.name });
+    const data = JSON.stringify({ name: a.name, description: a.description, image: a.image, pixelated: !!a.pixelated, handle: room.handle, roomName: room.name, ...(a.look ? { look: a.look } : {}) });
     this.stmt('INSERT OR IGNORE INTO player_achievements(user_id, subspace_id, achievement_id, data, earned_at, earned_ms) VALUES (?, ?, ?, ?, ?, ?)').run(userId, subspaceId, a.id, data, at.toISOString(), at.getTime());
   }
 
@@ -830,8 +831,9 @@ export class AppDatabase {
     const out: EarnedAchievement[] = [];
     for (const r of rows) {
       try {
-        const d = JSON.parse(r.data) as { name: string; description: string; image: string | null; pixelated: boolean; handle: string; roomName: string };
-        out.push({ roomId: r.roomId, handle: r.handle ?? d.handle, roomName: r.roomName ?? d.roomName, id: r.id, name: d.name, description: d.description, image: d.image, pixelated: d.pixelated, earnedAt: r.earnedAt });
+        const d = JSON.parse(r.data) as { name: string; description: string; image: string | null; pixelated: boolean; handle: string; roomName: string; look?: unknown };
+        const look = d.look ? windowLookSchema.safeParse(d.look) : null;
+        out.push({ roomId: r.roomId, handle: r.handle ?? d.handle, roomName: r.roomName ?? d.roomName, id: r.id, name: d.name, description: d.description, image: d.image, pixelated: d.pixelated, earnedAt: r.earnedAt, ...(look?.success ? { look: look.data } : {}) });
       } catch {
         // A row this build can't read is left out.
       }
@@ -839,10 +841,15 @@ export class AppDatabase {
     return out;
   }
 
-  /** Badges of earned achievements (kept by the asset clean-up). */
+  /** Badges of earned achievements and the pictures and fonts of their looks (kept by the asset clean-up). */
   achievementAssetIds(): string[] {
     const rows = this.stmt("SELECT DISTINCT json_extract(data, '$.image') AS image FROM player_achievements").all() as { image: string | null }[];
-    return rows.flatMap((r) => (r.image ? [r.image] : []));
+    const looks = this.stmt("SELECT json_extract(data, '$.look') AS look FROM player_achievements WHERE json_extract(data, '$.look') IS NOT NULL").all() as { look: string }[];
+    const fromLooks = looks.flatMap((r) => {
+      const look = windowLookSchema.safeParse(JSON.parse(r.look));
+      return look.success ? windowLookAssetIds(look.data) : [];
+    });
+    return [...new Set([...rows.flatMap((r) => (r.image ? [r.image] : [])), ...fromLooks])];
   }
 
   /** Someone entered: counted once per account, ever. The owner's own visits don't count. */

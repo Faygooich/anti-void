@@ -142,6 +142,8 @@ export interface Achievement {
   image: AssetId | null;
   /** The picture is pixel art: drawn without smoothing. */
   pixelated?: boolean;
+  /** Its card's own look; none: the room's window look. */
+  look?: WindowLook;
 }
 
 /** A leaderboard on an object: the top players by one of their variables, drawn on the object. */

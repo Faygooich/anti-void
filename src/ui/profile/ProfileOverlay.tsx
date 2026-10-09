@@ -22,6 +22,7 @@ import { Dialog } from '../primitives/Dialog';
 import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fonts';
 import { FrameGuide } from './guides';
 import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
+import { useLookTheme } from '../looks/LookTheme';
 import { backgroundStyle, panelVars, themeVars } from './looks';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
@@ -1466,6 +1467,25 @@ function AchievementBadge(props: { assets: AssetStore; image: string | null; pix
   );
 }
 
+/** One earned achievement: a small card in the look its room gave it (or a plain row from before looks). */
+function AchievementRow(props: { achievement: EarnedAchievement; assets: AssetStore; off: boolean; date: string; children?: React.ReactNode }) {
+  const a = props.achievement;
+  const theme = useLookTheme(a.look, props.assets);
+  const badge = <AchievementBadge assets={props.assets} image={a.image} pixelated={a.pixelated} name={a.name} />;
+  return (
+    <li {...theme?.root} className={`pf-ach${theme ? ` ${theme.root.className}` : ''}`} data-off={props.off || undefined}>
+      {theme?.layers}
+      {theme ? <span className="pf-ach-plate lt-panel">{badge}</span> : badge}
+      <div className="pf-ach-text">
+        <strong className="pf-ach-name">{a.name}</strong>
+        {a.description && <span className="pf-caption tiny pf-muted pf-ach-desc">{a.description}</span>}
+        <span className="pf-caption tiny pf-muted pf-ach-date">{props.date}</span>
+      </div>
+      {props.children}
+    </li>
+  );
+}
+
 /**
  * «Достижения»: what the player earned in subspaces, grouped by room, newest first. While editing,
  * the eye beside a room or an achievement hides it from everyone else.
@@ -1513,19 +1533,13 @@ function AchievementsBlockView(props: BlocksProps & { block: AchievementsBlock }
                 {list.map((a) => {
                   const off = hidden.has(achievementKey(a));
                   return (
-                    <li key={a.id} className="pf-ach" data-off={off || undefined}>
-                      <AchievementBadge assets={props.assets} image={a.image} pixelated={a.pixelated} name={a.name} />
-                      <div className="pf-ach-text">
-                        <strong className="pf-ach-name">{a.name}</strong>
-                        {a.description && <span className="pf-caption tiny pf-muted">{a.description}</span>}
-                        <span className="pf-caption tiny pf-muted pf-ach-date">{date(a.earnedAt)}</span>
-                      </div>
+                    <AchievementRow key={a.id} achievement={a} assets={props.assets} off={off} date={date(a.earnedAt)}>
                       {editing && !roomOff && (
                         <button type="button" className="pf-ach-eye" aria-pressed={!off} title={off ? t('profileAchShow') : t('profileAchHide')} onClick={() => toggle(achievementKey(a))}>
                           <Icon name="eye" />
                         </button>
                       )}
-                    </li>
+                    </AchievementRow>
                   );
                 })}
               </ul>

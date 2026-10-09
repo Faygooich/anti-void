@@ -234,7 +234,10 @@ export function subspaceAssetIds(subspace: SubspaceData): string[] {
   for (const a of musicAssetIds(subspace.music)) ids.add(a);
   for (const a of surfaceAssetIds(subspace.surfaces)) ids.add(a);
   for (const a of ambienceAssetIds(subspace.ambience)) ids.add(a);
-  for (const a of subspace.achievements ?? []) if (a.image) ids.add(a.image);
+  for (const a of subspace.achievements ?? []) {
+    if (a.image) ids.add(a.image);
+    if (a.look) for (const id of windowLookAssetIds(a.look)) ids.add(id);
+  }
   if (subspace.windowLook) for (const a of windowLookAssetIds(subspace.windowLook)) ids.add(a);
   return [...ids];
 }

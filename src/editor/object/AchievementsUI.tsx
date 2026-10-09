@@ -16,6 +16,7 @@ import { newId } from '../../utils/random';
 import { Store } from '../../utils/emitter';
 import { inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
+import { windowLookDialog } from './WindowLookUI';
 
 /** The window with the room's achievements is open. */
 export const achievementsDialogOpen = new Store(false);
@@ -91,6 +92,27 @@ function AchievementRow(props: { achievement: Achievement; assets: AssetStore; o
         {error && <span className="tiny ach-error">{error}</span>}
       </div>
       <div className="ach-row-tools">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="btn-icon"
+          aria-pressed={!!a.look}
+          title={a.look ? t('achLookOwn') : t('achLook')}
+          aria-label={t('achLook')}
+          onClick={() =>
+            windowLookDialog.set({
+              kind: 'achievement',
+              achievement: a,
+              onSave: (look) => {
+                const next = { ...a, look };
+                if (!look) delete next.look;
+                props.onChange(next);
+              },
+            })
+          }
+        >
+          <Icon name="palette" />
+        </Button>
         {a.image && (
           <Button size="sm" variant="ghost" className="btn-icon" title={t('achDropImage')} aria-label={t('achDropImage')} onClick={() => props.onChange({ ...a, image: null })}>
             <Icon name="image" />

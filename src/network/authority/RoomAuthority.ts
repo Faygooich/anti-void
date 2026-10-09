@@ -583,7 +583,7 @@ export class RoomAuthority {
         break;
       case 'ACHIEVEMENTS':
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
-        this.collect(session, msg.achievements.flatMap((a) => (a.image ? [a.image] : [])));
+        this.collect(session, msg.achievements.flatMap((a) => [...(a.image ? [a.image] : []), ...(a.look ? windowLookAssetIds(a.look) : [])]));
         this.commit({ op: 'achievementsSet', achievements: msg.achievements });
         break;
       case 'WINDOW_LOOK':
@@ -1700,8 +1700,10 @@ export class RoomAuthority {
       if (!mine) this.earned.set(key, (mine = new Set()));
       if (mine.has(id)) continue;
       mine.add(id);
-      if (!session.asGuest) this.hooks.achievements?.grant(session.info.id, def);
-      this.broadcast({ type: 'ACHIEVEMENT_EARNED', playerId, name: session.info.name, username: session.info.username, achievement: def });
+      const look = def.look ?? this.state.subspace.windowLook;
+      const shown = { ...def, ...(look ? { look } : {}) };
+      if (!session.asGuest) this.hooks.achievements?.grant(session.info.id, shown);
+      this.broadcast({ type: 'ACHIEVEMENT_EARNED', playerId, name: session.info.name, username: session.info.username, achievement: shown });
     }
   }
 

@@ -7,6 +7,8 @@ import { useStore } from '../../hooks';
 import { Icon } from '../../icons';
 import { Button } from '../../primitives/controls';
 import { UserLink } from '../../profile/UserLink';
+import { useLookTheme } from '../../looks/LookTheme';
+import type { Achievement } from '../../../types/subspace';
 
 /** How long an achievement's card stays at the top, ms. */
 const CARD_MS = 4200;
@@ -16,7 +18,6 @@ const CARD_MS = 4200;
  * the next waits until this one is gone.
  */
 export function AchievementCards(props: { game: GameSession; assets: AssetStore }) {
-  const { t } = useI18n();
   const cards = useStore(props.game.stores.achievementCards);
   const first = cards[0];
   useEffect(() => {
@@ -25,16 +26,31 @@ export function AchievementCards(props: { game: GameSession; assets: AssetStore 
     return () => clearTimeout(timer);
   }, [first, props.game]);
   if (!first) return null;
-  const a = first.achievement;
   return (
     <div className="ach-card-wrap" aria-live="polite">
-      <div key={first.key} className="ach-card card float-in" role="status">
-        <AchievementBadge assets={props.assets} achievement={a} size={52} />
-        <div className="ach-card-text">
-          <span className="small muted">{t('achEarned')}</span>
-          <strong className="h2 ach-card-name">{a.name}</strong>
-          {a.description && <span className="small ach-card-desc">{a.description}</span>}
-        </div>
+      <AchievementCardView key={first.key} achievement={first.achievement} assets={props.assets} />
+    </div>
+  );
+}
+
+/**
+ * One achievement's card, in its look (its own, or the room's, sent with it): the background
+ * under the card, the badge on one of the look's panels, a font for the name, the line and the
+ * caption. Without a look it is the interface's own card.
+ */
+export function AchievementCardView(props: { achievement: Achievement; assets: AssetStore; still?: boolean }) {
+  const { t } = useI18n();
+  const a = props.achievement;
+  const theme = useLookTheme(a.look, props.assets);
+  const badge = <AchievementBadge assets={props.assets} achievement={a} size={52} />;
+  return (
+    <div {...theme?.root} className={`ach-card card${props.still ? '' : ' float-in'}${theme ? ` ${theme.root.className}` : ''}`} role="status">
+      {theme?.layers}
+      {theme ? <span className="ach-plate lt-panel">{badge}</span> : badge}
+      <div className="ach-card-text">
+        <span className="small muted ach-card-caption">{t('achEarned')}</span>
+        <strong className="h2 ach-card-name">{a.name}</strong>
+        {a.description && <span className="small ach-card-desc">{a.description}</span>}
       </div>
     </div>
   );

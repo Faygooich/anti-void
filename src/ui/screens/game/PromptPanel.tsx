@@ -119,7 +119,7 @@ function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: strin
     </span>
   );
   // With a look the buttons and the answer field are its panels.
-  const plate = theme ? ' pf-panel' : '';
+  const plate = theme ? ' lt-panel' : '';
 
   return (
     <div {...theme?.root} className={`prompt-card card${preview ? '' : ' float-in'}${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={title || prompt.text}>

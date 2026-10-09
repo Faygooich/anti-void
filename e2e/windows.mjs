@@ -140,7 +140,7 @@ const openMenu = async () => {
 await openMenu();
 const themed = await page.evaluate(() => {
   const card = document.querySelector('.prompt-card');
-  return { look: card.classList.contains('look-theme'), style: card.dataset.panelStyle, plates: card.querySelectorAll('.prompt-choice.pf-panel').length, title: getComputedStyle(card.querySelector('.prompt-title')).fontFamily };
+  return { look: card.classList.contains('look-theme'), style: card.dataset.panelStyle, plates: card.querySelectorAll('.prompt-choice.lt-panel').length, title: getComputedStyle(card.querySelector('.prompt-title')).fontFamily };
 });
 log('menu', JSON.stringify(themed));
 if (!themed.look || themed.style !== 'pixel' || themed.plates < 2 || !themed.title.includes('Press Start')) fail('the menu does not wear the room look');
@@ -177,7 +177,7 @@ await sleep(1200);
 await page.evaluate((id) => window.__antiVoid.screen.get().session.client.interact(id, 'interact'), asker.id);
 await page.waitForSelector('.prompt-ask', { timeout: 10000 });
 await sleep(1200);
-const askThemed = await page.evaluate(() => !!document.querySelector('.prompt-card.look-theme .prompt-ask.pf-panel'));
+const askThemed = await page.evaluate(() => !!document.querySelector('.prompt-card.look-theme .prompt-ask.lt-panel'));
 if (!askThemed) fail('the question does not wear the room look');
 await shot('05-ask-room-look', '.prompt-card');
 await closePrompt();

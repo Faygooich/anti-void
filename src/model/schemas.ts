@@ -532,6 +532,7 @@ export const achievementSchema: z.ZodType<Achievement> = z.object({
   description: z.string().max(LIMITS.maxAchievementText),
   image: assetId.nullable(),
   pixelated: z.boolean().optional(),
+  look: windowLookSchema.optional(),
 });
 
 export const logicSleepSchema: z.ZodType<LogicSleep> = z.object({

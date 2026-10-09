@@ -12,12 +12,20 @@ import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../
 import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
 import { Dialog } from '../../ui/primitives/Dialog';
 import { PromptPreview } from '../../ui/screens/game/PromptPanel';
+import { AchievementCardView } from '../../ui/screens/game/RoomCards';
+import type { Achievement } from '../../types/subspace';
 import { Store } from '../../utils/emitter';
 import { useLookEditing } from '../useLookEditing';
 import { EditorGameContext } from './VarsUI';
 
-/** Whose look the window sets: the room's, or one step's own (shown with that step's own words). */
-type Target = { kind: 'room' } | { kind: 'step'; look: WindowLook; sample: PromptView; onSave(look: WindowLook): void };
+/**
+ * Whose look the window sets: the room's, one step's own (shown with that step's own words), or one
+ * achievement's own card (none: it wears the room's).
+ */
+type Target =
+  | { kind: 'room' }
+  | { kind: 'step'; look: WindowLook; sample: PromptView; onSave(look: WindowLook): void }
+  | { kind: 'achievement'; achievement: Achievement; onSave(look: WindowLook | undefined): void };
 
 /** The «Вид окон» window is open, for this. */
 export const windowLookDialog = new Store<Target | null>(null);
@@ -55,33 +63,44 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
   const [tab, setTab] = useState<Tab>('background');
   const [fontField, setFontField] = useState<WindowFontField>('title');
   useEffect(() => {
-    setDraft(target?.kind === 'step' ? target.look : (props.game.session.client.state.subspace.windowLook ?? null));
+    const roomLook = props.game.session.client.state.subspace.windowLook ?? null;
+    setDraft(target?.kind === 'step' ? target.look : target?.kind === 'achievement' ? (target.achievement.look ?? null) : roomLook);
     setTab('background');
   }, [target, props.game]);
   const close = () => windowLookDialog.set(null);
   const save = () => {
     if (target?.kind === 'step') {
       if (draft) target.onSave(draft);
-    } else props.game.session.client.setWindowLook(draft);
+    } else if (target?.kind === 'achievement') target.onSave(draft ?? undefined);
+    else props.game.session.client.setWindowLook(draft);
     close();
   };
   const sample: PromptView = target?.kind === 'step' ? target.sample : sampleMenu(t);
+  const achievement: Achievement = target?.kind === 'achievement' ? target.achievement : { id: 'preview', name: t('wlSampleAch'), description: t('wlSampleAchText'), image: null };
   const words = { profileFontUploadHint: t('signFontUploadHint') };
-  const dirty = target?.kind === 'step' ? draft !== target.look : draft !== room;
+  const dirty = target?.kind === 'step' ? draft !== target.look : target?.kind === 'achievement' ? draft !== (target.achievement.look ?? null) : draft !== room;
+  // What the card shows: an achievement without its own look wears the room's.
+  const cardLook = target?.kind === 'achievement' ? (draft ?? room) : draft;
   return (
     <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640}>
       <div className="stack wl-dialog">
         <div className="row">
-          <h2 className="h2 grow">{target?.kind === 'step' ? t('wlStepWindow') : t('wlWindow')}</h2>
+          <h2 className="h2 grow">{target?.kind === 'step' ? t('wlStepWindow') : target?.kind === 'achievement' ? t('wlAchWindow') : t('wlWindow')}</h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} onClick={close}>
             <Icon name="close" />
           </Button>
         </div>
         {target?.kind === 'room' && <span className="small muted">{t('wlHint')}</span>}
         <div className="wl-stage">
-          <PromptPreview prompt={{ ...sample, ...(draft ? { look: draft } : {}) }} assets={props.assets} character={props.character} />
+          {target?.kind !== 'achievement' && <PromptPreview prompt={{ ...sample, ...(draft ? { look: draft } : {}) }} assets={props.assets} character={props.character} />}
+          {target?.kind !== 'step' && <AchievementCardView achievement={{ ...achievement, ...(cardLook ? { look: cardLook } : { look: undefined }) }} assets={props.assets} still />}
         </div>
-        {!draft ? (
+        {target?.kind === 'achievement' && (
+          <Toggle label={t('wlAchOwn')} checked={!!draft} onChange={(on) => setDraft(on ? structuredClone(room ?? plainWindowLook()) : null)} />
+        )}
+        {target?.kind === 'achievement' && !draft ? (
+          <span className="small muted">{t('wlAchRoomLook')}</span>
+        ) : !draft ? (
           <div className="row">
             <span className="small muted grow">{t('wlGameLook')}</span>
             <Button size="sm" variant="primary" onClick={() => setDraft(plainWindowLook())}>

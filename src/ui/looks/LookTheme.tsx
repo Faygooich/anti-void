@@ -12,7 +12,7 @@ export interface LookTheme {
 }
 
 /**
- * A window dressed like a profile: the background under it, its panels (`.pf-panel` inside) in the
+ * A window dressed like a profile: the background under it, its panels (`.lt-panel` inside) in the
  * look's style, its colours and a font per text (`--pf-font-title`, `-text`, `-buttons`). Null
  * without a look: the window keeps the interface's own card.
  */
