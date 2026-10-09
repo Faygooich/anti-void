@@ -16,6 +16,35 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w42a',
+    version: '26w42a',
+    date: '2026-10-09',
+    ru: {
+      title: 'Логика',
+      paragraphs: [
+        'Переделал всю логику объектов. Правила теперь собираются в большом окне «Логика» карточками «Когда → Если → То», шаги можно перетаскивать и сворачивать, а под каждой карточкой правило написано обычной фразой. Объекты умеют слать друг другу сигналы, а на карте сигналов видно, кто кому шлёт.',
+        'Появились переменные игрока, которые помнятся между визитами, меню с кнопками и вопросы игроку, подстановки вроде {игрок.ник} и {сейчас.время}. Свою комнату можно проверить кнопкой «Играть как гость».',
+        'Правила теперь работают по таймеру и по часам (по Москве), умеют ставить паузы и показывать индикаторы сверху экрана, а таблички показывают переменные вживую. Комната живёт, даже когда в ней никого нет.',
+        'Правило может дать Матии предмет в руки, его видят все, и его можно применить к другому объекту. Ещё есть временные копии объектов и список сотрудников сабспейса.',
+        'Из своей Матии можно сделать NPC, который ходит по маршруту, садится и играет эмоции. Объекты плавно двигаются, а лёгкие можно пинать.',
+        'Есть шаблоны (правишь один - меняются все копии), запись правила (подвигал объекты, нажал «Стоп» - получил шаги) и готовые рецепты: дверь с ключом, лампа, магазин, викторина, день и ночь и целое кафе.',
+        'И ещё комнаты теперь выдают свои достижения, они попадают в новый блок профиля, а таблица лидеров показывает лучших игроков по любой переменной.',
+      ],
+    },
+    en: {
+      title: 'Logic',
+      paragraphs: [
+        'I redid all of the objects’ logic. Rules are now built in a big «Logic» window as “When → If → Then” cards, steps can be dragged and folded, and under each card the rule is written as a plain sentence. Objects can send each other signals, and the signal map shows who signals whom.',
+        'There are player variables that are remembered between visits, menus with buttons and questions to the player, substitutions like {player.nick} and {now.time}. You can test your own room with the «Play as a guest» button.',
+        'Rules now run on a timer and on the clock (Moscow time), can pause and show indicators at the top of the screen, and signs show variables live. A room keeps living even when nobody is inside.',
+        'A rule can put a thing in a Matia’s hand, everyone sees it, and it can be used on another object. There are also temporary copies of objects and the subspace’s crew list.',
+        'You can make an NPC out of your own Matia: it walks a route, sits down and plays emotes. Objects move smoothly, and light ones can be kicked around.',
+        'There are templates (edit one - all its copies change), rule recording (move objects around, press «Stop» - get the steps) and ready-made recipes: a door with a key, a lamp, a shop, a quiz, day and night and a whole café.',
+        'And rooms now give out their own achievements, which go into a new profile block, and a leaderboard shows the best players by any variable.',
+      ],
+    },
+  },
+  {
     id: '26w41a',
     version: '26w41a',
     date: '2026-10-06',
