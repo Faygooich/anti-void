@@ -15,13 +15,13 @@ import { KeysDialog } from '../KeysDialog';
 import { touchUI } from '../../game/input/touch';
 import { Icon } from '../icons';
 
-/** The last few entries of Anti-void's guestbook, as a quiet invitation to sign it. */
+/** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
   const app = useApp();
   const { t } = useI18n();
   const [entries, setEntries] = useState<GuestbookEntry[]>([]);
   useEffect(() => {
-    void app.homeGuestbook(3).then(setEntries);
+    void app.homeGuestbook(5).then(setEntries);
   }, [app]);
   if (!entries.length) return null;
   return (

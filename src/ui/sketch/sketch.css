@@ -331,10 +331,15 @@ html.sketchy {
   min-height: 181px;
   margin-top: 13.9px;
   padding: 10px 22px 20px;
-  gap: 10px;
+  /* Five lines fit the card: 6px between them, and the title keeps the template's 10px (6 + 4 below it). */
+  gap: 6px;
+}
+.sketchy .gb-preview > .small {
+  line-height: 1.35;
 }
 .sketchy .gb-preview-title {
   align-self: center;
+  margin-bottom: 4px;
   font-family: var(--font-heading);
   font-size: 12px;
   line-height: normal;

@@ -5,11 +5,12 @@
  */
 const PATHS = {
   close: <path d="M4 4l8 8M12 4l-8 8" />,
+  // The pencil's box is (4..12.5, 3.5..12): moved a quarter unit so its middle is the middle of the grid, as it sits in round signs.
   edit: (
-    <>
+    <g transform="translate(-.25 .25)">
       <path d="M10.5 3.5l2 2L6 12H4v-2z" />
       <path d="M9 5l2 2" />
-    </>
+    </g>
   ),
   undo: (
     <>
@@ -91,19 +92,20 @@ const PATHS = {
       <path d="M8 9V6.5M8 4.5c-.6-.6-.6-1.4 0-2 .6.6.6 1.4 0 2z" />
     </>
   ),
+  // house and people are drawn 3..13.5 / 3.5..13 high: a quarter unit up puts their middle on the grid's (badges are round).
   house: (
-    <>
+    <g transform="translate(0 -.25)">
       <path d="M2.5 7.5L8 3l5.5 4.5" />
       <path d="M4 6.5v7h8v-7M6.5 13.5V10h3v3.5" />
-    </>
+    </g>
   ),
   people: (
-    <>
+    <g transform="translate(0 -.25)">
       <circle cx="6" cy="5.5" r="2" />
       <path d="M2.5 13c0-2.2 1.6-3.8 3.5-3.8s3.5 1.6 3.5 3.8" />
       <circle cx="11" cy="6" r="1.6" />
       <path d="M10.6 9.3c1.7 0 3 1.4 3 3.4" />
-    </>
+    </g>
   ),
   pin: (
     <>

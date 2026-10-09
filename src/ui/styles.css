@@ -2147,6 +2147,7 @@ div.pf-image-frame {
   padding: 0;
   list-style: none;
 }
+/* The circle is 4px wider than its picture on each side: the picture stays centred at any page zoom. */
 .pf-badge {
   position: relative;
   display: grid;
@@ -2154,11 +2155,16 @@ div.pf-image-frame {
   width: 26px;
   height: 26px;
   border-radius: 50%;
+  line-height: 0;
   color: var(--pf-accent, var(--accent-ink));
   background: color-mix(in srgb, var(--pf-accent, var(--accent)) 16%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pf-accent, var(--accent)) 35%, transparent);
-  font-size: 14px;
   cursor: default;
+}
+.pf-badge .icon {
+  display: block;
+  width: 18px;
+  height: 18px;
 }
 .pf-badge:focus-visible {
   outline: 2px solid var(--pf-accent, var(--accent));
@@ -2313,17 +2319,27 @@ div.pf-image-frame {
 }
 .tab-row-signs {
   display: inline-flex;
-  gap: 3px;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
+/* Whole pixels all the way: a circle 4px wider than its picture on each side stays centred at any page zoom
+   (12.1px in 18px used to land half a device pixel off at 125%/150%). */
 .tab-sign {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  font-size: 11px;
+  line-height: 0;
   color: var(--accent-ink);
   background: var(--accent-soft);
+}
+.tab-sign .icon {
+  display: block;
+  width: 14px;
+  height: 14px;
 }
 .tab-sign[data-kind='owner'] {
   color: #9a6a12;
@@ -2334,14 +2350,16 @@ div.pf-image-frame {
   color: #fff;
   background: var(--accent);
 }
+/* Bars 3px wide with a 2px gap, so every bar starts on a whole pixel (1.5px gaps blurred the 2nd and 4th). */
 .tab-ping {
   display: inline-flex;
   align-items: flex-end;
-  gap: 1.5px;
+  gap: 2px;
   height: 14px;
   flex: none;
 }
 .tab-ping i {
+  flex: none;
   width: 3px;
   border-radius: 1px;
   background: var(--line-strong);
