@@ -9,7 +9,7 @@ import type { HitboxMode, HitRect, SubspaceObject } from '../../types/subspace';
 import { Button, Segmented } from '../../ui/primitives/controls';
 import { useAssetUrl } from '../useAssetUrl';
 import { computeAutoRects } from './hitboxCompute';
-import type { ObjectUpdate } from './ObjectEditorPanel';
+import type { ObjectUpdate } from './ObjectTabs';
 
 const PREVIEW = 220;
 /** Drags shorter than this (px) are clicks — they remove the rectangle under the pointer. */

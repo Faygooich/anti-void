@@ -7,6 +7,7 @@ import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import { BODY_PART_IDS } from '../../types/character';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, Segmented } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { nowIso } from '../../utils/timing';
 import { CharacterStage, type StageDemo } from './CharacterStage';
 import { PartPanel, type CharacterUpdate } from './PartPanel';
@@ -57,7 +58,10 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
         {step === 'body' ? (
           <div className="stack-lg">
             <div className="stack-sm">
-              <span className="h3">{t('parts')}</span>
+              <span className="h3 field-label">
+                {t('parts')}
+                <InfoTip id="matiaParts" title={t('parts')} />
+              </span>
               <div className="part-list">
                 {PART_ORDER.map((id) => (
                   <button key={id} type="button" className="part-pill" aria-pressed={id === partId} onClick={() => setPartId(id)}>

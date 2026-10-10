@@ -3,7 +3,8 @@ import { DEFAULT_EDITOR_COLORS, EDITOR_SWATCHES, editorColors, setEditorColors, 
 import { useI18n, type MessageKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
-import { Button } from '../../ui/primitives/controls';
+import { Button, Toggle } from '../../ui/primitives/controls';
+import { helpBadgesShown, setHelpBadgesShown } from '../../ui/primitives/InfoTip';
 
 const MARKERS = ['object', 'spawn', 'matia', 'arrival'] as const;
 
@@ -34,6 +35,7 @@ function ColorRow(props: { label: string; value: string; onChange(v: string): vo
 export function EditorColorsMenu(props: { onClose(): void }) {
   const { t } = useI18n();
   const colors = useStore(editorColors);
+  const helpShown = useStore(helpBadgesShown);
   const ref = useRef<HTMLDivElement>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
@@ -82,6 +84,12 @@ export function EditorColorsMenu(props: { onClose(): void }) {
         <span className="h3">{t('editorColors_panel')}</span>
         <ColorRow label={t('editorColors_accent')} value={colors.accent} onChange={(v) => set('accent', v)} />
         <span className="tiny muted">{t('editorColors_panelHint')}</span>
+      </div>
+      <hr className="divider" />
+      <div className="stack-sm">
+        <span className="h3">{t('help')}</span>
+        <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
+        <span className="tiny muted">{t('helpBadgesHint')}</span>
       </div>
       <div className="row">
         <Button size="sm" variant="ghost" disabled={untouched} onClick={() => setEditorColors({ ...DEFAULT_EDITOR_COLORS })}>

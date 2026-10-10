@@ -8,6 +8,7 @@ import type { SubspaceObject } from '../../types/subspace';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Button } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { useRoomObjects } from './LogicPickers';
 
@@ -80,7 +81,10 @@ export function LogicLogPanel(props: { game: GameSession }) {
   return (
     <section className="logic-log card float-in" style={accentVars(accent) as CSSProperties} aria-label={t('logTitle')}>
       <div className="row">
-        <strong className="small grow">{t('logTitle')}</strong>
+        <strong className="small grow field-label">
+          {t('logTitle')}
+          <InfoTip id="logicLog" />
+        </strong>
         {lines.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => client.logicLog.set([])}>
             {t('logClear')}

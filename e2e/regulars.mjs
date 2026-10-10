@@ -6,6 +6,7 @@
 //   BASE=http://127.0.0.1:5192/ node e2e/regulars.mjs          HEADED=1 to watch
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { placeRecipe } from './lib/recipes.mjs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5192/';
 const OUT = 'e2e/out/regulars';
@@ -77,8 +78,8 @@ const goTo = (x, z) => page.evaluate((x, z) => window.__antiVoid.game.player.tel
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
-if (!(await page.$('.recipes-title'))) await clickText('Новый объект');
-await clickText('Кафе целиком', '.profile-card');
+await clickText('Полный', '.editor-mode button');
+await placeRecipe(page, 'cafe');
 await sleep(1500);
 const achievements = await page.evaluate(`${C}.state.subspace.achievements`);
 log('achievements:', achievements.map((a) => a.name).join(', '));
@@ -87,7 +88,7 @@ const board = await byName('Постоянные гости');
 if (!board?.board || board.board.name !== 'капучино_всего') fail(`no board: ${JSON.stringify(board?.board)}`);
 
 // The achievements window.
-await clickText("Достижения", ".object-panel button");
+await page.click('.object-panel button[aria-label="Достижения"]');
 await page.waitForSelector('.ach-row', { timeout: 5000 });
 await sleep(500);
 await shot('01-achievements-window');
@@ -105,6 +106,7 @@ await shot('02-board-form');
 const counter = await byName('Стойка');
 await page.evaluate((id) => window.__antiVoid.game.select(id), counter.id);
 await sleep(800);
+await clickText('Поведение', '.editor-tabs-row button'); // the rules live on the card's «Поведение» tab
 const summary = await page.evaluate(() => [...document.querySelectorAll('.rule-summary')].map((b) => b.textContent).join(' | '));
 if (!summary.includes('выдать достижение «Выпил 10 капучино»')) fail(`no sentence with the achievement: ${summary.slice(0, 300)}`);
 

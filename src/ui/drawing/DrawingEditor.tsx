@@ -6,6 +6,7 @@ import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
 import { Button, Note, Segmented } from '../primitives/controls';
+import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPopover } from './ColorPicker';
@@ -702,7 +703,10 @@ export const DrawingEditor = forwardRef<
       )}
       {(tool === 'eraser' || tool === 'fill') && (
         <div className="draw-bar">
-          <span className="tiny muted">{t('drawEdges')}</span>
+          <span className="tiny muted field-label">
+            {t('drawEdges')}
+            <InfoTip id="drawEdges" title={t('drawEdges')} />
+          </span>
           <Segmented<'smooth' | 'pixels'>
             value={(tool === 'eraser' ? settings.eraserPixels : settings.fillPixels) ? 'pixels' : 'smooth'}
             options={[
@@ -715,7 +719,10 @@ export const DrawingEditor = forwardRef<
       )}
       {toolSmooths(tool) && tool !== 'pixel' && !(tool === 'eraser' && settings.eraserPixels) && (
         <div className="draw-bar">
-          <span className="tiny muted">{t('drawSmoothing')}</span>
+          <span className="tiny muted field-label">
+            {t('drawSmoothing')}
+            <InfoTip id="drawSmoothing" title={t('drawSmoothing')} />
+          </span>
           <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
         </div>
       )}

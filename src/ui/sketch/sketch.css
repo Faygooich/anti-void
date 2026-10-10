@@ -108,6 +108,23 @@ html.sketchy {
   --focus-ink: var(--pf-text);
 }
 
+/* The help badge: a small drawn ring; its card is a paper plate like the others. */
+.sketchy .info-tip {
+  --sk-r: 999px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .info-tip:hover,
+.sketchy .info-tip[aria-expanded='true'] {
+  --sk-stroke: var(--ink);
+}
+.sketchy .info-tip[aria-expanded='true'] {
+  --sk-fill: var(--accent-soft);
+}
+.sketchy .info-card {
+  --sk-r: 22px;
+}
+
 /* ── buttons ──────────────────────────────────────────────────── */
 .sketchy .btn {
   --sk-r: 999px;

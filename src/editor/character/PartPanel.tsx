@@ -9,6 +9,7 @@ import type { BodyPartData, BodyPartId, CharacterData, FrameState } from '../../
 import { FRAME_STATES } from '../../types/character';
 import { DropZone } from '../../ui/dnd';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { checkSheet, inspectImage } from '../imageValidation';
 import { useAssetUrl } from '../useAssetUrl';
@@ -148,8 +149,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
       {SYMMETRIC_PARTS.includes(partId) && bone.pair && (
         <div className="stack-sm">
-          <Toggle label={t(mirrorKey)} checked={mirrored} onChange={setMirror} />
-          <span className="tiny muted">{t('mirrorHint')}</span>
+          <Toggle label={t(mirrorKey)} help={['mirrorHint']} checked={mirrored} onChange={setMirror} />
         </div>
       )}
 
@@ -158,7 +158,10 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       ) : (
         <>
           <div className="stack-sm">
-            <span className="h3">{t('imageSize')}</span>
+            <span className="h3 field-label">
+              {t('imageSize')}
+              <InfoTip id={['imageSizeHint']} title={t('imageSize')} />
+            </span>
             <div className="row">
               <NumberField label={t('width')} value={part.sprite.frameWidth} min={PART_PIXEL_LIMITS.min} max={PART_PIXEL_LIMITS.max} step={1} onChange={(v) => setSprite({ frameWidth: Math.round(v) })} />
               <span className="muted" style={{ marginTop: 18 }}>
@@ -169,7 +172,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 px
               </span>
             </div>
-            <span className="tiny muted">{t('imageSizeHint')}</span>
           </div>
 
           <DropZone className="row" kinds={['image']} disabled={busy} hint={t('dropImage')} onFiles={([f]) => void uploadFile(f!)} onReject={() => setProblem({ reason: 'unreadable' })}>
@@ -218,7 +220,10 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
       <div className="stack-sm">
         <div className="row">
-          <span className="h3 grow">{t('offset')}</span>
+          <span className="h3 grow field-label">
+            {t('offset')}
+            <InfoTip id="partOffset" title={t('offset')} />
+          </span>
           {(offset.x !== 0 || offset.y !== 0) && (
             <Button size="sm" variant="ghost" onClick={() => setPart({ offset: { x: 0, y: 0 } })}>
               {t('reset')}

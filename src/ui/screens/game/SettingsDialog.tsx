@@ -6,6 +6,7 @@ import type { RoomClient } from '../../../network/RoomClient';
 import type { AccessMode, RoomMember } from '../../../types/room';
 import { useStore } from '../../hooks';
 import { Button, Note, Segmented, Toggle } from '../../primitives/controls';
+import { InfoTip } from '../../primitives/InfoTip';
 import { hasGuestbookObject } from '../../../model/subspace';
 import { Dialog } from '../../primitives/Dialog';
 import { Icon } from '../../icons';
@@ -90,11 +91,13 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
             <input className="input" value={name} maxLength={64} onChange={(e) => setName(e.target.value)} />
           </label>
           <label className="field">
-            <span>{t('roomHandle')}</span>
+            <span className="field-label">
+              {t('roomHandle')}
+              <InfoTip id={['handleChangeHint']} title={t('roomHandle')} />
+            </span>
             <input className="input mono" value={handle} maxLength={32} onChange={(e) => setHandle(e.target.value.replace(/^@+/, ''))} />
           </label>
         </div>
-        <span className="tiny muted">{t('handleChangeHint')}</span>
         <div className="row-wrap">
           <Button size="sm" variant="primary" disabled={!handleOk || !name.trim() || (name === settings.name && handle === settings.handle)} onClick={() => client.updateSettings({ name, handle })}>
             {t('save')}
@@ -103,18 +106,22 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
         </div>
 
         <hr className="divider" />
-        <span className="h3">{t('accessTitle')}</span>
+        <span className="h3 field-label">
+          {t('accessTitle')}
+          <InfoTip id={[`accessHint_${settings.access}` as MessageKey]} title={t('accessTitle')} />
+        </span>
         <Segmented<AccessMode> value={settings.access} onChange={(access) => client.updateSettings({ access })} options={ACCESS.map((a) => ({ value: a, label: t(`access_${a}` as MessageKey) }))} />
-        <span className="tiny muted">{t(`accessHint_${settings.access}` as MessageKey)}</span>
 
         {!IS_PAGES && (
           <>
-            <Toggle label={t('openWhenAway')} checked={settings.openWhenAway} onChange={(openWhenAway) => client.updateSettings({ openWhenAway })} />
-            <span className="tiny muted">{settings.openWhenAway ? t('openWhenAwayOn') : t('openWhenAwayOff')}</span>
+            <Toggle label={t('openWhenAway')} help={[settings.openWhenAway ? 'openWhenAwayOn' : 'openWhenAwayOff']} checked={settings.openWhenAway} onChange={(openWhenAway) => client.updateSettings({ openWhenAway })} />
           </>
         )}
 
-        <span className="h3">{t('roomPassword')}</span>
+        <span className="h3 field-label">
+          {t('roomPassword')}
+          <InfoTip id={['passwordHint']} title={t('roomPassword')} />
+        </span>
         <div className="row">
           <input className="input" type="password" value={password} placeholder={settings.hasPassword ? t('passwordIsSet') : t('passwordNotSet')} onChange={(e) => setPassword(e.target.value)} />
           <Button
@@ -133,7 +140,6 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
             </Button>
           )}
         </div>
-        <span className="tiny muted">{t('passwordHint')}</span>
 
         {settings.access === 'whitelist' && (
           <>
@@ -143,15 +149,19 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
           </>
         )}
 
-        <span className="h3">{t('editors')}</span>
+        <span className="h3 field-label">
+          {t('editors')}
+          <InfoTip id={['editorsHint']} title={t('editors')} />
+        </span>
         <MemberList members={settings.editors} empty="editorsEmpty" action={t('remove')} onAction={(m) => client.moderate('removeEditor', m)} />
         <AddMember onAdd={(n) => client.updateSettings({ editors: [...names(settings.editors), n] })} />
-        <span className="tiny muted">{t('editorsHint')}</span>
 
-        <span className="h3">{t('crew')}</span>
+        <span className="h3 field-label">
+          {t('crew')}
+          <InfoTip id={['crewHint']} title={t('crew')} />
+        </span>
         <MemberList members={settings.crew ?? []} empty="crewEmpty" action={t('remove')} onAction={(m) => client.updateSettings({ crew: names(settings.crew ?? []).filter((id) => id !== m.id) })} />
         <AddMember onAdd={(n) => client.updateSettings({ crew: [...names(settings.crew ?? []), n] })} />
-        <span className="tiny muted">{t('crewHint')}</span>
 
         <hr className="divider" />
         <span className="h3">{t('chat')}</span>
@@ -160,8 +170,7 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
         <MemberList members={settings.mutes} empty="mutesEmpty" action={t('chatUnmuteRoom')} onAction={(m) => client.moderate('unmute', m)} />
 
         <span className="h3">{t('guestbook')}</span>
-        <Toggle label={t('guestbookEnabled')} checked={settings.guestbookEnabled} onChange={(guestbookEnabled) => client.updateSettings({ guestbookEnabled })} />
-        <span className="tiny muted">{t('guestbookHint')}</span>
+        <Toggle label={t('guestbookEnabled')} help={['guestbookHint']} checked={settings.guestbookEnabled} onChange={(guestbookEnabled) => client.updateSettings({ guestbookEnabled })} />
         {settings.guestbookEnabled && !hasGuestbookObject(client.state.subspace) && (
           <div>
             <Button size="sm" onClick={props.onPlaceGuestbook}>

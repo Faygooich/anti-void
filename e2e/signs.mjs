@@ -5,6 +5,7 @@
 //   BASE=http://127.0.0.1:5196/ node e2e/signs.mjs          HEADED=1 to watch
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { placeRecipe } from './lib/recipes.mjs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173/';
 const OUT = 'e2e/out/signs';
@@ -93,8 +94,8 @@ await sleep(1500);
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
-if (!(await page.$('.recipes-title'))) await clickText('Новый объект');
-await clickText('Кафе целиком', '.profile-card');
+await clickText('Полный', '.editor-mode button');
+await placeRecipe(page, 'cafe');
 await sleep(1500);
 const template = (await objects()).find((o) => o.sign && !o.board);
 if (!template) throw new Error('no sign in the café recipe');

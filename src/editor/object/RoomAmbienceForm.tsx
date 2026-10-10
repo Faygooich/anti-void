@@ -30,7 +30,6 @@ function FogEditor(props: { fog: AmbienceFog; onChange(fog: AmbienceFog): void }
           <ColorField label={t('field_color')} value={fog.color} auto={t('color_sky')} onChange={(color) => onChange({ ...fog, color })} />
           <Slider label={t('field_density')} value={fog.density} min={0} max={1} step={0.01} format={percent} onChange={(density) => onChange({ ...fog, density })} />
           <Slider label={t('field_fogNear')} value={fog.near} min={0} max={20} step={0.5} format={(v) => String(v)} onChange={(near) => onChange({ ...fog, near })} />
-          <span className="tiny muted">{t('fogHint')}</span>
         </>
       )}
     </div>
@@ -46,7 +45,6 @@ function LightEditor(props: { light: AmbienceLight; onChange(light: AmbienceLigh
       <ColorField label={t('field_tint')} value={light.tint} onChange={(tint) => onChange({ ...light, tint: tint ?? '#ffffff' })} />
       <Slider label={t('field_vignette')} value={light.vignette} min={0} max={1} step={0.01} format={percent} onChange={(vignette) => onChange({ ...light, vignette })} />
       <Toggle label={t('ambienceSkyDims')} checked={light.sky} onChange={(sky) => onChange({ ...light, sky })} />
-      <span className="tiny muted">{t('lightHint')}</span>
     </div>
   );
 }
@@ -116,14 +114,13 @@ export function RoomAmbienceForm(props: { game: GameSession; assets: AssetStore 
 
   return (
     <div className="stack-sm">
-      <span className="tiny muted">{t('ambienceHint')}</span>
-      <Section title={t('ambience_light')} defaultOpen>
+      <Section title={t('ambience_light')} help="ambienceLight" defaultOpen>
         <LightEditor light={draft.light} onChange={(light) => set({ ...draft, light })} />
       </Section>
-      <Section title={t('ambience_fog')}>
+      <Section title={t('ambience_fog')} help="ambienceFog">
         <FogEditor fog={draft.fog} onChange={(fog) => set({ ...draft, fog })} />
       </Section>
-      <Section title={t('ambience_particles')}>
+      <Section title={t('ambience_particles')} help="ambienceParticles">
         <ParticlesEditor particles={draft.particles} onChange={(particles) => set({ ...draft, particles })} assets={props.assets} />
       </Section>
     </div>

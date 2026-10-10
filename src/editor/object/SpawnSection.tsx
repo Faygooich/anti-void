@@ -64,13 +64,12 @@ export function SpawnSection(props: { game: GameSession; edit: SpawnEdit }) {
   const { spawn, set } = props.edit;
   const room = props.game.session.client.state.subspace.room;
   return (
-    <Section title={t('section_spawn')} defaultOpen>
+    <Section title={t('section_spawn')} help="spawn" defaultOpen>
       <PickButton game={props.game} what="floor" tone="spawn" label={t('setSpawn')} onPick={(p) => p.kind === 'floor' && set({ x: round(p.x), y: round(p.z) })} />
       <div className="grid-2">
         <NumberField label="X" value={spawn.x} min={-room.width / 2} max={room.width / 2} step={0.1} onChange={(x) => set({ ...spawn, x })} />
         <NumberField label="Z" value={spawn.y} min={-room.depth / 2} max={room.depth / 2} step={0.1} onChange={(y) => set({ ...spawn, y })} />
       </div>
-      <span className="tiny muted">{t('spawnHint')}</span>
     </Section>
   );
 }

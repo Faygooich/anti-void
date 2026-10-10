@@ -12,7 +12,7 @@ export function ShadowSection(props: { obj: SpatialObject; set(o: SubspaceObject
   const sh = obj.shadow ?? DEFAULT_SHADOW;
   const setShadow = (patch: Partial<ObjectShadow>) => props.set({ ...obj, shadow: { ...sh, ...patch } });
   return (
-    <Section title={t('section_shadow')} right={<span className="tiny muted">{sh.on ? percent(sh.opacity) : t('shadowOff')}</span>}>
+    <Section title={t('section_shadow')} help="shadow" right={<span className="tiny muted">{sh.on ? percent(sh.opacity) : t('shadowOff')}</span>}>
       <Toggle label={t('shadowOn')} checked={sh.on} onChange={(on) => setShadow({ on })} />
       {sh.on && (
         <>
@@ -23,7 +23,6 @@ export function ShadowSection(props: { obj: SpatialObject; set(o: SubspaceObject
             <NumberField label={t('shadowX')} value={sh.x} min={-20} max={20} step={0.05} onChange={(x) => setShadow({ x })} />
             <NumberField label={t('shadowZ')} value={sh.z} min={-20} max={20} step={0.05} onChange={(z) => setShadow({ z })} />
           </div>
-          <span className="tiny muted">{t('shadowHint')}</span>
           {obj.shadow && (
             <Button size="sm" variant="ghost" onClick={() => props.set({ ...obj, shadow: undefined })}>
               {t('shadowReset')}

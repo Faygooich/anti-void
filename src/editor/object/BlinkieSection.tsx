@@ -45,7 +45,7 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
   const raw = action.handle.trim();
 
   return (
-    <Section title={t('blinkieObject')} defaultOpen>
+    <Section title={t('blinkieObject')} help="blinkie" defaultOpen>
       <Segmented
         value={toMenu ? 'menu' : 'subspace'}
         options={[
@@ -54,18 +54,14 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
         ]}
         onChange={(v) => edit({ toMenu: v === 'menu' })}
       />
-      {toMenu ? (
-        <span className="tiny muted">{t('blinkieToMenuHint')}</span>
-      ) : (
+      {toMenu ? null : (
         <>
           <TextField label={t('blinkieTarget')} value={action.handle} maxLength={40} placeholder="@matiya" onChange={(v) => edit({ handle: v })} />
           {raw && !handle ? (
             <Note tone="error">{t('blinkieBadHandle')}</Note>
           ) : handle && missing === handle ? (
             <Note>{t('blinkieMissing')}</Note>
-          ) : (
-            <span className="tiny muted">{t('blinkieTargetHint')}</span>
-          )}
+          ) : null}
           <Toggle label={t('field_customArrival')} checked={action.customArrival} onChange={(customArrival) => edit({ customArrival })} />
           {action.customArrival && (
             <>
@@ -77,7 +73,6 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
               {arrival.elsewhere && <span className="tiny muted">{t('arrivalOtherRoomHint')}</span>}
             </>
           )}
-          <span className="tiny muted">{t('blinkieArrivalHint')}</span>
         </>
       )}
     </Section>

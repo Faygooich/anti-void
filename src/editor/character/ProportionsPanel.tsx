@@ -3,6 +3,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { clampProportions, defaultProportions } from '../../model/character';
 import type { CharacterProportions } from '../../types/character';
 import { Button, Section, Segmented, Slider, TextField } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import type { ArtFacing, CharacterData } from '../../types/character';
 import type { CharacterUpdate } from './PartPanel';
 
@@ -24,7 +25,10 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
         onChange={(v) => update((c) => ({ ...c, name: v }))}
       />
       <div className="stack-sm">
-        <span className="h3">{t('artFacing')}</span>
+        <span className="h3 field-label">
+          {t('artFacing')}
+          <InfoTip id={['artFacingHint']} title={t('artFacing')} />
+        </span>
         <Segmented<ArtFacing>
           value={character.artFacing}
           onChange={(artFacing) => update((c) => ({ ...c, artFacing }))}
@@ -33,10 +37,12 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
             { value: 'right', label: `${t('artFacing_right')} →` },
           ]}
         />
-        <span className="tiny muted">{t('artFacingHint')}</span>
       </div>
       <div className="row">
-        <span className="h3 grow">{t('proportions')}</span>
+        <span className="h3 grow field-label">
+          {t('proportions')}
+          <InfoTip id="matiaProportions" title={t('proportions')} />
+        </span>
         <Button size="sm" variant="ghost" onClick={() => update((c) => ({ ...c, proportions: defaultProportions() }))}>
           {t('reset')}
         </Button>
@@ -60,6 +66,7 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
       <Section title={t('advanced')}>
         <Slider
           label={t('pixelsPerUnit')}
+          help={['pixelsPerUnitHint']}
           value={character.pixelsPerUnit}
           min={PIXELS_PER_UNIT_RANGE.min}
           max={PIXELS_PER_UNIT_RANGE.max}
@@ -67,7 +74,6 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
           format={(v) => String(v)}
           onChange={(v) => update((c) => ({ ...c, pixelsPerUnit: v }))}
         />
-        <span className="tiny muted">{t('pixelsPerUnitHint')}</span>
       </Section>
     </div>
   );

@@ -4,6 +4,7 @@ import { bindsAreDefault, keybinds, keyLabel, resetKeyBinds, setKeyBind, type Ke
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
 import { Button } from './primitives/controls';
+import { InfoTip } from './primitives/InfoTip';
 import { Dialog } from './primitives/Dialog';
 
 type Group = { id: 'move' | 'act' | 'camera' | 'ui' | 'admin'; actions: KeyAction[] };
@@ -115,8 +116,10 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
     <Dialog open={props.open} onClose={capturing ? undefined : props.onClose} label={t('keysTitle')} width={480}>
       <div className="stack">
         <div className="stack-sm">
-          <h2 className="h2">{t('keysTitle')}</h2>
-          <span className="tiny muted">{t('keysIntro')}</span>
+          <h2 className="h2 field-label">
+            {t('keysTitle')}
+            <InfoTip id={['keysIntro']} title={t('keysTitle')} />
+          </h2>
         </div>
         <div className="keys-list scroll">
           {groups.map((g) => (

@@ -11,6 +11,7 @@ import { Dialog } from '../../ui/primitives/Dialog';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Button, Select } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { newId } from '../../utils/random';
 import { Store } from '../../utils/emitter';
@@ -153,7 +154,10 @@ export function AchievementsDialog(props: { game: GameSession; assets: AssetStor
     <Dialog open={open} onClose={close} label={t('achWindow')} width={560}>
       <div className="stack">
         <div className="row">
-          <h2 className="h2 grow">{t('achWindow')}</h2>
+          <h2 className="h2 grow field-label">
+            {t('achWindow')}
+            <InfoTip id="achievements" />
+          </h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} onClick={close}>
             <Icon name="close" />
           </Button>

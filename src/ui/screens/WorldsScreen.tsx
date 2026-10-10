@@ -9,6 +9,7 @@ import { pickFile } from '../../utils/download';
 import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
+import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { UserLink } from '../profile/UserLink';
@@ -187,6 +188,7 @@ export function WorldsScreen() {
               ]}
             />
           )}
+          {!IS_PAGES && <InfoTip id="subspaceTabs" />}
           <select className="input world-sort" value={sort} aria-label={t('sortBy')} title={t('sortBy')} onChange={(e) => app.setSubspaceSort(e.target.value as SubspaceSort)}>
             {SORTS.map((v) => (
               <option key={v} value={v}>

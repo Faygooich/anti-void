@@ -11,6 +11,7 @@ import { debounce } from '../../../utils/timing';
 import { DropZone, useReorder } from '../../dnd';
 import { useStore } from '../../hooks';
 import { Button, Note, Segmented, Slider, Toggle } from '../../primitives/controls';
+import { InfoTip } from '../../primitives/InfoTip';
 import { Icon } from '../../icons';
 
 function useMusic(game: GameSession): SubspaceMusic {
@@ -115,8 +116,9 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
   return (
     <aside className="object-panel music-panel card float-in">
       <div className="row">
-        <h2 className="h2 grow" style={{ fontSize: 17 }}>
+        <h2 className="h2 grow field-label" style={{ fontSize: 17 }}>
           {t('music')}
+          <InfoTip id={['musicHint']} title={t('music')} />
         </h2>
         <Button variant="primary" onClick={props.onClose}>
           {t('done')}
@@ -201,7 +203,6 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
                 {t('add')}
               </Button>
             </div>
-            <span className="tiny muted">{t('musicHint')}</span>
             {problem && <Note tone="error">{t(problem)}</Note>}
           </>
         ) : (

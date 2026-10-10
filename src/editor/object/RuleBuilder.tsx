@@ -5,11 +5,14 @@ import { CONDITION_TYPES, CONDITIONS } from '../../interaction/conditions';
 import type { FieldSpec } from '../../interaction/fields';
 import { actionPhrase, conditionPhrase, ruleSentence, type SentenceWords } from '../../interaction/sentence';
 import { TRIGGER_TYPES, TRIGGERS } from '../../interaction/triggers';
+import { isSimpleRule, SIMPLE_CONDITIONS, SIMPLE_TRIGGERS } from '../../interaction/simple';
 import { LIMITS } from '../../model/schemas';
 import { createRule } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { ActionType, ConditionType, InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, TriggerType } from '../../types/interaction';
 import { Button, NumberField, Segmented, Select, Toggle } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
+import { kindHelp, type HelpId } from '../../i18n/help';
 import type { GameSession } from '../../game/GameSession';
 import type { Achievement, SubspaceObject } from '../../types/subspace';
 import { useAchievements } from './AchievementsUI';
@@ -20,7 +23,7 @@ import { newId } from '../../utils/random';
 import { ActionPoint, isPointAction } from './ActionPoint';
 import { FieldEditor } from './FieldEditor';
 import { EditorGameContext } from './VarsUI';
-import { ActionPicker, signalNames, SignalsContext, TargetField, useRoomObjects, WhoField } from './LogicPickers';
+import { ActionPicker, signalNames, SignalsContext, SimpleContext, TargetField, useRoomObjects, WhoField } from './LogicPickers';
 import { Icon } from '../../ui/icons';
 
 // Registry entries are keyed by type; these helpers re-join what TypeScript splits per type.
@@ -40,8 +43,12 @@ function wide<T extends object>(spec: FieldSpec<T>): boolean {
   return (spec.kind === 'text' && !!spec.multiline) || ['menuButtons', 'route', 'varValue', 'asset', 'varRef', 'objectRef', 'color'].includes(spec.kind);
 }
 
+/** Fields the simple editor leaves out: it has no variables to put into a text. */
+const FULL_ONLY_FIELDS = new Set(['vars']);
+
 function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onChange(v: T): void; assets: AssetStore }) {
-  const specs = props.specs.filter((spec) => shown(spec, props.value));
+  const simple = useContext(SimpleContext);
+  const specs = props.specs.filter((spec) => shown(spec, props.value) && !(simple && FULL_ONLY_FIELDS.has(spec.key)));
   if (!specs.length) return null;
   return (
     <div className="rule-fields">
@@ -54,7 +61,7 @@ function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onCh
   );
 }
 
-/** Short explanations under the steps that aren't obvious from their name. */
+/** Short explanations of the steps that aren't obvious from their name (shown in their «i» cards). */
 const HINTS: Partial<Record<ActionType | ConditionType | TriggerType, MessageKey>> = {
   variable: 'hint_variable',
   setVar: 'hint_setVar',
@@ -98,10 +105,13 @@ const HINTS: Partial<Record<ActionType | ConditionType | TriggerType, MessageKey
   zone: 'hint_zone',
 };
 
-function Hint(props: { type: ActionType | ConditionType | TriggerType }) {
+/** The badge «i» of a kind of trigger, condition or action, beside its picker. */
+function KindTip(props: { prefix: 't' | 'c' | 'a'; type: ActionType | ConditionType | TriggerType; label: string }) {
   const { t } = useI18n();
-  const key = HINTS[props.type];
-  return key ? <span className="tiny muted">{t(key)}</span> : null;
+  const id = kindHelp(props.prefix, props.type);
+  // The kind's own hint (it used to stand under the step) goes into the card after the help.
+  const hint = HINTS[props.type];
+  return id ? <InfoTip id={id} title={props.label} more={hint ? [t(hint)] : undefined} /> : null;
 }
 
 /** Ctrl+C on a rule (or its "Копировать"): a rule to paste into any object, while the tab is open. */
@@ -251,15 +261,20 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
               onChange(actions.filter((_, j) => j !== i));
             }}
             head={
-              <ActionPicker
-                value={a.type}
-                onChange={(type) => {
-                  // A new kind of step keeps whom the old one was for, when it is for the same kind of thing.
-                  const next = ACTIONS[type].create() as InteractionAction;
-                  const keep = ACTION_ADDRESSING[type] === addressing ? { ...(a.target ? { target: a.target } : {}), ...(a.who ? { who: a.who } : {}) } : {};
-                  setAction(i, { ...next, ...keep } as InteractionAction);
-                }}
-              />
+              <div className="row kind-pick">
+                <div className="grow">
+                  <ActionPicker
+                    value={a.type}
+                    onChange={(type) => {
+                      // A new kind of step keeps whom the old one was for, when it is for the same kind of thing.
+                      const next = ACTIONS[type].create() as InteractionAction;
+                      const keep = ACTION_ADDRESSING[type] === addressing ? { ...(a.target ? { target: a.target } : {}), ...(a.who ? { who: a.who } : {}) } : {};
+                      setAction(i, { ...next, ...keep } as InteractionAction);
+                    }}
+                  />
+                </div>
+                <KindTip prefix="a" type={a.type} label={t(ACTIONS[a.type].label)} />
+              </div>
             }
           >
             {addressing === 'object' && (
@@ -275,7 +290,6 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
             {addressing === 'matia' && <WhoField value={a.who} onChange={(who) => setAction(i, { ...a, who })} />}
             <Fields specs={fieldsOf<InteractionAction>(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={props.assets} />
             {isPointAction(a) && <ActionPoint action={a} onChange={(v) => setAction(i, v)} game={props.game} obj={props.obj} />}
-            <Hint type={a.type} />
           </StepRow>
         );
       })}
@@ -290,6 +304,9 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
             <span className="rec-dot" aria-hidden /> {t('recordStart')}
           </Button>
         )}
+        {props.onRecord && actions.length < LIMITS.maxActions && (
+          <InfoTip id="record" title={t('recordStart')} />
+        )}
       </div>
     </div>
   );
@@ -299,6 +316,7 @@ function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: I
   const { t } = useI18n();
   const words = useContext(WordsContext)!;
   const { rule, onChange, assets } = props;
+  const simple = useContext(SimpleContext);
   const rows = useRowKeys(rule.conditions.length);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const set = (conditions: InteractionCondition[]) => onChange({ ...rule, conditions });
@@ -357,15 +375,15 @@ function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: I
                   <Select<ConditionType>
                     label=""
                     value={c.type}
-                    options={CONDITION_TYPES.map((type) => ({ value: type, label: t(CONDITIONS[type].label) }))}
+                    options={(simple ? SIMPLE_CONDITIONS : CONDITION_TYPES).map((type) => ({ value: type, label: t(CONDITIONS[type].label) }))}
                     onChange={(type) => setCondition(i, { ...CONDITIONS[type].create(), ...(c.not ? { not: true } : {}) })}
                   />
                 </div>
+                <KindTip prefix="c" type={c.type} label={t(CONDITIONS[c.type].label)} />
               </div>
             }
           >
             <Fields specs={fieldsOf<InteractionCondition>(CONDITIONS[c.type].fields)} value={c} onChange={(v) => setCondition(i, v)} assets={assets} />
-            <Hint type={c.type} />
           </StepRow>
         );
       })}
@@ -381,11 +399,14 @@ function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: I
 }
 
 /** A part of the rule: its word (Когда, Если, То, Иначе) in the margin, its steps beside it. */
-function Part(props: { word: string; right?: ReactNode; children: ReactNode }) {
+function Part(props: { word: string; right?: ReactNode; children: ReactNode; help?: HelpId }) {
   return (
     <div className="rule-part">
       <div className="rule-part-word">
-        <span>{props.word}</span>
+        <span className="field-label">
+          {props.word}
+          {props.help && <InfoTip id={props.help} title={props.word} />}
+        </span>
         {props.right}
       </div>
       <div className="rule-part-body">{props.children}</div>
@@ -411,6 +432,7 @@ function RuleCard(
   const words = useContext(WordsContext)!;
   const { rule, onChange, assets } = props;
   const open = useStore(openRules).has(rule.id);
+  const simple = useContext(SimpleContext);
   const set = (patch: Partial<InteractionRule>) => onChange({ ...rule, ...patch });
   const [copied, setCopied] = useState(false);
   const row = props.sort.rowProps(props.index);
@@ -474,28 +496,33 @@ function RuleCard(
 
         {open && (
           <div className="rule-body">
-            <Part word={t('ruleWhen')}>
+            <Part word={t('ruleWhen')} help="ruleWhen">
+              <div className="row kind-pick">
+                <div className="grow">
               <Select<TriggerType>
                 label=""
                 value={rule.trigger.type}
-                options={TRIGGER_TYPES.map((type) => ({ value: type, label: t(TRIGGERS[type].label) }))}
+                options={(simple ? SIMPLE_TRIGGERS : TRIGGER_TYPES).map((type) => ({ value: type, label: t(TRIGGERS[type].label) }))}
                 onChange={(type) => set({ trigger: TRIGGERS[type].create() })}
               />
+                </div>
+                <KindTip prefix="t" type={rule.trigger.type} label={t(TRIGGERS[rule.trigger.type].label)} />
+              </div>
               <Fields specs={fieldsOf<InteractionTrigger>(TRIGGERS[rule.trigger.type].fields)} value={rule.trigger} onChange={(trigger) => set({ trigger })} assets={assets} />
-              <Hint type={rule.trigger.type} />
             </Part>
 
-            <Part word={t('ruleIf')}>
+            <Part word={t('ruleIf')} help="ruleIf">
               <ConditionList rule={rule} onChange={onChange} assets={assets} game={props.game} obj={props.obj} />
             </Part>
 
-            <Part word={t('ruleThen')}>
+            <Part word={t('ruleThen')} help="ruleThen">
               <ActionList actions={rule.actions} onChange={(actions) => set({ actions })} assets={assets} game={props.game} obj={props.obj} onRecord={props.onRecord && (() => props.onRecord!('actions'))} />
             </Part>
 
             {rule.else ? (
               <Part
                 word={t('ruleElse')}
+                help="ruleElse"
                 right={
                   <Button
                     size="sm"
@@ -513,7 +540,6 @@ function RuleCard(
                   </Button>
                 }
               >
-                <span className="tiny muted">{t('hint_else')}</span>
                 <ActionList actions={rule.else} onChange={(list) => set({ else: list })} assets={assets} game={props.game} obj={props.obj} onRecord={props.onRecord && (() => props.onRecord!('else'))} />
               </Part>
             ) : (
@@ -525,24 +551,54 @@ function RuleCard(
             )}
 
             <div className="rule-foot">
-              <NumberField label={t('cooldown')} value={rule.cooldown} min={0} max={600} step={0.1} onChange={(v) => set({ cooldown: v })} />
-              <Toggle
-                label={t('sharedCooldown')}
-                checked={!!rule.sharedCooldown}
-                onChange={(on) => {
-                  const next: InteractionRule = { ...rule, sharedCooldown: on };
-                  if (!on) delete next.sharedCooldown;
-                  onChange(next);
-                }}
-              />
+              <NumberField label={t('cooldown')} help="cooldown" value={rule.cooldown} min={0} max={600} step={0.1} onChange={(v) => set({ cooldown: v })} />
+              {!simple && (
+                <Toggle
+                  label={t('sharedCooldown')}
+                  help="sharedCooldown"
+                  checked={!!rule.sharedCooldown}
+                  onChange={(on) => {
+                    const next: InteractionRule = { ...rule, sharedCooldown: on };
+                    if (!on) delete next.sharedCooldown;
+                    onChange(next);
+                  }}
+                />
+              )}
             </div>
-            {rule.sharedCooldown && <span className="tiny muted">{t('hint_sharedCooldown')}</span>}
           </div>
         )}
       </div>
       <button type="button" className="rule-sentence" onClick={() => setRuleOpen(rule.id, !open)}>
         {ruleSentence(rule, words)}
       </button>
+    </div>
+  );
+}
+
+/**
+ * A rule of the full editor seen from the simple one: its sentence, and the way to the full
+ * editor where it can be changed. Nothing in it is lost or rewritten.
+ */
+function LockedRule(props: { rule: InteractionRule; index: number; onOpenFull(): void }) {
+  const { t } = useI18n();
+  const words = useContext(WordsContext)!;
+  const { rule } = props;
+  return (
+    <div className="rule-wrap rule-locked" data-rule-id={rule.id} data-off={!rule.enabled || undefined}>
+      <div className="rule">
+        <div className="rule-head">
+          <strong className="small grow">{rule.name || t('ruleNumber', { n: props.index + 1 })}</strong>
+        </div>
+        <div className="rule-body">
+          <span className="small">{ruleSentence(rule, words)}</span>
+          <span className="tiny muted">{t('ruleFromFull')}</span>
+          <div>
+            <Button size="sm" onClick={props.onOpenFull}>
+              {t('openInFull')}
+            </Button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -615,7 +671,16 @@ export function RuleTools(props: { rules: InteractionRule[]; onChange(rules: Int
  * The rules of one object as cards Когда → Если → То: drag a card (or a step) by its grip, fold a
  * card down to its sentence. Everything it produces is plain JSON.
  */
-export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: InteractionRule[]): void; assets: AssetStore; game: GameSession; obj: SubspaceObject; onRecord?(ruleId: string, branch: RecordBranch): void }) {
+export function RuleBuilder(props: {
+  rules: InteractionRule[];
+  onChange(rules: InteractionRule[]): void;
+  assets: AssetStore;
+  game: GameSession;
+  obj: SubspaceObject;
+  onRecord?(ruleId: string, branch: RecordBranch): void;
+  /** The simple editor: only its steps are offered; other rules show as sentences. */
+  simple?: { onOpenFull(ruleId: string): void };
+}) {
   const { t } = useI18n();
   const { rules, onChange } = props;
   const objects = useRoomObjects(props.game);
@@ -626,6 +691,7 @@ export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: I
 
   return (
     <EditorGameContext.Provider value={props.game}>
+      <SimpleContext.Provider value={!!props.simple}>
       <SignalsContext.Provider value={signals}>
         <WordsContext.Provider value={words}>
           <div
@@ -637,7 +703,10 @@ export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: I
             }}
           >
             {rules.length === 0 && <p className="small muted logic-empty">{t('noRulesWide')}</p>}
-            {rules.map((rule, i) => (
+            {rules.map((rule, i) =>
+              props.simple && !isSimpleRule(rule) ? (
+                <LockedRule key={rule.id} rule={rule} index={i} onOpenFull={() => props.simple!.onOpenFull(rule.id)} />
+              ) : (
               <RuleCard
                 key={rule.id}
                 rule={rule}
@@ -652,10 +721,12 @@ export function RuleBuilder(props: { rules: InteractionRule[]; onChange(rules: I
                 onRemove={() => onChange(rules.filter((_, j) => j !== i))}
                 onRecord={props.onRecord && ((branch) => props.onRecord!(rule.id, branch))}
               />
-            ))}
+              ),
+            )}
           </div>
         </WordsContext.Provider>
       </SignalsContext.Provider>
+      </SimpleContext.Provider>
     </EditorGameContext.Provider>
   );
 }

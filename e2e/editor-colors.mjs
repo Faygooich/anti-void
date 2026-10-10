@@ -143,7 +143,7 @@ const canvas = await page.evaluate(() => {
 await page.mouse.click(canvas.x, canvas.y);
 await sleep(400);
 if (!(await menuOpen())) fail('a click in the room closed the card');
-await page.evaluate(() => document.querySelector('.object-panel h2').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+await page.evaluate(() => document.querySelector('.object-panel .editor-view').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
 await sleep(400);
 if (await menuOpen()) fail('a click in the panel did not close the card');
 await page.evaluate(() => window.__antiVoid.game.select('o_lever'));

@@ -3,6 +3,7 @@ import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Toggle } from '../primitives/controls';
+import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 
 type Result = { tone: 'calm' | 'error'; key: MessageKey } | null;
@@ -79,13 +80,15 @@ export function AccountScreen() {
 
         <hr className="divider" />
         <section className="stack">
-          <span className="h3">{t('changeUsername')}</span>
+          <span className="h3 field-label">
+            {t('changeUsername')}
+            <InfoTip id={['changeUsernameHint']} title={t('changeUsername')} />
+          </span>
           <label className="field">
             <span>{t('username')}</span>
             <input className="input" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
           </label>
           <PasswordInput label={t('currentPassword')} value={namePassword} onChange={setNamePassword} autoComplete="current-password" />
-          <span className="tiny muted">{t('changeUsernameHint')}</span>
           <div>
             <Button disabled={busy || !name.trim() || !namePassword || name === backend?.account.username} onClick={() => void changeName()}>
               {t('changeUsername')}

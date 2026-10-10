@@ -239,6 +239,8 @@ const PATHS = {
       <path d="M7.6 4.9l1-1a2.3 2.3 0 013.3 3.3l-1 1M8.4 11.1l-1 1a2.3 2.3 0 01-3.3-3.3l1-1" />
     </>
   ),
+  // The «i» of a help badge: a pen stroke with a dot over it (its ring is the badge's own outline).
+  info: <path d="M8.2 7.1c-.1 1.6-.4 3-.5 4.6M8.3 4.6v.05" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

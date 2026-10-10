@@ -81,8 +81,11 @@ await page.evaluate(async () => {
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
+await clickText('Полный', '.editor-mode button');
 await page.evaluate(() => window.__antiVoid.game.select('o_box'));
 await sleep(800);
+// The coordinates are on the card's «Место» tab.
+await clickText('Место', '.editor-tabs-row button');
 await shot('01-editor-open');
 
 // A typed X, then Ctrl+Z / Ctrl+Y.
@@ -156,6 +159,7 @@ if ((await selected()) !== null) fail('Esc did not deselect');
 // In a text field Ctrl+Z is the field's own, not the room's.
 await page.evaluate(() => window.__antiVoid.game.select('o_box'));
 await sleep(600);
+await clickText('Вид', '.editor-tabs-row button');
 const before = await depth();
 const nameInput = () => [...document.querySelectorAll('.object-panel label.field')].find((l) => l.querySelector('span')?.textContent.trim() === 'Название')?.querySelector('input');
 if (!(await page.evaluate(`!!(${nameInput})()`))) fail('no name field');
@@ -173,6 +177,8 @@ await blur();
 
 // The room tab: the spawn point typed in, then undone.
 const spawn0 = await page.evaluate(() => window.__antiVoid.screen.get().session.client.state.subspace.spawn);
+await page.evaluate(() => window.__antiVoid.game.select(null)); // the room tab is beside the list
+await sleep(400);
 await clickText('Комната');
 await sleep(600);
 await page.evaluate(() => window.__antiVoid.screen.get().session.client.setSpawn({ x: 3, y: 3 }));

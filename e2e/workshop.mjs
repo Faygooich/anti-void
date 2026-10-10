@@ -1,4 +1,4 @@
-// Логика, фаза 6 «Мастерская» in the real game: the café is placed from its recipe and works from
+// Логика, фаза 6 «Мастерская» in the real game: the café is placed from its recipe (e2e fixture) and works from
 // step 1 to 8 (9 and 10 are the clock and a week: unit tests); the wide logic window with the
 // rules as sentences, the signal map, a recorded rule, linked copies.
 // Uses the Pages edition:
@@ -6,6 +6,7 @@
 //   BASE=http://127.0.0.1:5192/ node e2e/workshop.mjs          HEADED=1 to watch
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { placeRecipe } from './lib/recipes.mjs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5192/';
 const OUT = 'e2e/out/workshop';
@@ -80,15 +81,14 @@ const near = async (name, dz = 0.9) => {
   await sleep(600);
 };
 
-// ── the editor: «+ Новый объект» → «Рецепты» → «Кафе целиком» ──
+// ── the editor in «Полный»; the café from its recipe (now an e2e fixture) ──
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
-if (!(await page.$('.recipes-title'))) await clickText('Новый объект');
-await page.evaluate(() => document.querySelector('.recipes-title')?.scrollIntoView());
+await clickText('Полный', '.editor-mode button');
 await sleep(500);
-await shot('01-recipes');
-await clickText('Кафе целиком', '.profile-card');
+await shot('01-editor-full');
+await placeRecipe(page, 'cafe');
 await sleep(1500);
 const placed = await objects();
 log('placed:', placed.map((o) => o.name).join(', '));
@@ -101,6 +101,7 @@ for (const name of ['монетки', 'заказы', 'выручка', 'вым�
 const counter = await byName('Стойка');
 await page.evaluate((id) => window.__antiVoid.game.select(id), counter.id);
 await sleep(800);
+await clickText('Поведение', '.editor-tabs-row button'); // the rules live on the card's «Поведение» tab
 await clickText('Открыть логику');
 await page.waitForSelector('.logic-window', { timeout: 5000 });
 await sleep(700);
@@ -216,6 +217,7 @@ await shot('06-recorded');
 // ── linked copies: the table becomes a template, one more is placed, a rename reaches both ──
 await page.evaluate((id) => window.__antiVoid.game.select(id), table.id);
 await sleep(800);
+await clickText('Ещё', '.editor-tabs-row button'); // linked copies are on the «Ещё» tab
 await clickText('Сделать шаблоном');
 await sleep(500);
 await clickText('Поставить ещё');
@@ -224,6 +226,7 @@ const tables = (await objects()).filter((o) => o.link);
 if (tables.length !== 2) fail(`linked copies: ${tables.length}`);
 await page.evaluate((id) => window.__antiVoid.game.select(id), tables[1].id);
 await sleep(800);
+await clickText('Вид', '.editor-tabs-row button'); // the name is on the «Вид» tab
 await page.evaluate(() => {
   const input = [...document.querySelectorAll('.object-panel label.field')].find((l) => l.textContent.includes('Название'))?.querySelector('input');
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;

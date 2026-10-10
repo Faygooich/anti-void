@@ -6,6 +6,7 @@ import { useStore } from '../../ui/hooks';
 import type { CharacterData, EmoteId } from '../../types/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { Button } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { ParticleSlots } from './ParticleSlots';
 import type { CharacterUpdate } from './PartPanel';
 
@@ -19,8 +20,10 @@ export function ProfileStep(props: { character: CharacterData; update: Character
   return (
     <div className="stack">
       <div className="stack-sm">
-        <h2 className="h2">{t('characterQuestion')}</h2>
-        <span className="small muted">{t('characterHint')}</span>
+        <h2 className="h2 field-label">
+          {t('characterQuestion')}
+          <InfoTip id={['characterHint']} title={t('characterQuestion')} />
+        </h2>
       </div>
       <div className="stack-sm stagger">
         {profiles.map((p) => (
@@ -37,7 +40,10 @@ export function ProfileStep(props: { character: CharacterData; update: Character
         ))}
       </div>
       <div className="stack-sm">
-        <span className="h3">{t('emotes')}</span>
+        <span className="h3 field-label">
+          {t('emotes')}
+          <InfoTip id="emotes" title={t('emotes')} />
+        </span>
         <div className="row-wrap">
           {active.emotes.map((e) => (
             <Button key={e} size="sm" onClick={() => props.onEmote(e)}>

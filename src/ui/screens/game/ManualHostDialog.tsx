@@ -3,6 +3,7 @@ import { useI18n } from '../../../i18n';
 import type { ManualInvite, NetworkSession } from '../../../network/RoomManager';
 import { copyText } from '../../hooks';
 import { Button, Note } from '../../primitives/controls';
+import { InfoTip } from '../../primitives/InfoTip';
 import { Dialog } from '../../primitives/Dialog';
 
 type Invite = ManualInvite;
@@ -42,8 +43,10 @@ export function ManualHostDialog(props: { open: boolean; session: NetworkSession
   return (
     <Dialog open={props.open} onClose={props.onClose} width={460} label={t('manualTitle')}>
       <div className="stack">
-        <h2 className="h2">{t('manualTitle')}</h2>
-        <span className="small muted">{t('manualExplain')}</span>
+        <h2 className="h2 field-label">
+          {t('manualTitle')}
+          <InfoTip id={['manualExplain']} title={t('manualTitle')} />
+        </h2>
         {!invite ? (
           <div>
             <Button variant="primary" disabled={state === 'making'} onClick={() => void make()}>

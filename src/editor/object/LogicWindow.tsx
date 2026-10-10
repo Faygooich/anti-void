@@ -8,6 +8,7 @@ import type { SubspaceObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Button } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { openRules, RuleBuilder, RuleTools, type RecordBranch } from './RuleBuilder';
 import { signalMapOn } from './SignalMap';
@@ -63,11 +64,15 @@ export function LogicWindow(props: {
       <div className="logic-window-head">
         <div className="grow logic-window-title">
           <h2 className="h2">{obj.name || t('newObject')}</h2>
-          <span className="small muted">{t('logicWindow')}</span>
+          <span className="small muted field-label">
+            {t('logicWindow')}
+            <InfoTip id="logicWindow" />
+          </span>
         </div>
         <Button variant={mapOn ? 'accent' : 'ghost'} className="btn-icon" aria-pressed={mapOn} title={t('signalMap')} aria-label={t('signalMap')} onClick={() => signalMapOn.set(!mapOn)}>
           <Icon name="signals" />
         </Button>
+        <InfoTip id="signalMap" />
         <Button variant="ghost" className="btn-icon" title={t('close')} aria-label={t('close')} onClick={() => logicWindowOpen.set(false)}>
           <Icon name="close" />
         </Button>

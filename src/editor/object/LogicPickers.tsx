@@ -1,8 +1,9 @@
-import { createContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CoordMarker } from '../../game/editor/CoordMarkers';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n } from '../../i18n';
 import { ACTION_SECTION, ACTION_SECTIONS, ACTIONS } from '../../interaction/actions';
+import { SIMPLE_ACTIONS } from '../../interaction/simple';
 import { groupsOf } from '../../model/groups';
 import { LIMITS } from '../../model/schemas';
 import type { ActionType, MatiaTarget, ObjectTarget } from '../../types/interaction';
@@ -11,6 +12,9 @@ import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Button, NumberField, Select } from '../../ui/primitives/controls';
 import { useCoordMarkers } from './useCoordMarkers';
+
+/** True inside the simple editor's rules: the pickers offer only what «Простой» has. */
+export const SimpleContext = createContext(false);
 
 /** The room's objects, kept up to date while the form is open. */
 export function useRoomObjects(game: GameSession): readonly SubspaceObject[] {
@@ -128,7 +132,8 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
   const v = props.value ?? props.fallback;
   const others = objects.filter((o) => o.id !== props.obj.id);
 
-  const kinds: ObjectTarget['kind'][] = ['self', 'object', ...(groups.length ? (['group'] as const) : []), 'tag', ...(props.allowAll ? (['all'] as const) : [])];
+  const simple = useContext(SimpleContext);
+  const kinds: ObjectTarget['kind'][] = simple ? ['self', 'object'] : ['self', 'object', ...(groups.length ? (['group'] as const) : []), 'tag', ...(props.allowAll ? (['all'] as const) : [])];
   const switchTo = (kind: ObjectTarget['kind']) => {
     if (kind === v.kind) return;
     switch (kind) {
@@ -154,7 +159,7 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
 
   return (
     <div className="stack-sm">
-      <Select<ObjectTarget['kind']> label={t('field_target')} value={v.kind} options={kinds.map((k) => ({ value: k, label: t(`target_${k}`) }))} onChange={switchTo} />
+      <Select<ObjectTarget['kind']> label={t('field_target')} help="target" value={v.kind} options={kinds.map((k) => ({ value: k, label: t(`target_${k}`) }))} onChange={switchTo} />
       {v.kind === 'object' && (
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div className="grow">
@@ -208,6 +213,7 @@ export function WhoField(props: { value: MatiaTarget | undefined; onChange(v: Ma
     <div className="stack-sm">
       <Select<MatiaTarget['kind']>
         label={t('field_target')}
+        help="who"
         value={v.kind}
         options={(['trigger', 'near', 'room'] as const).map((k) => ({ value: k, label: t(`who_${k}`) }))}
         onChange={(kind) => props.onChange(kind === 'near' ? { kind, radius: 3 } : { kind })}
@@ -235,7 +241,8 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
 
   const q = query.trim().toLowerCase();
   // In the order ACTION_SECTION lists them: the switches of an object first, then what it does.
-  const found = (Object.keys(ACTION_SECTION) as ActionType[]).filter((type) => !q || t(ACTIONS[type].label).toLowerCase().includes(q));
+  const simple = useContext(SimpleContext);
+  const found = (Object.keys(ACTION_SECTION) as ActionType[]).filter((type) => (!simple || SIMPLE_ACTIONS.includes(type)) && (!q || t(ACTIONS[type].label).toLowerCase().includes(q)));
   const sections = ACTION_SECTIONS.map((s) => ({ section: s, types: found.filter((type) => ACTION_SECTION[type] === s) })).filter((s) => s.types.length);
   const pick = (type: ActionType) => {
     setOpen(false);

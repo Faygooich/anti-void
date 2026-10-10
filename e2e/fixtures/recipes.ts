@@ -1,10 +1,12 @@
-import type { CharacterData } from '../types/character';
-import type { InteractionAction, InteractionCondition, InteractionRule, VarDef, VarScope, VarValue } from '../types/interaction';
-import type { Achievement, SpatialObject, SubspaceObject } from '../types/subspace';
-import { newId } from '../utils/random';
-import { createGlow } from './ambience';
-import { newSign } from './look';
-import { createBoardObject, createLampObject, createSpatialObject } from './subspace';
+// e2e fixture: the logic recipes that used to be in «+ Новый объект» (removed from the game on
+// 2026-10-10). Tests still set the café up from them through e2e/lib/recipes.mjs.
+import type { CharacterData } from '../../src/types/character';
+import type { InteractionAction, InteractionCondition, InteractionRule, VarDef, VarScope, VarValue } from '../../src/types/interaction';
+import type { Achievement, SpatialObject, SubspaceObject } from '../../src/types/subspace';
+import { newId } from '../../src/utils/random';
+import { createGlow } from '../../src/model/ambience';
+import { newSign } from '../../src/model/look';
+import { createBoardObject, createLampObject, createSpatialObject } from '../../src/model/subspace';
 
 export const RECIPE_IDS = ['door', 'lamp', 'shop', 'quiz', 'daynight', 'cafe'] as const;
 export type RecipeId = (typeof RECIPE_IDS)[number];

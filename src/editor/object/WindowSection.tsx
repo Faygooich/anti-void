@@ -3,7 +3,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { SubspaceObject, WallObject } from '../../types/subspace';
 import { Section, Toggle } from '../../ui/primitives/controls';
 import { ImagePicker } from './ImagePicker';
-import type { ObjectUpdate } from './ObjectEditorPanel';
+import type { ObjectUpdate } from './ObjectTabs';
 
 /**
  * Turns a wall object into a window: it cuts a hole in its wall, shaped by an alpha mask. The
@@ -27,18 +27,14 @@ export function WindowSection(props: { obj: WallObject; set(o: SubspaceObject): 
   };
 
   return (
-    <Section title={t('windowSection')} defaultOpen={!!cut}>
+    <Section title={t('windowSection')} help="window" defaultOpen={!!cut}>
       <Toggle label={t('windowCut')} checked={!!cut} onChange={toggle} />
       {cut ? (
         <>
           <ImagePicker assetId={cut.mask} onChange={(mask) => void setMask(mask)} assets={assets} label={t('windowMask')} emptyLabel={t('windowNoMask')} />
           <Toggle label={t('windowInvert')} checked={cut.invert} onChange={(invert) => set({ ...obj, cutout: { ...cut, invert } })} />
-          <span className="tiny muted">{t('windowMaskHint')}</span>
-          <span className="tiny muted">{t('windowFrameHint')}</span>
         </>
-      ) : (
-        <span className="tiny muted">{t('windowCutHint')}</span>
-      )}
+      ) : null}
     </Section>
   );
 }

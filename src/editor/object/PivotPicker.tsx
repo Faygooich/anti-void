@@ -2,6 +2,7 @@ import { useI18n } from '../../i18n';
 import type { Vec2 } from '../../types/character';
 import type { SubspaceObject } from '../../types/subspace';
 import { Slider } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 
 const STOPS = [0, 0.5, 1] as const;
 
@@ -14,7 +15,10 @@ export function PivotPicker(props: { label: string; value: Vec2; onChange(v: Vec
   const { value } = props;
   return (
     <div className="field">
-      <span>{props.label}</span>
+      <span className="field-label">
+        {props.label}
+        <InfoTip id="pivot" title={props.label} more={props.hint ? [props.hint] : undefined} />
+      </span>
       <div className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
         <div className="pivot-grid" role="radiogroup" aria-label={props.label}>
           {[...STOPS].reverse().map((y) =>
@@ -40,7 +44,6 @@ export function PivotPicker(props: { label: string; value: Vec2; onChange(v: Vec
           <Slider label={t('pivotY')} value={value.y} min={0} max={1} step={0.01} onChange={(y) => props.onChange({ ...value, y })} />
         </div>
       </div>
-      {props.hint && <span className="tiny muted">{props.hint}</span>}
     </div>
   );
 }

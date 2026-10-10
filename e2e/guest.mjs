@@ -149,6 +149,8 @@ await shot('04-not-enough');
 // The live variables beside the editor, the list, the rule editor with a variable step.
 await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Редактор')?.click());
 await sleep(1200);
+await page.evaluate(() => [...document.querySelectorAll('.editor-mode button')].find((b) => b.textContent.includes('Полный'))?.click());
+await sleep(400);
 await page.evaluate(() => document.querySelector('.object-panel button[aria-label="Журнал логики"]')?.click());
 await sleep(600);
 await page.evaluate(() => window.__antiVoid.game.select('o_counter'));
@@ -164,6 +166,8 @@ await page.evaluate(() => document.querySelector('.dialog-backdrop button[aria-l
 await sleep(500);
 await page.evaluate(() => window.__antiVoid.game.select('o_counter'));
 await sleep(600);
+await page.evaluate(() => [...document.querySelectorAll('.editor-tabs-row button')].find((b) => b.textContent.includes('Поведение'))?.click()); // the rules are on «Поведение»
+await sleep(400);
 await page.evaluate(() => [...document.querySelectorAll('.object-panel button')].find((b) => b.textContent.includes('Открыть логику'))?.click());
 await sleep(600);
 await page.evaluate(() => [...document.querySelectorAll('.rule-sentence')][1]?.click());
@@ -177,7 +181,7 @@ await sleep(500);
 await shot('08-setvar-step');
 
 // Play as a guest: temporary variables, then back.
-await page.evaluate(() => [...document.querySelectorAll('.object-panel button')].find((b) => b.textContent.includes('Играть как гость'))?.click());
+await page.evaluate(() => document.querySelector('.object-panel button[aria-label="Играть как гость"]')?.click());
 await sleep(1200);
 v = await myVars();
 if (Object.keys(v).length) fail(`a guest test starts with your own variables: ${JSON.stringify(v)}`);

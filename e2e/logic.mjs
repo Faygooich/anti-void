@@ -148,10 +148,14 @@ if (!lines.includes('o_counter:order:resumed')) fail('no "resumed" in the log');
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
+await page.evaluate(() => [...document.querySelectorAll('.editor-mode button')].find((b) => b.textContent.includes('Полный'))?.click());
+await sleep(400);
 await page.evaluate(() => window.__antiVoid.game.select('o_counter'));
 await sleep(800);
 await page.evaluate(() => document.querySelector('.object-panel button[aria-label="Журнал логики"]')?.click());
 await sleep(500);
+await page.evaluate(() => [...document.querySelectorAll('.editor-tabs-row button')].find((b) => b.textContent.includes('Поведение'))?.click()); // the rules are on «Поведение»
+await sleep(400);
 await clickText('Открыть логику');
 await page.evaluate(() => document.querySelector('.rule-sentence')?.click());
 await sleep(600);

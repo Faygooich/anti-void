@@ -7,6 +7,7 @@ import { downloadBlob, safeFileName } from '../../../utils/download';
 import { Store } from '../../../utils/emitter';
 import { useStore } from '../../hooks';
 import { Button, Segmented, Slider, Toggle } from '../../primitives/controls';
+import { InfoTip } from '../../primitives/InfoTip';
 import { Dialog } from '../../primitives/Dialog';
 
 /** The menu opens the dialog through this; it lives above the HUD so hiding the interface keeps a recording going. */
@@ -184,7 +185,10 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
       )}
       <Dialog open={open} onClose={busy ? undefined : close} label={t('takeScreenshot')} width={440}>
         <div className="stack">
-          <h2 className="h2">{t('takeScreenshot')}</h2>
+          <h2 className="h2 field-label">
+            {t('takeScreenshot')}
+            <InfoTip id={['shotLocal']} title={t('takeScreenshot')} />
+          </h2>
           {shot ? (
             <>
               <img className="shot-preview" src={shot.url} alt="" />
@@ -250,7 +254,7 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
               </span>
               <Toggle label={t('shotLabels')} checked={settings.labels} onChange={(labels) => change({ labels })} />
               <Toggle label={t('shotHideMatias')} checked={settings.hideMatias} onChange={(hideMatias) => change({ hideMatias })} />
-              <span className="tiny muted">{failed ? t('shotFailed') : settings.kind === 'gif' ? t('gifRecordHint') : t('shotLocal')}</span>
+              {failed ? <span className="tiny muted">{t('shotFailed')}</span> : settings.kind === 'gif' && <span className="tiny muted">{t('gifRecordHint')}</span>}
               <div className="row-wrap">
                 {settings.kind === 'photo' ? (
                   <>

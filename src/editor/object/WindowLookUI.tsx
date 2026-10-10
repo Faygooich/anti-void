@@ -10,6 +10,7 @@ import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
 import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Dialog } from '../../ui/primitives/Dialog';
 import { PromptPreview } from '../../ui/screens/game/PromptPanel';
 import { AchievementCardView } from '../../ui/screens/game/RoomCards';
@@ -85,7 +86,10 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
     <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640}>
       <div className="stack wl-dialog">
         <div className="row">
-          <h2 className="h2 grow">{target?.kind === 'step' ? t('wlStepWindow') : target?.kind === 'achievement' ? t('wlAchWindow') : t('wlWindow')}</h2>
+          <h2 className="h2 grow field-label">
+            {target?.kind === 'step' ? t('wlStepWindow') : target?.kind === 'achievement' ? t('wlAchWindow') : t('wlWindow')}
+            <InfoTip id="windowLook" />
+          </h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} onClick={close}>
             <Icon name="close" />
           </Button>

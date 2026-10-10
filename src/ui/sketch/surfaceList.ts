@@ -32,4 +32,5 @@ export const SURFACES = [
   '.pf-savebar',
   '.draw-zoom',
   '.draw-away',
+  '.info-tip',
 ].join(',');

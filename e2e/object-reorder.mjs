@@ -114,6 +114,8 @@ await sleep(600);
 const selB = await selected();
 const idB = await page.evaluate(() => window.__antiVoid.screen.get().session.client.state.subspace.objects.find((o) => o.name === 'B').id);
 if (selB !== idB) fail(`a click on B selected ${selB}`);
+await page.evaluate(() => window.__antiVoid.game.select(null)); // a picked object's card replaces the list
+await sleep(500);
 
 // A small wobble of the mouse is still a click, not a drag.
 let d = await rowAt('D');
@@ -124,6 +126,8 @@ await page.mouse.up();
 await sleep(600);
 if ((await order()) !== 'BCAD') fail(`a wobbly click reordered: ${await order()}`);
 log('clicks ok');
+await page.evaluate(() => window.__antiVoid.game.select(null)); // a picked object's card replaces the list
+await sleep(500);
 
 // Finger on the grip: D to the top. Pointer events as a touch screen sends them.
 d = await rowAt('D', true);

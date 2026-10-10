@@ -4,6 +4,7 @@
 //   BASE=http://127.0.0.1:5196/ node e2e/achievement-looks.mjs          HEADED=1 to watch
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { placeRecipe } from './lib/recipes.mjs';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5173/';
 const OUT = 'e2e/out/achievement-looks';
@@ -102,8 +103,8 @@ await sleep(1500);
 await clickText('Меню');
 await clickText('Редактор');
 await sleep(1200);
-if (!(await page.$('.recipes-title'))) await clickText('Новый объект');
-await clickText('Кафе целиком', '.profile-card');
+await clickText('Полный', '.editor-mode button');
+await placeRecipe(page, 'cafe');
 await sleep(1500);
 const counter = await byName('Стойка');
 await page.evaluate(`(() => { const c = ${C}; c.setVar('кафе_открыто', true); })()`).catch(() => undefined);
@@ -137,7 +138,7 @@ await page.evaluate((o) => window.__antiVoid.screen.get().session.client.createO
 await sleep(1000);
 
 // ── «Достижения»: the palette in the coffee row gives it its own look (sakura, retro, Lobster) ──
-await clickText('Достижения', '.editor-quick button');
+await page.click('.object-panel button[aria-label="Достижения"]');
 await sleep(800);
 await shot('01-achievements-window', '.dialog');
 await page.evaluate((name) => {

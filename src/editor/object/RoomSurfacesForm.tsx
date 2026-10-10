@@ -93,7 +93,6 @@ function SkyEditor(props: { sky: SkyLook; onChange(sky: SkyLook): void; assets: 
   const { sky, onChange } = props;
   return (
     <div className="stack-sm">
-      <span className="tiny muted">{t('skyHint')}</span>
       <ColorRow color={sky.color} onChange={(color) => onChange({ ...sky, color })} />
       <Segmented<SkyLook['kind']>
         value={sky.kind}
@@ -107,12 +106,10 @@ function SkyEditor(props: { sky: SkyLook; onChange(sky: SkyLook): void; assets: 
       {sky.kind === 'panorama' && (
         <>
           <ImagePicker assetId={sky.panorama} onChange={(panorama) => onChange({ ...sky, panorama })} assets={props.assets} label={t('skyPanorama')} emptyLabel={t('skyNoPicture')} />
-          <span className="tiny muted">{t('skyPanoramaHint')}</span>
         </>
       )}
       {sky.kind === 'cube' && (
         <>
-          <span className="tiny muted">{t('skyCubeHint')}</span>
           {FACE_ORDER.map((face) => {
             const name = t(`skyFace_${face}` as MessageKey);
             return (
@@ -186,15 +183,12 @@ export function RoomSurfacesForm(props: { game: GameSession; assets: AssetStore 
 
   return (
     <div className="stack-sm">
-      <span className="tiny muted">{t('surfacesHint')}</span>
-      <Section title={t('surface_floor')} defaultOpen>
+      <Section title={t('surface_floor')} help="surfaceFloor" defaultOpen>
         <LookEditor look={draft.floor} onChange={(floor) => set({ ...draft, floor })} assets={props.assets} repeatHint="surfaceRepeatHint" />
       </Section>
-      <Section title={t('surface_walls')}>
+      <Section title={t('surface_walls')} help="surfaceWalls">
         <Toggle label={t('surfaceRemoveWalls')} checked={standing.length === 0} onChange={(on) => setRemoved(WALL_IDS, on)} />
-        {standing.length === 0 ? (
-          <span className="tiny muted">{t('surfaceNoWallsHint')}</span>
-        ) : (
+        {standing.length === 0 ? null : (
           <>
             <span className="tiny muted">{t('surfaceStandingWalls')}</span>
             <div className="grid-2">
@@ -218,11 +212,11 @@ export function RoomSurfacesForm(props: { game: GameSession; assets: AssetStore 
           </>
         )}
       </Section>
-      <Section title={t('surface_ceiling')}>
+      <Section title={t('surface_ceiling')} help="surfaceCeiling">
         <Toggle label={t('surfaceRemoveCeiling')} checked={removed('ceiling')} onChange={(on) => setRemoved(['ceiling'], on)} />
         {!removed('ceiling') && <LookEditor look={draft.ceiling} onChange={(ceiling) => set({ ...draft, ceiling })} assets={props.assets} repeatHint="surfaceRepeatHint" />}
       </Section>
-      <Section title={t('surface_sky')}>
+      <Section title={t('surface_sky')} help="surfaceSky">
         <SkyEditor sky={draft.sky} onChange={(sky) => set({ ...draft, sky })} assets={props.assets} />
       </Section>
     </div>

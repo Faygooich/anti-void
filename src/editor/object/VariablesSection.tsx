@@ -71,7 +71,7 @@ export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceOb
     set({ ...obj, localVars: next });
   };
   return (
-    <Section title={t('section_variables')} right={<span className="tiny muted">{localNames.length || ''}</span>}>
+    <Section title={t('section_variables')} help="variables" right={<span className="tiny muted">{localNames.length || ''}</span>}>
       <strong className="small">{t('varsObject')}</strong>
       {localNames.length === 0 && <span className="tiny muted">{t('varNone')}</span>}
       {localNames.map((name) => (
@@ -85,7 +85,6 @@ export function VariablesSection(props: { obj: SubspaceObject; set(o: SubspaceOb
         </div>
       ))}
       <AddVar taken={local} other={shared} full={localNames.length >= LIMITS.maxVars} onAdd={(name) => setLocal(name, 0)} />
-      <span className="tiny muted">{t('varLiveHint')}</span>
     </Section>
   );
 }

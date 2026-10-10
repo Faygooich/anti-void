@@ -494,6 +494,13 @@
   flex: 1;
   min-width: 0;
 }
+/* «Объекты | Комната» across the whole line, each half its own. */
+.editor-tabs .segmented {
+  width: 100%;
+}
+.editor-tabs .segmented > button {
+  flex: 1;
+}
 .keys-head .keys-fixed-note,
 .key-fixed {
   grid-column: 2 / 4;
@@ -597,13 +604,109 @@
   place-items: center;
   color: var(--muted);
 }
-.object-panel-title {
-  margin: 0;
-  font-size: var(--heading-sm);
-  text-wrap: balance;
+/* The editor's head: the mode switch and «Готово»; under it undo/redo and the tools. */
+.editor-head {
+  gap: 8px;
 }
-.object-panel-tools {
+.editor-mode {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.editor-mode .segmented {
+  width: 100%;
+}
+.editor-mode .segmented > button {
+  flex: 1;
+}
+.editor-tools {
+  gap: 2px;
   margin-top: -4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.editor-tools-gap {
+  width: 1px;
+  align-self: stretch;
+  margin: 6px 4px;
+  background: var(--line);
+}
+/* One of the panel's views: the list, a new object's kind, an object's card. It fills the rest. */
+.editor-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.grow-scroll {
+  flex: 1;
+  min-height: 0;
+  /* Fields keep clear of the scrollbar instead of running under it. */
+  padding-right: 6px;
+  margin-right: -6px;
+  scrollbar-gutter: stable;
+}
+/* A short screen (a phone on its side): the head packs tighter so the card keeps some room. */
+@media (max-height: 520px) {
+  .object-panel {
+    gap: 6px;
+  }
+  .editor-tools {
+    margin-top: -2px;
+    padding-bottom: 4px;
+  }
+}
+.editor-view-head {
+  gap: 4px;
+  min-height: 32px;
+}
+.editor-view-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--heading-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.editor-tabs-row .segmented {
+  width: 100%;
+}
+.editor-tabs-row .segmented > button {
+  flex: 1;
+}
+.editor-view-foot {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+/* A group of fields inside a tab: a small heading over them, no fold. */
+.editor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+.editor-group + .editor-group,
+.section + .editor-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.editor-group-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-md, 15px);
+  color: var(--ink);
+}
+/* Badges «i» in the editor's rows keep a little air from what they stand beside. */
+.editor-tabs > .info-tip,
+.editor-view-head > .info-tip,
+.editor-head > .info-tip {
+  margin: 0 4px;
+}
+.kind-pick {
+  gap: 6px;
+  align-items: center;
+}
+.object-kind[data-hidden] {
+  opacity: 0.45;
 }
 /* A temperament's particle with a slot for the owner's own picture. */
 .particle-slot {
@@ -818,6 +921,30 @@ body:has(.logic-window) .logic-log {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+/* Rules inside the narrow card of the simple editor: the word over its steps, not beside them. */
+.simple-rules .rule-body {
+  gap: 12px;
+  padding: 8px 2px 6px;
+}
+.simple-rules .rule-part {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.simple-rules .rule-part-word {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.simple-rules .rule-part-word .btn-icon {
+  margin-left: 0;
+}
+.simple-rules .rule-part-add,
+.simple-rules .rule-foot {
+  padding-left: 0;
+}
+.simple-rules .rule-sentence {
+  padding: 0 4px;
 }
 .rule-part-add,
 .rule-foot {
@@ -1209,12 +1336,6 @@ textarea.input.input-compact.ach-desc {
 .board-value {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-/* «Рецепты» in the list of new objects. */
-.recipes-title {
-  margin-top: 14px;
-  font-size: var(--heading-sm);
 }
 
 /* The signal map: the room's wires drawn over the room while editing. */

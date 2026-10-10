@@ -1,5 +1,18 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Icon } from '../icons';
+import type { HelpRef } from '../../i18n/help';
+import { InfoTip } from './InfoTip';
+
+/** A field's label with its help badge «i», when it has one. */
+function Label(props: { text: ReactNode; help?: HelpRef }) {
+  if (!props.help) return <span>{props.text}</span>;
+  return (
+    <span className="field-label">
+      {props.text}
+      <InfoTip id={props.help} title={typeof props.text === 'string' ? props.text : undefined} />
+    </span>
+  );
+}
 
 type Variant = 'default' | 'primary' | 'accent' | 'ghost';
 type Size = 'sm' | 'md' | 'big';
@@ -22,15 +35,22 @@ export function TextField(props: {
   maxLength?: number;
   multiline?: boolean;
   autoFocus?: boolean;
+  help?: HelpRef;
 }) {
+  // With a badge in the label the field is named by its label alone, not by the badge too, and the
+  // label points at the field: else the badge (the first control inside) would take its clicks.
+  const name = props.help ? props.label : undefined;
+  const id = useId();
   return (
-    <label className="field">
-      <span>{props.label}</span>
+    <label className="field" htmlFor={id}>
+      <Label text={props.label} help={props.help} />
       {props.multiline ? (
-        <textarea className="input" value={props.value} maxLength={props.maxLength} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
+        <textarea id={id} className="input" aria-label={name} value={props.value} maxLength={props.maxLength} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
       ) : (
         <input
+          id={id}
           className="input"
+          aria-label={name}
           value={props.value}
           maxLength={props.maxLength}
           placeholder={props.placeholder}
@@ -45,18 +65,21 @@ export function TextField(props: {
 /**
  * Number input that lets people type freely ("1.", "-") and commits a clamped value on blur/Enter.
  */
-export function NumberField(props: { label: string; value: number; onChange(v: number): void; min: number; max: number; step: number; wide?: boolean }) {
+export function NumberField(props: { label: string; value: number; onChange(v: number): void; min: number; max: number; step: number; wide?: boolean; help?: HelpRef }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const id = useId();
   const commit = (text: string) => {
     const n = Number(text.replace(',', '.'));
     if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, n)));
     setDraft(null);
   };
   return (
-    <label className="field">
-      <span>{props.label}</span>
+    <label className="field" htmlFor={id}>
+      <Label text={props.label} help={props.help} />
       <input
+        id={id}
         className={props.wide ? 'input' : 'input input-num'}
+        aria-label={props.help ? props.label : undefined}
         inputMode="decimal"
         value={draft ?? String(round(props.value, props.step))}
         onChange={(e) => setDraft(e.target.value)}
@@ -95,7 +118,7 @@ function numberIn(text: string): number | null {
  * Range slider whose readout doubles as a number field: type a value in the same units the label shows
  * (degrees, px, percent…) and it commits clamped on blur/Enter; Esc cancels, arrows nudge by one step.
  */
-export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string }) {
+export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string; help?: HelpRef }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   // What the field showed on focus: leaving it untouched (or Esc) must not re-commit a rounded value.
@@ -121,7 +144,14 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   };
   return (
     <div className="slider">
-      <span id={id}>{props.label}</span>
+      {props.help ? (
+        <span className="field-label">
+          <span id={id}>{props.label}</span>
+          <InfoTip id={props.help} title={props.label} />
+        </span>
+      ) : (
+        <span id={id}>{props.label}</span>
+      )}
       <input
         className="slider-value"
         aria-labelledby={id}
@@ -168,21 +198,23 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   );
 }
 
-export function Toggle(props: { label: ReactNode; checked: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+export function Toggle(props: { label: ReactNode; checked: boolean; onChange(v: boolean): void; disabled?: boolean; help?: HelpRef }) {
+  const id = useId();
   return (
-    <label className="toggle" style={props.disabled ? { opacity: 0.5 } : undefined}>
-      <span>{props.label}</span>
-      <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
+    <label className="toggle" htmlFor={id} style={props.disabled ? { opacity: 0.5 } : undefined}>
+      <Label text={props.label} help={props.help} />
+      <input id={id} type="checkbox" aria-label={props.help && typeof props.label === 'string' ? props.label : undefined} checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
       <span className="track" aria-hidden />
     </label>
   );
 }
 
-export function Select<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void }) {
+export function Select<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void; help?: HelpRef }) {
+  const id = useId();
   return (
-    <label className="field">
-      <span>{props.label}</span>
-      <select className="input" value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+    <label className="field" htmlFor={id}>
+      <Label text={props.label} help={props.help} />
+      <select id={id} className="input" aria-label={props.help ? props.label : undefined} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
         {props.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
@@ -232,10 +264,10 @@ export function Segmented<T extends string>(props: { value: T; options: readonly
   );
 }
 
-export function Section(props: { title: string; defaultOpen?: boolean; children: ReactNode; right?: ReactNode }) {
+export function Section(props: { title: string; defaultOpen?: boolean; children: ReactNode; right?: ReactNode; help?: HelpRef }) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   return (
-    <div className="section" data-open={open}>
+    <div className="section" data-open={open} data-help={props.help}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span>{props.title}</span>
         <span className="row">
@@ -243,6 +275,13 @@ export function Section(props: { title: string; defaultOpen?: boolean; children:
           <span className="chev"><Icon name="chevron" /></span>
         </span>
       </button>
+      {/* Beside the head, not in it: a button inside a button is not allowed. */}
+      {props.help && (
+        // Wrapped: a bare button here would be styled as the section's head (`.section > button`).
+        <span className="section-help">
+          <InfoTip id={props.help} title={props.title} />
+        </span>
+      )}
       <div className="section-body">
         <div>
           <div className="section-inner">{open ? props.children : null}</div>

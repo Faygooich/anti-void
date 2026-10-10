@@ -43,6 +43,7 @@
   --z-drawing-pop: 48;
   --z-toast: 50;
   --z-top: 60; /* a dialog over the drawing editor, «turn the phone» */
+  --z-help: 70; /* a help card «i», over whatever it explains */
   --z-drop: 1000; /* a file dragged over the window */
   --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* Buccaneer lacks — @ # … %: those fall back to the next font of the stack. */
@@ -592,6 +593,73 @@ input[type='range']:hover::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* ── help: a badge «i» beside a thing, and the card it opens ── */
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.info-tip {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: -2px 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: color var(--dur-soft) var(--ease-soft), background-color var(--dur-soft) var(--ease-soft);
+}
+.info-tip:hover,
+.info-tip[aria-expanded='true'] {
+  color: var(--ink);
+}
+.info-tip[aria-expanded='true'] {
+  background: var(--accent-soft);
+}
+/* A section's badge sits at the end of its head, after the chevron, clear of the title. */
+.section[data-help] {
+  position: relative;
+}
+.section[data-help] > button {
+  padding-right: 30px;
+}
+.section-help {
+  position: absolute;
+  top: 14px;
+  right: 2px;
+  display: flex;
+}
+.info-card {
+  position: fixed;
+  z-index: var(--z-help);
+  width: min(280px, calc(100vw - 16px));
+  padding: 12px 15px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.info-card-title {
+  font-family: var(--font-heading);
+  font-size: var(--heading-sm);
+  font-weight: 400;
+  line-height: 1.2;
+}
+.info-card-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink-soft);
 }
 
 /* ── notes, errors, toasts ────────────────────────────────── */

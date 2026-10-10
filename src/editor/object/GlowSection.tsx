@@ -13,7 +13,7 @@ export function GlowSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
   const setGlow = (next: ObjectGlow) => props.set({ ...obj, glow: next });
 
   return (
-    <Section title={t('section_glow')} right={glow?.on ? <span className="dot" style={{ background: glow.color }} /> : undefined}>
+    <Section title={t('section_glow')} help="glow" right={glow?.on ? <span className="dot" style={{ background: glow.color }} /> : undefined}>
       <Toggle label={t('glowOn')} checked={!!glow?.on} onChange={(on) => setGlow({ ...(glow ?? createGlow()), on })} />
       {glow && (
         <>
@@ -30,7 +30,6 @@ export function GlowSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
           <Toggle label={t('glowHalo')} checked={glow.halo} onChange={(halo) => setGlow({ ...glow, halo })} />
         </>
       )}
-      <span className="tiny muted">{t('glowHint')}</span>
     </Section>
   );
 }

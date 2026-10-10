@@ -17,7 +17,7 @@ export function BoardSection(props: { obj: SubspaceObject; set(o: SubspaceObject
   const setBoard = (next: ObjectBoard) => props.set({ ...obj, board: next });
   return (
     <EditorGameContext.Provider value={props.game}>
-      <Section title={t('section_board')} defaultOpen>
+      <Section title={t('section_board')} help="board" defaultOpen>
         <VarNameField label={t('boardVar')} scope="player" value={board.name} onChange={(name) => setBoard({ ...board, name })} />
         <TextField label={t('boardTitle')} value={board.title} maxLength={LIMITS.maxAchievementName} onChange={(title) => setBoard({ ...board, title })} />
         <NumberField label={t('boardTop')} value={board.top} min={1} max={LIMITS.maxBoardTop} step={1} wide onChange={(top) => setBoard({ ...board, top: Math.round(top) })} />
@@ -32,7 +32,6 @@ export function BoardSection(props: { obj: SubspaceObject; set(o: SubspaceObject
             ]}
           />
         </div>
-        <span className="tiny muted">{t('boardHint')}</span>
       </Section>
     </EditorGameContext.Provider>
   );

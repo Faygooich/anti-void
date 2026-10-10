@@ -18,6 +18,7 @@ import { pickFile } from '../../utils/download';
 import { copyText, useBusy, useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
+import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fonts';
 import { FrameGuide } from './guides';
@@ -774,7 +775,10 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         </>
       )}
       <hr className="divider" />
-      <span className="h3">{t('profileSecFrame')}</span>
+      <span className="h3 field-label">
+        {t('profileSecFrame')}
+        <InfoTip id={[profile.frame.asset ? 'profileFrameDragHint' : 'profileFrameHint']} title={t('profileSecFrame')} />
+      </span>
       <div className="row-wrap">
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))}>
           {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
@@ -785,7 +789,6 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
           </Button>
         )}
       </div>
-      <span className="tiny muted">{profile.frame.asset ? t('profileFrameDragHint') : t('profileFrameHint')}</span>
       <button type="button" className="link-btn tiny guide-link" onClick={() => setGuide(true)}>
         {t('guideHowTo')}
       </button>
@@ -1105,7 +1108,10 @@ function RoomsBlockView(props: BlocksProps & { block: RoomsBlock; index: number 
             {props.pop === addKey && (
               <Popover onClose={() => props.setPop(null)} className="pf-pop-rooms" anchor={addAnchor}>
                 <div className="stack-sm">
-                  <span className="h3">{t('profileRoomsAdd')}</span>
+                  <span className="h3 field-label">
+                    {t('profileRoomsAdd')}
+                    <InfoTip id={['profileRoomsWho']} title={t('profileRoomsAdd')} />
+                  </span>
                   {!candidates && <span className="small muted">{t('loading')}</span>}
                   {candidates && candidates.length === 0 && <span className="small muted">{t('profileRoomsNone')}</span>}
                   {candidates?.map((s) => (
@@ -1117,7 +1123,6 @@ function RoomsBlockView(props: BlocksProps & { block: RoomsBlock; index: number 
                       </span>
                     </button>
                   ))}
-                  <span className="tiny muted">{t('profileRoomsWho')}</span>
                 </div>
               </Popover>
             )}
@@ -1205,7 +1210,10 @@ function RoomCard(
         {editing && props.pop === coverKey && room && (
           <Popover onClose={() => props.setPop(null)} className="pf-pop-cover" anchor={coverAnchor} align="end">
             <div className="stack-sm">
-              <span className="h3">{t('profileRoomCover')}</span>
+              <span className="h3 field-label">
+                {t('profileRoomCover')}
+                <InfoTip id={['profileRoomCoverHint']} title={t('profileRoomCover')} />
+              </span>
               <div className="row-wrap">
                 <Button
                   size="sm"
@@ -1223,7 +1231,6 @@ function RoomCard(
                   </Button>
                 )}
               </div>
-              <span className="tiny muted">{t('profileRoomCoverHint')}</span>
             </div>
           </Popover>
         )}

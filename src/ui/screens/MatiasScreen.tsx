@@ -8,6 +8,7 @@ import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { Button } from '../primitives/controls';
+import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 
 function MatiaRow(props: { character: CharacterData; active: boolean; selected: boolean; onSelect(): void; onOpen(): void }) {
@@ -53,7 +54,10 @@ export function MatiasScreen() {
             <Button size="sm" variant="ghost" onClick={() => app.home()}>
               {t('back')}
             </Button>
-            <h2 className="h2 grow">{t('myMatias')}</h2>
+            <h2 className="h2 grow field-label">
+              {t('myMatias')}
+              <InfoTip id="myMatias" title={t('myMatias')} />
+            </h2>
           </div>
           <div className="world-list scroll">
             {list.length === 0 && <span className="small muted">{t('noMatiasYet')}</span>}

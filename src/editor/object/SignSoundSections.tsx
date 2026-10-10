@@ -49,12 +49,11 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
     profilePanelBlur: t('signWord_blur'),
   };
   return (
-    <Section title={t('section_sign')} right={sign ? <span className="tiny muted">{t('on')}</span> : undefined}>
+    <Section title={t('section_sign')} help="sign" right={sign ? <span className="tiny muted">{t('on')}</span> : undefined}>
       {!board && <Toggle label={t('signOn')} checked={!!sign} onChange={(on) => setSign(on ? (obj.sign ?? newSign(t('signNewText'))) : null)} />}
       {sign && !board && (
         <>
           <TextField label={t('field_text')} value={sign.text} multiline maxLength={LIMITS.maxText} onChange={(text) => setSign({ ...sign, text })} />
-          <span className="tiny muted">{t('hint_substitutions')}</span>
           <div className="field">
             <span>{t('signAlign')}</span>
             <Segmented<ObjectSign['align']>
@@ -100,7 +99,7 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
           )}
         </>
       )}
-      <span className="tiny muted">{t(board ? 'boardLookHint' : 'signHint')}</span>
+      {board && <span className="tiny muted">{t('boardLookHint')}</span>}
     </Section>
   );
 }
@@ -116,7 +115,7 @@ export function LoopSoundSection(props: { obj: SubspaceObject; set(o: SubspaceOb
     props.set(o);
   };
   return (
-    <Section title={t('section_loop')} right={loop?.on && loop.assetId ? <span className="tiny muted">{t('on')}</span> : undefined}>
+    <Section title={t('section_loop')} help="loopSound" right={loop?.on && loop.assetId ? <span className="tiny muted">{t('on')}</span> : undefined}>
       <Toggle label={t('loopHas')} checked={!!loop} onChange={(on) => setLoop(on ? { ...NEW_LOOP, ...(obj.loop ?? {}) } : null)} />
       {loop && (
         <>
@@ -126,7 +125,6 @@ export function LoopSoundSection(props: { obj: SubspaceObject; set(o: SubspaceOb
           <Slider label={t('loopRadius')} value={loop.radius} min={0.5} max={60} step={0.5} format={(v) => `${v} м`} onChange={(radius) => setLoop({ ...loop, radius })} />
         </>
       )}
-      <span className="tiny muted">{t('loopHint')}</span>
     </Section>
   );
 }

@@ -11,6 +11,7 @@ import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Dialog } from '../../ui/primitives/Dialog';
 import { Button, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { ImagePickField } from './FieldEditor';
 import { SignalsContext, SuggestField, useRoomObjects } from './LogicPickers';
@@ -314,7 +315,10 @@ export function VarDefsDialog(props: { game: GameSession }) {
     <Dialog open={open} onClose={() => varsDialogOpen.set(false)} label={t('varsWindow')} width={520}>
       <div className="stack">
         <div className="row">
-          <h2 className="h2 grow">{t('varsWindow')}</h2>
+          <h2 className="h2 grow field-label">
+            {t('varsWindow')}
+            <InfoTip id="varsWindow" />
+          </h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} onClick={() => varsDialogOpen.set(false)}>
             <Icon name="close" />
           </Button>
