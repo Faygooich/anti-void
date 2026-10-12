@@ -9,7 +9,7 @@
 // nothing and a package.json without dependencies. Amvera then only has to restart the server.
 //
 // The deploy commit keeps the whole source tree and has the source commit as its first parent,
-// so `git log amvera/master..main` and `git show amvera/master:src/config/app.ts` keep working.
+// so `git log mia/master..main` and `git show mia/master:src/config/app.ts` keep working.
 // When the previous deploy isn't in the source's history it becomes the second parent: every
 // push is a fast-forward, never a force push.
 //
@@ -22,7 +22,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const REPO = path.resolve(import.meta.dirname, '..');
-const REMOTE = 'amvera';
+const REMOTE = 'mia';
 const SITE = 'https://anti-void.ru';
 const args = process.argv.slice(2);
 const push = !args.includes('--no-push');
