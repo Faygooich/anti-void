@@ -10,7 +10,7 @@ import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
-import { profileAssetIds, profileSchema, type ProfileData, type ProfileView } from '../model/profile';
+import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
 
 export interface ServerUser {
   id: string;
@@ -134,6 +134,12 @@ function authError(body: { error?: string; reason?: unknown; until?: unknown }):
 export async function fetchHomeGuestbook(serverUrl: string, limit: number): Promise<GuestbookEntry[]> {
   const r = await call<{ entries: GuestbookEntry[] }>(`${serverUrl}/api/guestbook?limit=${limit}`);
   return r.ok ? r.body.entries : [];
+}
+
+/** How these players (by account id) look next to their guestbook entries; an unknown id is simply missing. */
+export async function fetchLooks(serverUrl: string, ids: string[]): Promise<Record<string, UserLook>> {
+  const r = await call<{ looks: Record<string, UserLook> }>(`${serverUrl}/api/looks?ids=${ids.map(encodeURIComponent).join(',')}`);
+  return r.ok ? r.body.looks : {};
 }
 
 /** The account behind a stored token, or null when it expired / was revoked. */

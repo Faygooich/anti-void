@@ -12,6 +12,8 @@ import { useLeaveGuard } from '../drawing/leaveGuard';
 import { UserLink } from '../profile/UserLink';
 import { MentionText } from '../links/AtLink';
 import { renderPortrait } from './portrait';
+import { useAuthorLooks, type AuthorLook } from './looks';
+import { AvatarPicture, frameExtra } from '../profile/AvatarPicture';
 
 /** A guestbook drawing's canvas as shown, px (the PNG is twice that; entries show it this size). */
 const DRAWING_W = 240;
@@ -22,16 +24,33 @@ function when(iso: string, lang: 'ru' | 'en'): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function Entry(props: { entry: GuestbookEntry; assets: AssetStore; canDelete: boolean; onDelete(): void; onVisit(handle: string): void }) {
+function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefined; assets: AssetStore; canDelete: boolean; onDelete(): void; onVisit(handle: string): void }) {
   const { t, lang } = useI18n();
   const e = props.entry;
-  const portrait = useAssetUrl(props.assets, e.portrait);
+  const look = props.look;
+  // Only without a look (no server, a deleted account) the portrait it was written with.
+  const portrait = useAssetUrl(props.assets, look === null ? e.portrait : null);
   const drawing = useAssetUrl(props.assets, e.drawing);
+  const letter = <span>{(e.matiaName || e.username).slice(0, 1).toUpperCase()}</span>;
   return (
     <article className="gb-entry">
-      <div className="gb-portrait" aria-hidden>
-        {portrait ? <img src={portrait} alt="" /> : <span>{(e.matiaName || e.username).slice(0, 1).toUpperCase()}</span>}
-      </div>
+      {look === null ? (
+        <div className="gb-portrait" aria-hidden>
+          {portrait ? <img src={portrait} alt="" /> : letter}
+        </div>
+      ) : (
+        // The author's avatar and frame from their profile, as they are now (empty while asked for).
+        <div className="pf-avatar gb-avatar" data-shape={look?.avatar.shape} style={{ ['--frame-extra' as string]: look ? frameExtra(look.frame) : 0 }} aria-hidden>
+          {look && (
+            <AvatarPicture
+              avatar={look.avatar}
+              frame={look.frame}
+              assets={props.assets}
+              fallback={<span className={`world-icon pf-avatar-matia${look.pixelArt ? ' pixelated' : ''}`}>{look.face ? <img src={look.face} alt="" /> : letter}</span>}
+            />
+          )}
+        </div>
+      )}
       <div className="stack-sm grow" style={{ minWidth: 0, gap: 4 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
           <strong className={e.matiaName ? 'matia-name' : undefined}>{e.matiaName || e.username}</strong>
@@ -71,6 +90,8 @@ export interface GuestbookViewHandle {
 type GuestbookViewProps = {
   entries: GuestbookEntry[];
   assets: AssetStore;
+  /** The server the book lives on: its authors' avatars come from there (none: their old portraits). */
+  serverUrl: string | null;
   selfId: string | null;
   canModerate: boolean;
   /** Null: reading only (not signed in / book closed), with this note. */
@@ -91,7 +112,7 @@ type GuestbookViewProps = {
 export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>(function GuestbookView(props, ref) {
   const { t } = useI18n();
   const [text, setText] = useState('');
-  const [withPortrait, setWithPortrait] = useState(true);
+  const looks = useAuthorLooks(props.serverUrl, props.entries.map((e) => e.authorId), props.assets);
   const [drawingOn, setDrawingOn] = useState(false);
   /** A picture dropped on the form: it goes into the drawing. */
   const [dropped, setDropped] = useState<File | null>(null);
@@ -111,7 +132,7 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
     setBusy(true);
     setMessage(null);
     try {
-      const portraitBlob = withPortrait && props.character ? await renderPortrait(props.character, props.assets) : null;
+      const portraitBlob = props.character ? await renderPortrait(props.character, props.assets) : null;
       const drawingBlob = drawingOn ? await pad.current?.toBlob() : null;
       if (!text.trim() && !drawingBlob) return setMessage({ tone: 'error', key: 'gbEmpty' });
       const portrait = portraitBlob ? (await props.assets.importFile(portraitBlob, 'portrait.png', 'image')).id : null;
@@ -152,7 +173,6 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             onBlur={() => setTyping(false)}
           />
           <div className="row-wrap" style={{ gap: 14 }}>
-            <Toggle label={t('gbWithPortrait')} checked={withPortrait && !!props.character} disabled={!props.character} onChange={setWithPortrait} />
             <Toggle
               label={t('gbDraw')}
               checked={drawingOn}
@@ -191,6 +211,7 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
           <Entry
             key={e.id}
             entry={e}
+            look={looks.get(e.authorId)}
             assets={props.assets}
             canDelete={props.canModerate || e.authorId === props.selfId}
             onDelete={() => props.onDelete(e.id)}

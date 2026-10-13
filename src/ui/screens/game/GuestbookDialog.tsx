@@ -64,6 +64,7 @@ export function GuestbookDialog(props: { game: GameSession }) {
             ref={view}
             entries={book.entries}
             assets={app.persistence.assets}
+            serverUrl={props.game.session.serverUrl}
             selfId={client.selfId}
             canModerate={book.canModerate}
             canWrite={book.enabled}

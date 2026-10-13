@@ -1949,6 +1949,17 @@ button.matia-chip {
   font-weight: 600;
   overflow: hidden;
 }
+/* The author's profile avatar: 56 px, its frame sticks out around it (room kept by .pf-avatar). */
+.pf-avatar.gb-avatar {
+  --pf-avatar-size: 56px;
+  touch-action: auto;
+}
+.gb-avatar .pf-avatar-clip {
+  border-radius: 10px;
+}
+.gb-avatar .world-icon.pf-avatar-matia {
+  font-size: var(--text-lg, 20px);
+}
 .gb-portrait img {
   width: 100%;
   height: 100%;

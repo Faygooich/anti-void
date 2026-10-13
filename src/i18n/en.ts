@@ -1223,7 +1223,6 @@ export const en: Record<MessageKey, string> = {
   homeGuestbook: 'Guestbook',
   homeGuestbookText: 'Leave a trace: a few words, your Matia’s portrait, a doodle and an invitation to your subspace.',
   gbPlaceholder: 'Write something to the hosts...',
-  gbWithPortrait: 'My Matia’s portrait',
   gbDraw: 'Draw',
   gbDrawing: 'Guest’s drawing',
   gbLink: 'Invite them to visit me',

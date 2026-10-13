@@ -6,7 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
-import { achievementHidden, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView } from '../src/model/profile';
+import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
@@ -527,6 +527,18 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           return send(res, 200, { ok: true });
         }
       }
+    }
+
+    // ── how players look next to their guestbook entries (no account needed, like the guestbooks) ──
+    if (parts[0] === 'looks' && !parts[1] && method === 'GET') {
+      const ids = [...new Set((url.searchParams.get('ids') ?? '').split(',').filter(Boolean))].slice(0, LOOKS_MAX);
+      const looks: Record<string, UserLook> = {};
+      for (const id of ids) {
+        if (!db.user(id)) continue;
+        const { avatar, frame } = db.profile(id);
+        looks[id] = { avatar, frame, matia: db.activeMatia(id) };
+      }
+      return send(res, 200, { looks });
     }
 
     // ── the guestbook on Anti-void's main page ──

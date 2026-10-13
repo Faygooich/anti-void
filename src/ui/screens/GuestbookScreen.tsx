@@ -41,6 +41,7 @@ export function GuestbookScreen() {
               ref={view}
               entries={entries}
               assets={app.persistence.assets}
+              serverUrl={app.serverUrl.get()}
               selfId={backend?.account.id ?? null}
               canModerate={!!backend && staff}
               canWrite={!!backend}

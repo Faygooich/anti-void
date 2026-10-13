@@ -21,6 +21,7 @@ import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls'
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fonts';
+import { AvatarPicture, frameExtra } from './AvatarPicture';
 import { FrameGuide } from './guides';
 import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
 import { useLookTheme } from '../looks/LookTheme';
@@ -628,13 +629,10 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
  */
 function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets: AssetStore; editing: Editing | null; onOpen(): void }) {
   const { avatar, frame } = props.profile;
-  const url = useAssetUrl(props.assets, avatar.asset);
-  const frameUrl = useAssetUrl(props.assets, frame.asset);
   const box = useRef<HTMLDivElement>(null);
   const latest = useRef(props);
   latest.current = props;
-  const origin = `${50 + avatar.x * 50}% ${50 + avatar.y * 50}%`;
-  const frameExtra = frame.asset ? (frame.scale - 1) / 2 : 0;
+  const extra = frameExtra(frame);
 
   const patchAvatar = (v: Partial<ProfileData['avatar']>) => {
     const p = latest.current.profile;
@@ -722,21 +720,19 @@ function ProfileAvatar(props: { view: ProfileView; profile: ProfileData; assets:
       className="pf-avatar"
       data-shape={avatar.shape}
       data-editing={!!props.editing || undefined}
-      style={{ ['--frame-extra' as string]: frameExtra }}
+      style={{ ['--frame-extra' as string]: extra }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
-      <div className="pf-avatar-clip">
-        {avatar.asset ? (
-          url && <img src={url} alt="" draggable={false} data-pixelated={avatar.pixelated || undefined} style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
-        ) : (
-          <MatiaAvatar character={props.view.matia} assets={props.assets} className={props.view.matia && spriteSourcePart(props.view.matia, 'head').sprite.pixelArt ? 'pf-avatar-matia pixelated' : 'pf-avatar-matia'} />
-        )}
-      </div>
-      {frameUrl && <img className="pf-frame" src={frameUrl} alt="" draggable={false} data-pixelated={frame.pixelated || undefined} style={{ width: `${frame.scale * 100}%`, height: `${frame.scale * 100}%` }} />}
-      {props.editing && frameUrl && <span className="pf-frame-handle" style={{ right: `${-frameExtra * 100}%`, bottom: `${-frameExtra * 100}%` }} onPointerDown={resizeFrame} aria-hidden />}
+      <AvatarPicture
+        avatar={avatar}
+        frame={frame}
+        assets={props.assets}
+        fallback={<MatiaAvatar character={props.view.matia} assets={props.assets} className={props.view.matia && spriteSourcePart(props.view.matia, 'head').sprite.pixelArt ? 'pf-avatar-matia pixelated' : 'pf-avatar-matia'} />}
+      />
+      {props.editing && frame.asset && <span className="pf-frame-handle" style={{ right: `${-extra * 100}%`, bottom: `${-extra * 100}%` }} onPointerDown={resizeFrame} aria-hidden />}
       {props.editing && <span className="pf-avatar-edit" aria-hidden><Icon name="edit" /></span>}
     </div>
   );

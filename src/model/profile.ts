@@ -331,3 +331,17 @@ export interface ProfileView {
   /** The achievements earned in subspaces, newest first (others don't get the ones hidden). */
   achievements: EarnedAchievement[];
 }
+
+/**
+ * A player as a guestbook entry shows them: their profile's avatar with its frame, as it is now.
+ * Readable without an account, like the guestbooks.
+ */
+export interface UserLook {
+  avatar: ProfileData['avatar'];
+  frame: ProfileData['frame'];
+  /** The Матия they play as now: the avatar until a picture of their own is set. */
+  matia: CharacterData | null;
+}
+
+/** How many players one request for looks asks about. */
+export const LOOKS_MAX = 100;
