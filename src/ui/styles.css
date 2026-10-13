@@ -942,7 +942,7 @@ input[type='range']:hover::-moz-range-thumb {
 }
 .pf-panel .btn:not(.btn-primary) {
   /* White buttons keep the usual dark text whatever text colour the profile chose. */
-  color: var(--text);
+  color: var(--ink);
 }
 /* The avatar and the frame over it. */
 .pf-avatar {
@@ -2093,7 +2093,7 @@ div.pf-image-frame {
   gap: 4px;
   pointer-events: auto;
   background: var(--surface-solid);
-  color: var(--text);
+  color: var(--ink);
   font-family: var(--font);
 }
 .pf-sticker-caption {
