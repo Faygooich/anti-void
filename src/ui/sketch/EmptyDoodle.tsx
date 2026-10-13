@@ -14,7 +14,7 @@ const DOODLES = {
   /** An empty room with its door open: «Сабспейсы» with nothing in the list. */
   room: {
     w: 150,
-    h: 110,
+    h: 101,
     lines: [
       {
         pts: [
@@ -54,17 +54,59 @@ const DOODLES = {
           [100.6, 47.6],
         ],
       },
+    ],
+  },
+  /** A Матия not drawn yet, only her outline: «Мои Матии» with none. */
+  matia: {
+    w: 84,
+    h: 132,
+    lines: [
+      // The head, round from the top, the pen a little past where it began.
+      { pts: Array.from({ length: 27 }, (_, i): Pt => [42 + 19 * Math.cos(-Math.PI / 2 + (i / 24) * Math.PI * 2), 22 + 18 * Math.sin(-Math.PI / 2 + (i / 24) * Math.PI * 2)]) },
+      // The body, a soft box under it.
       {
         pts: [
-          [40, 104],
-          [52, 107],
+          [30, 44],
+          [54, 44],
+          [58, 50],
+          [58, 82],
+          [54, 88],
+          [30, 88],
+          [26, 82],
+          [26, 50],
+          [30, 44],
         ],
-        soft: true,
       },
       {
         pts: [
-          [60, 108],
-          [78, 108],
+          [26, 50],
+          [12, 62],
+          [10, 80],
+        ],
+      },
+      {
+        pts: [
+          [58, 50],
+          [72, 62],
+          [74, 80],
+        ],
+      },
+      {
+        pts: [
+          [34, 88],
+          [32, 126],
+        ],
+      },
+      {
+        pts: [
+          [50, 88],
+          [52, 126],
+        ],
+      },
+      {
+        pts: [
+          [20, 129],
+          [64, 129],
         ],
         soft: true,
       },

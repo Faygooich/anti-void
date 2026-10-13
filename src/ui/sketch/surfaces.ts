@@ -92,6 +92,9 @@ function decorate(el: HTMLElement): void {
   resizes.observe(el);
   // A dialog or a menu is drawn by the pen as it opens (sketch.css holds its float back meanwhile).
   if (el.matches(PEN) && !prefersReducedMotion()) {
+    // `penned` stays for the window's life: it keeps the old float-in off. Taking it off with `pen`
+    // would start the float over again when the pen is done (the window blinked out and floated back).
+    el.dataset.penned = '';
     el.dataset.pen = '';
     setTimeout(() => {
       delete el.dataset.pen;

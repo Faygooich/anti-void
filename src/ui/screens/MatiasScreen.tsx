@@ -10,6 +10,7 @@ import { MatiaAvatar } from '../MatiaAvatar';
 import { Button } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
+import { EmptyDoodle } from '../sketch/EmptyDoodle';
 
 function MatiaRow(props: { character: CharacterData; active: boolean; selected: boolean; onSelect(): void; onOpen(): void }) {
   const app = useApp();
@@ -60,7 +61,6 @@ export function MatiasScreen() {
             </h2>
           </div>
           <div className="world-list scroll">
-            {list.length === 0 && <span className="small muted">{t('noMatiasYet')}</span>}
             {list.map((m) => (
               <MatiaRow key={m.id} character={m} active={m.id === active?.id} selected={m.id === selected} onSelect={() => setSelected(m.id)} onOpen={() => app.editMatia(m.id)} />
             ))}
@@ -101,7 +101,8 @@ export function MatiasScreen() {
               </div>
             </>
           ) : (
-            <span className="small muted">{t('noMatiasYet')}</span>
+            // Where a Матия would stand: one drawn but not yet coloured in, and the words once.
+            <EmptyDoodle kind="matia">{t('noMatiasYet')}</EmptyDoodle>
           )}
         </div>
       </div>

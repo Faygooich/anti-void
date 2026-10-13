@@ -43,6 +43,10 @@ html.sketchy {
 .sketchy .pf-theme .pf-heading {
   font-family: var(--pf-font-heading, var(--font-heading));
 }
+/* A player's page and a look of their own keep the text colour they chose, headings too (not the ink). */
+.sketchy :is(.pf-theme, .look-theme) .h3 {
+  color: inherit;
+}
 
 /* ── the outline ──────────────────────────────────────────────── */
 /* Zero specificity: a class that positions its element (fixed, absolute) wins. */
@@ -77,9 +81,9 @@ html.sketchy {
   -webkit-mask-image: var(--sk-ring-mask);
   mask-image: var(--sk-ring-mask);
 }
-/* A window the pen is drawing as it opens (surfaces.ts sets data-pen): it does not float in, its inside
-   comes once the line has gone round. */
-.sketchy [data-pen].float-in {
+/* A window the pen is drawing as it opens (surfaces.ts sets data-pen while it draws, data-penned for
+   good): it does not float in, its inside comes once the line has gone round. */
+.sketchy [data-penned].float-in {
   animation: none;
 }
 .sketchy [data-pen] > * {
