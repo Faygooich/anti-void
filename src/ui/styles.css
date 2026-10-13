@@ -941,9 +941,8 @@ input[type='range']:hover::-moz-range-thumb {
   color: #fff;
 }
 .pf-panel .btn:not(.btn-primary) {
-  color: var(--pf-text);
-  border-color: color-mix(in srgb, var(--pf-text) 22%, transparent);
-  background: color-mix(in srgb, var(--pf-panel) 60%, transparent);
+  /* White buttons keep the usual dark text whatever text colour the profile chose. */
+  color: var(--text);
 }
 /* The avatar and the frame over it. */
 .pf-avatar {
@@ -2083,6 +2082,7 @@ div.pf-image-frame {
 }
 .pf-sticker-card {
   position: absolute;
+  border-radius: 6px;
   left: 0;
   transform: translateX(-50%);
   width: max-content;
