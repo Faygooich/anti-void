@@ -589,11 +589,11 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                     )}
                   </button>
                 ))}
-                {!openGroup && multi.length < 2 && objects.length > 0 && <span className="tiny muted">{t(editor.multiMode ? 'pickManyHintOn' : touch ? 'selectHintTouch' : 'selectHint')}</span>}
+                {!openGroup && multi.length < 1 && objects.length > 0 && <span className="tiny muted">{t(editor.multiMode ? 'pickManyHintOn' : touch ? 'selectHintTouch' : 'selectHint')}</span>}
                 {!touch && !editor.multiMode && objects.length > 1 && <span className="tiny muted">{t('pickManyHint')}</span>}
               </div>
               {openGroup && <GroupForm game={game} group={openGroup} />}
-              {multi.length > 1 && <MultiPanel game={game} ids={multi} />}
+              {multi.length > 0 && <MultiPanel game={game} ids={multi} />}
             </div>
           )}
         </div>

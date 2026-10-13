@@ -1083,14 +1083,17 @@ export class GameSession {
     const taking = ids.every((i) => now.has(i));
     for (const i of ids) if (taking) now.delete(i);
     else now.add(i);
-    this.pickMany([...now]);
+    this.pickMany([...now], true);
   }
 
-  /** Picks these objects together: none lets go, one opens its form, a whole group opens the group's. */
-  pickMany(ids: readonly string[]): void {
+  /**
+   * Picks these objects together: none lets go, a whole group opens the group's form. One opens its
+   * form, unless `keepOne` (picking with Ctrl or «Выбрать несколько»): then it only stays picked.
+   */
+  pickMany(ids: readonly string[], keepOne = false): void {
     const objects = this.session.client.state.subspace.objects;
     const list = objects.filter((o) => ids.includes(o.id)).map((o) => o.id);
-    if (list.length < 2) return this.select(list[0] ?? null);
+    if (list.length < (keepOne ? 1 : 2)) return this.select(list[0] ?? null);
     const first = objects.find((o) => o.id === list[0]);
     const group = first ? groupOf(objects, first) : null;
     if (group && group.members.length === list.length && group.members.every((o) => list.includes(o.id))) return this.selectGroup(group.id);
@@ -1125,7 +1128,7 @@ export class GameSession {
       else this.select(null);
     } else if (e.multi?.length) {
       const left = e.multi.filter((id) => objects.some((o) => o.id === id));
-      if (left.length !== e.multi.length) this.pickMany(left);
+      if (left.length !== e.multi.length) this.pickMany(left, true);
     }
   }
 

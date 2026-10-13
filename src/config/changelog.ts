@@ -35,6 +35,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Карточка объекта теперь разложена по вкладкам «Вид», «Место» и «Поведение» (в полном есть ещё «Ещё»), так что панель больше не длинная простыня. Рецепты убрал, они мне не понравились.',
         'Почти у всего в игре теперь есть значок «i»: нажимаешь и видишь, что это и зачем. Серые подсказки под полями переехали туда же. Если всё уже знаешь, значки выключаются в меню палитры в редакторе.',
         'Ещё немного подтянул интерфейс: у уведомлений появились значки, кнопки «Эмоции» и «Музыка» обводятся карандашом при наведении, а выбранный вариант в переключателях переезжает. Редактор теперь по умолчанию в цветах игры (сиреневый можно вернуть в его настройках цветов), а в тёмных комнатах подписи интерфейса стали светлыми и читаются.',
+        'И поправил выбор нескольких объектов в списке редактора: пока зажат Ctrl или включено «Выбрать несколько», клик по объекту его просто выделяет, а не открывает.',
       ],
     },
     en: {
@@ -53,6 +54,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'The object’s card is now split into the «Look», «Place» and «Behaviour» tabs (Full adds «More»), so the panel is no longer one long sheet. I took the recipes out, I didn’t like them.',
         'Almost everything in the game now has an «i» badge: press it and see what the thing is and what it is for. The grey hints under the fields moved in there too. If you know it all already, the badges turn off in the palette menu of the editor.',
         'I also tidied up the interface a bit: notifications got little signs, the «Emotes» and «Music» buttons get circled in pencil when you hover them, and the chosen option in switches slides over. The editor now uses the game\'s colours by default (the old lilac is back in its colour settings), and in dark rooms the interface captions turn light and stay readable.',
+        'And fixed picking several objects in the editor’s list: while Ctrl is held or «Select several» is on, a click just selects an object instead of opening it.',
       ],
     },
   },

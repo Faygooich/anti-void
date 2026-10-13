@@ -154,11 +154,13 @@ export function MultiPanel(props: { game: GameSession; ids: readonly string[] })
     <div className="stack-sm float-in">
       <hr className="divider" />
       <strong className="small">{t('pickedCount', { n: countObjects(t, lang, ids.length) })}</strong>
-      <span className="tiny muted">{t('groupWhy')}</span>
+      {ids.length > 1 && <span className="tiny muted">{t('groupWhy')}</span>}
       <div className="row-wrap">
-        <Button size="sm" variant="primary" title="Ctrl+G" onClick={() => groupObjects(game, ids, t('groupBaseName'))}>
-          {t('groupMake')}
-        </Button>
+        {ids.length > 1 && (
+          <Button size="sm" variant="primary" title="Ctrl+G" onClick={() => groupObjects(game, ids, t('groupBaseName'))}>
+            {t('groupMake')}
+          </Button>
+        )}
         <Button size="sm" onClick={() => game.select(null)}>
           {t('groupDeselect')}
         </Button>
@@ -330,7 +332,7 @@ export function useGroupKeys(game: GameSession, active: boolean): void {
         } else if (multi.length > 1) groupObjects(game, multi, base.current);
         return;
       }
-      if (!group && multi.length < 2) return;
+      if (!group && !multi.length) return;
       const ids = group ? group.members.map((o) => o.id) : multi;
       if (mod && e.code === 'KeyD' && group) {
         e.preventDefault();
