@@ -944,6 +944,14 @@ input[type='range']:hover::-moz-range-thumb {
   /* White buttons keep the usual dark text whatever text colour the profile chose. */
   color: var(--ink);
 }
+/* The ghost button has no fill of its own: it sits on the profile and wears the player's text colour. */
+.pf-panel .btn.btn-ghost:not(.btn-primary) {
+  color: var(--pf-text);
+}
+/* The sticker's info card: small corners (the sketch outline takes them from --sk-r). */
+.sketchy .pf-sticker-card.card {
+  --sk-r: 10px;
+}
 /* The avatar and the frame over it. */
 .pf-avatar {
   --pf-avatar-size: 148px;
