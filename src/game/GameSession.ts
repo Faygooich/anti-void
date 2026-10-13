@@ -151,6 +151,8 @@ export class GameSession {
   private stick: { x: number; z: number; run: boolean } | null = null;
   /** While a Blinkie's veil is up the Матия stands still and nothing in the room reacts. */
   private inputLocked = false;
+  /** The transform tool's drag is under way: the editor's marks step aside. */
+  private markersHidden = false;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -723,7 +725,7 @@ export class GameSession {
       lift: this.player.y - ground,
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
-    this.markers.update(this.stores.editor.get().active);
+    this.markers.update(this.stores.editor.get().active && !this.markersHidden);
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
     this.orderDrawing();
 
@@ -1197,6 +1199,30 @@ export class GameSession {
     this.objectPickHandler = handler;
     if (handler) this.setPlacing(null);
     this.stores.editor.update((e) => ({ ...e, objectPickId: handler ? id : null }));
+  }
+
+  /** The transform tool: where an object's picture is this frame (see ObjectLayer.frameOf). */
+  objectFrame(id: string, origin: THREE.Vector3, turn: THREE.Quaternion, size: { w: number; h: number }): boolean {
+    return this.objects.frameOf(id, origin, turn, size);
+  }
+
+  /** The transform tool shows a drag before the room hears of it; `unpreview` gives the room's own back. */
+  previewObjects(objects: readonly SubspaceObject[], land = false): void {
+    this.objects.preview(objects, land);
+  }
+
+  unpreviewObjects(ids: readonly string[]): void {
+    this.objects.unpreview(ids);
+  }
+
+  /** While a drag runs, the editor's marks (a form's dot and label) would point at where the object was: they step aside. */
+  setMarkersHidden(hidden: boolean): void {
+    this.markersHidden = hidden;
+  }
+
+  /** Runs `fn` every frame after the world has moved, right before it is drawn; returns the way to stop. */
+  onFrame(fn: () => void): () => void {
+    return this.engine.add(() => fn());
   }
 
   /** Editor pointers published by `owner` (a form); null or [] takes them away. */

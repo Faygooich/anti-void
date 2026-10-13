@@ -153,6 +153,46 @@ export class ObjectLayer {
     for (const v of this.views.values()) v.selected = this.selected.has(v.id);
   }
 
+  /**
+   * The editor's transform tool: objects shown as a drag has them, before the room hears of it.
+   * Their view goes straight there (no easing, no crouch); the room's next word on them wins.
+   */
+  preview(objects: readonly SubspaceObject[], land = false): void {
+    for (const o of objects) {
+      this.showAs(o, true);
+      // The drag let go: the crouch of a thing put down by hand.
+      if (land) this.views.get(o.id)?.land();
+    }
+  }
+
+  /** Shows `ids` as the room has them again: a drag called off, or an edit that never came back. */
+  unpreview(ids: readonly string[]): void {
+    for (const id of ids) {
+      const o = this.state.getObject(id);
+      if (o) this.showAs(o, true);
+    }
+  }
+
+  private showAs(o: SubspaceObject, quiet: boolean): void {
+    const view = this.views.get(o.id);
+    if (view instanceof WallObjectView && o.kind === 'wall') view.apply(o, quiet);
+    else if (view instanceof SpatialObjectView && o.kind === 'spatial') view.apply(o, quiet);
+    else return;
+    view.settle();
+  }
+
+  /** Where an object's picture is this frame: its turning point, its turn, and its drawn width and height. */
+  frameOf(id: string, origin: THREE.Vector3, turn: THREE.Quaternion, size: { w: number; h: number }): boolean {
+    const v = this.views.get(id);
+    if (!v) return false;
+    v.mesh.updateWorldMatrix(true, false);
+    v.mesh.getWorldPosition(origin);
+    v.mesh.getWorldQuaternion(turn);
+    size.w = Math.abs(v.mesh.scale.x);
+    size.h = Math.abs(v.mesh.scale.y);
+    return true;
+  }
+
   playOnce(id: string): void {
     this.views.get(id)?.playOnce();
   }

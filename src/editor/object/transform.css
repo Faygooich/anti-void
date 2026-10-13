@@ -1,0 +1,183 @@
+/*
+ * The «Трансформация» handles over the room: drawn the template's way, a pen line in ink with the
+ * axis colour inside it (muted, flat, no glow), so they read on a light room and a dark one alike.
+ * X red, Y green, Z blue as in Blender; a handle with no axis of its own is ink around paper.
+ */
+.transform-gizmo {
+  --gz-x: #c25a50;
+  --gz-y: #5d9350;
+  --gz-z: #4b6eae;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.transform-gizmo[data-shown='false'] {
+  visibility: hidden;
+}
+.transform-gizmo[data-dragging] {
+  cursor: grabbing;
+}
+
+.gz-handle {
+  --gz: var(--surface);
+}
+.gz-handle[data-tone='x'] {
+  --gz: var(--gz-x);
+}
+.gz-handle[data-tone='y'] {
+  --gz: var(--gz-y);
+}
+.gz-handle[data-tone='z'] {
+  --gz: var(--gz-z);
+}
+
+.gz-ink,
+.gz-core {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: stroke-width var(--dur-fast, 140ms) var(--ease-soft);
+}
+.gz-ink {
+  stroke: var(--ink);
+  stroke-width: 5.5;
+}
+.gz-core {
+  stroke: var(--gz);
+  stroke-width: 2.6;
+}
+.gz-head {
+  fill: var(--gz);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* The part the mouse takes: wider than the line, unseen. */
+.gz-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: grab;
+}
+.gz-hit-head {
+  fill: transparent;
+  stroke-width: 6;
+  pointer-events: all;
+}
+
+/* The dot in the middle: paper in an ink ring, it moves the object over the floor or its wall. */
+.gz-free .gz-ink {
+  fill: var(--surface);
+  stroke-width: 2;
+}
+.gz-free .gz-core {
+  display: none;
+}
+.gz-free .gz-hit {
+  fill: transparent;
+  stroke-width: 10;
+  pointer-events: all;
+}
+
+.gz-ring .gz-ink {
+  stroke-width: 4.6;
+}
+.gz-ring .gz-core {
+  stroke-width: 2.2;
+}
+.gz-size .gz-head {
+  fill: var(--surface);
+}
+.gz-size[data-tone='x'] .gz-head,
+.gz-size[data-tone='y'] .gz-head {
+  fill: var(--gz);
+}
+.gz-size[data-tone='ink'] .gz-ink {
+  stroke-width: 4;
+}
+
+/* Under the pointer and while dragged: the line grows bolder, nothing glows. */
+.gz-handle:hover .gz-ink,
+.transform-gizmo[data-dragging] .gz-ink {
+  stroke-width: 7.5;
+}
+.gz-handle:hover .gz-core,
+.transform-gizmo[data-dragging] .gz-core {
+  stroke-width: 3.6;
+}
+.gz-free:hover .gz-ink,
+.transform-gizmo[data-dragging] .gz-free .gz-ink {
+  stroke-width: 3;
+}
+.gz-ring:hover .gz-ink,
+.transform-gizmo[data-dragging] .gz-ring .gz-ink {
+  stroke-width: 6.4;
+}
+
+/* A locked object wears a little drawn lock instead of handles; it twitches at G, R or T. */
+.gz-lock-plate {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.gz-lock-icon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gz-lock-body {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.gz-twitch .gz-lock-body {
+  animation: gz-twitch 360ms var(--ease-soft);
+}
+@keyframes gz-twitch {
+  20% {
+    transform: rotate(-14deg);
+  }
+  45% {
+    transform: rotate(10deg);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gz-twitch .gz-lock-body {
+    animation: none;
+  }
+  .gz-ink,
+  .gz-core {
+    transition: none;
+  }
+}
+
+/* What a drag does, in words, at the top of the screen. */
+.transform-readout {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-transform {
+  margin-top: -2px;
+}

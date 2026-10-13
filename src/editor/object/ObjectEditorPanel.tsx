@@ -33,6 +33,9 @@ import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
 import { intoRoom, objectTabs, ObjectTabs, withLock, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
+import { TransformGizmo } from './TransformGizmo';
+import { setTransformMode, setTransformOn, transformTool } from './transformTool';
+import type { TransformMode } from '../../model/transform';
 
 export type { ObjectUpdate } from './ObjectTabs';
 
@@ -107,6 +110,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const accent = useStore(editorColors).accent;
   const mode = useStore(editorMode);
   const full = mode === 'full';
+  const transform = useStore(transformTool);
   const [colorsOpen, setColorsOpen] = useState(false);
   const logOpen = useStore(logicLogOpen);
   const logicOpen = useStore(logicWindowOpen);
@@ -364,6 +368,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       />
     )}
     <RecordBar game={game} update={update} />
+    {!touch && <TransformGizmo game={game} editorMode={mode} />}
     <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties} data-beside-logic={showLogic || undefined} data-editor-mode={mode}>
       <div className="row editor-head">
         <span className="editor-mode">
@@ -410,6 +415,19 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         >
           <Icon name="pin" />
         </Button>
+        {/* A mouse tool: a phone has no handles to aim at so finely, nor G, R, T. */}
+        {!touch && (
+          <Button
+            variant={transform.on ? 'accent' : 'ghost'}
+            className="btn-icon"
+            aria-pressed={transform.on}
+            onClick={() => setTransformOn(!transform.on)}
+            aria-label={t('transformTool')}
+            title={`${t('transformTool')} (G, R, T)`}
+          >
+            <Icon name="transform" />
+          </Button>
+        )}
         {full && (
           <>
             <Button variant={logOpen ? 'accent' : 'ghost'} className="btn-icon" aria-pressed={logOpen} onClick={() => logicLogOpen.set(!logOpen)} aria-label={t('logTitle')} title={t('logTitle')}>
@@ -446,6 +464,25 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </Button>
       </div>
       {colorsOpen && <EditorColorsMenu onClose={() => setColorsOpen(false)} />}
+      {transform.on && !touch && (
+        <div className="stack-sm editor-transform float-in">
+          <div className="row">
+            <span className="grow">
+              <Segmented<TransformMode>
+                value={transform.mode}
+                onChange={setTransformMode}
+                options={[
+                  { value: 'move', label: t('transformMove') },
+                  { value: 'rotate', label: t('transformRotate') },
+                  { value: 'scale', label: t('transformScale') },
+                ]}
+              />
+            </span>
+            <InfoTip id="transform" title={t('transformTool')} />
+          </div>
+          {editor.groupId && transform.mode !== 'move' && <span className="tiny muted">{t('transformGroupMoves')}</span>}
+        </div>
+      )}
 
       {view === 'add' ? (
         <div className="stack-sm editor-view" data-editor-view="add">

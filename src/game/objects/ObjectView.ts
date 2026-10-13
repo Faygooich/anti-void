@@ -156,9 +156,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.drawSlot = { start, width };
   }
 
-  /** Apply new data from the shared state. */
-  apply(object: T): void {
-    const moved = this.placementKey(object) !== this.placementKey(this.object);
+  /** Apply new data from the shared state. `quiet`: a drag in the editor is under way, no crouch on every step. */
+  apply(object: T, quiet = false): void {
+    const moved = !quiet && this.placementKey(object) !== this.placementKey(this.object);
     const g = object.glide;
     const gliding = !!g && g.at !== this.glideAt;
     if (gliding) {
@@ -179,6 +179,18 @@ export abstract class ObjectView<T extends SubspaceObject> {
     if (gliding && this.glideRun) this.glideRun.to = { x: this.px.target, y: this.py.target, z: this.pz.target };
     // A crouch says "put here by hand"; a glide or a walk is its own motion.
     if (moved && !gliding && !object.glide && !object.path) this.squash.impulse(-1.4);
+  }
+
+  /** Straight to where the data says, without the springs' easing: a drag follows the hand. */
+  settle(): void {
+    this.px.snap(this.px.target);
+    this.py.snap(this.py.target);
+    this.pz.snap(this.pz.target);
+  }
+
+  /** The crouch of an object put down by hand, at the end of a drag. */
+  land(): void {
+    this.squash.impulse(-1.4);
   }
 
   /** The glide this frame: 0..1 eased (1 once over or without one). */

@@ -259,6 +259,14 @@ const PATHS = {
       <path d="M7.6 4.9l1-1a2.3 2.3 0 013.3 3.3l-1 1M8.4 11.1l-1 1a2.3 2.3 0 01-3.3-3.3l1-1" />
     </>
   ),
+  // The transform tool: a cross of arrows, the way the handles stand on an object.
+  transform: (
+    <>
+      <path d="M8 1.8v3.6M8 10.6v3.6M1.8 8h3.6M10.6 8h3.6" />
+      <path d="M6.3 3.4L8 1.8l1.7 1.6M6.3 12.6L8 14.2l1.7-1.6M3.4 6.3L1.8 8l1.6 1.7M12.6 6.3L14.2 8l-1.6 1.7" />
+      <circle cx="8" cy="8" r="1.5" />
+    </>
+  ),
   // The «i» of a help badge: a pen stroke with a dot over it (its ring is the badge's own outline).
   info: <path d="M8.2 7.1c-.1 1.6-.4 3-.5 4.6M8.3 4.6v.05" />,
 } as const;
