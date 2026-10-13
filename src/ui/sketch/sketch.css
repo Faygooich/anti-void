@@ -733,7 +733,8 @@ html.sketchy {
 
 /* ── sliders: a straight grey track, and the ink part of it winds like a pen's (a short wave, tiled) ── */
 html.sketchy {
-  --wave-fill: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='36'%20height='6'%20viewBox='0%200%2036%206'%3E%3Cpath%20d='M0%203.28%20L2%203.32%20L4%203.38%20L6%203.41%20L8%203.38%20L10%203.29%20L12%203.22%20L14%203.19%20L16%203.17%20L18%203.07%20L20%202.81%20L22%202.48%20L24%202.24%20L26%202.23%20L28%202.45%20L30%202.79%20L32%203.07%20L34%203.22%20L36%203.28'%20fill='none'%20stroke='%232c2a27'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* One smooth wave per 40px (a sine through quadratic curves), so the tiles join without a kink. */
+  --wave-fill: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='6'%20viewBox='0%200%2040%206'%3E%3Cpath%20d='M0%203%20Q10%201.4%2020%203%20T40%203'%20fill='none'%20stroke='%232c2a27'%20stroke-width='2'%20stroke-linecap='round'/%3E%3C/svg%3E");
 }
 .sketchy input[type='range'] {
   height: 20px;
@@ -748,12 +749,23 @@ html.sketchy {
   border-radius: 0;
   background: linear-gradient(#bcbcbc, #bcbcbc) no-repeat left center / 100% 1.5px;
 }
-/* The wave is a mask, painted with the accent (the editor's own colour inside its panel). */
+/* The wave is a mask, painted with the accent (the editor's own colour inside its panel). Firefox
+   paints the progress over the thumb, up to its middle: the second mask stops the ink at the thumb's
+   edge (half its 16px, 24px on touch, and a pixel of air). */
 .sketchy input[type='range']::-moz-range-progress {
   height: 6px;
   border-radius: 0;
   background: var(--accent);
-  mask: var(--wave-fill) repeat-x left center;
+  mask:
+    var(--wave-fill) repeat-x left center,
+    linear-gradient(to right, #000 calc(100% - 9px), transparent calc(100% - 9px));
+  mask-composite: intersect;
+}
+.sketchy.touch input[type='range']::-moz-range-progress {
+  mask:
+    var(--wave-fill) repeat-x left center,
+    linear-gradient(to right, #000 calc(100% - 13px), transparent calc(100% - 13px));
+  mask-composite: intersect;
 }
 /* In the editor the thumb wears the accent too. */
 .sketchy .object-panel input[type='range']::-webkit-slider-thumb {
