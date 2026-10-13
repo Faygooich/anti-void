@@ -157,6 +157,7 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
               </Button>
             </div>
             <Segmented<MusicMode>
+              className="segmented-even"
               value={music.mode}
               onChange={(mode) => configure({ mode })}
               options={[

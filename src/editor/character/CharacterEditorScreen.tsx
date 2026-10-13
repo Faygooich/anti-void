@@ -54,27 +54,29 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
 
   return (
     <div className="editor-layout">
-      <aside className="editor-panel editor-left card float-in scroll">
-        {step === 'body' ? (
-          <div className="stack-lg">
-            <div className="stack-sm">
-              <span className="h3 field-label">
-                {t('parts')}
-                <InfoTip id="matiaParts" title={t('parts')} />
-              </span>
-              <div className="part-list">
-                {PART_ORDER.map((id) => (
-                  <button key={id} type="button" className="part-pill" aria-pressed={id === partId} onClick={() => setPartId(id)}>
-                    {t(`part_${id}` as MessageKey)}
-                  </button>
-                ))}
+      <aside className="editor-panel editor-left card float-in">
+        <div className="sk-scroll">
+          {step === 'body' ? (
+            <div className="stack-lg">
+              <div className="stack-sm">
+                <span className="h3 field-label">
+                  {t('parts')}
+                  <InfoTip id="matiaParts" title={t('parts')} />
+                </span>
+                <div className="part-list">
+                  {PART_ORDER.map((id) => (
+                    <button key={id} type="button" className="part-pill" aria-pressed={id === partId} onClick={() => setPartId(id)}>
+                      {t(`part_${id}` as MessageKey)}
+                    </button>
+                  ))}
+                </div>
               </div>
+              <PartPanel key={partId} character={character} partId={partId} update={update} assets={app.persistence.assets} />
             </div>
-            <PartPanel key={partId} character={character} partId={partId} update={update} assets={app.persistence.assets} />
-          </div>
-        ) : (
-          <ProfileStep character={character} update={update} onEmote={playEmote} assets={app.persistence.assets} />
-        )}
+          ) : (
+            <ProfileStep character={character} update={update} onEmote={playEmote} assets={app.persistence.assets} />
+          )}
+        </div>
       </aside>
 
       <main className="editor-stage">
@@ -127,8 +129,10 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
         </div>
       </main>
 
-      <aside className="editor-panel editor-right card float-in scroll">
-        <ProportionsPanel character={character} update={update} />
+      <aside className="editor-panel editor-right card float-in">
+        <div className="sk-scroll">
+          <ProportionsPanel character={character} update={update} />
+        </div>
       </aside>
     </div>
   );

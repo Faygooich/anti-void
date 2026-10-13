@@ -573,8 +573,11 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
       const w = win.getBoundingClientRect();
       const bar = win.querySelector('.pf-savebar');
       const floor = Math.min(w.bottom, bar ? bar.getBoundingClientRect().top : Infinity) - 10;
+      // Never over the window's «×» (on a phone the popover opening upwards would reach it).
+      const close = win.querySelector('.profile-close');
+      const ceiling = Math.max(w.top, close ? close.getBoundingClientRect().bottom : -Infinity) + 10;
       const below = floor - a.bottom - 18;
-      const above = a.top - w.top - 28;
+      const above = a.top - ceiling - 18;
       pop.style.maxHeight = 'none';
       const natural = pop.offsetHeight;
       const up = below < Math.min(natural, 300) && above > below;
@@ -588,8 +591,10 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
       if (anchored) return place();
       // Opens upwards from the bar: as tall as the window above it allows.
       const bar = win.querySelector('.pf-savebar');
+      const close = win.querySelector('.profile-close');
       const w = win.getBoundingClientRect();
-      pop.style.maxHeight = `${Math.max(160, (bar ? bar.getBoundingClientRect().top : w.bottom) - w.top - 18)}px`;
+      const top = Math.max(w.top, close ? close.getBoundingClientRect().bottom - 8 : -Infinity);
+      pop.style.maxHeight = `${Math.max(160, (bar ? bar.getBoundingClientRect().top : w.bottom) - top - 18)}px`;
     };
     if (anchored && props.anchor) {
       // Room below first: scroll the window so the anchor sits in its upper part, if it can.
@@ -610,7 +615,7 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
   }, [anchored, layer, props.anchor, props.align]);
   const node = (
     <div ref={root} className={`card pf-pop ${props.className}`} data-anchored={anchored || undefined} role="dialog" onClick={(e) => e.stopPropagation()}>
-      {props.children}
+      <div className="sk-scroll pf-pop-body">{props.children}</div>
     </div>
   );
   return anchored && layer ? createPortal(node, layer) : node;

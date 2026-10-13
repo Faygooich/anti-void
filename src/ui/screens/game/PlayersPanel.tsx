@@ -154,7 +154,7 @@ function PlayerChip(props: { player: PlayerListItem; open: boolean; manageable: 
       </button>
       {presence.mounted && (
         <div className={`card menu-pop menu-pop-down ${presence.className}`} style={{ width: 220 }}>
-          {props.children}
+          <div className="sk-scroll menu-pop-body">{props.children}</div>
         </div>
       )}
     </div>

@@ -280,7 +280,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     fn();
   };
 
-  const quiet = idle && !menu && !editor.active && !musicOpen;
+  const quiet = idle && !menu && !emotesOpen && !editor.active && !musicOpen;
   const status = session.kind === 'server' ? 'online' : signaling;
 
   if (hidden && !editor.active) {
@@ -352,12 +352,14 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           <div className="hud-br float-in">
             <div style={{ position: 'relative' }}>
               {emotePresence.mounted && (
-                <div className={`card menu-pop ${emotePresence.className}`} style={{ width: 190 }}>
-                  {emotes.slice(0, 4).map((e, i) => (
-                    <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
-                      <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
-                    </Button>
-                  ))}
+                <div className={`card menu-pop menu-pop-start ${emotePresence.className}`} style={{ width: 190 }}>
+                  <div className="sk-scroll menu-pop-body">
+                    {emotes.slice(0, 4).map((e, i) => (
+                      <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
+                        <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               )}
               <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen}>
@@ -377,85 +379,87 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
             )}
             <div style={{ position: 'relative' }}>
               {menuPresence.mounted && (
-                <div className={`card menu-pop ${menuPresence.className}`}>
-                  {isOwner && (
-                    <Button variant="ghost" onClick={closeMenu(() => setSettingsOpen(true))}>
-                      {t('roomSettings')}
+                <div className={`card menu-pop menu-pop-wide ${menuPresence.className}`}>
+                  <div className="sk-scroll menu-pop-body">
+                    {isOwner && (
+                      <Button variant="ghost" onClick={closeMenu(() => setSettingsOpen(true))}>
+                        {t('roomSettings')}
+                      </Button>
+                    )}
+                    {canEdit && (
+                      <Button variant="ghost" onClick={closeMenu(() => void app.saveSubspaceToFile(session))}>
+                        {t('saveSubspace')}
+                      </Button>
+                    )}
+                    {isOwner && (
+                      <Button variant="ghost" onClick={() => void loadSubspace()}>
+                        {t('loadSubspace')}
+                      </Button>
+                    )}
+                    {session.createManualInvite && (
+                      <Button variant="ghost" onClick={closeMenu(() => setManual(true))}>
+                        {t('hudManualConnect')}
+                      </Button>
+                    )}
+                    <Button variant="ghost" onClick={closeMenu(() => screenshotOpen.set(true))}>
+                      {t('takeScreenshot')}
                     </Button>
-                  )}
-                  {canEdit && (
-                    <Button variant="ghost" onClick={closeMenu(() => void app.saveSubspaceToFile(session))}>
-                      {t('saveSubspace')}
-                    </Button>
-                  )}
-                  {isOwner && (
-                    <Button variant="ghost" onClick={() => void loadSubspace()}>
-                      {t('loadSubspace')}
-                    </Button>
-                  )}
-                  {session.createManualInvite && (
-                    <Button variant="ghost" onClick={closeMenu(() => setManual(true))}>
-                      {t('hudManualConnect')}
-                    </Button>
-                  )}
-                  <Button variant="ghost" onClick={closeMenu(() => screenshotOpen.set(true))}>
-                    {t('takeScreenshot')}
-                  </Button>
 
-                  <Button variant="ghost" onClick={hideUi}>
-                    {t('hideUi')}
-                    {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
-                  </Button>
-                  {!touch && (
-                    <Button variant="ghost" onClick={closeMenu(() => setKeysOpen(true))}>
-                      {t('keysMenu')}
+                    <Button variant="ghost" onClick={hideUi}>
+                      {t('hideUi')}
+                      {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
                     </Button>
-                  )}
-                  <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
-                    {t('langSwitch')}
-                  </Button>
-                  <div style={{ padding: '4px 8px' }}>
-                    <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
+                    {!touch && (
+                      <Button variant="ghost" onClick={closeMenu(() => setKeysOpen(true))}>
+                        {t('keysMenu')}
+                      </Button>
+                    )}
+                    <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
+                      {t('langSwitch')}
+                    </Button>
+                    <div style={{ padding: '4px 8px' }}>
+                      <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
+                    </div>
+                    <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                      <span className="tiny muted">{t('frameRate')}</span>
+                      <Segmented value={fpsCap} options={FRAME_RATE_CAPS.map((c) => ({ value: c, label: t(`frameRate_${c}`) }))} onChange={setFrameRate} />
+                    </div>
+                    <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                      <Select<WallFadeMode>
+                        label={t('wallFade')}
+                        value={walls.mode}
+                        options={WALL_FADE_MODES.map((m) => ({ value: m, label: t(`wallFade_${m}`) }))}
+                        onChange={(mode) => setWallFade({ ...walls, mode })}
+                      />
+                      <Slider
+                        label={t('wallFadeOpacity')}
+                        value={walls.opacity}
+                        min={0}
+                        max={1}
+                        step={0.01}
+                        format={(v) => `${Math.round(v * 100)}%`}
+                        onChange={(opacity) => setWallFade({ ...walls, opacity })}
+                      />
+                    </div>
+                    {touch && (
+                      <>
+                        <hr className="divider" />
+                        <div className="stack-sm" style={{ padding: '4px 8px' }}>
+                          <span className="tiny muted">{t('touchControls')}</span>
+                          <Segmented value={touchMode} options={TOUCH_MODES.map((m) => ({ value: m, label: t(`touchControls_${m}`) }))} onChange={setTouchControls} />
+                        </div>
+                        {document.fullscreenEnabled && (
+                          <Button variant="ghost" onClick={closeMenu(enterFullscreen)}>
+                            {t('fullscreen')}
+                          </Button>
+                        )}
+                      </>
+                    )}
+                    <hr className="divider" />
+                    <Button variant="ghost" onClick={() => app.leaveGame()}>
+                      {t('exit')}
+                    </Button>
                   </div>
-                  <div className="stack-sm" style={{ padding: '4px 8px' }}>
-                    <span className="tiny muted">{t('frameRate')}</span>
-                    <Segmented value={fpsCap} options={FRAME_RATE_CAPS.map((c) => ({ value: c, label: t(`frameRate_${c}`) }))} onChange={setFrameRate} />
-                  </div>
-                  <div className="stack-sm" style={{ padding: '4px 8px' }}>
-                    <Select<WallFadeMode>
-                      label={t('wallFade')}
-                      value={walls.mode}
-                      options={WALL_FADE_MODES.map((m) => ({ value: m, label: t(`wallFade_${m}`) }))}
-                      onChange={(mode) => setWallFade({ ...walls, mode })}
-                    />
-                    <Slider
-                      label={t('wallFadeOpacity')}
-                      value={walls.opacity}
-                      min={0}
-                      max={1}
-                      step={0.01}
-                      format={(v) => `${Math.round(v * 100)}%`}
-                      onChange={(opacity) => setWallFade({ ...walls, opacity })}
-                    />
-                  </div>
-                  {touch && (
-                    <>
-                      <hr className="divider" />
-                      <div className="stack-sm" style={{ padding: '4px 8px' }}>
-                        <span className="tiny muted">{t('touchControls')}</span>
-                        <Segmented value={touchMode} options={TOUCH_MODES.map((m) => ({ value: m, label: t(`touchControls_${m}`) }))} onChange={setTouchControls} />
-                      </div>
-                      {document.fullscreenEnabled && (
-                        <Button variant="ghost" onClick={closeMenu(enterFullscreen)}>
-                          {t('fullscreen')}
-                        </Button>
-                      )}
-                    </>
-                  )}
-                  <hr className="divider" />
-                  <Button variant="ghost" onClick={() => app.leaveGame()}>
-                    {t('exit')}
-                  </Button>
                 </div>
               )}
               <Button onClick={() => setMenu(!menu)} aria-expanded={menu}>

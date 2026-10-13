@@ -60,9 +60,15 @@
   padding: 16px;
 }
 .editor-panel {
-  padding: 18px;
+  padding: 0;
   min-height: 0;
   max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+.editor-panel > .sk-scroll {
+  --pad-b: 18px;
+  --pad-i: 18px;
 }
 .editor-stage {
   position: relative;
@@ -260,6 +266,13 @@
   text-align: center;
   pointer-events: none;
 }
+/* Too narrow for it between the corners: below «Your Matia» and the players instead, across the screen. */
+@media (max-width: 720px) {
+  .hud-tc {
+    top: 140px;
+    max-width: calc(100vw - 32px);
+  }
+}
 .players {
   display: flex;
   flex-direction: column;
@@ -275,6 +288,41 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* A menu whose list scrolls inside it (.sk-scroll): never taller than the screen above its button. */
+.menu-pop:has(> .menu-pop-body) {
+  padding: 0;
+  max-height: calc(100dvh - 80px);
+}
+.menu-pop-body {
+  --sk-inset: 10px;
+  --pad-b: 8px;
+  --pad-i: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menu-pop-wide {
+  width: min(256px, calc(100vw - 32px));
+}
+/* A menu is narrow: a slider's caption gets the line but for a short number field, a list's text a size smaller. */
+.menu-pop .slider > .slider-value {
+  width: 44px;
+}
+.menu-pop select.input {
+  font-size: var(--text-sm);
+  padding-right: 6px;
+}
+/* The HUD's menus open over the chat's line. */
+.hud-br {
+  z-index: 3;
+}
+/* On a narrow screen «Эмоции» is the leftmost button: its menu opens to the right of it, on screen. */
+@media (max-width: 560px) {
+  .menu-pop-start {
+    right: auto;
+    left: 0;
+  }
 }
 /* The @nick on the main page: profile or account. */
 .nick-menu {
@@ -567,7 +615,8 @@
   right: 16px;
   bottom: 16px;
   width: min(340px, calc(100vw - 32px));
-  padding: 16px 18px;
+  /* Clear of the drawn corner (32 px): its top-right button must not sit on the line. */
+  padding: 20px 22px 18px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1813,6 +1862,12 @@ button.matia-chip {
   transition: opacity 900ms var(--ease-soft);
   z-index: 2;
 }
+/* A narrow screen: the chat goes up over the HUD's row of buttons instead of under it. */
+@media (max-width: 560px) {
+  .chat {
+    bottom: 64px;
+  }
+}
 .chat[data-quiet='true'] {
   /* The more contrast a player asked for, the less the chat fades. */
   opacity: calc(0.35 + 0.65 * var(--chat-contrast, 0));
@@ -1949,13 +2004,18 @@ button.matia-chip {
   left: 8px;
   right: 8px;
   z-index: 6;
-  padding: 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 108px);
+  background: var(--surface-solid);
+}
+.editor-colors-body {
+  --pad-b: 12px;
+  --pad-i: 12px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: calc(100% - 108px);
-  overflow-y: auto;
-  background: var(--surface-solid);
 }
 .editor-color-row {
   display: flex;
@@ -2364,7 +2424,6 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 }
 .touch .menu-pop {
   max-height: calc(100dvh - 76px);
-  overflow-y: auto;
   background: var(--surface-solid);
 }
 .touch .chat {
@@ -2398,7 +2457,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   right: max(8px, env(safe-area-inset-right));
   bottom: max(8px, env(safe-area-inset-bottom));
   width: min(340px, 48vw);
-  padding: 12px 14px;
+  padding: 16px 18px 12px;
 }
 .touch .image-overlay img {
   max-width: 92vw;

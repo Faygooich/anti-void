@@ -270,15 +270,26 @@
   max-width: none;
 }
 .card.draw-full-side {
+  --side-pad-b: 16px;
+  --side-pad-i: 16px;
+  --side-gap: 14px;
   width: 260px;
   flex: none;
-  padding: 16px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  overflow-y: auto;
   align-self: center;
   max-height: 100%;
+}
+/* The panel keeps its drawn outline; its inside scrolls (see .sk-scroll). */
+.card.draw-full-side .draw-full-side-body {
+  --sk-inset: 12px;
+  --pad-b: var(--side-pad-b);
+  --pad-i: var(--side-pad-i);
+  display: flex;
+  flex-direction: column;
+  gap: var(--side-gap);
+  overflow-x: hidden;
 }
 .card.draw-full-side .draw-options {
   flex-direction: column;
@@ -331,8 +342,9 @@
     width: auto;
     align-self: stretch;
     max-height: 34vh;
-    padding: 10px;
-    gap: 8px;
+    --side-pad-b: 10px;
+    --side-pad-i: 10px;
+    --side-gap: 8px;
   }
   .card.draw-full-side .draw-options {
     flex-direction: row;
@@ -378,9 +390,6 @@
   font-size: var(--text-sm);
 }
 /* In the side panel each slider takes a line of its own, full width. */
-.card.draw-full-side {
-  overflow-x: hidden;
-}
 .card.draw-full-side .draw-options {
   align-items: stretch;
 }
@@ -579,7 +588,8 @@
     border-top-right-radius: 0;
     border-top: 0;
     max-height: 45vh;
-    padding: 6px 10px 10px;
+    --side-pad-b: 8px;
+    --side-pad-i: 10px;
   }
   .btn.draw-more-btn {
     display: inline-grid;

@@ -231,6 +231,31 @@ html.sketchy {
 .segmented-thumb[hidden] {
   display: none;
 }
+/* Captions of two lines (the music's repeat modes): even buttons, the text centred, the plate a rounded box, not an oval. */
+.sketchy .segmented.segmented-even {
+  display: flex;
+  width: 100%;
+  border-radius: 18px;
+}
+.segmented-even button {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.25;
+  padding: 6px 8px;
+  border-radius: 14px;
+}
+.sketchy .segmented-even .segmented-thumb {
+  --sk-r: 14px;
+}
+/* Four choices on a phone: two by two instead of one row wider than the window. */
+@media (max-width: 520px) {
+  .sketchy .segmented.segmented-fit {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+    border-radius: 20px;
+  }
+}
 
 /* A text button of the HUD gets circled in pencil under the pointer, and stays circled while its menu is open. */
 .sketchy .hud-br .btn-ghost {
@@ -335,6 +360,12 @@ html.sketchy {
   padding: 24px;
   border-radius: 32px;
   scrollbar-width: thin;
+}
+/* A list that scrolls inside a dialog: its switches and buttons keep clear of the bar (as the editor's panel does). */
+.sketchy .dialog-body .scroll {
+  padding-right: 8px;
+  margin-right: -8px;
+  scrollbar-gutter: stable;
 }
 
 /* ── home screen ──────────────────────────────────────────────── */

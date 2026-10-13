@@ -225,7 +225,7 @@ export function Select<T extends string>(props: { label: string; value: T; optio
   );
 }
 
-export function Segmented<T extends string>(props: { value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void }) {
+export function Segmented<T extends string>(props: { value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLSpanElement>(null);
   const labels = props.options.map((o) => o.label).join('\n');
@@ -253,7 +253,7 @@ export function Segmented<T extends string>(props: { value: T; options: readonly
     };
   }, [props.value, labels]);
   return (
-    <div className="segmented" role="group" ref={ref}>
+    <div className={props.className ? `segmented ${props.className}` : 'segmented'} role="group" ref={ref}>
       <span className="segmented-thumb" ref={thumb} aria-hidden />
       {props.options.map((o) => (
         <button key={o.value} type="button" aria-pressed={o.value === props.value} onClick={() => props.onChange(o.value)}>

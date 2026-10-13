@@ -779,11 +779,13 @@ export const DrawingEditor = forwardRef<
               </div>
               {/* On a phone: one panel under the canvas — the tools, the colours and «⚙» for the rest. */}
               <aside className="card draw-full-side" data-more={more || undefined}>
-                <div className="draw-full-quick">{colors}</div>
-                <div className="draw-full-more">
-                  {recent}
-                  {options}
-                  {picturePanel}
+                <div className="sk-scroll draw-full-side-body">
+                  <div className="draw-full-quick">{colors}</div>
+                  <div className="draw-full-more">
+                    {recent}
+                    {options}
+                    {picturePanel}
+                  </div>
                 </div>
               </aside>
             </div>

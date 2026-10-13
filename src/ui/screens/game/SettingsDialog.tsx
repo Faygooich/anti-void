@@ -110,7 +110,7 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
           {t('accessTitle')}
           <InfoTip id={[`accessHint_${settings.access}` as MessageKey]} title={t('accessTitle')} />
         </span>
-        <Segmented<AccessMode> value={settings.access} onChange={(access) => client.updateSettings({ access })} options={ACCESS.map((a) => ({ value: a, label: t(`access_${a}` as MessageKey) }))} />
+        <Segmented<AccessMode> className="segmented-fit" value={settings.access} onChange={(access) => client.updateSettings({ access })} options={ACCESS.map((a) => ({ value: a, label: t(`access_${a}` as MessageKey) }))} />
 
         {!IS_PAGES && (
           <>

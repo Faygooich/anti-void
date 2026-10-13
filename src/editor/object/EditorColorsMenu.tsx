@@ -67,34 +67,36 @@ export function EditorColorsMenu(props: { onClose(): void }) {
 
   return (
     <div ref={ref} className="editor-colors card float-in" role="dialog" aria-label={t('editorColors')}>
-      <div className="row">
-        <strong className="small grow">{t('editorColors')}</strong>
-        <Button variant="ghost" size="sm" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={props.onClose}>
-          <Icon name="close" />
-        </Button>
-      </div>
-      <div className="stack-sm">
-        <span className="h3">{t('editorColors_markers')}</span>
-        {MARKERS.map((k) => (
-          <ColorRow key={k} label={t(`editorColors_${k}` as MessageKey)} value={colors[k]} onChange={(v) => set(k, v)} />
-        ))}
-      </div>
-      <hr className="divider" />
-      <div className="stack-sm">
-        <span className="h3">{t('editorColors_panel')}</span>
-        <ColorRow label={t('editorColors_accent')} value={colors.accent} onChange={(v) => set('accent', v)} />
-        <span className="tiny muted">{t('editorColors_panelHint')}</span>
-      </div>
-      <hr className="divider" />
-      <div className="stack-sm">
-        <span className="h3">{t('help')}</span>
-        <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
-        <span className="tiny muted">{t('helpBadgesHint')}</span>
-      </div>
-      <div className="row">
-        <Button size="sm" variant="ghost" disabled={untouched} onClick={() => setEditorColors({ ...DEFAULT_EDITOR_COLORS })}>
-          {t('editorColors_reset')}
-        </Button>
+      <div className="sk-scroll editor-colors-body">
+        <div className="row">
+          <strong className="small grow">{t('editorColors')}</strong>
+          <Button variant="ghost" size="sm" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={props.onClose}>
+            <Icon name="close" />
+          </Button>
+        </div>
+        <div className="stack-sm">
+          <span className="h3">{t('editorColors_markers')}</span>
+          {MARKERS.map((k) => (
+            <ColorRow key={k} label={t(`editorColors_${k}` as MessageKey)} value={colors[k]} onChange={(v) => set(k, v)} />
+          ))}
+        </div>
+        <hr className="divider" />
+        <div className="stack-sm">
+          <span className="h3">{t('editorColors_panel')}</span>
+          <ColorRow label={t('editorColors_accent')} value={colors.accent} onChange={(v) => set('accent', v)} />
+          <span className="tiny muted">{t('editorColors_panelHint')}</span>
+        </div>
+        <hr className="divider" />
+        <div className="stack-sm">
+          <span className="h3">{t('help')}</span>
+          <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
+          <span className="tiny muted">{t('helpBadgesHint')}</span>
+        </div>
+        <div className="row">
+          <Button size="sm" variant="ghost" disabled={untouched} onClick={() => setEditorColors({ ...DEFAULT_EDITOR_COLORS })}>
+            {t('editorColors_reset')}
+          </Button>
+        </div>
       </div>
     </div>
   );

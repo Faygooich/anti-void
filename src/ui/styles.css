@@ -213,6 +213,10 @@ textarea {
   align-items: center;
   gap: 8px;
 }
+/* A field beside its button gives way on a narrow screen instead of pushing the button out. */
+.row > .input {
+  min-width: 0;
+}
 .grow {
   flex: 1;
   min-width: 0;
@@ -797,6 +801,21 @@ input[type='range']:hover::-moz-range-thumb {
   overflow: auto;
   scrollbar-width: thin;
 }
+/* The inside of a plate that scrolls (a panel, a popover, a menu): the plate itself never scrolls, so it
+   keeps its drawn outline (surfaces.ts). This stands a little off the plate's top, bottom and right, so its
+   bar runs inside the drawn corners; its padding (--pad-b top and bottom, --pad-i the sides) makes up the
+   difference, and the content stays where the plate's own padding would put it. */
+.sk-scroll {
+  --sk-inset: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin: var(--sk-inset) 4px var(--sk-inset) 0;
+  padding: max(0px, calc(var(--pad-b, 0px) - var(--sk-inset))) max(0px, calc(var(--pad-i, 0px) - 4px)) max(0px, calc(var(--pad-b, 0px) - var(--sk-inset)))
+    var(--pad-i, 0px);
+}
 
 /* ── Blinkie transition ─────────────────────────────────── */
 /* Only the 3D world is pixelated, so what floats above it (HUD, chat, names) steps aside meanwhile. */
@@ -1117,6 +1136,14 @@ input[type='range']:hover::-moz-range-thumb {
   }
   .profile-id {
     align-items: center;
+    /* The whole width under the avatar: the name's and the status's fields would shrink to nothing otherwise. */
+    align-self: stretch;
+  }
+  .profile-id .pf-font-row {
+    align-self: stretch;
+  }
+  .profile-head .pf-inline {
+    text-align: center;
   }
   .pf-avatar {
     --pf-avatar-size: 120px;
@@ -1191,13 +1218,17 @@ input[type='range']:hover::-moz-range-thumb {
   z-index: 7;
   width: min(320px, calc(100vw - 40px));
   max-height: min(600px, calc(100vh - 200px));
-  overscroll-behavior: contain;
-  overflow: auto;
-  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
   background: var(--surface-solid);
   color: var(--ink);
   cursor: default;
   animation: fade-in var(--dur-soft) var(--ease-soft) both;
+}
+.pf-pop-body {
+  --pad-b: 14px;
+  --pad-i: 14px;
 }
 .pf-savebar {
   position: sticky;
@@ -2398,6 +2429,12 @@ div.pf-image-frame {
   align-items: flex-start;
   padding: max(56px, calc(env(safe-area-inset-top, 0px) + 20px)) 16px 16px;
   pointer-events: none;
+}
+/* A narrow screen: under the HUD's chips, so none of them sticks out from behind the list's edge. */
+@media (max-width: 720px) {
+  .tab-list-wrap {
+    padding-top: max(140px, calc(env(safe-area-inset-top, 0px) + 20px));
+  }
 }
 .tab-list {
   pointer-events: auto;
