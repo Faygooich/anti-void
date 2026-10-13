@@ -77,6 +77,20 @@ html.sketchy {
   -webkit-mask-image: var(--sk-ring-mask);
   mask-image: var(--sk-ring-mask);
 }
+/* A window the pen is drawing as it opens (surfaces.ts sets data-pen): it does not float in, its inside
+   comes once the line has gone round. */
+.sketchy [data-pen].float-in {
+  animation: none;
+}
+.sketchy [data-pen] > * {
+  animation: pen-content 0.3s var(--ease-soft) 0.28s both;
+}
+@keyframes pen-content {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
 /* Until the shape is cut (the first frame) nothing is drawn rather than a plain box. */
 .sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::before,
 .sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::after {

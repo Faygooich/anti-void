@@ -1,5 +1,10 @@
 import { outlinePath } from './handDrawn';
 import { SURFACES } from './surfaceList';
+import { prefersReducedMotion } from '../motion/spring';
+
+/** Plates whose outline the pen draws as they open, and how long until it is a plain outline again. */
+const PEN = '.card.dialog, .card.menu-pop';
+const PEN_MS = 820;
 
 /**
  * Every plate, panel, pill and button of the interface gets the author's hand-drawn outline: a
@@ -35,8 +40,23 @@ function draw(el: HTMLElement): void {
   const d = outlinePath({ w, h, radius, seed });
   if (!d) return;
   const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
-  el.style.setProperty('--sk-fill-mask', url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`));
-  el.style.setProperty('--sk-ring-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`));
+  if (el.dataset.pen !== undefined) {
+    // A window opening: the pen runs round the outline from where its line begins (the slip), the paper
+    // comes in behind it. The animation lives inside the mask's own SVG, so it plays once per shape.
+    el.style.setProperty(
+      '--sk-fill-mask',
+      url(`<svg ${box}><path d='${d}' fill='#000' fill-opacity='0'><animate attributeName='fill-opacity' from='0' to='1' begin='0.16s' dur='0.26s' fill='freeze'/></path></svg>`),
+    );
+    el.style.setProperty(
+      '--sk-ring-mask',
+      url(
+        `<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1'><animate attributeName='stroke-dashoffset' from='1' to='0' dur='0.52s' fill='freeze' calcMode='spline' keyTimes='0;1' keySplines='0.35 0.6 0.2 1'/></path></svg>`,
+      ),
+    );
+  } else {
+    el.style.setProperty('--sk-fill-mask', url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`));
+    el.style.setProperty('--sk-ring-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`));
+  }
   // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
   el.style.setProperty('--sk-dash-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/></svg>`));
   el.style.setProperty('--sk-bw', `${borderWidth(cs)}px`);
@@ -70,6 +90,15 @@ function decorate(el: HTMLElement): void {
   el.dataset.sk = '1';
   seeds.set(el, nextSeed++);
   resizes.observe(el);
+  // A dialog or a menu is drawn by the pen as it opens (sketch.css holds its float back meanwhile).
+  if (el.matches(PEN) && !prefersReducedMotion()) {
+    el.dataset.pen = '';
+    setTimeout(() => {
+      delete el.dataset.pen;
+      drawn.delete(el);
+      if (el.isConnected) draw(el);
+    }, PEN_MS);
+  }
   draw(el);
 }
 
@@ -83,8 +112,47 @@ function release(root: Element): void {
   for (const el of gone) resizes.unobserve(el);
 }
 
+/**
+ * The line "boils" under the mouse, as a drawn cartoon's does: a button cycles through three takes of
+ * its own outline, eight times a second, and is still again the moment the pointer leaves.
+ */
+const BOIL = '.btn[data-sk="1"]';
+const BOIL_MS = 120;
+/** Seeds far apart give unlike takes of the same shape; take 0 is the button's own. */
+const BOIL_STEP = 7919;
+let boiling: { el: HTMLElement; base: number; timer: number } | null = null;
+
+function stopBoil(): void {
+  if (!boiling) return;
+  const { el, base, timer } = boiling;
+  boiling = null;
+  clearInterval(timer);
+  seeds.set(el, base);
+  if (el.isConnected) draw(el);
+}
+
+function startBoil(e: PointerEvent): void {
+  if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
+  const el = (e.target as Element | null)?.closest?.<HTMLElement>(BOIL);
+  if (!el || el === boiling?.el || (el as HTMLButtonElement).disabled) return;
+  stopBoil();
+  const base = seeds.get(el) ?? 1;
+  let take = 0;
+  const timer = window.setInterval(() => {
+    if (!el.isConnected) return stopBoil();
+    take = (take + 1) % 3;
+    seeds.set(el, base + take * BOIL_STEP);
+    draw(el);
+  }, BOIL_MS);
+  boiling = { el, base, timer };
+}
+
 /** Starts drawing the outlines, now and for everything that appears later. Call once. */
 export function installSketchSurfaces(): void {
+  document.addEventListener('pointerover', startBoil);
+  document.addEventListener('pointerout', (e) => {
+    if (boiling && !boiling.el.contains(e.relatedTarget as Node | null)) stopBoil();
+  });
   scan(document);
   new MutationObserver((records) => {
     for (const r of records) {
