@@ -140,10 +140,64 @@ export function StickerLayer(props: {
   );
 }
 
+/**
+ * The picture shrunk once, carefully, to the pixels it takes on screen. Left to the browser, the shrink
+ * and the tilt happen in one go and the sticker turns out soft.
+ */
+function useFitted(src: string | null, cssWidth: number): string | null {
+  const [fitted, setFitted] = useState<string | null>(null);
+  const px = Math.round(cssWidth * (window.devicePixelRatio || 1));
+  useEffect(() => {
+    setFitted(null);
+    if (!src) return;
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      if (!alive || !img.naturalWidth || px >= img.naturalWidth) return;
+      let from: CanvasImageSource = img;
+      let w = img.naturalWidth;
+      let h = img.naturalHeight;
+      const outH = Math.max(1, Math.round((px * h) / w));
+      // Halve while more than twice too big, then the last step to the exact size.
+      while (w > px * 2) {
+        const c = document.createElement('canvas');
+        c.width = Math.ceil(w / 2);
+        c.height = Math.ceil(h / 2);
+        const g = c.getContext('2d')!;
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(from, 0, 0, c.width, c.height);
+        from = c;
+        w = c.width;
+        h = c.height;
+      }
+      const out = document.createElement('canvas');
+      out.width = px;
+      out.height = outH;
+      const g = out.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, 0, 0, px, outH);
+      out.toBlob((b) => {
+        if (!b) return;
+        const url = URL.createObjectURL(b);
+        if (alive) setFitted(url);
+        else URL.revokeObjectURL(url);
+      });
+    };
+    img.src = src;
+    return () => {
+      alive = false;
+    };
+  }, [src, px]);
+  useEffect(() => () => void (fitted && URL.revokeObjectURL(fitted)), [fitted]);
+  return fitted ?? src;
+}
+
 function StickerPicture(props: { src: string | null; style: StickerStyle; rot: number; scale: number }) {
+  const width = STICKER_BASE_WIDTH * props.scale;
+  const src = useFitted(props.src, width);
   return (
-    <span className="pf-sticker-pic" data-style={props.style} style={{ width: STICKER_BASE_WIDTH * props.scale, transform: `rotate(${props.rot}deg)` }}>
-      {props.src && <img src={props.src} alt="" draggable={false} />}
+    <span className="pf-sticker-pic" data-style={props.style} style={{ width, transform: `rotate(${props.rot}deg)` }}>
+      {src && <img src={src} alt="" draggable={false} />}
     </span>
   );
 }
