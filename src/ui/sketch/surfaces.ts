@@ -37,6 +37,8 @@ function draw(el: HTMLElement): void {
   const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
   el.style.setProperty('--sk-fill-mask', url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`));
   el.style.setProperty('--sk-ring-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`));
+  // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
+  el.style.setProperty('--sk-dash-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/></svg>`));
   el.style.setProperty('--sk-bw', `${borderWidth(cs)}px`);
 }
 

@@ -9,9 +9,11 @@ import './ui/styles.css';
 import './ui/layout.css';
 import './ui/sketch/sketch.css';
 import { installSketchSurfaces } from './ui/sketch/surfaces';
+import { installInkScroll } from './ui/sketch/inkScroll';
 
 applyMotionTokens();
 installSketchSurfaces();
+installInkScroll();
 watchTouchUI();
 guardStrayFileDrops();
 

@@ -34,6 +34,8 @@
   --error-ink: #8a4d45;
   --ok: #7fb98a;
   --on-ink: #fbfaf8;
+  /* Words of a control that cannot be used yet (WCAG exempts disabled controls from contrast). */
+  --ink-off: #a3a09b;
   /* The outline of a plate: fill, line, line under the pointer (sketch/surfaces.ts draws it). */
   --sk-fill: #ffffff;
   --sk-stroke: #bcbcbc;
@@ -519,8 +521,7 @@ input[type='range']:hover::-moz-range-thumb {
   background: var(--line-strong);
   transition: background var(--dur-soft) var(--ease-soft);
 }
-.toggle .track::after {
-  content: '';
+.toggle .knob {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -533,7 +534,7 @@ input[type='range']:hover::-moz-range-thumb {
 .toggle input:checked + .track {
   background: var(--accent);
 }
-.toggle input:checked + .track::after {
+.toggle input:checked + .track .knob {
   transform: translateX(14px);
 }
 

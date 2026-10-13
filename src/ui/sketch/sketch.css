@@ -104,6 +104,17 @@ html.sketchy {
 .sketchy .shot-preview {
   --sk-r: 16px;
 }
+/* The «Мои Матии» stage is a canvas: cut it to the plate's own shape (the mask is inherited from the
+   host), so its corners are drawn like every other window's and the line shows round its edge. */
+.sketchy .matia-preview {
+  --sk-r: 22px;
+}
+.sketchy .matia-preview canvas {
+  -webkit-mask-image: var(--sk-fill-mask);
+  mask-image: var(--sk-fill-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
 
 /* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
 .sketchy :is(.btn, .part-pill, .profile-card, .world-row, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
@@ -159,6 +170,18 @@ html.sketchy {
 .sketchy .btn-ghost {
   font-weight: 400;
 }
+/* A button that cannot be pressed yet: not inked, only sketched - no fill, a dashed pencil line, pale
+   words. The primary one too, so a disabled «Играть» stops being the heaviest thing on the screen. */
+.sketchy .btn:disabled {
+  opacity: 1;
+  --sk-fill: transparent;
+  --sk-stroke: var(--line-strong);
+  color: var(--ink-off);
+}
+.sketchy .btn:disabled::after {
+  -webkit-mask-image: var(--sk-dash-mask);
+  mask-image: var(--sk-dash-mask);
+}
 .sketchy .btn-ghost:hover:not(:disabled) {
   background: var(--surface-sunk);
 }
@@ -192,12 +215,25 @@ html.sketchy {
   background: #fff;
   border: 1px solid var(--ink);
 }
+/* A switch drawn by hand: the track is the same wobbling outline, the knob a drop of ink (an empty one
+   on paper while off). Accent, not ink: outside the editor the accent is the ink, inside it is the
+   player's colour. */
 .sketchy .toggle .track {
-  background: var(--line-strong);
+  --sk-r: 999px;
+  --sk-fill: var(--surface);
+  --sk-stroke: var(--ink-soft);
 }
-/* Accent, not ink: outside the editor the accent is the ink, inside it is the player's colour. */
 .sketchy .toggle input:checked + .track {
-  background: var(--accent);
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--accent);
+}
+.sketchy .toggle .knob {
+  --sk-r: 999px;
+  --sk-fill: var(--surface);
+  --sk-stroke: var(--accent);
+}
+.sketchy .toggle input:checked + .track .knob {
+  --sk-fill: var(--accent);
 }
 .sketchy .toggle input:focus-visible + .track {
   outline: 1.5px dashed var(--ink);
@@ -368,6 +404,45 @@ html.sketchy {
   padding: 24px;
   border-radius: 32px;
   scrollbar-width: thin;
+}
+/* The scrollbar is drawn (inkScroll.ts): a dashed pencil track and an ink stroke over the box; the
+   system's own bar is hidden. The box scrolls as before with the wheel, the keys and a finger. */
+.sketchy :is(.sk-scroll, .dialog-body, [data-sk] .scroll) {
+  scrollbar-width: none;
+}
+.sketchy :is(.sk-scroll, .dialog-body, [data-sk] .scroll)::-webkit-scrollbar {
+  display: none;
+}
+.ink-rail {
+  position: absolute;
+  width: 12px;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+.ink-rail-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+.ink-rail-thumb {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ink-rail-grip {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: grab;
+}
+.ink-rail[data-dragging] .ink-rail-grip {
+  cursor: grabbing;
 }
 /* A list that scrolls inside a dialog: its switches and buttons keep clear of the bar (as the editor's panel does). */
 .sketchy .dialog-body .scroll {

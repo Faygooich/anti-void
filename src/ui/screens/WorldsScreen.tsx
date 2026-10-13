@@ -151,6 +151,7 @@ export function WorldsScreen() {
     };
   }, [app]);
   const current = rows.find((r) => r.id === selected) ?? null;
+  const empty = !!lists && rows.length === 0;
   useEffect(() => {
     if (!current && rows[0]) setSelected(rows[0].id);
   }, [rows, current]);
@@ -238,11 +239,12 @@ export function WorldsScreen() {
           ))}
         </div>
 
+        {/* With nothing to play, the next step is to make one: «Создать новый» takes the ink. */}
         <div className="world-actions">
-          <Button variant="primary" size="big" disabled={!current} onClick={() => current && play(current)}>
+          <Button variant={empty ? undefined : 'primary'} size="big" disabled={!current} onClick={() => current && play(current)}>
             {t('play')}
           </Button>
-          <Button size="big" onClick={() => setCreating(true)}>
+          <Button variant={empty ? 'primary' : undefined} size="big" onClick={() => setCreating(true)}>
             {t('createNewSubspace')}
           </Button>
         </div>

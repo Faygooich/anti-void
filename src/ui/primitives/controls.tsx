@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, ty
 import { Icon } from '../icons';
 import type { HelpRef } from '../../i18n/help';
 import { InfoTip } from './InfoTip';
+import { prefersReducedMotion } from '../motion/spring';
 
 /** A field's label with its help badge «i», when it has one. */
 function Label(props: { text: ReactNode; help?: HelpRef }) {
@@ -200,11 +201,26 @@ export function Slider(props: { label: string; value: number; min: number; max: 
 
 export function Toggle(props: { label: ReactNode; checked: boolean; onChange(v: boolean): void; disabled?: boolean; help?: HelpRef }) {
   const id = useId();
+  const knob = useRef<HTMLSpanElement>(null);
   return (
     <label className="toggle" htmlFor={id} style={props.disabled ? { opacity: 0.5 } : undefined}>
       <Label text={props.label} help={props.help} />
-      <input id={id} type="checkbox" aria-label={props.help && typeof props.label === 'string' ? props.label : undefined} checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
-      <span className="track" aria-hidden />
+      <input
+        id={id}
+        type="checkbox"
+        aria-label={props.help && typeof props.label === 'string' ? props.label : undefined}
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(e) => {
+          // On its way the knob squashes like a drop of ink, then rounds again (`scale`, so the slide's
+          // own `transform` transition is left alone).
+          if (!prefersReducedMotion()) knob.current?.animate([{ scale: '1 1' }, { scale: '1.3 0.78', offset: 0.45 }, { scale: '1 1' }], { duration: 340, easing: 'ease-out' });
+          props.onChange(e.target.checked);
+        }}
+      />
+      <span className="track" aria-hidden>
+        <span className="knob" ref={knob} />
+      </span>
     </label>
   );
 }
