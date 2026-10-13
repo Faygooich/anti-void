@@ -998,6 +998,10 @@ input[type='range']:hover::-moz-range-thumb {
 .pf-avatar[data-shape='circle'] .pf-avatar-clip {
   border-radius: 50%;
 }
+/* The player's own picture keeps its transparency: no backing under it. */
+.pf-avatar-clip[data-picture] {
+  background: none;
+}
 .pf-avatar-clip img {
   width: 100%;
   height: 100%;

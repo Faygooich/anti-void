@@ -18,7 +18,7 @@ export function AvatarPicture(props: { avatar: ProfileData['avatar']; frame: Pro
   const origin = `${50 + avatar.x * 50}% ${50 + avatar.y * 50}%`;
   return (
     <>
-      <div className="pf-avatar-clip">
+      <div className="pf-avatar-clip" data-picture={avatar.asset ? true : undefined}>
         {avatar.asset ? (
           url && <img src={url} alt="" draggable={false} data-pixelated={avatar.pixelated || undefined} style={{ objectPosition: origin, transformOrigin: origin, transform: `scale(${avatar.zoom})` }} />
         ) : (
