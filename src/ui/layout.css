@@ -121,7 +121,7 @@
 }
 .part-pill[aria-pressed='true'] {
   background: var(--ink);
-  color: #fbfaf8;
+  color: var(--on-ink);
   border-color: var(--ink);
 }
 .thumb {
@@ -215,7 +215,7 @@
   transition: opacity 900ms var(--ease-soft);
 }
 .hud[data-idle='true'] {
-  opacity: var(--hud-idle-opacity, 0.28);
+  opacity: var(--hud-idle-opacity, 0.35);
 }
 .hud > * {
   pointer-events: auto;
@@ -432,12 +432,8 @@
 }
 .rec-dot[data-on='true'] {
   background: var(--calm-error);
+  /* @keyframes rec-blink is defined once, by the recorder further down. */
   animation: rec-blink 1.2s ease-in-out infinite;
-}
-@keyframes rec-blink {
-  50% {
-    opacity: 0.35;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .rec-dot[data-on='true'] {
@@ -2086,7 +2082,7 @@ button.matia-chip {
   font-size: var(--text-sm);
   font-weight: 600;
   pointer-events: none;
-  animation: drop-in 160ms var(--ease-soft);
+  animation: drop-in var(--dur-quick) var(--ease-soft);
 }
 .drop-overlay {
   position: fixed;
@@ -2098,7 +2094,7 @@ button.matia-chip {
   background: rgba(116, 130, 238, 0.1);
   border: 3px dashed var(--accent);
   pointer-events: none;
-  animation: drop-in 160ms var(--ease-soft);
+  animation: drop-in var(--dur-quick) var(--ease-soft);
 }
 .drop-overlay-card {
   padding: 14px 22px;
@@ -2515,7 +2511,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 }
 .touch-btn:active {
   transform: scale(var(--press-scale));
-  transition-duration: 90ms;
+  transition-duration: var(--dur-press);
 }
 .touch-jump {
   width: 74px;

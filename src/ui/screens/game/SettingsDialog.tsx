@@ -41,7 +41,7 @@ function AddMember(props: { onAdd(name: string): void }) {
   };
   return (
     <div className="row">
-      <input className="input" value={text} placeholder={IS_PAGES ? t('addVisitorPlaceholder') : t('addUserPlaceholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+      <input className="input" value={text} placeholder={IS_PAGES ? t('addVisitorPlaceholder') : t('addUserPlaceholder')} aria-label={IS_PAGES ? t('addVisitorPlaceholder') : t('addUserPlaceholder')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
       <Button size="sm" onClick={add} disabled={!text.trim()}>
         {t('add')}
       </Button>
@@ -123,7 +123,7 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
           <InfoTip id={['passwordHint']} title={t('roomPassword')} />
         </span>
         <div className="row">
-          <input className="input" type="password" value={password} placeholder={settings.hasPassword ? t('passwordIsSet') : t('passwordNotSet')} onChange={(e) => setPassword(e.target.value)} />
+          <input className="input" type="password" value={password} placeholder={settings.hasPassword ? t('passwordIsSet') : t('passwordNotSet')} aria-label={t('setPassword')} onChange={(e) => setPassword(e.target.value)} />
           <Button
             size="sm"
             disabled={!password}

@@ -168,6 +168,7 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             value={text}
             maxLength={LIMITS.maxGuestbookText}
             placeholder={t('gbPlaceholder')}
+            aria-label={t('gbPlaceholder')}
             onChange={(e) => setText(e.target.value)}
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}

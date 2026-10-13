@@ -496,6 +496,7 @@ function InlineText(props: { className: string; value: string; max: number; plac
           value={props.value}
           maxLength={props.max}
           placeholder={props.placeholder}
+          aria-label={props.title ?? props.placeholder}
           rows={1}
           // `wrap`: one line of text that wraps like the words it stands for; Enter adds no line.
           onKeyDown={props.wrap ? (e) => e.key === 'Enter' && e.preventDefault() : undefined}
@@ -509,6 +510,7 @@ function InlineText(props: { className: string; value: string; max: number; plac
           maxLength={props.max}
           placeholder={props.placeholder}
           title={props.title}
+          aria-label={props.title ?? props.placeholder}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onChange={(e) => props.onChange(e.target.value.replace(/\n/g, ' '))}
@@ -1681,10 +1683,11 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
 }
 
 function BlockPicture(props: { assets: AssetStore; asset: string; pixelated: boolean; fit: 'cover' | 'contain'; onOpen?: () => void }) {
+  const { t } = useI18n();
   const url = useAssetUrl(props.assets, props.asset);
   const img = url ? <img src={url} alt="" draggable={false} data-pixelated={props.pixelated || undefined} style={{ objectFit: props.fit }} /> : <span className="pf-image-wait" />;
   return props.onOpen ? (
-    <button type="button" className="pf-image-frame" onClick={props.onOpen}>
+    <button type="button" className="pf-image-frame" aria-label={t('profileImageOpen')} onClick={props.onOpen}>
       {img}
     </button>
   ) : (

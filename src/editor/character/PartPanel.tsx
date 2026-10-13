@@ -133,7 +133,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   return (
     <div className="stack">
       <div className="row">
-        <h3 className="h2 grow" style={{ fontSize: 17 }}>
+        <h3 className="h2 grow">
           {t(`part_${partId}` as MessageKey)}
         </h3>
       </div>

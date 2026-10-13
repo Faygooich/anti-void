@@ -29,6 +29,11 @@
   --warm-soft: rgba(233, 163, 107, 0.14);
   --calm-error: #b86a5f;
   --calm-error-soft: rgba(217, 119, 111, 0.1);
+  /* Text on the warm and error notes, the online dot, paper-coloured text on ink. */
+  --warm-ink: #7a5431;
+  --error-ink: #8a4d45;
+  --ok: #7fb98a;
+  --on-ink: #fbfaf8;
   /* The outline of a plate: fill, line, line under the pointer (sketch/surfaces.ts draws it). */
   --sk-fill: #ffffff;
   --sk-stroke: #bcbcbc;
@@ -63,6 +68,9 @@
   --dur-soft: 320ms;
   --dur-bounce: 460ms;
   --dur-settle: 620ms;
+  /* Small state changes (hover colour, a fade of a hint) and a press. Not from the motion spec. */
+  --dur-quick: 150ms;
+  --dur-press: 90ms;
   --float-distance: 8px;
   --float-scale: 0.985;
   --hover-lift: 1.5px;
@@ -306,7 +314,7 @@ textarea {
 }
 .btn:active:not(:disabled) {
   transform: scale(var(--press-scale));
-  transition-duration: 90ms;
+  transition-duration: var(--dur-press);
 }
 .btn:focus-visible {
   outline: none;
@@ -318,7 +326,7 @@ textarea {
 }
 .btn-primary {
   background: var(--ink);
-  color: #fbfaf8;
+  color: var(--on-ink);
   border-color: var(--ink);
 }
 .btn-primary:hover:not(:disabled) {
@@ -674,7 +682,7 @@ input[type='range']:hover::-moz-range-thumb {
   padding: 10px 14px;
   border-radius: var(--radius-sm);
   background: var(--warm-soft);
-  color: #7a5431;
+  color: var(--warm-ink);
   font-size: var(--text-sm);
 }
 .note-calm {
@@ -683,7 +691,7 @@ input[type='range']:hover::-moz-range-thumb {
 }
 .note-error {
   background: var(--calm-error-soft);
-  color: #8a4d45;
+  color: var(--error-ink);
 }
 
 .toasts {
@@ -702,13 +710,13 @@ input[type='range']:hover::-moz-range-thumb {
   padding: 9px 16px;
   border-radius: 999px;
   background: rgba(44, 42, 39, 0.86);
-  color: #fbfaf8;
+  color: var(--on-ink);
   font-size: var(--text-sm);
   max-width: min(520px, 90vw);
 }
 .toast[data-tone='error'] {
   background: #fff;
-  color: #8a4d45;
+  color: var(--error-ink);
   border: 1px solid rgba(217, 119, 111, 0.3);
 }
 
@@ -754,7 +762,7 @@ input[type='range']:hover::-moz-range-thumb {
   flex: none;
 }
 .dot[data-status='online'] {
-  background: #7fb98a;
+  background: var(--ok);
 }
 .dot[data-status='connecting'] {
   background: var(--warm);
@@ -849,7 +857,7 @@ input[type='range']:hover::-moz-range-thumb {
   opacity: 0.45;
   -webkit-mask: var(--at-curl) repeat-x left center / 9px 4.8px;
   mask: var(--at-curl) repeat-x left center / 9px 4.8px;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-quick) var(--ease-soft);
   pointer-events: none;
 }
 .at-link:hover::after,
@@ -1038,7 +1046,7 @@ input[type='range']:hover::-moz-range-thumb {
   font: inherit;
   font-size: var(--text-xs);
   cursor: pointer;
-  transition: transform 0.15s var(--ease-soft);
+  transition: transform var(--dur-quick) var(--ease-soft);
 }
 .pf-palette:hover {
   transform: translateY(-1px);
@@ -1210,7 +1218,7 @@ input[type='range']:hover::-moz-range-thumb {
   bottom: -18px;
   color: color-mix(in srgb, var(--pf-text) 55%, transparent);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-quick) var(--ease-soft);
   pointer-events: none;
 }
 .pf-inline-wrap:focus-within .pf-count {
@@ -1356,7 +1364,7 @@ input[type='range']:hover::-moz-range-thumb {
   outline: 1px dashed color-mix(in srgb, var(--pf-text) 40%, transparent);
   outline-offset: 4px;
   border-radius: 3px;
-  transition: outline-color 0.15s ease, background-color 0.15s ease;
+  transition: outline-color var(--dur-quick) var(--ease-soft), background-color var(--dur-quick) var(--ease-soft);
 }
 textarea.pf-inline {
   overflow: hidden;
@@ -1397,7 +1405,7 @@ input.pf-inline {
   font: 600 12px/1.5 var(--font);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-quick) var(--ease-soft);
 }
 .pf-font-row:hover .pf-font-chip,
 .pf-font-row:focus-within .pf-font-chip,
@@ -1568,7 +1576,7 @@ input.pf-inline {
 }
 .pf-panel-sample[data-panel-style='pixel'] {
   border-radius: 0;
-  border: 3px solid #2c2a27;
+  border: 3px solid var(--ink);
   clip-path: polygon(0 6px, 3px 6px, 3px 3px, 6px 3px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 6px), calc(100% - 3px) calc(100% - 3px), calc(100% - 6px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 6px), 0 calc(100% - 6px));
 }
 .pf-panel-sample[data-panel-style='retro'] {
@@ -1583,7 +1591,7 @@ input.pf-inline {
 }
 .pf-panel-sample[data-panel-style='outline'] {
   background: transparent;
-  border: 2px solid #2c2a27;
+  border: 2px solid var(--ink);
 }
 .pf-panel-sample[data-panel-style='none'] {
   background: repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.06) 0 4px, transparent 4px 8px);
@@ -1609,7 +1617,7 @@ input.pf-inline {
   display: flex;
   gap: 4px;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-quick) var(--ease-soft);
 }
 .pf-block:hover > .pf-block-tools,
 .pf-block:focus-within > .pf-block-tools,
@@ -1632,7 +1640,6 @@ input.pf-inline {
   color: var(--ink);
   font: 600 13px/1 var(--font);
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 .pf-block-tool:disabled {
   opacity: 0.35;
@@ -1914,7 +1921,7 @@ input.pf-inline {
   display: flex;
   gap: 4px;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-quick) var(--ease-soft);
 }
 .pf-stage-label:hover .pf-stage-tools,
 .pf-stage-label:focus-within .pf-stage-tools {
@@ -2100,7 +2107,7 @@ div.pf-image-frame {
 }
 .pf-sticker-pic {
   display: block;
-  transition: transform var(--dur-quick, 0.15s) var(--ease-soft, ease);
+  transition: transform var(--dur-quick) var(--ease-soft);
 }
 .pf-sticker-pic img {
   display: block;
@@ -2154,15 +2161,15 @@ div.pf-image-frame {
   height: 18px;
   margin: -9px 0 0 -9px;
   border-radius: 50%;
-  background: var(--accent, #4d59c4);
+  background: var(--accent);
   border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  /* A flat ring instead of a shadow: the handle shows on any profile background. */
   cursor: nwse-resize;
   touch-action: none;
 }
 .pf-sticker-placing .pf-sticker-pic {
   transition: none;
-  outline: 2px dashed var(--accent, #4d59c4);
+  outline: 2px dashed var(--accent);
   outline-offset: 6px;
 }
 /* The drawing pad shows what the sticker will be: see-through (a cut-out) or on paper. */
@@ -2175,7 +2182,7 @@ div.pf-image-frame {
 }
 /* Arranging (the owner, editing): a pin on the pinned ones, a bar under the chosen one. */
 .pf-sticker-arranged[data-open] .pf-sticker-pic {
-  outline: 2px dashed var(--accent, #4d59c4);
+  outline: 2px dashed var(--accent);
   outline-offset: 6px;
 }
 .pf-sticker-arranged:not([data-open]) .pf-sticker-turn {
@@ -2191,8 +2198,8 @@ div.pf-image-frame {
   height: 24px;
   border-radius: 50%;
   background: var(--surface-solid);
-  color: var(--accent, #4d59c4);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px rgb(44 42 39 / 0.35);
   pointer-events: none;
 }
 .pf-sticker-arrange-bar {
@@ -2298,7 +2305,8 @@ div.pf-image-frame {
   bottom: -4px;
   padding: 0 3px;
   border-radius: 6px;
-  font-size: 8.5px;
+  /* The smallest that still reads: a level number in the badge's corner. */
+  font-size: 10px;
   font-weight: 700;
   line-height: 1.4;
   color: #fff;
@@ -2449,7 +2457,7 @@ div.pf-image-frame {
   gap: 6px;
   padding: 12px;
   background: var(--surface-solid);
-  animation: fade-in var(--dur-quick, 0.15s) var(--ease-soft) both;
+  animation: fade-in var(--dur-quick) var(--ease-soft) both;
 }
 .tab-list-head {
   display: flex;
@@ -2553,8 +2561,8 @@ div.pf-image-frame {
   height: 14px;
 }
 .tab-sign[data-kind='owner'] {
-  color: #9a6a12;
-  background: rgba(226, 163, 58, 0.18);
+  color: var(--ink);
+  background: var(--surface-sunk);
 }
 .tab-sign[data-kind='admin'],
 .tab-sign[data-kind='moderator'] {
@@ -2576,7 +2584,7 @@ div.pf-image-frame {
   background: var(--line-strong);
 }
 .tab-ping i[data-on] {
-  background: #3f9b6b;
+  background: var(--ink);
 }
 .tab-list-hint {
   padding: 2px 4px 0;

@@ -174,18 +174,18 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
             <div className="stack-sm">
               {music.tracks.map((tr, i) => (
                 <div key={tr.id} className="object-list-item" aria-pressed={tr.id === current?.id} {...rowProps(i)}>
-                  <button type="button" className="link-btn" title={t('musicPlay')} onClick={() => client.controlMusic({ kind: 'play', trackId: tr.id })}>
+                  <button type="button" className="link-btn" title={t('musicPlay')} aria-label={t('musicPlay')} onClick={() => client.controlMusic({ kind: 'play', trackId: tr.id })}>
                     <Icon name="play" />
                   </button>
                   <span className="grow ellipsis small">{tr.name}</span>
                   <span className="tiny muted">{tr.source.kind === 'url' ? t('musicLink') : t('musicFile')}</span>
-                  <button type="button" className="link-btn" disabled={i === 0} onClick={() => move(i, -1)}>
+                  <button type="button" className="link-btn" title={t('musicTrackUp')} aria-label={t('musicTrackUp')} disabled={i === 0} onClick={() => move(i, -1)}>
                     <Icon name="up" />
                   </button>
-                  <button type="button" className="link-btn" disabled={i === music.tracks.length - 1} onClick={() => move(i, 1)}>
+                  <button type="button" className="link-btn" title={t('musicTrackDown')} aria-label={t('musicTrackDown')} disabled={i === music.tracks.length - 1} onClick={() => move(i, 1)}>
                     <Icon name="down" />
                   </button>
-                  <button type="button" className="link-btn" onClick={() => configure({ tracks: music.tracks.filter((x) => x.id !== tr.id) })}>
+                  <button type="button" className="link-btn" title={t('remove')} aria-label={t('remove')} onClick={() => configure({ tracks: music.tracks.filter((x) => x.id !== tr.id) })}>
                     <Icon name="close" />
                   </button>
                 </div>
@@ -199,7 +199,7 @@ export function MusicPanel(props: { game: GameSession; assets: AssetStore; onClo
             </div>
             </DropZone>
             <div className="row">
-              <input className="input" value={url} placeholder="https://…/song.mp3" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addUrl()} />
+              <input className="input" value={url} placeholder="https://…/song.mp3" aria-label={t('musicPlaylist')} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addUrl()} />
               <Button size="sm" disabled={!url.trim()} onClick={addUrl}>
                 {t('add')}
               </Button>

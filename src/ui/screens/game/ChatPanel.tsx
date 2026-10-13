@@ -116,6 +116,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
           value={text}
           maxLength={LIMITS.maxChat}
           placeholder={t('chatPlaceholder')}
+          aria-label={t('chatPlaceholder')}
           onChange={(e) => setText(e.target.value)}
           onBlur={() => !text && setOpen(false)}
           onKeyDown={(e) => {
@@ -126,7 +127,8 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
         />
       ) : (
         props.enabled && (
-          <button type="button" className="chat-open tiny" onClick={() => setOpen(true)}>
+          // On a phone there is no key to show, so the word alone needs a plate to read as a button.
+          <button type="button" className={touch ? 'chat-open chip' : 'chat-open tiny'} onClick={() => setOpen(true)}>
             {chatKey && <span className="kbd">{chatKey}</span>} {t('chatOpen')}
           </button>
         )

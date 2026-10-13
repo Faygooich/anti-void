@@ -81,6 +81,7 @@ export function JoinScreen(props: { prefill: string; needPassword: boolean; erro
             autoFocus={!props.needPassword}
             maxLength={40}
             placeholder={t('handlePlaceholder')}
+            aria-label={t('handlePlaceholder')}
             onChange={(e) => {
               setHandle(e.target.value);
               setError(null);

@@ -596,7 +596,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <hr className="divider" />
               <RoomSurfacesForm game={game} assets={props.assets} />
               <hr className="divider" />
-              <strong className="small">{t('section_ambience')}</strong>
+              <span className="h3">{t('section_ambience')}</span>
               <RoomAmbienceForm game={game} assets={props.assets} />
             </div>
           ) : (

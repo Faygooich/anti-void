@@ -1,3 +1,5 @@
+import { outlinePath } from '../ui/sketch/handDrawn';
+
 /** How much sharper than the screen a screenshot is drawn. */
 export type ShotScale = 1 | 2 | 4;
 export type ShotFormat = 'png' | 'jpeg';
@@ -72,11 +74,6 @@ function cssVar(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
-}
-
 /** Breaks text into lines no wider than `max`, like `white-space: pre-wrap; overflow-wrap: anywhere`. */
 function wrap(ctx: CanvasRenderingContext2D, text: string, max: number): string[] {
   const lines: string[] = [];
@@ -110,9 +107,23 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: readonly ShotLabel
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const font = cssVar('--font', 'system-ui, sans-serif');
+  const heading = cssVar('--font-heading', font);
   const ink = cssVar('--ink', '#2c2a27');
-  const inkSoft = cssVar('--ink-soft', '#5d5953');
-  const line = cssVar('--line', 'rgba(44, 42, 39, 0.09)');
+  const stroke = cssVar('--sk-stroke', '#bcbcbc');
+  // The page's plate: white, its hand-drawn outline (sketch/handDrawn.ts), flat.
+  const plate = (x: number, y: number, w: number, h: number, radius: number, seed: string) => {
+    const d = outlinePath({ w, h, radius, seed });
+    if (!d) return;
+    ctx.save();
+    ctx.translate(x, y);
+    const p = new Path2D(d);
+    ctx.fillStyle = '#fff';
+    ctx.fill(p);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke(p);
+    ctx.restore();
+  };
   ctx.save();
   ctx.scale(scale, scale);
   ctx.textBaseline = 'middle';
@@ -121,18 +132,14 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: readonly ShotLabel
   const ordered = [...labels.filter((l) => l.kind === 'name'), ...labels.filter((l) => l.kind === 'bubble')];
   for (const l of ordered) {
     if (l.kind === 'name') {
-      ctx.font = `400 12px ${font}`;
+      // A Матия's name is Buccaneer in ink, like `.label.matia-name`.
+      ctx.font = `400 13px ${heading}`;
       const w = ctx.measureText(l.text).width + 20;
       const h = 22;
       const x = l.x - w / 2;
       const y = l.y - h;
-      roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, h / 2);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.fill();
-      ctx.strokeStyle = line;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = inkSoft;
+      plate(x, y, w, h, h / 2, `name:${l.text}`);
+      ctx.fillStyle = ink;
       ctx.fillText(l.text, l.x, y + h / 2 + 0.5);
       continue;
     }
@@ -144,17 +151,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: readonly ShotLabel
     const h = lines.length * lineHeight + 20;
     const x = l.x - w / 2;
     const y = l.y - h;
-    roundRect(ctx, x, y, w, h, 16);
-    ctx.save();
-    ctx.shadowColor = 'rgba(46, 38, 30, 0.07)';
-    ctx.shadowBlur = 34 * scale;
-    ctx.shadowOffsetY = 10 * scale;
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = line;
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    plate(x, y, w, h, 20, `bubble:${l.text}`);
     ctx.fillStyle = ink;
     ctx.textAlign = 'left';
     lines.forEach((s, i) => ctx.fillText(s, x + 15, y + 10 + lineHeight * (i + 0.5)));

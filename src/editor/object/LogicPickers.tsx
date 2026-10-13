@@ -263,6 +263,7 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
             autoFocus
             value={query}
             placeholder={t('actionSearch')}
+            aria-label={t('actionSearch')}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {

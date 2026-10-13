@@ -66,6 +66,7 @@ export function DrawingChat(props: { game: GameSession }) {
             value={text}
             maxLength={LIMITS.maxChat}
             placeholder={t('chatPlaceholder')}
+            aria-label={t('chatPlaceholder')}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') send();

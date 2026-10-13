@@ -28,12 +28,20 @@ html.sketchy {
 .sketchy .matia-name {
   color: var(--ink);
 }
+/* A section's heading inside a window or panel: Buccaneer like every heading, one size everywhere. */
+.sketchy :is(.h3, .editor-group-title) {
+  font-family: var(--font-heading);
+  font-weight: 400;
+  font-size: var(--heading-sm);
+  line-height: 1.2;
+  color: var(--ink);
+}
 /* A profile's own fonts beat the headings' Buccaneer (same weight as the rule above, so it comes after). */
 .sketchy .pf-theme .profile-name {
   font-family: var(--pf-font-name, var(--font-heading));
 }
 .sketchy .pf-theme .pf-heading {
-  font-family: var(--pf-font-heading, var(--font));
+  font-family: var(--pf-font-heading, var(--font-heading));
 }
 
 /* ── the outline ──────────────────────────────────────────────── */

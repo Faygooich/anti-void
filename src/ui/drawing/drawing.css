@@ -36,8 +36,8 @@
   color: var(--ink-soft);
   cursor: pointer;
   transition:
-    background var(--dur-fast, 0.15s) ease,
-    color var(--dur-fast, 0.15s) ease;
+    background var(--dur-quick) var(--ease-soft),
+    color var(--dur-quick) var(--ease-soft);
 }
 .draw-tool:hover {
   color: var(--ink);
@@ -193,7 +193,8 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
   border: 2px solid #fff;
-  box-shadow: 0 0 0 1px rgba(44, 42, 39, 0.35), 0 2px 4px rgba(0, 0, 0, 0.2);
+  /* A ring so the knob shows on any colour; flat, no drop shadow. */
+  box-shadow: 0 0 0 1px rgba(44, 42, 39, 0.35);
   pointer-events: none;
 }
 .draw-picker-now {
@@ -224,7 +225,7 @@
   gap: 12px;
   padding: 14px 16px 16px;
   background: rgba(244, 243, 240, 0.97);
-  animation: drop-in 160ms var(--ease-soft);
+  animation: drop-in var(--dur-quick) var(--ease-soft);
 }
 .draw-full-top {
   display: flex;
@@ -522,7 +523,8 @@
 }
 .draw-full .drop-hint {
   inset: 10px;
-  z-index: 50;
+  /* The editor is its own layer (--z-drawing): the top of its 1..7 inside. */
+  z-index: 7;
   font-size: var(--text-lg);
 }
 .draw-stage {

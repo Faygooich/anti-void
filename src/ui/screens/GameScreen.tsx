@@ -102,6 +102,24 @@ function ReconnectPill(props: { show: boolean }) {
 }
 
 /** Phones held upright see this over the subspace: the room is played in landscape. */
+/** A picture a rule shows over the whole screen; a click or Esc closes it. */
+function ImageOverlay(props: { url: string; onClose(): void }) {
+  const { t } = useI18n();
+  const { onClose } = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="image-overlay float-in" role="button" tabIndex={-1} aria-label={t('close')} onClick={onClose}>
+      <img src={props.url} alt="" />
+    </div>
+  );
+}
+
 function RotateHint() {
   const { t } = useI18n();
   return (
@@ -313,9 +331,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           )
         )}
         {image && (
-          <div className="image-overlay float-in" onClick={() => game.stores.image.set(null)}>
-            <img src={image.url} alt="" />
-          </div>
+          <ImageOverlay url={image.url} onClose={() => game.stores.image.set(null)} />
         )}
       </>
     );
@@ -538,9 +554,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
 
       {image && (
-        <div className="image-overlay float-in" onClick={() => game.stores.image.set(null)}>
-          <img src={image.url} alt="" />
-        </div>
+        <ImageOverlay url={image.url} onClose={() => game.stores.image.set(null)} />
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}

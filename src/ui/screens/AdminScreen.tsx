@@ -230,7 +230,7 @@ export function AdminScreen() {
               { value: 'subspaces', label: t('adminSubspaces') },
             ]}
           />
-          <input className="input grow" value={query} placeholder={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
+          <input className="input grow" value={query} placeholder={t('adminSearch')} aria-label={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
         </div>
         {stats && (
           <div className="row-wrap" style={{ gap: 6 }}>
