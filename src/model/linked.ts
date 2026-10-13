@@ -3,10 +3,10 @@ import { newId } from '../utils/random';
 
 /**
  * What a linked copy keeps of its own: where it stands, its variables, and what only it is in the
- * room (its group, a rule's walk or glide under way, a copy's lifetime). Everything else — the
- * picture, the size, the rules, the light — is the same in every copy.
+ * room (its group, its lock, a rule's walk or glide under way, a copy's lifetime). Everything else —
+ * the picture, the size, the rules, the light — is the same in every copy.
  */
-const OWN = ['id', 'position', 'local', 'wallId', 'localVars', 'link', 'group', 'temp', 'unbounded', 'path', 'glide'] as const;
+const OWN = ['id', 'position', 'local', 'wallId', 'localVars', 'link', 'group', 'temp', 'unbounded', 'locked', 'path', 'glide'] as const;
 
 /** The objects linked with `obj` (itself left out). */
 export function linkedWith(objects: readonly SubspaceObject[], obj: SubspaceObject): SubspaceObject[] {

@@ -54,6 +54,13 @@ function pickCommon(o: SubspaceObject) {
   return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(group ? { group } : {}), ...(tags ? { tags } : {}), ...(sign ? { sign } : {}), ...(loop ? { loop } : {}) };
 }
 
+/** The object locked or let go (an unlocked one carries no mark at all). */
+export function withLock(obj: SubspaceObject, on: boolean): SubspaceObject {
+  const next: SubspaceObject = { ...obj, locked: true };
+  if (!on) delete next.locked;
+  return next;
+}
+
 const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 /** An object let back under the room's bounds: whatever stood outside moves to the nearest place inside. */
@@ -311,6 +318,8 @@ export function ObjectTabs(props: {
   const W = LIMITS.worldCoord;
   const placingHere = editor.placing && editor.pickId === null;
   const cutout = obj.kind === 'wall' && !!obj.cutout;
+  // A locked object keeps its place, turn and size: those fields are greyed out.
+  const locked = !!obj.locked;
 
   // Where the open object stands: a dot in the air with a beam to the floor, or a ring on its surface;
   // and the zones its rules watch, on the floor around it.
@@ -329,13 +338,15 @@ export function ObjectTabs(props: {
         <Group title={t('section_basic')}>
           <TextField label={t('objectName')} help="objectName" value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
           <SpriteSection obj={obj} update={update} assets={props.assets} full={full} />
-          {full && (
-            <div className="grid-2">
-              <NumberField label={`${t('size')} W`} help="size" value={obj.size.w} min={0.05} max={30} step={0.05} onChange={(w) => set({ ...obj, size: { ...obj.size, w } })} />
-              <NumberField label={`${t('size')} H`} value={obj.size.h} min={0.05} max={30} step={0.05} onChange={(h) => set({ ...obj, size: { ...obj.size, h } })} />
-            </div>
-          )}
-          <Slider label={full ? t('scale') : t('size')} help={full ? 'scale' : 'sizeSimple'} value={obj.scale} min={0.1} max={4} step={0.01} onChange={(scale) => set({ ...obj, scale })} />
+          <fieldset className="locked-fields stack-sm" disabled={locked} title={locked ? t('lockedNote') : undefined}>
+            {full && (
+              <div className="grid-2">
+                <NumberField label={`${t('size')} W`} help="size" value={obj.size.w} min={0.05} max={30} step={0.05} onChange={(w) => set({ ...obj, size: { ...obj.size, w } })} />
+                <NumberField label={`${t('size')} H`} value={obj.size.h} min={0.05} max={30} step={0.05} onChange={(h) => set({ ...obj, size: { ...obj.size, h } })} />
+              </div>
+            )}
+            <Slider label={full ? t('scale') : t('size')} help={full ? 'scale' : 'sizeSimple'} value={obj.scale} min={0.1} max={4} step={0.01} onChange={(scale) => set({ ...obj, scale })} />
+          </fieldset>
           <Toggle label={t('flip')} help="flip" checked={obj.flipX} onChange={(flipX) => set({ ...obj, flipX })} />
           {full && <Toggle label={t('pixelArt')} help="pixelArt" checked={obj.sprite.pixelArt} onChange={(pixelArt) => set({ ...obj, sprite: { ...obj.sprite, pixelArt } })} />}
           {full && (
@@ -364,96 +375,110 @@ export function ObjectTabs(props: {
     const turnFree = obj.kind === 'spatial' && obj.billboard === 'none';
     return (
       <div className="stack-sm">
-        <div className="row editor-place">
-          <Button size="sm" className="grow" variant={placingHere ? 'accent' : 'default'} onClick={() => (placingHere ? game.setPlacing(null) : place())}>
-            {placingHere ? t('placeHint') : t('placeByClick')}
-          </Button>
-          <InfoTip id="placeByClick" />
-        </div>
-        {full && (
-          <div className="field">
-            <span className="field-label">
-              {t('objectType')}
-              <InfoTip id="objectType" title={t('objectType')} />
+        {locked && (
+          <div className="group-note stack-sm">
+            <span className="small">
+              <Icon name="lock" /> {t('lockedNote')}
             </span>
-            <Segmented<'wall' | 'spatial'>
-              value={obj.kind}
-              onChange={(k) => {
-                if (k === obj.kind) return;
-                set(applyPlacement(obj, game.suggestPlacement(k)));
-              }}
-              options={[
-                { value: 'wall', label: t('kind_wall') },
-                { value: 'spatial', label: t('kind_spatial') },
-              ]}
-            />
+            <div className="row-wrap">
+              <Button size="sm" onClick={() => set(withLock(obj, false))}>
+                <Icon name="unlock" /> {t('objectUnlock')}
+              </Button>
+            </div>
           </div>
         )}
-        {full &&
-          (obj.kind === 'wall' ? (
-            <>
-              <Select<SurfaceId>
-                label={t('wall')}
-                help="wall"
-                value={obj.wallId}
-                options={SURFACE_IDS.map((w) => ({ value: w, label: t((isFlatSurface(w) ? `surface_${w}` : `wall_${w}`) as MessageKey) }))}
-                onChange={(wallId) => {
-                  // Between a wall and the floor or ceiling the coordinates mean different things: start from the middle.
-                  const moved = isFlatSurface(wallId) !== isFlatSurface(obj.wallId);
-                  set({ ...obj, wallId, local: moved ? { x: 0, y: isFlatSurface(wallId) ? 0 : Math.min(room.height - 1, 1.9) } : obj.local });
+        <fieldset className="locked-fields stack-sm" disabled={locked}>
+          <div className="row editor-place">
+            <Button size="sm" className="grow" variant={placingHere ? 'accent' : 'default'} onClick={() => (placingHere ? game.setPlacing(null) : place())}>
+              {placingHere ? t('placeHint') : t('placeByClick')}
+            </Button>
+            <InfoTip id="placeByClick" />
+          </div>
+          {full && (
+            <div className="field">
+              <span className="field-label">
+                {t('objectType')}
+                <InfoTip id="objectType" title={t('objectType')} />
+              </span>
+              <Segmented<'wall' | 'spatial'>
+                value={obj.kind}
+                onChange={(k) => {
+                  if (k === obj.kind) return;
+                  set(applyPlacement(obj, game.suggestPlacement(k)));
                 }}
+                options={[
+                  { value: 'wall', label: t('kind_wall') },
+                  { value: 'spatial', label: t('kind_spatial') },
+                ]}
               />
-              {isFlatSurface(obj.wallId) ? (
-                <div className="grid-2">
-                  <NumberField label={t('flatAcross')} help="wallCoords" value={obj.local.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-                  <NumberField label={t('flatDeep')} value={obj.local.y} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
-                </div>
-              ) : (
-                <div className="grid-2">
-                  <NumberField label={t('alongWall')} help="wallCoords" value={obj.local.x} min={free ? -W : -30} max={free ? W : 30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-                  <NumberField label={t('heightOnWall')} value={obj.local.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
-                </div>
-              )}
-              <Slider label={t('depthOffset')} help="depthOffset" value={obj.depthOffset} min={0} max={1} step={0.01} onChange={(depthOffset) => set({ ...obj, depthOffset })} />
+            </div>
+          )}
+          {full &&
+            (obj.kind === 'wall' ? (
+              <>
+                <Select<SurfaceId>
+                  label={t('wall')}
+                  help="wall"
+                  value={obj.wallId}
+                  options={SURFACE_IDS.map((w) => ({ value: w, label: t((isFlatSurface(w) ? `surface_${w}` : `wall_${w}`) as MessageKey) }))}
+                  onChange={(wallId) => {
+                    // Between a wall and the floor or ceiling the coordinates mean different things: start from the middle.
+                    const moved = isFlatSurface(wallId) !== isFlatSurface(obj.wallId);
+                    set({ ...obj, wallId, local: moved ? { x: 0, y: isFlatSurface(wallId) ? 0 : Math.min(room.height - 1, 1.9) } : obj.local });
+                  }}
+                />
+                {isFlatSurface(obj.wallId) ? (
+                  <div className="grid-2">
+                    <NumberField label={t('flatAcross')} help="wallCoords" value={obj.local.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                    <NumberField label={t('flatDeep')} value={obj.local.y} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+                  </div>
+                ) : (
+                  <div className="grid-2">
+                    <NumberField label={t('alongWall')} help="wallCoords" value={obj.local.x} min={free ? -W : -30} max={free ? W : 30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                    <NumberField label={t('heightOnWall')} value={obj.local.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+                  </div>
+                )}
+                <Slider label={t('depthOffset')} help="depthOffset" value={obj.depthOffset} min={0} max={1} step={0.01} onChange={(depthOffset) => set({ ...obj, depthOffset })} />
+              </>
+            ) : (
+              <div className="grid-3">
+                <NumberField label="X" help="coords" value={obj.position.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
+                <NumberField label="Y" value={obj.position.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
+                <NumberField label="Z" value={obj.position.z} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
+              </div>
+            ))}
+          {full && turnFree ? (
+            <>
+              <Slider label={t('rotationX')} help="rotationXYZ" value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
+              <Slider label={t('rotationY')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+              <Slider label={t('rotationZ')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
             </>
           ) : (
-            <div className="grid-3">
-              <NumberField label="X" help="coords" value={obj.position.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
-              <NumberField label="Y" value={obj.position.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
-              <NumberField label="Z" value={obj.position.z} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
-            </div>
-          ))}
-        {full && turnFree ? (
-          <>
-            <Slider label={t('rotationX')} help="rotationXYZ" value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
-            <Slider label={t('rotationY')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
-            <Slider label={t('rotationZ')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
-          </>
-        ) : (
-          <Slider label={t('rotation')} help="rotation" value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
-        )}
-        {full && obj.kind === 'spatial' && (
-          <Select<BillboardMode>
-            label={t('billboard')}
-            help="billboard"
-            value={obj.billboard}
-            options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
-            onChange={(billboard) => set({ ...obj, billboard })}
-          />
-        )}
-        {full && (
-          <PivotPicker
-            label={obj.kind === 'spatial' ? t('anchorPoint') : t('pivotPoint')}
-            hint={obj.kind === 'spatial' ? t('anchorPointHint') : t('pivotPointHint')}
-            value={obj.kind === 'spatial' ? obj.anchor : (obj.pivot ?? { x: 0.5, y: 0.5 })}
-            onChange={(v) => set(withAnchor(obj, v))}
-          />
-        )}
-        {full && staff && (
-          <>
-            <Toggle label={t('unbounded')} help="unbounded" checked={!!obj.unbounded} onChange={(on) => set(on ? { ...obj, unbounded: true } : intoRoom(obj, room))} />
-          </>
-        )}
+            <Slider label={t('rotation')} help="rotation" value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+          )}
+          {full && obj.kind === 'spatial' && (
+            <Select<BillboardMode>
+              label={t('billboard')}
+              help="billboard"
+              value={obj.billboard}
+              options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
+              onChange={(billboard) => set({ ...obj, billboard })}
+            />
+          )}
+          {full && (
+            <PivotPicker
+              label={obj.kind === 'spatial' ? t('anchorPoint') : t('pivotPoint')}
+              hint={obj.kind === 'spatial' ? t('anchorPointHint') : t('pivotPointHint')}
+              value={obj.kind === 'spatial' ? obj.anchor : (obj.pivot ?? { x: 0.5, y: 0.5 })}
+              onChange={(v) => set(withAnchor(obj, v))}
+            />
+          )}
+          {full && staff && (
+            <>
+              <Toggle label={t('unbounded')} help="unbounded" checked={!!obj.unbounded} onChange={(on) => set(on ? { ...obj, unbounded: true } : intoRoom(obj, room))} />
+            </>
+          )}
+        </fieldset>
       </div>
     );
   }
@@ -463,6 +488,7 @@ export function ObjectTabs(props: {
       <div className="stack-sm">
         <Group title={t('section_behavior')}>
           <Toggle label={t('visible')} help="visible" checked={obj.visible} onChange={(visible) => set({ ...obj, visible })} />
+          <Toggle label={t('locked')} help="locked" checked={locked} onChange={(on) => set(withLock(obj, on))} />
           {full && <Toggle label={t('enabled')} help="enabled" checked={obj.enabled} onChange={(enabled) => set({ ...obj, enabled })} />}
           {obj.kind === 'spatial' && (
             <>

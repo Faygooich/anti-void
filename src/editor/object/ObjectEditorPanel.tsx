@@ -32,7 +32,7 @@ import { RecordBar, recording, startRecording } from './RecordBar';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
-import { intoRoom, objectTabs, ObjectTabs, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
+import { intoRoom, objectTabs, ObjectTabs, withLock, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
 
 export type { ObjectUpdate } from './ObjectTabs';
 
@@ -128,21 +128,26 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const tabs = objectTabs(mode);
   const shownTab = tabs.includes(objTab) ? objTab : 'look';
   // An edit to a linked object goes to its copies too, as one step of Ctrl+Z.
-  const send = useMemo(
-    () =>
-      debounce((o: SubspaceObject) => {
-        const copies = linkedWith(client.state.subspace.objects, o)
-          .filter((c) => !c.temp && !sameLinked(c, o))
-          .map((c) => followLinked(c, o))
-          .filter((c): c is SubspaceObject => c !== null);
-        if (!copies.length) return client.updateObject(o);
-        client.history.together(() => {
-          client.updateObject(o);
-          for (const c of copies) client.updateObject(c);
-        });
-      }, SEND_DEBOUNCE_MS),
+  const push = useMemo(
+    () => (o: SubspaceObject) => {
+      const copies = linkedWith(client.state.subspace.objects, o)
+        .filter((c) => !c.temp && !sameLinked(c, o))
+        .map((c) => followLinked(c, o))
+        .filter((c): c is SubspaceObject => c !== null);
+      if (!copies.length) return client.updateObject(o);
+      client.history.together(() => {
+        client.updateObject(o);
+        for (const c of copies) client.updateObject(c);
+      });
+    },
     [client],
   );
+  const send = useMemo(() => debounce(push, SEND_DEBOUNCE_MS), [push]);
+  /** The eye and the lock in the list: sent at once, after any slider edit still in flight. */
+  const toggleInList = (o: SubspaceObject) => {
+    send.flush();
+    push(o);
+  };
 
   useEffect(() => {
     const sync = () => setObjects(client.state.subspace.objects);
@@ -325,7 +330,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         act.selectWhenMade(pasted.id);
       } else if (!mod && (code === 'Delete' || code === 'Backspace') && selected) {
         e.preventDefault();
-        if (!e.repeat) act.remove(selected.id);
+        // A locked object goes only by its «Удалить» button, never by a stray key.
+        if (!e.repeat && !selected.locked) act.remove(selected.id);
       } else if (!mod && code === 'Escape' && game.stores.editor.get().selectedId) {
         game.select(null);
       }
@@ -573,21 +579,45 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                 <GroupRows game={game} objects={objects} />
                 {groups.size > 0 && <span className="tiny muted">{t('tabObjects')}</span>}
                 {objects.map((o, i) => (
-                  <button key={o.id} type="button" className="object-list-item" aria-pressed={isPicked(editor, o)} onClick={(e) => pickFromList(game, o.id, e)} {...sort.rowProps(i)}>
-                    <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)} data-hidden={!o.visible || undefined}>
-                      <Icon name={o.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
-                    </span>
-                    <span className="grow">{o.name}</span>
-                    {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
-                    {o.temp && <span className="object-group-tag tiny">{t('copyTag')}</span>}
-                    {o.link && !o.temp && <span className="object-group-tag tiny" title={t('linkedHint')}>{t('linkedTag')}</span>}
-                    {!o.visible && <span className="object-group-tag tiny">{t('hiddenTag')}</span>}
+                  <div key={o.id} className="object-list-item object-list-row" data-picked={isPicked(editor, o) || undefined} {...sort.rowProps(i)}>
+                    <button type="button" className="object-list-pick" aria-pressed={isPicked(editor, o)} onClick={(e) => pickFromList(game, o.id, e)}>
+                      <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)} data-hidden={!o.visible || undefined}>
+                        <Icon name={o.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
+                      </span>
+                      <span className="grow">{o.name}</span>
+                      {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
+                      {o.temp && <span className="object-group-tag tiny">{t('copyTag')}</span>}
+                      {o.link && !o.temp && <span className="object-group-tag tiny" title={t('linkedHint')}>{t('linkedTag')}</span>}
+                    </button>
+                    {/* Like layers in a drawing app: faint while off, inked in while on. */}
+                    <button
+                      type="button"
+                      className="object-list-toggle"
+                      data-on={!o.visible || undefined}
+                      aria-pressed={!o.visible}
+                      aria-label={`${o.visible ? t('objectHide') : t('objectShow')}: ${o.name}`}
+                      title={o.visible ? t('objectHide') : t('objectShow')}
+                      onClick={() => toggleInList({ ...o, visible: !o.visible })}
+                    >
+                      <Icon name={o.visible ? 'eye' : 'eyeClosed'} />
+                    </button>
+                    <button
+                      type="button"
+                      className="object-list-toggle"
+                      data-on={o.locked || undefined}
+                      aria-pressed={!!o.locked}
+                      aria-label={`${o.locked ? t('objectUnlock') : t('objectLock')}: ${o.name}`}
+                      title={o.locked ? t('objectUnlock') : t('objectLock')}
+                      onClick={() => toggleInList(withLock(o, !o.locked))}
+                    >
+                      <Icon name={o.locked ? 'lock' : 'unlock'} />
+                    </button>
                     {objects.length > 1 && (
                       <span className="object-list-grip" title={t('objectDragHint')} {...sort.handleProps(i)}>
                         <Icon name="grip" />
                       </span>
                     )}
-                  </button>
+                  </div>
                 ))}
                 {!openGroup && multi.length < 1 && objects.length > 0 && <span className="tiny muted">{t(editor.multiMode ? 'pickManyHintOn' : touch ? 'selectHintTouch' : 'selectHint')}</span>}
                 {!touch && !editor.multiMode && objects.length > 1 && <span className="tiny muted">{t('pickManyHint')}</span>}

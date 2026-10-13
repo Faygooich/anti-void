@@ -10,6 +10,7 @@ import { useStore } from '../../ui/hooks';
 import { Button, NumberField, Section, TextField, Toggle } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
 import { useCoordMarkers } from './useCoordMarkers';
+import { withLock } from './ObjectTabs';
 
 /** How long to wait for the authority to confirm a regrouping before giving up on selecting the result. */
 const CONFIRM_MS = 5000;
@@ -254,6 +255,7 @@ export function GroupForm(props: { game: GameSession; group: GroupInfo }) {
   // Stuck against a wall: tell why the numbers don't go further.
   const blocked = (axis: 'x' | 'y' | 'z', dir: 1 | -1) => Math.abs(clampShift(group.members, { x: 0, y: 0, z: 0, [axis]: dir * 0.01 }, room)[axis]) < 1e-6;
   const allVisible = group.members.every((o) => o.visible);
+  const allLocked = group.members.every((o) => o.locked);
 
   return (
     <div className="stack-sm float-in" key={group.id}>
@@ -272,18 +274,21 @@ export function GroupForm(props: { game: GameSession; group: GroupInfo }) {
         <span className="tiny muted">{t('groupHint')}</span>
       </Section>
       <Section title={t('section_position')} defaultOpen>
-        <Button size="sm" variant={placingHere ? 'accent' : 'default'} onClick={() => (placingHere ? game.setPlacing(null) : place())}>
-          {placingHere ? t('placeHint') : t('placeByClick')}
-        </Button>
-        <div className="grid-3">
-          <NumberField label="X" value={at.x} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('x', v)} />
-          <NumberField label="Y" value={at.y} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('y', v)} />
-          <NumberField label="Z" value={at.z} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('z', v)} />
-        </div>
-        <span className="tiny muted">{(['x', 'y', 'z'] as const).some((a) => blocked(a, 1) || blocked(a, -1)) ? t('groupMoveEdge') : t('groupMoveHint')}</span>
+        <fieldset className="locked-fields stack-sm" disabled={allLocked}>
+          <Button size="sm" variant={placingHere ? 'accent' : 'default'} onClick={() => (placingHere ? game.setPlacing(null) : place())}>
+            {placingHere ? t('placeHint') : t('placeByClick')}
+          </Button>
+          <div className="grid-3">
+            <NumberField label="X" value={at.x} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('x', v)} />
+            <NumberField label="Y" value={at.y} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('y', v)} />
+            <NumberField label="Z" value={at.z} min={-W} max={W} step={0.05} onChange={(v) => moveAxis('z', v)} />
+          </div>
+          <span className="tiny muted">{(['x', 'y', 'z'] as const).some((a) => blocked(a, 1) || blocked(a, -1)) ? t('groupMoveEdge') : t('groupMoveHint')}</span>
+        </fieldset>
       </Section>
       <Section title={t('section_behavior')}>
         <Toggle label={t('visible')} checked={allVisible} onChange={(visible) => sendChanged(client, group.members.map((o) => ({ ...o, visible })))} />
+        <Toggle label={t('locked')} help="locked" checked={allLocked} onChange={(on) => sendChanged(client, group.members.map((o) => withLock(o, on)))} />
       </Section>
       <Section title={t('groupMembers')} right={<span className="tiny muted">{countObjects(t, lang, group.members.length)}</span>} defaultOpen>
         {group.members.map((o) => (
@@ -339,7 +344,9 @@ export function useGroupKeys(game: GameSession, active: boolean): void {
         if (!e.repeat) duplicateAll(game, group);
       } else if (!mod && (e.code === 'Delete' || e.code === 'Backspace')) {
         e.preventDefault();
-        if (!e.repeat) deleteAll(game, ids);
+        // Locked objects stay: they go only by a «Удалить» button.
+        const loose = ids.filter((id) => !objects.find((o) => o.id === id)?.locked);
+        if (!e.repeat && loose.length) deleteAll(game, loose);
       } else if (!mod && e.code === 'Escape' && !editor.placing) {
         game.select(null);
       }

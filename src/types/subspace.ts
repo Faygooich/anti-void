@@ -79,6 +79,8 @@ interface SubspaceObjectBase {
   glow?: ObjectGlow;
   /** Staff only: the position may go anywhere in the world, past the room's walls, floor and ceiling. */
   unbounded?: boolean;
+  /** Editor only: a click in the room passes through it, and its place, turn and size stay put. */
+  locked?: boolean;
   /** The group it belongs to in the editor (every member carries the same id and name). */
   group?: ObjectGroup;
   /** The owner's labels ("столик"): rules can work on every object that carries one. */

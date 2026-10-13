@@ -390,6 +390,7 @@ const objectBase = {
   hitbox: hitboxSchema.default({ mode: 'sprite', rects: [] }),
   glow: glowSchema.optional(),
   unbounded: z.boolean().optional(),
+  locked: z.boolean().optional(),
   group: z.object({ id: id, name: name }).optional(),
   tags: z.array(z.string().min(1).max(LIMITS.maxTag)).max(LIMITS.maxTags).optional(),
   sign: signSchema(LIMITS.maxText).optional(),

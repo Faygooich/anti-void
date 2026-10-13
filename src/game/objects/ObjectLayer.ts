@@ -160,10 +160,11 @@ export class ObjectLayer {
   /**
    * The object under a ray, if any. Hidden objects are pickable only while editing, and clicks
    * through the transparent parts of a sprite (outside its hitbox) fall through to what's behind.
+   * `skipLocked`: a locked object lets the click through as well (picking in the editor).
    */
-  pick(raycaster: THREE.Raycaster): string | null {
+  pick(raycaster: THREE.Raycaster, skipLocked = false): string | null {
     const meshes: THREE.Object3D[] = [];
-    for (const v of this.views.values()) if (v.mesh.visible && (v.data.visible || this.editorMode)) meshes.push(v.mesh);
+    for (const v of this.views.values()) if (v.mesh.visible && (v.data.visible || this.editorMode) && !(skipLocked && v.data.locked)) meshes.push(v.mesh);
     for (const hit of raycaster.intersectObjects(meshes, false)) {
       const id = hit.object.userData.objectId as string | undefined;
       const view = id ? this.views.get(id) : undefined;

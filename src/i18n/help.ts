@@ -110,6 +110,7 @@ const ru = {
   unbounded: { text: '' },
   // ── «Поведение» ──
   visible: { text: 'Выключенный объект не видно, но его правила работают. Правила могут показывать и прятать объект по ходу.' },
+  locked: { text: 'Чтобы случайно не сдвинуть объект. Клик в комнате проходит сквозь него, а место, поворот и размер не меняются. Открыть его можно из списка объектов. Игроки разницы не заметят.' },
   enabled: { text: 'Выключенный объект не реагирует на клики и касания. Условия «объект включён» и «объект выключен» смотрят как раз на это.' },
   collision: { text: 'Матия не проходит сквозь объект. Выключи для ковров, теней и всего, сквозь что можно идти.' },
   collisionDepth: { text: 'Насколько объект толстый в глубину, в метрах. Шире основание - раньше Матия в него упрётся.' },
@@ -303,6 +304,7 @@ const en: Record<HelpId, HelpEntry> = {
   pivot: { text: 'Press a point of the grid or move the sliders.' },
   unbounded: { text: '' },
   visible: { text: 'A hidden object can\'t be seen, but its rules work. Rules can show and hide it as they go.' },
+  locked: { text: 'So you don\'t move the object by accident. A click in the room goes through it, and its place, turn and size stay as they are. Open it from the object list. Players won\'t notice a thing.' },
   enabled: { text: 'A disabled object doesn\'t answer clicks and touches. The conditions «object is on» and «object is off» look at this.' },
   collision: { text: 'A Matia can\'t walk through the object. Turn off for rugs, shadows and anything you can walk through.' },
   collisionDepth: { text: 'How deep the object is, in metres. A wider base stops a Matia sooner.' },

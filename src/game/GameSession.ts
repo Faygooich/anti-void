@@ -414,7 +414,8 @@ export class GameSession {
       if (placement && this.placeAccept(placement)) this.placeHandler(placement);
       return;
     }
-    const id = this.objects.pick(this.raycaster);
+    // A locked object is picked from the list only: in the room the click goes through it.
+    const id = this.objects.pick(this.raycaster, editor.active && !this.objectPickHandler);
     if (editor.active && this.objectPickHandler) {
       if (id) this.objectPickHandler(id);
       return;

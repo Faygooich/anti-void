@@ -587,8 +587,75 @@
   transition: background var(--dur-soft) var(--ease-soft);
 }
 .object-list-item:hover,
-.object-list-item[aria-pressed='true'] {
+.object-list-item[aria-pressed='true'],
+.object-list-item[data-picked] {
   background: var(--surface-sunk);
+}
+/* A row of the room's objects: the name picks the object, the eye and the lock beside it switch at once. */
+.object-list-row {
+  padding: 0 8px 0 0;
+}
+.object-list-pick {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 0 6px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.object-list-pick > .grow {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.object-list-toggle {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  margin: -2px -2px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: pointer;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+.object-list-toggle:hover {
+  opacity: 0.75;
+}
+.object-list-toggle[data-on] {
+  color: var(--ink);
+  opacity: 1;
+}
+/* No hover on a phone: a little darker to be seen, and a bigger spot for a finger. */
+@media (hover: none) {
+  .object-list-toggle {
+    margin: -6px -4px;
+    padding: 8px 6px;
+    opacity: 0.55;
+  }
+  .object-list-toggle[data-on] {
+    opacity: 1;
+  }
+}
+/* A locked object's place, turn and size: greyed out, as one block. */
+.locked-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.locked-fields:disabled {
+  opacity: 0.5;
 }
 /* A long name ends in «…» instead of running under the group tag beside it. */
 .object-list-item > .grow {

@@ -82,6 +82,26 @@ const PATHS = {
       <circle cx="8" cy="8" r="2" />
     </>
   ),
+  // The same eye shut: a lid and three lashes (a hidden object in the editor's list).
+  eyeClosed: (
+    <>
+      <path d="M1.8 7c1.7 2.4 3.8 3.6 6.2 3.6s4.5-1.2 6.2-3.6" />
+      <path d="M4.3 9.4L3.2 11M8 10.6v1.9M11.7 9.4l1.1 1.6" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.3" />
+      <path d="M5.5 7V5a2.5 2.5 0 015 0v2M8 9.6v1.3" />
+    </>
+  ),
+  // The shackle let up and swung open.
+  unlock: (
+    <>
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.3" />
+      <path d="M5.5 7V4.6a2.5 2.5 0 014.8-1M8 9.6v1.3" />
+    </>
+  ),
   crown: <path d="M2.5 12.5h11M3 12.5L2.5 5l3.2 2.8L8 3.5l2.3 4.3L13.5 5 13 12.5z" />,
   list: <path d="M5.5 4.5h8M5.5 8h8M5.5 11.5h8M2.5 4.5h.01M2.5 8h.01M2.5 11.5h.01" />,
   shield: <path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z" />,
