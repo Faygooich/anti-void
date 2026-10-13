@@ -68,9 +68,8 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
   // Reshaped (a segmented plate taking a new width): a new mask shows nothing until the browser has
   // decoded it, so the plate blinked the first times. The old shape stays until the new one is ready.
   if (before && el.dataset.pen === undefined) {
-    const d = outlinePath({ w, h, radius, seed });
-    if (!d) return;
-    const masks = plainMasks(w, h, d);
+    const masks = masksOf(el, w, h, radius, seed);
+    if (!masks) return;
     Promise.all(Object.values(masks).map(preload)).then(() => {
       if (drawn.get(el) !== key) return;
       for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
@@ -78,10 +77,10 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
     });
     return;
   }
-  const d = outlinePath({ w, h, radius, seed });
-  if (!d) return;
-  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
   if (el.dataset.pen !== undefined) {
+    const d = outlinePath({ w, h, radius, seed });
+    if (!d) return;
+    const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
     // A window opening: the pen runs round the outline from where its line begins (the slip), the paper
     // comes in behind it. The animation lives inside the mask's own SVG, so it plays once per shape.
     el.style.setProperty(
@@ -94,20 +93,39 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
         `<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1'><animate attributeName='stroke-dashoffset' from='1' to='0' dur='0.52s' fill='freeze' calcMode='spline' keyTimes='0;1' keySplines='0.35 0.6 0.2 1'/></path></svg>`,
       ),
     );
-    el.style.setProperty('--sk-dash-mask', plainMasks(w, h, d)['--sk-dash-mask']!);
+    el.style.setProperty('--sk-dash-mask', plainMasks(w, h, [d])['--sk-dash-mask']!);
   } else {
-    for (const [k, v] of Object.entries(plainMasks(w, h, d))) el.style.setProperty(k, v);
+    const masks = masksOf(el, w, h, radius, seed);
+    if (!masks) return;
+    for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
   }
   el.style.setProperty('--sk-bw', `${bw}px`);
 }
 
-function plainMasks(w: number, h: number, d: string): Record<string, string> {
-  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
+/** The plain masks of a plate; a button's hold all its boiling takes side by side (see BOIL). */
+function masksOf(el: HTMLElement, w: number, h: number, radius: number, seed: number): Record<string, string> | null {
+  if (!el.matches(BOIL)) {
+    const d = outlinePath({ w, h, radius, seed });
+    return d ? plainMasks(w, h, [d]) : null;
+  }
+  const takes = [0, 1, 2].map((k) => outlinePath({ w, h, radius, seed: seed + k * BOIL_STEP }));
+  return takes.every(Boolean) ? plainMasks(w, h, takes) : null;
+}
+
+/** One take is the whole image; several are a strip of them, each cut to its own box. */
+function plainMasks(w: number, h: number, takes: string[]): Record<string, string> {
+  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w * takes.length} ${h}'`;
+  const strip = (path: (d: string) => string) =>
+    url(
+      `<svg ${box}>${
+        takes.length === 1 ? path(takes[0]!) : takes.map((d, k) => `<svg x='${k * w}' width='${w}' height='${h}'>${path(d)}</svg>`).join('')
+      }</svg>`,
+    );
   return {
-    '--sk-fill-mask': url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`),
-    '--sk-ring-mask': url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`),
+    '--sk-fill-mask': strip((d) => `<path d='${d}' fill='#000'/>`),
+    '--sk-ring-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/>`),
     // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
-    '--sk-dash-mask': url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/></svg>`),
+    '--sk-dash-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/>`),
   };
 }
 
@@ -184,21 +202,23 @@ function release(root: Element): void {
 
 /**
  * The line "boils" under the mouse, as a drawn cartoon's does: a button cycles through three takes of
- * its own outline, eight times a second, and is still again the moment the pointer leaves.
+ * its own outline, eight times a second, and is still again the moment the pointer leaves. All three
+ * are in its masks from the start, side by side (plainMasks), and the boil only moves the strip
+ * (--sk-take, sketch.css): a new mask under the pointer showed nothing until Firefox had rasterized it,
+ * so the button blinked through its first round of takes before it boiled.
  */
 const BOIL = '.btn[data-sk="1"]';
 const BOIL_MS = 120;
 /** Seeds far apart give unlike takes of the same shape; take 0 is the button's own. */
 const BOIL_STEP = 7919;
-let boiling: { el: HTMLElement; base: number; timer: number } | null = null;
+let boiling: { el: HTMLElement; timer: number } | null = null;
 
 function stopBoil(): void {
   if (!boiling) return;
-  const { el, base, timer } = boiling;
+  const { el, timer } = boiling;
   boiling = null;
   clearInterval(timer);
-  seeds.set(el, base);
-  if (el.isConnected) draw(el);
+  el.style.removeProperty('--sk-take');
 }
 
 function startBoil(e: PointerEvent): void {
@@ -206,15 +226,13 @@ function startBoil(e: PointerEvent): void {
   const el = (e.target as Element | null)?.closest?.<HTMLElement>(BOIL);
   if (!el || el === boiling?.el || (el as HTMLButtonElement).disabled) return;
   stopBoil();
-  const base = seeds.get(el) ?? 1;
   let take = 0;
   const timer = window.setInterval(() => {
     if (!el.isConnected) return stopBoil();
     take = (take + 1) % 3;
-    seeds.set(el, base + take * BOIL_STEP);
-    draw(el);
+    el.style.setProperty('--sk-take', String(take));
   }, BOIL_MS);
-  boiling = { el, base, timer };
+  boiling = { el, timer };
 }
 
 /** Starts drawing the outlines, now and for everything that appears later. Call once. */

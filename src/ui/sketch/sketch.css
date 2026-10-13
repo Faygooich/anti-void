@@ -81,6 +81,15 @@ html.sketchy {
   -webkit-mask-image: var(--sk-ring-mask);
   mask-image: var(--sk-ring-mask);
 }
+/* A button's masks are a strip of three takes of its outline (surfaces.ts): one shows, the boil under
+   the mouse moves the strip along (--sk-take 0, 1, 2) instead of setting a new mask each time. */
+.sketchy .btn[data-sk='1']::before,
+.sketchy .btn[data-sk='1']::after {
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-position: calc(var(--sk-take, 0) * 50%) 0;
+  mask-position: calc(var(--sk-take, 0) * 50%) 0;
+}
 /* A window the pen is drawing as it opens (surfaces.ts sets data-pen while it draws, data-penned for
    good): it does not float in, its inside comes once the line has gone round. */
 .sketchy [data-penned].float-in {
