@@ -17,6 +17,7 @@ import { Icon } from '../icons';
 import { EmptyDoodle } from '../sketch/EmptyDoodle';
 
 type Tab = 'mine' | 'shared' | 'public';
+const TABS: readonly Tab[] = ['mine', 'shared', 'public'];
 const REFRESH_MS = 15_000;
 /** No order by name or date on purpose. Nobody else plays in the browser-only build, so no "playing now" there. */
 const SORTS: readonly SubspaceSort[] = IS_PAGES ? ['value', 'visits'] : ['value', 'visits', 'online'];
@@ -135,7 +136,11 @@ export function WorldsScreen() {
   const [deleting, setDeleting] = useState<SubspaceSummary | null>(null);
 
   // Sorted here too, so a new order shows at once; the server's answer then brings the best public ones.
-  const rows = useMemo(() => sortSubspaces(lists?.[tab] ?? [], sort), [lists, tab, sort]);
+  const sorted = useMemo(() => {
+    const by = (k: Tab) => sortSubspaces(lists?.[k] ?? [], sort);
+    return { mine: by('mine'), shared: by('shared'), public: by('public') };
+  }, [lists, sort]);
+  const rows = sorted[tab];
   // Keep who's online and who's home fresh while the list is open — not in a hidden tab, which
   // catches up once it is shown again.
   useEffect(() => {
@@ -203,40 +208,46 @@ export function WorldsScreen() {
         <div className="world-list scroll">
           {!lists && <span className="small muted">{t('loading')}</span>}
           {empty && <EmptyDoodle kind="room">{t(`empty_${tab}` as MessageKey)}</EmptyDoodle>}
-          {rows.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className="world-row"
-              aria-pressed={s.id === selected}
-              onClick={() => setSelected(s.id)}
-              onDoubleClick={() => play(s)}
-            >
-              <WorldIcon name={s.name} cover={s.cover ?? null} />
-              <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
-                <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
-                  <strong className="ellipsis" style={{ fontWeight: 600 }}>
-                    {s.name}
-                  </strong>
-                  <span className="mono tiny muted">@{s.handle}</span>
-                  {s.owner && tab !== 'mine' && <UserLink username={s.owner} nested />}
-                </span>
-                <span className="tiny muted">
-                  {[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
-                <Icon name="drawing" size={13} /> {s.drawings}
-              </span>
-              {s.online > 0 && (
-                <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
-                  <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
-                </span>
-              )}
-              {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
-              {s.role === 'owner' && tab !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
-              {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
-            </button>
+          {/* All three lists stay built, the other two hidden: building a list's rows (and their drawn
+              outlines) anew on every switch stalled the tabs' plate on its way over. */}
+          {TABS.map((list) => (
+            <div key={list} style={{ display: list === tab ? 'contents' : 'none' }}>
+              {sorted[list].map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className="world-row"
+                  aria-pressed={s.id === selected}
+                  onClick={() => setSelected(s.id)}
+                  onDoubleClick={() => play(s)}
+                >
+                  <WorldIcon name={s.name} cover={s.cover ?? null} />
+                  <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
+                    <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
+                      <strong className="ellipsis" style={{ fontWeight: 600 }}>
+                        {s.name}
+                      </strong>
+                      <span className="mono tiny muted">@{s.handle}</span>
+                      {s.owner && list !== 'mine' && <UserLink username={s.owner} nested />}
+                    </span>
+                    <span className="tiny muted">
+                      {[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
+                    <Icon name="drawing" size={13} /> {s.drawings}
+                  </span>
+                  {s.online > 0 && (
+                    <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
+                      <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
+                    </span>
+                  )}
+                  {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
+                  {s.role === 'owner' && list !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
+                  {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
 

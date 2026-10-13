@@ -285,10 +285,10 @@ html.sketchy {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
+/* Only the move rides: a width in flight made surfaces.ts redraw the plate's outline masks every frame
+   (a new SVG each time), and the plate blinked and lagged on its way. It takes its new width at once. */
 .sketchy .segmented-thumb[data-ready] {
-  transition:
-    transform var(--dur-bounce) var(--ease-bounce),
-    width var(--dur-bounce) var(--ease-bounce);
+  transition: transform var(--dur-bounce) var(--ease-bounce);
 }
 .segmented-thumb[hidden] {
   display: none;

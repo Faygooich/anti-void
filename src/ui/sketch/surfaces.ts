@@ -25,18 +25,59 @@ function borderWidth(cs: CSSStyleDeclaration): number {
 
 const url = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-function draw(el: HTMLElement): void {
+type Size = { w: number; h: number; radius: number; bw: number };
+
+/** Only reads: the size and corners of a plate. */
+function measure(el: HTMLElement): Size | null {
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  if (!w || !h) return;
+  if (!w || !h) return null;
   const cs = getComputedStyle(el);
   // --sk-r wins; otherwise the element's own corner radius (999px of a pill makes a pill).
   const own = parseFloat(cs.getPropertyValue('--sk-r'));
   const radius = Number.isFinite(own) ? own : parseFloat(cs.borderTopLeftRadius) || 0;
+  return { w, h, radius, bw: borderWidth(cs) };
+}
+
+function draw(el: HTMLElement): void {
+  const size = measure(el);
+  if (size) paint(el, size);
+}
+
+/**
+ * Many plates at once (a list coming in, a window resized): all of them measured first, then all
+ * drawn. A read after a write makes the browser lay the page out again, so measuring and drawing
+ * them one by one laid it out once per plate, and a tab's plate stalled on its way over.
+ */
+function drawAll(els: Iterable<HTMLElement>): void {
+  const sized: [HTMLElement, Size][] = [];
+  for (const el of els) {
+    const size = el.isConnected ? measure(el) : null;
+    if (size) sized.push([el, size]);
+  }
+  for (const [el, size] of sized) paint(el, size);
+}
+
+/** Only writes: the masks of a plate of this size. */
+function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
   const seed = seeds.get(el) ?? 1;
   const key = `${w}x${h}/${radius}/${seed}`;
-  if (drawn.get(el) === key) return;
+  const before = drawn.get(el);
+  if (before === key) return;
   drawn.set(el, key);
+  // Reshaped (a segmented plate taking a new width): a new mask shows nothing until the browser has
+  // decoded it, so the plate blinked the first times. The old shape stays until the new one is ready.
+  if (before && el.dataset.pen === undefined) {
+    const d = outlinePath({ w, h, radius, seed });
+    if (!d) return;
+    const masks = plainMasks(w, h, d);
+    Promise.all(Object.values(masks).map(preload)).then(() => {
+      if (drawn.get(el) !== key) return;
+      for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
+      el.style.setProperty('--sk-bw', `${bw}px`);
+    });
+    return;
+  }
   const d = outlinePath({ w, h, radius, seed });
   if (!d) return;
   const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
@@ -53,13 +94,28 @@ function draw(el: HTMLElement): void {
         `<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1'><animate attributeName='stroke-dashoffset' from='1' to='0' dur='0.52s' fill='freeze' calcMode='spline' keyTimes='0;1' keySplines='0.35 0.6 0.2 1'/></path></svg>`,
       ),
     );
+    el.style.setProperty('--sk-dash-mask', plainMasks(w, h, d)['--sk-dash-mask']!);
   } else {
-    el.style.setProperty('--sk-fill-mask', url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`));
-    el.style.setProperty('--sk-ring-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`));
+    for (const [k, v] of Object.entries(plainMasks(w, h, d))) el.style.setProperty(k, v);
   }
-  // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
-  el.style.setProperty('--sk-dash-mask', url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/></svg>`));
-  el.style.setProperty('--sk-bw', `${borderWidth(cs)}px`);
+  el.style.setProperty('--sk-bw', `${bw}px`);
+}
+
+function plainMasks(w: number, h: number, d: string): Record<string, string> {
+  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
+  return {
+    '--sk-fill-mask': url(`<svg ${box}><path d='${d}' fill='#000'/></svg>`),
+    '--sk-ring-mask': url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/></svg>`),
+    // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
+    '--sk-dash-mask': url(`<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/></svg>`),
+  };
+}
+
+/** Decodes a mask's image ahead, so setting it shows the shape at once (a failure just sets it as is). */
+function preload(css: string): Promise<void> {
+  const img = new Image();
+  img.src = css.slice(5, -2);
+  return img.decode().catch(() => undefined);
 }
 
 let pending = new Set<HTMLElement>();
@@ -72,7 +128,7 @@ function later(el: HTMLElement): void {
     frame = 0;
     const batch = pending;
     pending = new Set();
-    for (const e of batch) if (e.isConnected) draw(e);
+    drawAll(batch);
   });
 }
 
@@ -80,13 +136,25 @@ const resizes = new ResizeObserver((entries) => {
   for (const entry of entries) later(entry.target as HTMLElement);
 });
 
-function decorate(el: HTMLElement): void {
-  if (el.dataset.sk) return;
+/** New plates, as drawAll: every read (scrolls itself? its size) before the first write. */
+function decorateAll(els: HTMLElement[]): void {
+  const fresh = [...new Set(els)].filter((el) => !el.dataset.sk);
   // A panel that scrolls itself would carry its outline away with the content: it keeps a plain border.
-  if (/auto|scroll/.test(getComputedStyle(el).overflowY)) {
-    el.dataset.sk = 'flat';
-    return;
-  }
+  const flat = fresh.map((el) => /auto|scroll/.test(getComputedStyle(el).overflowY));
+  // data-sk changes no size (only colours and the pseudo-elements), so these stay true after it is set.
+  const sizes = fresh.map((el, i) => (flat[i] ? null : measure(el)));
+  fresh.forEach((el, i) => {
+    if (flat[i]) {
+      el.dataset.sk = 'flat';
+      return;
+    }
+    decorate(el);
+    const size = sizes[i];
+    if (size) paint(el, size);
+  });
+}
+
+function decorate(el: HTMLElement): void {
   el.dataset.sk = '1';
   seeds.set(el, nextSeed++);
   resizes.observe(el);
@@ -102,12 +170,11 @@ function decorate(el: HTMLElement): void {
       if (el.isConnected) draw(el);
     }, PEN_MS);
   }
-  draw(el);
 }
 
-function scan(root: ParentNode): void {
-  if (root instanceof HTMLElement && root.matches(SURFACES)) decorate(root);
-  for (const el of root.querySelectorAll<HTMLElement>(SURFACES)) decorate(el);
+function collect(root: ParentNode, into: HTMLElement[]): void {
+  if (root instanceof HTMLElement && root.matches(SURFACES)) into.push(root);
+  for (const el of root.querySelectorAll<HTMLElement>(SURFACES)) into.push(el);
 }
 
 function release(root: Element): void {
@@ -156,18 +223,22 @@ export function installSketchSurfaces(): void {
   document.addEventListener('pointerout', (e) => {
     if (boiling && !boiling.el.contains(e.relatedTarget as Node | null)) stopBoil();
   });
-  scan(document);
+  const first: HTMLElement[] = [];
+  collect(document, first);
+  decorateAll(first);
   new MutationObserver((records) => {
+    const found: HTMLElement[] = [];
     for (const r of records) {
       if (r.type === 'attributes') {
         const t = r.target as HTMLElement;
-        if (t.matches(SURFACES)) decorate(t);
+        if (t.matches(SURFACES)) found.push(t);
         continue;
       }
       for (const n of r.removedNodes) if (n instanceof Element) release(n);
-      for (const n of r.addedNodes) if (n instanceof HTMLElement) scan(n);
+      for (const n of r.addedNodes) if (n instanceof HTMLElement && n.isConnected) collect(n, found);
       // A host whose children were swapped (text set on it) keeps its mask: nothing to do.
     }
+    decorateAll(found);
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   // Webfonts change text widths after first paint; the observer sees the boxes change, this is for the first frame.
   void document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>('[data-sk="1"]').forEach(later));
