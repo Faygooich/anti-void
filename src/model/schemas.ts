@@ -549,7 +549,8 @@ export const logicSleepSchema: z.ZodType<LogicSleep> = z.object({
         depth: z.number().int().min(0).max(64),
         player: z.object({
           id: z.string().max(64),
-          position: vec3,
+          // Not a room point: a wait the room itself started keeps NOBODY, far outside any room.
+          position: z.object({ x: z.number(), y: z.number(), z: z.number() }),
           moving: z.boolean(),
           isOwner: z.boolean(),
           username: z.string().max(64).optional(),

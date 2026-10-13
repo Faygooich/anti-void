@@ -6,7 +6,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
-import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import { characterSchema, describeIssue, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
@@ -1100,7 +1100,10 @@ export class AppDatabase {
       .get(key, key.toLowerCase(), Date.now()) as SubspaceDbRow | undefined;
     if (!r?.data) return null;
     const parsed = subspaceSchema.safeParse(JSON.parse(r.data));
-    if (!parsed.success) return null;
+    if (!parsed.success) {
+      console.warn(`Subspace @${r.handle} (${r.id}) does not load: ${describeIssue(parsed.error)}`);
+      return null;
+    }
     const members = this.stmt('SELECT user_id, username, kind FROM subspace_members WHERE subspace_id = ?').all(r.id) as {
       user_id: string;
       username: string;

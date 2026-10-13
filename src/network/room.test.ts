@@ -3,6 +3,7 @@ import { NET, PROTOCOL_VERSION } from '../config/net';
 import { createDefaultCharacter } from '../model/character';
 import { createAmbience } from '../model/ambience';
 import { BUILTIN_PROFILES } from '../model/profiles';
+import { subspaceSchema } from '../model/schemas';
 import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { InteractionRule, VarValue } from '../types/interaction';
 import type { PlayerState } from '../types/player';
@@ -1341,6 +1342,20 @@ describe("the room's clock", () => {
     }
     expect(authority.state.subspace.variables['тики']).toBe(3);
     authority.close();
+  });
+
+  it('a room asleep in the middle of its own "Подождать" still loads', async () => {
+    let t = 1_000_000;
+    const s = withRule({ trigger: { type: 'every', seconds: 2 }, actions: [{ type: 'wait', seconds: 60 }, { type: 'setVar', scope: 'subspace', name: 'тики', op: 'add', value: 1 }] });
+    const first = room(undefined, {}, { now: () => t, subspace: s });
+    await tick(150);
+    t += 2000;
+    await tick(150);
+    first.authority.suspend();
+    first.authority.close();
+    const asleep = structuredClone(first.authority.state.subspace) as SubspaceData;
+    expect(asleep.logic?.waits.length).toBeGreaterThan(0);
+    expect(subspaceSchema.safeParse(asleep).success).toBe(true);
   });
 
   it('players coming and going, and a variable changing, set rules off', async () => {
