@@ -34,6 +34,38 @@ function rng(seed: number): () => number {
   };
 }
 
+/**
+ * A free pen stroke through `points` (a sketch's line, not a box): a point every few pixels, each a
+ * little off the line the way a hand wanders, joined smoothly. The same points and seed draw the same line.
+ */
+export function penStroke(points: readonly (readonly [number, number])[], seed: string | number): string {
+  const rnd = rng(typeof seed === 'number' ? seed : hashSeed(seed));
+  const ph = rnd() * TAU;
+  const ph2 = rnd() * TAU;
+  const pts: [number, number][] = [];
+  let k = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, ay] = points[i]!;
+    const [bx, by] = points[i + 1]!;
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 6));
+    for (let j = 0; j < n; j++) {
+      const t = j / n;
+      k += 1;
+      pts.push([ax + (bx - ax) * t + Math.sin(k * 0.9 + ph) * 0.55, ay + (by - ay) * t + Math.cos(k * 0.7 + ph2) * 0.55]);
+    }
+  }
+  pts.push([...points[points.length - 1]!] as [number, number]);
+  const f = (v: number) => String(Math.round(v * 100) / 100);
+  let d = `M${f(pts[0]![0])} ${f(pts[0]![1])}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [x, y] = pts[i]!;
+    const [nx, ny] = pts[i + 1]!;
+    d += `Q${f(x)} ${f(y)} ${f((x + nx) / 2)} ${f((y + ny) / 2)}`;
+  }
+  const last = pts[pts.length - 1]!;
+  return `${d}L${f(last[0])} ${f(last[1])}`;
+}
+
 export interface OutlineOptions {
   w: number;
   h: number;

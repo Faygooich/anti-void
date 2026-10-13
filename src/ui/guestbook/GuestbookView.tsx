@@ -14,6 +14,7 @@ import { MentionText } from '../links/AtLink';
 import { renderPortrait } from './portrait';
 import { useAuthorLooks, type AuthorLook } from './looks';
 import { AvatarPicture, frameExtra } from '../profile/AvatarPicture';
+import { EmptyDoodle } from '../sketch/EmptyDoodle';
 
 /** A guestbook drawing's canvas as shown, px (the PNG is twice that; entries show it this size). */
 const DRAWING_W = 240;
@@ -151,6 +152,12 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
 
   return (
     <div className="stack">
+      {/* An empty book says so over its form, with a drawing; the first entry takes its place. */}
+      {props.entries.length === 0 && (
+        <EmptyDoodle kind="book" inline>
+          {t('gbEmptyBook')}
+        </EmptyDoodle>
+      )}
       {props.canWrite ? (
         <DropZone
           className="gb-form stack-sm"
@@ -207,7 +214,6 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
         props.readOnlyNote && <Note tone="calm">{t(props.readOnlyNote)}</Note>
       )}
       <div className="stack-sm">
-        {props.entries.length === 0 && <span className="small muted">{t('gbEmptyBook')}</span>}
         {props.entries.map((e) => (
           <Entry
             key={e.id}

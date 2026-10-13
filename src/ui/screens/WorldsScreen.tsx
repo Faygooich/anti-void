@@ -14,6 +14,7 @@ import { Dialog } from '../primitives/Dialog';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { UserLink } from '../profile/UserLink';
 import { Icon } from '../icons';
+import { EmptyDoodle } from '../sketch/EmptyDoodle';
 
 type Tab = 'mine' | 'shared' | 'public';
 const REFRESH_MS = 15_000;
@@ -201,7 +202,7 @@ export function WorldsScreen() {
 
         <div className="world-list scroll">
           {!lists && <span className="small muted">{t('loading')}</span>}
-          {lists && rows.length === 0 && <span className="small muted">{t(`empty_${tab}` as MessageKey)}</span>}
+          {empty && <EmptyDoodle kind="room">{t(`empty_${tab}` as MessageKey)}</EmptyDoodle>}
           {rows.map((s) => (
             <button
               key={s.id}
