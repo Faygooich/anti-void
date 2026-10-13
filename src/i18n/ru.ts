@@ -1295,6 +1295,7 @@ export const ru = {
   drawPictureCover: 'Заполнить',
   drawPictureRemove: 'Убрать картинку',
   drawPictureOpacity: 'Непрозрачность картинки',
+  drawPicturePixelArt: 'Пиксель-арт (без сглаживания)',
   drawPictureHint: 'Тяните картинку, чтобы сдвинуть, за угол - чтобы изменить размер. Рисунок остаётся на месте.',
   drawPictureHintTouch: 'Двигайте картинку пальцем, двумя пальцами - меняйте размер. Рисунок остаётся на месте.',
   drawCollapse: 'Свернуть',

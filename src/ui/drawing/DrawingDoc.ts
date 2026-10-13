@@ -21,6 +21,8 @@ export interface PictureRect {
   w: number;
   h: number;
   opacity: number;
+  /** False for pixel art: the picture is scaled without smoothing. */
+  smooth: boolean;
 }
 
 /** Everything a stroke needs to know about the tool it is drawn with. */
@@ -428,18 +430,18 @@ export class DrawingDoc {
   }
 
   /** The picture placed in the middle, whole inside the canvas (`fit`) or covering all of it (`cover`). */
-  private placed(image: ImageBitmap, how: 'fit' | 'cover', opacity: number): Underlay {
+  private placed(image: ImageBitmap, how: 'fit' | 'cover', opacity: number, smooth: boolean): Underlay {
     const kx = this.width / image.width;
     const ky = this.height / image.height;
     const k = how === 'fit' ? Math.min(kx, ky) : Math.max(kx, ky);
     const w = image.width * k;
     const h = image.height * k;
-    return { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h, opacity };
+    return { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h, opacity, smooth };
   }
 
   /** A picture put under the drawing (in place of any before), fitted inside: one step. */
   putPicture(image: ImageBitmap): void {
-    this.commit(() => (this.underlay = this.placed(image, 'fit', 1)));
+    this.commit(() => (this.underlay = this.placed(image, 'fit', 1, true)));
   }
 
   /** Takes the picture away: one step. */
@@ -450,7 +452,13 @@ export class DrawingDoc {
   /** The picture whole inside the canvas, or covering all of it: one step. */
   placePicture(how: 'fit' | 'cover'): void {
     const u = this.underlay;
-    if (u) this.commit(() => (this.underlay = this.placed(u.image, how, u.opacity)));
+    if (u) this.commit(() => (this.underlay = this.placed(u.image, how, u.opacity, u.smooth)));
+  }
+
+  /** Smooth scaling of the picture, or none (pixel art): one step. */
+  setPictureSmooth(smooth: boolean): void {
+    const u = this.underlay;
+    if (u && u.smooth !== smooth) this.commit(() => (this.underlay = { ...u, smooth }));
   }
 
   /** How solid the picture is (also in the PNG); a slider's run of changes is one step. */
@@ -482,7 +490,7 @@ export class DrawingDoc {
 
   private changed(): void {
     const u = this.underlay;
-    this.state.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, empty: this.isEmpty(), picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity } });
+    this.state.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, empty: this.isEmpty(), picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity, smooth: u.smooth } });
     this.render();
   }
 
@@ -501,6 +509,7 @@ export class DrawingDoc {
     if (u) {
       g.save();
       g.globalAlpha = u.opacity;
+      g.imageSmoothingEnabled = u.smooth;
       g.drawImage(u.image, u.x, u.y, u.w, u.h);
       g.restore();
     }

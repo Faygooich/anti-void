@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
-import { Button, Note, Segmented } from '../primitives/controls';
+import { Button, Note, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
@@ -562,6 +562,7 @@ export const DrawingEditor = forwardRef<
           <span className="tiny draw-value">{Math.round(picture.opacity * 100)}%</span>
         </label>
       )}
+      {picture && <Toggle label={t('drawPicturePixelArt')} checked={!picture.smooth} onChange={(v) => doc.setPictureSmooth(!v)} />}
       {pictureMode && <span className="tiny muted">{t(touch ? 'drawPictureHintTouch' : 'drawPictureHint')}</span>}
       {pictureBad && <Note tone="error">{t('imageUnreadable')}</Note>}
     </div>

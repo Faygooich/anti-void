@@ -1278,6 +1278,7 @@ export const en: Record<MessageKey, string> = {
   drawPictureCover: 'Fill',
   drawPictureRemove: 'Remove the picture',
   drawPictureOpacity: 'Picture opacity',
+  drawPicturePixelArt: 'Pixel art (no smoothing)',
   drawPictureHint: 'Drag the picture to move it, a corner to resize it. The drawing stays where it is.',
   drawPictureHintTouch: 'Move the picture with a finger, resize it with two. The drawing stays where it is.',
   drawCollapse: 'Back to the form',
