@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../icons';
 import type { HelpRef } from '../../i18n/help';
 import { InfoTip } from './InfoTip';
@@ -119,6 +119,15 @@ function numberIn(text: string): number | null {
  * Range slider whose readout doubles as a number field: type a value in the same units the label shows
  * (degrees, px, percent…) and it commits clamped on blur/Enter; Esc cancels, arrows nudge by one step.
  */
+/**
+ * Where a range input's thumb stands, 0..1, as `--range-p`: sketch.css stops the ink part of the track at
+ * the thumb's edge with it (Firefox paints that part over the thumb, by a share of the track that grows
+ * with the value).
+ */
+export function rangeStyle(value: number, min: number, max: number): CSSProperties {
+  return { ['--range-p' as string]: String(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0) };
+}
+
 export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string; help?: HelpRef }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -193,6 +202,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
         max={props.max}
         step={props.step}
         value={props.value}
+        style={rangeStyle(props.value, props.min, props.max)}
         onChange={(e) => props.onChange(Number(e.target.value))}
       />
     </div>
