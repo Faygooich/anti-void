@@ -40,10 +40,13 @@ export async function probeServer(origin: string, timeoutMs = 2500): Promise<Ser
   }
 }
 
-/** The page itself is served by an Anti-void server (typical for LAN play). */
+/**
+ * The page itself is served by an Anti-void server (anti-void.ru, LAN play). The wait is generous:
+ * on a slow phone link 1.5 s was not enough and the game said there was no server.
+ */
 export async function detectSameOriginServer(): Promise<string | null> {
   if (!/^https?:$/.test(location.protocol)) return null;
-  return (await probeServer(location.origin, 1500)) ? location.origin : null;
+  return (await probeServer(location.origin, 5000)) ? location.origin : null;
 }
 
 /**

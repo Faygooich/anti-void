@@ -184,14 +184,20 @@ export class AppController {
       return;
     }
 
-    const configured = params.get('server') ?? (await this.persistence.serverUrl()) ?? import.meta.env.VITE_SERVER_URL ?? null;
-    const same = await detectSameOriginServer();
-    const url = same ?? (configured ? normalizeServerUrl(configured) : null);
-    if (url && (same || (await probeServer(url)))) await this.useServer(url);
-    else this.screen.set({ name: 'server' });
+    if (!(await this.findServer())) this.screen.set({ name: 'server' });
   }
 
   // ── server & account ────────────────────────────────────────
+  /** Looks for the server (the page's own, then a configured one) and goes on with it; false if none answers. */
+  async findServer(): Promise<boolean> {
+    const configured = new URLSearchParams(location.search).get('server') ?? (await this.persistence.serverUrl()) ?? import.meta.env.VITE_SERVER_URL ?? null;
+    const same = await detectSameOriginServer();
+    const url = same ?? (configured ? normalizeServerUrl(configured) : null);
+    if (!url || !(same || (await probeServer(url)))) return false;
+    await this.useServer(url);
+    return true;
+  }
+
   async setServerUrl(input: string): Promise<boolean> {
     const url = normalizeServerUrl(input);
     if (!url || !(await probeServer(url))) return false;

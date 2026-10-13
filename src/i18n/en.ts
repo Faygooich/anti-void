@@ -610,12 +610,18 @@ export const en: Record<MessageKey, string> = {
   storageUnavailable: 'Browser storage is unavailable - autosave is off.',
 
   serverCheck: 'Check',
-  serverBad: 'No answer. Start npm run server and check the address and port.',
+  serverBad: 'The server is not answering.',
+  serverBadDev: 'No answer. Start npm run server and check the address and port.',
   serverHint: 'Address of the computer running the Anti-void server.',
+  serverDownCode: 'No connection',
+  serverDownTitle: 'The server is not answering',
+  serverDownText: 'We can’t reach Anti-void. We try again every couple of seconds - the game will open by itself.',
+  serverOfflineTitle: 'No internet',
+  serverOfflineText: 'Your device seems to be offline. As soon as the connection is back, the game will open by itself.',
+  serverRetry: 'Try again',
   objectsCount: '{count} objects',
 
   // account & server
-  serverNeeded: 'Anti-void lives on a server. Enter the server address - `npm run server` prints it.',
   authText: 'Sign in so your Matias and subspaces are kept on the server - from any device.',
   login: 'Sign in',
   register: 'Sign up',

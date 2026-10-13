@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
@@ -7,17 +7,63 @@ import type { BanInfo } from '../../backend/ServerBackend';
 import { banUntilText } from './AdminScreen';
 import { ServerField } from './ServerField';
 
-/** Server build, when no Anti-void server was found: where is it? */
+const SERVER_RETRY_MS = 2500;
+
+/**
+ * Server build, when the server did not answer: it keeps asking and opens the game by itself.
+ * Only a dev build (Vite apart from the server) also offers to type the server's address.
+ */
 export function ServerScreen() {
+  const app = useApp();
   const { t } = useI18n();
+  const [checking, setChecking] = useState(false);
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const busy = useRef(false);
+
+  const retry = useCallback(async () => {
+    if (busy.current || navigator.onLine === false) return;
+    busy.current = true;
+    setChecking(true);
+    try {
+      await app.findServer();
+    } finally {
+      busy.current = false;
+      setChecking(false);
+    }
+  }, [app]);
+
+  useEffect(() => {
+    const online = () => {
+      setOffline(false);
+      void retry();
+    };
+    const gone = () => setOffline(true);
+    addEventListener('online', online);
+    addEventListener('offline', gone);
+    const timer = setInterval(() => void retry(), SERVER_RETRY_MS);
+    return () => {
+      removeEventListener('online', online);
+      removeEventListener('offline', gone);
+      clearInterval(timer);
+    };
+  }, [retry]);
+
   return (
     <div className="screen">
       <div className="card stack-lg center stagger" style={{ width: 'min(440px, 100%)' }}>
         <div className="stack-sm center">
-          <h1 className="title">{t('appName')}</h1>
-          <span className="muted small">{t('serverNeeded')}</span>
+          <span className="tiny muted" style={{ letterSpacing: '0.14em', textTransform: 'uppercase' }}>
+            {t('serverDownCode')}
+          </span>
+          <h1 className="title">{t(offline ? 'serverOfflineTitle' : 'serverDownTitle')}</h1>
+          <span className="muted small" style={{ maxWidth: '36ch' }}>
+            {t(offline ? 'serverOfflineText' : 'serverDownText')}
+          </span>
         </div>
-        <ServerField />
+        <Button variant="primary" size="big" disabled={checking || offline} onClick={() => void retry()}>
+          {t('serverRetry')}
+        </Button>
+        {import.meta.env.DEV && <ServerField />}
       </div>
     </div>
   );
