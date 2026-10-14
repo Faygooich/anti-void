@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": [
+    "src",
+    "films",
+    "live-mount.tsx",
+    "../../src"
+  ]
+}
