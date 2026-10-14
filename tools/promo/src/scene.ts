@@ -7,7 +7,6 @@ import { OcclusionFader } from '../../../src/game/camera/OcclusionFader';
 import { SpriteCharacterRenderer } from '../../../src/game/character/SpriteCharacterRenderer';
 import type { Engine } from '../../../src/game/Engine';
 import { LookResources } from '../../../src/game/objects/lookResources';
-import { NpcObjectView } from '../../../src/game/objects/NpcObjectView';
 import { ObjectLayer } from '../../../src/game/objects/ObjectLayer';
 import { ObjectView } from '../../../src/game/objects/ObjectView';
 import { SpatialObjectView } from '../../../src/game/objects/SpatialObjectView';
@@ -15,7 +14,7 @@ import { TextureCache } from '../../../src/game/rendering/TextureCache';
 import { RoomView } from '../../../src/game/room/RoomView';
 import { SkyView } from '../../../src/game/room/SkyView';
 import { windowShapes } from '../../../src/game/room/windowHoles';
-import { walkClock } from '../../../src/model/path';
+import * as pathModel from '../../../src/model/path';
 import { resolveProfile } from '../../../src/model/profiles';
 import { AssetStore } from '../../../src/storage/AssetStore';
 import { memoryKv } from '../../../src/storage/db';
@@ -23,6 +22,15 @@ import { createEmptySubspace } from '../../../src/model/subspace';
 import type { CharacterData, EmoteId } from '../../../src/types/character';
 import type { SubspaceData, SubspaceObject } from '../../../src/types/subspace';
 import type { MotionState } from '../../../src/types/player';
+
+/**
+ * NPCs walk on the room's clock and look at the players near them: hooks that exist only where the
+ * game has NPCs (src/game/objects/NpcObjectView.ts, walkClock in model/path). Found at build time,
+ * so the renderer runs on a game version with or without them.
+ */
+const npcModules = import.meta.glob<{ NpcObjectView?: { players: () => readonly { id: string; x: number; z: number }[] } }>('../../../src/game/objects/NpcObjectView.ts', { eager: true });
+const NpcObjectView = Object.values(npcModules)[0]?.NpcObjectView ?? null;
+const walkClock = (pathModel as { walkClock?: { now: () => number } }).walkClock ?? null;
 
 /** One Матия in a shot: where it stands, how it moves this frame. */
 export interface Actor {
@@ -97,8 +105,8 @@ export class RoomScene {
     this.textures = new TextureCache(assets, engine.maxAnisotropy);
     ObjectView.looks = new LookResources(assets);
     ObjectView.clock = () => Date.now();
-    walkClock.now = ObjectView.clock;
-    NpcObjectView.players = () => this.actors.map((a, i) => ({ id: `actor${i}`, x: a.x, z: a.z }));
+    if (walkClock) walkClock.now = ObjectView.clock;
+    if (NpcObjectView) NpcObjectView.players = () => this.actors.map((a, i) => ({ id: `actor${i}`, x: a.x, z: a.z }));
     this.roomView = new RoomView(s.room, s.surfaces, assets, engine.maxAnisotropy);
     this.roomView.setWindows(windowShapes(s.objects));
     this.sky = new SkyView(engine.scene, engine.renderer, assets, engine.renderer.capabilities.maxTextureSize);
