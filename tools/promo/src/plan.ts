@@ -60,12 +60,19 @@ export function plan(film: Film): Plan {
   if (scenes.at(-1)!.f1 !== frames) throw new Error(`the last scene ends at frame ${scenes.at(-1)!.f1}, the film at ${frames}`);
 
   const cues: SoundCue[] = [];
-  const at = (t: number, name: string, vol = 1) => cues.push([Math.max(0, t), name, vol]);
+  const at = (t: number, name: string, vol = 1) => {
+    // The pen: a film can make it quieter or silent (penSound null).
+    if (name === 'scratch') {
+      if (film.penSound === null) return;
+      if (film.penSound) name = film.penSound;
+    }
+    cues.push([Math.max(0, t), name, vol]);
+  };
   film.scenes.forEach((s, i) => {
     const p = scenes[i]!;
     // Transitions.
-    if (i > 0 && p.in === 'ink') at((p.f0 - INK_COVER) / FPS, 'whooshLow', 0.85);
-    if (i > 0 && p.in === 'pixel') at((p.f0 - 6) / FPS, 'glitch', 0.35);
+    if (i > 0 && p.in === 'ink') at((p.f0 - INK_COVER) / FPS, film.transitionSounds?.ink ?? 'whooshLow', 0.85);
+    if (i > 0 && p.in === 'pixel') at((p.f0 - 6) / FPS, film.transitionSounds?.pixel ?? 'glitch', film.transitionSounds?.pixel ? 0.8 : 0.35);
     if (s.tag) at(s.from + 8 / FPS, 'click', 0.5);
     for (const o of s.overlay ?? []) {
       if (o.type === 'write') at(o.at + 0.03, 'scratch', 0.65);
@@ -89,8 +96,8 @@ export function plan(film: Film): Plan {
         stickerTimes(s).forEach((t, k) => at(t, k % 2 ? `bookPlace${(k % 3) + 1}` : `impact${k % 5}`, 0.75));
         break;
       case 'live':
-        if (s.script === 'editor' && 'open' in s.params) {
-          const e = s.params;
+        if (s.script === 'editor') {
+          const e = s.params as { open: number; growFrom?: number; growTo?: number; duplicate?: number };
           at(e.open, 'open', 0.7);
           at(e.open + 0.05, 'select1', 0.5);
           if (e.growFrom !== undefined && e.growTo !== undefined) for (let k = 0; k < 6; k++) at(e.growFrom + 0.1 + k * ((e.growTo - e.growFrom) / 6), 'tick', 0.35);

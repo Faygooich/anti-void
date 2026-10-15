@@ -55,7 +55,7 @@ export async function fetchAll(plan, { refresh = false } = {}) {
     if (refresh || !existsSync(file)) writeFileSync(file, JSON.stringify(av('raw', 'GET', `/api/users/${nick}/profile`), null, 1));
     const p = JSON.parse(readFileSync(file, 'utf8'));
     if (!p.matia) throw new Error(`@${nick}: no active Матия on the profile (${p.error ?? 'empty'})`);
-    console.log(`@${nick}: ${p.matia.name}, ${await assets(ids({ matia: p.matia, stickers: p.stickers, profile: p.profile }))} new pictures`);
+    console.log(`@${nick}: ${p.matia.name}, ${await assets(ids(p))} new pictures`);
   }
   const gbFile = join(LOCAL, 'guestbook.json');
   if (refresh || !existsSync(gbFile)) writeFileSync(gbFile, JSON.stringify(av('guestbook'), null, 1));

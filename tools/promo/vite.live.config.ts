@@ -22,5 +22,7 @@ export default (env: { command: 'serve' | 'build'; mode: string; isSsrBuild?: bo
     root: repo,
     plugins: [injectPrelude()],
     server: { host: '127.0.0.1', port: 5297, strictPort: true, watch: { ignored: ['**/tools/promo/.local/**', '**/tools/promo/out/**', '**/e2e/out/**'] } },
+    // live-mount.tsx's own imports, optimised up front: one found mid-shot reloads the page under the script.
+    optimizeDeps: { include: ['fflate'] },
   });
 };

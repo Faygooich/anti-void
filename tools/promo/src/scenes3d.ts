@@ -70,7 +70,10 @@ async function character(scene: RoomScene, player: string): Promise<CharacterDat
 }
 
 async function addActors(scene: RoomScene, actors: readonly ActorSpec[] = []): Promise<void> {
-  for (const a of actors) scene.addActor(await character(scene, a.player), a.at[0], a.at[1]);
+  for (const a of actors) {
+    const actor = scene.addActor(await character(scene, a.player), a.at[0], a.at[1]);
+    if (a.activity) actor.renderer.setActivity(a.activity);
+  }
 }
 
 /** Walks and treadmills of the actors at t (seconds of the film). */
@@ -144,7 +147,9 @@ export function shotOf(s: Scene): Shot | null {
         },
         emotes: [],
       };
-    case 'room':
+    case 'room': {
+      /** Air cues already played (indices into s.air). */
+      const airDone = new Set<number>();
       return {
         room: s.room,
         duration,
@@ -153,13 +158,28 @@ export function shotOf(s: Scene): Shot | null {
         async setup(scene) {
           await addActors(scene, s.actors);
           if (s.build) scene.hold(s.build.flatMap(([, ids]) => ids));
+          airDone.clear();
+          // Settings at the scene's start are set before the warmup, so the room settles into them;
+          // one-off effects (flash, lightning, shake) on the first frame play on it, not in the warmup.
+          (s.air ?? []).forEach(([at, cue], k) => {
+            const once = cue.kind === 'flash' || cue.kind === 'lightning' || cue.kind === 'shake';
+            if (at > s.from + 1e-3 || (once && at > s.from - 1e-2)) return;
+            airDone.add(k);
+            scene.air(cue);
+          });
         },
         update(scene, t) {
           moveActors(scene, s.actors, t + s.from);
           for (const [at, ids] of s.build ?? []) if (t + s.from >= at - 0.05) scene.release(ids);
+          (s.air ?? []).forEach(([at, cue], k) => {
+            if (airDone.has(k) || t + s.from < at) return;
+            airDone.add(k);
+            scene.air(cue);
+          });
         },
         emotes: local(s.emotes),
       };
+    }
     case 'stage':
       return {
         room: 'stage',

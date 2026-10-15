@@ -1,4 +1,5 @@
-import type { EmoteId } from '../../../src/types/character';
+import type { Activity, EmoteId } from '../../../src/types/character';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../../../src/types/subspace';
 
 /**
  * A promo film as data: the track, the rooms and players it uses, and a list of scenes from the
@@ -24,6 +25,8 @@ export interface ActorSpec {
   walk?: { to: readonly [number, number]; from: number; until: number; run?: boolean };
   /** Walks in place (paper stages): the gait shows without the Матия leaving the spot. */
   treadmill?: boolean;
+  /** Busy the whole scene with the temperament's own loop: 'build' (the editor), 'write', 'read' (the guestbook), 'type' (the chat). */
+  activity?: Activity;
 }
 
 /** [seconds of the film, actor index, emote id] */
@@ -35,11 +38,30 @@ export type SoundCue = readonly [number, string, number?];
 /** Hand-drawn 2D graphics over a scene, in 1080×1920 coordinates. */
 export type Overlay =
   /** Text written on by the pen, starting at `at` (heading font: Buccaneer). */
-  | { type: 'write'; text: string; at: number; y: number; size?: number; body?: boolean }
+  | { type: 'write'; text: string; at: number; y: number; size?: number; body?: boolean; color?: string; x?: number }
   /** An ink pill (the template's main button) or a paper one, popping in at `at`. */
   | { type: 'pill'; text: string; at: number; y: number; size?: number; ink?: boolean; until?: number }
   /** The interface's hand-drawn card outline, drawn on by the pen from `at` (instant if `at` is before the scene). */
-  | { type: 'card'; at: number; x: number; y: number; w: number; h: number; radius?: number };
+  | { type: 'card'; at: number; x: number; y: number; w: number; h: number; radius?: number }
+  /** The game's first-person dot in the middle of the screen (layout.css .crosshair), pressed in at each of `clicks`. */
+  | { type: 'crosshair'; at: number; until?: number; clicks?: readonly number[] };
+
+/**
+ * The game's ambience effects (game/ambience, as the rules' actions play them for one player):
+ * 'clear' takes the room's own air away (no fog, full light, no particles, lamps off), 'room'
+ * brings it back over `fade` seconds, 'lamps' switches the room's own lamps (the ones its author left on).
+ */
+export type AirCue =
+  | { kind: 'clear' }
+  | { kind: 'room'; fade: number }
+  | { kind: 'lamps'; mode: 'on' | 'off' }
+  /** The «Атмосфера» action of a rule: fog, light and particles changed over `fade` seconds (left out = as they are). */
+  | { kind: 'ambience'; fade: number; fog?: AmbienceFog; light?: AmbienceLight; particles?: AmbienceParticles }
+  | { kind: 'flash'; color: string; seconds: number; strength: number }
+  | { kind: 'lightning'; strikes: number }
+  | { kind: 'shake'; strength: number; seconds: number }
+  /** A rule's «Сменить спрайт»: the object's picture becomes `assetId` (one of the room file's pictures). */
+  | { kind: 'sprite'; objectId: string; assetId: string };
 
 export type Transition = 'cut' | 'ink' | 'pixel';
 
@@ -54,6 +76,12 @@ interface Base {
   tagUntil?: number;
   /** Lands with a little punch-in (the quick cuts on hits). */
   punch?: boolean;
+  /**
+   * A 2D camera over the scene's frames (motion design for live interface shots): keyframes
+   * [seconds, x, y, scale], the point (x, y) of the 1080×1920 frame shown in the middle at that
+   * scale, sine-eased between them; the picture always covers the frame.
+   */
+  view?: readonly (readonly [number, number, number, number])[];
   overlay?: Overlay[];
   sfx?: SoundCue[];
 }
@@ -84,6 +112,8 @@ export type Scene =
       build?: readonly (readonly [number, readonly string[]])[];
       /** Seconds of the room running before the first frame (walls fade, lamps and particles settle). */
       warmup?: number;
+      /** The room's air played with the game's own effects, [seconds, cue]; cues at or before `from` are set before the first frame. */
+      air?: readonly (readonly [number, AirCue])[];
     })
   | (Base & {
       kind: 'stage';
@@ -111,7 +141,7 @@ export type Scene =
   | (Base & {
       kind: 'live';
       /** A script of lib/live.mjs played in the real game: 'editor' | 'guestbook'. */
-      script: 'editor' | 'guestbook';
+      script: 'editor' | 'guestbook' | 'transform' | 'keys' | 'profile' | 'drawing' | 'matia' | 'placePicture' | 'home';
       room: string;
       /** The Матия the live player plays as (a player nick, or 'room' for the room file's own). */
       as?: string;
@@ -128,6 +158,71 @@ export type LiveParams =
       growTo?: number;
       duplicate?: number;
       wave?: number;
+    }
+  | {
+      /** «Трансформация» with the real keys and mouse (lib/live.mjs transform): drags are [from, to, dx, dy] (seconds, CSS px). */
+      object: string;
+      move?: readonly [number, number, number, number];
+      rotate?: readonly [number, number, number, number];
+      size?: readonly [number, number, number, number];
+      full?: number;
+      pick?: readonly string[];
+      pickAt?: number;
+      group?: number;
+      groupMove?: readonly [number, number, number, number];
+      undo?: number;
+      /** Mouse-wheel steps before the first frame (negative = closer). */
+      zoom?: number;
+      /** When «Трансформация» is switched on (default: before the first frame). */
+      toolAt?: number;
+    }
+  | {
+      /** A player's profile window (lib/live.mjs profile): `open` (default before the first frame), wheel `scroll: [from, to, px]`. */
+      user: string;
+      open?: number;
+      scroll?: readonly [number, number, number];
+      /** Flicks of the wheel instead: [from, to, scroll top to reach, scroll top it starts at], each slowing down. */
+      flicks?: readonly (readonly [number, number, number, number?])[];
+    }
+  | {
+      /** The drawing editor over the whole screen (lib/live.mjs drawing): [from, to, step] - a tool by its label, a palette swatch, a stroke through points (0..1), a click. */
+      steps: readonly (readonly [number, number, { tool?: string; swatch?: number; bigger?: number; picture?: string; more?: boolean; button?: string; corner?: readonly [string, number, number]; drag?: readonly [number, number]; ease?: 'inOut' | 'out' | 'back'; path?: readonly (readonly [number, number])[]; click?: readonly [number, number] }])[];
+    }
+  | {
+      /** The Матия editor with a player's Матия, headwear off (lib/live.mjs matia): `part` opened, the switch `toggle` pressed `at`. */
+      user?: string;
+      /** A room key of the film whose .subspace file carries the Матия (instead of `user`). */
+      fromRoom?: string;
+      part?: string;
+      toggle?: string;
+      at: number;
+    }
+  | {
+      /** A picture placed by hand in the drawing editor (lib/live.mjs placePicture). */
+      picture: string;
+      start: readonly [number, number, number];
+      move: readonly [number, number];
+      size: readonly [number, number];
+      done: number;
+      glide?: number;
+    }
+  | {
+      /** The home screen's live Матия with the drawn cursor (lib/live.mjs home): eyes on the cursor, a part pulled, carried up, a guest. */
+      user?: string;
+      others?: readonly string[];
+      /** A room key of the film whose .subspace file carries the guest Матия. */
+      guestFrom?: string;
+      look?: readonly [number, number];
+      pull?: readonly [number, number, number, number, ('head' | 'arm')?];
+      lift?: readonly [number, number, number, number];
+      guest?: number;
+      glide?: number;
+    }
+  | {
+      /** Keys held: [KeyboardEvent.code, from, to] (seconds). */
+      hold: readonly (readonly [string, number, number])[];
+      /** Chat lines said by the live player, [seconds, text]. */
+      chat?: readonly (readonly [number, string])[];
     }
   | {
       /** The room guestbook window with these entries of the site's home guestbook ([username, text prefix]), one more at each of `show`. */
@@ -160,6 +255,10 @@ export interface Film {
   rooms: Record<string, Room>;
   /** Players whose active Матии are used (fetched from their public profiles). */
   players: readonly string[];
+  /** Sounds of the transitions (cue names, see SOUNDS in lib/mix.mjs): default ink 'whooshLow', pixel 'glitch'. */
+  transitionSounds?: { ink?: SoundCue[1]; pixel?: SoundCue[1] };
+  /** The pen's sound under written text and drawn cards: default the scratches, null = silent. */
+  penSound?: SoundCue[1] | null;
   scenes: Scene[];
 }
 

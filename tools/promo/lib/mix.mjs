@@ -35,6 +35,7 @@ export function sounds() {
   for (let i = 1; i <= 5; i++) map[`scratch${i}`] = join(IF, `scratch_00${i}.ogg`);
   for (let i = 1; i <= 4; i++) map[`drop${i}`] = join(IF, `drop_00${i}.ogg`);
   for (let i = 1; i <= 8; i++) map[`select${i}`] = join(IF, `select_00${i}.ogg`);
+  for (let i = 0; i < 5; i++) map[`soft${i}`] = join(IM, `impactSoft_medium_00${i}.ogg`);
   for (let i = 0; i < 5; i++) map[`impact${i}`] = join(IM, `impactGeneric_light_00${i}.ogg`);
   for (let i = 1; i <= 3; i++) map[`bookFlip${i}`] = join(RPG, `bookFlip${i}.ogg`);
   for (let i = 1; i <= 3; i++) map[`bookPlace${i}`] = join(RPG, `bookPlace${i}.ogg`);

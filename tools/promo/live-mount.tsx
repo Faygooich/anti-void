@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { strFromU8, unzipSync } from 'fflate';
+import type { CharacterData } from '../../src/types/character';
 import { I18nProvider } from '../../src/i18n';
 import type { AssetStore } from '../../src/storage/AssetStore';
 import type { GuestbookEntry } from '../../src/types/room';
 import { GuestbookView } from '../../src/ui/guestbook/GuestbookView';
 import { Dialog } from '../../src/ui/primitives/Dialog';
+import { DrawingEditor } from '../../src/ui/drawing/DrawingEditor';
 
 // Real interface pieces for the promo's live shots, mounted into the running game page (the live
 // vite server) with the game's own components, styles and asset store.
@@ -64,4 +67,46 @@ export async function mountGuestbook(assets: AssetStore, title: string, entries:
     </I18nProvider>,
   );
   return { show: (n) => setShown?.(n) };
+}
+
+/**
+ * The game's drawing editor (as in a guestbook entry, 240×144) in a window, to be opened over the
+ * whole screen; `put(url)` lays a picture under the drawing, as a dropped file would.
+ */
+let putPicture: ((f: File) => void) | null = null;
+export function mountDrawing(width = 240, height = 144): { put(url: string): Promise<void> } {
+  function Pad() {
+    const [image, setImage] = useState<File | null>(null);
+    useEffect(() => {
+      putPicture = setImage;
+    }, []);
+    return (
+      <Dialog open label="drawing" width={560}>
+        <DrawingEditor width={width} height={height} image={image} />
+      </Dialog>
+    );
+  }
+  const host = document.createElement('div');
+  document.body.append(host);
+  createRoot(host).render(
+    <I18nProvider>
+      <Pad />
+    </I18nProvider>,
+  );
+  return {
+    async put(url) {
+      const blob = await (await fetch(url)).blob();
+      putPicture?.(new File([blob], url.split('/').pop() ?? 'picture', { type: blob.type || 'image/jpeg' }));
+    },
+  };
+}
+
+/** The Матия in a .subspace file (a room's, or a Матия alone: character.json and its pictures), its pictures put in the store. */
+export async function readMatiaFile(url: string, assets: AssetStore): Promise<CharacterData> {
+  const zip = unzipSync(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+  for (const [path, bytes] of Object.entries(zip)) {
+    const id = /([0-9a-f]{64})\.(\w+)$/.exec(path);
+    if (id && !(await assets.has(id[1]!))) await assets.put(id[1]!, id[2] === 'png' ? 'image/png' : `image/${id[2]}`, bytes);
+  }
+  return JSON.parse(strFromU8(zip['character.json']!)) as CharacterData;
 }

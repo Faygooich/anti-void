@@ -114,5 +114,7 @@ Added automatically: scene kinds and overlays make their own (pen scratches for 
 for parts landing, selects for temperaments, impacts for builds, page flips for the guestbook,
 whooshes for ink, glitch for pixel transitions, confirm for an ink pill). Extra cues by name:
 `whoosh`, `whooshLow`, `scratch` (cycles 1-5), `scratch1..5`, `click`, `confirm`, `glitch`,
-`open`, `tick`, `maximize`, `drop1..4`, `select1..8`, `impact0..4`, `bookFlip1..3`,
-`bookPlace1..3`. New sounds: add to SOUNDS in `tools/promo/lib/mix.mjs` (CC0 only, note in CREDITS.md).
+`open`, `tick`, `maximize`, `drop1..4`, `select1..8`, `impact0..4`, `soft0..4` (soft thuds), `bookFlip1..3`,
+`bookPlace1..3`. A film can swap the transition sounds: `transitionSounds: { pixel: 'soft1' }` (ink keeps
+`whooshLow` by default), and the pen: `penSound: null` silences
+the scratches (in a film with many written lines they grate: «как доску вытирают»). New sounds: add to SOUNDS in `tools/promo/lib/mix.mjs` (CC0 only, note in CREDITS.md).

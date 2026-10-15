@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SharedSubspaceState } from '../../../src/core/SharedSubspaceState';
 import { readSubspace } from '../../../src/fileformat/readSubspace';
+import type { AirCue } from './film';
 import { AmbienceView } from '../../../src/game/ambience/AmbienceView';
 import { PARTICLE_CAP } from '../../../src/game/ambience/ParticleField';
 import { OcclusionFader } from '../../../src/game/camera/OcclusionFader';
@@ -160,6 +161,47 @@ export class RoomScene {
     }
   }
 
+  /** The room's air played with the game's own effects (film.ts AirCue), as a rule plays them for one player. */
+  air(cue: AirCue): void {
+    const objects = this.state.subspace.objects;
+    switch (cue.kind) {
+      case 'clear':
+        this.ambience.setPersonal(
+          {
+            fog: { mode: 'off', color: null, near: 0, density: 0 },
+            light: { brightness: 1, tint: '#ffffff', vignette: 0, sky: false },
+            particles: { kind: 'none', density: 0, color: null, speed: 1, wind: 0, texture: null, size: 1 },
+          },
+          0,
+        );
+        for (const o of objects) if (o.glow?.on) this.ambience.play({ kind: 'glow', playerId: '', objectId: o.id, mode: 'off', color: null }, objects);
+        break;
+      case 'room':
+        this.ambience.clearPersonal(cue.fade);
+        break;
+      case 'ambience':
+        this.ambience.play({ kind: 'ambience', playerId: '', fog: cue.fog ?? null, light: cue.light ?? null, particles: cue.particles ?? null, fade: cue.fade }, objects);
+        break;
+      case 'lamps':
+        for (const o of objects) if (o.glow?.on) this.ambience.play({ kind: 'glow', playerId: '', objectId: o.id, mode: cue.mode, color: null }, objects);
+        break;
+      case 'flash':
+        this.ambience.play({ kind: 'flash', playerId: null, color: cue.color, seconds: cue.seconds, strength: cue.strength }, objects);
+        break;
+      case 'lightning':
+        this.ambience.play({ kind: 'lightning', playerId: null, strikes: cue.strikes }, objects);
+        break;
+      case 'shake':
+        this.ambience.play({ kind: 'shake', playerId: null, strength: cue.strength, seconds: cue.seconds }, objects);
+        break;
+      case 'sprite': {
+        const o = this.state.getObject(cue.objectId);
+        if (o) this.state.commit({ op: 'objectUpdate', object: { ...o, sprite: { ...o.sprite, assetId: cue.assetId } } });
+        break;
+      }
+    }
+  }
+
   emote(actor: Actor, id: EmoteId): void {
     actor.renderer.playEmote(id);
   }
@@ -194,6 +236,8 @@ export class RoomScene {
       centre: (id, target) => this.objects.centerOf(id, target),
       mesh: (id) => this.objects.meshOf(id),
     });
+    // As GameSession: the shake nudges the camera last of all (main.ts aims it afresh every frame).
+    camera.position.add(frame.shake);
     this.engine.vignette = frame.vignette;
     this.engine.flash = frame.flash;
     this.engine.flashColor.copy(frame.flashColor);

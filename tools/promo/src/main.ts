@@ -82,7 +82,8 @@ async function renderShot(film: Film, shot: Shot, dir: string, scale: number, fr
   scene.focus = [start.look.clone()];
   await scene.settle(20);
   for (let i = 0; i < Math.round(shot.warmup * FPS); i++) {
-    shot.update(scene, 0);
+    // A hair before the first frame: cues timed on the first frame (a lightning on the cut) wait for it.
+    shot.update(scene, -1e-3);
     tick(scene);
   }
   const fired = new Set<number>();

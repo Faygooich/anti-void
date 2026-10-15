@@ -25,7 +25,7 @@ async function sceneFrame(film: string, id: string, n: number): Promise<ImageBit
   return bmp;
 }
 
-async function drawFrame(c: Ctx, film: string, p: PlannedScene, f: number, scale = 1): Promise<void> {
+async function drawFrame(c: Ctx, film: string, p: PlannedScene, f: number, scale = 1, focus?: { x: number; y: number; k: number }): Promise<void> {
   const n = Math.min(p.f1 - p.f0 - 1, Math.max(0, f - p.f0));
   const img = await sceneFrame(film, p.id, n);
   if (!img) {
@@ -35,9 +35,16 @@ async function drawFrame(c: Ctx, film: string, p: PlannedScene, f: number, scale
     return;
   }
   c.save();
-  c.translate(W / 2, H / 2);
-  c.scale(scale, scale);
-  c.drawImage(img, -W / 2, -H / 2, W, H);
+  if (focus) {
+    // The point (x, y) of the frame drawn at lerp(it, the middle, k), the picture scaled around it.
+    c.translate(lerp(focus.x, W / 2, focus.k), lerp(focus.y, H / 2, focus.k));
+    c.scale(scale, scale);
+    c.drawImage(img, -focus.x, -focus.y, W, H);
+  } else {
+    c.translate(W / 2, H / 2);
+    c.scale(scale, scale);
+    c.drawImage(img, -W / 2, -H / 2, W, H);
+  }
   c.restore();
 }
 
@@ -53,6 +60,27 @@ async function pics(ids: readonly string[]): Promise<ImageBitmap[]> {
 
 const sec = (f: number) => f / FPS;
 
+/** A sine in and out: the softest start and stop, for camera moves over a picture. */
+const easeSine = (k: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(k));
+
+/**
+ * The 2D camera over a scene's frames at t: keyframes [seconds, x, y, scale] - the point (x, y) of
+ * the 1080×1920 frame shown in the middle at that scale - eased from one to the next. The point is
+ * held where the picture still covers the whole frame (no edges ever show).
+ */
+function viewAt(keys: readonly (readonly [number, number, number, number])[], t: number): { x: number; y: number; s: number } {
+  let i = 0;
+  while (i < keys.length - 1 && t >= keys[i + 1]![0]) i++;
+  const a = keys[i]!;
+  const b = keys[Math.min(i + 1, keys.length - 1)]!;
+  const k = b === a ? 0 : easeSine((t - a[0]) / Math.max(1e-3, b[0] - a[0]));
+  const s = Math.max(1, t <= a[0] && i === 0 ? a[3] : lerp(a[3], b[3], k));
+  const raw = t <= a[0] && i === 0 ? a : [0, lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+  const hx = W / (2 * s);
+  const hy = H / (2 * s);
+  return { x: clamp(raw[1]!, hx, W - hx), y: clamp(raw[2]!, hy, H - hy), s };
+}
+
 /** The room's «Название @id» in a small paper pill at the bottom, slid in and out. */
 function roomTag(c: Ctx, name: string, f: number, start: number, end: number): void {
   const s = Math.min(easeOut((f - start - 8) / 10), easeOut((end - f - 4) / 6));
@@ -64,7 +92,7 @@ function overlay(c: Ctx, o: Overlay, f: number, s: Scene): void {
   const t = sec(f);
   switch (o.type) {
     case 'write':
-      written(c, o.text, W / 2, o.y, o.size ?? 110, ((t - o.at) * FPS) / 16, { font: o.body ? BODY : HEADING });
+      written(c, o.text, o.x ?? W / 2, o.y, o.size ?? 110, ((t - o.at) * FPS) / 16, { font: o.body ? BODY : HEADING, color: o.color });
       break;
     case 'pill':
       if (o.until !== undefined && t >= o.until) return;
@@ -73,6 +101,21 @@ function overlay(c: Ctx, o: Overlay, f: number, s: Scene): void {
     case 'card':
       outline(c, o.x, o.y, o.w, o.h, o.radius ?? 44, `card${o.x}${o.y}`, f, { draw: o.at < s.from ? 1 : easeInOut(((t - o.at) * FPS) / 20) });
       break;
+    case 'crosshair': {
+      if (t < o.at || (o.until !== undefined && t >= o.until)) return;
+      // As .crosshair in layout.css (a white dot with a thin dark ring), at the video's scale; a click presses it in.
+      const press = Math.max(0, ...(o.clicks ?? []).map((k) => 1 - Math.abs(t - k) / 0.12));
+      const r = 9 * (1 - 0.35 * press);
+      c.beginPath();
+      c.arc(W / 2, H / 2, r + 3, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(40, 36, 32, 0.45)';
+      c.fill();
+      c.beginPath();
+      c.arc(W / 2, H / 2, r, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      c.fill();
+      break;
+    }
   }
 }
 
@@ -83,7 +126,10 @@ async function content(c: Ctx, f: number, film: Film, plan: Plan, p: PlannedScen
   const s = film.scenes[p.index]!;
   const t = sec(f);
   if (p.render !== '2d') {
-    await drawFrame(c, film.name, p, f, s.punch ? 1 + 0.07 * Math.exp(-(f - p.f0) / 2.5) : 1);
+    if (s.view?.length) {
+      const v = viewAt(s.view, t);
+      await drawFrame(c, film.name, p, f, v.s, { x: v.x, y: v.y, k: 1 });
+    } else await drawFrame(c, film.name, p, f, s.punch ? 1 + 0.07 * Math.exp(-(f - p.f0) / 2.5) : 1);
   }
   if (s.kind === 'assemble') s.parts.forEach((pt, i) => burst(c, W / 2, PART_Y[i] ?? 800, ((t - pt) * FPS) / 9, `b${i}`));
   if (s.kind === 'temper') {
