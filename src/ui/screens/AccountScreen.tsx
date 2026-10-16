@@ -5,6 +5,8 @@ import { useStore } from '../hooks';
 import { Button, Note, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
+import { startTutorial } from '../../tutorial/startTutorial';
+import { CapIcon } from '../tutorial/CapIcon';
 
 type Result = { tone: 'calm' | 'error'; key: MessageKey } | null;
 
@@ -96,6 +98,14 @@ export function AccountScreen() {
           </div>
           {nameResult && <Note tone={nameResult.tone}>{t(nameResult.key)}</Note>}
         </section>
+
+        <hr className="divider" />
+        <div>
+          <Button disabled={!backend} onClick={() => backend && startTutorial(app, backend.account.id)}>
+            <CapIcon width={22} />
+            {t('tutorialAgain')}
+          </Button>
+        </div>
 
         <hr className="divider" />
         <div className="row-wrap">

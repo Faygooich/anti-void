@@ -1084,6 +1084,13 @@ export const ru = {
   usernameChanged: 'Ник изменён',
   logoutEverywhere: 'Выйти на всех устройствах',
   logoutEverywhereText: 'Все входы в этот аккаунт, включая этот, закончатся. Войти снова можно с паролем.',
+
+  // tutorial (Церетэл)
+  tutorial: 'Туториал',
+  tutorialAsk: 'Показать туториал?',
+  tutorialNo: 'Нет',
+  tutorialAgain: 'Пройти туториал снова',
+  tutorialSoon: 'Тут начнётся туториал (этап 3)',
   auth_badPassword: 'Текущий пароль не подошёл.',
   auth_accountBanned: 'Аккаунт заблокирован.',
   auth_invalid: 'Что-то не так с данными.',

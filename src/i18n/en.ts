@@ -1067,6 +1067,13 @@ export const en: Record<MessageKey, string> = {
   usernameChanged: 'Username changed',
   logoutEverywhere: 'Sign out everywhere',
   logoutEverywhereText: 'Every sign-in to this account ends, this one included. Sign in again with your password.',
+
+  // tutorial (Церетэл)
+  tutorial: 'Tutorial',
+  tutorialAsk: 'Show the tutorial?',
+  tutorialNo: 'No',
+  tutorialAgain: 'Take the tutorial again',
+  tutorialSoon: 'The tutorial starts here (stage 3)',
   auth_badPassword: 'The current password is wrong.',
   auth_accountBanned: 'This account is banned.',
   auth_invalid: 'Something is wrong with the data.',

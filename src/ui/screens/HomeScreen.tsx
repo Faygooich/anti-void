@@ -14,6 +14,7 @@ import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { touchUI } from '../../game/input/touch';
 import { Icon } from '../icons';
+import { TutorialCorner } from '../tutorial/TutorialCorner';
 
 /** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -222,6 +223,7 @@ export function HomeScreen() {
         </Button>
       )}
       <WhatsNew open={newsOpen} onClose={closeNews} />
+      {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
 
       <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
 

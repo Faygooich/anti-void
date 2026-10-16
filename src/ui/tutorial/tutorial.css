@@ -1,0 +1,137 @@
+/* ── the tutorial's corner: the invitation and the cap circle (home, top-left) ───────── */
+.tut-invite {
+  width: auto;
+  min-width: min(260px, 100%);
+}
+.tut-invite .dialog-body {
+  align-items: center;
+  text-align: center;
+}
+.tut-invite-buttons {
+  justify-content: center;
+}
+.tut-invite-buttons > .btn {
+  min-width: 84px;
+}
+
+/* Церетэл's cap drawn with the pen of the empty-place doodles (CapIcon.tsx). */
+.cap-icon {
+  flex: none;
+  overflow: visible;
+}
+.cap-icon path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cap-icon path[data-soft] {
+  stroke: var(--line-strong);
+  stroke-width: 1.1;
+}
+
+/* The circle with Церетэл's cap. Under the pointer it grows to the right into a pill
+   «Туториал»: the same element, wider. Its pen line is three pieces (TutorialCorner.tsx ringPaths): the
+   round ends ride with the sides, the straight lines between them stretch, so nothing is redrawn. */
+.tut-corner {
+  --tut-stroke: var(--line-strong);
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: var(--z-sheet);
+  display: flex;
+  align-items: center;
+  width: 37px;
+  height: 37px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    width var(--dur-soft) var(--ease-soft),
+    transform var(--dur-bounce) var(--ease-bounce);
+}
+.tut-corner:is(:hover, :focus-visible) {
+  --tut-stroke: var(--sk-stroke-hover);
+  width: var(--tut-open);
+  color: var(--ink);
+}
+.tut-corner:active {
+  transform: scale(var(--press-scale));
+  transition-duration: var(--dur-soft), var(--dur-press);
+}
+.tut-ring {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tut-ring svg {
+  position: absolute;
+  top: 0;
+  height: 37px;
+  overflow: visible;
+}
+.tut-ring path {
+  fill: none;
+  stroke: var(--tut-stroke);
+  stroke-width: 1;
+  stroke-linecap: round;
+  transition: stroke var(--dur-soft) var(--ease-soft);
+}
+.tut-ring-l {
+  left: 0;
+  width: 18.5px;
+}
+.tut-ring-m {
+  left: 18.5px;
+  width: calc(100% - 37px);
+}
+.tut-ring-r {
+  right: 0;
+  width: 18.5px;
+}
+.tut-cap {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+}
+.tut-cap .cap-icon {
+  transition: transform var(--dur-bounce) var(--ease-bounce);
+}
+.tut-corner:hover .tut-cap .cap-icon {
+  transform: rotate(-8deg);
+}
+.tut-label-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.tut-label {
+  display: block;
+  padding-left: 1px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--dur-quick);
+}
+.tut-corner:is(:hover, :focus-visible) .tut-label {
+  opacity: 1;
+  transition: opacity var(--dur-soft) var(--ease-soft) 60ms;
+}
+.touch .tut-corner {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-corner,
+  .tut-cap .cap-icon {
+    transition: none;
+  }
+}

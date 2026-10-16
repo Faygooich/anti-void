@@ -890,7 +890,7 @@ export class HomeMatiaController {
 
   /** A window (the "What's new" card, a dialog, a toast) covers the Матия at this point. */
   private covered(x: number, y: number): boolean {
-    return !!document.elementFromPoint(x, y)?.closest('.whats-new, .whats-new-btn, .dialog-backdrop, .toasts');
+    return !!document.elementFromPoint(x, y)?.closest('.whats-new, .whats-new-btn, .tut-corner, .dialog-backdrop, .toasts');
   }
 
   private onDown(e: PointerEvent): void {
