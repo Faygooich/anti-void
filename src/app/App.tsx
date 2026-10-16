@@ -18,6 +18,7 @@ import { GameScreen } from '../ui/screens/GameScreen';
 import { Button } from '../ui/primitives/controls';
 import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
+import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 
 const ControllerCtx = createContext<AppController | null>(null);
@@ -115,6 +116,8 @@ export function App() {
             <PortalPasswordDialog />
             <ProfileOverlay />
             <RoomPeekDialog />
+            {/* ?guide: the tutorial's guide over any screen, with a test panel (local build only). */}
+            {import.meta.env.DEV && new URLSearchParams(location.search).has('guide') && <GuideDemo />}
           </ControllerCtx.Provider>
         </ToastProvider>
       </I18nProvider>

@@ -1,0 +1,149 @@
+/* ── the tutorial's guide: Церетэл on a layer over the whole page, and his dream-cloud bubbles ── */
+/* Over the screens and their windows (dialogs 40, the drawing editor 45), under the toasts (50).
+   Clicks go through it; only the bubble takes them. */
+.guide-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  pointer-events: none;
+}
+.guide-layer > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.guide-tail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-soft);
+}
+.guide-tail.leaving {
+  opacity: 0;
+}
+.guide-tail path,
+.guide-cloud path {
+  fill: var(--surface-solid);
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.guide-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  will-change: transform;
+}
+.guide-pop {
+  position: relative;
+  transform-origin: 30% 100%;
+  animation: guide-pop var(--dur-bounce) var(--ease-bounce) both;
+}
+.guide-bubble.leaving .guide-pop {
+  animation: guide-out 180ms var(--ease-soft) both;
+}
+@keyframes guide-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.86);
+  }
+}
+@keyframes guide-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+.guide-cloud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+.guide-text {
+  position: relative;
+  width: max-content;
+  max-width: 250px;
+  margin: 0;
+  padding: 7px 10px;
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+/* The letters not typed yet keep their place (the cloud has its size from the start). */
+.gp:not([data-on]) {
+  visibility: hidden;
+}
+/* Said with weight: bold, each letter coming in a little softer than the plain ones. */
+.gp-em {
+  font-weight: 650;
+}
+.gp-em[data-on] {
+  animation: gp-ink 200ms var(--ease-soft) both;
+}
+@keyframes gp-ink {
+  from {
+    opacity: 0;
+  }
+}
+.gp-heading {
+  font-family: var(--font-heading);
+  font-size: 1.3em;
+  line-height: 1;
+}
+.gp-heading[data-on] {
+  animation: gp-ink 260ms var(--ease-soft) both;
+}
+/* His smileys: whole, with a small tilt as they land. */
+.gp-quirk {
+  display: inline-block;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.gp-quirk[data-on] {
+  animation: gp-quirk var(--dur-bounce) var(--ease-bounce) both;
+}
+@keyframes gp-quirk {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-pop,
+  .guide-bubble.leaving .guide-pop,
+  .gp-em[data-on],
+  .gp-heading[data-on],
+  .gp-quirk[data-on] {
+    animation: none;
+  }
+}
+
+/* ?guide: the test panel (local build only). */
+.guide-demo {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 47;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--surface-solid);
+  font-size: var(--text-sm);
+}
+.guide-demo.folded {
+  width: auto;
+}

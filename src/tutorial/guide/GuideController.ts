@@ -1,0 +1,419 @@
+import * as THREE from 'three';
+import { MOVEMENT } from '../../config/player';
+import { Engine } from '../../game/Engine';
+import { SpriteCharacterRenderer } from '../../game/character/SpriteCharacterRenderer';
+import { TextureCache } from '../../game/rendering/TextureCache';
+import { resolveProfile } from '../../model/profiles';
+import type { AssetStore } from '../../storage/AssetStore';
+import type { CharacterData, EmoteId } from '../../types/character';
+import type { Face } from './cereteel';
+import { APPEAR, VANISH, type GuideClip } from './guidePoses';
+
+/*
+ * Церетэл the tutorial guide: drawn on a see-through layer over the whole page, like the home
+ * screen's Матия, standing on the tops of the interface's own plates and buttons. He cannot be
+ * picked up (the layer lets every click through). He gets about three ways: along the plate he
+ * stands on, a jump to one near by, and «Пуф!» - into a point and out of one where he is wanted.
+ */
+
+/** A camera this narrow is nearly orthographic (as on the home screen). */
+const FOV = 5;
+const PITCH = THREE.MathUtils.degToRad(9);
+/**
+ * His size: the home screen frames its Матия for a stage 200 px tall; he is framed for a smaller
+ * one, so he looks a little smaller than the player's Матия (the author's choice).
+ */
+const STAGE_PX = 170;
+const STAGE_PX_SMALL = 140;
+
+/** How far he still walks or jumps, px; anything further is «Пуф!». */
+export const REACH = { walk: 240, jumpX: 420, jumpY: 260 };
+/** Between vanishing and coming out, s. */
+const GONE_S = 0.22;
+
+/** The plates he can stand on, in every screen of the game. */
+const FLOORS = [
+  'h1.title',
+  '.h2',
+  '.btn:not(.btn-ghost)',
+  '.card',
+  '.card-plain',
+  '.chip',
+  '.matia-chip',
+  '.gb-preview',
+  '.world-row',
+  '.whats-new-btn',
+  '.tut-corner',
+  '.label',
+  '.segmented',
+  '.input',
+].join(',');
+
+export interface Floor {
+  x0: number;
+  x1: number;
+  /** World y of the top edge: where the feet go. */
+  y: number;
+  el: Element | null;
+}
+
+type Task =
+  | { kind: 'walk'; to: number; done(): void }
+  | { kind: 'jump'; from: THREE.Vector3; to: THREE.Vector3; floor: Element | null; t: number; T: number; arc: number; done(): void }
+  | { kind: 'poof'; stage: 'out' | 'gone' | 'in'; t: number; to: THREE.Vector3; floor: Element | null; done(): void; resolved: boolean };
+
+export interface GuideFrame {
+  /** The top of his head on the page, px (null: not on the page now). */
+  head: { x: number; y: number } | null;
+  /** His box on the page, px. */
+  box: DOMRect | null;
+}
+
+export class GuideController {
+  readonly engine: Engine;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly textures: TextureCache;
+  readonly renderer: SpriteCharacterRenderer;
+  private readonly walkSpeed: number;
+  private readonly plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+  private readonly ray = new THREE.Raycaster();
+  private readonly v = new THREE.Vector3();
+  /** CSS px per world unit. */
+  private scale = 40;
+  private readonly pos = new THREE.Vector3();
+  /** The plate he stands on (null: the page's bottom edge). */
+  private floorEl: Element | null = null;
+  private facing: 1 | -1 = 1;
+  private task: Task | null = null;
+  private clip: { def: GuideClip; t: number } | null = null;
+  private shown = false;
+  private disposed = false;
+  /** Called every frame with where he is, for the speech bubble. */
+  onFrame: ((f: GuideFrame) => void) | null = null;
+  /** Slows his clock down (e2e frames of a move). */
+  timeScale = 1;
+  private faces: Partial<Record<Face, CharacterData>> = {};
+  private faceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The face he shows now (null: his usual one), for checks. */
+  face: Face | null = null;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    assets: AssetStore,
+    private readonly character: CharacterData,
+    private readonly opts: { reducedMotion?: boolean } = {},
+  ) {
+    this.engine = new Engine(canvas, { transparent: true });
+    this.camera = this.engine.camera;
+    this.camera.fov = FOV;
+    this.camera.near = 1;
+    this.camera.far = 5000;
+    this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
+    this.renderer = new SpriteCharacterRenderer(this.textures, character);
+    this.renderer.setDrawOrder(100, 1);
+    this.renderer.setOverlay((pose, _dt, ctx) => this.clip?.def.apply(pose, this.clip.t, ctx.F, ctx.rig));
+    this.renderer.root.visible = false;
+    this.engine.scene.add(this.renderer.root);
+    this.walkSpeed = MOVEMENT.walkSpeed * resolveProfile(character).walkSpeed;
+    this.frame();
+    this.engine.add((dt) => this.tick(dt));
+    this.engine.start();
+  }
+
+  // ─── The page as his world ──────────────────────────────────────────────────────────────
+
+  private frame(): void {
+    const stageH = Math.min(window.innerWidth, window.innerHeight) < 560 ? STAGE_PX_SMALL : STAGE_PX;
+    const h = Math.max(0.6, this.renderer.height);
+    this.scale = stageH / (2 * Math.tan(THREE.MathUtils.degToRad(15)) * (h * 2.9 + 1.2));
+    const viewH = window.innerHeight / this.scale;
+    const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    this.camera.position.set(0, Math.sin(PITCH) * dist, Math.cos(PITCH) * dist);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  private toWorld(x: number, y: number): THREE.Vector3 {
+    const ndc = new THREE.Vector2((x / window.innerWidth) * 2 - 1, -(y / window.innerHeight) * 2 + 1);
+    this.ray.setFromCamera(ndc, this.camera);
+    const out = new THREE.Vector3();
+    return this.ray.ray.intersectPlane(this.plane, out) ?? out;
+  }
+
+  private toScreen(world: THREE.Vector3): { x: number; y: number } | null {
+    this.v.copy(world).project(this.camera);
+    if (!Number.isFinite(this.v.x)) return null;
+    return { x: ((this.v.x + 1) / 2) * window.innerWidth, y: ((1 - this.v.y) / 2) * window.innerHeight };
+  }
+
+  /** The top edge of an element as a floor (null: not on the page, or too narrow to stand on). */
+  floorOf(el: Element): Floor | null {
+    const r = el.getBoundingClientRect();
+    if (r.width < 24 || r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) return null;
+    const a = this.toWorld(r.left + 8, r.top);
+    const b = this.toWorld(r.right - 8, r.top);
+    return { x0: a.x, x1: b.x, y: a.y, el };
+  }
+
+  /** Every plate he could stand on now, the page's bottom edge last. */
+  floors(): Floor[] {
+    const out: Floor[] = [];
+    for (const el of document.querySelectorAll(FLOORS)) {
+      if (el.closest('.guide-layer, .guide-demo')) continue;
+      const f = this.floorOf(el);
+      if (f) out.push(f);
+    }
+    out.push(this.bottom());
+    return out;
+  }
+
+  private bottom(): Floor {
+    const a = this.toWorld(0, window.innerHeight - 6);
+    const b = this.toWorld(window.innerWidth, window.innerHeight - 6);
+    return { x0: a.x + 1, x1: b.x - 1, y: a.y, el: null };
+  }
+
+  private floorNow(): Floor {
+    return (this.floorEl && this.floorOf(this.floorEl)) || this.bottom();
+  }
+
+  /** A point on an element's top: `at` 0 = its left end, 1 = its right end. */
+  private spotOn(el: Element | null, at: number): { p: THREE.Vector3; floor: Element | null } {
+    const f = (el && this.floorOf(el)) || this.bottom();
+    const x = f.x0 + (f.x1 - f.x0) * Math.min(1, Math.max(0, at));
+    return { p: new THREE.Vector3(x, f.y, 0), floor: f.el };
+  }
+
+  // ─── What he is told ────────────────────────────────────────────────────────────────────
+
+  get visible(): boolean {
+    return this.shown;
+  }
+
+  /** Comes out of a point on this element (the cap falling after him). */
+  appearOn(el: Element | null, at = 0.5): Promise<void> {
+    const { p, floor } = this.spotOn(el, at);
+    return new Promise((done) => {
+      this.cancel();
+      this.pos.copy(p);
+      this.floorEl = floor;
+      this.task = { kind: 'poof', stage: 'in', t: 0, to: p, floor, done, resolved: false };
+      this.startClip(APPEAR);
+      this.shown = true;
+      this.renderer.root.visible = true;
+    });
+  }
+
+  /** Into a point, and gone. */
+  vanish(): Promise<void> {
+    return new Promise((done) => {
+      this.cancel();
+      this.task = { kind: 'poof', stage: 'out', t: 0, to: this.pos.clone(), floor: null, done, resolved: false };
+      this.startClip(VANISH);
+    });
+  }
+
+  /** Stands there at once (no animation): for the demo and for coming back to a screen. */
+  placeOn(el: Element | null, at = 0.5): void {
+    this.cancel();
+    const { p, floor } = this.spotOn(el, at);
+    this.pos.copy(p);
+    this.floorEl = floor;
+    this.shown = true;
+    this.renderer.root.visible = true;
+  }
+
+  /** Gets to a point on this element: walking, a jump, or «Пуф!», whichever is near enough. */
+  goTo(el: Element | null, at = 0.5): Promise<void> {
+    const { p, floor } = this.spotOn(el, at);
+    return new Promise((done) => {
+      this.cancel();
+      if (!this.shown) {
+        this.task = null;
+        void this.appearOn(el, at).then(done);
+        return;
+      }
+      const here = this.toScreen(this.pos);
+      const there = this.toScreen(p);
+      const dx = here && there ? Math.abs(there.x - here.x) : Infinity;
+      const dy = here && there ? Math.abs(there.y - here.y) : Infinity;
+      const same = floor === this.floorEl && dy < 4;
+      if (same && dx <= REACH.walk) this.task = { kind: 'walk', to: p.x, done };
+      else if (dx <= REACH.jumpX && dy <= REACH.jumpY && !this.opts.reducedMotion) {
+        const T = Math.min(0.95, 0.45 + (Math.hypot(dx, dy) / this.scale) * 0.05);
+        const arc = 0.9 + Math.max(0, p.y - this.pos.y) * 0.35;
+        this.task = { kind: 'jump', from: this.pos.clone(), to: p, floor, t: 0, T, arc, done };
+      } else {
+        this.task = { kind: 'poof', stage: 'out', t: 0, to: p, floor, done, resolved: false };
+        this.startClip(VANISH);
+      }
+    });
+  }
+
+  /** One of his emotes (Узрите!, Пуф!, Хлопки, Иди сюда, Монетка, Корона). */
+  emote(id: EmoteId): void {
+    if (this.shown && !this.task) this.renderer.playEmote(id);
+  }
+
+  /** His drawn faces (cereteel.ts loadFaces). */
+  setFaces(faces: Partial<Record<Face, CharacterData>>): void {
+    this.faces = faces;
+  }
+
+  /** Shows a face for a while (a wink, a squint), then his usual one again. Not drawn yet: his usual head. */
+  showFace(face: Face, ms: number): void {
+    if (this.faceTimer) clearTimeout(this.faceTimer);
+    this.face = face;
+    const drawn = this.faces[face];
+    if (drawn) this.renderer.setCharacter(drawn);
+    this.faceTimer = setTimeout(() => {
+      this.faceTimer = null;
+      this.face = null;
+      if (drawn) this.renderer.setCharacter(this.character);
+    }, ms);
+  }
+
+  /** Looks toward a page point (turns to face it). */
+  lookAt(x: number): void {
+    const here = this.toScreen(this.pos);
+    if (here) this.facing = x >= here.x ? 1 : -1;
+  }
+
+  /** Stops whatever move is under way where it is (the promise of that move settles). */
+  private cancel(): void {
+    const t = this.task;
+    if (!t) return;
+    this.task = null;
+    if (t.kind === 'poof' && t.stage !== 'in') {
+      // Cut off mid-vanish: he is where he was going, as if he had come out there.
+      this.pos.copy(t.to);
+      this.floorEl = t.floor;
+      this.renderer.root.visible = this.shown;
+    }
+    if (t.kind === 'jump') {
+      this.pos.copy(t.to);
+      this.floorEl = t.floor;
+    }
+    this.clip = null;
+    this.renderer.setOpacity(1);
+    t.done();
+  }
+
+  private startClip(def: GuideClip): void {
+    this.clip = { def, t: 0 };
+    this.renderer.stopEmote();
+  }
+
+  // ─── Frame ──────────────────────────────────────────────────────────────────────────────
+
+  private tick(realDt: number): void {
+    if (this.disposed) return;
+    const dt = realDt * this.timeScale;
+    this.frame();
+    let speed = 0;
+    let grounded = true;
+    const t = this.task;
+    const floor = this.floorNow();
+    if (this.clip) {
+      const before = this.clip.t;
+      this.clip.t += dt;
+      for (const at of this.clip.def.rings) if (before < at && this.clip.t >= at) this.renderer.spawnFx({ kind: 'ring' });
+    }
+    if (t?.kind === 'walk') {
+      const to = Math.min(floor.x1, Math.max(floor.x0, t.to));
+      const d = to - this.pos.x;
+      if (Math.abs(d) <= Math.max(0.02, this.walkSpeed * dt)) {
+        this.pos.x = to;
+        this.task = null;
+        t.done();
+      } else {
+        this.facing = d > 0 ? 1 : -1;
+        this.pos.x += Math.sign(d) * this.walkSpeed * dt;
+        speed = this.walkSpeed;
+      }
+    } else if (t?.kind === 'jump') {
+      t.t += dt;
+      const u = Math.min(1, t.t / t.T);
+      this.pos.lerpVectors(t.from, t.to, u);
+      this.pos.y += t.arc * 4 * u * (1 - u);
+      if (Math.abs(t.to.x - t.from.x) > 0.05) this.facing = t.to.x > t.from.x ? 1 : -1;
+      grounded = u >= 1;
+      if (u >= 1) {
+        this.floorEl = t.floor;
+        this.task = null;
+        t.done();
+      }
+    } else if (t?.kind === 'poof') {
+      t.t += dt;
+      if (t.stage === 'out' && t.t >= VANISH.seconds) {
+        this.renderer.root.visible = false;
+        if (t.floor === null && t.to.equals(this.pos)) {
+          // Only vanishing: gone for good.
+          this.shown = false;
+          this.clip = null;
+          this.task = null;
+          t.done();
+        } else {
+          t.stage = 'gone';
+          t.t = 0;
+        }
+      } else if (t.stage === 'gone' && t.t >= GONE_S) {
+        this.pos.copy(t.to);
+        this.floorEl = t.floor;
+        t.stage = 'in';
+        t.t = 0;
+        this.startClip(APPEAR);
+        this.renderer.root.visible = true;
+        this.shown = true;
+      } else if (t.stage === 'in') {
+        // He is there once he is full size; the rest of the clip (the cap landing) plays on.
+        if (!t.resolved && t.t >= 0.55) {
+          t.resolved = true;
+          t.done();
+        }
+        if (t.t >= APPEAR.seconds) {
+          this.clip = null;
+          this.task = null;
+        }
+      }
+    }
+    // Stuck to the plate under him, wherever the page has moved it (not in the air, not while gone).
+    const task = this.task;
+    if (!task || task.kind === 'walk' || (task.kind === 'poof' && task.stage === 'in')) this.pos.y = floor.y;
+    this.renderer.root.position.set(this.pos.x, this.pos.y, 0);
+    this.renderer.update(dt, {
+      speed,
+      walkSpeed: this.walkSpeed,
+      motion: speed > 0 ? 'walk' : 'idle',
+      grounded,
+      facing: this.facing,
+      cameraYaw: 0,
+      lift: 0,
+    });
+    this.onFrame?.(this.where());
+  }
+
+  /** Where he is on the page now. */
+  get frameNow(): GuideFrame {
+    return this.where();
+  }
+
+  private where(): GuideFrame {
+    if (!this.shown || !this.renderer.root.visible) return { head: null, box: null };
+    const head = this.toScreen(this.renderer.handles().headTop);
+    const feet = this.toScreen(this.pos);
+    if (!head || !feet) return { head: null, box: null };
+    const w = (feet.y - head.y) * 0.9;
+    return { head, box: new DOMRect(feet.x - w / 2, head.y, w, feet.y - head.y) };
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.faceTimer) clearTimeout(this.faceTimer);
+    this.cancel();
+    this.renderer.dispose();
+    this.textures.dispose();
+    this.engine.dispose();
+  }
+}
