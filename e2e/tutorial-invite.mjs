@@ -37,7 +37,15 @@ const shot = async (name, wait = 600) => {
 };
 const waitScreen = (n) => page.waitForFunction((x) => window.__antiVoid?.screen.get().name === x, { timeout: 60000 }, n);
 const invite = () => app(() => !!document.querySelector('.tut-invite'));
-const circle = () => app(() => !!document.querySelector('.tut-corner'));
+const circle = () => app(() => !!document.querySelector('.tut-cap-circle'));
+const running = () => app(() => !!document.querySelector('.tut-exit'));
+/** Leaves a tutorial under way (the exit circle) and waits for the cap circle to come back. */
+const leaveTutorial = async () => {
+  await page.waitForFunction(() => document.querySelector('.tut-exit'), { timeout: 10000 });
+  await app(() => document.querySelector('.tut-exit').click());
+  await page.waitForFunction(() => !document.querySelector('.tut-exit'), { timeout: 30000 });
+  await sleep(500);
+};
 const clickText = (sel, text) => app((s, t) => [...document.querySelectorAll(s)].find((b) => b.textContent.trim() === t)?.click(), sel, text);
 const signIn = async (name) => {
   const reg = await app((n) => window.__antiVoid.authenticate('register', n, 'secret-pass'), name);
@@ -75,7 +83,7 @@ try {
   await sleep(800);
   check(!(await invite()), '«Нет»: invitation gone');
   check(await circle(), '«Нет»: circle in the corner');
-  const box = await app(() => document.querySelector('.tut-corner').getBoundingClientRect().toJSON());
+  const box = await app(() => document.querySelector('.tut-cap-circle').getBoundingClientRect().toJSON());
   check(box.left === 16 && box.top === 16 && box.width === 37, `circle at 16,16 37px (${box.left},${box.top} ${box.width})`);
   check(await app(() => localStorage.getItem(`anti-void.tutorial.${window.__antiVoid.backend.get().account.id}`) === 'declined'), 'flag = declined');
   await shot('3-circle');
@@ -95,11 +103,11 @@ try {
   }
   await app(() => window.__grow.forEach((a) => a.play()));
   await shot('4-hover', 600);
-  const w = await app(() => document.querySelector('.tut-corner').getBoundingClientRect().width);
+  const w = await app(() => document.querySelector('.tut-cap-circle').getBoundingClientRect().width);
   check(w > 90, `hover grows the circle into a pill (${w}px)`);
   await page.mouse.move(640, 600);
   await sleep(600);
-  check((await app(() => document.querySelector('.tut-corner').getBoundingClientRect().width)) === 37, 'pointer away: a circle again');
+  check((await app(() => document.querySelector('.tut-cap-circle').getBoundingClientRect().width)) === 37, 'pointer away: a circle again');
 
   // once only: a reload brings the circle, not the window
   await page.reload();
@@ -109,19 +117,21 @@ try {
   check(await circle(), 'reload: circle stays');
 
   // the circle asks again; «Нет» flies back, «Да» starts (stage 1: a toast)
-  await app(() => document.querySelector('.tut-corner').click());
+  await app(() => document.querySelector('.tut-cap-circle').click());
   await sleep(500);
   check((await invite()) && !(await circle()), 'circle opens the question again');
   await shot('5-asked-again', 200);
   await clickText('.tut-invite button', 'Нет');
   await sleep(700);
   check(!(await invite()) && (await circle()), '«Нет» again: back into the circle');
-  await app(() => document.querySelector('.tut-corner').click());
+  await app(() => document.querySelector('.tut-cap-circle').click());
   await sleep(500);
   await clickText('.tut-invite button', 'Да');
   await sleep(500);
-  check(await app(() => document.body.innerText.includes('Тут начнётся туториал')), '«Да» from the circle starts the tutorial (stub toast)');
-  await shot('5-start-stub', 200);
+  check(await running(), '«Да» from the circle starts the tutorial (the exit circle is up)');
+  await shot('5-started', 200);
+  await leaveTutorial();
+  check(await circle(), 'left the tutorial: the cap circle is back');
 
   // done: no circle; the Account screen has «Пройти туториал снова»
   await app(() => localStorage.setItem(`anti-void.tutorial.${window.__antiVoid.backend.get().account.id}`, 'done'));
@@ -138,7 +148,9 @@ try {
   await clickText('.btn', 'Пройти туториал снова');
   await waitScreen('home');
   await sleep(600);
-  check(await circle(), 'Account «again» → home, circle back (started)');
+  check(await running(), 'Account «again» → home, the tutorial starts');
+  await leaveTutorial();
+  check(await circle(), 'left it: circle back (started)');
 
   // ── another account on the same browser: its own invitation; «Да» ──
   await app(() => window.__antiVoid.logout());
@@ -148,7 +160,7 @@ try {
   await clickText('.tut-invite button', 'Да');
   await sleep(700);
   check(!(await invite()), '«Да»: invitation gone');
-  check(await circle(), '«Да»: circle (started, not finished)');
+  check(await running(), '«Да»: the tutorial runs');
   check(await app(() => localStorage.getItem(`anti-void.tutorial.${window.__antiVoid.backend.get().account.id}`) === 'started'), 'flag = started');
   await shot('7-yes');
 

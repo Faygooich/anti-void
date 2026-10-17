@@ -1,46 +1,20 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
-import { startTutorial } from '../../tutorial/startTutorial';
+import { startTutorial, tutorialRun } from '../../tutorial/startTutorial';
 import { setTutorialState, showsCircle, tutorialState, type TutorialState } from '../../tutorial/tutorialState';
 import { useStore } from '../hooks';
 import { prefersReducedMotion } from '../motion/spring';
 import { Button } from '../primitives/controls';
-import { penStroke } from '../sketch/handDrawn';
 import { CapIcon } from './CapIcon';
+import { CornerPill } from './CornerPill';
 import './tutorial.css';
 
 /** «Нет»: the card goes straight into the circle, this long (the author's pick). */
 const FLY_MS = 350;
 /** «Да»: the card floats out like any window. */
 const LEAVE_MS = 320;
-/** The circle's size, px; folded it is a circle this wide, open a pill this tall. */
-const D = 37;
-
-/**
- * The circle's pen line in three pieces, so it can grow into a pill without being drawn anew: the
- * two round ends stay as they are and ride with the sides, only the straight lines between them
- * stretch (a straight line stretched is still a straight line).
- */
-function ringPaths(): { left: string; mid: string; right: string } {
-  const r = D / 2 - 0.6;
-  const half = (from: number, cx: number) => {
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= 12; i++) {
-      const a = from + (Math.PI * i) / 12;
-      pts.push([cx + r * Math.cos(a), D / 2 + r * Math.sin(a)]);
-    }
-    return pts;
-  };
-  return {
-    // bottom → round the left → top, and top → round the right → bottom
-    left: penStroke(half(Math.PI / 2, D / 2), 'tut-left').replace(/^M[^QL]*/, `M${D / 2} ${D / 2 + r}`),
-    mid: `${penStroke([[0, D / 2 - r], [100, D / 2 - r]], 'tut-top')}${penStroke([[0, D / 2 + r], [100, D / 2 + r]], 'tut-bottom')}`,
-    right: penStroke(half(-Math.PI / 2, 0), 'tut-right').replace(/^M[^QL]*/, `M0 ${D / 2 - r}`),
-  };
-}
-
 type Invite = 'open' | 'flying' | 'leaving' | null;
 
 /**
@@ -55,13 +29,15 @@ export function TutorialCorner(props: { accountId: string }) {
   const dialog = useStore(app.dialog);
   const [state, setState] = useState<TutorialState | null>(() => tutorialState(props.accountId));
   const [invite, setInvite] = useState<Invite>(() => (state === null ? 'open' : null));
+  // While the tutorial plays, its own corner (the exit) is there instead; afterwards the circle
+  // reflects how it ended (left in the middle: still here; gone through: gone).
+  const run = useStore(tutorialRun);
+  useEffect(() => {
+    if (!run) setState(tutorialState(props.accountId));
+  }, [run, props.accountId]);
   const card = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const corner = useRef<HTMLButtonElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
-  const ring = useMemo(ringPaths, []);
-  // How wide the pill opens: the circle plus the word «Туториал» (measured, it changes with the language).
-  const [openW, setOpenW] = useState(D + 80);
 
   const answer = (next: TutorialState) => {
     setTutorialState(props.accountId, next);
@@ -131,36 +107,12 @@ export function TutorialCorner(props: { accountId: string }) {
     return () => removeEventListener('keydown', esc);
   });
 
-  useLayoutEffect(() => {
-    if (label.current) setOpenW(D + label.current.scrollWidth + 15);
-  }, [t, invite, state]);
-
   // While the invitation flies, the circle is already there (invisible) to be flown into.
-  const circle = showsCircle(state) && invite !== 'open' && invite !== 'leaving';
+  const circle = !run && showsCircle(state) && invite !== 'open' && invite !== 'leaving';
   return (
     <>
       {circle && (
-        <button ref={corner} type="button" className={`tut-corner ${invite === 'flying' ? '' : 'float-in'}`} style={{ '--tut-open': `${openW}px` } as CSSProperties} aria-label={t('tutorial')} onClick={() => setInvite('open')}>
-          <span className="tut-ring" aria-hidden>
-            <svg className="tut-ring-l" viewBox={`0 0 ${D / 2} ${D}`}>
-              <path d={ring.left} />
-            </svg>
-            <svg className="tut-ring-m" viewBox={`0 0 100 ${D}`} preserveAspectRatio="none">
-              <path d={ring.mid} vectorEffect="non-scaling-stroke" />
-            </svg>
-            <svg className="tut-ring-r" viewBox={`0 0 ${D / 2} ${D}`}>
-              <path d={ring.right} />
-            </svg>
-          </span>
-          <span className="tut-cap">
-            <CapIcon width={27} />
-          </span>
-          <span className="tut-label-box">
-            <span ref={label} className="tut-label">
-              {t('tutorial')}
-            </span>
-          </span>
-        </button>
+        <CornerPill ref={corner} className={`tut-cap-circle ${invite === 'flying' ? '' : 'float-in'}`} icon={<CapIcon width={27} />} label={t('tutorial')} onClick={() => setInvite('open')} />
       )}
       {invite &&
         !dialog &&

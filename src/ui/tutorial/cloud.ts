@@ -17,37 +17,57 @@ function rng(seed: number): () => number {
   };
 }
 
-/** How far the bumps stand out past the box they are drawn round, px. */
-export const CLOUD_BUMP = 9;
+/** How far the biggest bumps stand out past the box they are drawn round, px. */
+export const CLOUD_BUMP = 10;
 
 const f = (v: number) => String(Math.round(v * 100) / 100);
 
+/** Catmull-Rom through points as cubic Béziers (closed: back to the first). */
+function smooth(pts: readonly (readonly [number, number])[], closed: boolean): string {
+  const n = pts.length;
+  const at = (i: number) => (closed ? pts[((i % n) + n) % n]! : pts[Math.min(n - 1, Math.max(0, i))]!);
+  let d = `M${f(pts[0]![0])} ${f(pts[0]![1])}`;
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return closed ? `${d}Z` : d;
+}
+
 /**
- * The cloud's outline round a `w × h` box (the bumps go outside it by about CLOUD_BUMP), as one
- * closed SVG path in the box's own coordinates.
+ * The cloud round a `w × h` box, in the box's own coordinates: a few bumps of different sizes (not a
+ * neat row of equal scallops), each pushed out by hand, the pen line wandering a little and not quite
+ * meeting itself where it closes - like the template's plates. `fill` is the closed shape, `line` the
+ * pen's stroke (with that slip).
  */
-export function cloudPath(w: number, h: number, seed: string): string {
+export function cloudPath(w: number, h: number, seed: string): { fill: string; line: string } {
   const rnd = rng(hashSeed(seed));
-  // The base line: an ellipse-ish rounded box, walked clockwise from the left middle.
-  const r = Math.min(h / 2, 26);
-  const pts: [number, number][] = [];
-  const perimeter = 2 * (w + h) - (8 - 2 * Math.PI) * r;
-  const n = Math.max(7, Math.round(perimeter / (30 + rnd() * 8)));
+  const r = Math.min(h / 2, 22);
+  const straightW = Math.max(0, w - 2 * r);
+  const straightH = Math.max(0, h - 2 * r);
+  const arc = (Math.PI * r) / 2;
+  const perimeter = 2 * (straightW + straightH) + 4 * arc;
+  // A point at length s along the rounded box, walked clockwise from the left middle, and its outward normal.
+  const corner = (cx: number, cy: number, from: number) => (u: number): [number, number, number, number] => {
+    const a = from + (u * Math.PI) / 2;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a), Math.cos(a), Math.sin(a)];
+  };
+  const segs: [number, (u: number) => [number, number, number, number]][] = [
+    [straightH / 2, (u) => [0, h / 2 - u * (straightH / 2), -1, 0]],
+    [arc, corner(r, r, Math.PI)],
+    [straightW, (u) => [r + u * straightW, 0, 0, -1]],
+    [arc, corner(w - r, r, -Math.PI / 2)],
+    [straightH, (u) => [w, r + u * straightH, 1, 0]],
+    [arc, corner(w - r, h - r, 0)],
+    [straightW, (u) => [w - r - u * straightW, h, 0, 1]],
+    [arc, corner(r, h - r, Math.PI / 2)],
+    [straightH / 2, (u) => [0, h - r - u * (straightH / 2), -1, 0]],
+  ];
   const at = (s: number): [number, number, number, number] => {
-    // A point at length s along the rounded box, with its outward normal.
-    const straightW = w - 2 * r;
-    const straightH = h - 2 * r;
-    const arc = (Math.PI * r) / 2;
-    const segs: [number, (u: number) => [number, number, number, number]][] = [
-      [straightH, (u) => [0, h - r - u * straightH, -1, 0]],
-      [arc, (u) => { const a = Math.PI + (u * Math.PI) / 2; return [r + r * Math.cos(a), r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-      [straightW, (u) => [r + u * straightW, 0, 0, -1]],
-      [arc, (u) => { const a = -Math.PI / 2 + (u * Math.PI) / 2; return [w - r + r * Math.cos(a), r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-      [straightH, (u) => [w, r + u * straightH, 1, 0]],
-      [arc, (u) => { const a = (u * Math.PI) / 2; return [w - r + r * Math.cos(a), h - r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-      [straightW, (u) => [w - r - u * straightW, h, 0, 1]],
-      [arc, (u) => { const a = Math.PI / 2 + (u * Math.PI) / 2; return [r + r * Math.cos(a), h - r + r * Math.sin(a), Math.cos(a), Math.sin(a)]; }],
-    ];
     let rest = ((s % perimeter) + perimeter) % perimeter;
     for (const [len, fn] of segs) {
       if (rest <= len) return fn(len > 0 ? rest / len : 0);
@@ -55,49 +75,46 @@ export function cloudPath(w: number, h: number, seed: string): string {
     }
     return segs[0]![1](0);
   };
-  const start = rnd() * perimeter;
-  // Bump joints: evenly round, each nudged a little along the line so no two bumps are twins.
-  const joints: number[] = [];
-  for (let i = 0; i < n; i++) joints.push(start + ((i + (rnd() - 0.5) * 0.35) * perimeter) / n);
-  for (const s of joints) {
-    const [x, y, nx, ny] = at(s);
-    pts.push([x + nx * 1.5, y + ny * 1.5]);
+  // A few bumps, their lengths far from equal.
+  const n = Math.min(9, Math.max(5, Math.round(perimeter / 80)));
+  const weights = Array.from({ length: n }, () => 0.8 + rnd() * 0.45);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const pts: [number, number][] = [];
+  let s0 = rnd() * perimeter;
+  for (const wgt of weights) {
+    const len = (wgt / sum) * perimeter;
+    const height = Math.min(CLOUD_BUMP, 0.16 * len) * (0.85 + rnd() * 0.2);
+    const steps = Math.max(4, Math.round(len / 9));
+    for (let i = 0; i < steps; i++) {
+      const u = i / steps;
+      const [x, y, nx, ny] = at(s0 + u * len);
+      // Out along the normal in a round hump; a little tuck at the joint; the hand's own wobble.
+      const out = height * Math.pow(Math.sin(Math.PI * u), 0.8) - (i === 0 ? 1.5 : 0) + (rnd() - 0.5) * 0.7;
+      pts.push([x + nx * out, y + ny * out]);
+    }
+    s0 += len;
   }
-  let d = `M${f(pts[0]![0])} ${f(pts[0]![1])}`;
-  for (let i = 0; i < n; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % n]!;
-    const mid = (joints[i]! + (joints[(i + 1) % n]! + (i === n - 1 ? perimeter : 0))) / 2;
-    const [, , nx, ny] = at(mid);
-    const bump = CLOUD_BUMP * (0.8 + rnd() * 0.45);
-    // Two controls pushed out along the normal: a round bump rather than a pointed one.
-    const c1x = a[0] + (b[0] - a[0]) * 0.1 + nx * bump * 1.3;
-    const c1y = a[1] + (b[1] - a[1]) * 0.1 + ny * bump * 1.3;
-    const c2x = a[0] + (b[0] - a[0]) * 0.9 + nx * bump * 1.3;
-    const c2y = a[1] + (b[1] - a[1]) * 0.9 + ny * bump * 1.3;
-    d += `C${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(b[0])} ${f(b[1])}`;
-  }
-  return `${d}Z`;
+  // The pen comes back a hair off where it started: a little across, a little past.
+  const first = pts[0]!;
+  const second = pts[1]!;
+  const dx = second[0] - first[0];
+  const dy = second[1] - first[1];
+  const dl = Math.hypot(dx, dy) || 1;
+  const slip: [number, number] = [first[0] + (dx / dl) * 2.2 - (dy / dl) * 1.3, first[1] + (dy / dl) * 2.2 + (dx / dl) * 1.3];
+  return { fill: smooth(pts, true), line: smooth([...pts, slip], false) };
 }
 
-/** A small hand-drawn ring of the tail, radius r round (cx, cy). */
-export function ringPath(cx: number, cy: number, r: number, seed: string): string {
+/** A small ring of the tail drawn by hand round (cx, cy), radius about r: its pen line runs a little past its start. */
+export function ringPath(cx: number, cy: number, r: number, seed: string): { fill: string; line: string } {
   const rnd = rng(hashSeed(seed));
-  const n = 10;
+  const n = 9;
   const ph = rnd() * Math.PI * 2;
-  const p = Array.from({ length: n }, (_, i) => {
+  const p = Array.from({ length: n }, (_, i): [number, number] => {
     const a = ph + (i / n) * Math.PI * 2;
-    const rr = r * (0.92 + rnd() * 0.16);
-    return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] as const;
+    const rr = r * (0.88 + rnd() * 0.24);
+    return [cx + rr * Math.cos(a), cy + rr * Math.sin(a) * (0.86 + rnd() * 0.1)];
   });
-  // Catmull-Rom through the points, closed.
-  let d = `M${f(p[0]![0])} ${f(p[0]![1])}`;
-  for (let i = 0; i < n; i++) {
-    const p0 = p[(i - 1 + n) % n]!;
-    const p1 = p[i]!;
-    const p2 = p[(i + 1) % n]!;
-    const p3 = p[(i + 2) % n]!;
-    d += `C${f(p1[0] + (p2[0] - p0[0]) / 6)} ${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)} ${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])} ${f(p2[1])}`;
-  }
-  return `${d}Z`;
+  const a = ph + 0.45;
+  const past: [number, number] = [cx + r * 1.08 * Math.cos(a), cy + r * 1.08 * Math.sin(a)];
+  return { fill: smooth(p, true), line: smooth([...p, p[0]!, past], false) };
 }

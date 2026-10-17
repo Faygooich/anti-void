@@ -5,6 +5,7 @@ import { DRAFT_LINES } from '../../tutorial/guide/draftLines';
 import type { CharacterData, EmoteId } from '../../types/character';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
+import { pop, wakeSound } from '../../tutorial/sound';
 import { GuideLayer, type Guide } from './Guide';
 
 /** His emotes, as the panel names them. */
@@ -57,6 +58,11 @@ export function GuideDemo() {
     setTarget((t) => Math.min(t, els.length));
   };
   useEffect(rescan, [guide, screen]);
+  useEffect(() => {
+    if (!guide) return;
+    guide.voice = true;
+    guide.ctrl.onPop = (out) => pop(out);
+  }, [guide]);
   // A handle for the e2e check.
   useEffect(() => {
     if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __guide?: Guide | null }).__guide = guide;
@@ -84,7 +90,7 @@ export function GuideDemo() {
   return (
     <>
       <GuideLayer assets={app.persistence.assets} character={character} nick={who} onReady={setGuide} />
-      <div className={`card guide-demo stack-sm ${open ? '' : 'folded'}`}>
+      <div className={`card guide-demo stack-sm ${open ? '' : 'folded'}`} onPointerDown={wakeSound}>
         <div className="row">
           <strong className="grow">Церетэл · демо</strong>
           <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>

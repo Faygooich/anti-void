@@ -5,7 +5,7 @@ import { SpriteCharacterRenderer } from '../../game/character/SpriteCharacterRen
 import { TextureCache } from '../../game/rendering/TextureCache';
 import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { CharacterData, EmoteId } from '../../types/character';
+import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import type { Face } from './cereteel';
 import { APPEAR, VANISH, type GuideClip } from './guidePoses';
 
@@ -90,10 +90,17 @@ export class GuideController {
   private disposed = false;
   /** Called every frame with where he is, for the speech bubble. */
   onFrame: ((f: GuideFrame) => void) | null = null;
+  /** He goes into a point (false) or comes out of one (true): for the pop sound. */
+  onPop: ((out: boolean) => void) | null = null;
+  /** Textures held for the faces and the body, so nothing loads while the tutorial runs. */
+  private warmed: { release(): void }[] = [];
   /** Slows his clock down (e2e frames of a move). */
   timeScale = 1;
   private faces: Partial<Record<Face, CharacterData>> = {};
   private faceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** How big he is (1 = his usual size) and where that is going (sizeTo). */
+  private size = 1;
+  private sizeAnim: { from: number; to: number; t: number; T: number } | null = null;
   /** The face he shows now (null: his usual one), for checks. */
   face: Face | null = null;
 
@@ -124,7 +131,8 @@ export class GuideController {
 
   private frame(): void {
     const stageH = Math.min(window.innerWidth, window.innerHeight) < 560 ? STAGE_PX_SMALL : STAGE_PX;
-    const h = Math.max(0.6, this.renderer.height);
+    // His own height at size 1: the camera frames that, so a bigger him really looks bigger.
+    const h = Math.max(0.6, this.renderer.height / this.size);
     this.scale = stageH / (2 * Math.tan(THREE.MathUtils.degToRad(15)) * (h * 2.9 + 1.2));
     const viewH = window.innerHeight / this.scale;
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
@@ -192,14 +200,15 @@ export class GuideController {
   }
 
   /** Comes out of a point on this element (the cap falling after him). */
-  appearOn(el: Element | null, at = 0.5): Promise<void> {
+  appearOn(el: Element | null, at = 0.5, clip: GuideClip = APPEAR): Promise<void> {
     const { p, floor } = this.spotOn(el, at);
     return new Promise((done) => {
       this.cancel();
       this.pos.copy(p);
       this.floorEl = floor;
       this.task = { kind: 'poof', stage: 'in', t: 0, to: p, floor, done, resolved: false };
-      this.startClip(APPEAR);
+      this.startClip(clip);
+      this.onPop?.(true);
       this.shown = true;
       this.renderer.root.visible = true;
     });
@@ -211,6 +220,7 @@ export class GuideController {
       this.cancel();
       this.task = { kind: 'poof', stage: 'out', t: 0, to: this.pos.clone(), floor: null, done, resolved: false };
       this.startClip(VANISH);
+      this.onPop?.(false);
     });
   }
 
@@ -225,7 +235,7 @@ export class GuideController {
   }
 
   /** Gets to a point on this element: walking, a jump, or «Пуф!», whichever is near enough. */
-  goTo(el: Element | null, at = 0.5): Promise<void> {
+  goTo(el: Element | null, at = 0.5, how: 'auto' | 'jump' | 'poof' = 'auto'): Promise<void> {
     const { p, floor } = this.spotOn(el, at);
     return new Promise((done) => {
       this.cancel();
@@ -239,14 +249,15 @@ export class GuideController {
       const dx = here && there ? Math.abs(there.x - here.x) : Infinity;
       const dy = here && there ? Math.abs(there.y - here.y) : Infinity;
       const same = floor === this.floorEl && dy < 4;
-      if (same && dx <= REACH.walk) this.task = { kind: 'walk', to: p.x, done };
-      else if (dx <= REACH.jumpX && dy <= REACH.jumpY && !this.opts.reducedMotion) {
+      if (how === 'auto' && same && dx <= REACH.walk) this.task = { kind: 'walk', to: p.x, done };
+      else if (how === 'jump' || (how === 'auto' && dx <= REACH.jumpX && dy <= REACH.jumpY && !this.opts.reducedMotion)) {
         const T = Math.min(0.95, 0.45 + (Math.hypot(dx, dy) / this.scale) * 0.05);
         const arc = 0.9 + Math.max(0, p.y - this.pos.y) * 0.35;
         this.task = { kind: 'jump', from: this.pos.clone(), to: p, floor, t: 0, T, arc, done };
       } else {
         this.task = { kind: 'poof', stage: 'out', t: 0, to: p, floor, done, resolved: false };
         this.startClip(VANISH);
+        this.onPop?.(false);
       }
     });
   }
@@ -254,6 +265,42 @@ export class GuideController {
   /** One of his emotes (Узрите!, Пуф!, Хлопки, Иди сюда, Монетка, Корона). */
   emote(id: EmoteId): void {
     if (this.shown && !this.task) this.renderer.playEmote(id);
+  }
+
+  /**
+   * Loads every picture of his (the body and the drawn faces) into the GPU now and keeps them there,
+   * so a face swap or his first frame never waits for a texture.
+   */
+  async warm(characters: CharacterData[]): Promise<void> {
+    const waits: Promise<void>[] = [];
+    for (const c of characters) {
+      for (const [id, part] of Object.entries(c.parts) as [BodyPartId, CharacterData['parts'][BodyPartId]][]) {
+        const sp = part?.enabled ? part.sprite : null;
+        if (!sp?.assetId) continue;
+        const tex = this.textures.acquire(sp.assetId, sp.pixelArt, id, sp.frameWidth, sp.frameHeight);
+        this.warmed.push(tex);
+        waits.push(
+          new Promise<void>((done) => {
+            if (tex.ready) return done();
+            const off = tex.onChange(() => {
+              if (!tex.ready) return;
+              off();
+              done();
+            });
+          }).then(() => this.engine.renderer.initTexture(tex.texture)),
+        );
+      }
+    }
+    await Promise.all(waits);
+  }
+
+  /** Makes him `k` times his usual size, at once (seconds 0) or smoothly over `seconds`. */
+  sizeTo(k: number, seconds = 0): void {
+    if (seconds <= 0) {
+      this.sizeAnim = null;
+      this.size = k;
+      this.renderer.setSize(k);
+    } else this.sizeAnim = { from: this.size, to: k, t: 0, T: seconds };
   }
 
   /** His drawn faces (cereteel.ts loadFaces). */
@@ -315,6 +362,15 @@ export class GuideController {
     let grounded = true;
     const t = this.task;
     const floor = this.floorNow();
+    if (this.sizeAnim) {
+      const a = this.sizeAnim;
+      a.t += dt;
+      const u = Math.min(1, a.t / a.T);
+      const e = u * u * (3 - 2 * u);
+      this.size = a.from + (a.to - a.from) * e;
+      this.renderer.setSize(this.size);
+      if (u >= 1) this.sizeAnim = null;
+    }
     if (this.clip) {
       const before = this.clip.t;
       this.clip.t += dt;
@@ -364,6 +420,7 @@ export class GuideController {
         t.stage = 'in';
         t.t = 0;
         this.startClip(APPEAR);
+        this.onPop?.(true);
         this.renderer.root.visible = true;
         this.shown = true;
       } else if (t.stage === 'in') {
@@ -372,7 +429,7 @@ export class GuideController {
           t.resolved = true;
           t.done();
         }
-        if (t.t >= APPEAR.seconds) {
+        if (t.t >= (this.clip?.def.seconds ?? APPEAR.seconds)) {
           this.clip = null;
           this.task = null;
         }
@@ -410,6 +467,7 @@ export class GuideController {
 
   dispose(): void {
     this.disposed = true;
+    for (const w of this.warmed) w.release();
     if (this.faceTimer) clearTimeout(this.faceTimer);
     this.cancel();
     this.renderer.dispose();

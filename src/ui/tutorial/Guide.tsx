@@ -4,6 +4,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import { faceFor, loadFaces } from '../../tutorial/guide/cereteel';
 import { GuideController, type GuideFrame } from '../../tutorial/guide/GuideController';
 import { lingerMs, speak, type SpokenLine } from '../../tutorial/guide/speech';
+import { voiceBlip } from '../../tutorial/sound';
 import type { CharacterData } from '../../types/character';
 import { Store } from '../../utils/emitter';
 import { useStore } from '../hooks';
@@ -28,6 +29,8 @@ export interface BubbleState {
 export class Guide {
   readonly bubble = new Store<BubbleState | null>(null);
   private nextId = 1;
+  /** His voice on every letter (sound.ts), when the sound is woken and not muted. */
+  voice = false;
 
   constructor(
     readonly ctrl: GuideController,
@@ -50,6 +53,13 @@ export class Guide {
       };
       this.bubble.set({ id, line: speak(text, this.nick()), avoid: opts.avoid ?? [], onCue, done });
     });
+  }
+
+  /** Bumped by a click anywhere in the scene: finish typing the bubble, or send it on. */
+  readonly skips = new Store(0);
+
+  skip(): void {
+    this.skips.set(this.skips.get() + 1);
   }
 
   hush(): void {
@@ -102,8 +112,11 @@ export function GuideLayer(props: { assets: AssetStore; character: CharacterData
 const PLACES = ['above', 'aboveRight', 'aboveLeft', 'right', 'left'] as const;
 type Place = (typeof PLACES)[number];
 /** Room between the bubble and his head for the tail's rings, px. */
-const GAP = 34;
-const MARGIN = 10;
+const GAP = 40;
+/** Kept from the screen's edges (the bumps stand out past the box). */
+const MARGIN = 24;
+/** The tail's rings, biggest by the cloud: not a neat progression. */
+const RINGS = [7, 4.4, 2.8];
 
 function boxAt(place: Place, head: { x: number; y: number }, w: number, h: number): DOMRect {
   switch (place) {
@@ -173,10 +186,11 @@ function Cloud({ guide, state, leaving }: { guide: Guide; state: BubbleState; le
     const piece = line.pieces[typed]!;
     const t = setTimeout(() => {
       for (const c of line.cues) if (c.at === typed) state.onCue?.(c.text);
+      if (guide.voice) voiceBlip(piece.text);
       setTyped(typed + 1);
     }, piece.wait);
     return () => clearTimeout(t);
-  }, [typed, all, line, state]);
+  }, [typed, all, line, state, guide]);
 
   // Typed out: it stays a while for reading, then goes by itself.
   useEffect(() => {
@@ -217,9 +231,9 @@ function Cloud({ guide, state, leaving }: { guide: Guide; state: BubbleState; le
         const sx = ex;
         const dx = f.head.x - sx;
         const dy = f.head.y - 6 - ey;
-        const rings = svg.querySelectorAll('path');
-        const at = [0.3, 0.6, 0.85];
-        const rr = [6, 4.2, 2.6];
+        const rings = svg.querySelectorAll('g');
+        const at = [0.28, 0.6, 0.86];
+        const rr = RINGS;
         rings.forEach((p, i) => {
           const cx = sx + dx * at[i]!;
           const cy = ey + dy * at[i]!;
@@ -233,26 +247,38 @@ function Cloud({ guide, state, leaving }: { guide: Guide; state: BubbleState; le
     };
   }, [guide, size, state, reduced]);
 
-  const outline = useMemo(() => (size ? cloudPath(size.w, size.h, `cloud${state.id}`) : ''), [size, state.id]);
-  const rings = useMemo(() => [6, 4.2, 2.6].map((r, i) => ringPath(r, r, r, `ring${state.id}${i}`)), [state.id]);
+  const outline = useMemo(() => (size ? cloudPath(size.w, size.h, `cloud${state.id}`) : null), [size, state.id]);
+  const rings = useMemo(() => RINGS.map((r, i) => ringPath(r, r, r, `ring${state.id}${i}`)), [state.id]);
 
   const click = () => {
     if (!all) setTyped(line.pieces.length);
     else state.done();
   };
+  // A click elsewhere in the scene does the same (Guide.skip).
+  const skips = useStore(guide.skips);
+  const firstSkip = useRef(skips);
+  const clickRef = useRef(click);
+  clickRef.current = click;
+  useEffect(() => {
+    if (skips !== firstSkip.current) clickRef.current();
+  }, [skips]);
 
   return (
     <>
       <svg ref={tail} className={`guide-tail ${leaving ? 'leaving' : ''}`} aria-hidden>
         {rings.map((d, i) => (
-          <path key={i} d={d} />
+          <g key={i}>
+            <path className="fill" d={d.fill} />
+            <path className="line" d={d.line} />
+          </g>
         ))}
       </svg>
       <div ref={box} className={`guide-bubble ${leaving ? 'leaving' : ''}`} style={size ? undefined : { visibility: 'hidden' }} onClick={click}>
         <div className="guide-pop">
           {size && (
             <svg className="guide-cloud" width={size.w} height={size.h} aria-hidden>
-              <path d={outline} />
+              <path className="fill" d={outline?.fill} />
+              <path className="line" d={outline?.line} />
             </svg>
           )}
           <p ref={text} className="guide-text">

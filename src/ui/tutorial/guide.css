@@ -27,11 +27,17 @@
 .guide-tail.leaving {
   opacity: 0;
 }
-.guide-tail path,
-.guide-cloud path {
+/* Paper, and a pen line over it (1px, the template's stroke), not closed where it began. */
+.guide-tail .fill,
+.guide-cloud .fill {
   fill: var(--surface-solid);
+}
+.guide-tail .line,
+.guide-cloud .line {
+  fill: none;
   stroke: var(--line-strong);
-  stroke-width: 1.2;
+  stroke-width: 1;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 

@@ -1,12 +1,33 @@
 import type { AppController } from '../app/AppController';
+import { Store } from '../utils/emitter';
+import { wakeSound } from './sound';
 import { setTutorialState } from './tutorialState';
+
+/** The tutorial under way (TutorialStage plays it), or null. */
+export interface TutorialRun {
+  accountId: string;
+  /** The player's @name, for «@ник» in his lines. */
+  nick: string;
+}
+
+export const tutorialRun = new Store<TutorialRun | null>(null);
 
 /**
  * Begins the tutorial from the home screen (the invitation's «Да», the cap circle, the Account
- * screen's «again»). Until stage 3 the tour itself does not exist: a toast says where it will start.
+ * screen's «again»). Called from a click, so the sound can be woken here.
  */
 export function startTutorial(app: AppController, accountId: string): void {
+  if (tutorialRun.get()) return;
   setTutorialState(accountId, 'started');
   if (app.screen.get().name !== 'home') app.home();
-  app.notify('tutorialSoon');
+  wakeSound();
+  tutorialRun.set({ accountId, nick: app.backend.get()?.account.username ?? '' });
+}
+
+/** The tutorial is over (left in the middle, or gone through: `done`). */
+export function endTutorial(done: boolean): void {
+  const run = tutorialRun.get();
+  if (!run) return;
+  if (done) setTutorialState(run.accountId, 'done');
+  tutorialRun.set(null);
 }

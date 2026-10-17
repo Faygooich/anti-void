@@ -135,3 +135,154 @@
     transition: none;
   }
 }
+
+/* ── while the tutorial plays: paper while it loads, then the dark, the spotlight, the corner ─── */
+/* Over the page (under Церетэл's layer at 46 and his bubbles). */
+.tut-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+/* Dark (or loading): it catches every click, so the page under it is out of reach. */
+.tut-scene[data-blocking] {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.tut-paper,
+.tut-dark {
+  position: absolute;
+  inset: 0;
+  transition-property: opacity;
+  transition-timing-function: var(--ease-soft);
+}
+.tut-paper {
+  background: rgba(244, 243, 240, 0.72);
+  transition-duration: var(--dur-soft);
+}
+/* The template's ink, nearly opaque: a theatre before the show. */
+.tut-dark {
+  background: rgba(44, 42, 39, 0.96);
+  opacity: 0;
+}
+
+/* The spotlight, the way the players' own rooms draw one (@four4444's «столбсвета» and «svet»): a flat
+   see-through triangle of white from a point above down to the floor, and a flat light disc on the
+   floor. Sharp edges, one even tone each - no gradient, no blur, no glow. */
+.tut-spot {
+  --floor: 66vh;
+  /* About his width at four times his size. */
+  --spread: min(420px, 85vw);
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 600ms var(--ease-soft);
+}
+.tut-spot.on {
+  opacity: 1;
+  transition: none;
+  animation: tut-flicker 520ms linear both;
+}
+@keyframes tut-flicker {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  18% {
+    opacity: 0.15;
+  }
+  30% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.55;
+  }
+  50%,
+  100% {
+    opacity: 1;
+  }
+}
+.tut-beam {
+  position: absolute;
+  /* The point it comes from is far above the screen: only the light shows, never the tip. */
+  top: -200vh;
+  left: 50%;
+  width: var(--spread);
+  height: calc(var(--floor) + 200vh);
+  background: rgba(255, 255, 255, 0.5);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform: translateX(-50%);
+}
+.tut-pool {
+  position: absolute;
+  top: var(--floor);
+  left: 50%;
+  width: var(--spread);
+  height: calc(var(--spread) * 0.2);
+  border-radius: 50%;
+  background: #e8e8e8;
+  transform: translate(-50%, -50%);
+}
+/* Where he stands: an invisible floor in the middle of the pool. */
+.tut-spot-floor {
+  position: absolute;
+  top: calc(var(--floor) - 2px);
+  left: 50%;
+  width: 160px;
+  height: 2px;
+  transform: translateX(-50%);
+}
+
+/* The loading bar: in the middle of the paper (centred by the grid: its float-in owns the transform). */
+.tut-load-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.tut-load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.tut-load-bar {
+  overflow: visible;
+}
+.tut-load-paper {
+  fill: var(--surface-solid);
+}
+.tut-load-ink {
+  fill: var(--ink);
+}
+.tut-load-line {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.tut-load-caption {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The way out and the sound: circles like the cap one, over everything the tutorial puts up. */
+.tut-corners {
+  --tut-top: 16px;
+}
+.tut-corners .tut-corner {
+  z-index: 48;
+  top: var(--tut-top);
+}
+.touch .tut-corners {
+  --tut-top: max(10px, env(safe-area-inset-top));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tut-spot.on {
+    animation: none;
+  }
+}
