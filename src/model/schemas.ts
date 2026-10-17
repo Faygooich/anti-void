@@ -56,6 +56,8 @@ export const LIMITS = {
   maxText: 500,
   maxVarName: 40,
   worldCoord: 100,
+  /** An object's rotation, degrees either way. */
+  maxRotation: 1e6,
   maxHitRects: 16,
   maxTracks: 50,
   maxUrl: 1000,
@@ -380,7 +382,8 @@ const objectBase = {
   size: z.object({ w: finite(0.05, 50), h: finite(0.05, 50) }),
   scale: finite(0.05, 20),
   flipX: z.boolean(),
-  rotation: finite(-3600, 3600),
+  // Wide: a rule turning an object "by N°" adds up turn after turn (the engine folds it back long before this).
+  rotation: finite(-LIMITS.maxRotation, LIMITS.maxRotation),
   visible: z.boolean(),
   enabled: z.boolean(),
   animation: z.object({ playing: z.boolean(), loop: z.boolean() }),
@@ -601,6 +604,52 @@ export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({
   rank: z.enum(['admin', 'moderator']).optional(),
   hidden: z.boolean().optional(),
 });
+
+/**
+ * A stored room that no longer passes its schema (a number a rule ran past its limit, a stale
+ * sleep, one broken object) made valid with the least change: numbers back into their range
+ * (a rotation folded by whole turns), long strings and lists cut, a broken variable or the logic
+ * sleep dropped, and only as the last resort a broken object removed. Null if that is not enough.
+ */
+export function repairSubspace(raw: unknown): { subspace: SubspaceData; fixes: string[] } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = structuredClone(raw) as Record<string, unknown>;
+  const fixes: string[] = [];
+  for (let pass = 0; pass < 20; pass++) {
+    const parsed = subspaceSchema.safeParse(data);
+    if (parsed.success) return { subspace: parsed.data, fixes };
+    const dropObjects = new Set<number>();
+    for (const issue of parsed.error.issues) {
+      const path = issue.path;
+      const where = path.join('.');
+      const parent = path.slice(0, -1).reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<PropertyKey, unknown>)[k as PropertyKey] : undefined), data) as Record<PropertyKey, unknown> | undefined;
+      const key = path[path.length - 1] as PropertyKey | undefined;
+      const value = parent && key !== undefined ? parent[key] : undefined;
+      const bound = (issue as { maximum?: unknown; minimum?: unknown }).maximum ?? (issue as { minimum?: unknown }).minimum;
+      if (path[0] === 'logic') {
+        delete data.logic;
+        fixes.push(`${where}: sleep dropped`);
+      } else if (parent && key !== undefined && (issue.code === 'too_big' || issue.code === 'too_small') && typeof bound === 'number') {
+        if (typeof value === 'number') parent[key] = key === 'rotation' ? value % 360 : bound;
+        else if (typeof value === 'string' && issue.code === 'too_big') parent[key] = value.slice(0, bound);
+        else if (Array.isArray(value) && issue.code === 'too_big') value.length = bound;
+        else if (path[0] === 'objects' && typeof path[1] === 'number') dropObjects.add(path[1]);
+        else return null;
+        fixes.push(`${where}: ${JSON.stringify(value)?.slice(0, 40)} → ${JSON.stringify(parent[key])?.slice(0, 40)}`);
+      } else if (parent && key !== undefined && (path.at(-2) === 'variables' || path.at(-2) === 'localVars')) {
+        delete parent[key];
+        fixes.push(`${where}: variable dropped`);
+      } else if (path[0] === 'objects' && typeof path[1] === 'number') dropObjects.add(path[1]);
+      else return null;
+    }
+    const objects = data.objects as unknown[];
+    for (const i of [...dropObjects].sort((a, b) => b - a)) {
+      fixes.push(`objects.${i}: removed (${String((objects[i] as { name?: unknown } | undefined)?.name ?? '?')})`);
+      objects.splice(i, 1);
+    }
+  }
+  return null;
+}
 
 /** Human-readable first issue of a failed parse, for calm error messages. */
 export function describeIssue(error: z.ZodError): string {

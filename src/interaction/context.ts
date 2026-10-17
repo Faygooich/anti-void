@@ -93,6 +93,15 @@ export function hasAchievement(ctx: ConditionContext, id: string, player: Intera
 const asNumber = (v: VarValue | undefined): number => (typeof v === 'number' ? v : typeof v === 'boolean' ? Number(v) : Number(v ?? 0) || 0);
 
 export function applyVarOp(current: VarValue | undefined, op: VarOp, value: VarValue, max?: number, random: () => number = Math.random): VarValue {
+  const result = varOpResult(current, op, value, max, random);
+  // A counter a rule keeps adding to (or doubling) stays a number the room can be saved with.
+  return typeof result === 'number' ? (Number.isNaN(result) ? 0 : Math.min(VAR_NUMBER_MAX, Math.max(-VAR_NUMBER_MAX, result))) : result;
+}
+
+/** The numbers a variable holds (varValueSchema). */
+const VAR_NUMBER_MAX = 1e9;
+
+function varOpResult(current: VarValue | undefined, op: VarOp, value: VarValue, max: number | undefined, random: () => number): VarValue {
   switch (op) {
     case 'set':
       return value;

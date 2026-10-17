@@ -39,6 +39,9 @@ const easeField = {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** The change this step makes runs over `seconds` on every screen (none: at once). */
+/** A relative move repeated by a rule stops at the edge of the world instead of leaving it. */
+const inWorld = (v: number): number => Math.min(LIMITS.worldCoord, Math.max(-LIMITS.worldCoord, v));
+
 function glide(ctx: ActionContext, seconds: number, ease: Ease): void {
   if (seconds > 0) ctx.object.glide = { seconds, ease, at: ctx.clock };
   else delete ctx.object.glide;
@@ -183,10 +186,10 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       delete o.path;
       if (o.kind === 'wall') {
         // On a surface: x runs along it, y up it (height on a wall, towards the far wall on the floor); z has no meaning.
-        o.local = a.relative ? { x: o.local.x + a.x, y: o.local.y + a.y } : { x: a.x, y: a.y };
+        o.local = a.relative ? { x: inWorld(o.local.x + a.x), y: inWorld(o.local.y + a.y) } : { x: a.x, y: a.y };
       } else {
         const p = o.position;
-        o.position = a.relative ? { x: p.x + a.x, y: p.y + a.y, z: p.z + a.z } : { x: a.x, y: a.y, z: a.z };
+        o.position = a.relative ? { x: inWorld(p.x + a.x), y: inWorld(p.y + a.y), z: inWorld(p.z + a.z) } : { x: a.x, y: a.y, z: a.z };
       }
     },
   },
@@ -197,7 +200,9 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, secondsGlide, easeField],
     execute: (a, ctx) => {
       glide(ctx, a.seconds, a.ease);
-      ctx.object.rotation = a.relative ? ctx.object.rotation + a.degrees : a.degrees;
+      const turned = a.relative ? ctx.object.rotation + a.degrees : a.degrees;
+      // Turn after turn a relative rule adds up; folded back by whole turns long before the schema's limit.
+      ctx.object.rotation = Math.abs(turned) > LIMITS.maxRotation / 10 ? turned % 360 : turned;
     },
   },
   resizeObject: {

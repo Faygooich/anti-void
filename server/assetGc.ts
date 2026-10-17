@@ -11,7 +11,7 @@
 import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { characterAssetIds } from '../src/model/character';
-import { characterSchema, subspaceSchema } from '../src/model/schemas';
+import { characterSchema, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { subspaceAssetIds } from '../src/model/subspace';
 import type { SubspaceData } from '../src/types/subspace';
 import type { AppDatabase } from './db';
@@ -31,9 +31,11 @@ export function collectAssetRefs(db: AssetRefSource, live: readonly Readonly<Sub
     for (const id of ids) refs.add(id);
   };
   for (const row of db.subspaceDataRows()) {
-    const parsed = subspaceSchema.safeParse(JSON.parse(row.data));
-    if (!parsed.success) throw new Error(`subspace ${row.id} does not parse`);
-    add(subspaceAssetIds(parsed.data));
+    const raw: unknown = JSON.parse(row.data);
+    const parsed = subspaceSchema.safeParse(raw);
+    const subspace = parsed.success ? parsed.data : repairSubspace(raw)?.subspace;
+    if (!subspace) throw new Error(`subspace ${row.id} does not parse`);
+    add(subspaceAssetIds(subspace));
   }
   for (const row of db.matiaDataRows()) {
     const parsed = characterSchema.safeParse(JSON.parse(row.data));

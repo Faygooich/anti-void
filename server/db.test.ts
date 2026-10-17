@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createEmptySubspace } from '../src/model/subspace';
+import { createEmptySubspace, createSpatialObject } from '../src/model/subspace';
 import { emptyProfile } from '../src/model/profile';
 import { AppDatabase, SESSION_TTL_MS } from './db';
 
@@ -272,6 +272,22 @@ describe('leaderboards and achievements', () => {
     expect(db.achievementAssetIds()).toEqual([badge]);
     db.deleteSubspace(room.id);
     expect(db.playerAchievements(u.id)).toMatchObject([{ handle: 'cafe', roomName: 'Кафе', name: 'Выпил 10 капучино' }]);
+    db.close();
+  });
+});
+
+describe('loadSubspace', () => {
+  it('opens a stored room a rule turned past the rotation limit, repaired, instead of "room not found"', async () => {
+    const db = new AppDatabase(':memory:');
+    const user = await db.createUser('tester', 'secret-pass');
+    const s = createEmptySubspace('4444');
+    s.objects.push({ ...createSpatialObject('Вертушка', 0, 0), rotation: 0 });
+    const row = db.createSubspace(user!.id, 'four4444', s)!;
+    const raw = JSON.parse(JSON.stringify(s));
+    raw.objects[0].rotation = 360 * 10_000 + 90;
+    (db as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown } } }).db.prepare('UPDATE subspaces SET data = ? WHERE id = ?').run(JSON.stringify(raw), row.id);
+    const loaded = db.loadSubspace('@four4444');
+    expect(loaded?.subspace.objects[0]!.rotation).toBe(90);
     db.close();
   });
 });

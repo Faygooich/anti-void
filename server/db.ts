@@ -6,7 +6,7 @@ import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
-import { characterSchema, describeIssue, subspaceSchema } from '../src/model/schemas';
+import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
@@ -1099,10 +1099,18 @@ export class AppDatabase {
       .stmt(`SELECT ${SUBSPACE_COLUMNS}, s.data FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE (s.id = ? OR s.handle = ?) AND ${OWNER_NOT_BANNED}`)
       .get(key, key.toLowerCase(), Date.now()) as SubspaceDbRow | undefined;
     if (!r?.data) return null;
-    const parsed = subspaceSchema.safeParse(JSON.parse(r.data));
+    const raw: unknown = JSON.parse(r.data);
+    const parsed = subspaceSchema.safeParse(raw);
+    let subspace = parsed.success ? parsed.data : null;
     if (!parsed.success) {
-      console.warn(`Subspace @${r.handle} (${r.id}) does not load: ${describeIssue(parsed.error)}`);
-      return null;
+      // A room is never lost to one bad number: it opens repaired, and its next save keeps the repair.
+      const repaired = repairSubspace(raw);
+      if (!repaired) {
+        console.warn(`Subspace @${r.handle} (${r.id}) does not load: ${describeIssue(parsed.error)}`);
+        return null;
+      }
+      console.warn(`Subspace @${r.handle} (${r.id}) repaired on load: ${repaired.fixes.join('; ')}`);
+      subspace = repaired.subspace;
     }
     const members = this.stmt('SELECT user_id, username, kind FROM subspace_members WHERE subspace_id = ?').all(r.id) as {
       user_id: string;
@@ -1112,7 +1120,7 @@ export class AppDatabase {
     const list = (kind: MemberKind) => members.filter((m) => m.kind === kind).map((m) => ({ id: m.user_id, username: m.username }));
     return {
       ...toRow(r),
-      subspace: parsed.data,
+      subspace: subspace!,
       accessRecord: {
         ownerId: r.owner_id,
         access: r.access as AccessMode,
