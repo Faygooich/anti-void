@@ -15,7 +15,7 @@ import { outlinePath } from '../sketch/handDrawn';
 import { CornerPill, PILL_D } from './CornerPill';
 import { GuideLayer, type Guide } from './Guide';
 import { CrossIcon, SpeakerIcon } from './PenIcons';
-import { introScene, matiaScene, profileScene, SceneCancelled, socialScene, type SceneKit } from './scenes';
+import { introScene, matiaScene, profileScene, SceneCancelled, socialScene, worldScene, type SceneKit } from './scenes';
 import { blockAlways, clickOn, fence, OFF_IN_TUTORIAL, pencilLoop, until } from './stageTools';
 import './tutorial.css';
 
@@ -170,6 +170,7 @@ function Stage(props: { nick: string }) {
       await matiaScene(k, (key) => t(key));
       await socialScene(k, (key) => t(key));
       await profileScene(k, (key) => t(key));
+      await worldScene(k, (key) => t(key));
       clearProps();
     })().catch((e: unknown) => {
       clearProps();

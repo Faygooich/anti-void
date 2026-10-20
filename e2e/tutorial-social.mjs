@@ -1,4 +1,4 @@
-// Tutorial, stage 5: talking and the profile. A player with a Матия goes through the intro and
+// Tutorial, stages 5 and 6: talking, the profile, their own world. A player with a Матия goes through the intro and
 // stage 4's 2б, then: «Сёрфинг Сабспейсов» → «Публичные» → any room → «Играть»; in the room the chat
 // (they say something), @links, held Tab with Церетэл's own row (his real @cereteel profile opens from
 // it and is closed again); home onto the guestbook; their own profile from the @nick menu, edit,
@@ -233,6 +233,58 @@ try {
     return (await r.json()).sticker;
   });
   check(again === null, 'only once: a second kiss is refused');
+
+  // ── stage 6: their own world ──
+  check(await hurryTo('Теперь самое интересное', 20000), '«Теперь самое интересное. ВАШ мир.»');
+  check(await waitLoop('.profile-close', 8000), "the loop on the profile's cross");
+  await press('.profile-close');
+  await page.waitForFunction(() => !window.__antiVoid.profile.get(), { timeout: 10000 });
+  check(await waitLoop('.home .stack > .btn-primary'), 'then on «Сёрфинг Сабспейсов»');
+  await press('.home .stack > .btn-primary');
+  await waitScreen('worlds');
+  check(await hurryTo('Создайте сабспейс', 20000), 'no subspaces yet: «Создайте сабспейс...»');
+  check(await waitLoop('.world-actions > .btn:nth-child(2)', 8000), 'the loop on «Создать новый»');
+  await shot('11-create', 300);
+  await press('.world-row');
+  await press('.world-actions > .btn:nth-child(2)');
+  await page.waitForFunction(() => document.querySelector('[role="dialog"] input'), { timeout: 5000 });
+  await press('[role="dialog"] input');
+  await page.keyboard.type('Мой сон');
+  await sleep(600);
+  await pressText('[role="dialog"] .btn', 'Создать и войти');
+  await waitScreen('game');
+  check(true, 'created and in');
+  check(await hurryTo('Пусто!', 30000), '«Пусто! Но это поправимо...»');
+  await shot('12-empty', 300);
+  check(await waitLoop('.hud .btn-primary', 8000), 'the loop on «Редактор»');
+  await pressText('.hud .btn', 'Меню');
+  check(await app(() => !document.querySelector('.menu-pop, [role="menu"]')), '«Меню» does nothing meanwhile');
+  await pressText('.hud .btn-primary', 'Редактор');
+  await page.waitForFunction(() => window.__antiVoid.game?.stores.editor.get().active, { timeout: 10000 });
+  check(await hurryTo('Это простой режим', 20000), '«Это простой режим. Добавьте что-нибудь...»');
+  check(await app(() => document.querySelector('.object-panel')?.dataset.editorMode === 'simple'), 'the editor is in its simple mode');
+  await shot('13-editor', 300);
+  await press('.editor-head > .btn-primary');
+  check(await app(() => window.__antiVoid.game.stores.editor.get().active), '«Готово» does nothing yet');
+  await pressText('.object-panel .profile-card', 'Лампа');
+  await page.waitForFunction(() => window.__antiVoid.game.session.client.state.subspace.objects.length > 0, { timeout: 10000 });
+  check(await hurryTo('Двигайте, крутите', 20000), 'something added: «Двигайте, крутите...»');
+  await shot('14-added', 600);
+  // Turned (as the gizmo or «Место» would do it).
+  await app(() => {
+    const c = window.__antiVoid.game.session.client;
+    const o = c.state.subspace.objects[c.state.subspace.objects.length - 1];
+    c.updateObject({ ...o, rotation: (o.rotation + 30) % 360 });
+  });
+  check(await hurryTo('Полный режим', 20000), 'turned: «Полный режим - для правил и логики...»');
+  await shot('15-full', 300);
+  check(await waitLoop('.editor-head > .btn-primary', 15000), 'then the loop on «Готово»');
+  await pressText('.editor-mode .segmented button', 'Полный');
+  check(await app(() => document.querySelector('.object-panel')?.dataset.editorMode === 'full'), '«Полный» can be looked at');
+  await press('.editor-head > .btn-primary');
+  await page.waitForFunction(() => !window.__antiVoid.game.stores.editor.get().active, { timeout: 10000 });
+  check(true, '«Готово» leaves the editor');
+  await shot('16-done', 600);
 } catch (e) {
   failed += 1;
   log('ERROR', e.message);

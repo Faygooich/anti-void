@@ -6,6 +6,8 @@ import type { MessageKey } from '../../i18n';
 import type { Guide } from './Guide';
 import { tabListPinned } from '../screens/game/PlayerTabList';
 import { GUIDE_USERNAME } from '../../tutorial/kiss';
+import { setEditorMode } from '../../editor/object/editorMode';
+import type { SubspaceObject } from '../../types/subspace';
 
 /** Thrown out of a scene when the player leaves the tutorial in the middle. */
 export class SceneCancelled extends Error {}
@@ -355,6 +357,104 @@ export async function profileScene(k: SceneKit, t: (key: MessageKey) => string):
     g.ctrl.showFace('wink', 500);
   }
   await k.wait(900);
+}
+
+/**
+ * 5. Their own world. Out of the profile, «Сёрфинг», a new subspace (or one of theirs), in; the
+ * editor in its simple mode: something pulled out of the void, moved or turned; the full mode
+ * mentioned (it may be looked at); «Готово».
+ */
+export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): Promise<void> {
+  const g = k.guide;
+  const app = k.app;
+  // Still on their profile, with his kiss on it: out through the cross.
+  const close = () => document.querySelector('.profile-close');
+  const closed = () => !app.profile.get();
+  if (!closed()) {
+    k.point(close);
+    k.fenceTo('.profile-close');
+    await k.sayUntil('world1', closed);
+    await k.until(closed);
+  } else await k.say('world1');
+  k.point(null);
+  // «Сёрфинг Сабспейсов».
+  const surf = byText('.home .btn-primary', t('mySubspaces'));
+  await k.until(() => !!surf());
+  k.fenceTo('.home .stack > .btn-primary');
+  k.point(surf);
+  await g.ctrl.goTo(surf(), 0.86, 'poof');
+  await k.until(() => app.screen.get().name === 'worlds');
+  // «Мои»: a new one, or one of theirs.
+  await k.until(() => !document.querySelector('.world-list > .small.muted'));
+  await k.wait(300);
+  const own = [...document.querySelectorAll('.world-row')].filter((r) => (r as HTMLElement).offsetParent).length;
+  const create = () => document.querySelector('.world-actions > .btn:nth-child(2)');
+  const inRoom = () => app.screen.get().name === 'game' && !!app.game;
+  await g.ctrl.goTo(document.querySelector('.worlds .h2'), 0.9, 'poof');
+  if (own) {
+    k.point(() => (document.querySelector('.world-row[aria-pressed="true"]') ? byText('.world-actions .btn', t('play'))() : document.querySelector('.world-list')));
+    k.fenceTo('.world-list, .world-actions, [role="dialog"]', '.world-row .at-link');
+    await k.sayUntil('world2b', inRoom);
+  } else {
+    k.point(create);
+    k.fenceTo('.world-actions > .btn:nth-child(2), [role="dialog"]');
+    await k.sayUntil('world2', inRoom);
+  }
+  await k.until(inRoom);
+  k.point(null);
+  // Their room. The editor opens in its simple mode.
+  setEditorMode('simple');
+  const editorBtn = byText('.hud .btn-primary', t('editor'));
+  await k.until(() => !!editorBtn());
+  k.fenceTo('.tut-nothing');
+  await k.wait(900);
+  await g.ctrl.goTo(editorBtn(), 0.3, 'poof');
+  const game = () => app.game;
+  const objects = (): SubspaceObject[] => game()?.session.client.state.subspace.objects ?? [];
+  const editing = () => !!game()?.stores.editor.get().active;
+  await k.say(objects().length ? 'world3b' : 'world3');
+  k.point(editorBtn);
+  k.fenceTo('.hud .btn-primary');
+  await k.until(editing);
+  // In the editor everything works but leaving it (and playing as a guest, which leaves it too).
+  k.point(null);
+  k.fenceTo('body', '.editor-head > .btn-primary, .editor-tools > .btn:last-child');
+  // He stands on the floor of the page left of the panel, out of its way.
+  const panel = () => document.querySelector('.object-panel')?.getBoundingClientRect();
+  await k.until(() => !!panel());
+  const p = panel()!;
+  await g.ctrl.goTo(k.floorAt(Math.max(140, p.left - 160), window.innerHeight - 40, 220), 0.5, 'poof');
+  const before = new Set(objects().map((o) => o.id));
+  const added = () => objects().find((o) => !before.has(o.id));
+  // The list of kinds is taller than the screen: the loop goes round its title (or «+ Добавить объект»).
+  k.point(() => document.querySelector('.editor-view[data-editor-view="add"] .editor-view-title') ?? byText('.object-panel .btn-primary', t('addObject'))());
+  await k.sayUntil('world4', () => !!added());
+  await k.until(() => !!added());
+  k.point(null);
+  // Moved or turned: anything of where it is or how it stands, compared with how it came out.
+  const pose = (o: SubspaceObject | undefined) => {
+    if (!o) return '';
+    const r = o as SubspaceObject & Record<string, unknown>;
+    return JSON.stringify([r.position, r.local, r.wallId, r.depthOffset, r.rotation, r.tilt, r.scale]);
+  };
+  const id = added()!.id;
+  await k.wait(400);
+  const first = pose(objects().find((o) => o.id === id));
+  const moved = () => {
+    const o = objects().find((x) => x.id === id);
+    return !o || pose(o) !== first;
+  };
+  await k.sayUntil('world5', moved);
+  await k.until(moved);
+  await k.wait(500);
+  // The full mode: shown, and they may look in.
+  k.point(() => document.querySelector('.editor-mode .segmented'));
+  await k.say('world6');
+  // «Готово».
+  k.point(() => document.querySelector('.editor-head > .btn-primary'));
+  k.fenceTo('body', '.editor-tools > .btn:last-child');
+  await k.until(() => !editing());
+  k.point(null);
 }
 
 /** «А можно завести ещё. Я вот один-» - two tiny flies of him buzz up, he shoos them - «...но меня и одного хватает.» */
