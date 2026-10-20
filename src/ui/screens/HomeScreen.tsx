@@ -10,6 +10,7 @@ import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
+import { LangMenu } from '../primitives/LangMenu';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { touchUI } from '../../game/input/touch';
@@ -147,7 +148,7 @@ function WhatsNew(props: { open: boolean; onClose(): void }) {
 /** The hub: your Матия, your subspaces, entering someone else's by @id. */
 export function HomeScreen() {
   const app = useApp();
-  const { t, lang, setLang } = useI18n();
+  const { t } = useI18n();
   const character = useStore(app.character);
   const myMatias = useStore(app.matias);
   const others = useMemo(() => myMatias.filter((m) => m.id !== character?.id), [myMatias, character]);
@@ -197,9 +198,7 @@ export function HomeScreen() {
               <span className="muted">-</span>
             </>
           )}
-          <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
-            {t('langSwitch')}
-          </button>
+          <LangMenu />
           {!IS_PAGES && backend && (
             <>
               <span className="muted">-</span>

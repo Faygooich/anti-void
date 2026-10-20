@@ -28,6 +28,7 @@ import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
 import { Button, Segmented, Select, Slider } from '../primitives/controls';
+import { LangMenu } from '../primitives/LangMenu';
 import { Dialog } from '../primitives/Dialog';
 import { KeysDialog } from '../KeysDialog';
 import { canManage } from '../../types/player';
@@ -140,7 +141,7 @@ function RotateHint() {
 
 function Hud(props: { game: GameSession; session: NetworkSession; character: CharacterData }) {
   const app = useApp();
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const { game, session } = props;
   const client = session.client;
   const hint = useStore(game.stores.interactHint);
@@ -431,9 +432,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                         {t('keysMenu')}
                       </Button>
                     )}
-                    <Button variant="ghost" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
-                      {t('langSwitch')}
-                    </Button>
+                    <LangMenu inline />
                     <div style={{ padding: '4px 8px' }}>
                       <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
                     </div>

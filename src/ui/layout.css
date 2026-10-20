@@ -340,6 +340,12 @@
   /* Over the main buttons: nothing should show through. */
   background: var(--surface-solid);
 }
+.lang-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 12px;
+}
 .menu-pop .btn {
   justify-content: flex-start;
   border-radius: var(--radius-sm);

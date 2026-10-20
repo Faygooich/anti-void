@@ -5,7 +5,7 @@
 export const ru = {
   appName: 'Анти-пустота',
   appNameAlt: 'Anti-void',
-  langSwitch: 'English',
+  language: 'Язык',
 
   // home
   yourMatia: 'Ваша Матия',

@@ -3,7 +3,7 @@ import type { MessageKey } from './ru';
 export const en: Record<MessageKey, string> = {
   appName: 'Anti-void',
   appNameAlt: 'Анти-пустота',
-  langSwitch: 'Русский',
+  language: 'Language',
 
   yourMatia: 'Your Matia',
   noMatia: 'No Matia',

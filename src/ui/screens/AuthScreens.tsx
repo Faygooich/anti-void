@@ -3,6 +3,7 @@ import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
+import { LangMenu } from '../primitives/LangMenu';
 import { PasswordMeter } from '../primitives/PasswordMeter';
 import { passwordLevel } from '../../model/passwordStrength';
 import type { BanInfo } from '../../backend/ServerBackend';
@@ -76,7 +77,7 @@ export function ServerScreen() {
 /** Log in or create an account on the server — one short form. */
 export function AuthScreen() {
   const app = useApp();
-  const { t, lang, setLang } = useI18n();
+  const { t, lang } = useI18n();
   const busy = useStore(app.busy);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [username, setUsername] = useState('');
@@ -177,9 +178,7 @@ export function AuthScreen() {
           </Button>
         </div>
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <button type="button" className="link-btn" onClick={() => setLang(lang === 'ru' ? 'en' : 'ru')}>
-            {t('langSwitch')}
-          </button>
+          <LangMenu />
         </div>
       </div>
     </div>
