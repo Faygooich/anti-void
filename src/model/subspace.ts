@@ -7,6 +7,7 @@ import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 import { characterAssetIds } from './character';
 import { lookAssetIds, newSign, windowLookAssetIds } from './look';
+import { normalizeHandle } from './handle';
 
 export function createEmptySubspace(name: string): SubspaceData {
   const now = nowIso();
@@ -176,6 +177,29 @@ export function createBoardObject(name: string, x: number, z: number, varName: s
 export function blinkieAction(obj: Readonly<SubspaceObject>): Extract<InteractionAction, { type: 'goToSubspace' }> | null {
   for (const r of obj.rules) for (const a of r.actions) if (a.type === 'goToSubspace') return a;
   return null;
+}
+
+/**
+ * The @ids of the subspaces this one leads to: every "go to a subspace" step anywhere in its
+ * objects (rules and their "else", an NPC's answers and steps), without the menu exits, the
+ * unset ones and the room itself.
+ */
+export function subspaceExitHandles(subspace: Readonly<SubspaceData>, self: string | null = null): string[] {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) walk(x);
+    else if (v && typeof v === 'object') {
+      const a = v as { type?: unknown; handle?: unknown; toMenu?: unknown };
+      if (a.type === 'goToSubspace' && !a.toMenu && typeof a.handle === 'string') {
+        const h = normalizeHandle(a.handle);
+        if (h) out.add(h);
+      }
+      for (const x of Object.values(v)) walk(x);
+    }
+  };
+  for (const o of subspace.objects) walk(o);
+  if (self) out.delete(self);
+  return [...out];
 }
 
 export function hasGuestbookObject(subspace: Readonly<SubspaceData>): boolean {

@@ -75,12 +75,12 @@ try {
 
   // ── «Да»: the loading bar on paper ──
   await app(() => [...document.querySelectorAll('.tut-invite button')].find((b) => b.textContent.trim() === 'Да').click());
-  await page.waitForFunction(() => !!document.querySelector('.tut-load'), { timeout: 5000 });
+  await page.waitForFunction(() => !!document.querySelector('.load'), { timeout: 5000 });
   check(true, 'the loading bar is up');
-  check(await app(() => document.querySelector('.tut-load-caption').textContent === 'Тушим свет...'), 'caption «Тушим свет...»');
+  check(await app(() => document.querySelector('.load-caption').textContent === 'Тушим свет...'), 'caption «Тушим свет...»');
   await shot('1-loading', 250);
   const t0 = Date.now();
-  await page.waitForFunction(() => !document.querySelector('.tut-load'), { timeout: 30000 });
+  await page.waitForFunction(() => !document.querySelector('.load'), { timeout: 30000 });
   check(Date.now() - t0 >= 400, `the bar pours for a while (${Date.now() - t0} ms after the shot)`);
   // From here on nothing is fetched: everything the scene uses came with the bar.
   const before = await app(() => performance.getEntriesByType('resource').length);

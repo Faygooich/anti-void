@@ -258,6 +258,13 @@ export class ServerBackend implements Backend {
     return parsed.data;
   }
 
+  /** The pictures of the given subspaces (no music) that this player may walk into, for fetching ahead. */
+  async preloadTargets(handles: readonly string[]): Promise<{ handle: string; assets: string[] }[]> {
+    if (!handles.length) return [];
+    const r = await this.api<{ rooms: { handle: string; assets: string[] }[] }>(`/subspaces/preload?h=${handles.map(encodeURIComponent).join(',')}`);
+    return r.rooms;
+  }
+
   async enter(target: string, character: CharacterData, password: string | null): Promise<NetworkSession> {
     const link = await connectServer(this.url).catch(() => {
       throw new RoomJoinError('unreachable');

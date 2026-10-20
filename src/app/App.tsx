@@ -21,6 +21,7 @@ import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
+import { EnterLoading } from '../ui/screens/EnterLoading';
 
 const ControllerCtx = createContext<AppController | null>(null);
 
@@ -62,6 +63,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 function Screens({ app }: { app: AppController }) {
   const screen = useStore(app.screen);
+  const entering = useStore(app.entering);
   const toast = useToast();
   const { t } = useI18n();
   useEffect(() => {
@@ -95,7 +97,8 @@ function Screens({ app }: { app: AppController }) {
     case 'join':
       return <JoinScreen key={`${screen.prefill}|${screen.needPassword}|${screen.error}`} prefill={screen.prefill} needPassword={screen.needPassword} error={screen.error} />;
     case 'connecting':
-      return <ConnectingScreen label={screen.label} />;
+      // Under the loading bar's paper the spinner would be a second one.
+      return entering ? <div className="screen" /> : <ConnectingScreen label={screen.label} />;
     case 'game':
       return <GameScreen key={screen.session.client.selfId + screen.session.client.room.get().id} session={screen.session} character={screen.character} arrival={screen.arrival ?? null} />;
   }
@@ -118,6 +121,7 @@ export function App() {
             <ProfileOverlay />
             <RoomPeekDialog />
             <TutorialStage />
+            <EnterLoading />
             {/* ?guide: the tutorial's guide over any screen, with a test panel (local build only). */}
             {import.meta.env.DEV && new URLSearchParams(location.search).has('guide') && <GuideDemo />}
           </ControllerCtx.Provider>

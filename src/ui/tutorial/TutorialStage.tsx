@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
@@ -11,7 +11,7 @@ import { ServerBackend } from '../../backend/ServerBackend';
 import { useStore } from '../hooks';
 import { keybinds, primaryLabel } from '../../game/input/keybinds';
 import { prefersReducedMotion } from '../motion/spring';
-import { outlinePath } from '../sketch/handDrawn';
+import { LoadingBar } from '../primitives/LoadingBar';
 import { CornerPill, PILL_D } from './CornerPill';
 import { GuideLayer, type Guide } from './Guide';
 import { CrossIcon, SpeakerIcon } from './PenIcons';
@@ -19,9 +19,6 @@ import { finalScene, introScene, matiaScene, profileScene, SceneCancelled, socia
 import { RoomVisit } from '../../tutorial/guide/roomVisit';
 import { blockAlways, clickOn, fence, OFF_IN_TUTORIAL, pencilLoop, until } from './stageTools';
 import './tutorial.css';
-
-/** Even when everything is already here, the ink pours this long: the bar is part of going dark. */
-const MIN_LOAD_MS = 800;
 
 type Phase = 'load' | 'play';
 
@@ -274,67 +271,6 @@ function Stage(props: { nick: string }) {
         document.body,
       )}
     </>
-  );
-}
-
-/**
- * The bar: a hand-drawn pill that ink pours into from the left, its front edge a slow wave. It
- * eases toward how much has loaded and, full and done waiting, tells the stage to go on.
- */
-function LoadingBar(props: { target: number; caption: string; onFull(): void }) {
-  const W = 240;
-  const H = 18;
-  const outline = useMemo(() => outlinePath({ w: W, h: H, radius: 999, seed: 'tut-load' }), []);
-  const fill = useRef<SVGPathElement>(null);
-  const target = useRef(props.target);
-  target.current = props.target;
-  const full = useRef(props.onFull);
-  full.current = props.onFull;
-  useEffect(() => {
-    const born = performance.now();
-    let shown = 0;
-    let last = born;
-    let raf = 0;
-    const frame = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      // It never runs ahead of the time it is given, so a cached load still pours for MIN_LOAD_MS.
-      const cap = Math.min(target.current, (now - born) / MIN_LOAD_MS);
-      shown += (cap - shown) * Math.min(1, dt * 6);
-      if (cap >= 1 && shown > 0.995) shown = 1;
-      const x = shown * (W + 6) - 3;
-      // The ink's front: a soft wave going up and down it.
-      const ph = now / 260;
-      let d = `M-2 -2H${x.toFixed(2)}`;
-      for (let i = 0; i <= 6; i++) {
-        const y = -2 + ((H + 4) * i) / 6;
-        d += `L${(x + Math.sin(ph + i * 1.1) * 2.2).toFixed(2)} ${y.toFixed(2)}`;
-      }
-      d += 'L-2 ' + (H + 2) + 'Z';
-      fill.current?.setAttribute('d', d);
-      if (shown >= 1) return full.current();
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return createPortal(
-    <div className="tut-load-wrap">
-      <div className="tut-load float-in" role="progressbar" aria-label={props.caption}>
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="tut-load-bar">
-          <defs>
-            <clipPath id="tut-load-clip">
-              <path d={outline} />
-            </clipPath>
-          </defs>
-          <path className="tut-load-paper" d={outline} />
-          <path ref={fill} className="tut-load-ink" clipPath="url(#tut-load-clip)" />
-          <path className="tut-load-line" d={outline} />
-        </svg>
-        <span className="tut-load-caption">{props.caption}</span>
-      </div>
-    </div>,
-    document.body,
   );
 }
 

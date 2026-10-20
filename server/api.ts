@@ -12,7 +12,8 @@ import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sti
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
-import { createEmptySubspace } from '../src/model/subspace';
+import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
+import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
 import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
@@ -101,6 +102,8 @@ const credentials = z.object({ username: z.string().max(64), password: z.string(
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
+/** How many linked subspaces one preload request may ask about. */
+const PRELOAD_MAX = 40;
 /** When this server process started — /api/info shows it, so a deploy can tell the new server is up. */
 const STARTED = new Date().toISOString();
 
@@ -460,6 +463,25 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { subspaces: ranked(db.listPublic().map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
       }
       const user = requireUser(req);
+      // The pictures of the subspaces the current one leads to, for the game to fetch ahead: only
+      // those this player could walk into without a password; music stays out (it is heavy).
+      if (parts[1] === 'preload' && method === 'GET') {
+        const handles = (url.searchParams.get('h') ?? '').split(',').map(normalizeHandle).filter((h): h is string => !!h).slice(0, PRELOAD_MAX);
+        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const out: { handle: string; assets: string[] }[] = [];
+        for (const handle of new Set(handles)) {
+          const live = rooms.live(handle);
+          const stored = live ? null : db.loadSubspace(handle);
+          const rec = live?.accessRecord ?? stored?.accessRecord;
+          const data = live?.state.subspace ?? stored?.subspace;
+          if (!rec || !data) continue;
+          const id = live?.info.id ?? stored!.id;
+          if (!(await admit(rec, member, null, async () => false, rooms.ownerOnline(id))).ok) continue;
+          const music = new Set(musicAssetIds(data.music));
+          out.push({ handle, assets: subspaceAssetIds(data).filter((a) => !music.has(a)) });
+        }
+        return send(res, 200, { rooms: out });
+      }
       if (!parts[1] && method === 'GET') {
         const sort = sortParam(url);
         return send(res, 200, {

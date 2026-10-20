@@ -48,12 +48,20 @@ export class RoomRegistry {
     return this.rooms.get(id)?.authority.visibleCount ?? 0;
   }
 
-  /** Finds (and if needed loads) a subspace by id or @handle. */
-  open(idOrHandle: string): RoomAuthority | null {
+  /** A subspace that is running now, by id or @handle; never loads one. */
+  live(idOrHandle: string): RoomAuthority | null {
     const key = idOrHandle.replace(/^@+/, '');
     for (const r of this.rooms.values()) {
       if (r.authority.info.id === key || r.authority.info.handle === key.toLowerCase()) return r.authority;
     }
+    return null;
+  }
+
+  /** Finds (and if needed loads) a subspace by id or @handle. */
+  open(idOrHandle: string): RoomAuthority | null {
+    const running = this.live(idOrHandle);
+    if (running) return running;
+    const key = idOrHandle.replace(/^@+/, '');
     if (!/^s_[a-z0-9_-]{4,40}$/i.test(key) && !normalizeHandle(key)) return null;
     const stored = this.db.loadSubspace(key);
     if (!stored) return null;

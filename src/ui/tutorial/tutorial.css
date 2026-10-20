@@ -235,40 +235,6 @@
   transform: translateX(-50%);
 }
 
-/* The loading bar: in the middle of the paper (centred by the grid: its float-in owns the transform). */
-.tut-load-wrap {
-  position: fixed;
-  inset: 0;
-  z-index: 47;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-.tut-load {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-}
-.tut-load-bar {
-  overflow: visible;
-}
-.tut-load-paper {
-  fill: var(--surface-solid);
-}
-.tut-load-ink {
-  fill: var(--ink);
-}
-.tut-load-line {
-  fill: none;
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-.tut-load-caption {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
 /* The way out and the sound: circles like the cap one, over everything the tutorial puts up. */
 .tut-corners {
   --tut-top: 16px;

@@ -1101,6 +1101,7 @@ export const ru = {
   tutorialNo: 'Нет',
   tutorialAgain: 'Пройти туториал снова',
   tutorialLoading: 'Тушим свет...',
+  enterLoading: 'Загрузка {handle}',
   tutorialExit: 'Выйти из туториала',
   tutorialSoundOff: 'Без звука',
   tutorialSoundOn: 'Со звуком',

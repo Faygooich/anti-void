@@ -162,7 +162,7 @@ export function WorldsScreen() {
     if (!current && rows[0]) setSelected(rows[0].id);
   }, [rows, current]);
 
-  const play = (s: SubspaceSummary) => app.requestEnter(s.id, null);
+  const play = (s: SubspaceSummary) => app.requestEnter(s.id, null, s.handle ? `@${s.handle}` : s.name);
   const importFile = async () => {
     const file = await pickFile('.subspace,application/zip');
     if (file) await app.pickImport(file);

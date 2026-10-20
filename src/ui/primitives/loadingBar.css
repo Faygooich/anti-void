@@ -1,0 +1,43 @@
+/* The loading bar: in the middle of the screen (centred by the grid: its float-in owns the transform),
+   over the tutorial's paper (45) and the paper laid over a subspace while it loads. */
+.load-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.load {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.load-bar {
+  overflow: visible;
+}
+.load-paper {
+  fill: var(--surface-solid);
+}
+.load-ink {
+  fill: var(--ink);
+}
+.load-line {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.load-caption {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* The paper laid over the screen while a subspace loads (the tutorial's paper), lifted when full. */
+.enter-paper {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgba(244, 243, 240, 0.72);
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}

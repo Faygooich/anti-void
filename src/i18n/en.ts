@@ -1084,6 +1084,7 @@ export const en: Record<MessageKey, string> = {
   tutorialNo: 'No',
   tutorialAgain: 'Take the tutorial again',
   tutorialLoading: 'Dimming the lights...',
+  enterLoading: 'Loading {handle}',
   tutorialExit: 'Leave the tutorial',
   tutorialSoundOff: 'Mute',
   tutorialSoundOn: 'Sound on',

@@ -70,8 +70,10 @@ export function ProfileOverlay() {
     setArranging(false);
     if (!username) return;
     let alive = true;
-    setLoaded(null);
-    void app.loadProfile(username).then((view) => alive && setLoaded({ username, view }));
+    // One fetched ahead (a player in the room) shows at once; the fresh one replaces it when it comes.
+    const cached = app.cachedProfile(username);
+    setLoaded(cached ? { username, view: cached } : null);
+    void app.loadProfile(username).then((view) => alive && !(cached && view === 'error') && setLoaded({ username, view }));
     return () => {
       alive = false;
     };

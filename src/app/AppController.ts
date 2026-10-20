@@ -11,7 +11,9 @@ import { FILE_EXTENSION } from '../fileformat/format';
 import type { GameSession } from '../game/GameSession';
 import type { Params } from '../i18n';
 import type { MessageKey } from '../i18n/ru';
-import { createDefaultCharacter } from '../model/character';
+import { characterAssetIds, createDefaultCharacter } from '../model/character';
+import { musicAssetIds, subspaceAssetIds, subspaceExitHandles } from '../model/subspace';
+import { Preloader } from './preloader';
 import { normalizeHandle } from '../model/handle';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, type SubspaceSort } from '../model/ranking';
 import type { Link } from '../network/link';
@@ -29,7 +31,8 @@ import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
 
 /** Where to go once the Матия step is done. */
-export type Intent = { kind: 'enter'; target: string; password: string | null } | { kind: 'home' } | { kind: 'matias' } | { kind: 'worlds' };
+/** `bar`: the loading bar's caption, for entering from the subspace list or an @id's card. */
+export type Intent = { kind: 'enter'; target: string; password: string | null; bar?: string } | { kind: 'home' } | { kind: 'matias' } | { kind: 'worlds' };
 
 export type Screen =
   | { name: 'boot' }
@@ -134,6 +137,11 @@ export class AppController {
   /** A subspace whose @id was clicked in some text: its card asks "go in?". `room` null: closed to you, or no server to ask. */
   readonly roomPeek = new Store<{ handle: string; room: SubspaceSummary | null } | null>(null);
   readonly busy = new Store(false);
+  /** Entering a subspace from the list or an @id's card: the loading bar's caption and how much has loaded (0…1). */
+  readonly entering = new Store<{ caption: string; target: number } | null>(null);
+  /** Fetches ahead while you play: the profiles of the players here and the pictures of where the room leads. */
+  private preloader: { backend: ServerBackend; preloader: Preloader } | null = null;
+  private preloadRoom = 0;
   /** The running world, while the game screen is mounted. */
   game: GameSession | null = null;
   readonly portalPassword = new Store<PortalPasswordAsk | null>(null);
@@ -396,7 +404,7 @@ export class AppController {
     }
     switch (intent.kind) {
       case 'enter':
-        void this.enter(intent.target, intent.password);
+        void this.enter(intent.target, intent.password, intent.bar);
         break;
       case 'matias':
         this.openMatias();
@@ -631,11 +639,31 @@ export class AppController {
     const b = this.server;
     if (!b) return 'error';
     try {
-      return await b.fetchProfile(username);
+      const view = await b.fetchProfile(username);
+      if (view) this.preload()?.rememberProfile(view);
+      return view;
     } catch (err) {
       if (err instanceof BackendError && err.code === 'unauthorized') this.fail(err);
       return 'error';
     }
+  }
+
+  /** A profile fetched ahead while playing (or opened before): shown at once while a fresh one loads. */
+  cachedProfile(username: string): ProfileView | null {
+    return this.preload()?.cachedProfile(username) ?? null;
+  }
+
+  /** The server edition's preloader, made anew for each account. */
+  private preload(): Preloader | null {
+    const b = this.server;
+    if (!b) return null;
+    if (this.preloader?.backend !== b) {
+      this.preloader = {
+        backend: b,
+        preloader: new Preloader(this.persistence.assets, (name) => b.fetchProfile(name), (handles) => b.preloadTargets(handles)),
+      };
+    }
+    return this.preloader.preloader;
   }
 
   /** Saves your own profile: the saved (cleaned) version, or null after an error toast. */
@@ -751,7 +779,7 @@ export class AppController {
     if (!peek) return;
     this.roomPeek.set(null);
     this.closeProfile();
-    this.requestEnter(`@${peek.handle}`, null);
+    this.requestEnter(`@${peek.handle}`, null, `@${peek.handle}`);
   }
 
   /** The @id of the subspace you are in now, or null. */
@@ -794,26 +822,82 @@ export class AppController {
 
   // ── rooms ───────────────────────────────────────────────────
   /** Enter by id or @handle (what someone typed, a link, or a row in the list). */
-  requestEnter(target: string, password: string | null): MessageKey | null {
+  /** `bar`: show the loading bar with this caption (entering from the subspace list or an @id's card). */
+  requestEnter(target: string, password: string | null, bar?: string): MessageKey | null {
     const t = target.trim();
     const handle = normalizeHandle(t);
     const key = /^s_[\w-]+$/i.test(t) ? t : handle;
     if (!key) return 'handleInvalid';
-    this.proceed({ kind: 'enter', target: key, password });
+    this.proceed({ kind: 'enter', target: key, password, bar });
     return null;
   }
 
-  private async enter(target: string, password: string | null): Promise<void> {
+  private async enter(target: string, password: string | null, bar?: string): Promise<void> {
     const character = this.character.get();
     if (!character) return;
+    // From inside a game (an @id's card): the room you are in is left first, as "Выйти" does, so
+    // the server showing you out of it can't end the game you are going into.
+    const from = this.screen.get();
+    if (from.name === 'game') {
+      this.stopRejoin();
+      this.persistence.flush();
+      from.session.close();
+    }
+    if (bar) this.entering.set({ caption: bar, target: 0 });
     this.screen.set({ name: 'connecting', label: 'connecting' });
     try {
       const session = await this.api.enter(target, character, password);
       this.rememberPassword(session, password);
       this.enterGame(session, character);
+      if (bar) await this.followRoomAssets(session, (f) => this.entering.set({ caption: bar, target: ENTER_BAR_JOINED + (1 - ENTER_BAR_JOINED) * f }));
     } catch (err) {
+      this.entering.set(null);
       this.failEnter(err, target);
+    } finally {
+      // The bar fills up and takes itself away (enteringDone) once full.
+      const e = this.entering.get();
+      if (e) this.entering.set({ ...e, target: 1 });
     }
+  }
+
+  /** Called by the loading bar once it is full. */
+  enteringDone(): void {
+    this.entering.set(null);
+  }
+
+  /**
+   * Until the room's pictures (and the Матии of those inside) are here: reports the share loaded
+   * as they arrive. Music doesn't count (it starts on its own when it comes); a picture that never
+   * comes doesn't keep the bar up longer than ENTER_BAR_MAX_MS.
+   */
+  private async followRoomAssets(session: NetworkSession, progress: (f: number) => void): Promise<void> {
+    const client = session.client;
+    const assets = this.persistence.assets;
+    const music = new Set(musicAssetIds(client.state.subspace.music));
+    const ids = [...new Set([...subspaceAssetIds(client.state.subspace), ...client.initialPlayers.flatMap((p) => characterAssetIds(p.character))])].filter((id) => !music.has(id));
+    const missing = new Set<string>();
+    for (const id of ids) if (!(await assets.has(id))) missing.add(id);
+    const report = () => progress(ids.length ? 1 - missing.size / ids.length : 1);
+    report();
+    if (!missing.size) return;
+    await new Promise<void>((resolve) => {
+      const offs = [
+        assets.events.on('added', (id) => {
+          if (!missing.delete(id)) return;
+          report();
+          if (!missing.size) done();
+        }),
+        // The room sent all it had (a picture it lacks never comes).
+        client.events.on('assets', ({ pending }) => pending === 0 && done()),
+        client.events.on('closed', () => done()),
+      ];
+      const timer = setTimeout(() => done(), ENTER_BAR_MAX_MS);
+      function done() {
+        clearTimeout(timer);
+        for (const off of offs) off();
+        resolve();
+      }
+    });
   }
 
   /** Pages build: a guest connected through a hand-copied invitation. */
@@ -978,7 +1062,9 @@ export class AppController {
       this.lastSpot.set(session, { x: s.position.x, z: s.position.z });
       sendMove(s);
     };
+    const stopPreload = this.preloadAround(session);
     session.onClose(() => {
+      stopPreload();
       offClosed();
       offKicked();
       for (const off of offHeard) off();
@@ -988,6 +1074,47 @@ export class AppController {
     // The address points at this room from now on (a profile open on top keeps its own).
     if (!this.profile.get()) history.replaceState(null, '', addressFor(client.room.get().handle));
     this.screen.set({ name: 'game', session, character, arrival });
+  }
+
+  /**
+   * While you are in this room: once its own pictures are in (or after a little while), the
+   * profiles of the players here and the pictures of the subspaces it leads to (Blinkies, any
+   * "go to a subspace" step) are fetched in the background. Returns the stop for leaving the room.
+   */
+  private preloadAround(session: NetworkSession): () => void {
+    const preloader = this.preload();
+    if (!preloader || session.kind !== 'server') return () => undefined;
+    preloader.reset();
+    const mine = ++this.preloadRoom;
+    const client = session.client;
+    let started = false;
+    let exitsTimer: ReturnType<typeof setTimeout> | null = null;
+    const exits = () => preloader.roomsAt(subspaceExitHandles(client.state.subspace, client.room.get().handle || null));
+    const start = () => {
+      if (started) return;
+      started = true;
+      preloader.profilesOf(client.initialPlayers.map((p) => p.info.username));
+      exits();
+    };
+    const startTimer = setTimeout(start, PRELOAD_DELAY_MS);
+    const worldChanged = () => {
+      if (!started) return;
+      if (exitsTimer) clearTimeout(exitsTimer);
+      exitsTimer = setTimeout(exits, PRELOAD_DELAY_MS);
+    };
+    const offs = [
+      client.events.on('assets', ({ pending }) => pending === 0 && start()),
+      client.events.on('playerJoin', ({ player }) => started && preloader.profilesOf([player.username])),
+      client.state.events.on('op', worldChanged),
+      client.state.events.on('reset', worldChanged),
+    ];
+    return () => {
+      clearTimeout(startTimer);
+      if (exitsTimer) clearTimeout(exitsTimer);
+      for (const off of offs) off();
+      // A room closed after the next one opened leaves the next one's preloading be.
+      if (this.preloadRoom === mine) preloader.reset();
+    };
   }
 
   private rememberPassword(session: NetworkSession, password: string | null): void {
@@ -1093,6 +1220,13 @@ export class AppController {
     this.notify('fileLoaded', undefined, 'done');
   }
 }
+
+/** Where the loading bar stands once the room has let you in; its pictures fill the rest. */
+const ENTER_BAR_JOINED = 0.25;
+/** The longest the loading bar waits for a room's pictures. */
+const ENTER_BAR_MAX_MS = 15_000;
+/** How long after entering (or a change to the world) the background preloading waits. */
+const PRELOAD_DELAY_MS = 2_000;
 
 /** Lets a freshly mounted room draw a few frames (and its first textures) before it is shown. */
 function settleFrames(): Promise<void> {
