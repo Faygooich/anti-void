@@ -291,3 +291,20 @@ describe('loadSubspace', () => {
     db.close();
   });
 });
+
+describe('password hint', () => {
+  it('is kept by name, cleared with an empty one, and never holds the password', async () => {
+    const db = new AppDatabase(':memory:');
+    const user = await db.createUser('hinter', 'kotik-24');
+    expect(db.passwordHint('hinter')).toBeNull();
+    db.setPasswordHint(user!.id, 'кот и год');
+    expect(db.passwordHint('hinter')).toBe('кот и год');
+    expect(db.passwordHint('nobody')).toBeNull();
+    expect(await db.hintHoldsPassword(user!.id, 'мой пароль: «kotik-24»!')).toBe(true);
+    expect(await db.hintHoldsPassword(user!.id, 'kotik-24')).toBe(true);
+    expect(await db.hintHoldsPassword(user!.id, 'кот и год')).toBe(false);
+    db.setPasswordHint(user!.id, '');
+    expect(db.passwordHint('hinter')).toBeNull();
+    db.close();
+  });
+});

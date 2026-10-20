@@ -28,6 +28,7 @@ export interface BanInfo {
 type AuthErrorCode =
   | 'badUsername'
   | 'weakPassword'
+  | 'hintHoldsPassword'
   | 'usernameTaken'
   | 'badLogin'
   | 'badPassword'
@@ -128,6 +129,12 @@ export async function authenticate(serverUrl: string, mode: 'login' | 'register'
 function authError(body: { error?: string; reason?: unknown; until?: unknown }): AuthError {
   const ban = body.error === 'accountBanned' ? { reason: String(body.reason ?? ''), until: typeof body.until === 'number' ? body.until : null } : null;
   return new AuthError((body.error as AuthErrorCode | undefined) ?? 'server', ban);
+}
+
+/** The password hint a player left, for the login screen; null when there is none (or no such player). */
+export async function fetchPasswordHint(serverUrl: string, username: string): Promise<string | null> {
+  const r = await call<{ hint: string | null }>(`${serverUrl}/api/auth/hint?username=${encodeURIComponent(username)}`).catch(() => null);
+  return r?.ok ? r.body.hint : null;
 }
 
 /** The guestbook on the main page can be read without an account. */
@@ -274,6 +281,22 @@ export class ServerBackend implements Backend {
 
   async changePassword(current: string, next: string, logoutOthers: boolean): Promise<void> {
     await this.accountCall('/me/password', { current, next, logoutOthers });
+  }
+
+  async passwordHint(): Promise<string | null> {
+    const r = await call<{ hint: string | null }>(`${this.url}/api/me/hint`, { headers: { Authorization: `Bearer ${this.token}` } });
+    return r.ok ? r.body.hint : null;
+  }
+
+  async setPasswordHint(hint: string): Promise<void> {
+    const r = await call(`${this.url}/api/me/hint`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hint }),
+    }).catch(() => {
+      throw new AuthError('unreachable');
+    });
+    if (!r.ok) throw authError(r.body);
   }
 
   async changeUsername(username: string, password: string): Promise<void> {

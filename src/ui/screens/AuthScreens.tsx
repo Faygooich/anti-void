@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
+import { PasswordMeter } from '../primitives/PasswordMeter';
+import { passwordLevel } from '../../model/passwordStrength';
 import type { BanInfo } from '../../backend/ServerBackend';
 import { banUntilText } from './AdminScreen';
 import { ServerField } from './ServerField';
 
 const SERVER_RETRY_MS = 2500;
+/** How long the typed name rests before its password hint is asked for. */
+const HINT_DELAY_MS = 450;
 
 /**
  * Server build, when the server did not answer: it keeps asking and opens the game by itself.
@@ -80,6 +84,23 @@ export function AuthScreen() {
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState<MessageKey | null>(null);
   const [ban, setBan] = useState<BanInfo | null>(null);
+  // The hint the player left for this name: «Подсказка?» shows once it is known, its text on a click.
+  const [hint, setHint] = useState<string | null>(null);
+  const [hintOpen, setHintOpen] = useState(false);
+  const passwordId = useId();
+
+  useEffect(() => {
+    setHint(null);
+    setHintOpen(false);
+    const name = username.trim();
+    if (mode !== 'login' || name.length < 3) return;
+    let alive = true;
+    const timer = setTimeout(() => void app.passwordHintFor(name).then((h) => alive && setHint(h)), HINT_DELAY_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [app, mode, username]);
 
   const submit = async () => {
     if (mode === 'register' && password !== repeat) return setError('auth_mismatch');
@@ -87,8 +108,9 @@ export function AuthScreen() {
     setError(result?.error ?? null);
     setBan(result?.ban ?? null);
   };
+  const weak = mode === 'register' && passwordLevel(password, username) === 'weak';
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') void submit();
+    if (e.key === 'Enter' && !weak) void submit();
   };
 
   return (
@@ -116,10 +138,20 @@ export function AuthScreen() {
             <span>{t('username')}</span>
             <input className="input" value={username} autoFocus autoComplete="username" maxLength={24} placeholder="matia_fan" onChange={(e) => setUsername(e.target.value)} onKeyDown={onKey} />
           </label>
-          <label className="field">
-            <span>{t('password')}</span>
-            <input className="input" type="password" value={password} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKey} />
-          </label>
+          {/* Not a <label>: the «Подсказка?» button in its head would take the label's clicks. */}
+          <div className="field">
+            <span className="row pw-head">
+              <label htmlFor={passwordId}>{t('password')}</label>
+              {hint && !hintOpen && (
+                <button type="button" className="link-btn pw-hint-ask" onClick={() => setHintOpen(true)}>
+                  {t('passwordHintAsk')}
+                </button>
+              )}
+            </span>
+            <input id={passwordId} className="input" type="password" value={password} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKey} />
+          </div>
+          {mode === 'register' && <PasswordMeter password={password} username={username} />}
+          {hint && hintOpen && <span className="small pw-hint">{t('passwordHintShown', { hint })}</span>}
           {mode === 'register' && (
             <label className="field">
               <span>{t('passwordRepeat')}</span>
@@ -140,7 +172,7 @@ export function AuthScreen() {
               </div>
             </Note>
           )}
-          <Button variant="primary" size="big" disabled={busy || !username.trim() || !password} onClick={() => void submit()}>
+          <Button variant="primary" size="big" disabled={busy || !username.trim() || !password || weak} onClick={() => void submit()}>
             {mode === 'login' ? t('login') : t('register')}
           </Button>
         </div>

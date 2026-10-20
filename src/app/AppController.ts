@@ -1,5 +1,5 @@
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
-import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, ServerBackend, type BanInfo } from '../backend/ServerBackend';
+import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, ServerBackend, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
@@ -256,6 +256,16 @@ export class AppController {
 
   changePassword(current: string, next: string, logoutOthers: boolean): Promise<MessageKey | null> {
     return this.accountAction((b) => b.changePassword(current, next, logoutOthers));
+  }
+
+  setPasswordHint(hint: string): Promise<MessageKey | null> {
+    return this.accountAction((b) => b.setPasswordHint(hint));
+  }
+
+  /** The hint a player left for this name, for the login screen. */
+  passwordHintFor(username: string): Promise<string | null> {
+    const url = this.serverUrl.get();
+    return url ? fetchPasswordHint(url, username) : Promise.resolve(null);
   }
 
   async changeUsername(username: string, password: string): Promise<MessageKey | null> {

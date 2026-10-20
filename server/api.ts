@@ -6,6 +6,7 @@ import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
+import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
 import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
@@ -97,7 +98,6 @@ class RateLimiter {
 }
 
 const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
-const MIN_PASSWORD = 6;
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
@@ -112,6 +112,7 @@ export interface Api {
 
 export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository): Api {
   const authLimiter = new RateLimiter(20, 60_000);
+  const hintLimiter = new RateLimiter(30, 60_000);
   const signupNotify = signupNotifySettingsFromEnv();
 
   const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
@@ -188,6 +189,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     // ── auth ──
     if (parts[0] === 'auth') {
+      // The hint a player left for themselves, shown on the login screen once their name is typed.
+      if (parts[1] === 'hint' && method === 'GET') {
+        if (!hintLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        const username = normalizeUsername(url.searchParams.get('username') ?? '');
+        return send(res, 200, { hint: username ? db.passwordHint(username) : null });
+      }
       if (method !== 'POST') throw new HttpError(405, 'invalid');
       if (parts[1] === 'logout') {
         const token = bearer(req);
@@ -200,7 +207,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (!username) throw new HttpError(400, 'badUsername');
       if (parts[1] === 'register') {
         if (!SERVER.openRegistration) throw new HttpError(403, 'registrationClosed');
-        if (body.password.length < MIN_PASSWORD) throw new HttpError(400, 'weakPassword');
+        if (passwordLevel(body.password, username) === 'weak') throw new HttpError(400, 'weakPassword');
         const ipBan = db.ipBan(ip);
         if (ipBan) throw new HttpError(403, 'accountBanned', banInfo(ipBan));
         const user = await db.createUser(username, body.password);
@@ -249,10 +256,22 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));
         if (!(await db.checkPassword(user.id, body.current))) throw new HttpError(403, 'badPassword');
-        if (body.next.length < MIN_PASSWORD) throw new HttpError(400, 'weakPassword');
+        if (passwordLevel(body.next, user.username) === 'weak') throw new HttpError(400, 'weakPassword');
         await db.setPassword(user.id, body.next);
         if (body.logoutOthers) db.deleteSessions(user.id, bearer(req));
         return send(res, 200, { ok: true });
+      }
+      if (parts[1] === 'hint') {
+        if (method === 'GET') return send(res, 200, { hint: db.passwordHint(user.username) });
+        if (method === 'PUT') {
+          if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+          const body = await readJson(req, z.object({ hint: z.string().max(PASSWORD_HINT_MAX * 2) }));
+          const hint = body.hint.trim().replace(/\s+/g, ' ');
+          if ([...hint].length > PASSWORD_HINT_MAX) throw new HttpError(400, 'invalid');
+          if (hint && (await db.hintHoldsPassword(user.id, hint))) throw new HttpError(400, 'hintHoldsPassword');
+          db.setPasswordHint(user.id, hint || null);
+          return send(res, 200, { hint: hint || null });
+        }
       }
       if (method === 'POST' && parts[1] === 'username') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');

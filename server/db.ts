@@ -271,6 +271,7 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
   ['users', 'last_ip', 'TEXT'],
   ['subspaces', 'cover', 'TEXT'],
+  ['users', 'password_hint', 'TEXT'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -577,6 +578,29 @@ export class AppDatabase {
 
   async setPassword(userId: string, password: string): Promise<void> {
     this.stmt('UPDATE users SET password = ? WHERE id = ?').run(await hashPassword(password), userId);
+  }
+
+  /** The player's own words to remind them of the password; anyone who types their name sees it at login. */
+  passwordHint(username: string): string | null {
+    const r = this.stmt('SELECT password_hint FROM users WHERE username = ?').get(username) as { password_hint: string | null } | undefined;
+    return r?.password_hint || null;
+  }
+
+  setPasswordHint(userId: string, hint: string | null): void {
+    this.stmt('UPDATE users SET password_hint = ? WHERE id = ?').run(hint || null, userId);
+  }
+
+  /**
+   * Whether the hint gives the password away: the hint itself or one of its words (split at spaces
+   * and colons, quotes and end punctuation off) is the password. Only the hash is kept, so each is tried.
+   */
+  async hintHoldsPassword(userId: string, hint: string): Promise<boolean> {
+    const r = this.stmt('SELECT password FROM users WHERE id = ?').get(userId) as { password: string } | undefined;
+    if (!r) return false;
+    const words = hint.split(/[\s:=]+/).flatMap((w) => [w, w.replace(/^[«"'(]+|[».,;!?"')]+$/g, '')]);
+    const tries = [...new Set([hint.trim(), ...words])].filter((w) => w.length >= 4).slice(0, 40);
+    for (const w of tries) if (await verifyPassword(w, r.password)) return true;
+    return false;
   }
 
   /** False when the new name is taken. Lists that cache the name are updated too. */

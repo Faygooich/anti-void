@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
+import { PasswordMeter } from '../primitives/PasswordMeter';
+import { PASSWORD_HINT_MAX, passwordLevel } from '../../model/passwordStrength';
+import { ServerBackend } from '../../backend/ServerBackend';
 import { startTutorial } from '../../tutorial/startTutorial';
 import { CapIcon } from '../tutorial/CapIcon';
 
@@ -19,7 +22,7 @@ function PasswordInput(props: { label: string; value: string; onChange(v: string
   );
 }
 
-/** "Аккаунт": change the password or @username, sign out everywhere. */
+/** "Аккаунт": change the password, its hint or @username, sign out everywhere. */
 export function AccountScreen() {
   const app = useApp();
   const { t } = useI18n();
@@ -34,6 +37,33 @@ export function AccountScreen() {
   const [namePassword, setNamePassword] = useState('');
   const [nameResult, setNameResult] = useState<Result>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  // The password hint: what is on the server (null until known) and what is being typed.
+  const [savedHint, setSavedHint] = useState<string | null>(null);
+  const [hint, setHint] = useState('');
+  const [hintResult, setHintResult] = useState<Result>(null);
+
+  useEffect(() => {
+    if (!(backend instanceof ServerBackend)) return;
+    let alive = true;
+    void backend.passwordHint().then((h) => {
+      if (!alive) return;
+      setSavedHint(h ?? '');
+      setHint(h ?? '');
+    });
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  const saveHint = async () => {
+    const text = hint.trim().replace(/\s+/g, ' ');
+    const error = await app.setPasswordHint(text);
+    setHintResult(error ? { tone: 'error', key: error } : { tone: 'calm', key: text ? 'passwordHintSaved' : 'passwordHintCleared' });
+    if (!error) {
+      setSavedHint(text);
+      setHint(text);
+    }
+  };
 
   const changePassword = async () => {
     if (next !== repeat) return setPwResult({ tone: 'error', key: 'auth_mismatch' });
@@ -70,14 +100,40 @@ export function AccountScreen() {
           <span className="h3">{t('changePassword')}</span>
           <PasswordInput label={t('currentPassword')} value={current} onChange={setCurrent} autoComplete="current-password" />
           <PasswordInput label={t('newPassword')} value={next} onChange={setNext} autoComplete="new-password" />
+          <PasswordMeter password={next} username={backend?.account.username} />
           <PasswordInput label={t('passwordRepeat')} value={repeat} onChange={setRepeat} autoComplete="new-password" />
           <Toggle label={t('logoutOtherDevices')} checked={logoutOthers} onChange={setLogoutOthers} />
           <div>
-            <Button variant="primary" disabled={busy || !current || !next} onClick={() => void changePassword()}>
+            <Button variant="primary" disabled={busy || !current || !next || passwordLevel(next, backend?.account.username) === 'weak'} onClick={() => void changePassword()}>
               {t('changePassword')}
             </Button>
           </div>
           {pwResult && <Note tone={pwResult.tone}>{t(pwResult.key)}</Note>}
+        </section>
+
+        <hr className="divider" />
+        <section className="stack">
+          <span className="h3">{t('passwordHintTitle')}</span>
+          <label className="field">
+            <span>{t('passwordHintNote')}</span>
+            <input
+              className="input"
+              value={hint}
+              maxLength={PASSWORD_HINT_MAX}
+              autoComplete="off"
+              disabled={savedHint === null}
+              onChange={(e) => {
+                setHint(e.target.value);
+                setHintResult(null);
+              }}
+            />
+          </label>
+          <div>
+            <Button disabled={busy || savedHint === null || hint.trim().replace(/\s+/g, ' ') === savedHint} onClick={() => void saveHint()}>
+              {t('save')}
+            </Button>
+          </div>
+          {hintResult && <Note tone={hintResult.tone}>{t(hintResult.key)}</Note>}
         </section>
 
         <hr className="divider" />
