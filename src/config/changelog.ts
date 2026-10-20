@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w43a',
+    version: '26w43a',
+    date: '2026-10-20',
+    ru: {
+      title: 'Туториал',
+      paragraphs: [
+        'Теперь на сайте есть туториал! Всем игрокам, и новым, и старым, на главной страничке один раз предлагается его пройти. Также потом его можно пройти по кнопке в левом верхнем углу и перепройти заново в меню «Аккаунт».',
+        'В туториале вы познакомитесь с Церетэлом, хозяином Анти-пустоты, архитектором снов и фантазий!',
+      ],
+    },
+    en: {
+      title: 'Tutorial',
+      paragraphs: [
+        "The site has a tutorial now! Every player, new and old, gets offered it once on the main page. After that you can take it with the button in the top left corner, and take it again from the «Account» menu.",
+        "In the tutorial you'll meet Cereteel, the master of the Anti-void, architect of dreams and fantasies!",
+      ],
+    },
+  },
+  {
     id: '26w42a',
     version: '26w42a',
     date: '2026-10-13',
