@@ -13,6 +13,7 @@ import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
+import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
 import { SERVER } from './config';
@@ -529,6 +530,48 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
     }
 
+    // ── notes to the support and complaints about content (any signed-in player) ──
+    if (parts[0] === 'reports' && !parts[1] && method === 'POST') {
+      const user = requireUser(req);
+      const draft = await readJson(req, reportDraftSchema);
+      const text = draft.text.trim();
+      const ref = draft.ref;
+      // A note to the support has to say something; a complaint may be only the flag.
+      if (ref.kind === 'support' && !text) throw new HttpError(400, 'invalid');
+      if (db.reportsSentSince(user.id, reportGroup(ref.kind), Date.now() - REPORT_WINDOW_MS) >= REPORTS_PER_WINDOW) throw new HttpError(429, 'tooMany');
+      let target: ReportTarget;
+      let key = ref.kind as string;
+      if (ref.kind === 'support') {
+        target = { kind: 'support' };
+      } else if (ref.kind === 'guestbook') {
+        const entry = db.guestbookGet(ref.book, ref.entry);
+        if (!entry) throw new HttpError(404, 'notFound');
+        if (entry.authorId === user.id) throw new HttpError(400, 'invalid');
+        target = { kind: 'guestbook', book: ref.book, entry: entry.id, authorId: entry.authorId, username: entry.username, text: entry.text, drawing: entry.drawing, roomHandle: db.subspaceRow(ref.book)?.handle ?? null };
+        key = `guestbook:${ref.book}:${entry.id}`;
+      } else if (ref.kind === 'chat') {
+        const author = db.user(ref.authorId);
+        if (!author || author.id === user.id) throw new HttpError(400, 'invalid');
+        target = { kind: 'chat', authorId: author.id, username: author.username, text: ref.text, roomHandle: ref.room ? (db.subspaceRow(ref.room)?.handle ?? null) : null };
+        key = `chat:${author.id}:${createHash('sha256').update(ref.text).digest('hex').slice(0, 16)}`;
+      } else if (ref.kind === 'matia') {
+        const owner = db.userByName(normalizeUsername(ref.username) ?? '');
+        if (!owner || owner.id === user.id) throw new HttpError(400, 'invalid');
+        const matia = db.activeMatia(owner.id);
+        target = { kind: 'matia', userId: owner.id, username: owner.username, matiaId: matia?.id ?? null, matiaName: matia?.name ?? '' };
+        key = `matia:${owner.id}`;
+      } else {
+        const row = db.subspaceRow(ref.id);
+        if (!row) throw new HttpError(404, 'roomNotFound');
+        if (row.ownerId === user.id) throw new HttpError(400, 'invalid');
+        target = { kind: 'subspace', id: row.id, handle: row.handle, name: row.name, ownerId: row.ownerId, owner: row.ownerName };
+        key = `subspace:${row.id}`;
+      }
+      // The same complaint twice while the first waits is taken in and filed once.
+      db.reportAdd(user, ref.kind, text, target, key);
+      return send(res, 200, { ok: true });
+    }
+
     // ── admin (staff) ──
     if (parts[0] === 'admin') {
       const staff = requireStaff(req);
@@ -564,7 +607,28 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       if (parts[1] === 'stats' && method === 'GET') {
         const all = db.stats();
-        return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, liveRooms: rooms.liveRooms, ...db.weekStats() });
+        return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, liveRooms: rooms.liveRooms, reports: db.reportCounts(), ...db.weekStats() });
+      }
+      if (parts[1] === 'reports' && !parts[2] && method === 'GET') {
+        const group = url.searchParams.get('group');
+        if (!REPORT_GROUPS.some((g) => g === group)) throw new HttpError(400, 'invalid');
+        const done = url.searchParams.get('done') === '1';
+        return send(res, 200, { reports: db.reportList(group as 'support' | 'complaints', done, 200), counts: db.reportCounts() });
+      }
+      if (parts[1] === 'reports' && parts[2] && method === 'POST') {
+        const report = db.reportGet(parts[2]);
+        if (!report) throw new HttpError(404, 'notFound');
+        if (parts[3] === 'done') {
+          const body = await readJson(req, z.object({ done: z.boolean() }));
+          db.reportSetDone(report.id, body.done ? staff.username : null);
+          return send(res, 200, { ok: true });
+        }
+        // Takes a guestbook entry off its book (the complaint stays, with what was written).
+        if (parts[3] === 'remove' && report.target.kind === 'guestbook') {
+          db.guestbookRemove(report.target.book, report.target.entry);
+          console.log(`[admin] @${staff.username} removed guestbook entry ${report.target.entry} of @${report.target.username} (complaint ${report.id})`);
+          return send(res, 200, { ok: true });
+        }
       }
       if (parts[1] === 'users' && parts[2] && method === 'POST') {
         const target = db.user(parts[2]);

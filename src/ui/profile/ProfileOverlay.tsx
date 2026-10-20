@@ -29,6 +29,8 @@ import { backgroundStyle, panelVars, themeVars } from './looks';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon, type IconName } from '../icons';
+import { openReport } from '../report/reportStore';
+import { ReportFlag } from '../report/ReportDialog';
 import { badgesFor, type Badge } from '../../model/badges';
 import { guideSticker } from '../../tutorial/startTutorial';
 
@@ -431,6 +433,12 @@ function ProfilePage(props: {
                 {canSticker && (
                   <Button size="sm" disabled={!!placing} onClick={() => setComposing(true)}>
                     {t('profileStickerAdd')}
+                  </Button>
+                )}
+                {/* A complaint about their Матия (the pictures it is drawn from) goes to the staff. */}
+                {!props.own && me && (
+                  <Button size="sm" variant="ghost" onClick={() => openReport({ ref: { kind: 'matia', username: view.username }, name: view.username })}>
+                    <Icon name="flag" /> {t('reportFlag')}
                   </Button>
                 )}
                 {view.stickers.length > 0 && (
@@ -1178,6 +1186,7 @@ function RoomCard(
 ) {
   const app = useApp();
   const { t } = useI18n();
+  const backend = useStore(app.backend);
   const { room, entry, editing } = props;
   const cover = useAssetUrl(props.assets, room?.cover ?? null);
   const [coverAnchor, setCoverAnchor] = useState<HTMLElement | null>(null);
@@ -1218,6 +1227,9 @@ function RoomCard(
               <Icon name="close" />
             </button>
           </div>
+        )}
+        {room && !editing && backend && backend.account.username !== room.owner && (
+          <ReportFlag className="pf-room-flag" ask={{ ref: { kind: 'subspace', id: room.id }, name: room.handle }} />
         )}
         {editing && props.pop === coverKey && room && (
           <Popover onClose={() => props.setPop(null)} className="pf-pop-cover" anchor={coverAnchor} align="end">

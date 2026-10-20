@@ -44,6 +44,7 @@ export function GuestbookScreen() {
               serverUrl={app.serverUrl.get()}
               selfId={backend?.account.id ?? null}
               canModerate={!!backend && staff}
+              reportBook={backend ? 'home' : null}
               canWrite={!!backend}
               readOnlyNote="gbSignInToWrite"
               character={character}

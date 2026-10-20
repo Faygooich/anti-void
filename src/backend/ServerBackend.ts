@@ -9,6 +9,7 @@ import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
+import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../model/reports';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
 
@@ -38,6 +39,7 @@ type AuthErrorCode =
   | 'accountBanned'
   | 'invalid'
   | 'forbidden'
+  | 'notFound'
   | 'unreachable'
   | 'server';
 
@@ -89,6 +91,8 @@ export interface AdminStats {
   liveRooms: number;
   newUsers: number;
   activeUsers: number;
+  /** Notes and complaints still waiting for the staff. */
+  reports: ReportCounts;
 }
 
 /** One stay of a player in a subspace. */
@@ -407,7 +411,27 @@ export class ServerBackend implements Backend {
     await this.api(`/guestbook/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
+  // ── notes to the support, complaints ────────────────────────
+  /** Sends a note to the support or a complaint; throws `tooMany` (the day's limit), `notFound` (the content is gone) or `invalid`. */
+  async sendReport(draft: ReportDraft): Promise<void> {
+    await this.accountCall('/reports', draft);
+  }
+
   // ── admin ───────────────────────────────────────────────────
+  /** The inbox of one shelf, the waiting ones or the dealt-with ones, and how many wait on each. */
+  async adminReports(group: ReportGroup, done: boolean): Promise<{ reports: ReportItem[]; counts: ReportCounts }> {
+    return this.api(`/admin/reports?group=${group}&done=${done ? 1 : 0}`);
+  }
+
+  async adminReportDone(id: string, done: boolean): Promise<void> {
+    await this.accountCall(`/admin/reports/${encodeURIComponent(id)}/done`, { done });
+  }
+
+  /** Takes the guestbook entry a complaint is about off its book. */
+  async adminReportRemove(id: string): Promise<void> {
+    await this.accountCall(`/admin/reports/${encodeURIComponent(id)}/remove`, {});
+  }
+
   async adminUsers(query: string): Promise<{ users: AdminUser[]; playersOnline: number }> {
     return this.api<{ users: AdminUser[]; playersOnline: number }>(`/admin/users?q=${encodeURIComponent(query)}`);
   }

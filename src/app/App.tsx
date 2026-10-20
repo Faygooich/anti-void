@@ -17,6 +17,7 @@ import { CharacterEditorScreen } from '../editor/character/CharacterEditorScreen
 import { GameScreen } from '../ui/screens/GameScreen';
 import { Button } from '../ui/primitives/controls';
 import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
+import { ReportDialog } from '../ui/report/ReportDialog';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
@@ -119,6 +120,7 @@ export function App() {
             <Screens app={app} />
             <PortalPasswordDialog />
             <ProfileOverlay />
+            <ReportDialog />
             <RoomPeekDialog />
             <TutorialStage />
             <EnterLoading />

@@ -314,3 +314,36 @@ describe('password hint', () => {
     db.close();
   });
 });
+
+describe('reports', () => {
+  it('keep notes and complaints on two shelves, count what waits, file one complaint once and remember who dealt with it', async () => {
+    const db = new AppDatabase(':memory:');
+    const a = (await db.createUser('asker', 'secret-pass'))!;
+    const b = (await db.createUser('author', 'secret-pass'))!;
+    const target = { kind: 'matia' as const, userId: b.id, username: b.username, matiaId: null, matiaName: '' };
+
+    expect(db.reportAdd(a, 'support', 'не грузится', { kind: 'support' }, 'support')).toBe(true);
+    expect(db.reportAdd(a, 'matia', 'плохая картинка', target, `matia:${b.id}`)).toBe(true);
+    // The same complaint while the first one waits is not filed twice; a second note is.
+    expect(db.reportAdd(a, 'matia', 'ещё раз', target, `matia:${b.id}`)).toBe(false);
+    expect(db.reportAdd(a, 'support', 'и ещё', { kind: 'support' }, 'support')).toBe(true);
+
+    expect(db.reportCounts()).toEqual({ support: 2, complaints: 1 });
+    expect(db.reportsSentSince(a.id, 'support', 0)).toBe(2);
+    expect(db.reportsSentSince(a.id, 'complaints', 0)).toBe(1);
+    expect(db.reportsSentSince(a.id, 'complaints', Date.now() + 1000)).toBe(0);
+    expect(db.reportList('support', false, 10).map((r) => r.text)).toEqual(['не грузится', 'и ещё']);
+
+    const complaint = db.reportList('complaints', false, 10)[0]!;
+    expect(complaint.target).toEqual(target);
+    db.reportSetDone(complaint.id, 'moder');
+    expect(db.reportList('complaints', false, 10)).toHaveLength(0);
+    expect(db.reportList('complaints', true, 10)[0]?.done?.by).toBe('moder');
+    expect(db.reportCounts().complaints).toBe(0);
+    // Once dealt with, the same thing can be complained about again.
+    expect(db.reportAdd(a, 'matia', 'опять', target, `matia:${b.id}`)).toBe(true);
+    db.reportSetDone(complaint.id, null);
+    expect(db.reportGet(complaint.id)?.done).toBeNull();
+    db.close();
+  });
+});

@@ -67,6 +67,7 @@ export function GuestbookDialog(props: { game: GameSession }) {
             serverUrl={props.game.session.serverUrl}
             selfId={client.selfId}
             canModerate={book.canModerate}
+            reportBook={props.game.session.serverUrl ? room.id : null}
             canWrite={book.enabled}
             readOnlyNote="gbOff"
             character={character}

@@ -15,6 +15,7 @@ import { renderPortrait } from './portrait';
 import { useAuthorLooks, type AuthorLook } from './looks';
 import { AvatarPicture, frameExtra } from '../profile/AvatarPicture';
 import { EmptyDoodle } from '../sketch/EmptyDoodle';
+import { ReportFlag } from '../report/ReportDialog';
 
 /** A guestbook drawing's canvas as shown, px (the PNG is twice that; entries show it this size). */
 const DRAWING_W = 240;
@@ -25,7 +26,7 @@ function when(iso: string, lang: 'ru' | 'en'): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefined; assets: AssetStore; canDelete: boolean; onDelete(): void; onVisit(handle: string): void }) {
+function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefined; assets: AssetStore; canDelete: boolean; onDelete(): void; onVisit(handle: string): void; reportBook: string | null }) {
   const { t, lang } = useI18n();
   const e = props.entry;
   const look = props.look;
@@ -57,6 +58,7 @@ function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefin
           <strong className={e.matiaName ? 'matia-name' : undefined}>{e.matiaName || e.username}</strong>
           <UserLink username={e.username} />
           <span className="tiny muted grow">{when(e.createdAt, lang)}</span>
+          {props.reportBook && <ReportFlag ask={{ ref: { kind: 'guestbook', book: props.reportBook, entry: e.id }, name: e.username }} />}
           {props.canDelete && (
             <button type="button" className="link-btn tiny btn-quiet-danger" onClick={props.onDelete}>
               {t('remove')}
@@ -99,6 +101,8 @@ type GuestbookViewProps = {
   canWrite: boolean;
   readOnlyNote?: MessageKey;
   character: CharacterData | null;
+  /** The book a complaint about an entry names (its subspace's id, or 'home'); none: no flags (no account, no server). */
+  reportBook?: string | null;
   /** Your own subspaces' @handles, for the "visit me back" link. */
   myHandles: string[];
   onPost(draft: GuestbookDraft): Promise<MessageKey | null>;
@@ -221,6 +225,7 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             look={looks.get(e.authorId)}
             assets={props.assets}
             canDelete={props.canModerate || e.authorId === props.selfId}
+            reportBook={props.selfId && e.authorId !== props.selfId ? (props.reportBook ?? null) : null}
             onDelete={() => props.onDelete(e.id)}
             onVisit={(handle) => guard.leave(() => props.onVisit(handle))}
           />

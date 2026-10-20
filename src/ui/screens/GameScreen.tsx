@@ -48,6 +48,7 @@ import { TokenHints } from '../../editor/object/TokenHints';
 import { VarsGuideDialog } from '../../editor/object/VarsGuide';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
+import { openReport } from '../report/reportStore';
 import { PencilLoop } from '../sketch/PencilLoop';
 import { roomIsDark } from '../../game/ambience/AmbienceView';
 
@@ -429,6 +430,12 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                     <Button variant="ghost" onClick={closeMenu(() => setPrefsOpen(true))}>
                       {t('settings')}
                     </Button>
+                    {/* A complaint about the room goes to the staff: on a server, from a guest. */}
+                    {session.serverUrl && !isOwner && (
+                      <Button variant="ghost" onClick={closeMenu(() => openReport({ ref: { kind: 'subspace', id: room.id }, name: room.handle }))}>
+                        {t('reportFlag')}
+                      </Button>
+                    )}
                     <div style={{ padding: '4px 8px' }}>
                       <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
                     </div>

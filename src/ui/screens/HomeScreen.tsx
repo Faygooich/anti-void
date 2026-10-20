@@ -12,6 +12,7 @@ import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { PrefsDialog } from '../PrefsDialog';
+import { openReport } from '../report/reportStore';
 import { Icon } from '../icons';
 import { TutorialCorner } from '../tutorial/TutorialCorner';
 import { tutorialRun } from '../../tutorial/startTutorial';
@@ -190,6 +191,8 @@ export function HomeScreen() {
           <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
             {t('settings')}
           </button>
+          <span className="muted">-</span>
+          <ContactsMenu />
           {!IS_PAGES && backend && (
             <>
               <span className="muted">-</span>
@@ -240,10 +243,8 @@ export function HomeScreen() {
   );
 }
 
-/** Your @nick on the main page: a small menu — your profile or the account settings. */
-function NickMenu(props: { username: string }) {
-  const app = useApp();
-  const { t } = useI18n();
+/** A small link on the main page that drops a menu of buttons; `children` gets `pick`, which closes the menu and runs the action. */
+function PopMenu(props: { label: string; children(pick: (go: () => void) => void): React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   const root = useRef<HTMLSpanElement>(null);
@@ -265,18 +266,58 @@ function NickMenu(props: { username: string }) {
   return (
     <span ref={root} className="nick-menu">
       <button type="button" className="link-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        @{props.username}
+        {props.label}
       </button>
       {presence.mounted && (
         <div className={`card menu-pop nick-menu-pop ${presence.className}`} role="menu">
+          {props.children(pick)}
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Your @nick on the main page: a small menu - your profile, the account settings or a note to the support. */
+function NickMenu(props: { username: string }) {
+  const app = useApp();
+  const { t } = useI18n();
+  return (
+    <PopMenu label={`@${props.username}`}>
+      {(pick) => (
+        <>
           <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openProfile(props.username))}>
             {t('myProfile')}
           </Button>
           <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openAccount())}>
             {t('account')}
           </Button>
-        </div>
+          <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => openReport({ ref: { kind: 'support' } }))}>
+            {t('support')}
+          </Button>
+        </>
       )}
-    </span>
+    </PopMenu>
+  );
+}
+
+/** Where the author can be found: Telegram, TikTok and the donation page, each in a new tab. */
+const CONTACTS = [
+  { label: 'contactsTelegram', url: 'https://t.me/cereteel' },
+  { label: 'contactsTikTok', url: 'https://www.tiktok.com/@anti_void.ru/' },
+  { label: 'contactsDonate', url: 'https://boosty.to/fagooich' },
+] as const;
+
+function ContactsMenu() {
+  const { t } = useI18n();
+  return (
+    <PopMenu label={t('contacts')}>
+      {(pick) =>
+        CONTACTS.map((c) => (
+          <Button key={c.url} variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => void window.open(c.url, '_blank', 'noopener,noreferrer'))}>
+            {t(c.label)}
+          </Button>
+        ))
+      }
+    </PopMenu>
   );
 }

@@ -1907,6 +1907,23 @@ button.matia-chip {
 .chat-name:hover {
   text-decoration: underline;
 }
+/* The complaint flag at the end of a line shows when the line is pointed at (always on a phone). */
+.chat-flag {
+  margin-left: 4px;
+  opacity: 0;
+  vertical-align: -0.1em;
+}
+.chat-line:hover .chat-flag,
+.chat-flag:focus-visible,
+.touch .chat-flag {
+  opacity: 0.6;
+}
+.chat-flag:hover {
+  opacity: 1;
+}
+.report-flag {
+  color: inherit;
+}
 .chat-system {
   opacity: calc(0.72 + 0.23 * var(--chat-contrast, 0));
   font-style: italic;

@@ -2590,3 +2590,19 @@ div.pf-image-frame {
 .tab-list-hint {
   padding: 2px 4px 0;
 }
+
+/* The complaint flag on a showcased room's cover: a small plate in the corner, over any picture. */
+.pf-room-flag {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  padding: 4px 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #2b2a27;
+  opacity: 0.75;
+}
+.pf-room-flag:hover {
+  opacity: 1;
+}

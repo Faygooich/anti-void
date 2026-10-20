@@ -7,8 +7,9 @@ import { Button, Note, Segmented, Select, Toggle } from '../primitives/controls'
 import { Dialog } from '../primitives/Dialog';
 import { UserLink } from '../profile/UserLink';
 import { AtLink, MentionText } from '../links/AtLink';
+import { AdminReports, type ReportPerson } from './AdminReports';
 
-type Tab = 'users' | 'subspaces';
+type Tab = 'users' | 'subspaces' | 'support' | 'complaints';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 
 /** While the admin screen is open, who plays where is refreshed this often. */
@@ -122,7 +123,7 @@ export function banUntilText(until: number | null, lang: 'ru' | 'en', t: (k: Mes
   return t('banUntil', { date: new Date(until).toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) });
 }
 
-function BanDialog(props: { user: AdminUser | null; onClose(): void; onBan(reason: string, minutes: number | null, ip: boolean): Promise<void> }) {
+function BanDialog(props: { user: ReportPerson | null; onClose(): void; onBan(reason: string, minutes: number | null, ip: boolean): Promise<void> }) {
   const { t } = useI18n();
   const [reason, setReason] = useState('');
   const [duration, setDuration] = useState('f');
@@ -158,6 +159,9 @@ function BanDialog(props: { user: AdminUser | null; onClose(): void; onBan(reaso
   );
 }
 
+/** "Жалобы · 3": a shelf's name with how many wait on it. */
+const waiting = (label: string, n: number | undefined) => (n ? `${label} · ${n}` : label);
+
 /** Server staff: players (ban, unban, moderators) and every subspace (delete). */
 export function AdminScreen() {
   const app = useApp();
@@ -168,8 +172,8 @@ export function AdminScreen() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [history, setHistory] = useState<AdminUser | null>(null);
   const [subspaces, setSubspaces] = useState<AdminSubspace[]>([]);
-  const [banning, setBanning] = useState<AdminUser | null>(null);
-  const [deleting, setDeleting] = useState<AdminSubspace | null>(null);
+  const [banning, setBanning] = useState<ReportPerson | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string; handle: string } | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [onlyPlaying, setOnlyPlaying] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -181,7 +185,7 @@ export function AdminScreen() {
     try {
       void api.adminStats().then(setStats, () => {});
       if (tab === 'users') setUsers((await api.adminUsers(query)).users);
-      else setSubspaces(await api.adminSubspaces(query));
+      else if (tab === 'subspaces') setSubspaces(await api.adminSubspaces(query));
     } catch {
       setError('somethingWrong');
     }
@@ -228,9 +232,11 @@ export function AdminScreen() {
             options={[
               { value: 'users', label: t('adminUsers') },
               { value: 'subspaces', label: t('adminSubspaces') },
+              { value: 'support', label: waiting(t('adminSupport'), stats?.reports.support) },
+              { value: 'complaints', label: waiting(t('adminComplaints'), stats?.reports.complaints) },
             ]}
           />
-          <input className="input grow" value={query} placeholder={t('adminSearch')} aria-label={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />
+          {(tab === 'users' || tab === 'subspaces') && <input className="input grow" value={query} placeholder={t('adminSearch')} aria-label={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />}
         </div>
         {stats && (
           <div className="row-wrap" style={{ gap: 6 }}>
@@ -246,7 +252,10 @@ export function AdminScreen() {
         {tab === 'users' && <Toggle label={t('adminOnlyPlaying')} checked={onlyPlaying} onChange={setOnlyPlaying} />}
         {error && <Note tone="error">{t(error)}</Note>}
 
-        <div className="world-list scroll">
+        {(tab === 'support' || tab === 'complaints') && (
+          <AdminReports key={tab} group={tab} onBan={setBanning} onDeleteSubspace={setDeleting} onChanged={() => void load()} />
+        )}
+        {(tab === 'users' || tab === 'subspaces') && <div className="world-list scroll">
           {(tab === 'users' ? shownUsers : subspaces).length === 0 && <span className="small muted">{t('adminNothing')}</span>}
           {tab === 'users' &&
             shownUsers.map((u) => (
@@ -331,7 +340,7 @@ export function AdminScreen() {
                 </Button>
               </div>
             ))}
-        </div>
+        </div>}
       </div>
 
       <HistoryDialog

@@ -267,6 +267,8 @@ const PATHS = {
       <circle cx="8" cy="8" r="1.5" />
     </>
   ),
+  // A complaint's flag: a pole and a pennant, drawn in one stroke.
+  flag: <path d="M4.5 14V2.5M4.5 3h7.2l-1.6 2.6 1.6 2.6H4.5" />,
   // The «i» of a help badge: a pen stroke with a dot over it (its ring is the badge's own outline).
   info: <path d="M8.2 7.1c-.1 1.6-.4 3-.5 4.6M8.3 4.6v.05" />,
 } as const;

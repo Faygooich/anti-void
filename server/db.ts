@@ -15,6 +15,7 @@ import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
 import type { Achievement, SubspaceData } from '../src/types/subspace';
 import type { BoardEntry } from '../src/network/authority/RoomAuthority';
+import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
 import type { EarnedAchievement } from '../src/model/profile';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -261,6 +262,20 @@ CREATE TABLE IF NOT EXISTS handle_renames (
   at TEXT NOT NULL,
   seen INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS reports (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  from_id TEXT NOT NULL,
+  from_name TEXT NOT NULL,
+  text TEXT NOT NULL,
+  target TEXT NOT NULL,
+  target_key TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  done_by TEXT,
+  done_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS reports_shelf ON reports(kind, done_ms, created_ms);
+CREATE INDEX IF NOT EXISTS reports_from ON reports(from_id, created_ms);
 `;
 
 /** Columns added after the first release; added to older databases on start. */
@@ -294,6 +309,36 @@ function retargetPortals(node: unknown, renamed: ReadonlyMap<string, string>): b
 }
 
 const now = () => new Date().toISOString();
+
+interface ReportDbRow {
+  id: string;
+  kind: string;
+  from_id: string;
+  from_name: string;
+  text: string;
+  target: string;
+  created_ms: number;
+  done_by: string | null;
+  done_ms: number | null;
+}
+
+/** A report row as the admin gets it; a row whose snapshot can't be read is skipped. */
+function toReport(r: ReportDbRow): ReportItem | null {
+  let target: ReportTarget;
+  try {
+    target = JSON.parse(r.target) as ReportTarget;
+  } catch {
+    return null;
+  }
+  return {
+    id: r.id,
+    from: { id: r.from_id, username: r.from_name },
+    text: r.text,
+    target,
+    createdAt: r.created_ms,
+    done: r.done_ms === null ? null : { by: r.done_by ?? '', at: r.done_ms },
+  };
+}
 /** "a_b" → "%a\_b%": `_` and `%` are ordinary characters in names, not SQL wildcards. */
 const likePattern = (query: string) => `%${query.trim().replace(/[\\%_]/g, (c) => '\\' + c)}%`;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -791,6 +836,54 @@ export class AppDatabase {
 
   guestbookRemove(bookId: string, id: string): void {
     this.stmt('DELETE FROM guestbook_entries WHERE book_id = ? AND id = ?').run(bookId, id);
+  }
+
+  // ── reports: notes to the support and complaints about content ─
+  /** Files a report; false when this account has already complained about the same thing and it still waits. */
+  reportAdd(from: User, kind: ReportKind, text: string, target: ReportTarget, targetKey: string): boolean {
+    if (kind !== 'support') {
+      const dup = this.stmt('SELECT 1 AS x FROM reports WHERE from_id = ? AND target_key = ? AND done_ms IS NULL').get(from.id, targetKey);
+      if (dup) return false;
+    }
+    this.stmt('INSERT INTO reports(id, kind, from_id, from_name, text, target, target_key, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      newServerId('r_'),
+      kind,
+      from.id,
+      from.username,
+      text,
+      JSON.stringify(target),
+      targetKey,
+      Date.now(),
+    );
+    return true;
+  }
+
+  /** How many reports of the same shelf this account sent since `sinceMs`. */
+  reportsSentSince(fromId: string, group: ReportGroup, sinceMs: number): number {
+    const where = group === 'support' ? "kind = 'support'" : "kind <> 'support'";
+    const r = this.stmt(`SELECT COUNT(*) AS n FROM reports WHERE from_id = ? AND created_ms >= ? AND ${where}`).get(fromId, sinceMs) as { n: number };
+    return r.n;
+  }
+
+  reportList(group: ReportGroup, done: boolean, limit: number): ReportItem[] {
+    const where = group === 'support' ? "kind = 'support'" : "kind <> 'support'";
+    const rows = this.stmt(`SELECT * FROM reports WHERE ${where} AND done_ms IS ${done ? 'NOT ' : ''}NULL ORDER BY created_ms ${done ? 'DESC' : 'ASC'} LIMIT ?`).all(limit) as unknown as ReportDbRow[];
+    return rows.flatMap((r) => toReport(r) ?? []);
+  }
+
+  reportGet(id: string): ReportItem | null {
+    const r = this.stmt('SELECT * FROM reports WHERE id = ?').get(id) as unknown as ReportDbRow | undefined;
+    return (r && toReport(r)) || null;
+  }
+
+  reportCounts(): ReportCounts {
+    const n = (where: string) => (this.stmt(`SELECT COUNT(*) AS n FROM reports WHERE done_ms IS NULL AND ${where}`).get() as { n: number }).n;
+    return { support: n("kind = 'support'"), complaints: n("kind <> 'support'") };
+  }
+
+  /** Marks a report dealt with (or puts it back to the waiting ones). */
+  reportSetDone(id: string, staff: string | null): void {
+    this.stmt('UPDATE reports SET done_by = ?, done_ms = ? WHERE id = ?').run(staff, staff === null ? null : Date.now(), id);
   }
 
   /** A player's remembered variables in a subspace ("помнить между визитами"). */

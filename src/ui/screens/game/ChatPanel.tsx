@@ -10,6 +10,7 @@ import { LIMITS } from '../../../model/schemas';
 import { chatContrast } from '../../chatContrast';
 import { useBusy, useStore } from '../../hooks';
 import { MentionText } from '../../links/AtLink';
+import { ReportFlag } from '../../report/ReportDialog';
 
 /** The window goes quiet this long after the last line when you're not typing. */
 const QUIET_MS = 8000;
@@ -31,6 +32,8 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const touch = useStore(touchUI);
   const contrast = useStore(chatContrast);
   const binds = useStore(keybinds);
+  const backend = useStore(app.backend);
+  const roomId = useStore(game.session.client.room).id;
   const chatKey = primaryLabel('chat', lang, binds);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -100,6 +103,10 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
           <strong className="matia-name" title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
         )}{' '}
         <MentionText text={l.text} />
+        {/* A complaint goes to the staff, so only with an account on a server, and not about your own words. */}
+        {!IS_PAGES && backend && l.username && l.authorId !== backend.account.id && (
+          <ReportFlag className="chat-flag" ask={{ ref: { kind: 'chat', authorId: l.authorId, text: l.text.slice(0, 400), room: roomId || null }, name: l.username }} />
+        )}
       </div>
     );
   };

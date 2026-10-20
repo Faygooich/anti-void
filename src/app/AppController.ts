@@ -4,6 +4,7 @@ import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } 
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
+import type { ReportDraft } from '../model/reports';
 import { STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerDraft } from '../model/stickers';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
@@ -299,6 +300,11 @@ export class AppController {
 
   async deleteHomeGuestbook(id: string): Promise<void> {
     await this.server?.deleteHomeGuestbook(id).catch((e) => this.fail(e));
+  }
+
+  /** A note to the support or a complaint: the error message key, or null when it went. */
+  sendReport(draft: ReportDraft): Promise<MessageKey | null> {
+    return this.accountAction((b) => b.sendReport(draft));
   }
 
   /** Staff API, or null for everyone else. */
