@@ -184,7 +184,9 @@ function decorate(el: HTMLElement): void {
     el.dataset.pen = '';
     setTimeout(() => {
       delete el.dataset.pen;
-      drawn.delete(el);
+      // Not forgotten but stale: the plain masks go through paint's preload, so the pen's line stays
+      // until they are decoded (set at once, the window blinked empty the moment its outline closed).
+      drawn.set(el, 'pen');
       if (el.isConnected) draw(el);
     }, PEN_MS);
   }

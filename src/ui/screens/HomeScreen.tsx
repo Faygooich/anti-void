@@ -4,7 +4,6 @@ import { useApp } from '../../app/App';
 import { CHANGELOG, changelogSeen, markChangelogSeen, type ChangelogEntry } from '../../config/changelog';
 import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
-import { createDefaultCharacter } from '../../model/character';
 import { HomeMatia } from '../home/HomeMatia';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
@@ -153,7 +152,6 @@ export function HomeScreen() {
   const others = useMemo(() => myMatias.filter((m) => m.id !== character?.id), [myMatias, character]);
   const dialog = useStore(app.dialog);
   const backend = useStore(app.backend);
-  const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
   const latest = CHANGELOG[0]?.id;
   const tutorial = useStore(tutorialRun);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -168,7 +166,7 @@ export function HomeScreen() {
   return (
     <div className="screen">
       <div className="home stack-lg center stagger">
-        {app.persistence && <HomeMatia className="home-stage" character={character ?? ghost} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
+        {app.persistence && character && <HomeMatia className="home-stage" character={character} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
         <h1 className="title">{t('appName')}</h1>
 
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
