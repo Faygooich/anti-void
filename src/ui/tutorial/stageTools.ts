@@ -81,8 +81,8 @@ export function pencilLoop(target: () => Element | null): () => void {
   };
 }
 
-/** Always reachable while a fence is up: the way out, the sound, his bubble. */
-const ALWAYS = '.tut-corners, .guide-bubble';
+/** Always reachable while a fence is up: the way out, the sound, his bubble, the dark (a click on it hurries him). */
+const ALWAYS = '.tut-corners, .guide-bubble, .tut-scene';
 
 /**
  * While it stands, presses (mouse, touch, keys on a focused control) reach only what `allowed`
@@ -99,8 +99,11 @@ export function fence(allowed: string, except?: string): () => void {
     e.preventDefault();
     e.stopPropagation();
   };
+  // Keys press only a focused control; with nothing focused they are the game's own (Enter for the
+  // chat, Space to jump) and go through.
   const key = (e: KeyboardEvent) => {
-    if ((e.key === 'Enter' || e.key === ' ') && !ok(document.activeElement)) {
+    const focused = document.activeElement;
+    if ((e.key === 'Enter' || e.key === ' ') && focused && focused !== document.body && !ok(focused)) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -109,12 +112,17 @@ export function fence(allowed: string, except?: string): () => void {
   for (const t of types) addEventListener(t, stop, true);
   addEventListener('keydown', key, true);
   document.documentElement.classList.add('tut-fenced');
+  letThrough = allowed;
   return () => {
     for (const t of types) removeEventListener(t, stop, true);
     removeEventListener('keydown', key, true);
     document.documentElement.classList.remove('tut-fenced');
+    if (letThrough === allowed) letThrough = null;
   };
 }
+
+/** What the fence up now lets through: blockAlways leaves it alone (the @nick menu, when he asks for it). */
+let letThrough: string | null = null;
 
 /**
  * Off for the whole tutorial, whatever the step: the things that would take the player out of the
@@ -125,7 +133,7 @@ export const OFF_IN_TUTORIAL = '.whats-new-btn, .whats-new, .home .row-wrap > .l
 /** Swallows presses on `selector` until the remover runs (they look as usual: just nothing happens). */
 export function blockAlways(selector: string): () => void {
   const stop = (e: Event) => {
-    if (e.target instanceof Element && e.target.closest(selector) && !e.target.closest(ALWAYS)) {
+    if (e.target instanceof Element && e.target.closest(selector) && !e.target.closest(ALWAYS) && !(letThrough && e.target.closest(letThrough))) {
       e.preventDefault();
       e.stopPropagation();
     }

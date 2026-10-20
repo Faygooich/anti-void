@@ -1077,6 +1077,7 @@ export const en: Record<MessageKey, string> = {
   tutorialExit: 'Leave the tutorial',
   tutorialSoundOff: 'Mute',
   tutorialSoundOn: 'Sound on',
+  tutorialGuideName: 'Cereteel',
   auth_badPassword: 'The current password is wrong.',
   auth_accountBanned: 'This account is banned.',
   auth_invalid: 'Something is wrong with the data.',

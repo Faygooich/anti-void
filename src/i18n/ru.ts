@@ -1094,6 +1094,7 @@ export const ru = {
   tutorialExit: 'Выйти из туториала',
   tutorialSoundOff: 'Без звука',
   tutorialSoundOn: 'Со звуком',
+  tutorialGuideName: 'Церетэл',
   auth_badPassword: 'Текущий пароль не подошёл.',
   auth_accountBanned: 'Аккаунт заблокирован.',
   auth_invalid: 'Что-то не так с данными.',

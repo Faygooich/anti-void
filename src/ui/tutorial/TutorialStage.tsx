@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
 import { LINES, type LineId } from '../../tutorial/lines';
 import { preloadTutorial, type TutorialKit } from '../../tutorial/preload';
 import { pop, setTutorialMuted, tutorialMuted } from '../../tutorial/sound';
-import { endTutorial, tutorialRun } from '../../tutorial/startTutorial';
+import { endTutorial, guideSticker, tabListGuide, tutorialRun } from '../../tutorial/startTutorial';
+import { GUIDE_USERNAME } from '../../tutorial/kiss';
+import { ServerBackend } from '../../backend/ServerBackend';
 import { useStore } from '../hooks';
+import { keybinds, primaryLabel } from '../../game/input/keybinds';
 import { prefersReducedMotion } from '../motion/spring';
 import { outlinePath } from '../sketch/handDrawn';
 import { CornerPill, PILL_D } from './CornerPill';
 import { GuideLayer, type Guide } from './Guide';
 import { CrossIcon, SpeakerIcon } from './PenIcons';
-import { introScene, matiaScene, SceneCancelled, type SceneKit } from './scenes';
+import { introScene, matiaScene, profileScene, SceneCancelled, socialScene, type SceneKit } from './scenes';
 import { blockAlways, clickOn, fence, OFF_IN_TUTORIAL, pencilLoop, until } from './stageTools';
 import './tutorial.css';
 
@@ -52,6 +55,8 @@ function Stage(props: { nick: string }) {
   const alive = useRef(true);
   const langRef = useRef(lang);
   langRef.current = lang;
+  const kitRef = useRef(kit);
+  kitRef.current = kit;
 
   // Everything the scenes need, fetched now; his textures warmed on the GPU once he exists.
   useEffect(() => {
@@ -92,7 +97,7 @@ function Stage(props: { nick: string }) {
     };
     const wait = (ms: number) =>
       new Promise<void>((done) => setTimeout(done, ms)).then(check);
-    return {
+    const kit: SceneKit = {
       guide: g,
       line: (id: LineId) => LINES[langRef.current][id],
       dark: (level, ms) => {
@@ -102,9 +107,20 @@ function Stage(props: { nick: string }) {
       beam: (on) => setBeam(on),
       spot: () => spot.current,
       wait,
+      sayUntil: async (id, done) => {
+        if (done()) return;
+        let over = false;
+        const said = kit.say(id).finally(() => (over = true));
+        await until(() => over || done(), () => alive.current).catch(() => undefined);
+        if (!over) g.hush();
+        await said;
+      },
       say: (id, onCue) => {
         check();
-        return g.say(LINES[langRef.current][id], { onCue }).then(check);
+        let text = LINES[langRef.current][id];
+        // «Нажмите Enter»: the key the player's chat really opens with («Клавиши» may have changed it).
+        if (id === 'social3') text = text.replace('Enter', primaryLabel('chat', langRef.current, keybinds.get()) ?? 'Enter');
+        return g.say(text, { onCue }).then(check);
       },
       app,
       point: (target) => {
@@ -125,7 +141,24 @@ function Stage(props: { nick: string }) {
         props_.current.floors.push(el);
         return el;
       },
+      tabRow: (on) => {
+        const c = kitRef.current?.character;
+        tabListGuide.set(on && c ? { id: 'tutorial-guide', name: t('tutorialGuideName'), username: GUIDE_USERNAME, role: 'guest', isSelf: false, character: c } : null);
+      },
+      kiss: async () => {
+        const b = app.backend.get();
+        if (!(b instanceof ServerBackend) || !kitRef.current?.kiss) return false;
+        try {
+          const r = await b.tutorialKiss(kitRef.current.kiss, langRef.current);
+          if (r.sticker) guideSticker.set(r.sticker);
+          return !!r.sticker;
+        } catch {
+          // No account of his on this server, or no answer: no kiss, the scene goes on.
+          return false;
+        }
+      },
     };
+    return kit;
   };
 
   // The scenes, once loaded.
@@ -135,6 +168,8 @@ function Stage(props: { nick: string }) {
     void (async () => {
       await introScene(k);
       await matiaScene(k, (key) => t(key));
+      await socialScene(k, (key) => t(key));
+      await profileScene(k, (key) => t(key));
       clearProps();
     })().catch((e: unknown) => {
       clearProps();
@@ -178,6 +213,20 @@ function Stage(props: { nick: string }) {
     return () => removeEventListener('keydown', key, true);
   }, [guide, phase, dark.level]);
 
+  // In a room the corner circles go under the top-left panel (the Матия, the room's @id and name).
+  const screen = useStore(app.screen);
+  const [cornerTop, setCornerTop] = useState<number | null>(null);
+  useEffect(() => {
+    if (screen.name !== 'game') return setCornerTop(null);
+    const measure = () => {
+      const hud = document.querySelector('.hud-tl')?.getBoundingClientRect();
+      setCornerTop(hud && hud.height > 0 ? Math.round(hud.bottom + 12) : null);
+    };
+    measure();
+    const id = setInterval(measure, 400);
+    return () => clearInterval(id);
+  }, [screen.name]);
+
   const toggleSound = () => {
     setTutorialMuted(!muted);
     setMuted(!muted);
@@ -198,7 +247,7 @@ function Stage(props: { nick: string }) {
       )}
       {kit && <GuideLayer assets={app.persistence.assets} character={kit.character} nick={props.nick} onReady={setGuide} />}
       {createPortal(
-        <div className="tut-corners">
+        <div className="tut-corners" style={cornerTop === null ? undefined : ({ '--tut-top': `${cornerTop}px` } as CSSProperties)}>
           <CornerPill className="float-in tut-exit" icon={<CrossIcon size={20} />} label={t('tutorialExit')} onClick={() => void leave()} />
           <CornerPill className="float-in tut-sound" style={{ top: `calc(var(--tut-top) + ${PILL_D + 8}px)` }} icon={<SpeakerIcon size={22} muted={muted} />} label={muted ? t('tutorialSoundOn') : t('tutorialSoundOff')} pressed={muted} onClick={toggleSound} />
         </div>,

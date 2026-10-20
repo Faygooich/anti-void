@@ -84,6 +84,8 @@
   color: var(--ink);
   font-size: var(--text-md);
   line-height: 1.4;
+  /* The author's own line breaks («\n» in a line). */
+  white-space: pre-line;
   overflow-wrap: break-word;
 }
 

@@ -30,6 +30,7 @@ import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerL
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon, type IconName } from '../icons';
 import { badgesFor, type Badge } from '../../model/badges';
+import { guideSticker } from '../../tutorial/startTutorial';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
@@ -78,6 +79,12 @@ export function ProfileOverlay() {
 
   const view = loaded && loaded.username === username ? loaded.view : undefined;
   const own = !!username && backend?.account.username === username;
+  // The tutorial: Церетэл's kiss lands on your own profile while it is open.
+  const kiss = useStore(guideSticker);
+  useEffect(() => {
+    if (!kiss || !own || !loaded || !loaded.view || loaded.view === 'error' || loaded.view.stickers.some((s) => s.id === kiss.id)) return;
+    setLoaded({ username: loaded.username, view: { ...loaded.view, stickers: [...loaded.view.stickers, kiss] } });
+  }, [kiss, own, loaded]);
   // Opened in a room, the Матия reads the page meanwhile, or writes while the owner edits it.
   useBusy(app.game, draft ? 'write' : 'read', !!username);
   const closeRef = useRef<HTMLButtonElement>(null);

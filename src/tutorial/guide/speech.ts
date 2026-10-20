@@ -55,7 +55,8 @@ export function speak(source: string, nick: string): SpokenLine {
   // A developer's note: the rest of the line after a # that does not follow ** (that one is a style note).
   let text = source.replace(/\r/g, '');
   let headingWord: string | null = null;
-  text = text.replace(/\*\*([^*]+)\*\*#([^\n*]*)/g, (_m, word: string, note: string) => {
+  // «**ЦЕННОСТЬ**#Особым шрифтом# сабспейсов»: a note closed by a second # lets the line go on.
+  text = text.replace(/\*\*([^*]+)\*\*#([^\n*#]*)#?/g, (_m, word: string, note: string) => {
     if (/шрифт|font/i.test(note)) headingWord = word;
     return `**${word}**`;
   });

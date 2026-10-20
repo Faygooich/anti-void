@@ -105,7 +105,8 @@ try {
   await page.mouse.click(join.x + join.width / 2, join.y + join.height / 2);
   await sleep(400);
   check(await app(() => window.__antiVoid.screen.get().name === 'home'), 'the page under the dark does not react');
-  check((await app(() => window.__said.length)) > n0, 'a click anywhere skips his line');
+  // (The next line may wait for the cap to come down first: up to ~3 s.)
+  check(await page.waitForFunction((n) => window.__said.length > n, { timeout: 5000 }, n0).then(() => true, () => false), 'a click anywhere skips his line');
 
   // ── all his lines, in order, then the light and the title ──
   await page.waitForFunction(() => window.__said.length >= 2 && document.querySelector('.guide-bubble'), { timeout: 60000 });
@@ -114,6 +115,14 @@ try {
   await shot('7-anti-void', 1500);
   await page.waitForFunction(() => window.__said.length >= 6, { timeout: 60000 });
   await page.waitForFunction(() => !document.querySelector('.guide-bubble'), { timeout: 20000 });
+  // The moment the dark stops catching clicks, before he has landed: the buttons still do nothing.
+  await page.waitForFunction(() => !document.querySelector('.tut-scene[data-blocking]'), { timeout: 10000 });
+  for (const q of ['.home .stack > .btn-primary', '.home .stack > .btn:not(.btn-primary)', '.home .matia-chip']) {
+    const r = await app((s) => document.querySelector(s)?.getBoundingClientRect().toJSON(), q);
+    if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+  }
+  await sleep(300);
+  check(await app(() => window.__antiVoid.screen.get().name === 'home' && !document.querySelector('[role="dialog"]')), 'right after the light comes back «Сёрфинг», «Войти по @id», «Ваша Матия» do nothing');
   for (let i = 0; i < 10; i++) await shot(`8-light-back-${i}`, 250);
   await shot('9-on-title', 0);
   // The intro's lines (the first Матия's scene follows them).

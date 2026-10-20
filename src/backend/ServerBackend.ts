@@ -319,6 +319,12 @@ export class ServerBackend implements Backend {
   }
 
   /** Your stickers taken off your profile, newest first. */
+  /** Церетэл's kiss on your profile (the tutorial): the sticker, null when one of his is there already. */
+  async tutorialKiss(drawing: string, lang: 'ru' | 'en'): Promise<{ sticker: Sticker | null; archived: string[] }> {
+    await this.upload([drawing]);
+    return this.api('/tutorial/kiss', { method: 'POST', body: JSON.stringify({ lang }) });
+  }
+
   async stickerArchive(): Promise<Sticker[]> {
     return (await this.api<{ stickers: Sticker[] }>('/me/stickers/archive')).stickers;
   }

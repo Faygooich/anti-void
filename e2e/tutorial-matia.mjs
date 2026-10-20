@@ -163,8 +163,8 @@ try {
   check(await hurry(() => window.__said.some((s) => s.startsWith('Прелестно')), 40000), '«Прелестно. Почти так же хорошо, как я dB)»');
   await shot('6-lovely', 300);
   check(await app(() => window.__antiVoid.matias.get().length === 1 && window.__antiVoid.character.get().name === 'Тутошка'), 'the new Матия is the active one');
-  await sleep(4000);
-  check(await app(() => !document.documentElement.classList.contains('tut-fenced')), 'the fence is down after the scene');
+  check(await hurry(() => window.__said.some((s) => s.startsWith('...но меня и одного')), 40000), 'then the flies');
+  check(await hurry(() => !!document.querySelector('.tut-loop'), 20000), 'and on to «Сёрфинг Сабспейсов» (stage 5)');
 
   // ── 2б: another account that already has a Матия ──
   await app(() => document.querySelector('.tut-exit').click());

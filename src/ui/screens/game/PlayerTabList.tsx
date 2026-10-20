@@ -9,6 +9,7 @@ import { Store } from '../../../utils/emitter';
 import { useStore } from '../../hooks';
 import { Icon, type IconName } from '../../icons';
 import { MatiaAvatar } from '../../MatiaAvatar';
+import { tabListGuide } from '../../../tutorial/startTutorial';
 
 /** Opened from the touch button: shown and held open until closed. */
 export const tabListPinned = new Store(false);
@@ -40,6 +41,8 @@ export function PlayerTabList(props: { game: GameSession }) {
   const pings = useStore(client.pings);
   const backend = useStore(app.backend);
   const touchPinned = useStore(tabListPinned);
+  // The tutorial: Церетэл is «here» too, at the bottom.
+  const guide = useStore(tabListGuide);
   const [held, setHeld] = useState(false);
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(pinned);
@@ -85,6 +88,7 @@ export function PlayerTabList(props: { game: GameSession }) {
   if (!open) return null;
   const selfRank = backend?.account.role === 'admin' || backend?.account.role === 'moderator' ? backend.account.role : undefined;
   const sorted = [...players].sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || ORDER[a.role] - ORDER[b.role] || a.name.localeCompare(b.name));
+  if (guide) sorted.push(guide);
   const openProfile = (p: PlayerListItem) => {
     if (!p.username || IS_PAGES) return;
     close();
@@ -97,7 +101,7 @@ export function PlayerTabList(props: { game: GameSession }) {
           <strong className="tab-list-room">{room.name}</strong>
           {room.handle && <span className="tiny muted mono">@{room.handle}</span>}
           <span className="grow" />
-          <span className="tiny muted">{t('tabListCount', { n: players.length })}</span>
+          <span className="tiny muted">{t('tabListCount', { n: sorted.length })}</span>
           {(pinned || touchPinned) && (
             <button type="button" className="tab-list-close" aria-label={t('close')} onClick={close}>
               <Icon name="close" />
@@ -116,7 +120,7 @@ export function PlayerTabList(props: { game: GameSession }) {
             const clickable = !!p.username && !IS_PAGES;
             return (
               <li key={p.id}>
-                <button type="button" className="tab-row" data-self={p.isSelf || undefined} disabled={!clickable} title={clickable ? t('openProfile') : undefined} onClick={() => openProfile(p)}>
+                <button type="button" className="tab-row" data-self={p.isSelf || undefined} data-guide={p === guide || undefined} disabled={!clickable} title={clickable ? t('openProfile') : undefined} onClick={() => openProfile(p)}>
                   <MatiaAvatar character={p.character} assets={app.persistence.assets} className="tab-row-avatar" />
                   <span className="tab-row-name matia-name">{p.name}</span>
                   {p.username && <span className="tab-row-nick mono">@{p.username}</span>}

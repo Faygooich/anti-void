@@ -12,6 +12,7 @@ import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace } from '../src/model/subspace';
+import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
 import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
@@ -387,6 +388,32 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         db.removeSticker(owner.id, sticker.id);
         return send(res, 200, { ok: true });
       }
+    }
+
+    // ── the tutorial: Церетэл's kiss on the player's own profile (his real account, his one picture) ──
+    if (parts[0] === 'tutorial' && parts[1] === 'kiss' && method === 'POST') {
+      const user = requireUser(req);
+      const body = await readJson(req, z.object({ lang: z.enum(['ru', 'en']) }));
+      const guide = db.userByName(GUIDE_USERNAME);
+      if (!guide || guide.id === user.id) throw new HttpError(404, 'notFound');
+      // One at a time: while one of his hangs (or lies in the archive) there, no second.
+      if (db.stickerLastPost(user.id, guide.id) !== null) return send(res, 200, { sticker: null, archived: [] });
+      if (!(await assets.has(KISS_DRAWING))) throw new HttpError(400, 'invalid');
+      const matia = db.listMatias(guide.id).find((m) => m.character.id === guide.activeMatiaId)?.character;
+      const sticker: Sticker = {
+        id: newServerId('st_'),
+        authorId: guide.id,
+        username: guide.username,
+        matiaName: matia?.name ?? '',
+        drawing: KISS_DRAWING,
+        caption: KISS_CAPTION[body.lang],
+        style: 'cut',
+        place: KISS_PLACE,
+        pinned: false,
+        createdAt: new Date().toISOString(),
+      };
+      const archived = db.addSticker(user.id, sticker);
+      return send(res, 200, { sticker, archived });
     }
 
     // ── anti-void.ru/@name: a player or a subspace ──

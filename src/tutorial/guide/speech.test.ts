@@ -15,6 +15,10 @@ describe('speak', () => {
     const b = speak('вы повышаете **ЦЕННОСТЬ** сабспейсов', 'x');
     expect(b.pieces.filter((p) => p.style === 'em').map((p) => p.text).join('')).toBe('ЦЕННОСТЬ');
     expect(b.pieces.some((p) => p.style === 'heading')).toBe(false);
+    // A note closed by a second # in the middle of the line: the rest is said.
+    const c = speak('вы повышаете **ЦЕННОСТЬ**#Особым шрифтом# сабспейсов.', 'x');
+    expect(c.pieces.filter((p) => p.style === 'heading').map((p) => p.text).join('')).toBe('ЦЕННОСТЬ');
+    expect(c.pieces.map((p) => p.text).join('')).toBe('вы повышаете ЦЕННОСТЬ сабспейсов.');
   });
 
   it('says whole capital words slower', () => {

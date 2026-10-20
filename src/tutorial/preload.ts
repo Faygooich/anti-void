@@ -1,10 +1,13 @@
-import type { AssetRepository } from '../network/assetTransfer';
+import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import { loadCereteel, loadFaces, type Face } from './guide/cereteel';
+import kissUrl from '../content/tutorial/kiss.png?url';
 
 export interface TutorialKit {
   character: CharacterData;
   faces: Partial<Record<Face, CharacterData>>;
+  /** His kiss sticker's picture, in this browser's assets (its id), or null when it would not load. */
+  kiss: string | null;
 }
 
 /**
@@ -12,7 +15,7 @@ export interface TutorialKit {
  * (and nothing stutters) while it plays: Церетэл's file and drawn faces, the fonts his bubbles use.
  * `progress` gets 0…1 as the parts arrive (the GPU warm-up of his textures is the caller's last part).
  */
-export async function preloadTutorial(assets: AssetRepository, progress: (p: number) => void): Promise<TutorialKit> {
+export async function preloadTutorial(assets: AssetStore, progress: (p: number) => void): Promise<TutorialKit> {
   let done = 0;
   const step = (w: number) => progress((done += w));
   const fonts = Promise.all([
@@ -25,6 +28,17 @@ export async function preloadTutorial(assets: AssetRepository, progress: (p: num
   step(0.45);
   const faces = await loadFaces(assets, character);
   step(0.15);
+  const kiss = await loadKiss(assets);
   await fonts;
-  return { character, faces };
+  return { character, faces, kiss };
+}
+
+/** The kiss sticker's picture, put into the local assets (it is uploaded from there when he sticks it). */
+async function loadKiss(assets: AssetStore): Promise<string | null> {
+  try {
+    const blob = await (await fetch(kissUrl)).blob();
+    return (await assets.importFile(blob, 'kiss.png', 'image')).id;
+  } catch {
+    return null;
+  }
 }

@@ -4,6 +4,8 @@ import { spotClick } from '../../tutorial/sound';
 import type { AppController } from '../../app/AppController';
 import type { MessageKey } from '../../i18n';
 import type { Guide } from './Guide';
+import { tabListPinned } from '../screens/game/PlayerTabList';
+import { GUIDE_USERNAME } from '../../tutorial/kiss';
 
 /** Thrown out of a scene when the player leaves the tutorial in the middle. */
 export class SceneCancelled extends Error {}
@@ -21,6 +23,8 @@ export interface SceneKit {
   wait(ms: number): Promise<void>;
   /** He says a line, the step goes on when it has gone. */
   say(id: LineId, onCue?: (cue: string) => void): Promise<void>;
+  /** A line he breaks off the moment `done` holds (the player did it already): on to the next one at once. */
+  sayUntil(id: LineId, done: () => boolean): Promise<void>;
   app: AppController;
   /** The pink pencil loop round an element (found again every frame); erased at the next `point` or at the end. */
   point(target: (() => Element | null) | null): void;
@@ -30,6 +34,10 @@ export interface SceneKit {
   clickOn(selector: string): Promise<void>;
   /** An invisible floor on the page (client px: the line his feet go on), for places with no plate. */
   floorAt(x: number, y: number, width: number): Element;
+  /** His own row in the Tab list (his real profile behind it), on or off. */
+  tabRow(on: boolean): void;
+  /** His kiss sticker on the player's own profile, for real (once while one hangs there): whether it stuck. */
+  kiss(): Promise<boolean>;
 }
 
 /** The first element matching `selector` whose text includes `text`. */
@@ -42,6 +50,9 @@ export const byText = (selector: string, text: string) => () => [...document.que
  */
 export async function introScene(k: SceneKit): Promise<void> {
   const g = k.guide;
+  // Nothing on the page answers from the first moment: not while it is dark, not when the light comes
+  // back and he is still on his way to the title (each scene then lets through only what he points at).
+  k.fenceTo('.tut-nothing');
   await k.dark(1, 650);
   await k.wait(700);
   // The spotlight: a switch, a flicker, on.
@@ -121,7 +132,7 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   k.point(add);
   k.fenceTo('.worlds .btn-primary');
   await g.ctrl.goTo(add(), 0.85, 'poof');
-  await k.say('matiaNew');
+  await k.sayUntil('matiaNew', () => app.screen.get().name === 'editor');
   await k.until(() => app.screen.get().name === 'editor');
   // The editor: everything in it works except leaving it.
   k.point(null);
@@ -143,36 +154,45 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
     ['part_leftArm', 'limbArm'],
     ['part_leftLeg', 'limbLeg'],
   ];
+  const hasPicture = () => !!byText('.editor-left .btn', t('replaceImage'))();
   for (const [key, line] of limbs) {
     if (onCharacter()) break;
     const label = t(key as MessageKey);
     const pill = byText('.part-pill', label);
     const selected = () => pill()?.getAttribute('aria-pressed') === 'true';
     if (!selected()) k.point(pill);
-    const said = k.say(line);
+    // On when this part has its picture, or when they go to another part (or to the character):
+    // then at once, even in the middle of his line.
+    let started = false;
+    const moved = () => onCharacter() || (started && (!selected() || hasPicture()));
+    const said = k.sayUntil(line, moved);
     await k.until(() => selected() || onCharacter());
-    if (onCharacter()) break;
+    if (onCharacter()) {
+      await said;
+      break;
+    }
+    started = true;
     k.point(byText('.editor-left .btn', t('uploadImage')));
+    await k.until(moved);
     await said;
-    // On when this part has its picture, or when they go to another part (or to the character).
-    await k.until(() => onCharacter() || !selected() || !!byText('.editor-left .btn', t('replaceImage'))());
-    if (byText('.editor-left .btn', t('replaceImage'))() && !onCharacter()) await k.wait(600);
+    if (hasPicture() && !onCharacter()) await k.wait(600);
   }
   k.point(next);
   await k.until(() => !!document.querySelector('.profile-card'));
   k.point(null);
   // The player may pick while he is still talking: listen from now on.
-  const picked = k.clickOn('.profile-card');
-  await k.say('matia6');
-  await k.say('matia7');
+  let chose = false;
+  const picked = k.clickOn('.profile-card').then(() => (chose = true));
+  await k.sayUntil('matia6', () => chose);
+  await k.sayUntil('matia7', () => chose);
   await picked;
   const name = () => document.querySelector('.editor-right input');
   k.point(name);
-  await k.say('matia8');
+  await k.sayUntil('matia8', () => app.screen.get().name !== 'editor');
   k.point(byText('.editor-bottom .btn-primary', t('saveMatia')));
   await k.until(() => app.screen.get().name !== 'editor');
   k.point(null);
-  k.fenceTo(null);
+  k.fenceTo('.tut-nothing');
   // Home: the new Матия comes out on the stage; he walks round her.
   app.home();
   await k.until(() => !!document.querySelector('.home .home-matia'));
@@ -190,6 +210,151 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   await k.say('hasMatia2');
   k.point(null);
   await flies(k);
+}
+
+/**
+ * 3. Talking. The player picks any open subspace and goes in; he shows the chat (they say something
+ * real people hear), @links, the Tab list with himself in it and his profile behind his name.
+ * Then home, onto the guestbook.
+ */
+export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): Promise<void> {
+  const g = k.guide;
+  const app = k.app;
+  // «Сёрфинг Сабспейсов».
+  const surf = byText('.home .btn-primary', t('mySubspaces'));
+  await k.until(() => !!surf());
+  await g.ctrl.goTo(surf(), 0.86);
+  k.point(surf);
+  k.fenceTo('.home .stack > .btn-primary');
+  await k.until(() => app.screen.get().name === 'worlds');
+  // «Публичные», any room, «Играть». Not «Создать новый» (that is later) or the owners' @links.
+  const pub = byText('.world-bar .segmented button', t('tab_public'));
+  await k.until(() => !!pub());
+  k.point(pub);
+  k.fenceTo('.world-bar .segmented, .world-list, .world-actions', '.world-actions > .btn:not(:first-child), .world-row .at-link');
+  await g.ctrl.goTo(document.querySelector('.worlds .h2'), 0.9, 'poof');
+  const inRoom = () => app.screen.get().name === 'game';
+  const said = k.sayUntil('social1', inRoom);
+  await k.until(() => pub()?.getAttribute('aria-pressed') === 'true' || pub()?.getAttribute('aria-checked') === 'true' || !!document.querySelector('.world-row[aria-pressed="true"]') || inRoom());
+  const play = byText('.world-actions .btn', t('play'));
+  k.point(() => (document.querySelector('.world-row[aria-pressed="true"]') ? play() : document.querySelector('.world-list')));
+  await said;
+  await k.until(() => inRoom() && !!document.querySelector('.chat'));
+  k.point(null);
+  // In the room: the chat and the Tab list work, and the room itself (walking, Space); the rest of
+  // the interface waits.
+  k.fenceTo('.chat, .tab-list');
+  await k.wait(900);
+  const chat = () => document.querySelector('.chat');
+  await g.ctrl.goTo(chat(), 0.8, 'poof');
+  await k.say('social2');
+  k.point(() => document.querySelector('.chat-input') ?? document.querySelector('.chat-open') ?? chat());
+  const mine = () => {
+    const me = app.backend.get()?.account.id;
+    return app.game?.stores.chat.get().filter((l) => l.kind === 'chat' && l.authorId === me).length ?? 0;
+  };
+  const before = mine();
+  await k.sayUntil('social3', () => mine() > before);
+  await k.until(() => mine() > before);
+  k.point(null);
+  await k.wait(500);
+  await k.say('social4');
+  await k.say('social5');
+  // Tab: the list, with him at the bottom of it; once open it stays open (pinned) while he talks.
+  k.tabRow(true);
+  const list = () => document.querySelector('.tab-list');
+  // Tab from the chat's field would only move the focus: out of it first.
+  if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.chat')) document.activeElement.blur();
+  // Watched from the first letter: a press during the line counts, pins it open and he goes on at once.
+  const opened = () => {
+    if (!list()) return false;
+    tabListPinned.set(true);
+    return true;
+  };
+  await k.sayUntil('social6', opened);
+  await k.until(opened);
+  await k.wait(300);
+  const row = () => document.querySelector('.tab-row[data-guide]');
+  await k.say('social7');
+  await g.ctrl.goTo(row(), 0.9, 'auto');
+  k.point(row);
+  // His profile: they open it from his row (maybe before he has finished), may leave him a sticker,
+  // and close it again.
+  k.fenceTo('.tab-list, [role="dialog"]');
+  const his = () => app.profile.get()?.username === GUIDE_USERNAME;
+  await k.sayUntil('social8', his);
+  await k.until(his);
+  k.point(null);
+  // The sticker's drawing and placing reach outside the page's window: nothing fenced while it is open.
+  k.fenceTo(null);
+  await k.wait(700);
+  await k.sayUntil('social9', () => !app.profile.get());
+  await k.until(() => !app.profile.get());
+  k.tabRow(false);
+  tabListPinned.set(false);
+  // Home, onto the guestbook.
+  k.fenceTo('.tut-nothing');
+  await g.ctrl.vanish();
+  app.leaveGame();
+  app.home();
+  // The guestbook's card shows once it has entries (on the site it always has): a moment to load.
+  const book = () => document.querySelector('.home .gb-preview');
+  const since = performance.now();
+  await k.until(() => !!book() || performance.now() - since > 3000);
+  await k.wait(600);
+  if (!book()) {
+    await g.ctrl.appearOn(document.querySelector('.home .title'), 0.18);
+    return;
+  }
+  await g.ctrl.appearOn(book(), 0.8);
+  await k.say('guest1');
+  await k.say('guest2');
+}
+
+/**
+ * 4. The profile. They open their own from the @nick menu, he tells them what it is, they make
+ * something of it and save; he sticks his kiss on it (a real sticker, from his account) and winks.
+ */
+export async function profileScene(k: SceneKit, t: (key: MessageKey) => string): Promise<void> {
+  const g = k.guide;
+  const app = k.app;
+  const nick = () => document.querySelector('.home .nick-menu > .link-btn');
+  const mineOpen = () => !!app.profile.get() && app.profile.get()?.username === app.backend.get()?.account.username;
+  k.point(nick);
+  k.fenceTo('.home .nick-menu');
+  await g.ctrl.goTo(nick(), 0.5);
+  const menu = () => !!document.querySelector('.nick-menu-pop') || mineOpen();
+  await k.sayUntil('profile1', menu);
+  await k.until(menu);
+  k.point(byText('.nick-menu-pop .btn', t('myProfile')));
+  // Out of the menu's way (it opens upward over the right of «Войти по @id»): onto its left end.
+  if (!mineOpen()) void g.ctrl.goTo(document.querySelector('.home .stack > .btn:not(.btn-primary)'), 0.1);
+  k.fenceTo('.nick-menu-pop .btn:first-child');
+  await k.until(() => mineOpen() && !!document.querySelector('.profile-head'));
+  k.point(null);
+  // On the page: everything in it works except closing it and «Отмена».
+  k.fenceTo('[role="dialog"], .pf-pop-bar', '.profile-close, .pf-savebar .btn-ghost');
+  await k.wait(500);
+  // On the page's own buttons, right of «Ссылка на профиль» (the top of the page may be off screen).
+  await g.ctrl.goTo(document.querySelector('.profile-actions .btn'), 0.9, 'poof');
+  await k.say('profile2');
+  await k.say('profile3');
+  const edit = byText('.profile-actions .btn', t('profileEdit'));
+  k.point(edit);
+  const editing = () => !!document.querySelector('.pf-savebar');
+  await k.sayUntil('profile4', editing);
+  await k.until(editing);
+  k.point(byText('.pf-savebar .btn-primary', t('save')));
+  // Saved: the bar goes (Отмена is fenced off, so only saving closes it).
+  await k.until(() => !editing());
+  k.point(null);
+  await k.wait(500);
+  await k.say('profile5');
+  if (await k.kiss()) {
+    await k.wait(350);
+    g.ctrl.showFace('wink', 500);
+  }
+  await k.wait(900);
 }
 
 /** «А можно завести ещё. Я вот один-» - two tiny flies of him buzz up, he shoos them - «...но меня и одного хватает.» */

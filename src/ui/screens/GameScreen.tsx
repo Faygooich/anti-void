@@ -344,6 +344,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && editor.active && mapOn && <SignalMap game={game} />}
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
+      {/* Outside the HUD: the HUD fades when idle, the list never does. */}
+      {!editor.active && <PlayerTabList game={game} />}
       <div className="hud" data-idle={quiet} data-dark={roomDark || undefined} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
           <div className="chip hud-your-matia">
@@ -362,7 +364,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         </div>
 
         {!editor.active && <PlayersPanel game={game} />}
-        {!editor.active && <PlayerTabList game={game} />}
 
         {!editor.active && !musicOpen && (
           <div className="hud-br float-in">
