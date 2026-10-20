@@ -177,18 +177,26 @@ c = await card();
 if (!c?.inside) fail('on a phone the card runs off the screen');
 await shot('07-phone-card');
 
-// The editor's menu turns the badges off (everywhere) and back on.
+// «Настройки» (Меню, so out of the editor) turn the badges off everywhere, the editor too, and back on.
+const badgesSwitch = async () => {
+  await page.evaluate(() => window.__antiVoid.game.exitEditor());
+  await sleep(600);
+  await clickText('Меню');
+  await clickText('Настройки', '.menu-pop button');
+  await sleep(400);
+  await clickText('Показывать значки', '.dialog label');
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  await clickText('Меню');
+  await clickText('Редактор');
+  await sleep(1200);
+  return page.evaluate(() => document.querySelectorAll('.info-tip').length);
+};
 await page.keyboard.press('Escape');
-await page.click('[data-editor-colors-toggle]');
-await sleep(400);
-await clickText('Показывать значки', '.editor-colors label');
-await sleep(300);
-const left = await page.evaluate(() => document.querySelectorAll('.info-tip').length);
+const left = await badgesSwitch();
 if (left !== 0) fail(`${left} badges after turning them off`);
 await shot('08-badges-off');
-await clickText('Показывать значки', '.editor-colors label');
-await sleep(300);
-if (!(await page.evaluate(() => document.querySelectorAll('.info-tip').length))) fail('the badges did not come back');
+if (!(await badgesSwitch())) fail('the badges did not come back');
 
 if (errors.length) fail(`page errors: ${errors.slice(0, 5).join(' | ')}`);
 log(process.exitCode ? 'FAILED' : 'OK');

@@ -79,12 +79,15 @@ await page.waitForFunction(() => window.__antiVoid?.screen.get().name === 'home'
 await page.evaluate(() => localStorage.removeItem('anti-void.keys'));
 
 // ── Home screen ───────────────────────────────────────────
-await clickText('Клавиши', '.link-btn');
+await clickText('Настройки', '.link-btn');
+await clickText('Клавиши', '.dialog button');
 if (!(await count('.keys-row'))) fail('home: no keys dialog');
 const up0 = await slots('Вперёд');
 if (up0?.join() !== 'W,↑') fail(`home: defaults ${up0}`);
 await shot('01-home-dialog');
-await clickText('Готово', '.dialog button');
+await page.keyboard.press('Escape');
+await sleep(300);
+await page.keyboard.press('Escape');
 await sleep(300);
 
 await page.evaluate(async () => {
@@ -102,7 +105,8 @@ if (!hint.startsWith('WASD - идти · Shift - бежать · Пробел - 
 
 // ── In the game: Menu → Keys ──────────────────────────────
 await clickText('Меню');
-await clickText('Клавиши', '.menu-pop button');
+await clickText('Настройки', '.menu-pop button');
+await clickText('Клавиши', '.dialog button');
 if (!(await count('.keys-row'))) fail('game: no keys dialog');
 
 await clickSlot('Вперёд', 0);
@@ -126,7 +130,9 @@ await rebind('Скрыть / вернуть интерфейс', 0, 'KeyH');
 await rebind('Прыжок', 1, 'Backspace'); // clears (was empty anyway)
 await rebind('Открыть чат', 0, 'KeyT');
 await shot('03-rebound');
-await clickText('Готово', '.dialog button');
+await page.keyboard.press('Escape');
+await sleep(400);
+await page.keyboard.press('Escape');
 await sleep(400);
 if (await count('.keys-row')) fail('dialog did not close');
 
@@ -186,7 +192,8 @@ log('after reload on', await page.evaluate(() => window.__antiVoid.screen.get().
 await page.goto(`${BASE}?e2e=1`);
 await page.waitForFunction(() => window.__antiVoid?.screen.get().name === 'home', { timeout: 60000 });
 {
-  await clickText('Клавиши', '.link-btn');
+  await clickText('Настройки', '.link-btn');
+  await clickText('Клавиши', '.dialog button');
   if ((await slots('Вперёд'))?.join() !== 'I,E') fail('home dialog does not show the saved keys');
   await clickText('Вернуть как было', '.dialog button');
   if ((await slots('Вперёд'))?.join() !== 'W,↑' || (await slots('Взаимодействие'))?.join() !== 'E,Enter') fail('reset did not restore');

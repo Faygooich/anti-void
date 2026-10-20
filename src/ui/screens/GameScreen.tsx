@@ -10,7 +10,6 @@ import { LiveVarsPanel, VarDefsDialog } from '../../editor/object/VarsUI';
 import { AchievementsDialog } from '../../editor/object/AchievementsUI';
 import { WindowLookDialog } from '../../editor/object/WindowLookUI';
 import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../../game/camera/wallFade';
-import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../../game/frameRate';
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
 import { PlayerTabList } from './game/PlayerTabList';
@@ -28,9 +27,8 @@ import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
 import { Button, Segmented, Select, Slider } from '../primitives/controls';
-import { LangMenu } from '../primitives/LangMenu';
 import { Dialog } from '../primitives/Dialog';
-import { KeysDialog } from '../KeysDialog';
+import { PrefsDialog } from '../PrefsDialog';
 import { canManage } from '../../types/player';
 import { AnnouncementBanner } from './game/AnnouncementBanner';
 import { ChatPanel } from './game/ChatPanel';
@@ -156,7 +154,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
   const contrast = useStore(chatContrast);
-  const fpsCap = useStore(frameRate);
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
   const pointerLocked = useStore(game.stores.pointerLocked);
@@ -166,7 +163,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const [manual, setManual] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [keysOpen, setKeysOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const binds = useStore(keybinds);
   /** The key written for an action in a hint ("E"), or "-" when it has none. */
   const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '-';
@@ -427,18 +424,11 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                       {t('hideUi')}
                       {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
                     </Button>
-                    {!touch && (
-                      <Button variant="ghost" onClick={closeMenu(() => setKeysOpen(true))}>
-                        {t('keysMenu')}
-                      </Button>
-                    )}
-                    <LangMenu inline />
+                    <Button variant="ghost" onClick={closeMenu(() => setPrefsOpen(true))}>
+                      {t('settings')}
+                    </Button>
                     <div style={{ padding: '4px 8px' }}>
                       <Slider label={t('chatContrast')} value={contrast} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={setChatContrast} />
-                    </div>
-                    <div className="stack-sm" style={{ padding: '4px 8px' }}>
-                      <span className="tiny muted">{t('frameRate')}</span>
-                      <Segmented value={fpsCap} options={FRAME_RATE_CAPS.map((c) => ({ value: c, label: t(`frameRate_${c}`) }))} onChange={setFrameRate} />
                     </div>
                     <div className="stack-sm" style={{ padding: '4px 8px' }}>
                       <Select<WallFadeMode>
@@ -558,7 +548,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}
-      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
+      <PrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       <SettingsDialog
         open={settingsOpen && isOwner}
         client={client}

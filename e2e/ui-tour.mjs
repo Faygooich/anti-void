@@ -118,8 +118,11 @@ await step('home-news-closed', async () => {
 });
 await shot('home');
 await step('home-keys-dialog', async () => {
+  await clickText('Настройки');
+  await shot('settings-dialog');
   await clickText('Клавиши');
   await shot('keys-dialog');
+  await key('Escape');
   await key('Escape');
 });
 await step('home-profile-menu', async () => {

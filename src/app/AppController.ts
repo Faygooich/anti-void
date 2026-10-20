@@ -13,6 +13,7 @@ import type { Params } from '../i18n';
 import type { MessageKey } from '../i18n/ru';
 import { characterAssetIds, createDefaultCharacter } from '../model/character';
 import { musicAssetIds, subspaceAssetIds, subspaceExitHandles } from '../model/subspace';
+import { preloadEnabled } from './preloadEnabled';
 import { Preloader } from './preloader';
 import { normalizeHandle } from '../model/handle';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, type SubspaceSort } from '../model/ranking';
@@ -1091,7 +1092,7 @@ export class AppController {
     let exitsTimer: ReturnType<typeof setTimeout> | null = null;
     const exits = () => preloader.roomsAt(subspaceExitHandles(client.state.subspace, client.room.get().handle || null));
     const start = () => {
-      if (started) return;
+      if (started || !preloadEnabled.get()) return;
       started = true;
       preloader.profilesOf(client.initialPlayers.map((p) => p.info.username));
       exits();
@@ -1107,6 +1108,13 @@ export class AppController {
       client.events.on('playerJoin', ({ player }) => started && preloader.profilesOf([player.username])),
       client.state.events.on('op', worldChanged),
       client.state.events.on('reset', worldChanged),
+      // «Включить предзагрузку» turned off drops what is queued; turned back on, it starts over.
+      preloadEnabled.subscribe(() => {
+        if (preloadEnabled.get()) return start();
+        started = false;
+        if (exitsTimer) clearTimeout(exitsTimer);
+        if (this.preloadRoom === mine) preloader.reset();
+      }),
     ];
     return () => {
       clearTimeout(startTimer);

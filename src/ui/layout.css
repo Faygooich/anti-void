@@ -2067,6 +2067,12 @@ button.matia-chip {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* «Цвета интерфейса» in «Настройки»: on a phone both rows put their swatches under the name alike. */
+@media (max-width: 480px) {
+  .prefs-colors .editor-color-row > span {
+    flex-basis: 100%;
+  }
+}
 
 /* ── drag and drop ───────────────────────────────────────────── */
 .drop-zone {

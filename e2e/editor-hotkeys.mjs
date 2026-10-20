@@ -208,6 +208,7 @@ else {
 
 await clickText('Готово');
 await clickText('Меню');
+await clickText('Настройки');
 await clickText('Клавиши');
 await sleep(600);
 await page.evaluate(() => {

@@ -10,10 +10,8 @@ import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
 import { Button } from '../primitives/controls';
-import { LangMenu } from '../primitives/LangMenu';
 import { Dialog } from '../primitives/Dialog';
-import { KeysDialog } from '../KeysDialog';
-import { touchUI } from '../../game/input/touch';
+import { PrefsDialog } from '../PrefsDialog';
 import { Icon } from '../icons';
 import { TutorialCorner } from '../tutorial/TutorialCorner';
 import { tutorialRun } from '../../tutorial/startTutorial';
@@ -156,9 +154,8 @@ export function HomeScreen() {
   const backend = useStore(app.backend);
   const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
   const latest = CHANGELOG[0]?.id;
-  const touch = useStore(touchUI);
   const tutorial = useStore(tutorialRun);
-  const [keysOpen, setKeysOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
   const [newsSeen, setNewsSeen] = useState(() => latest === undefined || changelogSeen() === latest);
   const closeNews = () => {
@@ -190,15 +187,9 @@ export function HomeScreen() {
         </div>
 
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          {!touch && (
-            <>
-              <button type="button" className="link-btn" onClick={() => setKeysOpen(true)}>
-                {t('keysMenu')}
-              </button>
-              <span className="muted">-</span>
-            </>
-          )}
-          <LangMenu />
+          <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
+            {t('settings')}
+          </button>
           {!IS_PAGES && backend && (
             <>
               <span className="muted">-</span>
@@ -226,7 +217,7 @@ export function HomeScreen() {
       <WhatsNew open={newsOpen} onClose={closeNews} />
       {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
 
-      <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
+      <PrefsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
         <div className="stack">

@@ -4,7 +4,7 @@ import { usePresence } from '../motion/usePresence';
 import { Button } from './controls';
 
 /** Each language is named in itself, whatever the interface speaks now. */
-const LANGS: readonly { value: Lang; name: string }[] = [
+export const LANGS: readonly { value: Lang; name: string }[] = [
   { value: 'ru', name: 'Русский' },
   { value: 'en', name: 'English' },
 ];

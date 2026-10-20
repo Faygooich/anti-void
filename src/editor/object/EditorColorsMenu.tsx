@@ -3,30 +3,10 @@ import { DEFAULT_EDITOR_COLORS, EDITOR_SWATCHES, editorColors, setEditorColors, 
 import { useI18n, type MessageKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
-import { Button, Toggle } from '../../ui/primitives/controls';
-import { helpBadgesShown, setHelpBadgesShown } from '../../ui/primitives/InfoTip';
+import { ColorRow } from '../../ui/primitives/ColorRow';
+import { Button } from '../../ui/primitives/controls';
 
 const MARKERS = ['object', 'spawn', 'matia', 'arrival'] as const;
-
-/** One colour: the ready-made swatches and a last, rainbow one that opens the free picker. */
-function ColorRow(props: { label: string; value: string; onChange(v: string): void }) {
-  const { t } = useI18n();
-  const { value } = props;
-  const own = !EDITOR_SWATCHES.includes(value as (typeof EDITOR_SWATCHES)[number]);
-  return (
-    <div className="editor-color-row">
-      <span className="small">{props.label}</span>
-      <div className="editor-color-swatches">
-        {EDITOR_SWATCHES.map((c) => (
-          <button key={c} type="button" className="swatch" aria-pressed={c === value} aria-label={`${props.label}: ${c}`} style={{ background: c }} onClick={() => props.onChange(c)} />
-        ))}
-        <label className="swatch swatch-own" data-on={own} title={t('editorColors_own')} style={own ? { background: value } : undefined}>
-          <input type="color" aria-label={`${props.label}: ${t('editorColors_own')}`} value={value} onChange={(e) => props.onChange(e.target.value)} />
-        </label>
-      </div>
-    </div>
-  );
-}
 
 /**
  * The editor's colours in a small card over the top of its panel: the markers in the room and the
@@ -35,7 +15,6 @@ function ColorRow(props: { label: string; value: string; onChange(v: string): vo
 export function EditorColorsMenu(props: { onClose(): void }) {
   const { t } = useI18n();
   const colors = useStore(editorColors);
-  const helpShown = useStore(helpBadgesShown);
   const ref = useRef<HTMLDivElement>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
@@ -77,20 +56,14 @@ export function EditorColorsMenu(props: { onClose(): void }) {
         <div className="stack-sm">
           <span className="h3">{t('editorColors_markers')}</span>
           {MARKERS.map((k) => (
-            <ColorRow key={k} label={t(`editorColors_${k}` as MessageKey)} value={colors[k]} onChange={(v) => set(k, v)} />
+            <ColorRow key={k} label={t(`editorColors_${k}` as MessageKey)} value={colors[k]} swatches={EDITOR_SWATCHES} onChange={(v) => set(k, v)} />
           ))}
         </div>
         <hr className="divider" />
         <div className="stack-sm">
           <span className="h3">{t('editorColors_panel')}</span>
-          <ColorRow label={t('editorColors_accent')} value={colors.accent} onChange={(v) => set('accent', v)} />
+          <ColorRow label={t('editorColors_accent')} value={colors.accent} swatches={EDITOR_SWATCHES} onChange={(v) => set('accent', v)} />
           <span className="tiny muted">{t('editorColors_panelHint')}</span>
-        </div>
-        <hr className="divider" />
-        <div className="stack-sm">
-          <span className="h3">{t('help')}</span>
-          <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
-          <span className="tiny muted">{t('helpBadgesHint')}</span>
         </div>
         <div className="row">
           <Button size="sm" variant="ghost" disabled={untouched} onClick={() => setEditorColors({ ...DEFAULT_EDITOR_COLORS })}>
