@@ -10,7 +10,7 @@ import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPopover } from './ColorPicker';
-import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
+import { DrawingDoc, type DrawingCarry, type StrokeStyle } from './DrawingDoc';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
 import { discardAsked } from './leaveGuard';
 import { PictureFrame } from './PictureFrame';
@@ -57,6 +57,10 @@ export interface DrawingEditorHandle {
   /** A clean sheet: paint, picture and history gone (after the drawing was sent). */
   reset(): void;
   isEmpty(): boolean;
+  /** Something was done since it opened (the picture it started with doesn't count). */
+  edited(): boolean;
+  /** The drawing as it is, to go on in an editor of another size (`from`). */
+  carry(): DrawingCarry;
 }
 
 /**
@@ -73,6 +77,12 @@ export const DrawingEditor = forwardRef<
     width: number;
     height: number;
     image?: File | null;
+    /** The picture it starts with under the drawing (where the history starts; the frame doesn't come up). */
+    base?: Blob | null;
+    /** A drawing from an editor of another size, stretched or cut to this one. */
+    from?: { carry: DrawingCarry; how: 'stretch' | 'crop' };
+    /** How many canvas pixels make one shown pixel (DRAWING_SCALE unless the PNG must be exactly the shown size). */
+    scale?: number;
     className?: string;
     fullscreenExtra?: ReactNode;
     /** Put away (the drawing and its history are kept): nothing on screen, no keys. */
@@ -82,7 +92,12 @@ export const DrawingEditor = forwardRef<
 >(function DrawingEditor(props, ref) {
   const { width: W, height: H } = props;
   const { t } = useI18n();
-  const [doc] = useState(() => new DrawingDoc(W * DRAWING_SCALE, H * DRAWING_SCALE, DRAWING_SCALE));
+  const [doc] = useState(() => {
+    const scale = props.scale ?? DRAWING_SCALE;
+    const d = new DrawingDoc(W * scale, H * scale, scale);
+    if (props.from) d.adopt(props.from.carry, props.from.how);
+    return d;
+  });
   const state = useStore(doc.state);
   const settings = useStore(drawSettings);
   const touch = useStore(touchUI);
@@ -132,13 +147,14 @@ export const DrawingEditor = forwardRef<
     },
     [doc, W],
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Mounted again with the same canvas (React's Strict Mode in development): show the drawing on it again.
+    if (view.current) doc.attach(view.current);
+    return () => {
       resize.current?.disconnect();
       doc.dispose();
-    },
-    [doc],
-  );
+    };
+  }, [doc]);
   const scale = shownWidth / W;
   /** The form's row (tools + canvas): its width and how wide the canvas may get in it. */
   const [row, setRow] = useState({ width: 0, stageMax: Infinity });
@@ -163,7 +179,11 @@ export const DrawingEditor = forwardRef<
   onEmptyChange.current = props.onEmptyChange;
   useEffect(() => onEmptyChange.current?.(state.empty), [state.empty]);
 
-  useImperativeHandle(ref, () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty() }), [doc]);
+  useImperativeHandle(
+    ref,
+    () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty(), edited: () => doc.state.get().canUndo || doc.state.get().canRedo, carry: () => doc.carry() }),
+    [doc],
+  );
 
   /** A picture (a file, a drop, a paste) goes under the drawing, and the frame comes up to place it. */
   const addPicture = useCallback(
@@ -181,6 +201,16 @@ export const DrawingEditor = forwardRef<
   useEffect(() => {
     if (props.image) addPicture(props.image);
   }, [props.image, addPicture]);
+  useEffect(() => {
+    if (!props.base) return;
+    let alive = true;
+    void createImageBitmap(props.base)
+      .then((bmp) => alive && doc.putBase(bmp))
+      .catch(() => alive && setPictureBad(true));
+    return () => {
+      alive = false;
+    };
+  }, [props.base, doc]);
   // The frame goes when the picture does (undone, taken away).
   useEffect(() => {
     if (!state.picture) setPictureMode(false);

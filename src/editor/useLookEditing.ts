@@ -12,25 +12,29 @@ import { inspectImage } from './imageValidation';
 export function useLookEditing(assets: AssetStore): LookEditing {
   const app = useApp();
   const [uploading, setUploading] = useState(false);
+  const takeImage = async (file: File) => {
+    setUploading(true);
+    try {
+      const info = await inspectImage(file);
+      if (!info.ok) {
+        if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
+        else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
+        else app.notify('imageUnreadable', undefined, 'error');
+        return null;
+      }
+      const meta = await assets.importFile(file, file.name, 'image');
+      return { id: meta.id, pixelated: Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE };
+    } finally {
+      setUploading(false);
+    }
+  };
   return {
     uploading,
+    assets,
+    takeImage,
     async pickImage() {
       const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-      if (!file) return null;
-      setUploading(true);
-      try {
-        const info = await inspectImage(file);
-        if (!info.ok) {
-          if (info.reason === 'tooBig') app.notify('fileTooBig', { mb: Math.round(MAX_IMAGE_BYTES / 1024 / 1024) }, 'error');
-          else if (info.reason === 'tooLarge') app.notify('imageTooLarge', { max: MAX_IMAGE_SIDE }, 'error');
-          else app.notify('imageUnreadable', undefined, 'error');
-          return null;
-        }
-        const meta = await assets.importFile(file, file.name, 'image');
-        return { id: meta.id, pixelated: Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE };
-      } finally {
-        setUploading(false);
-      }
+      return file ? takeImage(file) : null;
     },
     async pickFont() {
       const file = await pickFile('.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2');

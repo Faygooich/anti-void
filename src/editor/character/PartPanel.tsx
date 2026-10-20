@@ -8,6 +8,7 @@ import type { SpriteSheet } from '../../types/assets';
 import type { BodyPartData, BodyPartId, CharacterData, FrameState } from '../../types/character';
 import { FRAME_STATES } from '../../types/character';
 import { DropZone } from '../../ui/dnd';
+import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
@@ -184,6 +185,12 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
                   {part.sprite.assetId ? t('replaceImage') : t('uploadImage')}
                 </Button>
+                <DrawButton
+                  disabled={busy}
+                  fixed={{ w: part.sprite.frameWidth, h: part.sprite.frameHeight }}
+                  base={{ assets, assetId: part.sprite.frameCount === 1 ? part.sprite.assetId : null }}
+                  onFile={(f) => void uploadFile(f)}
+                />
                 {part.sprite.assetId && (
                   <Button size="sm" variant="ghost" onClick={() => setSprite({ assetId: null, frameCount: 1 })}>
                     {t('removeImage')}

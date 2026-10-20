@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { LookParts } from '../../model/look';
+import type { AssetStore } from '../../storage/AssetStore';
+import { DrawButton } from '../drawing/DrawDialog';
 import { fontRefAsset, PANEL_STYLES, type FontRef } from '../../model/profile';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { fontStack, FONT_GROUPS, loadPreset } from '../profile/fonts';
@@ -18,6 +20,10 @@ export type Picked = { id: string; pixelated: boolean };
 /** Where a look's pictures and fonts come from. */
 export interface LookEditing {
   pickImage(): Promise<Picked | null>;
+  /** Takes a picture made here (a drawing) the way a picked file is taken. */
+  takeImage(file: File): Promise<Picked | null>;
+  /** Where the pictures are kept: the drawing editor starts on the one there is. */
+  assets: AssetStore | null;
   /** Picks a font file of your own: its asset id. */
   pickFont(): Promise<string | null>;
   uploading: boolean;
@@ -74,6 +80,14 @@ export function BackgroundControls<T extends LookParts>(props: LookProps<T>) {
             >
               {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
             </Button>
+            <DrawButton
+              disabled={editing.uploading}
+              base={editing.assets ? { assets: editing.assets, assetId: bg.asset } : undefined}
+              onFile={async (file) => {
+                const picked = await editing.takeImage(file);
+                if (picked) patch({ asset: picked.id, pixelated: picked.pixelated });
+              }}
+            />
           </div>
           <span className="tiny muted">{w('profileBgHint')}</span>
           {bg.asset && <Toggle label={t('profilePixelated')} checked={bg.pixelated} onChange={(v) => patch({ pixelated: v })} />}
@@ -200,6 +214,14 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
         >
           {img.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
+        <DrawButton
+          disabled={editing.uploading}
+          base={editing.assets ? { assets: editing.assets, assetId: img.asset } : undefined}
+          onFile={async (file) => {
+            const picked = await editing.takeImage(file);
+            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated });
+          }}
+        />
         {img.asset && (
           <Button size="sm" variant="ghost" onClick={() => patchImage({ asset: null })}>
             {t('remove')}

@@ -2037,6 +2037,12 @@ div.pf-image-frame {
   font: inherit;
   cursor: pointer;
 }
+/* The pencil in the corner of «+ Добавить»: draws a picture instead of choosing one. */
+.pf-image-add-wrap > .draw-open-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
 .pf-pop-block {
   width: min(300px, calc(100vw - 40px));
 }

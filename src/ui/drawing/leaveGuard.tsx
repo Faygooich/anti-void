@@ -11,6 +11,11 @@ let asking = 0;
 export function discardAsked(): boolean {
   return asking > 0;
 }
+/** Another question of the kind is open (a card over the editor): the editors leave the keys alone until it is answered. */
+export function askingNow(): () => void {
+  asking++;
+  return () => void asking--;
+}
 
 /**
  * Guards leaving a form with something unsent in it. `unsent()` says what would be lost right

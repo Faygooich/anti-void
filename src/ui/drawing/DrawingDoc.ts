@@ -51,6 +51,14 @@ interface Snapshot {
   under: Underlay | null;
 }
 
+/** A drawing taken out of one canvas to go into another of a different size (see `carry`, `adopt`). */
+export interface DrawingCarry {
+  width: number;
+  height: number;
+  art: HTMLCanvasElement;
+  under: Underlay | null;
+}
+
 /** Edits of the same kind this close together are one step (a slider being dragged). */
 const MERGE_MS = 1000;
 
@@ -437,6 +445,36 @@ export class DrawingDoc {
     const w = image.width * k;
     const h = image.height * k;
     return { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h, opacity, smooth };
+  }
+
+  /** The picture there was before the drawing began, fitted inside: where the history starts, not a step of it. */
+  putBase(image: ImageBitmap): void {
+    this.underlay = this.placed(image, 'fit', 1, true);
+    this.changed();
+  }
+
+  /** The paint and the picture as they are, to go into a canvas of another size. */
+  carry(): DrawingCarry {
+    const art = canvas(this.width, this.height);
+    context(art).drawImage(this.art, 0, 0);
+    return { width: this.width, height: this.height, art, under: this.underlay && { ...this.underlay } };
+  }
+
+  /**
+   * Takes in a drawing from a canvas of another size: stretched to this one, or kept as it was
+   * and cut down (or given room) evenly on every side. Where the history starts, not a step of it.
+   */
+  adopt(from: DrawingCarry, how: 'stretch' | 'crop'): void {
+    const kx = how === 'stretch' ? this.width / from.width : 1;
+    const ky = how === 'stretch' ? this.height / from.height : 1;
+    const dx = how === 'stretch' ? 0 : (this.width - from.width) / 2;
+    const dy = how === 'stretch' ? 0 : (this.height - from.height) / 2;
+    const g = context(this.art);
+    g.clearRect(0, 0, this.width, this.height);
+    g.drawImage(from.art, dx, dy, from.width * kx, from.height * ky);
+    const u = from.under;
+    this.underlay = u && { ...u, x: u.x * kx + dx, y: u.y * ky + dy, w: u.w * kx, h: u.h * ky };
+    this.changed();
   }
 
   /** A picture put under the drawing (in place of any before), fitted inside: one step. */

@@ -13,6 +13,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
+import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, NumberField, Section, Select, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
@@ -217,6 +218,7 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
               {busy ? t('imageProcessing') : obj.sprite.assetId ? t('replaceImage') : t('uploadImage')}
             </Button>
+            <DrawButton disabled={busy} base={{ assets, assetId: obj.sprite.assetId }} onFile={(f) => void uploadFile(f)} />
             {obj.sprite.assetId && !busy && (
               <Button size="sm" variant="ghost" onClick={() => void applySprite(obj.id, { ...obj.sprite, assetId: null, frameCount: 1 }, {}, update, assets)}>
                 {t('removeImage')}

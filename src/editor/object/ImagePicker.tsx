@@ -3,6 +3,7 @@ import { MAX_IMAGE_BYTES } from '../../config/character';
 import { useI18n } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import { DropZone } from '../../ui/dnd';
+import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, Note } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { inspectImage } from '../imageValidation';
@@ -46,6 +47,7 @@ export function ImagePicker(props: { assetId: string | null; onChange(id: string
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
               {busy ? t('imageProcessing') : assetId ? t('replaceImage') : t('uploadImage')}
             </Button>
+            <DrawButton disabled={busy} base={{ assets, assetId }} onFile={(f) => void uploadFile(f)} />
             {assetId && !busy && (
               <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
                 {t('removeImage')}

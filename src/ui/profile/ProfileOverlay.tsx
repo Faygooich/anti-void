@@ -26,6 +26,7 @@ import { FrameGuide } from './guides';
 import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
 import { useLookTheme } from '../looks/LookTheme';
 import { backgroundStyle, panelVars, themeVars } from './looks';
+import { DrawButton } from '../drawing/DrawDialog';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon, type IconName } from '../icons';
@@ -138,7 +139,11 @@ export function ProfileOverlay() {
   const pickImage = async (): Promise<Picked | null> => {
     if (!app.persistence) return null;
     const file = await pickFile('image/png,image/webp,image/jpeg,image/gif');
-    if (!file) return null;
+    return file ? takeImage(file) : null;
+  };
+  /** Takes a picture file (a picked one or a drawing): its asset id, and pixel art when it is small. */
+  const takeImage = async (file: File): Promise<Picked | null> => {
+    if (!app.persistence) return null;
     setUploading(true);
     try {
       const info = await inspectImage(file);
@@ -178,7 +183,7 @@ export function ProfileOverlay() {
     }
   };
 
-  const editing: Editing | null = draft ? { onChange: setDraft, pickImage, pickFont, uploading } : null;
+  const editing: Editing | null = draft ? { onChange: setDraft, pickImage, takeImage, assets: app.persistence?.assets ?? null, pickFont, uploading } : null;
 
   return (
     <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
@@ -766,6 +771,11 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
     const picked = await editing.pickImage();
     if (picked) apply(picked);
   };
+  const draw = (apply: (picked: Picked) => void) => async (file: File) => {
+    const picked = await editing.takeImage(file);
+    if (picked) apply(picked);
+  };
+  const base = (assetId: string | null) => (editing.assets ? { assets: editing.assets, assetId } : undefined);
   return (
     <div className="stack-sm">
       <span className="h3">{t('profileSecAvatar')}</span>
@@ -773,6 +783,7 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))}>
           {profile.avatar.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
+        <DrawButton disabled={editing.uploading} base={base(profile.avatar.asset)} onFile={draw(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))} />
         {profile.avatar.asset && (
           <Button size="sm" variant="ghost" onClick={() => patch('avatar', { asset: null })}>
             {t('profileUseMatia')}
@@ -803,6 +814,7 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))}>
           {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
+        <DrawButton disabled={editing.uploading} base={base(profile.frame.asset)} onFile={draw(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))} />
         {profile.frame.asset && (
           <Button size="sm" variant="ghost" onClick={() => patch('frame', { asset: null })}>
             {t('remove')}
@@ -1249,6 +1261,14 @@ function RoomCard(
                 >
                   {room.cover ? t('profileReplacePicture') : t('profilePickPicture')}
                 </Button>
+                <DrawButton
+                  disabled={editing.uploading}
+                  base={editing.assets ? { assets: editing.assets, assetId: room.cover } : undefined}
+                  onFile={async (file) => {
+                    const picked = await editing.takeImage(file);
+                    if (picked) await setCover(picked.id);
+                  }}
+                />
                 {room.cover && (
                   <Button size="sm" variant="ghost" onClick={() => void setCover(null)}>
                     {t('remove')}
@@ -1685,9 +1705,18 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
           </figure>
         ))}
         {editing && block.images.length < IMAGES_MAX && (
-          <button type="button" className="pf-image pf-image-add" disabled={editing.uploading} onClick={() => void add()}>
-            + {t('profileImageAdd')}
-          </button>
+          <div className="pf-image pf-image-add-wrap">
+            <button type="button" className="pf-image-add" disabled={editing.uploading} onClick={() => void add()}>
+              + {t('profileImageAdd')}
+            </button>
+            <DrawButton
+              disabled={editing.uploading}
+              onFile={async (file) => {
+                const picked = await editing.takeImage(file);
+                if (picked) setBlock({ ...block, images: [...block.images, { asset: picked.id, caption: '', pixelated: picked.pixelated }] });
+              }}
+            />
+          </div>
         )}
       </div>
       {shown !== null && block.images[shown] && (

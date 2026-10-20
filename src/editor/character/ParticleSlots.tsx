@@ -4,6 +4,7 @@ import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
 import { DropZone } from '../../ui/dnd';
+import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { inspectImage } from '../imageValidation';
@@ -45,6 +46,7 @@ function Slot(props: { k: ParticleKey; assetId: string | null; assets: AssetStor
       <Button size="sm" onClick={() => void choose()}>
         {t('chooseFile')}
       </Button>
+      <DrawButton base={{ assets: props.assets, assetId: props.assetId }} onFile={(f) => void take(f)} />
       {props.assetId && (
         <Button size="sm" variant="ghost" aria-label={t('particleReset')} title={t('particleReset')} onClick={() => props.onChange(null)}>
           <Icon name="close" />

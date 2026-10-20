@@ -12,6 +12,7 @@ import { AchievementField } from './AchievementsUI';
 import { WindowLookField } from './WindowLookUI';
 import type { WindowLook } from '../../model/look';
 import { DropZone } from '../../ui/dnd';
+import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
@@ -62,6 +63,7 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
         <Button size="sm" onClick={() => void choose()}>
           {t('chooseFile')}
         </Button>
+        {props.accept === 'image' && <DrawButton base={{ assets: props.assets, assetId: props.value }} onFile={(f) => void take(f)} />}
         {props.value && (
           <Button size="sm" variant="ghost" onClick={() => props.onChange(null)}>
             <Icon name="close" />
