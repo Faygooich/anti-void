@@ -923,6 +923,8 @@ export class AppController {
     const offKicked = client.events.on('kicked', (reason) => {
       // The link is closed now: its silence is no news any more.
       stopWatchdog();
+      // Our own Blinkie: the next room took us in, so the server showed us out of this one. The portal goes on.
+      if (reason === 'elsewhere' && this.portalling) return;
       this.notify(`kicked_${reason}` as MessageKey, undefined, 'error');
       // A banned account is signed out everywhere: its session is gone.
       if (reason === 'account') {

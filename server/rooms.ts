@@ -137,7 +137,22 @@ export class RoomRegistry {
       this.db.playEnd(stay);
       live.stays.delete(userId);
     }
-    for (const userId of inside) if (!live.stays.has(userId)) live.stays.set(userId, this.db.playStart(userId, id));
+    for (const userId of inside) {
+      if (live.stays.has(userId)) continue;
+      live.stays.set(userId, this.db.playStart(userId, id));
+      this.leaveOtherRooms(userId, id);
+    }
+  }
+
+  /**
+   * One account is in one subspace on the whole server. A Blinkie connects the next room before
+   * the old link closes, and a lost close frame would keep the account counted there until the
+   * silence sweep: so entering a room shows it out of every other one at once (another tab too).
+   */
+  private leaveOtherRooms(userId: string, id: string): void {
+    for (const [otherId, other] of this.rooms) {
+      if (otherId !== id && other.authority.hasPlayer(userId)) other.authority.kick(userId, 'elsewhere');
+    }
   }
 
   private endStays(live: LiveRoom): void {
@@ -145,7 +160,7 @@ export class RoomRegistry {
     live.stays.clear();
   }
 
-  /** The subspaces each account is inside right now (usually one; several tabs can make more). */
+  /** The subspace each account is inside right now (one at most: see leaveOtherRooms). */
   whereIsEveryone(): Map<string, LivePlace[]> {
     const out = new Map<string, LivePlace[]>();
     for (const live of this.rooms.values()) {
