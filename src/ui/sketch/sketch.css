@@ -47,6 +47,10 @@ html.sketchy {
 .sketchy :is(.pf-theme, .look-theme) .h3 {
   color: inherit;
 }
+/* Same for the Матии's names in a profile: the text colour chosen in the editor, not the ink. */
+.sketchy :is(.pf-theme, .look-theme) .matia-name {
+  color: inherit;
+}
 
 /* ── the outline ──────────────────────────────────────────────── */
 /* Zero specificity: a class that positions its element (fixed, absolute) wins. */
