@@ -8,7 +8,7 @@ import type { CharacterData } from '../../types/character';
 import type { MenuButton } from '../../types/interaction';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
-import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
+import { ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
 import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Dialog } from '../../ui/primitives/Dialog';
@@ -31,7 +31,8 @@ type Target =
 /** The «Вид окон» window is open, for this. */
 export const windowLookDialog = new Store<Target | null>(null);
 
-const TABS = ['background', 'colors', 'panels', 'fonts'] as const;
+// No «Фон»: a window is one of the look's panels, as a profile's block is, not its background.
+const TABS = ['colors', 'panels', 'fonts'] as const;
 type Tab = (typeof TABS)[number];
 
 /** The room's window look, kept up to date. */
@@ -61,12 +62,12 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
   const room = useRoomWindowLook(props.game);
   const editing = useLookEditing(props.assets);
   const [draft, setDraft] = useState<WindowLook | null>(null);
-  const [tab, setTab] = useState<Tab>('background');
+  const [tab, setTab] = useState<Tab>('colors');
   const [fontField, setFontField] = useState<WindowFontField>('title');
   useEffect(() => {
     const roomLook = props.game.session.client.state.subspace.windowLook ?? null;
     setDraft(target?.kind === 'step' ? target.look : target?.kind === 'achievement' ? (target.achievement.look ?? null) : roomLook);
-    setTab('background');
+    setTab('colors');
   }, [target, props.game]);
   const close = () => windowLookDialog.set(null);
   const save = () => {
@@ -115,7 +116,6 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
           <>
             <Segmented<Tab> value={tab} onChange={setTab} options={TABS.map((value) => ({ value, label: t(`wlTab_${value}`) }))} />
             <div className="wl-controls scroll">
-              {tab === 'background' && <BackgroundControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
               {tab === 'colors' && <ColorsControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
               {tab === 'panels' && <PanelControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
               {tab === 'fonts' && (

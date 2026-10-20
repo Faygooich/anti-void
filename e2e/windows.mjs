@@ -108,10 +108,10 @@ await clickText('Полный', '.editor-mode button');
 await placeRecipe(page, 'cafe');
 await sleep(1500);
 const counter = await byName('Стойка');
-await page.evaluate(`(() => { const c = ${C}; c.setVar('кафе_открыто', true); })()`).catch(() => undefined);
+await page.evaluate(`(() => { const c = ${C}; c.setVar('state', 'Открыто'); })()`).catch(() => undefined);
 
 // ── the room's look: the window, the game's look first ──
-await clickText('Вид окон');
+await page.click('.object-panel button[aria-label="Вид окон"]');
 await sleep(800);
 await shot('01-dialog-game-look', '.dialog');
 await clickText('Настроить свой вид');

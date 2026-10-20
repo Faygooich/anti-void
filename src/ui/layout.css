@@ -1365,42 +1365,28 @@ textarea.input.input-compact.ach-desc {
 .sketchy .ach-card.card {
   --sk-r: 22px;
 }
-/* An achievement's card in a look: the badge on one of its panels, a font per text. */
+/* An achievement's card in a look: the card one of its panels, the badge on another, a font per text. */
 .ach-card.look-theme {
   color: var(--pf-text);
 }
-.ach-plate.lt-panel,
-.pf-ach-plate.lt-panel {
+.ach-plate.lt-panel {
   flex: none;
   display: grid;
   padding: 6px;
 }
-.ach-plate .ach-badge,
-.pf-ach-plate .pf-ach-badge {
+.ach-plate .ach-badge {
   background: transparent;
 }
-.ach-card.look-theme .ach-card-name,
-.pf-ach.look-theme .pf-ach-name {
+.ach-card.look-theme .ach-card-name {
   font-family: var(--pf-font-title, var(--font-heading));
 }
-.ach-card.look-theme .ach-card-desc,
-.pf-ach.look-theme .pf-ach-desc {
+.ach-card.look-theme .ach-card-desc {
   font-family: var(--pf-font-text, var(--font));
   color: inherit;
 }
-.ach-card.look-theme .ach-card-caption,
-.pf-ach.look-theme .pf-ach-date {
+.ach-card.look-theme .ach-card-caption {
   font-family: var(--pf-font-buttons, var(--font));
   color: color-mix(in srgb, var(--pf-text) 62%, transparent);
-}
-/* In a profile: its own little card, nothing of the page's outline under it. */
-.pf-ach.look-theme {
-  --sk-fill-mask: none;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: transparent;
-  color: var(--pf-text);
 }
 .ach-card-text {
   display: flex;
@@ -2814,8 +2800,8 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .prompt-keys {
   align-self: flex-end;
 }
-/* A window with the room's look (or its step's): the background inside the drawn outline, the
-   buttons and the answer field as the look's panels, a font for each text. */
+/* A window with the room's look (or its step's): the window one of the look's panels, as a
+   profile's block is, the buttons and the answer field panels too, a font for each text. */
 .prompt-card.look-theme {
   color: var(--pf-text);
 }

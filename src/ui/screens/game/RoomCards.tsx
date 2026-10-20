@@ -36,23 +36,25 @@ export function AchievementCards(props: { game: GameSession; assets: AssetStore 
 }
 
 /**
- * One achievement's card, in its look (its own, or the room's, sent with it): the background
- * under the card, the badge on one of the look's panels, a font for the name, the line and the
- * caption. Without a look it is the interface's own card.
+ * One achievement's card, in its look (its own, or the room's, sent with it): the card is one of
+ * the look's panels, as a profile's block is, the badge on another, a font for the name, the line
+ * and the caption. Without a look it is the interface's own card. The profile shows the same card
+ * with the day it was earned under it.
  */
-export function AchievementCardView(props: { achievement: Achievement; assets: AssetStore; still?: boolean }) {
+export function AchievementCardView(props: { achievement: Achievement; assets: AssetStore; still?: boolean; date?: string }) {
   const { t } = useI18n();
   const a = props.achievement;
   const theme = useLookTheme(a.look, props.assets);
   const badge = <AchievementBadge assets={props.assets} achievement={a} size={52} />;
   return (
-    <div {...theme?.root} className={`ach-card card${props.still ? '' : ' float-in'}${theme ? ` ${theme.root.className}` : ''}`} role="status">
-      {theme?.layers}
+    // A new element when the look comes or goes: the drawn outline of the plain card must not stay on a panel.
+    <div key={theme ? 'look' : 'plain'} {...theme?.root} className={`ach-card${theme ? ` ${theme.root.className} lt-panel` : ' card'}${props.still ? '' : ' float-in'}`} role={props.still ? undefined : 'status'}>
       {theme ? <span className="ach-plate lt-panel">{badge}</span> : badge}
       <div className="ach-card-text">
         <span className="small muted ach-card-caption">{t('achEarned')}</span>
         <strong className="h2 ach-card-name">{a.name}</strong>
         {a.description && <span className="small ach-card-desc">{a.description}</span>}
+        {props.date && <span className="small muted ach-card-caption">{props.date}</span>}
       </div>
     </div>
   );

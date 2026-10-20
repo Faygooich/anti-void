@@ -24,7 +24,7 @@ import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fo
 import { AvatarPicture, frameExtra } from './AvatarPicture';
 import { FrameGuide } from './guides';
 import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
-import { useLookTheme } from '../looks/LookTheme';
+import { AchievementCardView } from '../screens/game/RoomCards';
 import { backgroundStyle, panelVars, themeVars } from './looks';
 import { DrawButton } from '../drawing/DrawDialog';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
@@ -1508,30 +1508,11 @@ function StatsBlockView(props: BlocksProps & { block: StatsBlock }) {
   );
 }
 
-/** An achievement's badge: its picture, or the first letter of its name. */
-function AchievementBadge(props: { assets: AssetStore; image: string | null; pixelated: boolean; name: string }) {
-  const url = useAssetUrl(props.assets, props.image);
-  return (
-    <span className="pf-ach-badge" aria-hidden>
-      {url ? <img src={url} alt="" draggable={false} data-pixelated={props.pixelated || undefined} /> : props.name.slice(0, 1).toUpperCase()}
-    </span>
-  );
-}
-
-/** One earned achievement: a small card in the look its room gave it (or a plain row from before looks). */
+/** One earned achievement: the very card it came in at the top of the screen (in the look its room gave it), the day under it. */
 function AchievementRow(props: { achievement: EarnedAchievement; assets: AssetStore; off: boolean; date: string; children?: React.ReactNode }) {
-  const a = props.achievement;
-  const theme = useLookTheme(a.look, props.assets);
-  const badge = <AchievementBadge assets={props.assets} image={a.image} pixelated={a.pixelated} name={a.name} />;
   return (
-    <li {...theme?.root} className={`pf-ach${theme ? ` ${theme.root.className}` : ''}`} data-off={props.off || undefined}>
-      {theme?.layers}
-      {theme ? <span className="pf-ach-plate lt-panel">{badge}</span> : badge}
-      <div className="pf-ach-text">
-        <strong className="pf-ach-name">{a.name}</strong>
-        {a.description && <span className="pf-caption tiny pf-muted pf-ach-desc">{a.description}</span>}
-        <span className="pf-caption tiny pf-muted pf-ach-date">{props.date}</span>
-      </div>
+    <li className="pf-ach" data-off={props.off || undefined}>
+      <AchievementCardView achievement={props.achievement} assets={props.assets} date={props.date} still />
       {props.children}
     </li>
   );

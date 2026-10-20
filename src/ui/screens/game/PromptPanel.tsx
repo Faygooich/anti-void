@@ -118,12 +118,12 @@ function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: strin
       {props.face ? <img src={props.face} alt="" /> : props.initial}
     </span>
   );
-  // With a look the buttons and the answer field are its panels.
+  // With a look the window is one of its panels, as a profile's block is, and so are the buttons and the answer field.
   const plate = theme ? ' lt-panel' : '';
 
   return (
-    <div {...theme?.root} className={`prompt-card card${preview ? '' : ' float-in'}${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={title || prompt.text}>
-      {theme?.layers}
+    // A new element when the look comes or goes: the drawn outline of the plain card must not stay on a panel.
+    <div key={theme ? 'look' : 'plain'} {...theme?.root} className={`prompt-card${theme ? ` ${theme.root.className}${plate}` : ' card'}${preview ? '' : ' float-in'}`} role="dialog" aria-label={title || prompt.text}>
       <div className="row prompt-head">
         {title ? <h2 className="h2 grow prompt-title">{title}</h2> : <span className="grow" />}
         <Button variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={close}>

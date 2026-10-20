@@ -1465,13 +1465,15 @@ input.pf-inline {
 
 /* ── panel styles ───────────────────────────────────────── */
 .pf-theme[data-panel-blur='off'] .pf-panel,
-.look-theme[data-panel-blur='off'] .lt-panel {
+.look-theme[data-panel-blur='off'] .lt-panel,
+.look-theme[data-panel-blur='off'].lt-panel {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 /* Pixel: square, a thick border drawn as four shadows, so every corner is one pixel step in. */
 .pf-theme[data-panel-style='pixel'] .pf-panel,
-.look-theme[data-panel-style='pixel'] .lt-panel {
+.look-theme[data-panel-style='pixel'] .lt-panel,
+.look-theme[data-panel-style='pixel'].lt-panel {
   --pf-px: max(var(--pf-border-w, 0px), 4px);
   --pf-px-c: var(--pf-border-c, var(--pf-text));
   border: 0;
@@ -1486,7 +1488,8 @@ input.pf-inline {
 }
 /* Retro window: a raised bevel and a title bar over the block's heading. */
 .pf-theme[data-panel-style='retro'] .pf-panel,
-.look-theme[data-panel-style='retro'] .lt-panel {
+.look-theme[data-panel-style='retro'] .lt-panel,
+.look-theme[data-panel-style='retro'].lt-panel {
   border-radius: 0;
   border: 2px solid;
   border-color: color-mix(in srgb, #fff 85%, var(--pf-panel)) color-mix(in srgb, #000 70%, var(--pf-panel)) color-mix(in srgb, #000 70%, var(--pf-panel)) color-mix(in srgb, #fff 85%, var(--pf-panel));
@@ -1502,7 +1505,8 @@ input.pf-inline {
 }
 /* Notebook: a squared sheet with a red margin line. */
 .pf-theme[data-panel-style='notebook'] .pf-panel,
-.look-theme[data-panel-style='notebook'] .lt-panel {
+.look-theme[data-panel-style='notebook'] .lt-panel,
+.look-theme[data-panel-style='notebook'].lt-panel {
   background:
     linear-gradient(90deg, transparent 34px, rgba(214, 84, 84, 0.5) 34px, rgba(214, 84, 84, 0.5) 35px, transparent 35px),
     repeating-linear-gradient(0deg, color-mix(in srgb, var(--pf-accent) 22%, transparent) 0 1px, transparent 1px 22px),
@@ -1513,7 +1517,8 @@ input.pf-inline {
 }
 /* Outline: only a line, the background shows through. */
 .pf-theme[data-panel-style='outline'] .pf-panel,
-.look-theme[data-panel-style='outline'] .lt-panel {
+.look-theme[data-panel-style='outline'] .lt-panel,
+.look-theme[data-panel-style='outline'].lt-panel {
   background: transparent;
   border-width: max(var(--pf-border-w, 0px), 2px);
   backdrop-filter: none;
@@ -1521,7 +1526,8 @@ input.pf-inline {
 }
 /* No panels: the text right on the background. */
 .pf-theme[data-panel-style='none'] .pf-panel,
-.look-theme[data-panel-style='none'] .lt-panel {
+.look-theme[data-panel-style='none'] .lt-panel,
+.look-theme[data-panel-style='none'].lt-panel {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -1530,7 +1536,8 @@ input.pf-inline {
 }
 /* A 9-slice picture of your own around every panel: corners kept, edges stretched or repeated. */
 .pf-theme[data-panel-image] .pf-panel,
-.look-theme[data-panel-image] .lt-panel {
+.look-theme[data-panel-image] .lt-panel,
+.look-theme[data-panel-image].lt-panel {
   border-radius: 0;
   clip-path: none;
   border-style: solid;
@@ -2361,58 +2368,27 @@ div.pf-image-frame {
   font-family: var(--pf-font-name, var(--font));
   font-weight: 600;
 }
+/* Each one is the card it came in at the top of the screen, at that card's size. */
 .pf-ach-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .pf-ach {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: calc(var(--pf-radius, 14px) * 0.6);
-  background: color-mix(in srgb, var(--pf-text, var(--ink)) 5%, transparent);
+  position: relative;
+  width: min(420px, 100%);
   min-width: 0;
 }
-.pf-ach-badge {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--pf-text, var(--ink)) 8%, transparent);
-  font-family: var(--font-heading);
-  font-size: 20px;
-  overflow: hidden;
-}
-.pf-ach-badge img {
+.pf-ach .ach-card {
   width: 100%;
-  height: 100%;
-  object-fit: contain;
 }
-.pf-ach-badge img[data-pixelated] {
-  image-rendering: pixelated;
+.pf-ach .ach-card.card {
+  color: var(--ink);
 }
-.pf-ach-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-.pf-ach-name {
-  line-height: 1.25;
-  overflow-wrap: break-word;
-}
-.pf-ach-date {
-  margin-top: 2px;
-  opacity: 0.8;
-}
-.pf-ach-eye {
+.pf-ach > .pf-ach-eye {
   display: inline-flex;
   align-items: center;
   gap: 4px;

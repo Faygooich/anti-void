@@ -107,7 +107,7 @@ await clickText('Полный', '.editor-mode button');
 await placeRecipe(page, 'cafe');
 await sleep(1500);
 const counter = await byName('Стойка');
-await page.evaluate(`(() => { const c = ${C}; c.setVar('кафе_открыто', true); })()`).catch(() => undefined);
+await page.evaluate(`(() => { const c = ${C}; c.setVar('state', 'Открыто'); })()`).catch(() => undefined);
 
 
 // ── the room's look: night, pixel panels, a Press Start title ──
@@ -168,7 +168,7 @@ await sleep(600);
 // ── earned: the coffee card in its own look, the guest card in the room's ──
 await clickText('Готово');
 await sleep(1000);
-await page.evaluate(`(() => { const c = ${C}; c.setPlayerVar(c.selfId, 'капучино_всего', 9); })()`);
+await page.evaluate(`(() => { const c = ${C}; c.setPlayerVar(c.selfId, 'cappuccinos', 9); })()`);
 await sleep(500);
 await page.evaluate((id) => window.__antiVoid.screen.get().session.client.interact(id, 'interact'), counter.id);
 await page.waitForSelector('.prompt-card', { timeout: 10000 });
@@ -201,7 +201,7 @@ await clickText('Сохранить', '.pf-savebar button');
 await sleep(2500);
 await page.evaluate(() => document.querySelector('[data-block="achievements"]')?.scrollIntoView({ block: 'center' }));
 await sleep(1500);
-const rows = await page.evaluate(() => [...document.querySelectorAll('.pf-ach')].map((r) => ({ name: r.querySelector('.pf-ach-name')?.textContent, style: r.dataset.panelStyle ?? null })));
+const rows = await page.evaluate(() => [...document.querySelectorAll('.pf-ach')].map((r) => ({ name: r.querySelector('.ach-card-name')?.textContent, style: r.querySelector('.ach-card')?.dataset.panelStyle ?? null })));
 log('profile rows', JSON.stringify(rows));
 if (rows.find((r) => r.name === 'Выпил 10 капучино')?.style !== 'retro' || rows.find((r) => r.name === 'Первый визит')?.style !== 'pixel') fail('the profile rows do not carry their looks');
 await shot('06-profile-block', '[data-block="achievements"]');
