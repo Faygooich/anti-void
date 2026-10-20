@@ -21,6 +21,7 @@ import { Button, Segmented } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { debounce } from '../../utils/timing';
 import { inspectImage } from '../imageValidation';
+import { DeleteConfirm, askDelete } from './DeleteConfirm';
 import { EditorColorsMenu } from './EditorColorsMenu';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { LAMP_SPRITE, lampSprite } from './lampSprite';
@@ -285,10 +286,11 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     selectWhenMade(copy.id);
   };
 
-  const remove = (id: string) => {
-    client.deleteObject(id);
-    game.select(null);
-  };
+  const remove = (o: SubspaceObject) =>
+    askDelete(`«${o.name}»`, false, () => {
+      client.deleteObject(o.id);
+      game.select(null);
+    });
 
   const replay = (redo: boolean) => {
     const done = redo ? client.history.redo() : client.history.undo();
@@ -335,7 +337,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       } else if (!mod && (code === 'Delete' || code === 'Backspace') && selected) {
         e.preventDefault();
         // A locked object goes only by its «Удалить» button, never by a stray key.
-        if (!e.repeat && !selected.locked) act.remove(selected.id);
+        if (!e.repeat && !selected.locked) act.remove(selected);
       } else if (!mod && code === 'Escape' && game.stores.editor.get().selectedId) {
         game.select(null);
       }
@@ -464,6 +466,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         </Button>
       </div>
       {colorsOpen && <EditorColorsMenu onClose={() => setColorsOpen(false)} />}
+      <DeleteConfirm />
       {transform.on && !touch && (
         <div className="stack-sm editor-transform float-in">
           <div className="row">
@@ -573,7 +576,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <Icon name="copy" /> {t('duplicate')}
             </Button>
             <span className="grow" />
-            <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => remove(draft.id)}>
+            <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => remove(draft)}>
               <Icon name="trash" /> {t('deleteObject')}
             </Button>
           </div>

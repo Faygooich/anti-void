@@ -10,6 +10,7 @@ import { useStore } from '../../ui/hooks';
 import { Button, NumberField, Section, TextField, Toggle } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
 import { useCoordMarkers } from './useCoordMarkers';
+import { askDelete } from './DeleteConfirm';
 import { withLock } from './ObjectTabs';
 
 /** How long to wait for the authority to confirm a regrouping before giving up on selecting the result. */
@@ -83,12 +84,15 @@ export function leaveGroup(game: GameSession, obj: SubspaceObject): void {
   sendChanged(client, [ungrouped(obj), ...leftovers(client.state.subspace.objects, new Set([obj.id]))]);
 }
 
-function deleteAll(game: GameSession, ids: readonly string[]): void {
-  const client = game.session.client;
-  client.history.together(() => {
-    for (const id of ids) client.deleteObject(id);
+/** Deletes the objects (as one step back), asking first unless the player turned that off; `what` names them in the question. */
+function deleteAll(game: GameSession, ids: readonly string[], what: string): void {
+  askDelete(what, ids.length > 1, () => {
+    const client = game.session.client;
+    client.history.together(() => {
+      for (const id of ids) client.deleteObject(id);
+    });
+    game.select(null);
   });
-  game.select(null);
 }
 
 function duplicateAll(game: GameSession, group: GroupInfo): void {
@@ -165,7 +169,7 @@ export function MultiPanel(props: { game: GameSession; ids: readonly string[] })
         <Button size="sm" onClick={() => game.select(null)}>
           {t('groupDeselect')}
         </Button>
-        <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, ids)}>
+        <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, ids, countObjects(t, lang, ids.length))}>
           {t('deletePicked')}
         </Button>
       </div>
@@ -306,7 +310,7 @@ export function GroupForm(props: { game: GameSession; group: GroupInfo }) {
         <Button size="sm" title="Ctrl+D" onClick={() => duplicateAll(game, group)}>
           {t('duplicate')}
         </Button>
-        <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, group.members.map((o) => o.id))}>
+        <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, group.members.map((o) => o.id), `«${group.name}»`)}>
           {t('groupDelete')}
         </Button>
       </div>
@@ -316,9 +320,11 @@ export function GroupForm(props: { game: GameSession; group: GroupInfo }) {
 
 /** Keys for groups: Ctrl+G groups what is picked, Ctrl+Shift+G takes the open group apart; Ctrl+D, Delete and Esc for a group or several objects. */
 export function useGroupKeys(game: GameSession, active: boolean): void {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const base = useRef(t('groupBaseName'));
   base.current = t('groupBaseName');
+  const countRef = useRef((n: number) => countObjects(t, lang, n));
+  countRef.current = (n: number) => countObjects(t, lang, n);
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
@@ -346,7 +352,7 @@ export function useGroupKeys(game: GameSession, active: boolean): void {
         e.preventDefault();
         // Locked objects stay: they go only by a «Удалить» button.
         const loose = ids.filter((id) => !objects.find((o) => o.id === id)?.locked);
-        if (!e.repeat && loose.length) deleteAll(game, loose);
+        if (!e.repeat && loose.length) deleteAll(game, loose, group && loose.length === ids.length ? `«${group.name}»` : countRef.current(loose.length));
       } else if (!mod && e.code === 'Escape' && !editor.placing) {
         game.select(null);
       }

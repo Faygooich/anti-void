@@ -122,10 +122,21 @@ o = await objects();
 if (o.find((b) => b.id === 'o_box')?.x !== 2.5) fail(`Ctrl+Shift+Z did not redo: ${JSON.stringify(o)}`);
 log('undo/redo ok');
 
-// Delete, then Ctrl+Z brings it back under the same id.
+// Delete asks first: Esc keeps the object, Delete again and Enter deletes it; Ctrl+Z brings it back under the same id.
+const asked = () => page.evaluate(() => document.querySelector('[data-delete-confirm] h2')?.textContent ?? null);
 await combo('Delete');
+const question = await asked();
+if (!question?.includes('Удалить «')) fail(`Delete did not ask first: ${question}`);
+if (!(await objects()).some((b) => b.id === 'o_box')) fail('Delete deleted before the answer');
+await shot('01b-delete-asks');
+await combo('Escape');
+if (await asked()) fail('Esc did not close the question');
+if (!(await objects()).some((b) => b.id === 'o_box')) fail('Esc on the question deleted the object');
+if ((await selected()) !== 'o_box') fail('Esc on the question let go of the object');
+await combo('Delete');
+await combo('Enter');
 o = await objects();
-if (o.some((b) => b.id === 'o_box')) fail('Delete did not delete');
+if (o.some((b) => b.id === 'o_box')) fail('Delete + Enter did not delete');
 if ((await selected()) !== null) fail('the deleted object stays selected');
 await combo('Control', 'KeyZ');
 o = await objects();

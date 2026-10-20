@@ -4,17 +4,22 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { ColorRow } from '../../ui/primitives/ColorRow';
-import { Button } from '../../ui/primitives/controls';
+import { Button, Toggle } from '../../ui/primitives/controls';
+import { helpBadgesShown, setHelpBadgesShown } from '../../ui/primitives/InfoTip';
+import { confirmDelete, setConfirmDelete } from './DeleteConfirm';
 
 const MARKERS = ['object', 'spawn', 'matia', 'arrival'] as const;
 
 /**
- * The editor's colours in a small card over the top of its panel: the markers in the room and the
- * panel's accent. The room stays clickable meanwhile, so the new colours can be seen at work.
+ * The editor's settings in a small card over the top of its panel: the markers in the room, the
+ * panel's accent, the question before deleting and the «i» badges (also in «Настройки»). The room
+ * stays clickable meanwhile, so the new colours can be seen at work.
  */
 export function EditorColorsMenu(props: { onClose(): void }) {
   const { t } = useI18n();
   const colors = useStore(editorColors);
+  const askFirst = useStore(confirmDelete);
+  const helpShown = useStore(helpBadgesShown);
   const ref = useRef<HTMLDivElement>(null);
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
@@ -48,7 +53,7 @@ export function EditorColorsMenu(props: { onClose(): void }) {
     <div ref={ref} className="editor-colors card float-in" role="dialog" aria-label={t('editorColors')}>
       <div className="sk-scroll editor-colors-body">
         <div className="row">
-          <strong className="small grow">{t('editorColors')}</strong>
+          <span className="grow" />
           <Button variant="ghost" size="sm" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={props.onClose}>
             <Icon name="close" />
           </Button>
@@ -69,6 +74,12 @@ export function EditorColorsMenu(props: { onClose(): void }) {
           <Button size="sm" variant="ghost" disabled={untouched} onClick={() => setEditorColors({ ...DEFAULT_EDITOR_COLORS })}>
             {t('editorColors_reset')}
           </Button>
+        </div>
+        <hr className="divider" />
+        <div className="stack-sm">
+          <Toggle label={t('confirmDeleteSetting')} checked={askFirst} onChange={setConfirmDelete} />
+          <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
+          <span className="tiny muted">{t('helpBadgesHint')}</span>
         </div>
       </div>
     </div>

@@ -240,7 +240,14 @@ o = await objects();
 if (o.some((b) => b.group?.id === copyId)) fail('Ctrl+Shift+G left marks');
 e = await editor();
 if (e.multi?.length !== 3) fail(`after ungrouping the objects are not picked: ${JSON.stringify(e)}`);
+// It asks once for all three; «Больше не спрашивать» turns the question off for good.
 await combo('Delete');
+const question = await page.evaluate(() => document.querySelector('[data-delete-confirm] h2')?.textContent);
+if (question !== 'Удалить 3 объекта?') fail(`the question for three: ${question}`);
+await page.evaluate(() => document.querySelector('[data-delete-confirm] .toggle input')?.click());
+await page.evaluate(() => document.querySelector('[data-delete-confirm] .btn-quiet-danger')?.click());
+await sleep(800);
+if ((await page.evaluate(() => localStorage.getItem('anti-void.confirmDelete'))) !== 'off') fail('«Больше не спрашивать» did not stick');
 o = await objects();
 if (o.length !== 4) fail(`Delete on three picked: ${o.length} left`);
 await combo('Control', 'KeyZ');
