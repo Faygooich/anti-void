@@ -15,7 +15,8 @@ import { outlinePath } from '../sketch/handDrawn';
 import { CornerPill, PILL_D } from './CornerPill';
 import { GuideLayer, type Guide } from './Guide';
 import { CrossIcon, SpeakerIcon } from './PenIcons';
-import { introScene, matiaScene, profileScene, SceneCancelled, socialScene, worldScene, type SceneKit } from './scenes';
+import { finalScene, introScene, matiaScene, profileScene, SceneCancelled, socialScene, worldScene, type SceneKit } from './scenes';
+import { RoomVisit } from '../../tutorial/guide/roomVisit';
 import { blockAlways, clickOn, fence, OFF_IN_TUTORIAL, pencilLoop, until } from './stageTools';
 import './tutorial.css';
 
@@ -126,6 +127,10 @@ function Stage(props: { nick: string }) {
       point: (target) => {
         props_.current.loop?.();
         props_.current.loop = target ? pencilLoop(target) : null;
+        // A short screen (a phone): what to press may be below the edge - brought into view.
+        const el = target?.();
+        const r = el?.getBoundingClientRect();
+        if (el && r && (r.bottom > innerHeight || r.top < 0)) el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
       },
       fenceTo: (allowed, except) => {
         props_.current.fence?.();
@@ -144,6 +149,14 @@ function Stage(props: { nick: string }) {
       tabRow: (on) => {
         const c = kitRef.current?.character;
         tabListGuide.set(on && c ? { id: 'tutorial-guide', name: t('tutorialGuideName'), username: GUIDE_USERNAME, role: 'guest', isSelf: false, character: c } : null);
+      },
+      visitRoom: () => {
+        const game = app.game;
+        const c = kitRef.current?.character;
+        return game && c && app.screen.get().name === 'game' ? new RoomVisit(game, app.persistence.assets, c) : null;
+      },
+      chatNote: (kind, who) => {
+        app.game?.stores.chat.update((lines) => [...lines, { id: `tut-${kind}-${Date.now()}`, kind: 'system', system: kind, name: '', username: '', authorId: '', text: who, at: Date.now() }]);
       },
       kiss: async () => {
         const b = app.backend.get();
@@ -171,7 +184,10 @@ function Stage(props: { nick: string }) {
       await socialScene(k, (key) => t(key));
       await profileScene(k, (key) => t(key));
       await worldScene(k, (key) => t(key));
+      await finalScene(k);
       clearProps();
+      // Gone through: the cap circle goes, «Пройти туториал снова» stays in «Аккаунт».
+      endTutorial(true);
     })().catch((e: unknown) => {
       clearProps();
       if (!(e instanceof SceneCancelled)) console.error(e);
@@ -214,14 +230,17 @@ function Stage(props: { nick: string }) {
     return () => removeEventListener('keydown', key, true);
   }, [guide, phase, dark.level]);
 
-  // In a room the corner circles go under the top-left panel (the Матия, the room's @id and name).
+  // In a room the corner circles go under the top-left panel (the Матия, the room's @id and name),
+  // and on a phone under the chat too (it sits there, under that panel).
   const screen = useStore(app.screen);
   const [cornerTop, setCornerTop] = useState<number | null>(null);
   useEffect(() => {
     if (screen.name !== 'game') return setCornerTop(null);
     const measure = () => {
       const hud = document.querySelector('.hud-tl')?.getBoundingClientRect();
-      setCornerTop(hud && hud.height > 0 ? Math.round(hud.bottom + 12) : null);
+      const chat = document.querySelector('.touch .chat')?.getBoundingClientRect();
+      const left = [hud, chat].filter((r): r is DOMRect => !!r && r.height > 0 && r.left < 120);
+      setCornerTop(left.length ? Math.round(Math.max(...left.map((r) => r.bottom)) + 12) : null);
     };
     measure();
     const id = setInterval(measure, 400);

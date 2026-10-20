@@ -7,7 +7,9 @@ import type { Guide } from './Guide';
 import { tabListPinned } from '../screens/game/PlayerTabList';
 import { GUIDE_USERNAME } from '../../tutorial/kiss';
 import { setEditorMode } from '../../editor/object/editorMode';
+import { touchUI } from '../../game/input/touch';
 import type { SubspaceObject } from '../../types/subspace';
+import type { RoomVisit } from '../../tutorial/guide/roomVisit';
 
 /** Thrown out of a scene when the player leaves the tutorial in the middle. */
 export class SceneCancelled extends Error {}
@@ -40,6 +42,10 @@ export interface SceneKit {
   tabRow(on: boolean): void;
   /** His kiss sticker on the player's own profile, for real (once while one hangs there): whether it stuck. */
   kiss(): Promise<boolean>;
+  /** Him in the room the player is in, drawn by the game itself (the finale); null outside a room. */
+  visitRoom(): RoomVisit | null;
+  /** A quiet note in the room's chat, only for this player («@cereteel вышел»). */
+  chatNote(kind: 'joined' | 'left', who: string): void;
 }
 
 /** The first element matching `selector` whose text includes `text`. */
@@ -245,10 +251,15 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
   k.point(null);
   // In the room: the chat and the Tab list work, and the room itself (walking, Space); the rest of
   // the interface waits.
-  k.fenceTo('.chat, .tab-list');
+  // On a phone the Tab list opens from its chip in the top right.
+  const tabChip = () => document.querySelector('.hud-tr .chip[title]');
+  k.fenceTo(touchUI.get() ? '.chat, .tab-list, .hud-tr .chip[title]' : '.chat, .tab-list');
   await k.wait(900);
   const chat = () => document.querySelector('.chat');
-  await g.ctrl.goTo(chat(), 0.8, 'poof');
+  // On its top when there is room above it; else (a phone's chat high on the screen) under it.
+  const c = chat()?.getBoundingClientRect();
+  const above = !c || c.top > 150;
+  await g.ctrl.goTo(above ? chat() : k.floorAt(c.left + c.width * 0.8, c.bottom + 130, 80), 0.8, 'poof');
   await k.say('social2');
   k.point(() => document.querySelector('.chat-input') ?? document.querySelector('.chat-open') ?? chat());
   const mine = () => {
@@ -256,7 +267,7 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
     return app.game?.stores.chat.get().filter((l) => l.kind === 'chat' && l.authorId === me).length ?? 0;
   };
   const before = mine();
-  await k.sayUntil('social3', () => mine() > before);
+  await k.sayUntil(touchUI.get() ? 'social3Touch' : 'social3', () => mine() > before);
   await k.until(() => mine() > before);
   k.point(null);
   await k.wait(500);
@@ -273,8 +284,10 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
     tabListPinned.set(true);
     return true;
   };
-  await k.sayUntil('social6', opened);
+  if (touchUI.get()) k.point(tabChip);
+  await k.sayUntil(touchUI.get() ? 'social6Touch' : 'social6', opened);
   await k.until(opened);
+  k.point(null);
   await k.wait(300);
   const row = () => document.querySelector('.tab-row[data-guide]');
   await k.say('social7');
@@ -444,7 +457,10 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
     const o = objects().find((x) => x.id === id);
     return !o || pose(o) !== first;
   };
-  await k.sayUntil('world5', moved);
+  // On a phone there is no Ctrl+Z: the arrow back in the panel, ringed while he says so.
+  if (touchUI.get()) k.point(() => document.querySelector('.editor-tools > .btn:first-child'));
+  await k.sayUntil(touchUI.get() ? 'world5Touch' : 'world5', moved);
+  k.point(null);
   await k.until(moved);
   await k.wait(500);
   // The full mode: shown, and they may look in.
@@ -455,6 +471,43 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
   k.fenceTo('body', '.editor-tools > .btn:last-child');
   await k.until(() => !editing());
   k.point(null);
+}
+
+/**
+ * 6. The end. He comes out of a point in their room and sits there among their things like a Матия
+ * of theirs, says goodbye, and goes «Пуф!» - the cap hangs in the air half a second longer.
+ */
+export async function finalScene(k: SceneKit): Promise<void> {
+  const g = k.guide;
+  // Their room is theirs again: the camera turns, the Матия walks (the rest of the interface waits).
+  k.fenceTo('canvas.world');
+  k.point(null);
+  if (g.ctrl.visible) await g.ctrl.vanish();
+  await k.wait(500);
+  const visit = k.visitRoom();
+  if (!visit) {
+    // Not in a room after all: the goodbye where he is.
+    await g.ctrl.appearOn(document.querySelector('.h2, .title'), 0.5);
+    for (const id of ['final1', 'final2', 'final3', 'final4'] as const) await k.say(id);
+    await g.ctrl.vanishLeavingCap(500);
+    return;
+  }
+  try {
+    g.ctrl.onPop?.(true);
+    await visit.appear();
+    g.ctrl.follow = () => visit.frame();
+    await k.wait(700);
+    for (const id of ['final1', 'final2', 'final3', 'final4'] as const) await k.say(id);
+    await k.wait(300);
+    // The last «Пуф!» there in the room, like a Матия's, the cap left hanging; and in the chat he
+    // has left, like any player.
+    g.ctrl.onPop?.(false);
+    await visit.vanish(500);
+    k.chatNote('left', `@${GUIDE_USERNAME}`);
+  } finally {
+    g.ctrl.follow = null;
+    visit.dispose();
+  }
 }
 
 /** «А можно завести ещё. Я вот один-» - two tiny flies of him buzz up, he shoos them - «...но меня и одного хватает.» */

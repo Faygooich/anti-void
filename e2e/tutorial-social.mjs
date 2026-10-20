@@ -9,7 +9,9 @@ import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5221/';
-const OUT = process.env.OUT ?? 'e2e/out/tutorial-social';
+// PHONE=1: a phone's screen and the touch interface (taps instead of / and Tab, the arrow back for Ctrl+Z).
+const PHONE = process.env.PHONE === '1';
+const OUT = process.env.OUT ?? (PHONE ? 'e2e/out/tutorial-phone' : 'e2e/out/tutorial-social');
 mkdirSync(OUT, { recursive: true });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -29,7 +31,7 @@ log('firefox up, pid', browser.process()?.pid);
 const errors = [];
 const page = await browser.newPage();
 page.on('pageerror', (e) => errors.push(e.message));
-await page.setViewport({ width: Number(process.env.VW ?? 1280), height: Number(process.env.VH ?? 800), deviceScaleFactor: 1 });
+await page.setViewport(PHONE ? { width: Number(process.env.VW ?? 844), height: Number(process.env.VH ?? 390), deviceScaleFactor: 2 } : { width: Number(process.env.VW ?? 1280), height: Number(process.env.VH ?? 800), deviceScaleFactor: 1 });
 const app = (fn, ...a) => page.evaluate(fn, ...a);
 const shot = async (name, wait = 0) => {
   await sleep(wait);
@@ -95,12 +97,23 @@ const waitLoop = async (sel, ms = 20000) => {
 };
 /** A real click at the middle of the element (goes through the fence like the player's would). */
 const press = async (sel) => {
-  const r = await app((s) => document.querySelector(s)?.getBoundingClientRect().toJSON(), sel);
+  // (A phone's short screen: brought into view first, as a finger would scroll.)
+  const r = await app((s) => {
+    const e = document.querySelector(s);
+    const out = (r) => r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth;
+    if (e && out(e.getBoundingClientRect())) e.scrollIntoView({ block: 'center' });
+    return e?.getBoundingClientRect().toJSON();
+  }, sel);
   if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   await sleep(300);
 };
 const pressText = async (sel, text) => {
-  const r = await app((s, t) => [...document.querySelectorAll(s)].find((e) => e.textContent.includes(t))?.getBoundingClientRect().toJSON(), sel, text);
+  const r = await app((s, t) => {
+    const e = [...document.querySelectorAll(s)].find((x) => x.textContent.includes(t));
+    const r0 = e?.getBoundingClientRect();
+    if (e && (r0.top < 0 || r0.bottom > innerHeight)) e.scrollIntoView({ block: 'center' });
+    return e?.getBoundingClientRect().toJSON();
+  }, sel, text);
   if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   await sleep(300);
   return !!r;
@@ -108,6 +121,8 @@ const pressText = async (sel, text) => {
 
 try {
   await page.goto(`${BASE}?e2e=1`);
+  // The dev server's own module: the same store the game reads.
+  if (PHONE) await page.waitForFunction(() => window.__antiVoid, { timeout: 120000 }).then(() => app(async () => (await import('/src/game/input/touch.ts')).touchUI.set(true)));
   await waitScreen('auth');
   const n = Date.now() % 100000;
 
@@ -162,18 +177,33 @@ try {
   check(true, 'in the room');
 
   // ── the chat ──
-  check(await hurryTo('Нажмите /', 30000), '«Нажмите / и скажите что-нибудь» (the real chat key)');
-  await shot('4-chat', 800);
-  await page.keyboard.press('/');
+  if (PHONE) {
+    check(await hurryTo('Нажмите сюда и скажите', 30000), 'phone: «Нажмите сюда и скажите что-нибудь»');
+    check(await waitLoop('.chat-open', 8000) || (await loopOn('.chat-input')), 'phone: the loop on the chat');
+    await shot('4-chat', 800);
+    await press('.chat-open');
+  } else {
+    check(await hurryTo('Нажмите /', 30000), '«Нажмите / и скажите что-нибудь» (the real chat key)');
+    await shot('4-chat', 800);
+    await page.keyboard.press('/');
+  }
   await sleep(400);
   await page.keyboard.type('Церетэл милашка');
   await page.keyboard.press('Enter');
   check(await hurryTo('Я услышал', 15000), 'something said: «Я услышал...»');
-  check(await hurryTo('Зажмите Tab', 30000), '«Зажмите Tab.»');
-  await page.keyboard.down('Tab');
-  await sleep(500);
-  await page.keyboard.up('Tab');
-  await sleep(400);
+  if (PHONE) {
+    check(await hurryTo('Нажмите сюда.', 30000), 'phone: «Нажмите сюда.» for the list');
+    check(await waitLoop('.hud-tr .chip[title]', 8000), 'phone: the loop on the list’s chip');
+    await shot('4b-chip', 300);
+    await press('.hud-tr .chip[title]');
+    await sleep(400);
+  } else {
+    check(await hurryTo('Зажмите Tab', 30000), '«Зажмите Tab.»');
+    await page.keyboard.down('Tab');
+    await sleep(500);
+    await page.keyboard.up('Tab');
+    await sleep(400);
+  }
   check(await app(() => !!document.querySelector('.tab-list')), 'the Tab list stays open after Tab is let go');
   await page.waitForFunction(() => document.querySelector('.guide-text')?.textContent.startsWith('Это все, кто тут'), { timeout: 1500 }).then(() => check(true, 'Tab pressed mid-line: he goes on to the next line at once'), () => check(false, 'Tab pressed mid-line: he goes on to the next line at once'));
   await app(() => document.querySelector('.hud')?.setAttribute('data-idle', 'true'));
@@ -249,7 +279,7 @@ try {
   await press('.world-actions > .btn:nth-child(2)');
   await page.waitForFunction(() => document.querySelector('[role="dialog"] input'), { timeout: 5000 });
   await press('[role="dialog"] input');
-  await page.keyboard.type('Мой сон');
+  await page.keyboard.type(`Мой сон ${n}`);
   await sleep(600);
   await pressText('[role="dialog"] .btn', 'Создать и войти');
   await waitScreen('game');
@@ -269,6 +299,7 @@ try {
   await pressText('.object-panel .profile-card', 'Лампа');
   await page.waitForFunction(() => window.__antiVoid.game.session.client.state.subspace.objects.length > 0, { timeout: 10000 });
   check(await hurryTo('Двигайте, крутите', 20000), 'something added: «Двигайте, крутите...»');
+  if (PHONE) check(await app(() => window.__said.some((x) => x.includes('вот стрелка назад'))) && (await loopOn('.editor-tools > .btn:first-child')), 'phone: «...вот стрелка назад» with the loop on it');
   await shot('14-added', 600);
   // Turned (as the gizmo or «Место» would do it).
   await app(() => {
@@ -285,6 +316,46 @@ try {
   await page.waitForFunction(() => !window.__antiVoid.game.stores.editor.get().active, { timeout: 10000 });
   check(true, '«Готово» leaves the editor');
   await shot('16-done', 600);
+
+  // ── stage 7: the end, in their room ──
+  check(await hurryTo('Вот и всё', 20000), '«Вот и всё. Дальше вы как-нибудь сами.»');
+  await shot('17-in-room', 300);
+  check(await app(() => !window.__guideStage.ctrl.visible && !!window.__guideStage.ctrl.follow), 'he sits in the room itself (the page layer only carries his bubbles)');
+  // Their room is theirs: the camera turns, the Матия walks, while he talks.
+  const camBefore = await app(() => window.__antiVoid.game.engine.camera.position.toArray().map((v) => v.toFixed(2)).join());
+  await page.mouse.move(200, 300);
+  await page.mouse.down();
+  await page.mouse.move(420, 300, { steps: 8 });
+  await page.mouse.up();
+  await sleep(400);
+  check(await app((b) => window.__antiVoid.game.engine.camera.position.toArray().map((v) => v.toFixed(2)).join() !== b, camBefore), 'the camera turns during the finale');
+  const me = () => app(() => {
+    const p = window.__antiVoid.game.player;
+    return `${p.x.toFixed(2)},${p.z.toFixed(2)}`;
+  });
+  const at = await me();
+  await page.keyboard.down('KeyD');
+  await sleep(700);
+  await page.keyboard.up('KeyD');
+  await sleep(300);
+  check((await me()) !== at, 'and the Матия walks');
+  await shot('17b-walked', 0);
+  check(await hurryTo('Сладких снов', 30000), `«Сладких снов, ${nick}.»`);
+  check(await app((n) => window.__said.some((x) => x === `Сладких снов, ${n}.`), nick), 'the nick without @');
+  // The last «Пуф!»: frames of the cap left hanging.
+  await page.waitForFunction(() => !document.querySelector('.guide-bubble'), { timeout: 15000 }).catch(() => {});
+  for (let i = 0; i < 8; i++) await shot(`18-puff-${i}`, 120);
+  await page.waitForFunction(() => !document.querySelector('.tut-exit'), { timeout: 15000 });
+  check(await app(() => window.__antiVoid.game.stores.chat.get().some((l) => l.kind === 'system' && l.system === 'left' && l.text === '@cereteel')), 'the chat says he has left, like a player');
+  await shot('18z-left', 0);
+  check(await app(() => localStorage.getItem(`anti-void.tutorial.${window.__antiVoid.backend.get().account.id}`) === 'done'), 'the tutorial is marked as gone through');
+  await app(() => window.__antiVoid.leaveGame());
+  await waitScreen('worlds');
+  await app(() => window.__antiVoid.home());
+  await waitScreen('home');
+  await sleep(800);
+  check(await app(() => !document.querySelector('.tut-cap-circle') && !document.querySelector('.tut-invite')), 'home: no cap circle and no invitation any more');
+  await shot('19-home-after', 0);
 } catch (e) {
   failed += 1;
   log('ERROR', e.message);

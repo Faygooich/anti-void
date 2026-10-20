@@ -238,6 +238,41 @@ export class GuideController {
     });
   }
 
+  /**
+   * «Пуф!» for the last time: he goes into a point and his cap stays hanging where it was for
+   * `hangMs`, then it is gone too (shrinking in a blink).
+   */
+  async vanishLeavingCap(hangMs = 500): Promise<void> {
+    // The renderer keeps its parts to itself; the hat's mesh is copied as it is drawn this moment
+    // (same picture, same place) and left in the air while he goes.
+    const hat = (this.renderer as unknown as { nodes: Record<'hat', { mesh: THREE.Mesh }> }).nodes.hat.mesh;
+    let cap: THREE.Mesh | null = null;
+    if (hat.visible && !this.capOff) {
+      hat.updateWorldMatrix(true, false);
+      cap = new THREE.Mesh(hat.geometry, hat.material);
+      hat.matrixWorld.decompose(cap.position, cap.quaternion, cap.scale);
+      cap.renderOrder = hat.renderOrder;
+      this.engine.scene.add(cap);
+      this.capOff = true;
+    }
+    await this.vanish();
+    if (!cap) return;
+    await new Promise((r) => setTimeout(r, hangMs));
+    const from = cap.scale.clone();
+    const t0 = performance.now();
+    await new Promise<void>((done) => {
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / 150);
+        cap!.scale.copy(from).multiplyScalar(Math.max(0.001, 1 - k));
+        if (k < 1) requestAnimationFrame(step);
+        else done();
+      };
+      step();
+    });
+    this.engine.scene.remove(cap);
+    this.capOff = false;
+  }
+
   /** Stands there at once (no animation): for the demo and for coming back to a screen. */
   placeOn(el: Element | null, at = 0.5): void {
     this.cancel();
@@ -544,7 +579,14 @@ export class GuideController {
     return this.where();
   }
 
+  /**
+   * Somewhere else he is drawn meanwhile (the finale's visit in the room): his bubbles follow that.
+   * Null: himself, here.
+   */
+  follow: (() => GuideFrame) | null = null;
+
   private where(): GuideFrame {
+    if (this.follow) return this.follow();
     if (!this.shown || !this.renderer.root.visible) return { head: null, box: null };
     const head = this.toScreen(this.renderer.handles().headTop);
     const feet = this.toScreen(this.pos);

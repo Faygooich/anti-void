@@ -3,6 +3,7 @@
  * press (the colour of Церетэл's hair), and a fence that lets the player press only that while he
  * waits (the exit and sound circles and his bubble always work).
  */
+import { prefersReducedMotion } from '../motion/spring';
 
 /** Takes of the loop drawn by hand, and how many a second it steps between them (a sketch's boil). */
 const TAKES = 3;
@@ -42,6 +43,7 @@ const SVG = 'http://www.w3.org/2000/svg';
  * all the way round, then boiling between its takes. Returns the eraser.
  */
 export function pencilLoop(target: () => Element | null): () => void {
+  const still = prefersReducedMotion();
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'tut-loop');
   svg.setAttribute('aria-hidden', 'true');
@@ -65,7 +67,8 @@ export function pencilLoop(target: () => Element | null): () => void {
       svg.setAttribute('width', String(w));
       svg.setAttribute('height', String(h));
       svg.setAttribute('viewBox', `-4 -4 ${w + 8} ${h + 8}`);
-      const take = Math.floor(((now - born) / 1000) * BOIL_FPS) % TAKES;
+      // Reduced motion: one take, still.
+      const take = still ? 0 : Math.floor(((now - born) / 1000) * BOIL_FPS) % TAKES;
       const key = `${Math.round(w)}x${Math.round(h)}:${take}`;
       if (key !== drawn) {
         drawn = key;

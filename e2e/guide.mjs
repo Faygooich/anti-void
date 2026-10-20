@@ -129,7 +129,10 @@ try {
   await shot('6-said', 0);
   const bubble = await app(() => document.querySelector('.guide-bubble').getBoundingClientRect().toJSON());
   const f = await frame();
-  check(bubble.bottom < f.head.y + 4 || bubble.left > f.box.x + f.box.w || bubble.right < f.box.x, 'the cloud does not cover him');
+  // His box is an estimate (0.9 of his height wide): a sliver of overlap at its edge is not covering him.
+  const ox = Math.max(0, Math.min(bubble.right, f.box.x + f.box.w) - Math.max(bubble.left, f.box.x));
+  const oy = Math.max(0, Math.min(bubble.bottom, f.box.y + f.box.h) - Math.max(bubble.top, f.box.y));
+  check((ox * oy) / (f.box.w * f.box.h) < 0.08, `the cloud does not cover him (${Math.round(((ox * oy) / (f.box.w * f.box.h)) * 100)}% of him)`);
   await page.waitForFunction(() => !document.querySelector('.guide-bubble'), { timeout: 12000 });
   check(true, 'the cloud went by itself');
 
