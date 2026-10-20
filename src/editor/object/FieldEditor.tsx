@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react';
 import { LIMITS } from '../../model/schemas';
-import { ObjectRefField, SignalsContext, SuggestField } from './LogicPickers';
+import { collectHuds } from '../../model/varUsage';
+import { ObjectRefField, SignalsContext, SuggestField, useRoomObjects } from './LogicPickers';
 import { EditorGameContext, MenuButtonsField, VarNameField, VarRefField } from './VarsUI';
 import { useI18n } from '../../i18n';
 import type { FieldSpec } from '../../interaction/fields';
@@ -184,7 +185,23 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <AchievementFieldIn label={label} value={String(current ?? '')} onChange={set} />;
     case 'windowLook':
       return <WindowLookField label={label} value={current as WindowLook | undefined} step={value as { title?: string; text?: string; buttons?: MenuButton[] }} onChange={set} />;
+    case 'hudPick':
+      return <HudPickField label={label} value={String(current ?? '*')} onChange={set} />;
   }
+}
+
+/** One of the room's indicators, by its words and object («Кофе» - Стойка), or all of them. */
+function HudPickField(props: { label: string; value: string; onChange(key: string): void }) {
+  const { t } = useI18n();
+  const objects = useRoomObjects(useContext(EditorGameContext)!);
+  const huds = collectHuds(objects);
+  const name = (id: string) => objects.find((o) => o.id === id)?.name ?? '?';
+  const options = [
+    ...huds.map((h) => ({ value: h.key, label: `«${h.caption || '?'}» - ${name(h.objectId)}` })),
+    ...(props.value !== '*' && !huds.some((h) => h.key === props.value) ? [{ value: props.value, label: `«${props.value}»` }] : []),
+    { value: '*', label: t('hud_all') },
+  ];
+  return <Select<string> label={props.label} value={props.value} options={options} onChange={props.onChange} />;
 }
 
 function AchievementFieldIn(props: { label: string; value: string; onChange(id: string): void }) {

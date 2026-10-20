@@ -43,6 +43,8 @@ export type FieldSpec<T> = {
   | { kind: 'achievement' }
   /** A window's own look (absent: the room's). */
   | { kind: 'windowLook' }
+  /** One of the room's indicators ("Показать индикатор" steps, by their id), or all of them ("*"). */
+  | { kind: 'hudPick' }
 );
 
 export const TOGGLE_OPTIONS = [

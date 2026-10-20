@@ -44,6 +44,8 @@ import { SettingsDialog } from './game/SettingsDialog';
 import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
 import { SignalMap, signalMapOn } from '../../editor/object/SignalMap';
+import { TokenHints } from '../../editor/object/TokenHints';
+import { VarsGuideDialog } from '../../editor/object/VarsGuide';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
 import { PencilLoop } from '../sketch/PencilLoop';
@@ -336,7 +338,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   }
 
   return (
-    <>
+    <TokenHints game={game} on={canEdit && editor.active}>
       <DropOverlay active={dropping} hint={dropHint} />
       <WorldLabels stores={game.stores} />
       {canEdit && editor.active && mapOn && <SignalMap game={game} />}
@@ -523,6 +525,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && logOpen && <LogicLogPanel game={game} />}
       {canEdit && logOpen && <LiveVarsPanel game={game} docked={editor.active} />}
       {canEdit && <VarDefsDialog game={game} />}
+      {canEdit && <VarsGuideDialog />}
       {canEdit && <AchievementsDialog game={game} assets={app.persistence.assets} />}
       {canEdit && <WindowLookDialog game={game} assets={app.persistence.assets} character={props.character} />}
       {canEdit && asGuest && !editor.active && (
@@ -591,7 +594,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         </div>
       </Dialog>
-    </>
+    </TokenHints>
   );
 }
 

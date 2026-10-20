@@ -1,6 +1,7 @@
 import type { Lang, MessageKey, Params } from '../i18n';
 import { EMOTE_NAMES } from '../model/emotes';
 import type { EmoteId } from '../types/character';
+import { varToken } from './substitutions';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarScope, VarValue } from '../types/interaction';
 
 /** What a sentence needs from outside: the words, and the names of the room's objects. */
@@ -11,6 +12,8 @@ export interface SentenceWords {
   objectName(id: string): string | undefined;
   /** An achievement's name by its id. */
   achievementName?(id: string): string | undefined;
+  /** An indicator's words by its id (see collectHuds). */
+  hudName?(key: string): string | undefined;
 }
 
 /** How many steps a sentence names before it says "and N more". */
@@ -171,7 +174,9 @@ export function actionPhrase(a: InteractionAction, w: SentenceWords): string {
       case 'oneOf':
         return t('s_oneOf', { n: a.count });
       case 'showHud':
-        return t('s_hud', { label: quote(a.label) || a.key });
+        return t('s_hud', { label: quote(a.mode === 'variable' && a.var ? `${a.label ? `${a.label}: ` : ''}${varToken(a.var.scope, a.var.name)}` : a.label) || '?' });
+      case 'hideHud':
+        return a.key === '*' ? t('s_hideHudAll') : t('s_hideHud', { label: quote(w.hudName?.(a.key) ?? a.key) || '?' });
       case 'giveItem':
         return t('s_give', { item: quote(a.name) || '?' });
       case 'takeItem':

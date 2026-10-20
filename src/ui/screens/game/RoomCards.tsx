@@ -1,3 +1,4 @@
+import { liveText } from '../../../game/liveText';
 import { useEffect } from 'react';
 import { AchievementBadge } from '../../../editor/object/AchievementsUI';
 import type { GameSession } from '../../../game/GameSession';
@@ -80,13 +81,14 @@ export function BoardCard(props: { game: GameSession; assets: AssetStore }) {
   const theme = useLookTheme(obj?.board && obj.sign ? boardWindowLook(obj.sign.look) : null, props.assets);
   if (!id || !obj?.board) return null;
   const rows = boards[id] ?? [];
+  const title = liveText.fill(obj.board.title || obj.board.name, obj);
   const number = (v: number | string | boolean) => (typeof v === 'number' ? v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return (
     <div className="prompt-wrap">
-      <div {...theme?.root} className={`prompt-card board-card card float-in${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={obj.board.title || obj.board.name}>
+      <div {...theme?.root} className={`prompt-card board-card card float-in${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={title}>
         {theme?.layers}
         <div className="row prompt-head">
-          <h2 className="h2 grow prompt-title">{obj.board.title || obj.board.name}</h2>
+          <h2 className="h2 grow prompt-title">{title}</h2>
           <Button variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={() => game.stores.board.set(null)}>
             <Icon name="close" />
           </Button>

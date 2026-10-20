@@ -4,6 +4,7 @@ import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
 import { surfaceFrame, surfacePoint } from '../model/walls';
+import { replaceTokens } from './substitutions';
 
 /** Who triggered the interaction, as the authority knows them. */
 export interface InteractionPlayer {
@@ -11,7 +12,7 @@ export interface InteractionPlayer {
   position: Vec3;
   moving: boolean;
   isOwner: boolean;
-  /** The account's @name ("" without one) and the Матия's name, for {игрок.ник} and {игрок.имя}. */
+  /** The account's @name ("" without one) and the Матия's name, for {player.nick} and {player.name}. */
   username?: string;
   name?: string;
   /** What they hold in their hand. */
@@ -45,7 +46,7 @@ export interface ConditionContext {
   readonly player: InteractionPlayer;
   /** Horizontal distance from the player to the object, metres. */
   readonly distance: number;
-  /** Authority clock, ms since epoch (for {сейчас.часы}). */
+  /** Authority clock, ms since epoch (for {time}). */
   readonly clock: number;
 }
 
@@ -67,7 +68,8 @@ export interface ActionContext extends ConditionContext {
   /** Temporary copies to remove. */
   readonly deletes: Set<string>;
   /** Achievements given this run (the authority keeps each player's only once). */
-  readonly achievements: { playerId: string; id: string }[];
+  /** `objectId`: the object that gave it, whose {…} its name and words are filled in at. */
+  readonly achievements: { playerId: string; id: string; objectId?: string }[];
   /** Working copy of the room's ambience; a change becomes one `ambienceSet` op. */
   ambience: RoomAmbience;
   /** The longest glide asked for by the actions that changed the ambience, seconds. */
@@ -151,43 +153,30 @@ export function moscowTime(ms: number): { hours: number; minutes: number } {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * Fills a text in: `{игрок.ник}` (@name, or the Матия's name without one), `{игрок.имя}` (the
- * Матия), `{игрок.X}` (the player's variable X), `{сейчас.часы}` / `{сейчас.минуты}` /
- * `{сейчас.время}` (Moscow), and `{X}` (the object's variable X, else the subspace's).
- * English spellings work too ({player.nick}, {now.hours}). Unknown names stay as written.
+ * Fills a text in with the {…} of src/interaction/substitutions.ts: `{player.nick}` (@name, or the
+ * Матия's name without one), `{player.name}` (the Матия), `{player.X}`, `{room.X}`, `{object.X}`
+ * (variables), `{time}`, `{time.hours}`, `{time.minutes}`, `{date}` (Moscow). Unknown ones stay as written.
  */
 export function fillText(text: string, ctx: ConditionContext): string {
-  return text.replace(/\{([^{}]+)\}/g, (whole, raw: string) => {
-    const name = raw.trim();
-    const dot = name.indexOf('.');
-    const head = dot < 0 ? '' : name.slice(0, dot).toLowerCase();
-    const tail = dot < 0 ? name : name.slice(dot + 1);
-    if (head === 'игрок' || head === 'player') {
-      const key = tail.toLowerCase();
-      if (key === 'ник' || key === 'nick') return ctx.player.username ? `@${ctx.player.username}` : (ctx.player.name ?? whole);
-      if (key === 'имя' || key === 'name') return ctx.player.name ?? whole;
-      const v = readVar(ctx, 'player', tail);
-      return v === undefined ? whole : String(v);
+  return replaceTokens(text, (t) => {
+    switch (t.kind) {
+      case 'nick':
+        return ctx.player.username ? `@${ctx.player.username}` : ctx.player.name;
+      case 'matia':
+        return ctx.player.name;
+      case 'time': {
+        const { hours, minutes } = moscowTime(ctx.clock);
+        return t.part === 'hours' ? String(hours) : t.part === 'minutes' ? pad(minutes) : `${pad(hours)}:${pad(minutes)}`;
+      }
+      case 'date': {
+        const d = new Date(ctx.clock + 3 * 3600_000);
+        return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}`;
+      }
+      case 'var': {
+        const v = readVar(ctx, t.scope, t.name);
+        return v === undefined ? undefined : String(v);
+      }
     }
-    if (head === 'сейчас' || head === 'now') {
-      const { hours, minutes } = moscowTime(ctx.clock);
-      const key = tail.toLowerCase();
-      if (key === 'часы' || key === 'hours') return String(hours);
-      if (key === 'минуты' || key === 'minutes') return pad(minutes);
-      if (key === 'время' || key === 'time') return `${pad(hours)}:${pad(minutes)}`;
-      return whole;
-    }
-    const v = readVar(ctx, 'local', name) ?? readVar(ctx, 'subspace', name);
-    return v === undefined ? whole : String(v);
-  });
-}
-
-/** `{name}` → the object's variable of that name, else the subspace's; an unknown name stays as written. */
-export function fillVars(text: string, local: Readonly<Record<string, VarValue>>, shared: Readonly<Record<string, VarValue>>): string {
-  return text.replace(/\{([^{}]+)\}/g, (whole, raw: string) => {
-    const name = raw.trim();
-    const v = Object.hasOwn(local, name) ? local[name] : Object.hasOwn(shared, name) ? shared[name] : undefined;
-    return v === undefined ? whole : String(v);
   });
 }
 

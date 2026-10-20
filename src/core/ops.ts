@@ -84,8 +84,11 @@ export type Fx =
   | { kind: 'flash'; playerId: string | null; color: string; seconds: number; strength: number }
   | { kind: 'lightning'; playerId: string | null; strikes: number }
   | { kind: 'shake'; playerId: string | null; strength: number; seconds: number }
-  /** A panel at the top of the screen (see the "showHud" action). */
-  | { kind: 'hud'; playerId: string | null; key: string; label: string; mode: HudMode; seconds: number }
+  /**
+   * A panel at the top of the screen (see the "showHud" action): `label` with its {…} still in, each
+   * player fills them in as they change (`objectId`: whose {object.*}).
+   */
+  | { kind: 'hud'; playerId: string | null; key: string; label: string; mode: Exclude<HudMode, 'variable'>; seconds: number; objectId?: string }
   | { kind: 'hudHide'; playerId: string | null; key: string }
   /** An NPC object plays an emote. */
   | { kind: 'npcEmote'; objectId: string; emote: string }
@@ -133,7 +136,7 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('flash'), playerId: pid.nullable(), color: hex, seconds: z.number().min(0.05).max(10), strength: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('lightning'), playerId: pid.nullable(), strikes: z.number().int().min(1).max(5) }),
   z.object({ kind: z.literal('shake'), playerId: pid.nullable(), strength: z.number().min(0).max(1), seconds: z.number().min(0.05).max(10) }),
-  z.object({ kind: z.literal('hud'), playerId: pid.nullable(), key: z.string().max(LIMITS.maxHudKey), label: z.string().max(LIMITS.maxHudLabel), mode: z.enum(['text', 'countdown', 'progress']), seconds: z.number().min(0).max(3600) }),
+  z.object({ kind: z.literal('hud'), playerId: pid.nullable(), key: z.string().max(LIMITS.maxHudKey), label: z.string().max(LIMITS.maxHudLabel), mode: z.enum(['text', 'countdown', 'progress']), seconds: z.number().min(0).max(3600), objectId: pid.optional() }),
   z.object({ kind: z.literal('hudHide'), playerId: pid.nullable(), key: z.string().max(LIMITS.maxHudKey) }),
   z.object({ kind: z.literal('npcEmote'), objectId: pid, emote: z.string().max(40) }),
   z.object({ kind: z.literal('pose'), playerId: pid, emote: z.string().max(40), x: z.number().min(-200).max(200), z: z.number().min(-200).max(200), facing: z.number().int().min(-1).max(1) }),

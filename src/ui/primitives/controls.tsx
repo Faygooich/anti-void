@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { Icon } from '../icons';
 import type { HelpRef } from '../../i18n/help';
 import { InfoTip } from './InfoTip';
@@ -42,6 +42,8 @@ export function TextField(props: {
   // label points at the field: else the badge (the first control inside) would take its clicks.
   const name = props.help ? props.label : undefined;
   const id = useId();
+  const check = useContext(FieldCheckContext);
+  const issues = check ? check(props.value) : [];
   return (
     <label className="field" htmlFor={id}>
       <Label text={props.label} help={props.help} />
@@ -59,9 +61,20 @@ export function TextField(props: {
           onChange={(e) => props.onChange(e.target.value)}
         />
       )}
+      {issues.map((issue) => (
+        <small key={issue} className="tiny field-issue">
+          {issue}
+        </small>
+      ))}
     </label>
   );
 }
+
+/**
+ * What is wrong with a field's words, line by line (the editor's {…} that name nothing): shown
+ * under every TextField inside it. None outside the editor.
+ */
+export const FieldCheckContext = createContext<((text: string) => string[]) | null>(null);
 
 /**
  * Number input that lets people type freely ("1.", "-") and commits a clamped value on blur/Enter.

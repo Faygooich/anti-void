@@ -7,7 +7,7 @@ import type { WindowLook } from '../model/look';
 import { ambienceAssetIds } from '../model/ambience';
 import type { CharacterData, Vec2 } from '../types/character';
 import type { LogEntry } from '../interaction/engine';
-import type { HeldItem, VarDef, VarValue } from '../types/interaction';
+import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
 import type { Achievement, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
@@ -214,6 +214,10 @@ export class RoomClient {
 
   resetPlayerVar(name: string): void {
     this.send({ type: 'PLAYER_VAR_RESET', name });
+  }
+
+  renameVar(scope: VarScope, from: string, to: string): void {
+    this.send({ type: 'VAR_RENAME', scope, from, to });
   }
 
   /** Throws away what you hold (the authority checks it may be thrown away). */

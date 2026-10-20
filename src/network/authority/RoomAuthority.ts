@@ -3,8 +3,10 @@ import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes }
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import { MOVEMENT } from '../../config/player';
-import { moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
-import { continueLogic, NOBODY, runLogic, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
+import { defKey, moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
+import { validVarName } from '../../interaction/substitutions';
+import { collectVars, renameVar } from '../../model/varUsage';
+import { continueLogic, NOBODY, runLogic, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
 import { chatMatches, inZone } from '../../interaction/triggers';
 import { pathDuration } from '../../model/path';
 import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
@@ -156,6 +158,8 @@ export interface PlayerVarStore {
   save(playerId: string, name: string, value: VarValue | null): void;
   /** Forgets a variable for everyone. */
   reset(name: string): void;
+  /** Everyone's kept value of a variable goes under a new name. */
+  rename?(from: string, to: string): void;
   /** The best stored numbers of a variable (a leaderboard), best first. */
   top?(name: string, limit: number, order: 'desc' | 'asc'): Promise<BoardEntry[]>;
   /** The Матия a player came in as (the name a leaderboard shows). */
@@ -603,6 +607,10 @@ export class RoomAuthority {
       case 'PLAYER_VAR_RESET':
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         this.resetPlayerVar(msg.name);
+        break;
+      case 'VAR_RENAME':
+        if (!this.canEdit(session)) return this.error(session, 'forbidden');
+        this.renameVar(msg.scope, msg.from, msg.to);
         break;
       case 'PROMPT_ANSWER':
         this.answer(session, info, msg.id, msg.choice, msg.text);
@@ -1689,9 +1697,9 @@ export class RoomAuthority {
    * Gives each player the achievement a rule handed out, once: kept with their account (not
    * while an editor plays as a guest), a card for them and a line in everyone's chat.
    */
-  private grantAchievements(list: { playerId: string; id: string }[]): void {
+  private grantAchievements(list: { playerId: string; id: string; objectId?: string }[]): void {
     const defs = this.state.subspace.achievements ?? [];
-    for (const { playerId, id } of list) {
+    for (const { playerId, id, objectId } of list) {
       const session = this.players.get(playerId);
       const def = defs.find((a) => a.id === id);
       if (!session?.info || !def) continue;
@@ -1701,7 +1709,9 @@ export class RoomAuthority {
       if (mine.has(id)) continue;
       mine.add(id);
       const look = def.look ?? this.state.subspace.windowLook;
-      const shown = { ...def, ...(look ? { look } : {}) };
+      // Its words with {…} filled in for this player, as they are kept in the profile.
+      const fill = (text: string) => (objectId ? textFor(this.world(), objectId, text, this.interactionPlayer(session, session.info!), this.clock()) : text);
+      const shown = { ...def, name: fill(def.name), ...(def.description ? { description: fill(def.description) } : {}), ...(look ? { look } : {}) };
       if (!session.asGuest) this.hooks.achievements?.grant(session.info.id, shown);
       this.broadcast({ type: 'ACHIEVEMENT_EARNED', playerId, name: session.info.name, username: session.info.username, achievement: shown });
     }
@@ -1742,6 +1752,31 @@ export class RoomAuthority {
     if (text === JSON.stringify(this.boards)) return;
     this.boards = out;
     this.broadcast({ type: 'BOARDS', boards: out });
+  }
+
+  /**
+   * A variable called `to` from now on, everywhere in the room; a new name must be a free Latin
+   * one. A player's: the values everyone has, and those kept between visits, move with it.
+   */
+  private renameVar(scope: VarScope, from: string, to: string): void {
+    if (from === to || !validVarName(scope, to) || collectVars(this.state.subspace).has(defKey(scope, to))) return;
+    const change = renameVar(this.state.subspace, scope, from, to);
+    for (const object of change.objects) this.commit({ op: 'objectUpdate', object });
+    if (change.varDefs) this.commit({ op: 'varDefsSet', defs: change.varDefs });
+    if (change.variables) {
+      this.commit({ op: 'varDelete', name: from });
+      this.commit({ op: 'varSet', name: to, value: change.variables[to]! });
+    }
+    if (change.achievements) this.commit({ op: 'achievementsSet', achievements: change.achievements });
+    if (scope !== 'player') return;
+    for (const [key, vars] of this.playerVars) {
+      if (!Object.hasOwn(vars, from)) continue;
+      const { [from]: value, ...rest } = vars;
+      this.playerVars.set(key, { ...rest, [to]: value! });
+    }
+    this.hooks.playerVars?.rename?.(from, to);
+    this.sendPlayerVars();
+    this.scheduleBoards();
   }
 
   private resetPlayerVar(name: string): void {
@@ -1826,7 +1861,7 @@ export class RoomAuthority {
     const events: LogicEvent[] = [];
     for (const object of this.state.subspace.objects) {
       for (const rule of object.rules) {
-        if (!rule.enabled || rule.trigger.type !== 'chat' || !chatMatches(rule.trigger.words, text)) continue;
+        if (!rule.enabled || rule.trigger.type !== 'chat' || !chatMatches(textFor(this.world(), object.id, rule.trigger.words, player, this.clock()), text)) continue;
         const p = objectFloorPosition(object, room);
         if (Math.hypot(player.position.x - p.x, player.position.z - p.z) > rule.trigger.radius + REACH_SLACK) continue;
         events.push({ objectId: object.id, trigger: 'chat', ruleId: rule.id, player, depth: 0 });

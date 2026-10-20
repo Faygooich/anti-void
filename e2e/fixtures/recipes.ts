@@ -45,7 +45,7 @@ function rule(name: string, r: Partial<InteractionRule>): InteractionRule {
   return { id: newId('r_'), name, enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [], cooldown: 0.5, ...r };
 }
 
-const say = (text: string, seconds = 3): InteractionAction => ({ type: 'showText', text, seconds, vars: true });
+const say = (text: string, seconds = 3): InteractionAction => ({ type: 'showText', text, seconds });
 const varIs = (scope: VarScope, name: string, op: 'eq' | 'gte' | 'lt', value: VarValue): InteractionCondition => ({ type: 'variable', scope, name, op, value });
 const setVar = (scope: VarScope, name: string, op: 'set' | 'add' | 'sub', value: VarValue): InteractionAction => ({ type: 'setVar', scope, name, op, value });
 const to = (id: string) => ({ target: { kind: 'object' as const, id } });
@@ -101,7 +101,7 @@ function lamp(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
 }
 
 function shop(w: (ru: string, en: string) => string): Recipe {
-  const coins = w('монетки', 'coins');
+  const coins = 'coins';
   const goods = [
     { label: w('Яблоко', 'Apple'), price: 2, signal: w('яблоко', 'apple') },
     { label: w('Фонарик', 'Torch'), price: 5, signal: w('фонарик', 'torch') },
@@ -112,9 +112,9 @@ function shop(w: (ru: string, en: string) => string): Recipe {
     achievements: [],
     varDefs: [{ name: coins, scope: 'player', initial: 10, remember: true, description: w('кошелёк гостя, помнится между визитами', 'a guest’s purse, kept between visits') }],
     objects: [
-      plate('counter', w(`Лавка\nУ тебя {игрок.${coins}} монеток`, `Shop\nYou have {player.${coins}} coins`), 0, 0, 1.8, 1.1, [
+      plate('counter', w(`Лавка\nУ тебя {player.${coins}} монеток`, `Shop\nYou have {player.${coins}} coins`), 0, 0, 1.8, 1.1, [
         rule(w('Меню', 'Menu'), {
-          actions: [{ type: 'showMenu', title: w('Лавка', 'Shop'), text: w(`Что возьмёшь? У тебя {игрок.${coins}} монеток.`, `What will you take? You have {player.${coins}} coins.`), buttons: goods.map((g) => ({ label: g.label, price: String(g.price), image: null, signal: g.signal })) }],
+          actions: [{ type: 'showMenu', title: w('Лавка', 'Shop'), text: w(`Что возьмёшь? У тебя {player.${coins}} монеток.`, `What will you take? You have {player.${coins}} coins.`), buttons: goods.map((g) => ({ label: g.label, price: String(g.price), image: null, signal: g.signal })) }],
         }),
         ...goods.map((g) =>
           rule(g.label, {
@@ -126,14 +126,14 @@ function shop(w: (ru: string, en: string) => string): Recipe {
         ),
       ]),
       plate('piggy', w('Копилка', 'Piggy bank'), 2, 0.4, 0.8, 0.7, [
-        rule(w('Монетки', 'Coins'), { cooldown: 30, actions: [setVar('player', coins, 'add', 5), say(w(`+5 монеток. Теперь {игрок.${coins}}`, `+5 coins. Now {player.${coins}}`))] }),
+        rule(w('Монетки', 'Coins'), { cooldown: 30, actions: [setVar('player', coins, 'add', 5), say(w(`+5 монеток. Теперь {player.${coins}}`, `+5 coins. Now {player.${coins}}`))] }),
       ]),
     ],
   };
 }
 
 function quiz(w: (ru: string, en: string) => string): Recipe {
-  const score = w('очки', 'score');
+  const score = 'score';
   const wrong = w('мимо', 'miss');
   const smart: Achievement = { id: newId('a_'), name: w('Знаток', 'Know-it-all'), description: w('Ответил на все вопросы викторины', 'Answered every question of the quiz'), image: null };
   return {
@@ -141,7 +141,7 @@ function quiz(w: (ru: string, en: string) => string): Recipe {
     achievements: [smart],
     varDefs: [{ name: score, scope: 'player', initial: 0, remember: true, description: w('верные ответы в викторине', 'right answers in the quiz') }],
     objects: [
-      plate('host', w(`Викторина\nОчков: {игрок.${score}}`, `Quiz\nScore: {player.${score}}`), 0, 0, 1.6, 1.1, [
+      plate('host', w(`Викторина\nОчков: {player.${score}}`, `Quiz\nScore: {player.${score}}`), 0, 0, 1.6, 1.1, [
         rule(w('Вопрос 1', 'Question 1'), {
           actions: [
             {
@@ -174,7 +174,7 @@ function quiz(w: (ru: string, en: string) => string): Recipe {
             },
           ],
         }),
-        rule(w('Верно 2', 'Right 2'), { trigger: { type: 'signal', name: w('верно_2', 'right_2') }, actions: [setVar('player', score, 'add', 1), say(w(`Победа! Очков: {игрок.${score}}`, `You win! Score: {player.${score}}`), 4), { type: 'giveAchievement', achievement: smart.id }] }),
+        rule(w('Верно 2', 'Right 2'), { trigger: { type: 'signal', name: w('верно_2', 'right_2') }, actions: [setVar('player', score, 'add', 1), say(w(`Победа! Очков: {player.${score}}`, `You win! Score: {player.${score}}`), 4), { type: 'giveAchievement', achievement: smart.id }] }),
         rule(w('Мимо', 'Miss'), { trigger: { type: 'signal', name: wrong }, actions: [say(w('Мимо! Нажми E и попробуй ещё', 'Missed! Press E and try again'))] }),
       ]),
     ],
@@ -182,7 +182,7 @@ function quiz(w: (ru: string, en: string) => string): Recipe {
 }
 
 function daynight(w: (ru: string, en: string) => string): Recipe {
-  const weather = w('погода', 'weather');
+  const weather = 'weather';
   const clear = w('ясно', 'clear');
   const rain = (density: number): InteractionAction => ({ type: 'setParticles', kind: density ? 'rain' : 'none', density, color: null, speed: 1, wind: 0.2, texture: null, size: 1, fade: 4, audience: 'all' });
   return {
@@ -190,7 +190,7 @@ function daynight(w: (ru: string, en: string) => string): Recipe {
     achievements: [],
     varDefs: [{ name: weather, scope: 'subspace', initial: clear }],
     objects: [
-      plate('station', w(`Погода: {${weather}}\n{сейчас.время}`, `Weather: {${weather}}\n{now.time}`), 0, 0, 1.6, 1, [
+      plate('station', w(`Погода: {room.${weather}}\n{time}`, `Weather: {room.${weather}}\n{time}`), 0, 0, 1.6, 1, [
         rule(w('Утро', 'Morning'), { trigger: { type: 'clock', hour: 7, minute: 0 }, actions: [{ type: 'setLight', brightness: 1, tint: '#ffffff', vignette: 0, fade: 30, audience: 'all' }, setVar('subspace', weather, 'set', clear)] }),
         rule(w('Вечер', 'Evening'), { trigger: { type: 'clock', hour: 19, minute: 0 }, actions: [{ type: 'setLight', brightness: 0.75, tint: '#ffc79a', vignette: 0.15, fade: 30, audience: 'all' }] }),
         rule(w('Ночь', 'Night'), { trigger: { type: 'clock', hour: 22, minute: 0 }, actions: [{ type: 'setLight', brightness: 0.35, tint: '#7183c9', vignette: 0.3, fade: 30, audience: 'all' }, setVar('subspace', weather, 'set', w('ночь', 'night'))] }),
@@ -199,23 +199,23 @@ function daynight(w: (ru: string, en: string) => string): Recipe {
           conditions: [{ type: 'chance', percent: 25 }],
           actions: [rain(0.6), setVar('subspace', weather, 'set', w('дождь', 'rain')), { type: 'wait', seconds: 120 }, rain(0), setVar('subspace', weather, 'set', clear)],
         }),
-        rule(w('Который час', 'What time'), { actions: [say(w(`Сейчас {сейчас.время} по Москве, погода: {${weather}}`, `It is {now.time} in Moscow, weather: {${weather}}`))] }),
+        rule(w('Который час', 'What time'), { actions: [say(w(`Сейчас {time} по Москве, погода: {room.${weather}}`, `It is {time} in Moscow, weather: {room.${weather}}`))] }),
       ]),
     ],
   };
 }
 
 function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recipe {
-  const coins = w('монетки', 'coins');
-  const orders = w('заказы', 'orders');
-  const state = w('состояние', 'state');
+  const coins = 'coins';
+  const orders = 'orders';
+  const state = 'state';
   const open = w('Открыто', 'Open');
   const closed = w('Закрыто', 'Closed');
-  const takings = w('выручка', 'takings');
-  const washed = w('вымыто', 'washed');
-  const busy = w('машина_занята', 'machine_busy');
+  const takings = 'takings';
+  const washed = 'washed';
+  const busy = 'machine_busy';
   const cup = w('чашка', 'cup');
-  const cups = w('капучино_всего', 'cappuccinos');
+  const cups = 'cappuccinos';
   const tenCups: Achievement = { id: newId('a_'), name: w('Выпил 10 капучино', 'Had 10 cappuccinos'), description: w('Десять капучино в этом кафе', 'Ten cappuccinos in this café'), image: null };
   const barista = opts.npc ? structuredClone(opts.npc) : null;
   const objects: SubspaceObject[] = [
@@ -223,7 +223,7 @@ function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
       rule(w('Привет', 'Hello'), {
         trigger: { type: 'zone', edge: 'in', shape: 'rect', radius: 1.5, w: 3, d: 1.6 },
         cooldown: 3,
-        actions: [say(w('Добро пожаловать, {игрок.ник}!', 'Welcome, {player.nick}!')), { type: 'playSound', assetId: null, volume: 0.5 }],
+        actions: [say(w('Добро пожаловать, {player.nick}!', 'Welcome, {player.nick}!')), { type: 'playSound', assetId: null, volume: 0.5 }],
       }),
     ]),
     plate('counter', w('Стойка', 'Counter'), -1.5, -0.6, 1.8, 1, [
@@ -233,7 +233,7 @@ function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
           {
             type: 'showMenu',
             title: w('Кафе', 'Café'),
-            text: w(`Что будешь, {игрок.имя}? У тебя {игрок.${coins}} монеток.`, `What will it be, {player.name}? You have {player.${coins}} coins.`),
+            text: w(`Что будешь, {player.name}? У тебя {player.${coins}} монеток.`, `What will it be, {player.name}? You have {player.${coins}} coins.`),
             buttons: [
               { label: w('Капучино', 'Cappuccino'), price: '3', image: null, signal: w('капучино', 'cappuccino') },
               { label: w('Чай', 'Tea'), price: '2', image: null, signal: w('чай', 'tea') },
@@ -277,7 +277,7 @@ function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
       rule(w('Пятый в подарок', 'Fifth one free'), {
         trigger: { type: 'varChanged', scope: 'player', name: orders },
         conditions: [varIs('player', orders, 'gte', 5)],
-        actions: [setVar('player', coins, 'add', 3), setVar('player', orders, 'set', 0), say(w('{игрок.ник}, пятый капучино в подарок!', '{player.nick}, the fifth cappuccino is on us!'))],
+        actions: [setVar('player', coins, 'add', 3), setVar('player', orders, 'set', 0), say(w('{player.nick}, пятый капучино в подарок!', '{player.nick}, the fifth cappuccino is on us!'))],
       }),
     ]),
     plate('machine', w('Кофемашина', 'Coffee machine'), -3.6, -1.6, 1, 1.2, [
@@ -304,10 +304,10 @@ function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
       rule(w('Попить', 'Drink'), { conditions: [{ type: 'holdsItem', item: cup }], actions: [{ type: 'wait', seconds: 0.8 }, { type: 'matiaEmote', emote: 'drink', activity: '', seconds: 0 }] }),
     ]),
     plate('sink', w('Мойка', 'Sink'), 3.6, -1.6, 1, 0.9, [
-      rule(w('Помыть', 'Wash'), { trigger: { type: 'useItem', item: cup }, actions: [{ type: 'takeItem', item: cup }, setVar('subspace', washed, 'add', 1), say(w(`Чисто! Вымыто чашек: {${washed}}`, `Clean! Cups washed: {${washed}}`))] }),
+      rule(w('Помыть', 'Wash'), { trigger: { type: 'useItem', item: cup }, actions: [{ type: 'takeItem', item: cup }, setVar('subspace', washed, 'add', 1), say(w(`Чисто! Вымыто чашек: {room.${washed}}`, `Clean! Cups washed: {room.${washed}}`))] }),
       rule(w('Без чашки', 'No cup'), { conditions: [{ type: 'holdsItem', item: cup, not: true }], actions: [say(w('Принеси чашку и нажми E', 'Bring a cup and press E'))] }),
     ]),
-    plate('sign', w(`Кафе: {${state}}\nВыручка: {${takings}}`, `Café: {${state}}\nTakings: {${takings}}`), 0, -3.2, 2.4, 1.2, [
+    plate('sign', w(`Кафе: {room.${state}}\nВыручка: {room.${takings}}`, `Café: {room.${state}}\nTakings: {room.${takings}}`), 0, -3.2, 2.4, 1.2, [
       rule(w('Закрытие', 'Closing'), { trigger: { type: 'clock', hour: 23, minute: 0 }, actions: [setVar('subspace', state, 'set', closed), { type: 'setLight', brightness: 0.3, tint: '#5a6aa8', vignette: 0.3, fade: 8, audience: 'all' }] }),
       rule(w('Открытие', 'Opening'), { trigger: { type: 'clock', hour: 9, minute: 0 }, actions: [setVar('subspace', state, 'set', open), { type: 'setLight', brightness: 1, tint: '#ffffff', vignette: 0, fade: 8, audience: 'all' }] }),
     ]),

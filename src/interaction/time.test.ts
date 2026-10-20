@@ -61,7 +61,7 @@ describe('rules without a player', () => {
     const o = thing([rule({ actions: [{ type: 'cancelWaits' }, { type: 'showHud', key: 'k', label: 'Готовлю', mode: 'progress', seconds: 10, audience: 'all' }] })]);
     const r = fire(o);
     expect(r.cancels).toEqual([o.id]);
-    expect(r.fx).toEqual([{ kind: 'hud', playerId: null, key: 'k', label: 'Готовлю', mode: 'progress', seconds: 10 }]);
+    expect(r.fx).toEqual([{ kind: 'hud', playerId: null, key: 'k', label: 'Готовлю', mode: 'progress', seconds: 10, objectId: o.id }]);
   });
 
   it('switches the ambient sound', () => {

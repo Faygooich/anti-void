@@ -20,6 +20,7 @@ import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_I
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import { signSchema, windowLookSchema } from './look';
 import { defaultPart } from './character';
+import { migrateText } from '../interaction/substitutions';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
@@ -331,9 +332,10 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
     type: z.literal('showHud'),
     key: z.string().max(LIMITS.maxHudKey),
     label: z.string().max(LIMITS.maxHudLabel),
-    mode: z.enum(['text', 'countdown', 'progress']),
+    mode: z.enum(['variable', 'text', 'countdown', 'progress']),
     seconds: finite(0, 3600),
     audience,
+    var: varRef.optional(),
     ...addressed,
   }),
   z.object({ type: z.literal('hideHud'), key: z.string().max(LIMITS.maxHudKey), audience, ...addressed }),
@@ -564,7 +566,58 @@ export const logicSleepSchema: z.ZodType<LogicSleep> = z.object({
     .max(LIMITS.maxSleepingWaits),
 });
 
-export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
+/** A variable a raw (not yet parsed) step, condition or trigger names: its scope, or null. */
+function rawVarScope(o: Record<string, unknown>): string | null {
+  if (typeof o.name !== 'string') return null;
+  if (o.type === 'setLocalVar') return 'local';
+  if (o.type === 'setSubspaceVar') return 'subspace';
+  return o.scope === 'local' || o.scope === 'subspace' || o.scope === 'player' ? o.scope : null;
+}
+
+/** Each string anywhere in `v` run through `fill`; `seen` hears of every {scope, name} record on the way. */
+function walkRaw(v: unknown, fill: ((s: string) => string) | null, seen?: (scope: string, name: string) => void): unknown {
+  if (typeof v === 'string') return fill ? fill(v) : v;
+  if (Array.isArray(v)) return v.map((x) => walkRaw(x, fill, seen));
+  if (!v || typeof v !== 'object') return v;
+  const o = v as Record<string, unknown>;
+  const scope = rawVarScope(o);
+  if (scope && seen) seen(scope, o.name as string);
+  const out: Record<string, unknown> = {};
+  // A variable's own name is a name, never words to fill in.
+  for (const [k, x] of Object.entries(o)) out[k] = scope && k === 'name' ? x : walkRaw(x, fill, seen);
+  return out;
+}
+
+/**
+ * Up to 26w43a texts said {игрок.ник}, {сейчас.время} and a bare {счёт}; they are read in the
+ * words of src/interaction/substitutions.ts, so a room shows the same as before.
+ */
+function migrateSubstitutions(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const d = raw as { objects?: unknown; variables?: unknown; varDefs?: unknown; achievements?: unknown };
+  if (!Array.isArray(d.objects) || !(JSON.stringify(d.objects).includes('{') || JSON.stringify(d.achievements ?? '').includes('{'))) return raw;
+  const room = new Set<string>(d.variables && typeof d.variables === 'object' ? Object.keys(d.variables) : []);
+  const localByDef = new Set<string>();
+  for (const def of Array.isArray(d.varDefs) ? (d.varDefs as { scope?: unknown; name?: unknown }[]) : []) {
+    if (typeof def?.name !== 'string') continue;
+    if (def.scope === 'subspace') room.add(def.name);
+    if (def.scope === 'local') localByDef.add(def.name);
+  }
+  const locals = new Map<unknown, Set<string>>();
+  for (const o of d.objects as Record<string, unknown>[]) {
+    const own = new Set<string>([...localByDef, ...(o?.localVars && typeof o.localVars === 'object' ? Object.keys(o.localVars) : [])]);
+    walkRaw(o, null, (scope, name) => (scope === 'local' ? own.add(name) : scope === 'subspace' ? room.add(name) : undefined));
+    locals.set(o, own);
+  }
+  const objects = (d.objects as Record<string, unknown>[]).map((o) => {
+    const own = locals.get(o)!;
+    return walkRaw(o, (t) => migrateText(t, (n) => own.has(n), (n) => room.has(n)));
+  });
+  const achievements = Array.isArray(d.achievements) ? walkRaw(d.achievements, (t) => migrateText(t, () => false, (n) => room.has(n))) : d.achievements;
+  return { ...d, objects, ...(achievements !== undefined ? { achievements } : {}) };
+}
+
+export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess(migrateSubstitutions, z.object({
   id: id,
   name: name,
   createdAt: iso,
@@ -582,7 +635,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.object({
   surfaces: roomSurfacesSchema.default(defaultSurfaces),
   // Rooms from before the ambience keep their clear, fully lit air.
   ambience: ambienceSchema.default(createAmbience),
-});
+})) as unknown as z.ZodType<SubspaceData>;
 
 export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   position: vec3,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { GameSession } from '../../game/GameSession';
+import { validVarName } from '../../interaction/substitutions';
 import { LIMITS } from '../../model/schemas';
 import type { VarValue } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
@@ -29,14 +30,15 @@ function AddVar(props: { taken: Record<string, VarValue>; other: Record<string, 
   const [name, setName] = useState('');
   const clean = name.trim();
   const clash = Object.hasOwn(props.other, clean);
-  const ok = clean.length > 0 && !(clean in props.taken) && !clash && !props.full;
+  const latin = !clean || validVarName('local', clean);
+  const ok = clean.length > 0 && latin && !(clean in props.taken) && !clash && !props.full;
   const add = () => {
     if (!ok) return;
     props.onAdd(clean);
     setName('');
   };
   return (
-    <div className="row">
+    <div className="row-wrap" data-no-tokens>
       <input
         className="input grow"
         aria-label={t('varNewName')}
@@ -50,6 +52,7 @@ function AddVar(props: { taken: Record<string, VarValue>; other: Record<string, 
         + {t('varAdd')}
       </Button>
       {clash && <span className="tiny muted">{t('varNameTaken')}</span>}
+      {!latin && <span className="tiny field-issue">{t('varNameLatin')}</span>}
     </div>
   );
 }

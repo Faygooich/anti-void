@@ -817,6 +817,11 @@ export class AppDatabase {
     this.stmt('DELETE FROM player_vars WHERE subspace_id = ? AND name = ?').run(subspaceId, name);
   }
 
+  /** Everyone's kept value of a variable under its new name (one kept under that name before gives way). */
+  playerVarRename(subspaceId: string, from: string, to: string): void {
+    this.stmt('UPDATE OR REPLACE player_vars SET name = ? WHERE subspace_id = ? AND name = ?').run(to, subspaceId, from);
+  }
+
   /** The best stored numbers of a player variable in a subspace (a leaderboard), best first. */
   playerVarTop(subspaceId: string, name: string, limit: number, order: 'desc' | 'asc'): BoardEntry[] {
     const rows = this.stmt(

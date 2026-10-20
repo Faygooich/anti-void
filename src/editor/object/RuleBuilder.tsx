@@ -1,3 +1,4 @@
+import { collectHuds } from '../../model/varUsage';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import { ACTION_ADDRESSING, ACTIONS } from '../../interaction/actions';
@@ -35,6 +36,7 @@ function fieldsOf<T extends object>(list: unknown): FieldSpec<T>[] {
 function shown<T extends object>(spec: FieldSpec<T>, value: T): boolean {
   const v = value as Record<string, unknown>;
   if (spec.when && !v[spec.when]) return false;
+  if (spec.visible && !spec.visible(value)) return false;
   return Object.entries(spec.whenValue ?? {}).every(([k, want]) => v[k] === want);
 }
 
@@ -43,17 +45,14 @@ function wide<T extends object>(spec: FieldSpec<T>): boolean {
   return (spec.kind === 'text' && !!spec.multiline) || ['menuButtons', 'route', 'varValue', 'asset', 'varRef', 'objectRef', 'color'].includes(spec.kind);
 }
 
-/** Fields the simple editor leaves out: it has no variables to put into a text. */
-const FULL_ONLY_FIELDS = new Set(['vars']);
 
 function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onChange(v: T): void; assets: AssetStore }) {
-  const simple = useContext(SimpleContext);
-  const specs = props.specs.filter((spec) => shown(spec, props.value) && !(simple && FULL_ONLY_FIELDS.has(spec.key)));
+  const specs = props.specs.filter((spec) => shown(spec, props.value));
   if (!specs.length) return null;
   return (
     <div className="rule-fields">
       {specs.map((spec) => (
-        <div key={spec.key} className="rule-field" data-wide={wide(spec) || undefined}>
+        <div key={`${spec.key}:${spec.label}`} className="rule-field" data-wide={wide(spec) || undefined}>
           <FieldEditor spec={spec} value={props.value} onChange={props.onChange} assets={props.assets} />
         </div>
       ))}
@@ -86,7 +85,7 @@ const HINTS: Partial<Record<ActionType | ConditionType | TriggerType, MessageKey
   oneOf: 'hint_oneOf',
   cancelWaits: 'hint_cancelWaits',
   showHud: 'hint_showHud',
-  hideHud: 'hint_showHud',
+  hideHud: 'hint_hideHud',
   playAnimation: 'hint_playAnimation',
   setSprite: 'hint_setSprite',
   playSound: 'hint_playSound',
@@ -139,7 +138,8 @@ export function useSentenceWords(objects: readonly SubspaceObject[], achievement
     const names = new Map(objects.map((o) => [o.id, o.group?.id === o.id ? o.group.name : o.name]));
     for (const o of objects) if (o.group && !names.has(o.group.id)) names.set(o.group.id, o.group.name);
     const trophies = new Map(achievements.map((a) => [a.id, a.name]));
-    return { t, lang, objectName: (id: string) => names.get(id), achievementName: (id: string) => trophies.get(id) };
+    const huds = new Map(collectHuds(objects).map((h) => [h.key, h.caption]));
+    return { t, lang, objectName: (id: string) => names.get(id), achievementName: (id: string) => trophies.get(id), hudName: (key: string) => huds.get(key) };
   }, [objects, achievements, t, lang]);
 }
 

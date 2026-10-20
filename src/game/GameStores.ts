@@ -24,7 +24,9 @@ export interface PlayerListItem {
 /** A rule's panel at the top of the screen: `since` and `until` are performance.now() ms (until: Infinity = stays). */
 export interface Hud {
   key: string;
+  /** With its {…} still in: filled in as it is drawn, at `objectId`. */
   label: string;
+  objectId?: string;
   mode: HudMode;
   since: number;
   until: number;

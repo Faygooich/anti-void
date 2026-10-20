@@ -106,6 +106,7 @@ export class RoomRegistry {
           load: async (userId) => this.db.playerVarsLoad(id, userId),
           save: (userId, name, value) => this.db.playerVarSave(id, userId, name, value),
           reset: (name) => this.db.playerVarReset(id, name),
+          rename: (from, to) => this.db.playerVarRename(id, from, to),
           top: async (name, limit, order) => this.db.playerVarTop(id, name, limit, order),
           seen: (userId, matiaName) => this.db.playerNameSeen(id, userId, matiaName),
         },

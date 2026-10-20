@@ -57,22 +57,20 @@ describe('interaction engine', () => {
     expect(obj.animation.playing).toBe(false);
   });
 
-  it('fills {variables} into a text when asked, and keeps unknown ones', () => {
-    const rule = (vars: boolean): InteractionRule => ({
+  it('fills {variables} into a text, and keeps unknown ones', () => {
+    const rule: InteractionRule = {
       id: 'v',
       enabled: true,
       trigger: { type: 'interact' },
       conditions: [],
       actions: [
         { type: 'setVar', scope: 'local', name: 'count', op: 'add', value: 1 },
-        { type: 'showText', text: '{count} из {score}, {nope}', seconds: 1, vars },
+        { type: 'showText', text: '{object.count} из {room.score}, {room.nope}', seconds: 1 },
       ],
       cooldown: 0,
-    });
-    const on = runInteraction(input(door([rule(true)]), { vars: { score: 7 } }));
-    expect(on.fx).toMatchObject([{ kind: 'text', text: '1 из 7, {nope}' }]);
-    const off = runInteraction(input(door([rule(false)]), { vars: { score: 7 } }));
-    expect(off.fx).toMatchObject([{ kind: 'text', text: '{count} из {score}, {nope}' }]);
+    };
+    const on = runInteraction(input(door([rule]), { vars: { score: 7 } }));
+    expect(on.fx).toMatchObject([{ kind: 'text', text: '1 из 7, {room.nope}' }]);
   });
 
   it('ignores rules for other triggers and respects conditions', () => {

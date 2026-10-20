@@ -247,6 +247,15 @@ export class LocalBackend implements Backend {
             current = { ...current, playerVars: all };
             saveWorld();
           },
+          rename: (from, to) => {
+            const all: Record<string, Record<string, VarValue>> = {};
+            for (const [id, vars] of Object.entries(current.playerVars ?? {})) {
+              const { [from]: value, ...rest } = vars;
+              all[id] = value === undefined ? vars : { ...rest, [to]: value };
+            }
+            current = { ...current, playerVars: all };
+            saveWorld();
+          },
           top: async (name, limit, order) => {
             const sign = order === 'asc' ? 1 : -1;
             return Object.entries(current.playerVars ?? {})

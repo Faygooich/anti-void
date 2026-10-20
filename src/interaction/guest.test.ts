@@ -54,7 +54,7 @@ describe('player variables', () => {
       rule({
         conditions: [{ type: 'variable', scope: 'player', name: 'заказы', op: 'gte', value: 5 }],
         actions: [
-          { type: 'showText', text: '{игрок.ник}, этот в подарок!', seconds: 2, vars: true },
+          { type: 'showText', text: '{player.nick}, этот в подарок!', seconds: 2 },
           { type: 'setVar', scope: 'player', name: 'заказы', op: 'set', value: 0 },
         ],
       }),
@@ -84,17 +84,20 @@ describe('variable operations and texts', () => {
 
   it('fills in the player, the time in Moscow and variables', () => {
     const o = createSpatialObject('Табличка', 0, 0);
-    o.localVars = { цвет: 'синий' };
+    o.localVars = { color: 'синий' };
     const ctx = {
       object: o,
-      vars: { счёт: 3 },
-      playerVars: { монетки: 12 },
+      vars: { score: 3 },
+      playerVars: { coins: 12 },
       defs: new Map(),
       player: guest,
       distance: 0,
       clock: Date.UTC(2026, 9, 7, 20, 5),
     };
-    expect(fillText('Привет, {игрок.ник}! У тебя {игрок.монетки}. {сейчас.время}, счёт {счёт}, {цвет}, {нет}', ctx)).toBe('Привет, @masha! У тебя 12. 23:05, счёт 3, синий, {нет}');
+    expect(fillText('Привет, {player.nick}! У тебя {player.coins}. {time}, {date}, счёт {room.score}, {object.color}, {room.нет}, {score}', ctx)).toBe(
+      'Привет, @masha! У тебя 12. 23:05, 07.10, счёт 3, синий, {room.нет}, {score}',
+    );
+    expect(fillText('{time.hours}:{time.minutes} {player.name}', ctx)).toBe('23:05 Маша');
     expect(moscowTime(Date.UTC(2026, 9, 7, 21, 30)).hours).toBe(0);
   });
 
@@ -112,7 +115,7 @@ describe('menus, questions and chat', () => {
           {
             type: 'showMenu',
             title: 'Кофейня',
-            text: 'Что будешь, {игрок.имя}?',
+            text: 'Что будешь, {player.name}?',
             buttons: [
               { label: 'Капучино', price: '3', image: null, signal: 'капучино' },
               { label: 'Чай', price: '2', image: null, signal: 'чай' },

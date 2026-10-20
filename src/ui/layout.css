@@ -3088,3 +3088,122 @@ select.input.input-compact {
   background: var(--accent);
   transition: width 200ms linear;
 }
+
+/* The editor's «{» list (src/editor/object/TokenHints.tsx): under the field being typed in. */
+.token-hints {
+  position: fixed;
+  z-index: var(--z-help);
+  max-height: 240px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.token-hints-body {
+  --pad-b: 6px;
+  --pad-i: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.token-hints-group {
+  display: flex;
+  flex-direction: column;
+}
+.token-hints-head,
+.token-hints-empty {
+  padding: 2px 8px;
+}
+.token-hint {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.token-hint[data-active] {
+  background: var(--surface-sunk);
+}
+.token-hint-name {
+  font-size: var(--text-xs);
+}
+.token-hint-desc,
+.token-hint-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.token-hint-value {
+  max-width: 90px;
+}
+/* A {…} under a field that names nothing. */
+.field-issue {
+  color: var(--error-ink);
+}
+/* A rule step's variable name: typed, the room's names offered under it. */
+.var-name-box {
+  position: relative;
+}
+.var-suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 8;
+  max-height: 200px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* «используется в 3 местах», opened: a click on a place picks that object. */
+.var-places {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding-left: 14px;
+}
+.var-place {
+  font-size: var(--text-xs);
+  text-align: left;
+}
+/* The guide «Как это работает» (src/editor/object/VarsGuide.tsx). */
+.guide-body {
+  max-height: 60vh;
+}
+.guide-p {
+  margin: 0;
+}
+.guide-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guide-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.guide-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.guide-example {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+}
+.guide-body code,
+.guide-row code {
+  font-size: var(--text-xs);
+}

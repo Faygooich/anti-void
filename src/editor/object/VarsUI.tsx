@@ -2,11 +2,13 @@ import { createContext, useContext, useEffect, useMemo, useState, type CSSProper
 import { IS_PAGES } from '../../config/target';
 import type { GameSession } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
-import { useI18n } from '../../i18n';
+import { useI18n, type I18n } from '../../i18n';
+import { RESERVED_PLAYER_NAMES, VAR_NAME_RE, validVarName } from '../../interaction/substitutions';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { MenuButton, VarDef, VarRef, VarScope, VarValue } from '../../types/interaction';
-import type { SubspaceObject } from '../../types/subspace';
+import type { SubspaceData, SubspaceObject } from '../../types/subspace';
+import { collectVars, type VarPlace, type VarUse } from '../../model/varUsage';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Dialog } from '../../ui/primitives/Dialog';
@@ -14,8 +16,9 @@ import { Button, Segmented, Select, TextField, Toggle } from '../../ui/primitive
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { ImagePickField } from './FieldEditor';
-import { SignalsContext, SuggestField, useRoomObjects } from './LogicPickers';
+import { SignalsContext, SuggestField } from './LogicPickers';
 import { logicLogOpen } from './LogicLogPanel';
+import { varsGuideOpen } from './VarsGuide';
 
 /** The game the rule builder edits, for fields that read or change the room (variable names). */
 export const EditorGameContext = createContext<GameSession | null>(null);
@@ -57,61 +60,111 @@ function useSubspaceVars(game: GameSession): Record<string, VarValue> {
   return vars;
 }
 
-function addDef(game: GameSession, def: VarDef): void {
-  const defs = game.session.client.state.subspace.varDefs ?? [];
-  if (defs.some((d) => d.scope === def.scope && d.name === def.name) || defs.length >= LIMITS.maxVars) return;
-  game.session.client.setVarDefs([...defs, def]);
+/** The room as it is now, re-read on every change. */
+export function useSubspace(game: GameSession): Readonly<SubspaceData> {
+  const state = game.session.client.state;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((n) => n + 1);
+    const a = state.events.on('op', bump);
+    const b = state.events.on('reset', bump);
+    return () => {
+      a();
+      b();
+    };
+  }, [state]);
+  return state.subspace;
 }
 
-/** Names the rules and the world use that the list does not have yet (rooms from before the list). */
-function foundNames(objects: readonly SubspaceObject[], vars: Record<string, VarValue>, defs: readonly VarDef[]): VarRef[] {
-  const seen = new Map<string, VarRef>();
-  const add = (scope: VarScope, name: string) => {
-    if (name && !defs.some((d) => d.scope === scope && d.name === name)) seen.set(`${scope}:${name}`, { scope, name });
-  };
-  for (const name of Object.keys(vars)) add('subspace', name);
-  for (const o of objects) {
-    for (const name of Object.keys(o.localVars)) add('local', name);
-    for (const r of o.rules) {
-      for (const c of r.conditions) if (c.type === 'variable') add(c.scope, c.name);
-      for (const a of [...r.actions, ...(r.else ?? [])]) {
-        if (a.type === 'setVar' || a.type === 'askPlayer') add(a.scope, a.name);
-      }
-    }
-  }
-  return [...seen.values()];
+/** Every variable of the room, wherever it is used (src/model/varUsage.ts), live. */
+export function useRoomVars(game: GameSession): Map<string, VarUse> {
+  const s = useSubspace(game);
+  const objects = s.objects;
+  const defs = s.varDefs;
+  const values = s.variables;
+  const achievements = s.achievements;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => collectVars(s), [objects, defs, values, achievements]);
+}
+
+/** Why a name can't be given to a new variable of the scope, or null when it can. */
+export function varNameProblem(scope: VarScope, name: string, t: I18n['t']): string | null {
+  if (!name) return null;
+  if (scope === 'player' && RESERVED_PLAYER_NAMES.includes(name)) return t('varNameReserved');
+  return validVarName(scope, name) ? null : t('varNameLatin');
 }
 
 /**
- * A variable's name in a rule step: picked from the room's list for the step's scope. A name
- * that is not in the list (an older rule) stays, marked, with a button to add it.
+ * A variable's name in a rule step: typed, with the room's variables of the step's scope offered
+ * under it. A new name is a new variable: the list picks it up by itself. New names are Latin; an
+ * older name already in the rules stays as it is.
  */
 export function VarNameField(props: { label: string; scope: VarScope; value: string; onChange(v: string): void }) {
   const { t } = useI18n();
   const game = useContext(EditorGameContext);
+  const vars = useRoomVars(game!);
   const defs = useVarDefs(game!);
-  const names = defs.filter((d) => d.scope === props.scope).map((d) => d.name);
-  const listed = names.includes(props.value);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [focus, setFocus] = useState(false);
+  const [index, setIndex] = useState(0);
+  const text = draft ?? props.value;
+  const known = [...vars.values()].filter((u) => u.scope === props.scope).map((u) => u.name);
+  const q = text.trim().toLowerCase();
+  const offered = known.filter((n) => n.toLowerCase().includes(q) && n !== text.trim()).sort((a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q)) || a.localeCompare(b));
+  const clean = text.trim();
+  const problem = known.includes(clean) ? null : varNameProblem(props.scope, clean, t);
+  const commit = (name: string) => {
+    setDraft(null);
+    if (name && name !== props.value && (known.includes(name) || !varNameProblem(props.scope, name, t))) props.onChange(name);
+  };
+  const open = focus && offered.length > 0;
   return (
-    <div className="stack-sm">
-      <Select<string>
-        label={props.label}
-        value={props.value}
-        options={[...(listed ? [] : [{ value: props.value, label: `${props.value} (?)` }]), ...names.map((n) => ({ value: n, label: n }))]}
-        onChange={props.onChange}
-      />
-      {!listed && (
-        <div className="row-wrap">
-          <span className="tiny muted grow">{names.length ? t('varNotInList', { name: props.value }) : t('varNoneOfScope')}</span>
-          <Button size="sm" variant="ghost" onClick={() => game && addDef(game, { name: props.value, scope: props.scope, initial: 0 })}>
-            {t('varAddToList')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => varsDialogOpen.set(true)}>
-            {t('openVarList')}
-          </Button>
-        </div>
-      )}
-    </div>
+    <label className="field var-name-field" data-no-tokens>
+      <span>{props.label}</span>
+      <div className="var-name-box">
+        <input
+          className="input"
+          value={text}
+          maxLength={LIMITS.maxVarName}
+          placeholder={t('varNamePlaceholder')}
+          onFocus={() => setFocus(true)}
+          onBlur={() => {
+            setFocus(false);
+            commit(clean);
+          }}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setIndex(0);
+          }}
+          onKeyDown={(e) => {
+            if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+              e.preventDefault();
+              setIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : offered.length - 1)) % offered.length);
+            } else if (e.key === 'Enter') {
+              e.preventDefault();
+              commit(open && draft !== null ? offered[index]! : clean);
+            } else if (e.key === 'Escape') setDraft(null);
+          }}
+        />
+        {open && (
+          <div className="var-suggest card" role="listbox" onMouseDown={(e) => e.preventDefault()}>
+            <div className="sk-scroll token-hints-body">
+              {offered.map((name, i) => {
+                const def = defs.find((d) => d.scope === props.scope && d.name === name);
+                return (
+                  <button key={name} type="button" role="option" aria-selected={i === index} data-active={i === index || undefined} className="token-hint" onMouseEnter={() => setIndex(i)} onClick={() => commit(name)}>
+                    <code className="token-hint-name">{name}</code>
+                    <span className="tiny muted token-hint-desc">{def?.description ?? ''}</span>
+                    <span className="tiny token-hint-value">{def ? String(def.initial) : ''}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+      {problem ? <small className="tiny field-issue">{problem}</small> : clean && !known.includes(clean) && <small className="tiny muted">{t('varNewOne')}</small>}
+    </label>
   );
 }
 
@@ -119,23 +172,15 @@ export function VarNameField(props: { label: string; scope: VarScope; value: str
 export function VarRefField(props: { label: string; value: VarRef | undefined; onChange(v: VarRef): void }) {
   const { t } = useI18n();
   const game = useContext(EditorGameContext);
-  const defs = useVarDefs(game!);
-  const v = props.value ?? { scope: 'player', name: defs.find((d) => d.scope === 'player')?.name ?? '' };
+  const vars = useRoomVars(game!);
+  const first = (scope: VarScope) => [...vars.values()].find((u) => u.scope === scope)?.name ?? '';
+  const v = props.value ?? { scope: 'player', name: first('player') };
   return (
     <div className="field">
       <span>{props.label}</span>
       <div className="grid-2">
-        <Select<VarScope>
-          label=""
-          value={v.scope}
-          options={SCOPES.map((s) => ({ value: s, label: t(`scope_${s}`) }))}
-          onChange={(scope) => props.onChange({ scope, name: defs.find((d) => d.scope === scope)?.name ?? v.name })}
-        />
-        {v.name ? (
-          <VarNameField label="" scope={v.scope} value={v.name} onChange={(name) => props.onChange({ ...v, name })} />
-        ) : (
-          <span className="tiny muted">{t('varNoneOfScope')}</span>
-        )}
+        <Select<VarScope> label="" value={v.scope} options={SCOPES.map((s) => ({ value: s, label: t(`scope_${s}`) }))} onChange={(scope) => props.onChange({ scope, name: first(scope) || v.name })} />
+        <VarNameField label="" scope={v.scope} value={v.name} onChange={(name) => props.onChange({ ...v, name })} />
       </div>
     </div>
   );
@@ -229,31 +274,110 @@ function CompactValue(props: { value: VarValue; onChange(v: VarValue): void }) {
   );
 }
 
-/** One line of the list: name and starting value, description under it, "remember" for a player's. */
-function DefRow(props: { def: VarDef; onChange(d: VarDef): void; onRemove(): void; live?: VarValue; onReset?(): void }) {
+/** The places a variable is used in, one per rule, text, board: not the list itself or a value it holds. */
+function usedPlaces(use: VarUse): VarPlace[] {
+  const seen = new Set<string>();
+  return use.places.filter((p) => {
+    if (p.what === 'list' || p.what === 'value') return false;
+    const key = `${p.objectId}:${p.ruleId ?? ''}:${p.what}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** "используется в 3 местах": one place is said a little otherwise. */
+function usedInText(t: I18n['t'], n: number): string {
+  return n === 0 ? t('varUnused') : n % 10 === 1 && n % 100 !== 11 ? t('varUsedInOne', { n }) : t('varUsedIn', { n });
+}
+
+/** Where a place is, in words: the object and the rule, or its text, its leaderboard. */
+function placeText(t: I18n['t'], p: VarPlace, objects: readonly SubspaceObject[]): string {
+  const o = objects.find((x) => x.id === p.objectId);
+  const object = o?.name || t('varPlaceObject');
+  if (p.what === 'achievement') return t('varPlaceAchievement');
+  if (p.what === 'board') return t('varPlaceBoard', { object });
+  if (p.ruleId) {
+    const rule = o?.rules.find((r) => r.id === p.ruleId);
+    return rule ? t('varPlaceRule', { object, rule: rule.name || t('varPlaceNoName') }) : t('varPlaceText', { object });
+  }
+  return t('varPlaceText', { object });
+}
+
+/** Renames a variable in place: a free Latin name, everywhere in the room at once. */
+function RenameRow(props: { scope: VarScope; taken: (name: string) => boolean; remember: boolean; onRename(to: string): void; onCancel(): void }) {
   const { t } = useI18n();
-  const { def } = props;
+  const [to, setTo] = useState('');
+  const clean = to.trim();
+  const problem = clean ? (props.taken(clean) ? t('varNameBusy') : varNameProblem(props.scope, clean, t)) : null;
+  const ok = !!clean && !problem;
+  return (
+    <div className="stack-sm" data-no-tokens>
+      <div className="row">
+        <input
+          className="input input-compact grow"
+          autoFocus
+          aria-label={t('varRenameTo')}
+          placeholder={t('varRenameTo')}
+          maxLength={LIMITS.maxVarName}
+          value={to}
+          onChange={(e) => setTo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && ok) props.onRename(clean);
+            else if (e.key === 'Escape') props.onCancel();
+          }}
+        />
+        <Button size="sm" disabled={!ok} onClick={() => props.onRename(clean)}>
+          {t('varRenameApply')}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={props.onCancel}>
+          {t('cancel')}
+        </Button>
+      </div>
+      {problem && <small className="tiny field-issue">{problem}</small>}
+      <span className="tiny muted">{props.remember ? t('varRenameMoves') : t('varRenameEverywhere')}</span>
+    </div>
+  );
+}
+
+/**
+ * One variable of the list: name and starting value, description, "remember" for a player's,
+ * where it is used (a click on a place picks that object), rename. It goes only when unused.
+ */
+function VarRow(props: { game: GameSession; use: VarUse; def: VarDef | undefined; live?: VarValue; objects: readonly SubspaceObject[]; taken(name: string): boolean; onDef(d: VarDef): void; onRemove(): void; onReset?(): void }) {
+  const { t } = useI18n();
+  const { use, game } = props;
+  const def: VarDef = props.def ?? { name: use.name, scope: use.scope, initial: 0 };
+  const places = usedPlaces(use);
+  const [open, setOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [done, setDone] = useState(false);
+  const old = !VAR_NAME_RE.test(use.name);
   return (
     <div className="var-def">
       <div className="var-def-head">
-        <strong className="var-def-name">{def.name}</strong>
-        <CompactValue value={def.initial} onChange={(initial) => props.onChange({ ...def, initial })} />
-        <button type="button" className="var-def-remove" onClick={props.onRemove} title={t('varDelete')} aria-label={t('varDelete')}>
-          <Icon name="close" />
-        </button>
+        <strong className="var-def-name" title={use.name}>
+          {use.name}
+        </strong>
+        <CompactValue value={def.initial} onChange={(initial) => props.onDef({ ...def, initial })} />
+        {places.length === 0 && (
+          <button type="button" className="var-def-remove" onClick={props.onRemove} title={t('varDelete')} aria-label={t('varDelete')}>
+            <Icon name="close" />
+          </button>
+        )}
       </div>
       <input
         className="input input-compact var-def-desc"
+        data-no-tokens
         placeholder={t('varDescription')}
         aria-label={t('varDescription')}
         maxLength={LIMITS.maxVarDescription}
         value={def.description ?? ''}
-        onChange={(e) => props.onChange({ ...def, description: e.target.value || undefined })}
+        onChange={(e) => props.onDef({ ...def, description: e.target.value || undefined })}
       />
-      {def.scope === 'player' && (
+      {use.scope === 'player' && (
         <div className="var-def-foot">
-          <Toggle label={<span className="tiny">{t('varRemember')}</span>} checked={!!def.remember} onChange={(remember) => props.onChange({ ...def, remember: remember || undefined })} />
+          <Toggle label={<span className="tiny">{t('varRemember')}</span>} checked={!!def.remember} onChange={(remember) => props.onDef({ ...def, remember: remember || undefined })} />
           {props.onReset && (
             <button
               type="button"
@@ -268,49 +392,93 @@ function DefRow(props: { def: VarDef; onChange(d: VarDef): void; onRemove(): voi
           )}
         </div>
       )}
-      {def.scope === 'player' && <span className="tiny muted">{def.remember ? (IS_PAGES ? t('varRememberPages') : '') : t('varForgetHint')}</span>}
-      {def.scope === 'subspace' && props.live !== undefined && (
+      {use.scope === 'player' && <span className="tiny muted">{def.remember ? (IS_PAGES ? t('varRememberPages') : '') : t('varForgetHint')}</span>}
+      {use.scope === 'subspace' && props.live !== undefined && (
         <span className="tiny muted">
           {t('varNow')}: {String(props.live)}
         </span>
+      )}
+      <div className="var-def-foot">
+        {places.length ? (
+          <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? '▾' : '▸'} {usedInText(t, places.length)}
+          </button>
+        ) : (
+          <span className="tiny muted">{usedInText(t, 0)}</span>
+        )}
+        {!renaming && (
+          <button type="button" className="link-btn" onClick={() => setRenaming(true)}>
+            {t('varRename')}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="var-places">
+          {places.map((p, i) => (
+            <button
+              key={i}
+              type="button"
+              className="link-btn var-place"
+              disabled={!p.objectId}
+              onClick={() => {
+                if (!p.objectId) return;
+                game.select(p.objectId);
+                varsDialogOpen.set(false);
+              }}
+            >
+              {placeText(t, p, props.objects)}
+            </button>
+          ))}
+        </div>
+      )}
+      {old && !renaming && <span className="tiny field-issue">{t('varOldName')}</span>}
+      {renaming && (
+        <RenameRow
+          scope={use.scope}
+          taken={props.taken}
+          remember={use.scope === 'player' && !!def.remember}
+          onCancel={() => setRenaming(false)}
+          onRename={(to) => {
+            game.session.client.renameVar(use.scope, use.name, to);
+            setRenaming(false);
+          }}
+        />
       )}
     </div>
   );
 }
 
-function AddDef(props: { scope: VarScope; taken: string[]; onAdd(name: string): void }) {
-  const { t } = useI18n();
-  const [name, setName] = useState('');
-  const clean = name.trim();
-  const ok = clean.length > 0 && !props.taken.includes(clean);
-  const add = () => {
-    if (!ok) return;
-    props.onAdd(clean);
-    setName('');
-  };
-  return (
-    <div className="row">
-      <input className="input input-compact grow" placeholder={t('varNewName')} aria-label={t('varNewName')} maxLength={LIMITS.maxVarName} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-      <Button size="sm" disabled={!ok} onClick={add}>
-        + {t('varAddNew')}
-      </Button>
-    </div>
-  );
-}
-
-/** The window with the room's variable list: what each one is, where it lives, what it starts at. */
+/**
+ * The window with the room's variables: every one the room uses, found by itself (nothing to add
+ * by hand), with its starting value, words, where it is used, and a rename.
+ */
 export function VarDefsDialog(props: { game: GameSession }) {
   const { t } = useI18n();
   const open = useStore(varsDialogOpen);
   const { game } = props;
   const client = game.session.client;
-  const defs = useVarDefs(game);
-  const vars = useSubspaceVars(game);
-  const objects = useRoomObjects(game);
+  const s = useSubspace(game);
+  const vars = useRoomVars(game);
+  const defs = s.varDefs ?? [];
   const [scope, setScope] = useState<VarScope>('player');
-  const found = useMemo(() => foundNames(objects, vars, defs), [objects, vars, defs]);
-  const save = (next: VarDef[]) => client.setVarDefs(next);
-  const mine = defs.filter((d) => d.scope === scope);
+  const mine = [...vars.values()].filter((u) => u.scope === scope).sort((a, b) => a.name.localeCompare(b.name));
+  // A variable's settings are kept in the list only once something differs from "0, no words".
+  const saveDef = (d: VarDef) => {
+    const rest = defs.filter((x) => !(x.scope === d.scope && x.name === d.name));
+    const plain = d.initial === 0 && !d.description && !d.remember;
+    if (!plain && rest.length >= LIMITS.maxVars) return;
+    client.setVarDefs(plain ? rest : [...rest, d]);
+  };
+  const remove = (use: VarUse) => {
+    client.setVarDefs(defs.filter((x) => !(x.scope === use.scope && x.name === use.name)));
+    if (use.scope === 'subspace' && Object.hasOwn(s.variables, use.name)) client.deleteVariable(use.name);
+    if (use.scope === 'local') {
+      for (const o of s.objects) {
+        if (!Object.hasOwn(o.localVars, use.name)) continue;
+        client.updateObject({ ...o, localVars: Object.fromEntries(Object.entries(o.localVars).filter(([name]) => name !== use.name)) });
+      }
+    }
+  };
   return (
     <Dialog open={open} onClose={() => varsDialogOpen.set(false)} label={t('varsWindow')} width={520}>
       <div className="stack">
@@ -323,42 +491,34 @@ export function VarDefsDialog(props: { game: GameSession }) {
             <Icon name="close" />
           </Button>
         </div>
-        <span className="small muted">{t('varsWindowHint')}</span>
-        <Segmented<VarScope> value={scope} onChange={setScope} options={SCOPES.map((s) => ({ value: s, label: t(`scope_${s}`) }))} />
+        <span className="small muted">
+          {t('varsWindowHint')}{' '}
+          <button type="button" className="link-btn" onClick={() => varsGuideOpen.set(true)}>
+            {t('varsGuideLink')}
+          </button>
+        </span>
+        <Segmented<VarScope> value={scope} onChange={setScope} options={SCOPES.map((sc) => ({ value: sc, label: t(`scope_${sc}`) }))} />
         <span className="tiny muted">
           {t(`varHead_${scope}`)}
           {scope === 'local' ? `. ${t('varPerObject')}` : ''}
         </span>
         <div className="stack-sm var-defs scroll">
-          {mine.length === 0 && <span className="small muted">{t('varNone')}</span>}
-          {mine.map((d) => (
-            <DefRow
-              key={d.name}
-              def={d}
-              live={vars[d.name]}
-              onChange={(next) => save(defs.map((x) => (x === d ? next : x)))}
-              onRemove={() => {
-                save(defs.filter((x) => x !== d));
-                if (d.scope === 'subspace' && d.name in vars) client.deleteVariable(d.name);
-              }}
-              onReset={d.scope === 'player' ? () => client.resetPlayerVar(d.name) : undefined}
+          {mine.length === 0 && <span className="small muted">{t('varNoneYet')}</span>}
+          {mine.map((use) => (
+            <VarRow
+              key={use.name}
+              game={game}
+              use={use}
+              def={defs.find((d) => d.scope === use.scope && d.name === use.name)}
+              live={use.scope === 'subspace' ? s.variables[use.name] : undefined}
+              objects={s.objects}
+              taken={(name) => vars.has(`${use.scope}:${name}`)}
+              onDef={saveDef}
+              onRemove={() => remove(use)}
+              onReset={use.scope === 'player' ? () => client.resetPlayerVar(use.name) : undefined}
             />
           ))}
         </div>
-        <AddDef scope={scope} taken={mine.map((d) => d.name)} onAdd={(name) => addDef(game, { name, scope, initial: 0 })} />
-        {found.length > 0 && (
-          <>
-            <hr className="divider" />
-            <span className="small">{t('varFound')}</span>
-            <div className="row-wrap">
-              {found.map((f) => (
-                <Button key={`${f.scope}:${f.name}`} size="sm" variant="ghost" onClick={() => addDef(game, { ...f, initial: f.scope === 'subspace' ? (vars[f.name] ?? 0) : 0 })}>
-                  + {f.name} ({t(`scope_${f.scope}`)})
-                </Button>
-              ))}
-            </div>
-          </>
-        )}
       </div>
     </Dialog>
   );
@@ -384,8 +544,10 @@ export function LiveVarsPanel(props: { game: GameSession; docked: boolean }) {
     const p = people.find((x) => x.id === id);
     return p ? (p.username ? `@${p.username}` : p.name) : id.slice(0, 8);
   };
+  const room = useRoomVars(game);
   const playerDefs = defs.filter((d) => d.scope === 'player');
-  const subspaceNames = [...new Set([...defs.filter((d) => d.scope === 'subspace').map((d) => d.name), ...Object.keys(vars)])].sort();
+  const playerNames = [...room.values()].filter((u) => u.scope === 'player').map((u) => u.name);
+  const subspaceNames = [...room.values()].filter((u) => u.scope === 'subspace').map((u) => u.name).sort();
   // Yourself first, then the others.
   const ids = Object.keys(players).sort((a, b) => (a === client.selfId ? -1 : b === client.selfId ? 1 : nameOf(a).localeCompare(nameOf(b))));
 
@@ -412,7 +574,7 @@ export function LiveVarsPanel(props: { game: GameSession; docked: boolean }) {
         {tab === 'players' &&
           ids.map((id) => {
             const own = players[id] ?? {};
-            const names = [...new Set([...playerDefs.map((d) => d.name), ...Object.keys(own)])];
+            const names = [...new Set([...playerNames, ...Object.keys(own)])].sort();
             return (
               <div key={id} className="stack-sm live-vars-player">
                 <strong className="tiny">{nameOf(id)}</strong>

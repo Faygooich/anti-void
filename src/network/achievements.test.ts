@@ -37,6 +37,7 @@ function setup(stored: BoardEntry[] = []) {
   const granted: { userId: string; id: string }[] = [];
   const have = new Map<string, string[]>([['u_masha', []]]);
   const seen: [string, string][] = [];
+  const renamed: [string, string][] = [];
   const subspace = createEmptySubspace('Кафе');
   subspace.varDefs = [{ name: 'капучино', scope: 'player', initial: 0, remember: true }];
   subspace.achievements = [coffee];
@@ -73,6 +74,7 @@ function setup(stored: BoardEntry[] = []) {
           if (value !== null) vars.set(id, { ...(vars.get(id) ?? {}), [name]: value });
         },
         reset: () => {},
+        rename: (from, to) => renamed.push([from, to]),
         top: async (_name, limit) => stored.slice(0, limit),
         seen: (id, name) => seen.push([id, name]),
       },
@@ -85,7 +87,7 @@ function setup(stored: BoardEntry[] = []) {
       },
     },
   });
-  return { authority, granted, seen };
+  return { authority, granted, seen, renamed };
 }
 
 function peer(authority: RoomAuthority, member: RoomMember) {
@@ -151,7 +153,7 @@ describe('achievements', () => {
     const world = { objects: [o], room: { width: 10, depth: 10, height: 4 }, vars: {}, ambience: createAmbience() };
     const player = { id: 'p', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
     const r = runLogic(world, [{ objectId: o.id, trigger: 'interact', player, depth: 0 }], { now: 1, cooldowns: new Map() });
-    expect(r.achievements).toEqual([{ playerId: 'p', id: 'a1' }]);
+    expect(r.achievements).toEqual([{ playerId: 'p', id: 'a1', objectId: o.id }]);
     expect(r.fx.some((f) => f.kind === 'text')).toBe(true);
     const had = runLogic(world, [{ objectId: o.id, trigger: 'interact', player: { ...player, achievements: ['a1'] }, depth: 0 }], { now: 2, cooldowns: new Map() });
     expect(had.achievements).toEqual([]);
@@ -182,5 +184,43 @@ describe('leaderboards', () => {
       { username: 'masha', name: 'Маша', value: 3 },
       { username: 'low', name: 'Новичок', value: 0 },
     ]);
+  });
+});
+
+describe('renaming a variable', () => {
+  it('an old Russian name becomes a Latin one everywhere: rules, the board, the list, everyone’s values', async () => {
+    const { authority, renamed } = setup();
+    const owner = peer(authority, OWNER);
+    const masha = peer(authority, MASHA);
+    await tick(80);
+    masha.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.5, y: 0, z: 0 } } });
+    await tick();
+    masha.send({ type: 'INTERACTION', objectId: 'o_counter', trigger: 'interact' });
+    await tick(300);
+    owner.send({ type: 'VAR_RENAME', scope: 'player', from: 'капучино', to: 'cappuccinos' });
+    await tick(80);
+    const s = authority.state.subspace;
+    expect(JSON.stringify(s.objects)).not.toContain('капучино');
+    expect(s.objects.find((o) => o.id === 'o_board')!.board!.name).toBe('cappuccinos');
+    expect(s.varDefs).toEqual([{ name: 'cappuccinos', scope: 'player', initial: 0, remember: true }]);
+    expect(renamed).toEqual([['капучино', 'cappuccinos']]);
+    expect(owner.all('PLAYER_VARS').at(-1)!.players['u_masha']).toEqual({ cappuccinos: 1 });
+    // The rules go on counting under the new name.
+    masha.send({ type: 'INTERACTION', objectId: 'o_counter', trigger: 'interact' });
+    await tick(300);
+    expect(owner.all('PLAYER_VARS').at(-1)!.players['u_masha']).toEqual({ cappuccinos: 2 });
+  });
+
+  it('refuses a name that is not Latin, is reserved, or comes from someone who can’t edit', async () => {
+    const { authority } = setup();
+    const owner = peer(authority, OWNER);
+    const masha = peer(authority, MASHA);
+    await tick(80);
+    const before = JSON.stringify(authority.state.subspace);
+    owner.send({ type: 'VAR_RENAME', scope: 'player', from: 'капучино', to: 'кофе' });
+    owner.send({ type: 'VAR_RENAME', scope: 'player', from: 'капучино', to: 'nick' });
+    masha.send({ type: 'VAR_RENAME', scope: 'player', from: 'капучино', to: 'coffee' });
+    await tick(80);
+    expect(JSON.stringify(authority.state.subspace)).toBe(before);
   });
 });

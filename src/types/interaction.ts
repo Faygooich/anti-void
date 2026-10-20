@@ -215,10 +215,13 @@ type ActionBody =
   /** Gives the Матия's player one of the subspace's achievements (once: a second time does nothing). */
   | { type: 'giveAchievement'; achievement: string }
   /**
-   * A small panel at the top of the screen, under its `key`: a text, a countdown from `seconds`,
-   * or a bar filling up over `seconds`. A text with `seconds` 0 stays until "Убрать индикатор".
+   * A small panel at the top of the screen: a variable's value after `label` ("Кофе: 3"), a text
+   * (its {…} kept up to date), a countdown from `seconds`, or a bar filling up over `seconds`. A
+   * variable or a text with `seconds` 0 stays until "Убрать индикатор". `key` is its own id, made
+   * with the step (older rules: a typed name); showing it again replaces it.
    */
-  | { type: 'showHud'; key: string; label: string; mode: HudMode; seconds: number; audience: Audience }
+  | { type: 'showHud'; key: string; label: string; mode: HudMode; seconds: number; audience: Audience; var?: VarRef }
+  /** Takes the indicator `key` away, or every one (`key` "*"). */
   | { type: 'hideHud'; key: string; audience: Audience }
   /** Switches the object's looping sound on or off. */
   | { type: 'setLoopSound'; mode: ToggleMode }
@@ -245,7 +248,7 @@ type ActionBody =
   /** The player's camera turns to look at this object. */
   | { type: 'lookAt' };
 
-export type HudMode = 'text' | 'countdown' | 'progress';
+export type HudMode = 'variable' | 'text' | 'countdown' | 'progress';
 
 /**
  * `target`: the objects an object action works on (its own object when missing); `who`: the

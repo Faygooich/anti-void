@@ -1,3 +1,5 @@
+import { fillText } from './context';
+import { fillDeep } from './substitutions';
 import type { Fx, WorldOp } from '../core/ops';
 import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
@@ -61,7 +63,7 @@ export interface LogicClock {
   players?: readonly InteractionPlayer[];
   /** Actions the room may still spend this second (capped at RUN_ACTION_CAP). */
   budget?: number;
-  /** Authority clock, ms since epoch, for {сейчас.часы}. */
+  /** Authority clock, ms since epoch, for {time}. */
   clock?: number;
 }
 
@@ -126,7 +128,7 @@ export interface InteractionResult {
   /** Temporary copies to remove. */
   deletes: string[];
   /** Achievements given: each to its player, once (the authority checks what they already have). */
-  achievements: { playerId: string; id: string }[];
+  achievements: { playerId: string; id: string; objectId?: string }[];
 }
 
 /**
@@ -136,14 +138,17 @@ export interface InteractionResult {
 export const NOBODY: InteractionPlayer = { id: '', position: { x: 1e6, y: 0, z: 1e6 }, moving: false, isOwner: false };
 
 // The registries are keyed by the discriminant, so these casts only re-join what TS splits apart.
+// Every word of a condition or a step may hold {…}: filled in for the bound object and player first.
 function evaluate(c: InteractionCondition, ctx: ConditionContext): boolean {
   const handler = CONDITIONS[c.type] as { evaluate(c: InteractionCondition, ctx: ConditionContext): boolean };
-  return handler.evaluate(c, ctx) !== !!c.not;
+  return handler.evaluate(fillDeep(c, (s) => fillText(s, ctx)), ctx) !== !!c.not;
 }
 
 function execute(a: InteractionAction, ctx: ActionContext): void {
   const handler = ACTIONS[a.type] as { execute(a: InteractionAction, ctx: ActionContext): void };
-  handler.execute(a, ctx);
+  const filled = fillDeep(a, (s) => fillText(s, ctx));
+  // An indicator's words are filled in on each screen, live; here they go as written.
+  handler.execute(a.type === 'showHud' && filled.type === 'showHud' ? { ...filled, label: a.label } : filled, ctx);
 }
 
 /**
@@ -239,6 +244,14 @@ class Run {
     this.queue.push(ev);
   }
 
+  /** `text` with its {names} filled in at the object for the player. */
+  filled(objectId: string, text: string, player: InteractionPlayer): string {
+    const o = this.obj(objectId);
+    if (!o) return text;
+    this.bind(o, player);
+    return fillText(text, this.ctx);
+  }
+
   drain(): void {
     for (let ev = this.queue.shift(); ev; ev = this.queue.shift()) this.handle(ev);
   }
@@ -265,7 +278,10 @@ class Run {
     for (const rule of object.rules) {
       if (!rule.enabled || rule.trigger.type !== ev.trigger) continue;
       if (ev.ruleId !== undefined && rule.id !== ev.ruleId) continue;
-      if (rule.trigger.type === 'signal' && rule.trigger.name !== ev.signal) continue;
+      if (rule.trigger.type === 'signal') {
+        this.bind(object, ev.player);
+        if (fillText(rule.trigger.name, this.ctx) !== ev.signal) continue;
+      }
       const key = cooldownKey(object.id, rule, ev.player.id);
       if (this.clock.paused?.has(key) || this.pausedNow.has(key)) {
         this.note(ev, rule.id, 'busy');
@@ -319,16 +335,20 @@ class Run {
       if (!this.spend(homeId, ruleId, player, depth)) return;
       const home = this.obj(homeId);
       if (!home) return;
+      // A signal's name and a target's tag are words too: filled in at the rule's own object.
+      this.bind(home, player);
+      const target = fillDeep(action.target, (s) => fillText(s, this.ctx));
       if (action.type === 'sendSignal') {
-        for (const id of this.targets(action.target ?? { kind: 'all' }, homeId)) {
+        const signal = fillText(action.name, this.ctx);
+        for (const id of this.targets(target ?? { kind: 'all' }, homeId)) {
           if (!this.spend(homeId, ruleId, player, depth)) return;
-          this.push({ objectId: id, trigger: 'signal', signal: action.name, player, depth: depth + 1, from: homeId });
+          this.push({ objectId: id, trigger: 'signal', signal, player, depth: depth + 1, from: homeId });
         }
         continue;
       }
       switch (ACTION_ADDRESSING[action.type]) {
         case 'object':
-          for (const id of this.targets(action.target ?? { kind: 'self' }, homeId)) {
+          for (const id of this.targets(target ?? { kind: 'self' }, homeId)) {
             const o = this.obj(id);
             if (!o) continue;
             this.bind(o, player);
@@ -458,4 +478,9 @@ export function runInteraction(input: InteractionInput): InteractionResult {
 export function continueInteraction(input: ContinueInput, chain: PausedChain): InteractionResult {
   const world = { objects: [input.object], room: input.room, vars: input.vars, ambience: input.ambience };
   return continueLogic(world, chain, input.player, { now: 0, cooldowns: new Map() });
+}
+
+/** Text as a rule would show it at the object for the player ({names} filled in). */
+export function textFor(world: LogicWorld, objectId: string, text: string, player: InteractionPlayer, clock: LogicClock): string {
+  return text.includes('{') ? new Run(world, clock).filled(objectId, text, player) : text;
 }

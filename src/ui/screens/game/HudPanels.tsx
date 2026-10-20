@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { HUD_LINGER_MS } from '../../../game/fx/FxPlayer';
+import { liveText } from '../../../game/liveText';
 import type { Hud } from '../../../game/GameStores';
 import { useStore } from '../../hooks';
 import type { Store } from '../../../utils/emitter';
@@ -23,12 +24,25 @@ function useTicking(on: boolean): number {
   return now;
 }
 
+/** Re-renders every half a minute while some words hold the time. */
+function useMinutes(on: boolean): void {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [on]);
+}
+
 /**
- * The rules' panels at the top of the screen: a line of text ("Счёт: 12"), a countdown, or a bar
- * that fills up ("Кофе готовится"). Each rule's panel has its own key; showing it again replaces it.
+ * The rules' panels at the top of the screen: a variable ("Кофе: 3"), a line of text, a countdown,
+ * or a bar that fills up ("Кофе готовится"). Their {…} are filled in as this player's values are
+ * now, again whenever they change. Each step's panel has its own key; showing it again replaces it.
  */
 export function HudPanels(props: { huds: Store<Hud[]> }) {
   const huds = useStore(props.huds);
+  useStore(liveText.changes);
+  useMinutes(huds.some((h) => /\{\s*(time|date)/.test(h.label)));
   const now = useTicking(huds.some((h) => h.mode !== 'text'));
   if (!huds.length) return null;
   return (
@@ -38,7 +52,7 @@ export function HudPanels(props: { huds: Store<Hud[]> }) {
         const elapsed = (now - h.since) / 1000;
         return (
           <div key={h.key} className="hud-panel card-plain float-in">
-            <span className="hud-label">{h.label}</span>
+            <span className="hud-label">{liveText.fillAt(h.label, h.objectId)}</span>
             {h.mode === 'countdown' && <strong className="hud-count">{clock(total - LINGER - elapsed)}</strong>}
             {h.mode === 'progress' && (
               <span className="hud-bar" aria-hidden>

@@ -66,13 +66,13 @@ export class FxPlayer {
         if (fx.playerId !== null && fx.playerId !== this.selfId()) break;
         // A countdown is over at zero, a bar when it is full; a text with no time stays until taken away.
         const until = fx.seconds > 0 ? now + fx.seconds * 1000 + (fx.mode === 'text' ? 0 : HUD_LINGER_MS) : Infinity;
-        const hud = { key: fx.key, label: fx.label, mode: fx.mode, since: now, until };
+        const hud = { key: fx.key, label: fx.label, mode: fx.mode, since: now, until, ...(fx.objectId ? { objectId: fx.objectId } : {}) };
         this.stores.huds.update((list) => [...list.filter((h) => h.key !== fx.key), hud]);
         break;
       }
       case 'hudHide':
         if (fx.playerId !== null && fx.playerId !== this.selfId()) break;
-        this.stores.huds.update((list) => list.filter((h) => h.key !== fx.key));
+        this.stores.huds.update((list) => (fx.key === '*' ? [] : list.filter((h) => h.key !== fx.key)));
         break;
     }
   }

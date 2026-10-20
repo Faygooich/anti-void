@@ -1,3 +1,4 @@
+import { liveText } from '../liveText';
 import { MOVEMENT } from '../../config/player';
 import { objectFloorPosition } from '../../interaction/context';
 import { inZone } from '../../interaction/triggers';
@@ -64,7 +65,7 @@ export class TriggerDetector {
     let best: SubspaceObject | null = null;
     let bestD: number = MOVEMENT.interactRadius;
     for (const obj of subspace.objects) {
-      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'useItem' && (!r.trigger.item.trim() || r.trigger.item.trim() === item))) continue;
+      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'useItem' && (!r.trigger.item.trim() || liveText.fill(r.trigger.item, obj).trim() === item))) continue;
       const p = objectFloorPosition(obj, subspace.room);
       const d = Math.hypot(x - p.x, z - p.z);
       if (d <= bestD) {

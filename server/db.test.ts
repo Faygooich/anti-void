@@ -256,6 +256,12 @@ describe('leaderboards and achievements', () => {
       { playerId: a.id, username: 'masha', name: 'Фейга', value: 12 },
     ]);
     expect(db.playerVarTop('s_1', 'кофе', 1, 'asc').map((r) => r.value)).toEqual([12]);
+    // A rename moves everyone's kept value in that room only; an old value under the new name gives way.
+    db.playerVarSave('s_1', a.id, 'coffee', 1);
+    db.playerVarRename('s_1', 'кофе', 'coffee');
+    expect(db.playerVarsLoad('s_1', a.id)).toEqual({ coffee: 12 });
+    expect(db.playerVarTop('s_1', 'coffee', 5, 'desc').map((r) => r.value)).toEqual([30, 12]);
+    expect(db.playerVarsLoad('s_2', c.id)).toEqual({ кофе: 99 });
     db.close();
   });
 

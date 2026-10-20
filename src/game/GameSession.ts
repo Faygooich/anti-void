@@ -1,3 +1,4 @@
+import { liveText } from './liveText';
 import * as THREE from 'three';
 import { NET } from '../config/net';
 import { MOVEMENT } from '../config/player';
@@ -244,7 +245,9 @@ export class GameSession {
     this.music = new MusicPlayer(session.client, assets);
     this.loops = new LoopSounds(assets);
     // Live signs fill their text in from the room as this player sees it.
-    ObjectView.signText = (o) => this.signText(o);
+    liveText.fill = (text, o) => this.fillForMe(text, o);
+    liveText.fillAt = (text, id) => this.fillForMe(text, id ? session.client.state.getObject(id) : undefined);
+    ObjectView.signText = (o) => liveText.fill(o.sign?.text ?? '', o);
     ObjectView.looks = new LookResources(assets);
     ObjectView.boardLines = (o) => boardLines(o, session.client.boards.get()[o.id] ?? []);
     ObjectView.clock = () => session.client.authorityNow();
@@ -264,6 +267,10 @@ export class GameSession {
         this.showItems();
       }),
       client.heldItems.subscribe(() => this.showItems()),
+      // Words with {…} on screen (the indicators) are filled in again when what they say may have changed.
+      client.playerVars.subscribe(() => liveText.changes.update((n) => n + 1)),
+      state.events.on('op', () => liveText.changes.update((n) => n + 1)),
+      state.events.on('reset', () => liveText.changes.update((n) => n + 1)),
       client.events.on('playerJoin', ({ player, character }) => {
         this.remotes.upsert(player, character, null);
         this.refreshPlayers();
@@ -1178,13 +1185,14 @@ export class GameSession {
     this.stores.board.set(objectId);
   }
 
-  /** A live sign's text with {variables}, {игрок.*} and {сейчас.*} filled in, as this player sees the room. */
-  private signText(o: SubspaceObject): string {
+  /** Words with their {…} filled in as this player sees the room now, at the object (none: no {object.*}). */
+  private fillForMe(text: string, o?: SubspaceObject): string {
+    if (!text.includes('{')) return text;
     const client = this.session.client;
     const s = client.state.subspace;
     const me = this.stores.players.get().find((p) => p.isSelf);
-    return fillText(o.sign?.text ?? '', {
-      object: o,
+    return fillText(text, {
+      object: o ?? ({ localVars: {} } as unknown as SubspaceObject),
       vars: s.variables,
       playerVars: client.playerVars.get()[client.selfId] ?? {},
       defs: new Map((s.varDefs ?? []).map((d) => [defKey(d.scope, d.name), d])),
@@ -1402,7 +1410,7 @@ export function boardLines(o: SubspaceObject, rows: readonly BoardRow[]): { titl
   const ru = document.documentElement.lang !== 'en';
   const number = (v: BoardRow['value']) => (typeof v === 'number' ? v.toLocaleString(ru ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return {
-    title: o.board.title || o.board.name,
+    title: liveText.fill(o.board.title || o.board.name, o),
     lines: rows.map((r, i) => ({ left: `${i + 1}. ${r.name}${r.username ? ` (@${r.username})` : ''}`, right: number(r.value) })),
     empty: ru ? 'Пока никого' : 'Nobody yet',
   };

@@ -9,6 +9,8 @@ import { normalizeHandle } from '../model/handle';
 import { LIMITS } from '../model/schemas';
 import { applyVarOp, fillText, hasAchievement, heldBy, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
+import { varToken } from './substitutions';
+import { newId } from '../utils/random';
 
 const asNum = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
 
@@ -83,10 +85,9 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   showText: {
     type: 'showText',
     label: 'action_showText',
-    create: () => ({ type: 'showText', text: '', seconds: 4, vars: false, atPoint: false, relative: true, x: 0, y: 2, z: 0 }),
+    create: () => ({ type: 'showText', text: '', seconds: 4, atPoint: false, relative: true, x: 0, y: 2, z: 0 }),
     fields: [
       { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
-      { key: 'vars', label: 'field_vars', kind: 'boolean' },
       secondsField,
       { key: 'atPoint', label: 'field_atPoint', kind: 'boolean' },
       { key: 'relative', label: 'field_relativeToObject', kind: 'boolean', when: 'atPoint' },
@@ -100,8 +101,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
         at = { x: base.x + (a.x ?? 0), y: base.y + (a.y ?? 0), z: base.z + (a.z ?? 0) };
       }
-      const text = a.vars ? fillText(a.text, ctx).slice(0, LIMITS.maxText) : a.text;
-      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text, seconds: a.seconds, ...(at ? { at } : {}) });
+      ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text.slice(0, LIMITS.maxText), seconds: a.seconds, ...(at ? { at } : {}) });
     },
   },
   playAnimation: {
@@ -424,15 +424,15 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       // An NPC's line: over its head too, and the box carries its name.
-      if (a.speaker) ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), seconds: 4 });
+      if (a.speaker) ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text.slice(0, LIMITS.maxText), seconds: 4 });
       ctx.prompts.push({
         kind: 'menu',
         playerId: ctx.player.id,
         objectId: ctx.object.id,
         depth: 0,
-        title: (a.speaker ? ctx.object.name : fillText(a.title, ctx)).slice(0, LIMITS.maxMenuTitle),
-        text: fillText(a.text, ctx).slice(0, LIMITS.maxText),
-        buttons: a.buttons.map((b) => ({ ...b, label: fillText(b.label, ctx).slice(0, LIMITS.maxMenuLabel), price: fillText(b.price, ctx).slice(0, LIMITS.maxMenuPrice) })),
+        title: (a.speaker ? fillText(ctx.object.name, ctx) : a.title).slice(0, LIMITS.maxMenuTitle),
+        text: a.text.slice(0, LIMITS.maxText),
+        buttons: a.buttons.map((b) => ({ ...b, label: b.label.slice(0, LIMITS.maxMenuLabel), price: b.price.slice(0, LIMITS.maxMenuPrice) })),
         ...(a.look ? { look: a.look } : {}),
       });
     },
@@ -440,7 +440,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   askPlayer: {
     type: 'askPlayer',
     label: 'action_askPlayer',
-    create: () => ({ type: 'askPlayer', text: '', scope: 'player', name: 'ответ', signal: '' }),
+    create: () => ({ type: 'askPlayer', text: '', scope: 'player', name: 'answer', signal: '' }),
     fields: [
       { key: 'text', label: 'field_question', kind: 'text', multiline: true, maxLength: 500 },
       { key: 'scope', label: 'field_answerScope', kind: 'select', options: VAR_SCOPE_OPTIONS },
@@ -449,7 +449,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
     ],
     execute: (a, ctx) => {
-      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: fillText(a.text, ctx).slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal, ...(a.look ? { look: a.look } : {}) });
+      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: a.text.slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal, ...(a.look ? { look: a.look } : {}) });
     },
   },
   openGuestbook: {
@@ -619,32 +619,38 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   showHud: {
     type: 'showHud',
     label: 'action_showHud',
-    create: () => ({ type: 'showHud', key: 'счёт', label: 'Счёт: {счёт}', mode: 'text', seconds: 0, audience: 'self' }),
+    // Its own id: "Убрать индикатор" picks it from the room's indicators, nobody types it.
+    create: () => ({ type: 'showHud', key: newId('h_'), label: 'Счёт', mode: 'variable', seconds: 0, audience: 'self', var: { scope: 'player', name: 'score' } }),
     fields: [
-      { key: 'key', label: 'field_hudKey', kind: 'text', maxLength: LIMITS.maxHudKey },
       {
         key: 'mode',
         label: 'field_hudMode',
         kind: 'select',
         options: [
+          { value: 'variable', label: 'hud_variable' },
           { value: 'text', label: 'hud_text' },
           { value: 'countdown', label: 'hud_countdown' },
           { value: 'progress', label: 'hud_progress' },
         ],
       },
-      { key: 'label', label: 'field_text', kind: 'text', maxLength: LIMITS.maxHudLabel },
-      { key: 'seconds', label: 'field_seconds', kind: 'number', min: 0, max: 3600, step: 0.5 },
+      { key: 'var', label: 'field_hudVar', kind: 'varRef', whenValue: { mode: 'variable' } },
+      { key: 'label', label: 'field_hudCaption', kind: 'text', maxLength: LIMITS.maxHudKey, whenValue: { mode: 'variable' } },
+      { key: 'label', label: 'field_text', kind: 'text', maxLength: LIMITS.maxHudLabel, visible: (a) => a.mode !== 'variable' },
+      { key: 'seconds', label: 'field_hudSeconds', kind: 'number', min: 0, max: 3600, step: 0.5 },
       audienceField,
     ],
     execute: (a, ctx) => {
-      ctx.fx.push({ kind: 'hud', playerId: screenTarget(ctx, a.audience), key: a.key, label: fillText(a.label, ctx).slice(0, LIMITS.maxHudLabel), mode: a.mode, seconds: a.seconds });
+      // The words go out with their {…}: every player's screen fills them in and keeps them up to date.
+      const label = a.mode === 'variable' ? (a.var ? `${a.label ? `${a.label}: ` : ''}${varToken(a.var.scope, a.var.name)}` : a.label) : a.label;
+      const mode = a.mode === 'variable' ? 'text' : a.mode;
+      ctx.fx.push({ kind: 'hud', playerId: screenTarget(ctx, a.audience), key: a.key, label: label.slice(0, LIMITS.maxHudLabel), mode, seconds: a.seconds, objectId: ctx.object.id });
     },
   },
   hideHud: {
     type: 'hideHud',
     label: 'action_hideHud',
-    create: () => ({ type: 'hideHud', key: 'счёт', audience: 'self' }),
-    fields: [{ key: 'key', label: 'field_hudKey', kind: 'text', maxLength: LIMITS.maxHudKey }, audienceField],
+    create: () => ({ type: 'hideHud', key: '*', audience: 'self' }),
+    fields: [{ key: 'key', label: 'field_hudWhich', kind: 'hudPick' }, audienceField],
     execute: (a, ctx) => {
       ctx.fx.push({ kind: 'hudHide', playerId: screenTarget(ctx, a.audience), key: a.key });
     },
@@ -666,7 +672,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [{ key: 'achievement', label: 'field_achievement', kind: 'achievement' }],
     execute: (a, ctx) => {
       if (!ctx.player.id || !a.achievement || hasAchievement(ctx, a.achievement)) return;
-      ctx.achievements.push({ playerId: ctx.player.id, id: a.achievement });
+      ctx.achievements.push({ playerId: ctx.player.id, id: a.achievement, objectId: ctx.object.id });
     },
   },
   giveItem: {

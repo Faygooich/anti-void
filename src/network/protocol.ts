@@ -12,7 +12,7 @@ import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
 import { windowLookSchema, type WindowLook } from '../model/look';
 import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
 import type { CharacterData, Vec2 } from '../types/character';
-import type { HeldItem, VarDef, VarValue } from '../types/interaction';
+import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
 import type { Achievement, LogicSleep, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
@@ -138,6 +138,8 @@ export type ClientMessage =
   | { type: 'PLAYER_VAR_SET'; playerId: string; name: string; value: VarValue }
   /** An editor resets a player variable for everyone (remembered values too). */
   | { type: 'PLAYER_VAR_RESET'; name: string }
+  /** Calls a variable by a new name everywhere in the room (a player's saved values move too). */
+  | { type: 'VAR_RENAME'; scope: VarScope; from: string; to: string }
   /** The player's answer to a menu (`choice`: the button) or a question (`text`); neither = closed. */
   | { type: 'PROMPT_ANSWER'; id: string; choice?: number; text?: string }
   /** An editor plays as a guest (true) or stops (false). */
@@ -367,6 +369,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('WINDOW_LOOK'), look: windowLookSchema.nullable() }),
   z.object({ type: z.literal('PLAYER_VAR_SET'), playerId: pid, name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({ type: z.literal('PLAYER_VAR_RESET'), name: z.string().min(1).max(LIMITS.maxVarName) }),
+  z.object({ type: z.literal('VAR_RENAME'), scope: z.enum(['local', 'subspace', 'player']), from: z.string().min(1).max(LIMITS.maxVarName), to: z.string().min(1).max(LIMITS.maxVarName) }),
   z.object({ type: z.literal('PROMPT_ANSWER'), id: z.string().min(1).max(40), choice: z.number().int().min(0).max(LIMITS.maxMenuButtons).optional(), text: z.string().max(LIMITS.maxChat).optional() }),
   z.object({ type: z.literal('AS_GUEST'), on: z.boolean() }),
   z.object({ type: z.literal('DROP_ITEM') }),
