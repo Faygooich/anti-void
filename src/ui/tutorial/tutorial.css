@@ -286,3 +286,39 @@
     animation: none;
   }
 }
+
+/* The pink pencil loop round what to press next (the colour of Церетэл's hair), drawn in, boiling. */
+.tut-loop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 47;
+  overflow: visible;
+  pointer-events: none;
+}
+.tut-loop path {
+  fill: none;
+  stroke: #ef8fae;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: tut-loop-in 520ms var(--ease-soft) both;
+}
+@keyframes tut-loop-in {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* A fence is up: only what he points at answers. */
+html.tut-fenced body {
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-loop path {
+    animation: none;
+  }
+}

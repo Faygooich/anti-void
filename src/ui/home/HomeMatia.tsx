@@ -58,6 +58,8 @@ export function HomeMatia(props: {
   others: CharacterData[];
   /** A visiting Матия was clicked. */
   onChoose(id: string): void;
+  /** Held at home, still and out of reach (while the tutorial shows the page). */
+  held?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -98,7 +100,7 @@ export function HomeMatia(props: {
       if (e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector('[role="dialog"]') || document.documentElement.classList.contains('tut-running')) return;
       const i = EMOTE_KEYS.findIndex((a) => isActionKey(e, a));
       if (i >= 0) ctrl.playOwn(i);
     };
@@ -118,6 +120,10 @@ export function HomeMatia(props: {
   useEffect(() => {
     ctrlRef.current?.setOthers(props.others);
   }, [props.others]);
+
+  useEffect(() => {
+    ctrlRef.current?.setHeld(!!props.held);
+  }, [props.held, layerHost]);
 
   return (
     <div ref={hostRef} className={`home-matia ${props.className ?? ''}`}>

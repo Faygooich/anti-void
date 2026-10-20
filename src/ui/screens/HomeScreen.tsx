@@ -15,6 +15,7 @@ import { KeysDialog } from '../KeysDialog';
 import { touchUI } from '../../game/input/touch';
 import { Icon } from '../icons';
 import { TutorialCorner } from '../tutorial/TutorialCorner';
+import { tutorialRun } from '../../tutorial/startTutorial';
 
 /** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -155,6 +156,7 @@ export function HomeScreen() {
   const ghost = useMemo(() => createDefaultCharacter(t('defaultMatiaName')), [t]);
   const latest = CHANGELOG[0]?.id;
   const touch = useStore(touchUI);
+  const tutorial = useStore(tutorialRun);
   const [keysOpen, setKeysOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
   const [newsSeen, setNewsSeen] = useState(() => latest === undefined || changelogSeen() === latest);
@@ -167,7 +169,7 @@ export function HomeScreen() {
   return (
     <div className="screen">
       <div className="home stack-lg center stagger">
-        {app.persistence && <HomeMatia className="home-stage" character={character ?? ghost} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} />}
+        {app.persistence && <HomeMatia className="home-stage" character={character ?? ghost} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
         <h1 className="title">{t('appName')}</h1>
 
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>

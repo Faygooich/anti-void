@@ -7,7 +7,7 @@ import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import type { Face } from './cereteel';
-import { APPEAR, VANISH, type GuideClip } from './guidePoses';
+import { APPEAR, CAP_DROP, VANISH, WINK, type GuideClip } from './guidePoses';
 
 /*
  * Церетэл the tutorial guide: drawn on a see-through layer over the whole page, like the home
@@ -85,7 +85,9 @@ export class GuideController {
   private floorEl: Element | null = null;
   private facing: 1 | -1 = 1;
   private task: Task | null = null;
-  private clip: { def: GuideClip; t: number } | null = null;
+  private clip: { def: GuideClip; t: number; done?: () => void } | null = null;
+  /** His cap is not on him yet (the entrance: it comes down later, dropCap). */
+  capOff = false;
   private shown = false;
   private disposed = false;
   /** Called every frame with where he is, for the speech bubble. */
@@ -98,6 +100,8 @@ export class GuideController {
   timeScale = 1;
   private faces: Partial<Record<Face, CharacterData>> = {};
   private faceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Two tiny hims buzzing round his head like flies (summonFlies), until they are waved away. */
+  private flies: { r: SpriteCharacterRenderer; t: number; phase: number; gone: number | null }[] = [];
   /** How big he is (1 = his usual size) and where that is going (sizeTo). */
   private size = 1;
   private sizeAnim: { from: number; to: number; t: number; T: number } | null = null;
@@ -118,7 +122,10 @@ export class GuideController {
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     this.renderer = new SpriteCharacterRenderer(this.textures, character);
     this.renderer.setDrawOrder(100, 1);
-    this.renderer.setOverlay((pose, _dt, ctx) => this.clip?.def.apply(pose, this.clip.t, ctx.F, ctx.rig));
+    this.renderer.setOverlay((pose, _dt, ctx) => {
+      if (this.capOff) pose.hatScale = 0;
+      this.clip?.def.apply(pose, this.clip.t, ctx.F, ctx.rig);
+    });
     this.renderer.root.visible = false;
     this.engine.scene.add(this.renderer.root);
     this.walkSpeed = MOVEMENT.walkSpeed * resolveProfile(character).walkSpeed;
@@ -182,8 +189,15 @@ export class GuideController {
     return { x0: a.x + 1, x1: b.x - 1, y: a.y, el: null };
   }
 
+  /**
+   * The plate under him. When it goes away (the screen changed under his feet) he stays where he
+   * was, hanging in the air, until a scene sends him somewhere - he does not drop to the bottom.
+   */
   private floorNow(): Floor {
-    return (this.floorEl && this.floorOf(this.floorEl)) || this.bottom();
+    if (!this.floorEl) return this.bottom();
+    const f = this.floorOf(this.floorEl);
+    if (f) return f;
+    return { x0: this.pos.x - 0.1, x1: this.pos.x + 0.1, y: this.pos.y, el: this.floorEl };
   }
 
   /** A point on an element's top: `at` 0 = its left end, 1 = its right end. */
@@ -303,6 +317,51 @@ export class GuideController {
     } else this.sizeAnim = { from: this.size, to: k, t: 0, T: seconds };
   }
 
+  /**
+   * «Я вот один-»: two tiny copies of him pop up and buzz round his head like flies for `seconds`,
+   * then each goes «Пуф!» (a ring), waved away.
+   */
+  summonFlies(seconds: number): void {
+    if (!this.shown || this.flies.length) return;
+    for (let i = 0; i < 2; i++) {
+      const r = new SpriteCharacterRenderer(this.textures, this.character);
+      r.setDrawOrder(110 + i, 1);
+      r.setSize(0.26 * this.size);
+      r.spawnFx({ kind: 'ring' });
+      this.engine.scene.add(r.root);
+      this.flies.push({ r, t: 0, phase: i * Math.PI, gone: seconds + i * 0.18 });
+    }
+    this.onPop?.(true);
+  }
+
+  private updateFlies(dt: number): void {
+    if (!this.flies.length) return;
+    const h = this.renderer.height;
+    const head = this.pos.clone().setY(this.pos.y + h * 0.85);
+    for (const f of this.flies) {
+      f.t += dt;
+      // A loose figure-eight round his head, quick and a bit jittery, as flies go.
+      const a = f.t * 5.2 + f.phase;
+      const x = Math.sin(a) * h * 0.55 + Math.sin(f.t * 17 + f.phase) * h * 0.03;
+      const y = Math.sin(a * 2) * h * 0.18 + Math.cos(f.t * 13) * h * 0.03;
+      f.r.root.position.set(head.x + x, head.y + y, 0.1);
+      f.r.update(dt, { speed: 0, walkSpeed: this.walkSpeed, motion: 'idle', grounded: false, facing: Math.cos(a) > 0 ? 1 : -1, cameraYaw: 0, lift: 0 });
+      if (f.gone !== null && f.t >= f.gone) {
+        f.gone = null;
+        f.r.spawnFx({ kind: 'ring' });
+        this.onPop?.(false);
+        // The ring stays a moment where the fly was; the fly itself is gone at once.
+        const r = f.r;
+        r.setOpacity(0);
+        setTimeout(() => {
+          this.engine.scene.remove(r.root);
+          r.dispose();
+        }, 900);
+      }
+    }
+    this.flies = this.flies.filter((f) => f.gone !== null);
+  }
+
   /** His drawn faces (cereteel.ts loadFaces). */
   setFaces(faces: Partial<Record<Face, CharacterData>>): void {
     this.faces = faces;
@@ -312,7 +371,11 @@ export class GuideController {
   showFace(face: Face, ms: number): void {
     if (this.faceTimer) clearTimeout(this.faceTimer);
     this.face = face;
-    const drawn = this.faces[face];
+    if (face === 'wink') void this.playClip(WINK);
+    // The picture is drawn facing one way and flipped for the other: then the other-eye wink, so it
+    // is always the same eye that winks.
+    const flipped = this.facing !== (this.character.artFacing === 'left' ? -1 : 1);
+    const drawn = (face === 'wink' && flipped && this.faces.winkMirror) || this.faces[face];
     if (drawn) this.renderer.setCharacter(drawn);
     this.faceTimer = setTimeout(() => {
       this.faceTimer = null;
@@ -348,8 +411,24 @@ export class GuideController {
   }
 
   private startClip(def: GuideClip): void {
+    this.clip?.done?.();
     this.clip = { def, t: 0 };
     this.renderer.stopEmote();
+  }
+
+  /** Plays one of his own clips where he stands (not while he is on the move); resolves at its end. */
+  playClip(def: GuideClip): Promise<void> {
+    if (!this.shown || this.task) return Promise.resolve();
+    return new Promise((done) => {
+      this.startClip(def);
+      if (this.clip) this.clip.done = done;
+    });
+  }
+
+  /** The entrance's cap: it comes down from above the screen onto his head. */
+  dropCap(): Promise<void> {
+    this.capOff = false;
+    return this.playClip(CAP_DROP);
   }
 
   // ─── Frame ──────────────────────────────────────────────────────────────────────────────
@@ -371,10 +450,17 @@ export class GuideController {
       this.renderer.setSize(this.size);
       if (u >= 1) this.sizeAnim = null;
     }
+    this.updateFlies(dt);
     if (this.clip) {
       const before = this.clip.t;
       this.clip.t += dt;
       for (const at of this.clip.def.rings) if (before < at && this.clip.t >= at) this.renderer.spawnFx({ kind: 'ring' });
+      // A clip played on the spot (playClip) ends by itself.
+      if (this.clip.done && !this.task && this.clip.t >= this.clip.def.seconds) {
+        const done = this.clip.done;
+        this.clip = null;
+        done();
+      }
     }
     if (t?.kind === 'walk') {
       const to = Math.min(floor.x1, Math.max(floor.x0, t.to));
@@ -437,7 +523,9 @@ export class GuideController {
     }
     // Stuck to the plate under him, wherever the page has moved it (not in the air, not while gone).
     const task = this.task;
-    if (!task || task.kind === 'walk' || (task.kind === 'poof' && task.stage === 'in')) this.pos.y = floor.y;
+    // While he vanishes too: if the page moves under him then, he must not vanish from where his plate was.
+    // (The plate is asked again: a landing this frame has just changed it.)
+    if (!task || task.kind === 'walk' || (task.kind === 'poof' && task.stage !== 'gone')) this.pos.y = this.floorNow().y;
     this.renderer.root.position.set(this.pos.x, this.pos.y, 0);
     this.renderer.update(dt, {
       speed,

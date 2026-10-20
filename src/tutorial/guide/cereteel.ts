@@ -25,10 +25,11 @@ export function loadCereteel(assets: AssetRepository): Promise<CharacterData> {
 }
 
 /** His faces besides the usual one: the head drawn another way, shown for a moment. */
-export type Face = 'wink' | 'squint';
+export type Face = 'wink' | 'winkMirror' | 'squint';
 
 /**
- * The drawn faces in src/content/tutorial/faces/ (wink.png, squint.png): the same canvas as his
+ * The drawn faces in src/content/tutorial/faces/ (wink.png, wink-mirror.png - the other eye, for when
+ * his picture is flipped - and squint.png): the same canvas as his
  * head (771×623, the head in the same place). A face not drawn yet is his usual head.
  */
 const FACE_URLS = import.meta.glob('../../content/tutorial/faces/*.png', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -36,8 +37,9 @@ const FACE_URLS = import.meta.glob('../../content/tutorial/faces/*.png', { query
 /** His character with the head swapped for each drawn face (faces not drawn yet are left out). */
 export async function loadFaces(assets: AssetRepository, base: CharacterData): Promise<Partial<Record<Face, CharacterData>>> {
   const out: Partial<Record<Face, CharacterData>> = {};
-  for (const face of ['wink', 'squint'] as const) {
-    const url = Object.entries(FACE_URLS).find(([path]) => path.endsWith(`/${face}.png`))?.[1];
+  const files: Record<Face, string> = { wink: 'wink', winkMirror: 'wink-mirror', squint: 'squint' };
+  for (const face of ['wink', 'winkMirror', 'squint'] as const) {
+    const url = Object.entries(FACE_URLS).find(([path]) => path.endsWith(`/${files[face]}.png`))?.[1];
     if (!url) continue;
     const blob = await (await fetch(url)).blob();
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -53,7 +55,7 @@ export async function loadFaces(assets: AssetRepository, base: CharacterData): P
 
 /** A stage direction of the author's that is a face: «(подмигивает)», «(щурится ...)». */
 export function faceFor(cue: string): { face: Face; ms: number } | null {
-  if (/подмиг|wink/i.test(cue)) return { face: 'wink', ms: 1100 };
+  if (/подмиг|wink/i.test(cue)) return { face: 'wink', ms: 500 };
   if (/щур|squint/i.test(cue)) return { face: 'squint', ms: 1600 };
   return null;
 }

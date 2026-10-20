@@ -12,7 +12,8 @@ import { outlinePath } from '../sketch/handDrawn';
 import { CornerPill, PILL_D } from './CornerPill';
 import { GuideLayer, type Guide } from './Guide';
 import { CrossIcon, SpeakerIcon } from './PenIcons';
-import { introScene, SceneCancelled, type SceneKit } from './scenes';
+import { introScene, matiaScene, SceneCancelled, type SceneKit } from './scenes';
+import { blockAlways, clickOn, fence, OFF_IN_TUTORIAL, pencilLoop, until } from './stageTools';
 import './tutorial.css';
 
 /** Even when everything is already here, the ink pours this long: the bar is part of going dark. */
@@ -72,6 +73,19 @@ function Stage(props: { nick: string }) {
     void guide.ctrl.warm([kit.character, ...Object.values(kit.faces)]).then(() => alive.current && setTarget(1));
   }, [guide, kit]);
 
+  // What a scene put up (the loop, the fence, invisible floors), taken down when it ends or is left.
+  const props_ = useRef<{ loop: (() => void) | null; fence: (() => void) | null; floors: Element[] }>({ loop: null, fence: null, floors: [] });
+  const clearProps = () => {
+    const p = props_.current;
+    p.loop?.();
+    p.fence?.();
+    for (const f of p.floors) f.remove();
+    props_.current = { loop: null, fence: null, floors: [] };
+  };
+  useEffect(() => clearProps, []);
+  // The buttons that would derail the story are off for as long as the tutorial runs.
+  useEffect(() => blockAlways(OFF_IN_TUTORIAL), []);
+
   const kitFor = (g: Guide): SceneKit => {
     const check = () => {
       if (!alive.current) throw new SceneCancelled();
@@ -88,9 +102,28 @@ function Stage(props: { nick: string }) {
       beam: (on) => setBeam(on),
       spot: () => spot.current,
       wait,
-      say: (id) => {
+      say: (id, onCue) => {
         check();
-        return g.say(LINES[langRef.current][id]).then(check);
+        return g.say(LINES[langRef.current][id], { onCue }).then(check);
+      },
+      app,
+      point: (target) => {
+        props_.current.loop?.();
+        props_.current.loop = target ? pencilLoop(target) : null;
+      },
+      fenceTo: (allowed, except) => {
+        props_.current.fence?.();
+        props_.current.fence = allowed ? fence(allowed, except) : null;
+      },
+      until: (test) => until(test, () => alive.current).catch(() => { throw new SceneCancelled(); }),
+      clickOn: (sel) => clickOn(sel, () => alive.current).catch(() => { throw new SceneCancelled(); }),
+      floorAt: (x, y, width) => {
+        const el = document.createElement('div');
+        el.className = 'tut-floor';
+        el.style.cssText = `position:fixed;left:${x - width / 2}px;top:${y}px;width:${width}px;height:2px;pointer-events:none`;
+        document.body.appendChild(el);
+        props_.current.floors.push(el);
+        return el;
       },
     };
   };
@@ -98,9 +131,17 @@ function Stage(props: { nick: string }) {
   // The scenes, once loaded.
   useEffect(() => {
     if (phase !== 'play' || !guide) return;
-    void introScene(kitFor(guide)).catch((e: unknown) => {
+    const k = kitFor(guide);
+    void (async () => {
+      await introScene(k);
+      await matiaScene(k, (key) => t(key));
+      clearProps();
+    })().catch((e: unknown) => {
+      clearProps();
       if (!(e instanceof SceneCancelled)) console.error(e);
     });
+    // The scenes start once; kitFor reads the live state through refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, guide]);
 
   // Leaving in the middle: he says goodbye in his own way and goes «Пуф!» - the cap circle comes back.
@@ -108,14 +149,19 @@ function Stage(props: { nick: string }) {
     if (leaving) return;
     setLeaving(true);
     alive.current = false;
+    clearProps();
     if (!guide || phase === 'load') return endTutorial(false);
     guide.hush();
-    setBeam(false);
-    setDark({ level: 0, ms: 500 });
+    // The dark (and the spotlight) stay while he says goodbye; they go out with him.
     if (guide.ctrl.visible) {
       await guide.say(LINES[langRef.current].exit1);
       await guide.say(LINES[langRef.current].exit2);
       await guide.ctrl.vanish();
+    }
+    if (dark.level > 0) {
+      setBeam(false);
+      setDark({ level: 0, ms: 500 });
+      await new Promise((r) => setTimeout(r, 500));
     }
     endTutorial(false);
   };

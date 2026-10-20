@@ -333,6 +333,23 @@ export class HomeMatiaController {
     this.others = list;
   }
 
+  /** Held at home (the tutorial is showing the page): it stays put, idling, and cannot be grabbed. */
+  private held = false;
+
+  setHeld(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    if (!on) return;
+    this.resetHost();
+    for (const g of this.guests) g.dispose();
+    this.guests = [];
+    this.pos.copy(this.view.homePoint());
+    this.renderer.setOpacity(1);
+    this.renderer.root.visible = true;
+    this.hovering = false;
+    this.setCursor(false, false);
+  }
+
   /** Keys 1–4: the Матия's own emotes, as in the game. */
   playOwn(index: number): void {
     this.activity();
@@ -367,18 +384,23 @@ export class HomeMatiaController {
     this.focus.target = Math.max(0.6, this.renderer.height);
     this.view.frame(this.focus.update(dt));
     this.pokes.decay(dt);
-    this.updateUnwatched();
-    this.updateLadder(cdt);
-    this.updateQueue(dt);
-    this.updateSteps(dt);
-    this.updateHighFive(dt);
-    this.updateNews();
-    this.updateMood();
-    this.updateFades(dt);
-    this.updateOuting(cdt);
-    this.updateLying();
-    this.updateBody(dt);
-    this.updateGuests(dt, cdt);
+    if (this.held) {
+      // Only standing at home, breathing: no outings, no moods, no guests, nothing to chase.
+      this.pos.copy(this.view.homePoint());
+    } else {
+      this.updateUnwatched();
+      this.updateLadder(cdt);
+      this.updateQueue(dt);
+      this.updateSteps(dt);
+      this.updateHighFive(dt);
+      this.updateNews();
+      this.updateMood();
+      this.updateFades(dt);
+      this.updateOuting(cdt);
+      this.updateLying();
+      this.updateBody(dt);
+      this.updateGuests(dt, cdt);
+    }
 
     const walkSpeed = MOVEMENT.walkSpeed * this.base.walkSpeed;
     const walk = this.walk;
@@ -894,6 +916,7 @@ export class HomeMatiaController {
   }
 
   private onDown(e: PointerEvent): void {
+    if (this.held) return;
     this.pointer = { x: e.clientX, y: e.clientY };
     this.activity();
     if (this.covered(e.clientX, e.clientY)) return;
@@ -916,6 +939,7 @@ export class HomeMatiaController {
   }
 
   private onMove(e: PointerEvent): void {
+    if (this.held) return;
     this.pointer = { x: e.clientX, y: e.clientY };
     this.pointerInside = true;
     this.activity();

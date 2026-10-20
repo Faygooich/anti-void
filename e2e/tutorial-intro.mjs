@@ -20,13 +20,11 @@ const check = (ok, what) => {
   if (!ok) failed += 1;
 };
 const RU = [
-  'О. Гость.',
   'Здравствуйте! Добро пожаловать в мой мир d:)',
-  'Позвольте представиться. Церетэл, архитектор фантазий и снов. Ваш дорогой друг d;)',
-  'А вы, стало быть, @NICK. Настало ваше время заполнить Пустоту!',
-  'Запомню. Или нет. Посмотрим, как себя покажете.',
+  'Позвольте представиться. Меня зовут Церетэл, я - архитектор фантазий и снов, ваш дорогой друг d;)',
+  'А вы, стало быть, NICK? Настало ваше время заполнить Пустоту!',
   'Всё вокруг - мои владения. Анти-пустота',
-  'Каждый сабспейс тут - маленький мир фантазий. Чей-то сон, или чьи то воспоминания.',
+  'Каждый сабспейс тут - маленький мир фантазий. Чей-то сон или чьи-то воспоминания.',
   'Пойдёмте, покажу.',
 ];
 
@@ -110,16 +108,16 @@ try {
   check((await app(() => window.__said.length)) > n0, 'a click anywhere skips his line');
 
   // ── all his lines, in order, then the light and the title ──
-  await page.waitForFunction(() => window.__said.length >= 3 && document.querySelector('.guide-bubble'), { timeout: 60000 });
+  await page.waitForFunction(() => window.__said.length >= 2 && document.querySelector('.guide-bubble'), { timeout: 60000 });
   await shot('6-wink', 200);
-  await page.waitForFunction(() => window.__said.length >= 6, { timeout: 60000 });
+  await page.waitForFunction(() => window.__said.length >= 4, { timeout: 60000 });
   await shot('7-anti-void', 1500);
-  await page.waitForFunction(() => window.__said.length >= 8, { timeout: 60000 });
+  await page.waitForFunction(() => window.__said.length >= 6, { timeout: 60000 });
   await page.waitForFunction(() => !document.querySelector('.guide-bubble'), { timeout: 20000 });
-  await shot('8-light-back', 400);
-  await sleep(2500);
+  for (let i = 0; i < 10; i++) await shot(`8-light-back-${i}`, 250);
   await shot('9-on-title', 0);
-  const lines = await said();
+  // The intro's lines (the first Матия's scene follows them).
+  const lines = (await said()).slice(0, RU.length);
   const want = RU.map((l) => l.replace('NICK', nick));
   check(JSON.stringify(lines) === JSON.stringify(want), `his lines in the author's order${JSON.stringify(lines) === JSON.stringify(want) ? '' : `\n${lines.join('\n')}`}`);
   const dark = await app(() => Number(getComputedStyle(document.querySelector('.tut-dark')).opacity));
@@ -154,6 +152,7 @@ try {
   await shot('11-exit-hover', 500);
   await app(() => document.querySelector('.tut-exit').click());
   await page.waitForFunction(() => window.__said.includes('Уходите? Ну и ладно.'), { timeout: 15000 });
+  check(await app(() => Number(getComputedStyle(document.querySelector('.tut-dark')).opacity) > 0.9), 'the dark stays while he says goodbye');
   await shot('12-leaving', 300);
   await page.waitForFunction(() => window.__said.some((s) => s.startsWith('Я буду стоять в углу')), { timeout: 15000 });
   await page.waitForFunction(() => !document.querySelector('.tut-exit') && document.querySelector('.tut-cap-circle'), { timeout: 20000 });

@@ -215,7 +215,8 @@ function Cloud({ guide, state, leaving }: { guide: Guide; state: BubbleState; le
         return;
       }
       el.style.visibility = '';
-      const avoid = state.avoid.map((a) => a.getBoundingClientRect());
+      // What he was told to keep clear of, and always the tutorial's own corner.
+      const avoid = [...state.avoid, ...document.querySelectorAll('.tut-corners .tut-corner')].map((a) => a.getBoundingClientRect());
       if (!place.current || !inView(boxAt(place.current, f.head, w, h))) place.current = choosePlace(f.head, w, h, avoid, f.box);
       const r = boxAt(place.current, f.head, w, h);
       const bob = reduced ? 0 : Math.sin((performance.now() - born.current) / 640) * 2;

@@ -51,7 +51,8 @@ export const VANISH: GuideClip = {
 export function appearClip(capAt: number, capFrom: number): GuideClip {
   const lands = capAt + 0.5;
   return {
-    seconds: Math.max(1.45, lands + 0.6),
+    // Without a cap of its own (capFrom 0) it is over once he has settled.
+    seconds: capFrom > 0 ? Math.max(1.45, lands + 0.6) : 1.45,
     rings: [0.04],
     apply(p, t, F, rig) {
       shrink(p, mix(0.02, 1, KC.back(t, 0.04, 0.55, 1.6)));
@@ -78,38 +79,62 @@ export function appearClip(capAt: number, capFrom: number): GuideClip {
 /** Coming out somewhere on the way: the cap close behind him. */
 export const APPEAR = appearClip(0.28, 1.1);
 
+/** His entrance in the spotlight: he comes out of a point bareheaded (the cap comes later: CAP_DROP). */
+export const ENTRANCE = appearClip(99, 0);
+
 /**
- * His entrance in the spotlight: he comes out of a point bareheaded; then his cap comes down the beam
- * from above the screen like a leaf - swinging from side to side, tilting into each swing, slowing at
- * the ends of a swing - and lands on his head with a little bounce.
- * 0.00-1.35 he appears (ta-da) without the cap · 1.0-3.9 the cap drifts down · 3.9 lands.
+ * The cap comes down the beam from above the screen like a leaf - swinging from side to side, tilting
+ * into each swing - and settles on his head (no bounce: the author asked it to just land).
+ * 0.0-2.9 it drifts down · 2.9 on his head.
  */
 const CAP_FROM = 7.5;
-const DRIFT_AT = 1.0;
-const LANDS = 3.9;
-export const ENTRANCE: GuideClip = {
-  seconds: LANDS + 0.6,
-  rings: [0.04],
+const LANDS = 2.9;
+export const CAP_DROP: GuideClip = {
+  seconds: LANDS,
+  rings: [],
   apply(p, t, F, rig) {
-    const bare = appearClip(99, 0);
-    bare.apply(p, Math.min(t, 1.45), F, rig);
     if (!rig.hat.on) return;
-    if (t >= LANDS) {
-      p.hatY += CR.capBounce(t, LANDS, 0.07);
-      return;
-    }
-    // Out of sight above until it starts to fall; down at an easing pace, faster at the start.
-    const u = seg(t, DRIFT_AT, LANDS);
-    const down = 1 - u;
-    // It still has some speed when it reaches the head (a falling thing does not stop in the air).
-    const height = CAP_FROM * down * (0.7 + 0.3 * down);
-    // Swings: about three, wide at first and narrowing as it nears his head.
-    const ph = (t - DRIFT_AT) * Math.PI * 1.1;
-    const width = 0.55 * down;
-    // Not there at all until it starts to fall (it would show by him while he is still small).
-    if (t < DRIFT_AT) p.hatScale = 0;
-    p.hatY += t < DRIFT_AT ? CAP_FROM : height;
-    p.hatX += width * Math.sin(ph);
+    const down = 1 - seg(t, 0, LANDS);
+    // Slowing as it comes, so it settles rather than hits.
+    const height = CAP_FROM * down * down * (0.4 + 0.6 * down) + CAP_FROM * 0.0;
+    const ph = t * Math.PI * 1.1;
+    p.hatY += height;
+    p.hatX += 0.55 * down * Math.sin(ph);
     p.hatRot += F * 0.5 * down * Math.cos(ph);
+  },
+};
+
+/**
+ * A wink as anime draws it, over the half second of the winking face: the head tips toward the
+ * viewer and to one side, a quick little nod with it, and back.
+ */
+export const WINK: GuideClip = {
+  seconds: 0.6,
+  rings: [],
+  apply(p, t, F) {
+    const k = KB.span(t, 0, 0.12, 0.38, 0.6);
+    p.headRot += F * (0.14 * k - 0.05 * bump(t, 0.1, 0.3));
+    p.headY -= 0.025 * bump(t, 0.06, 0.3);
+    p.bodyRot += F * 0.03 * k;
+  },
+};
+
+/**
+ * «...он машет руками и рассеивает их»: shooing the flies off. 0.0-0.2 both arms come up and out,
+ * then three quick fanning waves (the lead hand a beat ahead of the other), a little shake of the head,
+ * hands back on the knees by 1.3.
+ */
+export const SHOO: GuideClip = {
+  seconds: 1.3,
+  rings: [],
+  apply(p, t, F, rig) {
+    void rig;
+    const lead = CR.lead(F);
+    const trail = CR.trail(F);
+    const up = KC.pulse(t, 0.02, 1.25, 0.2, 0.3);
+    const fan = (lag: number) => Math.sin(Math.max(0, t - 0.2 - lag) * Math.PI * 2 * 2.6) * seg(t, 0.15, 0.3) * (1 - seg(t, 0.95, 1.15));
+    armTo(p, lead, sideSign(lead) * (1.35 + 0.45 * fan(0)), 0, up);
+    armTo(p, trail, sideSign(trail) * (1.35 + 0.45 * fan(0.08)), 0, up);
+    p.headRot += F * 0.06 * Math.sin(t * 14) * seg(t, 0.2, 0.35) * (1 - seg(t, 0.85, 1.05));
   },
 };

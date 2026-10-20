@@ -60,7 +60,7 @@ export function speak(source: string, nick: string): SpokenLine {
     return `**${word}**`;
   });
   text = text.replace(/(^|\s)#.*$/m, '').trim();
-  text = text.replace(/@ник/g, `@${nick}`);
+  text = text.replace(/@ник/g, `@${nick}`).replace(/\{ник\}/g, nick);
 
   // Capitals of a whole word (ВАШ, ЦЕННОСТЬ) are said slower, like the bold ones.
   const loud = new Set<number>();
