@@ -154,12 +154,8 @@ export function AuthScreen() {
           {mode === 'register' && <PasswordMeter password={password} username={username} />}
           {hint && hintOpen && <span className="small pw-hint">{t('passwordHintShown', { hint })}</span>}
           {mode === 'register' && (
-            <label className="field">
-              <span>{t('passwordRepeat')}</span>
-              <input className="input" type="password" value={repeat} autoComplete="new-password" onChange={(e) => setRepeat(e.target.value)} onKeyDown={onKey} />
-            </label>
+            <input className="input" type="password" value={repeat} aria-label={t('passwordRepeat')} autoComplete="new-password" onChange={(e) => setRepeat(e.target.value)} onKeyDown={onKey} />
           )}
-          {mode === 'register' && <span className="tiny muted">{t('usernameHint')}</span>}
           {error && (
             <Note tone="error">
               <div className="stack-sm">

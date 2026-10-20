@@ -637,7 +637,6 @@ export const en: Record<MessageKey, string> = {
   login: 'Sign in',
   register: 'Sign up',
   username: 'Username',
-  usernameHint: 'Latin letters, digits and _, 3-24 characters, starting with a letter. Others see it as @name.',
   password: 'Password',
   passwordRepeat: 'Repeat password',
   logout: 'Sign out',
