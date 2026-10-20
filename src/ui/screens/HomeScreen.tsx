@@ -192,7 +192,7 @@ export function HomeScreen() {
             {t('settings')}
           </button>
           <span className="muted">-</span>
-          <ContactsMenu />
+          <ContactsMenu signedIn={!IS_PAGES && !!backend} />
           {!IS_PAGES && backend && (
             <>
               <span className="muted">-</span>
@@ -277,7 +277,7 @@ function PopMenu(props: { label: string; children(pick: (go: () => void) => void
   );
 }
 
-/** Your @nick on the main page: a small menu - your profile, the account settings or a note to the support. */
+/** Your @nick on the main page: a small menu - your profile or the account settings. */
 function NickMenu(props: { username: string }) {
   const app = useApp();
   const { t } = useI18n();
@@ -290,9 +290,6 @@ function NickMenu(props: { username: string }) {
           </Button>
           <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openAccount())}>
             {t('account')}
-          </Button>
-          <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => openReport({ ref: { kind: 'support' } }))}>
-            {t('support')}
           </Button>
         </>
       )}
@@ -307,17 +304,25 @@ const CONTACTS = [
   { label: 'contactsDonate', url: 'https://boosty.to/fagooich' },
 ] as const;
 
-function ContactsMenu() {
+/** «Поддержка» (a note to the staff) is for signed-in players only. */
+function ContactsMenu(props: { signedIn: boolean }) {
   const { t } = useI18n();
   return (
     <PopMenu label={t('contacts')}>
-      {(pick) =>
-        CONTACTS.map((c) => (
-          <Button key={c.url} variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => void window.open(c.url, '_blank', 'noopener,noreferrer'))}>
-            {t(c.label)}
-          </Button>
-        ))
-      }
+      {(pick) => (
+        <>
+          {CONTACTS.map((c) => (
+            <Button key={c.url} variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => void window.open(c.url, '_blank', 'noopener,noreferrer'))}>
+              {t(c.label)}
+            </Button>
+          ))}
+          {props.signedIn && (
+            <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => openReport({ ref: { kind: 'support' } }))}>
+              {t('support')}
+            </Button>
+          )}
+        </>
+      )}
     </PopMenu>
   );
 }

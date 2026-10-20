@@ -139,7 +139,7 @@ try {
   check(row.indexOf('Настройки') >= 0 && row.indexOf('Контакты') === row.indexOf('Настройки') + 1, `«Контакты» stands next to «Настройки»: ${row.join(' | ')}`);
   await clickText('.link-btn', 'Контакты');
   await sleep(400);
-  check((await menuItems()).join() === 'Telegram,TikTok,Донат', `the menu lists the three links: ${(await menuItems()).join()}`);
+  check((await menuItems()).join() === 'Telegram,TikTok,Донат,Поддержка', `the menu lists the three links and «Поддержка»: ${(await menuItems()).join()}`);
   await shot('contacts');
   for (const label of ['Telegram', 'TikTok', 'Донат']) {
     await clickText('.nick-menu-pop [role=menuitem]', label);
@@ -153,9 +153,9 @@ try {
   check(opened.join() === 'https://t.me/cereteel,https://www.tiktok.com/@anti_void.ru/,https://boosty.to/fagooich', `the links open: ${opened.join()}`);
 
   log('«Поддержка»');
-  await clickText('.link-btn', `@${names.bob}`);
+  await clickText('.link-btn', 'Контакты');
   await sleep(400);
-  check((await menuItems()).includes('Поддержка'), `«Поддержка» is in the @nick menu: ${(await menuItems()).join()}`);
+  check((await menuItems()).includes('Поддержка'), `«Поддержка» is in «Контакты»: ${(await menuItems()).join()}`);
   await clickText('.nick-menu-pop [role=menuitem]', 'Поддержка');
   await sleep(500);
   await shot('support-dialog');
@@ -163,14 +163,14 @@ try {
   check((await sendReport('Не работает кнопка один')).includes('Отправлено'), 'a note goes');
   await closeDialog();
   for (const n of ['два', 'три']) {
-    await clickText('.link-btn', `@${names.bob}`);
+    await clickText('.link-btn', 'Контакты');
     await sleep(300);
     await clickText('.nick-menu-pop [role=menuitem]', 'Поддержка');
     await sleep(400);
     check((await sendReport(`Не работает кнопка ${n}`)).includes('Отправлено'), `note ${n} goes`);
     await closeDialog();
   }
-  await clickText('.link-btn', `@${names.bob}`);
+  await clickText('.link-btn', 'Контакты');
   await sleep(300);
   await clickText('.nick-menu-pop [role=menuitem]', 'Поддержка');
   await sleep(400);
