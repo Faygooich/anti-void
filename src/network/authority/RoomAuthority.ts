@@ -6,21 +6,24 @@ import { MOVEMENT } from '../../config/player';
 import { defKey, moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
-import { continueLogic, NOBODY, runLogic, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
+import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
 import { chatMatches, inZone } from '../../interaction/triggers';
-import { pathDuration } from '../../model/path';
+import { pathAt, pathDuration } from '../../model/path';
+import { buildNavGrid, type NavGrid } from '../../model/navgrid';
+import { stepNpc, type BrainEvent, type BrainWorld } from '../../interaction/npcBrain';
+import { blockedAhead, BLOCKER_RADIUS, NPC_PATIENCE, paused, rerouted, resumed, stillClear } from '../../model/npcTraffic';
 import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
 import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
 import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
-import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
-import { windowLookAssetIds } from '../../model/look';
+import { musicAssetIds, npcCount, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
+import { windowLookAssetIds, type WindowLook } from '../../model/look';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { Achievement, SubspaceData, SubspaceObject } from '../../types/subspace';
+import type { Achievement, NpcObject, SubspaceData, SubspaceObject } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
@@ -61,6 +64,8 @@ export interface FoundPlayer {
 const REACH_SLACK = 1.5;
 /** A click works from across the room, but not from beyond it. */
 const CLICK_REACH = 15;
+/** A talk with an NPC ends when its player walks farther from it than this, metres. */
+const TALK_REACH = 4.5;
 /** Actions all the rules of a room may take per second (signals included). */
 export const ROOM_ACTIONS_PER_SECOND = 400;
 
@@ -231,6 +236,14 @@ export class RoomAuthority {
   private waits: Wait[] = [];
   /** Walks that end on their own: when, and which walk (its start) — a newer walk replaces it. */
   private arrivals: { objectId: string; start: number; at: number; player: InteractionPlayer }[] = [];
+  /** Where NPCs may walk, for the room as it was when built; null once a standing thing changed. */
+  private nav: NavGrid | null = null;
+  /** Each player's talk with an NPC: which dialogue and line, the answers shown (by id), the card's look. */
+  private readonly talks = new Map<string, { npcId: string; dialogue: string; line: string; answers: string[]; look?: WindowLook }>();
+  /** What each NPC's logic heard since its last step (clicks, E, signals). */
+  private readonly npcHeard = new Map<string, BrainEvent[]>();
+  /** When each waiting NPC last tried to walk around whoever is in its way, ms. */
+  private readonly detourTried = new Map<string, number>();
   /** Velocities of pushed things, m/s, by object id. */
   private readonly pushes = new Map<string, { vx: number; vz: number }>();
   private lastTick = 0;
@@ -421,6 +434,8 @@ export class RoomAuthority {
     const v = this.state.commit(op);
     if (v === null) return;
     if (op.op === 'musicSet') this.endedVotes = null;
+    // Furniture made, moved or taken away: the floor NPCs walk on is drawn again (an NPC's own step is not furniture).
+    if (op.op === 'roomUpdate' || op.op === 'objectDelete' || ((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind === 'spatial')) this.nav = null;
     this.broadcast(opMessage(op, v));
     // A leaderboard made, changed or taken away: counted again.
     if (((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.board) || (op.op === 'objectDelete' && this.boards[op.id])) this.scheduleBoards();
@@ -1029,6 +1044,38 @@ export class RoomAuthority {
     }
     const result = runLogic(this.world(), [{ objectId, trigger, ...(ruleId ? { ruleId } : {}), player, depth: 0 }], this.clock());
     this.apply(result, player);
+    if (object.kind === 'npc' && (trigger === 'click' || trigger === 'interact')) this.hearNpc(objectId, { type: trigger, playerId: info.id });
+  }
+
+  /** Something an NPC's logic may take an arrow on: heard now, acted on at its next step. */
+  private hearNpc(objectId: string, e: BrainEvent): void {
+    const list = this.npcHeard.get(objectId) ?? [];
+    if (list.length < 16) list.push(e);
+    this.npcHeard.set(objectId, list);
+  }
+
+  /** Every NPC's own logic, one step: arrows taken, walks set off, poses held, a state's steps run. */
+  private brains(now: number): void {
+    const objects = this.state.subspace.objects;
+    if (!objects.some((o) => o.kind === 'npc')) return;
+    const players = [...this.players.values()].filter((s) => s.state && s.info && !s.hidden).map((s) => ({ id: s.info!.id, x: s.state!.position.x, z: s.state!.position.z }));
+    const world: BrainWorld = { now, room: this.state.subspace.room, objects, vars: this.state.subspace.variables, players, nav: () => this.navGrid() };
+    for (const o of objects) {
+      if (o.kind !== 'npc' || !o.enabled) continue;
+      const heard = this.npcHeard.get(o.id) ?? [];
+      this.npcHeard.delete(o.id);
+      const step = stepNpc(o, world, heard);
+      const by = step.entered?.playerId ?? step.object?.npc.live?.by ?? null;
+      const player = (by ? this.playerById(by) : undefined) ?? NOBODY;
+      if (step.object) {
+        this.commit({ op: 'objectUpdate', object: step.object });
+        this.trackWalk(step.object, player);
+      }
+      for (const fx of step.fx) this.routeFx(fx);
+      if (step.entered?.actions.length) {
+        this.apply(runSteps(this.world(), o.id, `npc:${o.id}`, `npc:${step.entered.state.id}`, step.entered.actions, player, this.clock()), player);
+      }
+    }
   }
 
   /**
@@ -1036,7 +1083,7 @@ export class RoomAuthority {
    * The client detects clicks, keys, contacts and zones; the authority only checks the distance.
    */
   private within(object: SubspaceObject, trigger: PlayerTrigger, ruleId: string | undefined, player: InteractionPlayer): boolean {
-    const p = objectFloorPosition(object, this.state.subspace.room);
+    const p = objectFloorPosition(object, this.state.subspace.room, this.now());
     const dx = player.position.x - p.x;
     const dz = player.position.z - p.z;
     const d = Math.hypot(dx, dz);
@@ -1127,6 +1174,8 @@ export class RoomAuthority {
     if (result.achievements.length) this.grantAchievements(result.achievements);
     for (const id of result.deletes) if (this.state.getObject(id)?.temp) this.commit({ op: 'objectDelete', id });
     for (const s of result.spawns) this.spawnCopy(s);
+    for (const s of result.npcSignals) this.hearNpc(s.objectId, { type: 'signal', name: s.name, playerId: s.playerId });
+    for (const g of result.npcGoto) this.hearNpc(g.objectId, { type: 'goto', name: g.state, playerId: g.playerId });
     // A walk started: its end is put on the room's clock.
     for (const op of result.ops) if (op.op === 'objectUpdate') this.trackWalk(op.object, player);
     this.sendLog(result.log);
@@ -1232,12 +1281,17 @@ export class RoomAuthority {
     for (const o of [...this.state.subspace.objects]) if (o.temp && which(o)) this.commit({ op: 'objectDelete', id: o.id });
   }
 
+  /** The room holds as many NPCs as it may (LIMITS.maxNpcs). */
+  private npcsFull(): boolean {
+    return npcCount(this.state.subspace.objects) >= LIMITS.maxNpcs;
+  }
+
   /** A rule's copy of an object, at its point, for its minutes (never more than LIMITS.maxCopies at once). */
   private spawnCopy(s: Spawn): void {
     const template = this.state.getObject(s.template);
     if (!template) return;
     const objects = this.state.subspace.objects;
-    if (objects.filter((o) => o.temp).length >= LIMITS.maxCopies || objects.length >= LIMITS.maxObjects) {
+    if (objects.filter((o) => o.temp).length >= LIMITS.maxCopies || objects.length >= LIMITS.maxObjects || (template.kind === 'npc' && this.npcsFull())) {
       this.sendLog([{ objectId: template.id, ruleId: null, outcome: 'budget', trigger: 'signal', playerId: '', depth: 0 }]);
       return;
     }
@@ -1246,14 +1300,14 @@ export class RoomAuthority {
     copy.visible = true;
     copy.temp = { until: this.now() + s.minutes * 60_000, from: template.id };
     delete copy.group;
-    if (copy.kind === 'spatial') copy.position = { ...s.at };
+    if (copy.kind !== 'wall') copy.position = { ...s.at };
     else copy.local = { x: copy.local.x + s.at.x, y: copy.local.y + s.at.y };
     this.commit({ op: 'objectCreate', object: copy });
   }
 
   /** Puts a walk that ends by itself on the clock (and forgets one that was replaced). */
   private trackWalk(o: SubspaceObject, player: InteractionPlayer): void {
-    if (o.kind !== 'spatial' || !o.path || o.path.loop) return;
+    if (o.kind === 'wall' || !o.path || o.path.loop) return;
     const start = o.path.start;
     if (this.arrivals.some((a) => a.objectId === o.id && a.start === start)) return;
     this.arrivals = this.arrivals.filter((a) => a.objectId !== o.id);
@@ -1268,7 +1322,8 @@ export class RoomAuthority {
     const events: LogicEvent[] = [];
     for (const a of due) {
       const o = this.state.getObject(a.objectId);
-      if (o?.kind !== 'spatial' || o.path?.start !== a.start) continue;
+      // A walk on hold (an NPC waiting for someone) is put on the clock again when it goes on.
+      if (!o || o.kind === 'wall' || o.path?.start !== a.start || o.path.pausedAt !== undefined) continue;
       const end = o.path.points[o.path.points.length - 1]!;
       const done = { ...o, position: { ...o.position, x: end.x, z: end.z } };
       delete done.path;
@@ -1276,6 +1331,54 @@ export class RoomAuthority {
       for (const rule of done.rules) if (rule.enabled && rule.trigger.type === 'arrived') events.push({ objectId: done.id, trigger: 'arrived', ruleId: rule.id, player: a.player, depth: 0 });
     }
     if (events.length) this.apply(runLogic(this.world(), events, this.clock()), NOBODY);
+  }
+
+  private navGrid(): NavGrid {
+    return (this.nav ??= buildNavGrid(this.state.subspace.room, this.state.subspace.objects));
+  }
+
+  /**
+   * NPCs on a walk among Матии and each other: one stops for whoever stands right in its way and
+   * goes on when they step aside; after NPC_PATIENCE it walks around them. A table moved onto its
+   * way sends it around that too.
+   */
+  private traffic(now: number): void {
+    const objects = this.state.subspace.objects;
+    const walking = objects.filter((o) => o.kind === 'npc' && o.path && o.visible && (o.path.loop || o.path.pausedAt !== undefined || now < o.path.start + pathDuration(o.path)));
+    if (!walking.length) return;
+    const fresh = this.nav === null;
+    const grid = this.navGrid();
+    const players = [...this.players.values()].filter((s) => s.state && !s.hidden).map((s) => ({ x: s.state!.position.x, z: s.state!.position.z }));
+    const npcAt = (o: SubspaceObject) => (o.kind !== 'wall' && o.path ? pathAt(o.path, now) : objectFloorPosition(o, this.state.subspace.room, now));
+    for (const o of walking) {
+      if (o.kind !== 'npc' || !o.path || o.npc.live?.talk) continue;
+      const others = [...players, ...objects.filter((n) => n.kind === 'npc' && n.id !== o.id && n.visible).map(npcAt)];
+      const path = o.path;
+      const blocked = blockedAhead(path, now, others);
+      let next: typeof path | null = null;
+      if (path.pausedAt === undefined) {
+        if (blocked) next = paused(path, now);
+        else if (fresh && !stillClear(grid, path, now)) next = rerouted(grid, path, now, LIMITS.maxPathPoints);
+      } else if (!blocked) {
+        next = resumed(path, now);
+      } else if (now - path.pausedAt >= NPC_PATIENCE && now - (this.detourTried.get(o.id) ?? 0) >= 1000) {
+        this.detourTried.set(o.id, now);
+        const around = buildNavGrid(this.state.subspace.room, objects, others.map((p) => ({ x: p.x, z: p.z, r: BLOCKER_RADIUS })));
+        next = rerouted(around, path, now, LIMITS.maxPathPoints);
+        if (!next && !path.loop) {
+          // Someone stands on the very end of it: it stops where it is, as near as it gets.
+          const end = path.points[path.points.length - 1]!;
+          const p = pathAt(path, now);
+          if (Math.hypot(end.x - p.x, end.z - p.z) < 1.5) next = { points: [{ x: p.x, z: p.z }], start: now, speed: path.speed, loop: false };
+        }
+      }
+      if (!next) continue;
+      const player = this.arrivals.find((a) => a.objectId === o.id)?.player ?? NOBODY;
+      const moved = { ...o, path: next };
+      this.commit({ op: 'objectUpdate', object: moved });
+      if (next.pausedAt === undefined) this.detourTried.delete(o.id);
+      this.trackWalk(moved, player);
+    }
   }
 
   /**
@@ -1365,6 +1468,9 @@ export class RoomAuthority {
     const now = this.now();
     this.dropCopies((o) => o.temp!.until <= now);
     this.arrive(now);
+    this.talkReach();
+    this.brains(now);
+    this.traffic(now);
     this.physics(now);
     // Pauses that are over, oldest first (one may queue another: that one waits for the next tick).
     const due = this.waits.filter((w) => w.at <= now).sort((a, b) => a.at - b.at);
@@ -1468,6 +1574,9 @@ export class RoomAuthority {
 
   private edit(session: Session, msg: Extract<ClientMessage, { type: 'OBJECT_CREATE' | 'OBJECT_UPDATE' | 'OBJECT_DELETE' | 'OBJECT_MOVE' | 'ROOM_UPDATE' }>): void {
     if (!this.canEdit(session)) return this.error(session, 'forbidden');
+    if ((msg.type === 'OBJECT_CREATE' || msg.type === 'OBJECT_UPDATE') && msg.object.kind === 'npc' && this.state.getObject(msg.object.id)?.kind !== 'npc' && this.npcsFull()) {
+      return this.error(session, 'invalid');
+    }
     let op: WorldOp;
     switch (msg.type) {
       case 'OBJECT_CREATE':
@@ -1633,6 +1742,7 @@ export class RoomAuthority {
       this.earned.delete(`${info.id}#guest`);
       this.scheduleBoards();
       this.prompts.delete(info.id);
+      this.endTalk(info.id, false);
       // The thing in the hand stays here: it never leaves the subspace with its player.
       if (this.heldItems.delete(info.id)) this.sendItems();
       this.sendPlayerVars();
@@ -1816,6 +1926,9 @@ export class RoomAuthority {
   private openPrompt(prompt: Prompt): void {
     const session = this.players.get(prompt.playerId);
     if (!session) return;
+    if (prompt.kind === 'dialogue') return this.startTalk(prompt.playerId, prompt.objectId, prompt.dialogue, prompt.look);
+    // Another window over a talk: the talk is over.
+    if (this.talks.has(prompt.playerId)) this.endTalk(prompt.playerId, false);
     const id = `q${(++this.promptSeq).toString(36)}`;
     this.prompts.set(prompt.playerId, { id, prompt });
     // The step's own look, else the room's; none: the interface's own card.
@@ -1833,6 +1946,7 @@ export class RoomAuthority {
     if (!open || open.id !== id) return;
     this.prompts.delete(info.id);
     const { prompt } = open;
+    if (prompt.kind === 'dialogue') return this.answerTalk(session, info, choice);
     const object = this.state.getObject(prompt.objectId);
     if (!object) return;
     const player = this.interactionPlayer(session, info);
@@ -1854,6 +1968,127 @@ export class RoomAuthority {
     this.apply(result, player);
   }
 
+  // ── NPCs' dialogues ─────────────────────────────────────────
+
+  /** An NPC starts one of its dialogues with the player, from its first line. */
+  private startTalk(playerId: string, npcId: string, dialogueId: string, look?: WindowLook): void {
+    const npc = this.state.getObject(npcId);
+    const dialogue = npc?.kind === 'npc' ? npc.npc.brain.dialogues.find((d) => d.id === dialogueId) : undefined;
+    if (!npc || !dialogue) return;
+    // Talking with someone else already: that talk is over.
+    if (this.talks.has(playerId)) this.endTalk(playerId, false);
+    this.sayLine(playerId, npcId, dialogueId, dialogue.start, look);
+  }
+
+  /** The NPC says a line to the player: the card with the answers that pass, a bubble for the room. */
+  private sayLine(playerId: string, npcId: string, dialogueId: string, lineId: string, look?: WindowLook): void {
+    const session = this.players.get(playerId);
+    const npc = this.state.getObject(npcId);
+    const dialogue = npc?.kind === 'npc' ? npc.npc.brain.dialogues.find((d) => d.id === dialogueId) : undefined;
+    const line = dialogue?.lines.find((l) => l.id === lineId);
+    if (!session?.info || !npc || !dialogue || !line) return this.endTalk(playerId, true);
+    const player = this.interactionPlayer(session, session.info);
+    const world = this.world();
+    const clock = this.clock();
+    const shown = line.answers.filter((a) => conditionsPass(world, npcId, a.conditions, player, clock));
+    const text = textFor(world, npcId, line.text, player, clock).slice(0, LIMITS.maxText);
+    const id = `q${(++this.promptSeq).toString(36)}`;
+    const prompt: Prompt = { kind: 'dialogue', playerId, objectId: npcId, depth: 0, dialogue: dialogueId, ...(look ? { look } : {}) };
+    this.prompts.set(playerId, { id, prompt });
+    this.talks.set(playerId, { npcId, dialogue: dialogueId, line: lineId, answers: shown.map((a) => a.id), ...(look ? { look } : {}) });
+    const buttons = shown.length
+      ? shown.map((a) => ({ label: textFor(world, npcId, a.text, player, clock).slice(0, LIMITS.maxNpcAnswer), price: '', image: null }))
+      : [{ label: textFor(world, npcId, line.button, player, clock), price: '', image: null }];
+    const shownLook = look ?? this.state.subspace.windowLook;
+    const more = shown.length ? {} : { more: line.next ? ('next' as const) : ('end' as const) };
+    const view: PromptView = { id, kind: 'menu', title: textFor(world, npcId, npc.name, player, clock), text, buttons, talk: true, ...more, ...(shownLook ? { look: shownLook } : {}) };
+    this.send(session, { type: 'PROMPT', prompt: view });
+    // The room hears it too: a bubble over the NPC's head, long enough to read.
+    if (text) this.routeFx({ kind: 'text', objectId: npcId, text, seconds: Math.min(10, Math.max(3, 1.5 + text.length / 15)) });
+    if (line.emote) this.routeFx({ kind: 'npcEmote', objectId: npcId, emote: line.emote });
+    this.talking(npcId);
+  }
+
+  /** The player answered a line (or closed the card): its steps, its state, the next line or the end. */
+  private answerTalk(session: Session, info: PlayerInfo, choice: number | undefined): void {
+    const talk = this.talks.get(info.id);
+    if (!talk) return;
+    const npc = this.state.getObject(talk.npcId);
+    const line = npc?.kind === 'npc' ? npc.npc.brain.dialogues.find((d) => d.id === talk.dialogue)?.lines.find((l) => l.id === talk.line) : undefined;
+    if (!npc || !line || choice === undefined) return this.endTalk(info.id, false);
+    let next: string | null;
+    if (talk.answers.length) {
+      const answer = line.answers.find((a) => a.id === talk.answers[choice]);
+      if (!answer) return this.endTalk(info.id, false);
+      const player = this.interactionPlayer(session, info);
+      if (answer.actions.length) this.apply(runSteps(this.world(), npc.id, `npc:${npc.id}:${info.id}`, `npc:${talk.dialogue}`, answer.actions, player, this.clock()), player);
+      if (answer.toState) this.hearNpc(npc.id, { type: 'goto', name: answer.toState, playerId: info.id });
+      next = answer.next;
+    } else next = line.next;
+    // Its steps may have opened another window (a menu): then the talk is already over.
+    if (this.talks.get(info.id) !== talk) return;
+    if (next) this.sayLine(info.id, npc.id, talk.dialogue, next, talk.look);
+    else this.endTalk(info.id, true);
+  }
+
+  /**
+   * The talk is over: the NPC hears it (its «Поговорили» arrows) and goes back to what it did.
+   * `close`: the card is closed for the player too.
+   */
+  private endTalk(playerId: string, close: boolean): void {
+    const talk = this.talks.get(playerId);
+    if (!talk) return;
+    this.talks.delete(playerId);
+    if (this.prompts.get(playerId)?.prompt.kind === 'dialogue') this.prompts.delete(playerId);
+    const session = this.players.get(playerId);
+    if (close && session) this.send(session, { type: 'PROMPT', prompt: null });
+    this.hearNpc(talk.npcId, { type: 'dialogueEnd', name: talk.dialogue, playerId });
+    this.talking(talk.npcId);
+  }
+
+  /**
+   * An NPC stands still while anyone talks with it, turned to the first of them; with nobody left
+   * it goes on with its walk where it stopped.
+   */
+  private talking(npcId: string): void {
+    const o = this.state.getObject(npcId);
+    if (o?.kind !== 'npc' || !o.npc.live) return;
+    let partner: string | undefined;
+    for (const [playerId, t] of this.talks) {
+      if (t.npcId === npcId) {
+        partner = playerId;
+        break;
+      }
+    }
+    const live = o.npc.live;
+    if (partner === live.talk) return;
+    const now = this.now();
+    const next: NpcObject = { ...o, npc: { ...o.npc, live: { ...live } } };
+    if (partner) {
+      next.npc.live!.talk = partner;
+      if (o.path && o.path.pausedAt === undefined) next.path = paused(o.path, now);
+    } else {
+      delete next.npc.live!.talk;
+      if (o.path?.pausedAt !== undefined) next.path = resumed(o.path, now);
+    }
+    this.commit({ op: 'objectUpdate', object: next });
+    if (!partner) this.trackWalk(next, NOBODY);
+  }
+
+  /** Talks whose player walked off (or is gone): over. */
+  private talkReach(): void {
+    for (const [playerId, t] of [...this.talks]) {
+      const s = this.players.get(playerId);
+      const npc = this.state.getObject(t.npcId);
+      if (!s?.state || !npc) {
+        this.endTalk(playerId, true);
+        continue;
+      }
+      const p = objectFloorPosition(npc, this.state.subspace.room, this.now());
+      if (Math.hypot(s.state.position.x - p.x, s.state.position.z - p.z) > TALK_REACH) this.endTalk(playerId, true);
+    }
+  }
+
   /** A chat line sets off the "Игрок написал слово" rules of the objects near whoever wrote it. */
   private chatRules(session: Session, info: PlayerInfo, text: string): void {
     const player = this.interactionPlayer(session, info);
@@ -1862,7 +2097,7 @@ export class RoomAuthority {
     for (const object of this.state.subspace.objects) {
       for (const rule of object.rules) {
         if (!rule.enabled || rule.trigger.type !== 'chat' || !chatMatches(textFor(this.world(), object.id, rule.trigger.words, player, this.clock()), text)) continue;
-        const p = objectFloorPosition(object, room);
+        const p = objectFloorPosition(object, room, this.now());
         if (Math.hypot(player.position.x - p.x, player.position.z - p.z) > rule.trigger.radius + REACH_SLACK) continue;
         events.push({ objectId: object.id, trigger: 'chat', ruleId: rule.id, player, depth: 0 });
       }

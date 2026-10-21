@@ -63,12 +63,8 @@ await page.evaluate(async () => {
   const a = window.__antiVoid;
   const client = a.screen.get().session.client;
   const me = structuredClone(a.matias.get()[0] ?? a.character.get());
-  const barista = m.createSpatialObject('Бариста', -3, -2);
+  const barista = m.createNpcObject({ ...me, name: 'Бариста' }, -3, -2);
   barista.id = 'o_barista';
-  barista.npc = { character: { ...me, name: 'Бариста' } };
-  barista.size = { w: 0.7, h: 1.7 };
-  barista.anchor = { x: 0.5, y: 0 };
-  barista.collision = { ...barista.collision, enabled: false };
   barista.rules = [
     {
       id: 'go',

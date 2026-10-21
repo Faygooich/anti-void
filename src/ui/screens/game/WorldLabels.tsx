@@ -9,6 +9,7 @@ import { useAnimationFrame, useStore } from '../../hooks';
  */
 export function WorldLabels(props: { stores: GameStores }) {
   const players = useStore(props.stores.players);
+  const npcs = useStore(props.stores.npcNames);
   const bubbles = useStore(props.stores.bubbles);
   const refs = useRef(new Map<string, HTMLElement>());
 
@@ -35,6 +36,11 @@ export function WorldLabels(props: { stores: GameStores }) {
       {players.map((p) => (
         <div key={p.id} ref={bind(`player:${p.id}`)} className="label matia-name" style={{ opacity: 0 }}>
           {p.name}
+        </div>
+      ))}
+      {npcs.map((n) => (
+        <div key={n.id} ref={bind(`npc:${n.id}`)} className="label matia-name npc-name" style={{ opacity: 0 }}>
+          {n.name}
         </div>
       ))}
       {bubbles.map((b) => (

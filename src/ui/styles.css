@@ -1965,6 +1965,24 @@ input.pf-inline {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* The NPC card: the Матия it wears beside its pickers; a Матия to make an NPC of, in the kind list. */
+.npc-who {
+  align-items: flex-start;
+  gap: 12px;
+}
+.world-icon.npc-avatar {
+  width: 64px;
+  height: 64px;
+  flex: none;
+}
+.npc-pick {
+  gap: 8px;
+}
+.world-icon.npc-pick-avatar {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
 .world-icon.pf-matia-pick-avatar {
   width: 40px;
   height: 40px;

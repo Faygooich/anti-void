@@ -8,8 +8,8 @@ import type { Aabb } from '../room/collision';
  * width at its own height — walk through an arch, under a table, jump onto its top.
  */
 export function objectColliders(o: SpatialObject): Aabb[] {
-  // Pushed things and NPCs are walked into, not walled off: the authority moves them instead.
-  if (!o.collision.enabled || !o.visible || o.push || o.npc) return [];
+  // Pushed things are walked into, not walled off: the authority moves them instead.
+  if (!o.collision.enabled || !o.visible || o.push) return [];
   const depth = o.collision.depth * o.scale;
   const w = o.size.w * o.scale;
   const h = o.size.h * o.scale;

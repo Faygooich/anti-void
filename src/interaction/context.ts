@@ -1,9 +1,11 @@
+import type { NavGrid } from '../model/navgrid';
 import type { WindowLook } from '../model/look';
 import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
 import { surfaceFrame, surfacePoint } from '../model/walls';
+import { pathAt, walkClock } from '../model/path';
 import { replaceTokens } from './substitutions';
 
 /** Who triggered the interaction, as the authority knows them. */
@@ -33,7 +35,9 @@ export interface Spawn {
 /** A window a rule opens for one player: a menu, or a question. The authority gives it an id. */
 export type Prompt =
   | { kind: 'menu'; playerId: string; objectId: string; depth: number; title: string; text: string; buttons: MenuButton[]; look?: WindowLook }
-  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook };
+  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook }
+  /** An NPC (`objectId`) talks with the player: one of its dialogues, from its first line. */
+  | { kind: 'dialogue'; playerId: string; objectId: string; depth: number; dialogue: string; look?: WindowLook };
 
 /** Read-only view for conditions. */
 export interface ConditionContext {
@@ -75,6 +79,12 @@ export interface ActionContext extends ConditionContext {
   /** The longest glide asked for by the actions that changed the ambience, seconds. */
   ambienceFade: number;
   readonly room: RoomDimensions;
+  /** Where NPCs may walk in the room (built on first use). */
+  nav(): NavGrid;
+  /** NPCs that could only get near a point they were sent to, this run. */
+  readonly missed: string[];
+  /** NPCs a step sends into one of their states, for the authority to hear after the run. */
+  readonly npcGoto: { objectId: string; state: string; playerId: string }[];
 }
 
 export const defKey = (scope: VarScope, name: string) => `${scope}:${name}`;
@@ -199,15 +209,23 @@ export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValu
   }
 }
 
-/** The object's own point in the world: a standing one's position, a surface one's centre. */
-export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions): { x: number; y: number; z: number } {
-  if (object.kind === 'spatial') return { ...object.position };
+/** The object's own point in the world: a standing one's position (where its walk is now), a surface one's centre. */
+export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions, now = walkClock.now()): { x: number; y: number; z: number } {
+  if (object.kind !== 'wall') {
+    if (!object.path) return { ...object.position };
+    const p = pathAt(object.path, now);
+    return { x: p.x, y: object.position.y, z: p.z };
+  }
   return surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
 }
 
 /** Where an object stands on the floor plan — distances and proximity are measured from here. */
-export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions): { x: number; z: number } {
-  if (object.kind === 'spatial') return { x: object.position.x, z: object.position.z };
+export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions, now = walkClock.now()): { x: number; z: number } {
+  if (object.kind !== 'wall') {
+    if (!object.path) return { x: object.position.x, z: object.position.z };
+    const p = pathAt(object.path, now);
+    return { x: p.x, z: p.z };
+  }
   const p = surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
   return { x: p.x, z: p.z };
 }

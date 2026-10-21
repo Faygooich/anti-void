@@ -105,6 +105,8 @@ type ConditionBody =
   | { type: 'playerState'; state: PlayerStateKind }
   | { type: 'objectEnabled' }
   | { type: 'objectDisabled' }
+  /** The object is an NPC busy with this state (by id) now. */
+  | { type: 'npcState'; state: string }
   /** `useVar`: compare with the variable `from` instead of `value`. */
   | { type: 'variable'; scope: VarScope; name: string; op: CompareOp; value: VarValue; useVar?: boolean; from?: VarRef }
   | { type: 'distance'; op: 'lt' | 'gt'; value: number }
@@ -162,6 +164,10 @@ type ActionBody =
   | { type: 'stopWalking' }
   /** The object (an NPC Матия) plays an emote. */
   | { type: 'npcEmote'; emote: string }
+  /** An NPC starts one of its dialogues with the player (see NpcDialogue). */
+  | { type: 'startDialogue'; dialogue: string }
+  /** An NPC goes into one of its states (by id), whatever its arrows say. */
+  | { type: 'setNpcState'; state: string }
   /** `relative`: x/z measured from the object (older rules: from the room's centre). */
   | { type: 'moveMatia'; x: number; z: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }

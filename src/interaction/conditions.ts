@@ -89,6 +89,13 @@ export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
     fields: [],
     evaluate: (_c, { object }) => object.enabled,
   },
+  npcState: {
+    type: 'npcState',
+    label: 'cond_npcState',
+    create: () => ({ type: 'npcState', state: '' }),
+    fields: [{ key: 'state', label: 'field_npcState', kind: 'npcState' }],
+    evaluate: (c, { object }) => object.kind === 'npc' && object.npc.live?.state === c.state,
+  },
   objectDisabled: {
     type: 'objectDisabled',
     label: 'cond_objectDisabled',

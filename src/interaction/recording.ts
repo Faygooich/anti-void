@@ -26,7 +26,7 @@ export function recordedSteps(ruleObject: string, before: readonly SubspaceObjec
       if (was.visible) push({ type: 'setVisibility', mode: 'off' });
       continue;
     }
-    if (was.kind === 'spatial' && is.kind === 'spatial') {
+    if (was.kind !== 'wall' && is.kind !== 'wall') {
       const p = is.position;
       const q = was.position;
       if (!near(p.x, q.x) || !near(p.y, q.y) || !near(p.z, q.z)) push({ type: 'moveObject', relative: false, x: round2(p.x), y: round2(p.y), z: round2(p.z), seconds: RECORDED_GLIDE, ease: 'smooth' });

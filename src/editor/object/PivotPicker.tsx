@@ -54,6 +54,7 @@ export function PivotPicker(props: { label: string; value: Vec2; onChange(v: Vec
  * turn to the camera; a tipped one keeps its position (its picture then shifts).
  */
 export function withAnchor(obj: SubspaceObject, next: Vec2): SubspaceObject {
+  if (obj.kind === 'npc') return obj;
   if (obj.kind !== 'spatial') return { ...obj, pivot: next };
   const tipped = obj.billboard === 'none' && (obj.tilt.x % 360 !== 0 || obj.tilt.z % 360 !== 0);
   if (tipped) return { ...obj, anchor: next };

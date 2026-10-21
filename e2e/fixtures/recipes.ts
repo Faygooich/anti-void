@@ -6,7 +6,7 @@ import type { Achievement, SpatialObject, SubspaceObject } from '../../src/types
 import { newId } from '../../src/utils/random';
 import { createGlow } from '../../src/model/ambience';
 import { newSign } from '../../src/model/look';
-import { createBoardObject, createLampObject, createSpatialObject } from '../../src/model/subspace';
+import { createBoardObject, createLampObject, createNpcObject, createSpatialObject } from '../../src/model/subspace';
 
 export const RECIPE_IDS = ['door', 'lamp', 'shop', 'quiz', 'daynight', 'cafe'] as const;
 export type RecipeId = (typeof RECIPE_IDS)[number];
@@ -318,12 +318,8 @@ function cafe(w: (ru: string, en: string) => string, opts: RecipeOptions): Recip
   objects.push(board);
   if (barista) {
     // The barista stands behind the counter and walks to the machine and back with each cappuccino.
-    const npc = createSpatialObject(barista.name, -2.4, -1.4);
+    const npc = createNpcObject(barista, -2.4, -1.4);
     npc.id = 'barista';
-    npc.npc = { character: barista };
-    npc.size = { w: 0.7, h: Math.max(0.6, barista.proportions.height * 1.6) };
-    npc.anchor = { x: 0.5, y: 0 };
-    npc.collision = { ...npc.collision, enabled: false };
     npc.rules = [
       rule(w('К машине', 'To the machine'), {
         trigger: { type: 'signal', name: w('к_машине', 'to_machine') },

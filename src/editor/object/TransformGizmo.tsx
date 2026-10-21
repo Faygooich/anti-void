@@ -88,7 +88,7 @@ function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSes
       return { id: `r-${turn}`, kind: 'ring', turn, tone };
     });
   }
-  return sizeAxes(full).map((size): Handle => ({ id: `s-${size}`, kind: 'size', size, tone: size === 'w' ? 'x' : size === 'h' ? 'y' : 'ink' }));
+  return sizeAxes(full && o.kind !== 'npc').map((size): Handle => ({ id: `s-${size}`, kind: 'size', size, tone: size === 'w' ? 'x' : size === 'h' ? 'y' : 'ink' }));
 }
 
 /** The handle a key picks while G, R or T is held to one axis (null: the key means nothing here). */

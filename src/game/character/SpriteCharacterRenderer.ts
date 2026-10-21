@@ -368,6 +368,11 @@ export class SpriteCharacterRenderer {
     this.animator.stopEmote();
   }
 
+  /** Off: no idle gags of its own (whoever drives it plays them). */
+  setIdleGags(on: boolean): void {
+    this.animator.idleGags = on;
+  }
+
   /** See CharacterAnimator.setEmoteTable. */
   setEmoteTable(table: EmoteTable): void {
     this.animator.setEmoteTable(table);

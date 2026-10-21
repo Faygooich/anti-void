@@ -5,10 +5,6 @@ import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
 import { LAYER_GAP, ObjectView, STACK_GAP } from './ObjectView';
 import { pathAt } from '../../model/path';
-import { SpriteCharacterRenderer } from '../character/SpriteCharacterRenderer';
-import { resolveProfile } from '../../model/profiles';
-import { MOVEMENT } from '../../config/player';
-import type { EmoteId } from '../../types/character';
 
 /** How far below its spot a new object starts before floating up. */
 const RISE_DISTANCE = 0.25;
@@ -18,8 +14,6 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
   private readonly pivot = new THREE.Group();
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly tmp = new THREE.Vector3();
-  private npc: SpriteCharacterRenderer | null = null;
-  private npcFacing: 1 | -1 = 1;
 
   constructor(textures: TextureCache, object: SpatialObject) {
     super(textures, object);
@@ -46,7 +40,6 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
 
   protected layout(): void {
     const o = this.object;
-    this.bindNpc();
     this.setAnchor(o.anchor.x, o.anchor.y);
     this.px.target = o.position.x;
     this.py.target = o.position.y;
@@ -66,20 +59,12 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
   protected frameUpdate(dt: number, camera: THREE.Camera): void {
     const o = this.object;
     // On a walk: where the walk is now, by the authority's clock (the same on every screen).
-    let walking = 0;
-    let dirX = 0;
-    let dirZ = 0;
     if (o.path) {
       const p = pathAt(o.path, ObjectView.clock());
       this.px.target = p.x;
       this.px.snap(p.x);
       this.pz.target = p.z;
       this.pz.snap(p.z);
-      if (!p.done) {
-        walking = o.path.speed;
-        dirX = p.dx;
-        dirZ = p.dz;
-      }
     }
     const rise = (1 - Math.min(1, this.appear.value)) * RISE_DISTANCE;
     const y = this.py.update(dt);
@@ -88,7 +73,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.shadow.position.y = 0.01 + this.stack * 0.0005;
     const sh = o.shadow ?? DEFAULT_SHADOW;
     this.shadow.material.opacity = sh.on ? this.mesh.material.opacity * sh.opacity * Math.max(0, 1 - y / 1.5) : 0;
-    this.shadow.visible = this.shadow.material.opacity > 0.005 && !this.npc;
+    this.shadow.visible = this.shadow.material.opacity > 0.005;
 
     if (o.billboard === 'full') {
       this.pivot.quaternion.copy(camera.quaternion);
@@ -102,49 +87,9 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     }
     if (o.billboard !== 'none') this.mesh.rotation.z = (-this.shown.rotation * Math.PI) / 180;
     else this.mesh.rotation.z = 0;
-    this.updateNpc(dt, camera, walking, dirX, dirZ);
-  }
-
-  /** An NPC: the Матия it wears, walking its temperament's gait when on a walk, facing the way it goes. */
-  private updateNpc(dt: number, camera: THREE.Camera, speed: number, dirX: number, dirZ: number): void {
-    const r = this.npc;
-    if (!r) return;
-    camera.getWorldPosition(this.tmp);
-    const yaw = Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z);
-    // Screen-right is the camera's right: a walk towards it faces right.
-    if (speed > 0) {
-      const side = dirX * Math.cos(yaw) - dirZ * Math.sin(yaw);
-      if (Math.abs(side) > 1e-3) this.npcFacing = side > 0 ? 1 : -1;
-    }
-    r.root.position.set(0, this.pivot.position.y, 0);
-    r.root.visible = this.object.visible || this.editorMode;
-    const profile = resolveProfile(r.data);
-    r.update(dt, { speed, walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed, motion: speed > 0 ? 'walk' : 'idle', grounded: true, facing: this.npcFacing, cameraYaw: yaw, lift: 0 });
-  }
-
-  /** The Матия an NPC wears: made, changed or dropped with the object's data. */
-  private bindNpc(): void {
-    const npc = this.object.npc;
-    this.pictureHidden = !!npc;
-    if (!npc) {
-      this.npc?.dispose();
-      this.npc?.root.removeFromParent();
-      this.npc = null;
-      return;
-    }
-    if (!this.npc) {
-      this.npc = new SpriteCharacterRenderer(this.textures, npc.character);
-      this.group.add(this.npc.root);
-    } else if (this.npc.data !== npc.character) this.npc.setCharacter(npc.character);
-  }
-
-  /** An NPC plays an emote (a rule's «Эмоция NPC»). */
-  playEmote(id: string): void {
-    this.npc?.playEmote(id as EmoteId);
   }
 
   override dispose(): void {
-    this.npc?.dispose();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     super.dispose();

@@ -5,10 +5,11 @@ import type { SubspaceObject, SurfaceId } from '../../types/subspace';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb } from '../room/collision';
+import { NpcObjectView } from './NpcObjectView';
 import { SpatialObjectView } from './SpatialObjectView';
 import { WallObjectView } from './WallObjectView';
 
-type AnyView = WallObjectView | SpatialObjectView;
+type AnyView = WallObjectView | SpatialObjectView | NpcObjectView;
 
 /** Whether two objects lie on the same surface close enough that their sprites might overlap. */
 function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
@@ -17,7 +18,7 @@ function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
   if (a.kind === 'wall' && b.kind === 'wall') {
     return a.wallId === b.wallId && Math.hypot(a.local.x - b.local.x, a.local.y - b.local.y) < reach / 2;
   }
-  if (a.kind === 'spatial' && b.kind === 'spatial') {
+  if (a.kind !== 'wall' && b.kind !== 'wall') {
     return Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z) < reach;
   }
   return false;
@@ -51,11 +52,12 @@ export class ObjectLayer {
   /** An NPC object plays an emote. */
   playNpcEmote(objectId: string, emote: string): void {
     const v = this.views.get(objectId);
-    if (v instanceof SpatialObjectView) v.playEmote(emote);
+    if (v instanceof NpcObjectView) v.playEmote(emote);
   }
 
   private create(obj: SubspaceObject): AnyView {
-    const view = obj.kind === 'wall' ? new WallObjectView(this.textures, obj, this.state.subspace.room) : new SpatialObjectView(this.textures, obj);
+    const view =
+      obj.kind === 'wall' ? new WallObjectView(this.textures, obj, this.state.subspace.room) : obj.kind === 'npc' ? new NpcObjectView(this.textures, obj) : new SpatialObjectView(this.textures, obj);
     view.editorMode = this.editorMode;
     view.selected = this.selected.has(obj.id);
     this.views.set(obj.id, view);
@@ -98,6 +100,7 @@ export class ObjectLayer {
           this.create(op.object);
         } else if (view instanceof WallObjectView && op.object.kind === 'wall') view.apply(op.object);
         else if (view instanceof SpatialObjectView && op.object.kind === 'spatial') view.apply(op.object);
+        else if (view instanceof NpcObjectView && op.object.kind === 'npc') view.apply(op.object);
         // It may have moved to another surface.
         this.restack();
         break;
@@ -177,6 +180,7 @@ export class ObjectLayer {
     const view = this.views.get(o.id);
     if (view instanceof WallObjectView && o.kind === 'wall') view.apply(o, quiet);
     else if (view instanceof SpatialObjectView && o.kind === 'spatial') view.apply(o, quiet);
+    else if (view instanceof NpcObjectView && o.kind === 'npc') view.apply(o, quiet);
     else return;
     view.settle();
   }
@@ -244,6 +248,14 @@ export class ObjectLayer {
   }
 
   private readonly box = new THREE.Box3();
+
+  /** Over an NPC's head, where its name hangs; false while it is not seen. */
+  npcHead(id: string, target: THREE.Vector3): boolean {
+    const v = this.views.get(id);
+    if (!(v instanceof NpcObjectView) || !(v.data.visible || this.editorMode)) return false;
+    v.headPoint(target);
+    return true;
+  }
 
   /** Top-centre of an object in world space (anchor for speech bubbles). */
   topOf(id: string, target: THREE.Vector3): boolean {

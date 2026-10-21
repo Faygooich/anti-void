@@ -68,6 +68,8 @@ export interface ShotLabel {
   x: number;
   y: number;
   text: string;
+  /** An NPC's name: grey ink, like `.label.npc-name`. */
+  muted?: boolean;
 }
 
 function cssVar(name: string, fallback: string): string {
@@ -109,6 +111,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: readonly ShotLabel
   const font = cssVar('--font', 'system-ui, sans-serif');
   const heading = cssVar('--font-heading', font);
   const ink = cssVar('--ink', '#2c2a27');
+  const muted = cssVar('--muted', '#8a8680');
   const stroke = cssVar('--sk-stroke', '#bcbcbc');
   // The page's plate: white, its hand-drawn outline (sketch/handDrawn.ts), flat.
   const plate = (x: number, y: number, w: number, h: number, radius: number, seed: string) => {
@@ -139,7 +142,7 @@ export function drawLabels(canvas: HTMLCanvasElement, labels: readonly ShotLabel
       const x = l.x - w / 2;
       const y = l.y - h;
       plate(x, y, w, h, h / 2, `name:${l.text}`);
-      ctx.fillStyle = ink;
+      ctx.fillStyle = l.muted ? muted : ink;
       ctx.fillText(l.text, l.x, y + h / 2 + 0.5);
       continue;
     }

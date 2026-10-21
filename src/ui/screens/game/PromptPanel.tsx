@@ -38,6 +38,31 @@ function usePortrait(character: CharacterData | null, assets: AssetStore): strin
 }
 
 const NEXT = ['Enter', 'NumpadEnter', 'KeyE', 'Space'];
+/** Letters per second an NPC's line is typed out at. */
+const TYPE_RATE = 40;
+
+/** `text` typed out letter by letter from when it changes; `all()` shows the rest at once. */
+function useTyped(text: string, on: boolean): { shown: string; done: boolean; all(): void } {
+  const [count, setCount] = useState(on ? 0 : text.length);
+  const frame = useRef(0);
+  useEffect(() => {
+    if (!on) return setCount(text.length);
+    setCount(0);
+    const start = performance.now();
+    const tick = () => {
+      const n = Math.min(text.length, Math.floor(((performance.now() - start) / 1000) * TYPE_RATE));
+      setCount(n);
+      if (n < text.length) frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame.current);
+  }, [text, on]);
+  const all = () => {
+    cancelAnimationFrame(frame.current);
+    setCount(text.length);
+  };
+  return { shown: text.slice(0, count), done: count >= text.length, all };
+}
 const BACK = ['Escape'];
 
 /**
@@ -51,7 +76,7 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
   if (!prompt) return null;
   return (
     <div className="prompt-wrap">
-      <PromptCard key={prompt.id} prompt={prompt} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} onAnswer={(answer) => props.client.answerPrompt(prompt.id, answer)} />
+      <PromptCard key={prompt.kind === 'menu' && prompt.talk ? 'talk' : prompt.id} prompt={prompt} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} onAnswer={(answer) => props.client.answerPrompt(prompt.id, answer)} />
     </div>
   );
 }
@@ -69,11 +94,18 @@ function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: strin
   const [answer, setAnswer] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const theme = useLookTheme(prompt.look, props.assets);
-  const buttons = prompt.kind === 'menu' ? prompt.buttons : [];
+  const talk = prompt.kind === 'menu' && !!prompt.talk;
+  const more = prompt.kind === 'menu' ? prompt.more : undefined;
+  // A line's own words on its button, else «Дальше» / «Пока».
+  const buttons = prompt.kind === 'menu' ? prompt.buttons.map((b) => (more && !b.label ? { ...b, label: t(more === 'next' ? 'talkNext' : 'talkEnd') } : b)) : [];
   const cols = buttons.length > 3 ? 2 : 1;
+  const typed = useTyped(prompt.text, talk && !preview);
+  // A new line: the pointer goes back to its first answer.
+  useEffect(() => setPick(0), [prompt.id]);
 
   const close = () => props.onAnswer({});
-  const choose = (i: number) => props.onAnswer({ choice: i });
+  // While the line is still being typed, the first press shows it whole.
+  const choose = (i: number) => (typed.done ? props.onAnswer({ choice: i }) : typed.all());
   const send = () => answer.trim() && props.onAnswer({ text: answer });
 
   const latest = useRef({ pick, choose, close });
@@ -130,7 +162,13 @@ function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: strin
           <Icon name="close" />
         </Button>
       </div>
-      {prompt.text && <p className="prompt-text">{prompt.text}</p>}
+      {prompt.text && (
+        <p className="prompt-text" data-typing={!typed.done || undefined} onClick={talk ? typed.all : undefined}>
+          {typed.shown}
+          {/* The rest keeps its place, so the card does not grow as the letters come. */}
+          {!typed.done && <span className="prompt-text-rest" aria-hidden>{prompt.text.slice(typed.shown.length)}</span>}
+        </p>
+      )}
       {prompt.kind === 'menu' && (
         <div className="prompt-choices" style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}>
           {buttons.map((b, i) => (

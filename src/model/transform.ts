@@ -19,6 +19,8 @@ export const SNAP = { move: 0.1, turn: 15, scale: 0.1 } as const;
 
 /** The ranges of the editor's own fields (ObjectTabs): the tool never goes past what they allow. */
 const SCALE = { min: 0.1, max: 4 } as const;
+/** An NPC's size next to its Матия's own height. */
+export const NPC_SCALE = { min: 0.25, max: 4 } as const;
 const SIZE = { min: 0.05, max: 30 } as const;
 
 const tidy = (v: number) => Number(v.toFixed(4));
@@ -49,6 +51,8 @@ export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, roo
 
 /** The rings an object has: a standing sprite that doesn't face the camera turns around y (and, in the full editor, tips over); the rest turn in their own plane. */
 export function turnAxes(o: SubspaceObject, full: boolean): TurnAxis[] {
+  // An NPC's Матия always faces the camera, turned only by where it walks.
+  if (o.kind === 'npc') return [];
   if (o.kind === 'spatial' && o.billboard === 'none') return full ? ['yaw', 'tiltX', 'tiltZ'] : ['yaw'];
   return ['roll'];
 }
@@ -70,7 +74,7 @@ export function turned(start: SubspaceObject, axis: TurnAxis, delta: number, sna
   return { ...start, rotation: a };
 }
 
-/** The handles of the size tool: the whole size always, width and height apart in the full editor. */
+/** The handles of the size tool: the whole size always, width and height apart in the full editor (never an NPC's). */
 export function sizeAxes(full: boolean): SizeAxis[] {
   return full ? ['all', 'w', 'h'] : ['all'];
 }
@@ -79,7 +83,8 @@ export function sizeAxes(full: boolean): SizeAxis[] {
 export function sized(start: SubspaceObject, axis: SizeAxis, factor: number, snap: boolean): SubspaceObject {
   const f = Number.isFinite(factor) ? Math.max(0, factor) : 1;
   const step = (v: number, min: number) => (snap ? Math.max(min, snapTo(v, SNAP.scale)) : v);
-  if (axis === 'all') return { ...start, scale: tidy(within(step(start.scale * f, SCALE.min), SCALE.min, SCALE.max)) };
+  const range = start.kind === 'npc' ? NPC_SCALE : SCALE;
+  if (axis === 'all') return { ...start, scale: tidy(within(step(start.scale * f, range.min), range.min, range.max)) };
   const key = axis === 'w' ? 'w' : 'h';
   const v = tidy(within(step(start.size[key] * f, SNAP.scale), SIZE.min, SIZE.max));
   return { ...start, size: { ...start.size, [key]: v } };

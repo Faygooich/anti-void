@@ -1,6 +1,7 @@
+import { planWalk } from '../model/navgrid';
 import type { MessageKey } from '../i18n/ru';
 import type { ActionType, Audience, Ease, FloorPoint, InteractionAction, ToggleMode } from '../types/interaction';
-import type { SpatialObject } from '../types/subspace';
+import type { StandingObject } from '../types/subspace';
 import { pathAt } from '../model/path';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/subspace';
 import { PARTICLE_KINDS } from '../types/subspace';
@@ -50,10 +51,26 @@ function glide(ctx: ActionContext, seconds: number, ease: Ease): void {
 }
 
 /** Where a walk starts from: where the object is on its current walk, else where it stands. */
-function walkingFrom(o: SpatialObject, now: number): FloorPoint {
+function walkingFrom(o: StandingObject, now: number): FloorPoint {
   if (!o.path) return { x: o.position.x, z: o.position.z };
   const p = pathAt(o.path, now);
   return { x: round2(p.x), z: round2(p.z) };
+}
+
+/**
+ * Sets a walk off from where the object is now. An NPC goes around what's in the way (and as near
+ * as it can to a stop it can't reach); any other object glides straight, through anything.
+ */
+function walk(o: StandingObject, ctx: ActionContext, stops: readonly FloorPoint[], loop: boolean, speed: number): void {
+  const here = walkingFrom(o, ctx.clock);
+  if (o.kind === 'npc') {
+    const plan = planWalk(ctx.nav(), here, stops, loop, LIMITS.maxPathPoints);
+    o.path = { points: plan.points, start: ctx.clock, speed, loop, lead: plan.lead };
+    if (plan.missed) ctx.missed.push(o.id);
+  } else {
+    o.path = { points: [here, ...stops], start: ctx.clock, speed, loop };
+  }
+  delete o.glide;
 }
 
 const toggle = (current: boolean, mode: ToggleMode): boolean => (mode === 'toggle' ? !current : mode === 'on');
@@ -98,7 +115,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     execute: (a, ctx) => {
       let at: { x: number; y: number; z: number } | undefined;
       if (a.atPoint) {
-        const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
+        const base = a.relative ? objectWorldPoint(ctx.object, ctx.room, ctx.clock) : { x: 0, y: 0, z: 0 };
         at = { x: base.x + (a.x ?? 0), y: base.y + (a.y ?? 0), z: base.z + (a.z ?? 0) };
       }
       ctx.fx.push({ kind: 'text', objectId: ctx.object.id, text: a.text.slice(0, LIMITS.maxText), seconds: a.seconds, ...(at ? { at } : {}) });
@@ -236,10 +253,8 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       const o = ctx.object;
-      if (o.kind !== 'spatial' || !a.points.length) return;
-      const here = walkingFrom(o, ctx.clock);
-      o.path = { points: [here, ...a.points], start: ctx.clock, speed: a.speed, loop: a.loop };
-      delete o.glide;
+      if (o.kind === 'wall' || !a.points.length) return;
+      walk(o, ctx, a.points, a.loop, a.speed);
     },
   },
   walkTo: {
@@ -254,11 +269,9 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       const o = ctx.object;
-      if (o.kind !== 'spatial') return;
+      if (o.kind === 'wall') return;
       const here = walkingFrom(o, ctx.clock);
-      const to = a.relative ? { x: here.x + a.x, z: here.z + a.z } : { x: a.x, z: a.z };
-      o.path = { points: [here, to], start: ctx.clock, speed: a.speed, loop: false };
-      delete o.glide;
+      walk(o, ctx, [a.relative ? { x: here.x + a.x, z: here.z + a.z } : { x: a.x, z: a.z }], false, a.speed);
     },
   },
   stopWalking: {
@@ -268,7 +281,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [],
     execute: (_a, ctx) => {
       const o = ctx.object;
-      if (o.kind !== 'spatial' || !o.path) return;
+      if (o.kind === 'wall' || !o.path) return;
       const p = pathAt(o.path, ctx.clock);
       o.position = { ...o.position, x: round2(p.x), z: round2(p.z) };
       delete o.path;
@@ -280,7 +293,28 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'npcEmote', emote: 'wave' }),
     fields: [{ key: 'emote', label: 'field_emote', kind: 'emote' }],
     execute: (a, ctx) => {
-      if (ctx.object.npc) ctx.fx.push({ kind: 'npcEmote', objectId: ctx.object.id, emote: a.emote });
+      if (ctx.object.kind === 'npc') ctx.fx.push({ kind: 'npcEmote', objectId: ctx.object.id, emote: a.emote });
+    },
+  },
+  startDialogue: {
+    type: 'startDialogue',
+    label: 'action_startDialogue',
+    create: () => ({ type: 'startDialogue', dialogue: '' }),
+    fields: [{ key: 'dialogue', label: 'field_dialogue', kind: 'dialogue' }],
+    execute: (a, ctx) => {
+      const o = ctx.object;
+      if (o.kind !== 'npc' || !ctx.player.id || !o.npc.brain.dialogues.some((d) => d.id === a.dialogue)) return;
+      ctx.prompts.push({ kind: 'dialogue', playerId: ctx.player.id, objectId: o.id, depth: 0, dialogue: a.dialogue });
+    },
+  },
+  setNpcState: {
+    type: 'setNpcState',
+    label: 'action_setNpcState',
+    create: () => ({ type: 'setNpcState', state: '' }),
+    fields: [{ key: 'state', label: 'field_npcState', kind: 'npcState' }],
+    execute: (a, ctx) => {
+      const o = ctx.object;
+      if (o.kind === 'npc' && o.npc.brain.states.some((s) => s.id === a.state)) ctx.npcGoto.push({ objectId: o.id, state: a.state, playerId: ctx.player.id });
     },
   },
   sitOn: {
@@ -310,7 +344,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       if (!ctx.player.id) return;
-      const p = objectFloorPosition(ctx.object, ctx.room);
+      const p = objectFloorPosition(ctx.object, ctx.room, ctx.clock);
       ctx.fx.push({ kind: 'pose', playerId: ctx.player.id, emote: a.pose === 'lie' ? 'lieDown' : 'sitDown', x: p.x, z: p.z, facing: Number(a.facing) });
     },
   },
@@ -354,7 +388,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [],
     execute: (_a, ctx) => {
       if (!ctx.player.id) return;
-      const p = objectWorldPoint(ctx.object, ctx.room);
+      const p = objectWorldPoint(ctx.object, ctx.room, ctx.clock);
       ctx.fx.push({ kind: 'lookAt', playerId: ctx.player.id, x: p.x, y: p.y, z: p.z });
     },
   },
@@ -368,7 +402,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
     ],
     execute: (a, ctx) => {
-      const base = a.relative ? objectFloorPosition(ctx.object, ctx.room) : { x: 0, z: 0 };
+      const base = a.relative ? objectFloorPosition(ctx.object, ctx.room, ctx.clock) : { x: 0, z: 0 };
       ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: base.x + a.x, z: base.z + a.z });
     },
   },
@@ -712,7 +746,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       if (!a.template) return;
-      const base = a.relative ? objectWorldPoint(ctx.object, ctx.room) : { x: 0, y: 0, z: 0 };
+      const base = a.relative ? objectWorldPoint(ctx.object, ctx.room, ctx.clock) : { x: 0, y: 0, z: 0 };
       ctx.spawns.push({ template: a.template, at: { x: base.x + a.x, y: (a.relative ? 0 : base.y) + a.y, z: base.z + a.z }, minutes: a.minutes });
     },
   },
@@ -765,6 +799,8 @@ export const ACTION_SECTION: Record<ActionType, ActionSection> = {
   walkTo: 'life',
   stopWalking: 'life',
   npcEmote: 'life',
+  startDialogue: 'life',
+  setNpcState: 'life',
   sitOn: 'matia',
   matiaEmote: 'matia',
   freezePlayer: 'matia',
@@ -815,6 +851,8 @@ export const ACTION_ADDRESSING: Record<ActionType, 'object' | 'matia' | 'none'> 
   walkTo: 'object',
   stopWalking: 'object',
   npcEmote: 'object',
+  startDialogue: 'object',
+  setNpcState: 'object',
   sitOn: 'matia',
   matiaEmote: 'matia',
   freezePlayer: 'matia',

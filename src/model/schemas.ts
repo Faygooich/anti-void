@@ -15,7 +15,9 @@ import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } 
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarDef, VarValue } from '../types/interaction';
 import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import type { NpcBrain, NpcLive } from '../types/npc';
+import { standingBrain } from './npc';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import { signSchema, windowLookSchema } from './look';
@@ -25,6 +27,8 @@ import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
   maxObjects: 400,
+  /** NPCs one room may hold (each is drawn as a live Матия). */
+  maxNpcs: 6,
   maxRules: 32,
   maxConditions: 12,
   maxActions: 24,
@@ -42,6 +46,17 @@ export const LIMITS = {
   /** Temporary copies one room may hold at once. */
   maxCopies: 50,
   maxRoutePoints: 32,
+  /** Points of a walk as kept: an NPC's route with the corners around what's in the way. */
+  maxPathPoints: 400,
+  /** An NPC's logic: states, arrows between them, patrol stops. */
+  maxNpcStates: 12,
+  maxNpcTransitions: 32,
+  maxNpcStops: 16,
+  maxNpcStateName: 40,
+  maxNpcDialogues: 16,
+  maxNpcLines: 40,
+  maxNpcAnswers: 6,
+  maxNpcAnswer: 80,
   maxHudKey: 30,
   maxHudLabel: 120,
   /** Pauses a sleeping room keeps. */
@@ -223,6 +238,7 @@ export const conditionSchema: z.ZodType<InteractionCondition> = z.discriminatedU
   z.object({ type: z.literal('holdsItem'), item: z.string().max(LIMITS.maxItemName), not }),
   z.object({ type: z.literal('objectEnabled'), not }),
   z.object({ type: z.literal('objectDisabled'), not }),
+  z.object({ type: z.literal('npcState'), state: z.string().max(64), not }),
   z.object({ type: z.literal('variable'), scope: varScope, name: varName, op: compareOp, value: varValueSchema, useVar: z.boolean().optional(), from: varRef.optional(), not }),
   z.object({ type: z.literal('distance'), op: z.enum(['lt', 'gt']), value: finite(0, 100), not }),
   z.object({ type: z.literal('chance'), percent: finite(0, 100), not }),
@@ -290,6 +306,8 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('walkTo'), relative: z.boolean(), x: coord, z: coord, speed: finite(0.1, 20), ...addressed }),
   z.object({ type: z.literal('stopWalking'), ...addressed }),
   z.object({ type: z.literal('npcEmote'), emote: z.string().max(40), ...addressed }),
+  z.object({ type: z.literal('startDialogue'), dialogue: z.string().max(64), ...addressed }),
+  z.object({ type: z.literal('setNpcState'), state: z.string().max(64), ...addressed }),
   z.object({ type: z.literal('sitOn'), pose: z.enum(['sit', 'lie']), facing: z.number().int().min(-1).max(1), ...addressed }),
   z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: finite(0, 600), ...addressed }),
   z.object({ type: z.literal('freezePlayer'), seconds: finite(0.1, 60), ...addressed }),
@@ -405,8 +423,16 @@ const objectBase = {
   board: z.object({ name: varName, title: z.string().max(LIMITS.maxAchievementName), top: z.number().int().min(1).max(LIMITS.maxBoardTop), order: z.enum(['desc', 'asc']) }).optional(),
   opacity: finite(0, 1).optional(),
   glide: z.object({ seconds: finite(0, 600), ease, at: z.number().min(0) }).optional(),
-  path: z.object({ points: z.array(floorPoint).min(1).max(LIMITS.maxRoutePoints), start: z.number().min(0), speed: finite(0.1, 20), loop: z.boolean() }).optional(),
-  npc: z.object({ character: z.lazy(() => characterSchema) }).optional(),
+  path: z
+    .object({
+      points: z.array(floorPoint).min(1).max(LIMITS.maxPathPoints),
+      start: z.number().min(0),
+      speed: finite(0.1, 20),
+      loop: z.boolean(),
+      lead: z.number().int().min(0).max(LIMITS.maxPathPoints).optional(),
+      pausedAt: z.number().min(0).optional(),
+    })
+    .optional(),
   push: z.object({ weight: z.enum(['light', 'heavy']) }).optional(),
 };
 
@@ -420,9 +446,8 @@ export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   pivot: z.object({ x: finite(0, 1), y: finite(0, 1) }).optional(),
 });
 
-export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
+const standingFields = {
   ...objectBase,
-  kind: z.literal('spatial'),
   position: vec3,
   anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
   billboard: z.enum(['full', 'yaw', 'none']),
@@ -431,9 +456,125 @@ export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({
   shadow: z
     .object({ on: z.boolean(), opacity: finite(0, 1), width: finite(0, 10), depth: finite(0, 10), x: finite(-20, 20), z: finite(-20, 20) })
     .optional(),
+};
+
+export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({ ...standingFields, kind: z.literal('spatial') });
+
+const gait = z.enum(['walk', 'run']);
+const pause = finite(0, 600);
+const npcActivitySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('stand') }),
+  z.object({ kind: z.literal('wander'), center: floorPoint, radius: finite(0.5, 30), pauseMin: pause, pauseMax: pause, gait }),
+  z.object({
+    kind: z.literal('patrol'),
+    stops: z.array(z.object({ x: coord, z: coord, pauseMin: pause, pauseMax: pause, emote: z.string().max(40).nullable() })).max(LIMITS.maxNpcStops),
+    mode: z.enum(['loop', 'pingpong']),
+    gait,
+  }),
+  z.object({ kind: z.literal('follow'), distance: finite(0.5, 10), gait }),
+  z.object({ kind: z.literal('sit'), pose: z.enum(['sit', 'lie']), objectId: id.nullable(), gait }),
+  z.object({ kind: z.literal('goTo'), point: floorPoint, gait }),
+]);
+const npcWhenSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('playerNear'), radius: finite(0.3, 30) }),
+  z.object({ type: z.literal('playerLeft'), radius: finite(0.3, 30) }),
+  z.object({ type: z.literal('click') }),
+  z.object({ type: z.literal('interact') }),
+  z.object({ type: z.literal('arrived') }),
+  z.object({ type: z.literal('after'), seconds: finite(0, 3600) }),
+  z.object({ type: z.literal('signal'), name: z.string().max(LIMITS.maxSignalName) }),
+  z.object({ type: z.literal('var'), scope: z.enum(['subspace', 'local']), name: varName, op: compareOp, value: varValueSchema }),
+  z.object({ type: z.literal('clock'), hours: z.number().int().min(0).max(23), minutes: z.number().int().min(0).max(59) }),
+  z.object({ type: z.literal('dialogueEnd'), dialogue: id }),
+]);
+const npcDialogueSchema = z.object({
+  id,
+  name: z.string().max(LIMITS.maxNpcStateName),
+  start: id,
+  lines: z
+    .array(
+      z.object({
+        id,
+        text: z.string().max(LIMITS.maxText),
+        emote: z.string().max(40).nullable(),
+        answers: z
+          .array(
+            z.object({
+              id,
+              text: z.string().max(LIMITS.maxNpcAnswer),
+              conditions: z.array(conditionSchema).max(LIMITS.maxConditions),
+              actions: z.array(actionSchema).max(LIMITS.maxActions),
+              next: id.nullable(),
+              toState: id.nullable(),
+            }),
+          )
+          .max(LIMITS.maxNpcAnswers),
+        button: z.string().max(LIMITS.maxNpcAnswer),
+        next: id.nullable(),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.maxNpcLines),
+});
+export const npcBrainSchema: z.ZodType<NpcBrain> = z.object({
+  states: z
+    .array(
+      z.object({
+        id,
+        name: z.string().max(LIMITS.maxNpcStateName),
+        at: z.object({ x: finite(-1e5, 1e5), y: finite(-1e5, 1e5) }),
+        activity: npcActivitySchema,
+        onEnter: z.array(actionSchema).max(LIMITS.maxActions),
+        lookAtPlayer: z.boolean(),
+        lookRadius: finite(0.5, 30),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.maxNpcStates),
+  start: id,
+  transitions: z.array(z.object({ id, from: id, to: id, when: npcWhenSchema })).max(LIMITS.maxNpcTransitions),
+  dialogues: z.array(npcDialogueSchema).max(LIMITS.maxNpcDialogues).default([]),
+}) as unknown as z.ZodType<NpcBrain>;
+const npcLiveSchema: z.ZodType<NpcLive> = z.object({
+  state: id,
+  since: z.number().min(0),
+  by: z.string().max(64).optional(),
+  phase: z.enum(['walk', 'rest', 'done']),
+  until: z.number().min(0).optional(),
+  step: z.number().int().min(0).max(LIMITS.maxNpcStops).optional(),
+  back: z.boolean().optional(),
+  pose: z.enum(['sit', 'lie']).optional(),
+  talk: z.string().max(64).optional(),
 });
 
-export const objectSchema: z.ZodType<SubspaceObject> = z.union([wallObjectSchema, spatialObjectSchema]);
+export const npcObjectSchema: z.ZodType<NpcObject> = z.object({
+  ...standingFields,
+  kind: z.literal('npc'),
+  npc: z.object({
+    character: z.lazy(() => characterSchema),
+    showName: z.boolean().default(true),
+    idle: z.boolean().default(true),
+    // NPCs from before their own logic just stand.
+    brain: npcBrainSchema.default(() => standingBrain()),
+    live: npcLiveSchema.optional(),
+  }),
+});
+
+/**
+ * Up to 26w42b an NPC was a spatial object carrying `npc: { character }`. Such an object turns into
+ * an NPC of its own kind, its rules and place kept, its name shown over its head.
+ */
+function migrateObject(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const o = raw as { kind?: unknown; npc?: unknown };
+  if (o.kind === 'spatial' && o.npc && typeof o.npc === 'object') return { ...o, kind: 'npc', npc: { showName: true, ...(o.npc as object) } };
+  return raw;
+}
+
+export const objectSchema: z.ZodType<SubspaceObject> = z.preprocess(
+  migrateObject,
+  z.union([wallObjectSchema, spatialObjectSchema, npcObjectSchema]),
+) as unknown as z.ZodType<SubspaceObject>;
 
 export const musicTrackSchema: z.ZodType<MusicTrack> = z.object({
   id: id,

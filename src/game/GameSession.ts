@@ -39,6 +39,9 @@ import type { BoardLine } from './objects/signTexture';
 import type { HeldItem } from '../types/interaction';
 import { LoopSounds } from './audio/LoopSounds';
 import { ObjectView } from './objects/ObjectView';
+import { NpcObjectView } from './objects/NpcObjectView';
+import { walkClock } from '../model/path';
+import { npcListens } from '../interaction/npcBrain';
 import { LookResources } from './objects/lookResources';
 import { defKey, fillText } from '../interaction/context';
 import { TextureCache } from './rendering/TextureCache';
@@ -251,6 +254,11 @@ export class GameSession {
     ObjectView.looks = new LookResources(assets);
     ObjectView.boardLines = (o) => boardLines(o, session.client.boards.get()[o.id] ?? []);
     ObjectView.clock = () => session.client.authorityNow();
+    walkClock.now = ObjectView.clock;
+    NpcObjectView.players = () => [
+      { id: this.session.client.selfId, x: this.player.x, z: this.player.z },
+      ...[...this.remotes.avatars.values()].map((a) => ({ id: a.info.id, x: a.renderer.root.position.x, z: a.renderer.root.position.z })),
+    ];
     this.wireNetwork();
     this.engine.add((dt) => this.tick(dt));
     this.engine.start();
@@ -355,6 +363,7 @@ export class GameSession {
         this.sky.set(state.subspace.surfaces.sky);
         this.ambience.setSkyColor(this.sky.color);
         this.ambience.setRoom(state.subspace.ambience, 0);
+        this.refreshNpcNames();
       }),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') {
@@ -370,6 +379,7 @@ export class GameSession {
         if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') {
           this.roomView.setWindows(windowShapes(state.subspace.objects));
           this.refreshSelection();
+          this.refreshNpcNames();
         }
         if (op.op === 'musicSet' && op.music.playing && op.music.playback.trackId !== this.lastTrack) {
           const track = op.music.tracks.find((t) => t.id === op.music.playback.trackId);
@@ -381,8 +391,18 @@ export class GameSession {
     // The first snapshot arrived before this session existed.
     for (const p of client.initialPlayers) this.remotes.upsert(p.info, p.character, p.state);
     this.refreshPlayers();
+    this.refreshNpcNames();
     if (carrySummonedBy) this.system('summoned', carrySummonedBy);
     carrySummonedBy = null;
+  }
+
+  /** The names over NPCs' heads: those that show it and have one (the list changes only when it has to). */
+  private refreshNpcNames(): void {
+    const list = this.session.client.state.subspace.objects.flatMap((o) => (o.kind === 'npc' && o.npc.showName && o.name.trim() ? [{ id: o.id, name: liveText.fill(o.name, o) }] : []));
+    const now = this.stores.npcNames.get();
+    if (list.length === now.length && list.every((n, i) => n.id === now[i]!.id && n.name === now[i]!.name)) return;
+    for (const n of now) if (!list.some((m) => m.id === n.id)) this.stores.anchors.delete(`npc:${n.id}`);
+    this.stores.npcNames.set(list);
   }
 
   private refreshPlayers(): void {
@@ -436,7 +456,7 @@ export class GameSession {
     if (touchUI.get() && touchControls.get() === 'tap') {
       // On a phone a tap on the floor walks there — unless it lands on something clickable.
       const obj = id ? this.session.client.state.getObject(id) : undefined;
-      const clickable = obj?.rules.some((r) => r.enabled && r.trigger.type === 'click') ?? false;
+      const clickable = (obj && npcListens(obj, 'click')) || (obj?.rules.some((r) => r.enabled && r.trigger.type === 'click') ?? false);
       const spot = clickable ? null : this.placementFromRay();
       if (spot?.kind === 'floor') {
         this.walkTo(spot.x, spot.z);
@@ -877,6 +897,10 @@ export class GameSession {
       const r = a.renderer.root.position;
       this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + LABEL_LIFT, r.z), `player:${a.info.id}`);
     }
+    for (const n of this.stores.npcNames.get()) {
+      if (this.objects.npcHead(n.id, this.tmp)) this.project(this.tmp.setY(this.tmp.y + LABEL_LIFT), `npc:${n.id}`);
+      else this.stores.anchors.set(`npc:${n.id}`, 0, 0, false);
+    }
     for (const b of this.stores.bubbles.get()) {
       if (b.anchor.startsWith('chat:')) {
         // Above the name label of whoever said it.
@@ -1029,6 +1053,10 @@ export class GameSession {
       const a = anchors.get(`player:${p.id}`);
       if (a?.visible && !skipMatias && !(skipSelf && p.id === selfId)) out.push({ kind: 'name', x: a.x, y: a.y, text: p.name });
     }
+    for (const n of this.stores.npcNames.get()) {
+      const a = anchors.get(`npc:${n.id}`);
+      if (a?.visible) out.push({ kind: 'name', x: a.x, y: a.y, text: n.name, muted: true });
+    }
     for (const b of this.stores.bubbles.get()) {
       const a = anchors.get(b.anchor);
       const chat = b.anchor.startsWith('chat:');
@@ -1147,7 +1175,7 @@ export class GameSession {
     this.stores.editor.update((e) => ({ ...e, selectedId: id, groupId: null, multi: [] }));
     const obj = id ? this.session.client.state.getObject(id) : undefined;
     if (obj) {
-      if (obj.kind === 'spatial') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);
+      if (obj.kind !== 'wall') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);
       else {
         const f = surfaceFrame(obj.wallId, this.session.client.state.subspace.room);
         const p = surfacePoint(f, obj.local.x, obj.local.y);

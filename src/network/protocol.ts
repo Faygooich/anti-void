@@ -231,7 +231,11 @@ export type ServerMessage =
 
 /** A menu or a question as the player sees it (the signals stay on the authority). */
 export type PromptView =
-  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook }
+  /**
+   * `talk`: a line of an NPC's dialogue: typed out letter by letter, the card stays between lines;
+   * a button with no words says «Дальше» (`more: 'next'`) or «Пока» (`'end'`).
+   */
+  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook; talk?: true; more?: 'next' | 'end' }
   | { id: string; kind: 'ask'; text: string; look?: WindowLook };
 
 export interface ChunkHeader {
@@ -252,8 +256,10 @@ const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
     kind: z.literal('menu'),
     title: z.string().max(LIMITS.maxMenuTitle),
     text: z.string().max(LIMITS.maxText),
-    buttons: z.array(z.object({ label: z.string().max(LIMITS.maxMenuLabel), price: z.string().max(LIMITS.maxMenuPrice), image: z.string().regex(/^[0-9a-f]{64}$/).nullable() })).max(LIMITS.maxMenuButtons),
+    buttons: z.array(z.object({ label: z.string().max(LIMITS.maxNpcAnswer), price: z.string().max(LIMITS.maxMenuPrice), image: z.string().regex(/^[0-9a-f]{64}$/).nullable() })).max(LIMITS.maxMenuButtons),
     look: windowLookSchema.optional(),
+    talk: z.literal(true).optional(),
+    more: z.enum(['next', 'end']).optional(),
   }),
   z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText), look: windowLookSchema.optional() }),
 ]);
@@ -269,7 +275,7 @@ export type PlayerTrigger = z.infer<typeof playerTrigger>;
 const logEntry: z.ZodType<LogEntry> = z.object({
   objectId: pid,
   ruleId: pid.nullable(),
-  outcome: z.enum(['fired', 'else', 'failed', 'cooldown', 'busy', 'depth', 'budget', 'resumed', 'far', 'cancelled']),
+  outcome: z.enum(['fired', 'else', 'failed', 'cooldown', 'busy', 'depth', 'budget', 'resumed', 'far', 'cancelled', 'unreachable']),
   trigger: z.enum(['click', 'interact', 'touch', 'zone', 'signal', 'chat', 'roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'useItem']),
   playerId: z.string().max(64),
   depth: z.number().int().min(0).max(64),

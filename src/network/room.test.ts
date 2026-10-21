@@ -4,11 +4,13 @@ import { createDefaultCharacter } from '../model/character';
 import { createAmbience } from '../model/ambience';
 import { BUILTIN_PROFILES } from '../model/profiles';
 import { subspaceSchema } from '../model/schemas';
-import { createBlinkieObject, createEmptySubspace, createSpatialObject } from '../model/subspace';
+import { createBlinkieObject, createEmptySubspace, createNpcObject, createSpatialObject } from '../model/subspace';
 import type { InteractionRule, VarValue } from '../types/interaction';
 import type { PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookEntry, RoomMember } from '../types/room';
-import type { MusicTrack, SpatialObject, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { MusicTrack, NpcObject, SpatialObject, SubspaceData, SubspaceObject } from '../types/subspace';
+import { pathAt } from '../model/path';
+import { createNpcState } from '../model/npc';
 import { sha256Hex } from '../utils/hash';
 import { defaultAccess, type AccessRecord } from './authority/access';
 import type { AuthorityHooks } from './authority/RoomAuthority';
@@ -255,6 +257,17 @@ describe('room authority over loopback links', () => {
     await tick();
     expect(guest.errors).toEqual(['forbidden']);
     expect(owner.client.state.subspace.objects).toHaveLength(0);
+  });
+
+  it('lets a room hold six NPCs, no more', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick();
+    const me = createDefaultCharacter('Лиса');
+    for (let i = 0; i < 7; i++) owner.client.createObject(createNpcObject({ ...me, name: `npc${i}` }, i - 3, 0));
+    await tick();
+    expect(authority.state.subspace.objects.filter((o) => o.kind === 'npc')).toHaveLength(6);
+    expect(owner.errors).toEqual(['invalid']);
   });
 
   it('reorders objects for everyone, clamps the place to the list, and only for editors', async () => {
@@ -1504,6 +1517,228 @@ describe('life in the room', () => {
     expect(b?.kind === 'spatial' && b.path).toBeUndefined();
     expect(first.authority.state.subspace.variables['дошёл']).toBe(1);
     first.authority.close();
+  });
+
+  it('an NPC goes around a table, waits for a Матия in its way, goes on when she steps aside, and arrives', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    const table = createSpatialObject('Стол', 0, 0);
+    table.size = { w: 2, h: 0.8 };
+    table.hitbox = { mode: 'sprite', rects: [] };
+    table.collision = { enabled: true, width: 2, depth: 0.6 };
+    const npc = createNpcObject(createDefaultCharacter('Бариста'), 0, -2);
+    npc.id = 'o_npc';
+    npc.rules = [
+      { id: 'go', enabled: true, trigger: { type: 'roomStart' }, conditions: [], actions: [{ type: 'walkTo', relative: false, x: 0, z: 2, speed: 1 }], cooldown: 0 },
+      { id: 'there', enabled: true, trigger: { type: 'arrived' }, conditions: [], actions: [{ type: 'setVar', scope: 'subspace', name: 'дошёл', op: 'add', value: 1 }], cooldown: 0 },
+    ];
+    s.objects.push(table, npc);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    await tick(150);
+    const walk = () => (authority.state.getObject('o_npc') as NpcObject).path!;
+    // Not straight through the table: a corner beside it.
+    expect(walk().points.length).toBeGreaterThan(2);
+    expect(Math.max(...walk().points.map((p) => Math.abs(p.x)))).toBeGreaterThan(1);
+    // A Матия steps right in front of it: it stops.
+    const at = pathAt(walk(), t);
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    const dir = { x: walk().points[1]!.x - at.x, z: walk().points[1]!.z - at.z };
+    const len = Math.hypot(dir.x, dir.z);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: at.x + (dir.x / len) * 0.5, y: 0, z: at.z + (dir.z / len) * 0.5 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(walk().pausedAt).toBeDefined();
+    const held = pathAt(walk(), t);
+    t += 1000;
+    await tick(150);
+    expect(pathAt(walk(), t)).toMatchObject({ x: held.x, z: held.z });
+    // She steps aside: it goes on, and gets there.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 4, y: 0, z: 4 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(walk().pausedAt).toBeUndefined();
+    t += 10_000;
+    await tick(150);
+    const done = authority.state.getObject('o_npc') as NpcObject;
+    expect(done.path).toBeUndefined();
+    expect(done.position).toMatchObject({ x: 0, z: 2 });
+    expect(authority.state.subspace.variables['дошёл']).toBe(1);
+    authority.close();
+  });
+
+  it("an NPC's own logic: E sends it to a point, «Дошёл» sits it down, and the room keeps what it is doing", async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    const npc = createNpcObject(createDefaultCharacter('Бариста'), 0, 0);
+    npc.id = 'o_npc';
+    const [stand] = npc.npc.brain.states;
+    const go = createNpcState('К окну', { kind: 'goTo', point: { x: 3, z: 0 }, gait: 'walk' });
+    const sit = createNpcState('Сидит', { kind: 'sit', pose: 'sit', objectId: null, gait: 'walk' });
+    go.onEnter = [{ type: 'setVar', scope: 'subspace', name: 'позвали', op: 'add', value: 1 }];
+    npc.npc.brain = {
+      states: [stand!, go, sit],
+      start: stand!.id,
+      transitions: [
+        { id: 'a', from: stand!.id, to: go.id, when: { type: 'interact' } },
+        { id: 'b', from: go.id, to: sit.id, when: { type: 'arrived' } },
+      ],
+      dialogues: [],
+    };
+    s.objects.push(npc);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -1, y: 0, z: 0 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    const live = () => (authority.state.getObject('o_npc') as NpcObject).npc.live;
+    expect(live()?.state).toBe(stand!.id);
+    guest.send({ type: 'INTERACTION', objectId: 'o_npc', trigger: 'interact' });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(live()).toMatchObject({ state: go.id, by: expect.any(String), phase: 'walk' });
+    expect(authority.state.subspace.variables['позвали']).toBe(1);
+    t += 5000;
+    await tick(150);
+    t += 100;
+    await tick(150);
+    t += 100;
+    await tick(150);
+    const o = authority.state.getObject('o_npc') as NpcObject;
+    expect(o.npc.live).toMatchObject({ state: sit.id, pose: 'sit' });
+    expect(o.position).toMatchObject({ x: 3, z: 0 });
+    authority.close();
+  });
+
+  it('«Сменить состояние NPC» sends it into a state, and «NPC в состоянии» sees where it is', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    const npc = createNpcObject(createDefaultCharacter('Бариста'), 0, 0);
+    npc.id = 'o_npc';
+    const [stand] = npc.npc.brain.states;
+    const sit = createNpcState('Сидит', { kind: 'sit', pose: 'sit', objectId: null, gait: 'walk' });
+    npc.npc.brain.states.push(sit);
+    // E: sits it down when it stands, stands it up when it sits.
+    npc.rules.push(
+      { id: 'down', enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'npcState', state: stand!.id }], actions: [{ type: 'setNpcState', state: sit.id }], cooldown: 0 },
+      { id: 'up', enabled: true, trigger: { type: 'interact' }, conditions: [{ type: 'npcState', state: sit.id }], actions: [{ type: 'setNpcState', state: stand!.id }], cooldown: 0 },
+    );
+    s.objects.push(npc);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -1, y: 0, z: 0 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    const live = () => (authority.state.getObject('o_npc') as NpcObject).npc.live;
+    expect(live()?.state).toBe(stand!.id);
+    guest.send({ type: 'INTERACTION', objectId: 'o_npc', trigger: 'interact' });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(live()).toMatchObject({ state: sit.id, pose: 'sit' });
+    t += 1000;
+    guest.send({ type: 'INTERACTION', objectId: 'o_npc', trigger: 'interact' });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(live()?.state).toBe(stand!.id);
+    authority.close();
+  });
+
+  it('an NPC talks: lines typed for the player, answers by their conditions, steps, a state, and the end heard', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Кафе');
+    s.variables = { монеты: 2 };
+    const npc = createNpcObject(createDefaultCharacter('Бариста'), 0, 0);
+    npc.id = 'o_npc';
+    const [stand] = npc.npc.brain.states;
+    const happy = createNpcState('Рад', { kind: 'stand' });
+    const after = createNpcState('Поговорили', { kind: 'stand' });
+    stand!.onEnter = [];
+    npc.npc.brain = {
+      states: [stand!, happy, after],
+      start: stand!.id,
+      transitions: [{ id: 'end', from: 'any', to: after.id, when: { type: 'dialogueEnd', dialogue: 'd1' } }],
+      dialogues: [
+        {
+          id: 'd1',
+          name: 'Привет',
+          start: 'l1',
+          lines: [
+            {
+              id: 'l1',
+              text: 'Привет! Монет: {room.монеты}',
+              emote: 'wave',
+              button: '',
+              next: null,
+              answers: [
+                { id: 'a1', text: 'Кофе', conditions: [{ type: 'variable', scope: 'subspace', name: 'монеты', op: 'gte', value: 5 }], actions: [], next: null, toState: null },
+                { id: 'a2', text: 'Как дела?', conditions: [], actions: [{ type: 'setVar', scope: 'subspace', name: 'спросили', op: 'add', value: 1 }], next: 'l2', toState: happy.id },
+              ],
+            },
+            { id: 'l2', text: 'Отлично!', emote: null, answers: [], button: '', next: null },
+          ],
+        },
+      ],
+    };
+    npc.rules = [{ id: 'talk', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'startDialogue', dialogue: 'd1' }], cooldown: 0 }];
+    s.objects.push(npc);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -1, y: 0, z: 0 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    guest.send({ type: 'INTERACTION', objectId: 'o_npc', trigger: 'interact' });
+    await tick(60);
+    const prompts = () => guest.received.filter((m): m is Extract<ServerMessage, { type: 'PROMPT' }> => m.type === 'PROMPT');
+    const first = prompts().at(-1)!.prompt!;
+    // Too few coins for «Кофе»: only «Как дела?»; the room sees the line in a bubble.
+    expect(first).toMatchObject({ kind: 'menu', title: 'Бариста', text: 'Привет! Монет: 2', talk: true, buttons: [{ label: 'Как дела?' }] });
+    expect(guest.received.some((m) => m.type === 'FX' && m.fx.kind === 'text' && m.fx.text === 'Привет! Монет: 2')).toBe(true);
+    const live = () => (authority.state.getObject('o_npc') as NpcObject).npc.live;
+    expect(live()?.talk).toBeDefined();
+    guest.send({ type: 'PROMPT_ANSWER', id: first.id, choice: 0 });
+    await tick(60);
+    const second = prompts().at(-1)!.prompt!;
+    expect(second).toMatchObject({ text: 'Отлично!', more: 'end', buttons: [{ label: '' }] });
+    expect(authority.state.subspace.variables['спросили']).toBe(1);
+    t += 100;
+    await tick(150);
+    expect(live()?.state).toBe(happy.id);
+    // «Пока»: the talk is over, the card closes, the NPC hears it.
+    guest.send({ type: 'PROMPT_ANSWER', id: second.id, choice: 0 });
+    await tick(60);
+    expect(prompts().at(-1)!.prompt).toBeNull();
+    t += 100;
+    await tick(150);
+    expect(live()?.talk).toBeUndefined();
+    expect(live()?.state).toBe(after.id);
+    // Walking off ends a talk too (a while later: a rule never fires twice within a second).
+    t += 2000;
+    await tick(150);
+    guest.send({ type: 'INTERACTION', objectId: 'o_npc', trigger: 'interact' });
+    await tick(60);
+    expect(live()?.talk).toBeDefined();
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -5.5, y: 0, z: 0 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(live()?.talk).toBeUndefined();
+    expect(prompts().at(-1)!.prompt).toBeNull();
+    authority.close();
   });
 
   it('a light ball rolls away from a Матия walking into it and keeps rolling; a heavy chair stops', async () => {

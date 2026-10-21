@@ -39,6 +39,10 @@ export type FieldSpec<T> = {
   | { kind: 'route' }
   /** An emote id, picked from all emotes. */
   | { kind: 'emote' }
+  /** One of the room's NPCs' dialogues (by id). */
+  | { kind: 'dialogue' }
+  /** One of the room's NPCs' states (by id). */
+  | { kind: 'npcState' }
   /** One of the subspace's achievements (by id). */
   | { kind: 'achievement' }
   /** A window's own look (absent: the room's). */

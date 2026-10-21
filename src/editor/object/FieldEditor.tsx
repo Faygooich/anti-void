@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 import { LIMITS } from '../../model/schemas';
 import { collectHuds } from '../../model/varUsage';
 import { ObjectRefField, SignalsContext, SuggestField, useRoomObjects } from './LogicPickers';
+import type { GameSession } from '../../game/GameSession';
 import { EditorGameContext, MenuButtonsField, VarNameField, VarRefField } from './VarsUI';
 import { useI18n } from '../../i18n';
 import type { FieldSpec } from '../../interaction/fields';
@@ -179,6 +180,10 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <RouteFieldIn label={label} value={(current as FloorPoint[] | undefined) ?? []} loop={!!(value as Record<string, unknown>).loop} onChange={set} />;
     case 'emote':
       return <EmoteField label={label} value={String(current ?? '')} onChange={set} />;
+    case 'dialogue':
+      return <DialogueFieldIn label={label} value={String(current ?? '')} onChange={set} />;
+    case 'npcState':
+      return <NpcStateFieldIn label={label} value={String(current ?? '')} onChange={set} />;
     case 'objectRef':
       return <ObjectRefFieldIn label={label} value={String(current ?? '')} onChange={set} />;
     case 'menuButtons':
@@ -204,6 +209,36 @@ function HudPickField(props: { label: string; value: string; onChange(key: strin
     { value: '*', label: t('hud_all') },
   ];
   return <Select<string> label={props.label} value={props.value} options={options} onChange={props.onChange} />;
+}
+
+/** One of the room's NPCs' dialogues, named with its NPC ("Бариста · Привет"). */
+function NpcStateFieldIn(props: { label: string; value: string; onChange(id: string): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <NpcStateField {...props} game={game} /> : null;
+}
+
+/** One of the room's NPCs' states, «Бариста · Варит кофе». */
+function NpcStateField(props: { label: string; value: string; onChange(id: string): void; game: GameSession }) {
+  const { t } = useI18n();
+  const objects = useRoomObjects(props.game);
+  const options = objects.flatMap((o) => (o.kind === 'npc' ? o.npc.brain.states.map((s) => ({ value: s.id, label: `${o.name} · ${s.name}` })) : []));
+  if (!options.length) return <span className="tiny muted">{t('noNpcs')}</span>;
+  const value = options.some((o) => o.value === props.value) ? props.value : '';
+  return <Select label={props.label} value={value} options={[...(value ? [] : [{ value: '', label: '...' }]), ...options]} onChange={props.onChange} />;
+}
+
+function DialogueFieldIn(props: { label: string; value: string; onChange(id: string): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <DialogueField {...props} game={game} /> : null;
+}
+
+function DialogueField(props: { label: string; value: string; onChange(id: string): void; game: GameSession }) {
+  const { t } = useI18n();
+  const objects = useRoomObjects(props.game);
+  const options = objects.flatMap((o) => (o.kind === 'npc' ? o.npc.brain.dialogues.map((d) => ({ value: d.id, label: `${o.name} · ${d.name}` })) : []));
+  if (!options.length) return <span className="tiny muted">{t('noDialogues')}</span>;
+  const value = options.some((o) => o.value === props.value) ? props.value : '';
+  return <Select label={props.label} value={value} options={[...(value ? [] : [{ value: '', label: '...' }]), ...options]} onChange={props.onChange} />;
 }
 
 function AchievementFieldIn(props: { label: string; value: string; onChange(id: string): void }) {

@@ -188,7 +188,10 @@ export class RoomClient {
 
   /** A menu's button (`choice`), a typed answer (`text`), or neither: the window was closed. */
   answerPrompt(id: string, answer: { choice?: number; text?: string }): void {
-    if (this.prompt.get()?.id === id) this.prompt.set(null);
+    const open = this.prompt.get();
+    // A line of a talk stays up until the next one (or the end) comes: no closing and opening between lines.
+    const stays = open?.kind === 'menu' && open.talk && answer.choice !== undefined;
+    if (open?.id === id && !stays) this.prompt.set(null);
     this.send({ type: 'PROMPT_ANSWER', id, ...answer });
   }
 

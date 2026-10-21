@@ -660,6 +660,10 @@ html.sketchy {
 .sketchy .label.matia-name {
   font-size: var(--text-sm);
 }
+/* An NPC's name: the same plate, grey ink, so it is not taken for a player. */
+.sketchy .label.matia-name.npc-name {
+  color: var(--muted);
+}
 .sketchy .chip .matia-name,
 .sketchy .chat-line .matia-name,
 .sketchy .tab-row-name.matia-name {

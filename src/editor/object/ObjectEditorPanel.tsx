@@ -9,12 +9,14 @@ import type { GameSession, Placement } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
-import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject } from '../../model/subspace';
+import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createNpcObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject, npcCount } from '../../model/subspace';
+import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { SubspaceObject } from '../../types/subspace';
 import { groupsOf } from '../../model/groups';
 import { GroupForm, GroupRows, isPicked, MemberNote, MultiPanel, pickFromList, useGroupKeys } from './GroupPanel';
 import { Icon } from '../../ui/icons';
+import { MatiaAvatar } from '../../ui/MatiaAvatar';
 import { useStore } from '../../ui/hooks';
 import { useDragSort } from '../../ui/useDragSort';
 import { Button, Segmented } from '../../ui/primitives/controls';
@@ -28,6 +30,8 @@ import { LAMP_SPRITE, lampSprite } from './lampSprite';
 import { RoomAmbienceForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { LogicWindow, logicWindowOpen, openLogic } from './LogicWindow';
+import { npcLogicTab, NpcLogicWindow } from './npc/NpcLogicWindow';
+import { NpcSimpleActivity } from './npc/NpcSheets';
 import { RuleBuilder, RuleTools } from './RuleBuilder';
 import { RecordBar, recording, startRecording } from './RecordBar';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
@@ -77,9 +81,9 @@ export async function createObjectFromImage(game: GameSession, assets: AssetStor
 
 type NewKind = 'wall' | 'spatial' | 'window' | 'lamp' | 'guestbook' | 'blinkie' | 'npc' | 'board';
 
-/** What «+ Новый объект» offers: the simple editor keeps the kinds that need no variables or Матии. */
+/** What «+ Новый объект» offers: the simple editor keeps the kinds that need no variables. */
 const NEW_KINDS: Record<EditorMode, NewKind[]> = {
-  simple: ['wall', 'spatial', 'window', 'lamp', 'guestbook', 'blinkie'],
+  simple: ['wall', 'spatial', 'window', 'lamp', 'guestbook', 'npc', 'blinkie'],
   full: ['wall', 'spatial', 'window', 'lamp', 'guestbook', 'npc', 'board', 'blinkie'],
 };
 
@@ -94,7 +98,9 @@ const KIND_TEXT: Record<NewKind, [MessageKey, MessageKey]> = {
   board: ['boardObject', 'boardObjectHint'],
 };
 
-const TAB_LABEL: Record<ObjectTab, MessageKey> = { look: 'tabLook', place: 'tabPlace', behavior: 'tabBehavior', more: 'tabMore' };
+const kindIcon = (kind: SubspaceObject['kind']) => (kind === 'wall' ? 'kindWall' : kind === 'npc' ? 'kindNpc' : 'kindSpatial');
+
+const TAB_LABEL: Record<ObjectTab, MessageKey> = { look: 'tabLook', place: 'tabPlace', behavior: 'tabBehavior', more: 'tabMore', npc: 'tabNpc' };
 
 /**
  * Object editor mode: the camera has pulled back, Матия stays in the world. One panel on the
@@ -130,8 +136,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const multi = editor.multi ?? [];
   useGroupKeys(game, !choosing && tab === 'objects');
   const lastLocalEdit = useRef(0);
-  const tabs = objectTabs(mode);
-  const shownTab = tabs.includes(objTab) ? objTab : 'look';
+  const tabs = objectTabs(mode, draft?.kind);
+  const shownTab = tabs.includes(objTab) ? objTab : tabs[0]!;
   // An edit to a linked object goes to its copies too, as one step of Ctrl+Z.
   const push = useMemo(
     () => (o: SubspaceObject) => {
@@ -249,15 +255,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     selectWhenMade(obj.id);
   };
 
-  /** An NPC: a standing object that wears one of your Матии and walks its gait. */
+  /** An NPC: one of your Матии living in the room, walking its gait. */
+  const npcsFull = npcCount(objects) >= LIMITS.maxNpcs;
   const createNpc = (m: CharacterData) => {
+    if (npcsFull) return;
     const p = game.suggestPlacement('spatial');
     const at = p.kind === 'floor' ? p : { x: 0, z: 0 };
-    const obj = createSpatialObject(m.name, at.x, at.z);
-    obj.npc = { character: structuredClone(m) };
-    obj.size = { w: 0.7, h: Math.max(0.6, m.proportions.height * 1.6) };
-    obj.anchor = { x: 0.5, y: 0 };
-    obj.collision = { ...obj.collision, enabled: false };
+    const obj = createNpcObject(m, at.x, at.z);
     client.createObject(obj);
     setChoosing(false);
     setNpcPicking(false);
@@ -360,7 +364,17 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
 
   return (
     <>
-    {showLogic && draft && (
+    {showLogic && draft?.kind === 'npc' && (
+      <NpcLogicWindow
+        obj={draft}
+        game={game}
+        assets={props.assets}
+        set={set}
+        onRules={(rules) => set({ ...draftRef.current!, rules })}
+        onRecord={(ruleId, branch) => startRecording(game, draft.id, ruleId, branch)}
+      />
+    )}
+    {showLogic && draft && draft.kind !== 'npc' && (
       <LogicWindow
         obj={draft}
         game={game}
@@ -507,12 +521,19 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                 </button>
                 {k === 'npc' && npcPicking && (
                   <div className="stack-sm">
-                    {matias.length === 0 && <span className="tiny muted">{t('npcNoMatias')}</span>}
-                    {matias.map((m) => (
-                      <button key={m.id} type="button" className="object-list-item" onClick={() => createNpc(m)}>
-                        <span className="grow matia-name">{m.name}</span>
-                      </button>
-                    ))}
+                    {npcsFull ? (
+                      <span className="tiny muted">{t('npcLimit', { n: LIMITS.maxNpcs })}</span>
+                    ) : (
+                      <>
+                        {matias.length === 0 && <span className="tiny muted">{t('npcNoMatias')}</span>}
+                        {matias.map((m) => (
+                          <button key={m.id} type="button" className="object-list-item npc-pick" onClick={() => createNpc(m)}>
+                            <MatiaAvatar character={m} assets={props.assets} className="npc-pick-avatar" />
+                            <span className="grow matia-name">{m.name}</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -528,7 +549,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             <h2 className="h2 editor-view-title" title={draft.name}>{draft.name || t('newObject')}</h2>
             <InfoTip id="objectCard" />
             <span className="object-kind" role="img" title={t(`kind_${draft.kind}`)} aria-label={t(`kind_${draft.kind}`)}>
-              <Icon name={draft.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
+              <Icon name={kindIcon(draft.kind)} />
             </span>
           </div>
           <MemberNote game={game} obj={draft} objects={objects} />
@@ -550,7 +571,18 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               game={game}
               assets={props.assets}
               rules={
-                full ? undefined : (
+                full ? undefined : draft.kind === 'npc' ? (
+                  <NpcSimpleActivity
+                    obj={draft}
+                    set={set}
+                    game={game}
+                    openFull={() => {
+                      switchMode('full');
+                      npcLogicTab.set('states');
+                      openLogic(null);
+                    }}
+                  />
+                ) : (
                   <div className="stack-sm simple-rules">
                     <RuleBuilder
                       rules={draft.rules}
@@ -622,7 +654,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                   <div key={o.id} className="object-list-item object-list-row" data-picked={isPicked(editor, o) || undefined} {...sort.rowProps(i)}>
                     <button type="button" className="object-list-pick" aria-pressed={isPicked(editor, o)} onClick={(e) => pickFromList(game, o.id, e)}>
                       <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)} data-hidden={!o.visible || undefined}>
-                        <Icon name={o.kind === 'wall' ? 'kindWall' : 'kindSpatial'} />
+                        <Icon name={kindIcon(o.kind)} />
                       </span>
                       <span className="grow">{o.name}</span>
                       {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}

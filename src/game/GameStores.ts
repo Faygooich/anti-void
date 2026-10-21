@@ -138,6 +138,8 @@ export interface PortalRequest {
 
 export class GameStores {
   readonly players = new Store<PlayerListItem[]>([]);
+  /** NPCs whose name shows over their head (anchored as `npc:<id>`). */
+  readonly npcNames = new Store<{ id: string; name: string }[]>([]);
   readonly interactHint = new Store<string | null>(null);
   readonly bubbles = new Store<Bubble[]>([]);
   /** Panels at the top of the screen that rules show (a score, a countdown, a progress bar). */

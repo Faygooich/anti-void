@@ -10,6 +10,9 @@ export interface SentenceWords {
   t(key: MessageKey, params?: Params): string;
   /** An object's name by its id (undefined: no such object any more). */
   objectName(id: string): string | undefined;
+  /** A dialogue's name, by id (any NPC's in the room). */
+  dialogueName?(id: string): string | undefined;
+  npcStateName?(id: string): string | undefined;
   /** An achievement's name by its id. */
   achievementName?(id: string): string | undefined;
   /** An indicator's words by its id (see collectHuds). */
@@ -80,6 +83,8 @@ export function conditionPhrase(c: InteractionCondition, w: SentenceWords): stri
         return t('s_chance', { p: num(c.percent) });
       case 'holdsItem':
         return c.item ? t('s_holds', { item: quote(c.item) }) : t('s_holdsAny');
+      case 'npcState':
+        return t('s_npcState', { name: w.npcStateName?.(c.state) ?? '?' });
       case 'hasAchievement':
         return t('s_hasAchievement', { name: w.achievementName?.(c.achievement) ?? '?' });
       default:
@@ -149,6 +154,10 @@ export function actionPhrase(a: InteractionAction, w: SentenceWords): string {
         return t(a.loop ? 's_walkLoop' : 's_walkRoute', { n: a.points.length });
       case 'npcEmote':
         return t('s_npcEmote', { emote: emoteName(a.emote, w.lang) });
+      case 'startDialogue':
+        return t('s_startDialogue', { name: w.dialogueName?.(a.dialogue) ?? '?' });
+      case 'setNpcState':
+        return t('s_setNpcState', { name: w.npcStateName?.(a.state) ?? '?' });
       case 'matiaEmote':
         return a.activity ? t('s_busy', { s: num(a.seconds) }) : t('s_matiaEmote', { emote: emoteName(a.emote, w.lang) });
       case 'setVar': {

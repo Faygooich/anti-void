@@ -226,6 +226,13 @@ const PATHS = {
       <path d="M2.8 5.4L8 8.2l5.2-2.8M8 8.2v5.4" />
     </>
   ),
+  // An NPC: one figure, a head over a body.
+  kindNpc: (
+    <>
+      <circle cx="8" cy="4.6" r="2.2" />
+      <path d="M3.8 13.6c.1-2.9 1.9-4.9 4.2-4.9s4.1 2 4.2 4.9" />
+    </>
+  ),
   // A slightly leaning stroke and a dot under it: drawn by hand, not the font's «!».
   alert: (
     <>

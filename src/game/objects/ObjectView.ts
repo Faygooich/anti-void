@@ -238,6 +238,11 @@ export abstract class ObjectView<T extends SubspaceObject> {
     return hitRectsContain(hb.rects, u, v);
   }
 
+  /** The picture's size at scale 1, metres: the object's own, or what it stands for (an NPC's figure). */
+  protected frameSize(): { w: number; h: number } {
+    return this.object.size;
+  }
+
   protected abstract anchor(): { x: number; y: number };
   protected abstract placementKey(object: T): string;
   /** Position targets, sizes, rotation. */
@@ -302,7 +307,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
 
     const sq = this.squash.update(dt);
     const grow = 0.94 + 0.06 * a;
-    this.mesh.scale.set(o.size.w * this.shown.scale * grow * (2 - sq), o.size.h * this.shown.scale * grow * sq, 1);
+    const size = this.frameSize();
+    this.mesh.scale.set(size.w * this.shown.scale * grow * (2 - sq), size.h * this.shown.scale * grow * sq, 1);
 
     this.frameUpdate(dt, camera);
     this.updateFrame();

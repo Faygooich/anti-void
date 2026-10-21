@@ -55,7 +55,7 @@ export function ungrouped(o: SubspaceObject): SubspaceObject {
 
 /** Where an object stands in the world: a standing one's foot, a poster's middle. */
 export function worldPointOf(o: SubspaceObject, room: RoomDimensions): Vec3 {
-  if (o.kind === 'spatial') return { ...o.position };
+  if (o.kind !== 'wall') return { ...o.position };
   return surfacePoint(surfaceFrame(o.wallId, room), o.local.x, o.local.y);
 }
 
@@ -77,7 +77,7 @@ function coordLimits(o: SubspaceObject, room: RoomDimensions): { coef: Record<Ax
   const W = LIMITS.worldCoord;
   const free = !!o.unbounded;
   const lim = (min: number, max: number) => (free ? { min: -W, max: W } : { min, max });
-  if (o.kind === 'spatial') {
+  if (o.kind !== 'wall') {
     return [
       { coef: { x: 1, y: 0, z: 0 }, cur: o.position.x, ...lim(-room.width / 2, room.width / 2) },
       { coef: { x: 0, y: 1, z: 0 }, cur: o.position.y, ...lim(0, room.height) },
@@ -126,7 +126,7 @@ const tidy = (v: number) => Number(v.toFixed(4));
 export function shiftMembers(members: readonly SubspaceObject[], shift: Vec3, room: RoomDimensions): SubspaceObject[] {
   const d = clampShift(members, shift, room);
   return members.map((o) => {
-    if (o.kind === 'spatial') return { ...o, position: { x: tidy(o.position.x + d.x), y: tidy(o.position.y + d.y), z: tidy(o.position.z + d.z) } };
+    if (o.kind !== 'wall') return { ...o, position: { x: tidy(o.position.x + d.x), y: tidy(o.position.y + d.y), z: tidy(o.position.z + d.z) } };
     const f = surfaceFrame(o.wallId, room);
     const p = surfacePoint(f, o.local.x, o.local.y);
     const l = surfaceLocal(f, { x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });

@@ -1,4 +1,5 @@
 import { liveText } from '../liveText';
+import { npcListens } from '../../interaction/npcBrain';
 import { MOVEMENT } from '../../config/player';
 import { objectFloorPosition } from '../../interaction/context';
 import { inZone } from '../../interaction/triggers';
@@ -82,7 +83,7 @@ export class TriggerDetector {
     let bestD: number = MOVEMENT.interactRadius;
     for (const obj of subspace.objects) {
       // A leaderboard is read with E too.
-      if (!obj.board && !obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
+      if (!obj.board && !npcListens(obj, 'interact') && !obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
       const p = objectFloorPosition(obj, subspace.room);
       const d = Math.hypot(x - p.x, z - p.z);
       if (d <= bestD) {

@@ -138,8 +138,10 @@ export function useSentenceWords(objects: readonly SubspaceObject[], achievement
     const names = new Map(objects.map((o) => [o.id, o.group?.id === o.id ? o.group.name : o.name]));
     for (const o of objects) if (o.group && !names.has(o.group.id)) names.set(o.group.id, o.group.name);
     const trophies = new Map(achievements.map((a) => [a.id, a.name]));
+    const talks = new Map(objects.flatMap((o) => (o.kind === 'npc' ? o.npc.brain.dialogues.map((d) => [d.id, d.name] as const) : [])));
     const huds = new Map(collectHuds(objects).map((h) => [h.key, h.caption]));
-    return { t, lang, objectName: (id: string) => names.get(id), achievementName: (id: string) => trophies.get(id), hudName: (key: string) => huds.get(key) };
+    const states = new Map(objects.flatMap((o) => (o.kind === 'npc' ? o.npc.brain.states.map((s) => [s.id, s.name] as const) : [])));
+    return { t, lang, objectName: (id: string) => names.get(id), achievementName: (id: string) => trophies.get(id), dialogueName: (id: string) => talks.get(id), npcStateName: (id: string) => states.get(id), hudName: (key: string) => huds.get(key) };
   }, [objects, achievements, t, lang]);
 }
 
@@ -312,7 +314,7 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
   );
 }
 
-function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: InteractionRule): void }) {
+function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: InteractionRule): void; allOnly?: boolean }) {
   const { t } = useI18n();
   const words = useContext(WordsContext)!;
   const { rule, onChange, assets } = props;
@@ -327,7 +329,7 @@ function ConditionList(props: StepProps & { rule: InteractionRule; onChange(r: I
   const setCondition = (i: number, c: InteractionCondition) => set(rule.conditions.map((x, j) => (j === i ? c : x)));
   return (
     <div className="rule-list">
-      {rule.conditions.length > 1 && (
+      {rule.conditions.length > 1 && !props.allOnly && (
         <Segmented<'all' | 'any'>
           value={rule.match ?? 'all'}
           onChange={(match) => {
@@ -729,6 +731,33 @@ export function RuleBuilder(props: {
       </SimpleContext.Provider>
     </EditorGameContext.Provider>
   );
+}
+
+/** What the step editors read (the game, the room's signal names, the words of sentences), for editors outside a rule. */
+export function StepsScope(props: { game: GameSession; children: ReactNode }) {
+  const objects = useRoomObjects(props.game);
+  const signals = useMemo(() => signalNames(objects), [objects]);
+  const words = useSentenceWords(objects, useAchievements(props.game));
+  return (
+    <EditorGameContext.Provider value={props.game}>
+      <SimpleContext.Provider value={false}>
+        <SignalsContext.Provider value={signals}>
+          <WordsContext.Provider value={words}>{props.children}</WordsContext.Provider>
+        </SignalsContext.Provider>
+      </SimpleContext.Provider>
+    </EditorGameContext.Provider>
+  );
+}
+
+/** A list of steps as a rule's «То» has them (inside StepsScope): an NPC's state coming in, an answer. */
+export function StepsEditor(props: StepProps & { actions: InteractionAction[]; onChange(list: InteractionAction[]): void }) {
+  return <ActionList {...props} />;
+}
+
+/** Conditions that must all pass, as a rule's «Если» has them (inside StepsScope): an answer shown or not. */
+export function ConditionsEditor(props: StepProps & { conditions: InteractionCondition[]; onChange(list: InteractionCondition[]): void }) {
+  const rule: InteractionRule = { id: 'conditions', enabled: true, trigger: { type: 'click' }, conditions: props.conditions, actions: [], cooldown: 0 };
+  return <ConditionList {...props} rule={rule} allOnly onChange={(r) => props.onChange(r.conditions)} />;
 }
 
 /**

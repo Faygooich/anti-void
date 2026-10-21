@@ -1,8 +1,10 @@
 import { ROOM_DEFAULTS } from '../config/render';
 import type { SpriteSheet } from '../types/assets';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
-import type { ObjectShadow, RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceId, SurfaceLook, WallObject } from '../types/subspace';
+import type { CharacterData } from '../types/character';
+import type { NpcObject, ObjectShadow, RemovableSurface, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceId, SurfaceLook, WallObject } from '../types/subspace';
 import { newId } from '../utils/random';
+import { standingBrain } from './npc';
 import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 import { characterAssetIds } from './character';
@@ -110,6 +112,26 @@ export function createSpatialObject(name: string, x: number, z: number): Spatial
     tilt: { x: 0, z: 0 },
     collision: { enabled: true, width: 0.8, depth: 0.5 },
   };
+}
+
+/**
+ * An NPC: one of the owner's Матии (a copy) standing in the room, its name over its head. Its
+ * picture is never shown: the whole frame is the box that takes clicks (sized by the view).
+ */
+export function createNpcObject(character: CharacterData, x: number, z: number, standName?: string): NpcObject {
+  const base = createSpatialObject(character.name, x, z);
+  return {
+    ...base,
+    kind: 'npc',
+    hitbox: { mode: 'sprite', rects: [] },
+    collision: { enabled: false, width: 0.5, depth: 0.5 },
+    npc: { character: structuredClone(character), showName: true, idle: true, brain: standingBrain(standName) },
+  };
+}
+
+/** How many NPCs the room holds (see LIMITS.maxNpcs). */
+export function npcCount(objects: readonly SubspaceObject[]): number {
+  return objects.filter((o) => o.kind === 'npc').length;
 }
 
 /**
@@ -233,7 +255,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   if (obj.sprite.assetId) ids.add(obj.sprite.assetId);
   if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
   // An NPC wears a Матия: its pictures go with the world.
-  if (obj.npc) for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
+  if (obj.kind === 'npc') for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
   if (obj.loop?.assetId) ids.add(obj.loop.assetId);
   if (obj.sign) for (const id of lookAssetIds(obj.sign.look)) ids.add(id);
   for (const rule of obj.rules) {

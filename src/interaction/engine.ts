@@ -1,5 +1,6 @@
 import { fillText } from './context';
 import { fillDeep } from './substitutions';
+import { buildNavGrid, type NavGrid } from '../model/navgrid';
 import type { Fx, WorldOp } from '../core/ops';
 import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
@@ -82,9 +83,10 @@ export interface PlayerVarChange {
  *  - `depth`: a signal went past MAX_SIGNAL_DEPTH; `budget`: the room spent its actions;
  *  - `resumed`: a pause ended and the rest of the rule ran;
  *  - `far`: the authority did not believe the player was close enough (set by the authority);
- *  - `cancelled`: "Остановить ожидания" dropped the rest of a paused rule (set by the authority).
+ *  - `cancelled`: "Остановить ожидания" dropped the rest of a paused rule (set by the authority);
+ *  - `unreachable`: an NPC was sent where it can't get, and went as near as it could.
  */
-export type LogOutcome = 'fired' | 'else' | 'failed' | 'cooldown' | 'busy' | 'depth' | 'budget' | 'resumed' | 'far' | 'cancelled';
+export type LogOutcome = 'fired' | 'else' | 'failed' | 'cooldown' | 'busy' | 'depth' | 'budget' | 'resumed' | 'far' | 'cancelled' | 'unreachable';
 
 export interface LogEntry {
   objectId: string;
@@ -129,6 +131,9 @@ export interface InteractionResult {
   deletes: string[];
   /** Achievements given: each to its player, once (the authority checks what they already have). */
   achievements: { playerId: string; id: string; objectId?: string }[];
+  /** Signals that reached NPCs: their own logic may take an arrow on them. */
+  npcSignals: { objectId: string; name: string; playerId: string }[];
+  npcGoto: ActionContext['npcGoto'];
 }
 
 /**
@@ -211,6 +216,9 @@ class Run {
       ambience: structuredClone(world.ambience),
       ambienceFade: 0,
       room: world.room,
+      nav: () => (this.navGrid ??= buildNavGrid(world.room, world.objects)),
+      missed: [],
+      npcGoto: [],
     };
   }
 
@@ -227,7 +235,7 @@ class Run {
   }
 
   private bind(object: SubspaceObject, player: InteractionPlayer): void {
-    const floor = objectFloorPosition(object, this.world.room);
+    const floor = objectFloorPosition(object, this.world.room, this.ctx.clock);
     let pv = this.pvars.get(player.id);
     if (!pv) {
       pv = { vars: { ...(this.world.playerVars?.(player.id) ?? {}) }, changed: new Set() };
@@ -252,6 +260,14 @@ class Run {
     return fillText(text, this.ctx);
   }
 
+  /** Whether all of `conditions` pass at the object for the player (as a rule's would). */
+  passes(objectId: string, conditions: readonly InteractionCondition[], player: InteractionPlayer): boolean {
+    const o = this.obj(objectId);
+    if (!o) return false;
+    this.bind(o, player);
+    return conditions.every((c) => evaluate(c, this.ctx));
+  }
+
   drain(): void {
     for (let ev = this.queue.shift(); ev; ev = this.queue.shift()) this.handle(ev);
   }
@@ -274,6 +290,7 @@ class Run {
     if (ev.depth > MAX_SIGNAL_DEPTH) return this.note(ev, null, 'depth');
     const object = this.obj(ev.objectId);
     if (!object) return;
+    if (ev.trigger === 'signal' && object.kind === 'npc' && ev.signal !== undefined) this.npcSignals.push({ objectId: object.id, name: ev.signal, playerId: ev.player.id });
     const { now, cooldowns } = this.clock;
     for (const rule of object.rules) {
       if (!rule.enabled || rule.trigger.type !== ev.trigger) continue;
@@ -346,6 +363,7 @@ class Run {
         }
         continue;
       }
+      this.ctx.missed.length = 0;
       switch (ACTION_ADDRESSING[action.type]) {
         case 'object':
           for (const id of this.targets(target ?? { kind: 'self' }, homeId)) {
@@ -366,6 +384,8 @@ class Run {
           this.run(action, depth);
           break;
       }
+      // An NPC sent where it can't get: it went as near as it could, and the log says so.
+      for (const id of this.ctx.missed) this.log.push({ objectId: id, ruleId, outcome: 'unreachable', trigger: 'signal', playerId: player.id, depth });
     }
   }
 
@@ -375,6 +395,9 @@ class Run {
     execute(action, this.ctx);
     for (let i = before; i < this.ctx.prompts.length; i++) this.ctx.prompts[i]!.depth = depth;
   }
+
+  private navGrid: NavGrid | null = null;
+  private readonly npcSignals: InteractionResult['npcSignals'] = [];
 
   /** Takes one action from the budget; false (and one line in the log) once it is spent. */
   private spend(objectId: string, ruleId: string, player: InteractionPlayer, depth: number): boolean {
@@ -408,7 +431,7 @@ class Run {
     if (who.kind === 'trigger') return player.id ? [player] : [];
     const everyone = this.clock.players?.length ? this.clock.players : [player];
     if (who.kind === 'room') return everyone;
-    const p = objectFloorPosition(home, this.world.room);
+    const p = objectFloorPosition(home, this.world.room, this.ctx.clock);
     return everyone.filter((m) => Math.hypot(m.position.x - p.x, m.position.z - p.z) <= who.radius);
   }
 
@@ -425,7 +448,7 @@ class Run {
     }
     const playerVars: PlayerVarChange[] = [];
     for (const [playerId, pv] of this.pvars) for (const name of pv.changed) playerVars.push({ playerId, name, value: pv.vars[name]! });
-    return { ops, fx: ctx.fx, firedRules: this.fired, paused: this.paused, log: this.log, spent: this.spent, playerVars, prompts: ctx.prompts, cancels: [...ctx.cancels], items: [...ctx.items].map(([playerId, item]) => ({ playerId, item })), spawns: ctx.spawns, deletes: [...ctx.deletes], achievements: ctx.achievements };
+    return { ops, fx: ctx.fx, firedRules: this.fired, paused: this.paused, log: this.log, spent: this.spent, playerVars, prompts: ctx.prompts, cancels: [...ctx.cancels], items: [...ctx.items].map(([playerId, item]) => ({ playerId, item })), spawns: ctx.spawns, deletes: [...ctx.deletes], achievements: ctx.achievements, npcSignals: this.npcSignals, npcGoto: ctx.npcGoto };
   }
 }
 
@@ -447,6 +470,28 @@ export function continueLogic(world: LogicWorld, chain: PausedChain, player: Int
   run.chain(chain.ruleId, chain.key, chain.objectId, chain.actions, player, chain.depth);
   run.drain();
   return run.finish();
+}
+
+/**
+ * Steps that are no rule's (an NPC's state coming in, an answer in its dialogue), run at `objectId`
+ * for the player; `key` stands for a rule's cooldown key (a `wait` among them holds it).
+ */
+export function runSteps(world: LogicWorld, objectId: string, key: string, label: string, actions: InteractionAction[], player: InteractionPlayer, clock: LogicClock): InteractionResult {
+  const run = new Run(world, clock);
+  run.chain(label, key, objectId, actions, player, 0);
+  run.drain();
+  return run.finish();
+}
+
+/** Text as a rule would show it at the object for the player ({names} filled in). */
+export function textFor(world: LogicWorld, objectId: string, text: string, player: InteractionPlayer, clock: LogicClock): string {
+  return text.includes('{') ? new Run(world, clock).filled(objectId, text, player) : text;
+}
+
+/** Whether `conditions` pass at the object for the player (an NPC's answer shown or not). */
+export function conditionsPass(world: LogicWorld, objectId: string, conditions: readonly InteractionCondition[], player: InteractionPlayer, clock: LogicClock): boolean {
+  if (!conditions.length) return true;
+  return new Run(world, clock).passes(objectId, conditions, player);
 }
 
 // ── one object at a time (the shape the rules had before signals) ──
@@ -478,9 +523,4 @@ export function runInteraction(input: InteractionInput): InteractionResult {
 export function continueInteraction(input: ContinueInput, chain: PausedChain): InteractionResult {
   const world = { objects: [input.object], room: input.room, vars: input.vars, ambience: input.ambience };
   return continueLogic(world, chain, input.player, { now: 0, cooldowns: new Map() });
-}
-
-/** Text as a rule would show it at the object for the player ({names} filled in). */
-export function textFor(world: LogicWorld, objectId: string, text: string, player: InteractionPlayer, clock: LogicClock): string {
-  return text.includes('{') ? new Run(world, clock).filled(objectId, text, player) : text;
 }

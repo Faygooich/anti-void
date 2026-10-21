@@ -51,7 +51,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   } else if (a.type === 'goToSubspace') {
     if (a.customArrival && !a.toMenu) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x), z: round(p.z) } : null);
-  } else if (obj.kind === 'spatial') {
+  } else if (obj.kind !== 'wall') {
     const from = obj.position;
     const to = a.relative ? { x: from.x + a.x, y: from.y + a.y, z: from.z + a.z } : { x: a.x, y: a.y, z: a.z };
     marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_moveObject'), tone: 'object' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_moveObject'), tone: 'object' };

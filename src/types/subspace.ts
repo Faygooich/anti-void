@@ -2,6 +2,7 @@ import type { AssetId, SpriteSheet } from './assets';
 import type { Vec2, Vec3 } from './character';
 import type { Ease, FloorPoint, InteractionAction, InteractionRule, VarDef, VarValue } from './interaction';
 import type { CharacterData } from './character';
+import type { NpcBrain, NpcLive } from './npc';
 import type { Look, WindowLook } from '../model/look';
 
 /** A rule paused on a "wait" when the room went to sleep: it goes on when the room wakes. */
@@ -106,10 +107,11 @@ interface SubspaceObjectBase {
    * (every client glides it the same way). `at` tells one change from the next.
    */
   glide?: { seconds: number; ease: Ease; at: number };
-  /** Walking a route: along `points`, from `start` (authority clock, ms), `speed` m/s; round and round when `loop`. */
-  path?: { points: FloorPoint[]; start: number; speed: number; loop: boolean };
-  /** An NPC: drawn as this Матия (walking with its temperament's gait) instead of a picture. */
-  npc?: { character: CharacterData };
+  /**
+   * Walking a route: along `points`, from `start` (authority clock, ms), `speed` m/s; round and round
+   * when `loop`. An NPC's points go around what's in the way (see WalkPath for `lead`, `pausedAt`).
+   */
+  path?: { points: FloorPoint[]; start: number; speed: number; loop: boolean; lead?: number; pausedAt?: number };
   /** Pushed by Матии walking into it: a light thing rolls on, a heavy one stops when let go. */
   push?: { weight: 'light' | 'heavy' };
 }
@@ -252,7 +254,37 @@ export interface ObjectShadow {
   z: number;
 }
 
-export type SubspaceObject = WallObject | SpatialObject;
+/** What makes an NPC an NPC: whom it is and how it shows. */
+export interface NpcData {
+  /** A copy of one of the owner's Матии: its look, proportions and temperament (the gait). */
+  character: CharacterData;
+  /** Its name in grey ink over its head. */
+  showName: boolean;
+  /** Plays its temperament's idle gags while standing (the same on every screen). */
+  idle: boolean;
+  /** Its own logic: states and arrows. */
+  brain: NpcBrain;
+  /** What it is doing now (none until the room first runs it). */
+  live?: NpcLive;
+}
+
+/**
+ * A room's inhabitant: one of the owner's Матии that walks, talks and plays emotes. It stands on
+ * the floor like a spatial object, and keeps a spatial object's fields underneath (its sprite stays
+ * an invisible box to click), but none of them is shown in the editor: it is set up as an NPC.
+ */
+export interface NpcObject extends Omit<SpatialObject, 'kind'> {
+  kind: 'npc';
+  npc: NpcData;
+}
+
+export type SubspaceObject = WallObject | SpatialObject | NpcObject;
+/** An object that stands in the room at a `position`: a spatial object or an NPC. */
+export type StandingObject = SpatialObject | NpcObject;
+
+export function isStanding(o: SubspaceObject): o is StandingObject {
+  return o.kind !== 'wall';
+}
 export type ObjectKind = SubspaceObject['kind'];
 
 export interface RoomDimensions {

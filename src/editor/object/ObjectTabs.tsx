@@ -10,7 +10,10 @@ import { LIMITS } from '../../model/schemas';
 import { isFlatSurface } from '../../model/walls';
 import { createSpatialObject, createWallObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BillboardMode, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
+import type { BillboardMode, NpcObject, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
+import type { CharacterData } from '../../types/character';
+import { MatiaAvatar } from '../../ui/MatiaAvatar';
+import { NPC_SCALE } from '../../model/transform';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
 import { DrawButton } from '../../ui/drawing/DrawDialog';
@@ -29,6 +32,7 @@ import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { RuleSummary } from './RuleBuilder';
 import { openLogic } from './LogicWindow';
+import { npcLogicTab } from './npc/NpcLogicWindow';
 import { anotherLinked, linkedWith, makeLinked, unlinked } from '../../model/linked';
 import { useCoordMarkers } from './useCoordMarkers';
 import { PivotPicker, withAnchor } from './PivotPicker';
@@ -39,6 +43,8 @@ import { WindowSection } from './WindowSection';
 import type { EditorMode } from './editorMode';
 
 export function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
+  // An NPC stands on the floor and nowhere else.
+  if (obj.kind === 'npc') return p.kind === 'floor' ? { ...obj, position: { ...obj.position, x: p.x, z: p.z } } : obj;
   // A poster put on the floor lies there (a rug, a hatch); a standing object stands there.
   if (p.kind === 'floor' && obj.kind === 'wall') return { ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } };
   if (p.kind === 'wall') {
@@ -68,7 +74,7 @@ const within = (v: number, min: number, max: number) => Math.min(max, Math.max(m
 export function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): SubspaceObject {
   const back = { ...obj };
   delete back.unbounded;
-  if (back.kind === 'spatial') {
+  if (back.kind !== 'wall') {
     const { x, y, z } = back.position;
     return { ...back, position: { x: within(x, -room.width / 2, room.width / 2), y: within(y, 0, room.height), z: within(z, -room.depth / 2, room.depth / 2) } };
   }
@@ -290,10 +296,85 @@ function Group(props: { title: string; children: ReactNode; help?: HelpId }) {
   );
 }
 
-export type ObjectTab = 'look' | 'place' | 'behavior' | 'more';
+export type ObjectTab = 'look' | 'place' | 'behavior' | 'more' | 'npc';
 
-/** The tabs a mode shows; «Ещё» (hitbox, variables, tags, linked copies) is only in the full editor. */
-export const objectTabs = (mode: EditorMode): ObjectTab[] => (mode === 'full' ? ['look', 'place', 'behavior', 'more'] : ['look', 'place', 'behavior']);
+/**
+ * The tabs a mode shows; «Ещё» (hitbox, variables, tags, linked copies) is only in the full editor.
+ * An NPC has two: «Сущность» (who it is, where it stands) and «Поведение».
+ */
+export const objectTabs = (mode: EditorMode, kind?: SubspaceObject['kind']): ObjectTab[] =>
+  kind === 'npc' ? ['npc', 'behavior'] : mode === 'full' ? ['look', 'place', 'behavior', 'more'] : ['look', 'place', 'behavior'];
+
+/** The Матия an NPC wears: picked from the owner's own, refreshed from it, named, sized, put down. */
+function NpcResident(props: { obj: NpcObject; set(o: SubspaceObject): void; game: GameSession; assets: AssetStore; full: boolean; placing: boolean; place(): void }) {
+  const { t } = useI18n();
+  const { obj, set, full } = props;
+  const matias = useStore(useApp().matias);
+  const room = props.game.session.client.state.subspace.room;
+  const worn = obj.npc.character;
+  const source = matias.find((m) => m.id === worn.id) ?? null;
+  const same = !!source && JSON.stringify(source) === JSON.stringify(worn);
+  const wear = (m: CharacterData) => {
+    // A name still the Матия's own follows the new one; a name of its own stays.
+    const name = obj.name === worn.name ? m.name : obj.name;
+    set({ ...obj, name, npc: { ...obj.npc, character: structuredClone(m) } });
+  };
+  const locked = !!obj.locked;
+  return (
+    <div className="stack-sm">
+      <Group title={t('npcMatia')}>
+        <div className="row npc-who">
+          <MatiaAvatar character={worn} assets={props.assets} className="npc-avatar" />
+          <div className="stack-sm grow" style={{ minWidth: 0 }}>
+            {matias.length > 0 ? (
+              <Select<string>
+                label={t('npcPickMatia')}
+                value={source ? source.id : ''}
+                options={[...(source ? [] : [{ value: '', label: worn.name }]), ...matias.map((m) => ({ value: m.id, label: m.name }))]}
+                onChange={(id) => {
+                  const m = matias.find((c) => c.id === id);
+                  if (m) wear(m);
+                }}
+              />
+            ) : (
+              <span className="tiny muted">{t('npcNoMatias')}</span>
+            )}
+            <div className="row">
+              <Button size="sm" disabled={!source || same} onClick={() => source && wear(source)}>
+                {t('npcRefresh')}
+              </Button>
+              <InfoTip id="npcRefresh" title={t('npcRefresh')} />
+            </div>
+          </div>
+        </div>
+      </Group>
+      <Group title={t('section_basic')}>
+        <TextField label={t('objectName')} help="objectName" value={obj.name} maxLength={40} onChange={(name) => set({ ...obj, name })} />
+        <Toggle label={t('npcShowName')} checked={obj.npc.showName} onChange={(showName) => set({ ...obj, npc: { ...obj.npc, showName } })} />
+        <Toggle label={t('npcIdle')} help="npcIdle" checked={obj.npc.idle} onChange={(idle) => set({ ...obj, npc: { ...obj.npc, idle } })} />
+        <fieldset className="locked-fields stack-sm" disabled={locked} title={locked ? t('lockedNote') : undefined}>
+          <Slider label={t('npcSize')} value={obj.scale} min={NPC_SCALE.min} max={NPC_SCALE.max} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(scale) => set({ ...obj, scale })} />
+        </fieldset>
+      </Group>
+      <Group title={t('tabPlace')}>
+        <fieldset className="locked-fields stack-sm" disabled={locked} title={locked ? t('lockedNote') : undefined}>
+          <div className="row editor-place">
+            <Button size="sm" className="grow" variant={props.placing ? 'accent' : 'default'} onClick={() => (props.placing ? props.game.setPlacing(null) : props.place())}>
+              {props.placing ? t('placeHint') : t('placeByClick')}
+            </Button>
+            <InfoTip id="placeByClick" />
+          </div>
+          {full && (
+            <div className="grid-2">
+              <NumberField label="X" help="coords" value={obj.position.x} min={-room.width / 2} max={room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
+              <NumberField label="Z" value={obj.position.z} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
+            </div>
+          )}
+        </fieldset>
+      </Group>
+    </div>
+  );
+}
 
 export function ObjectTabs(props: {
   obj: SubspaceObject;
@@ -331,6 +412,10 @@ export function ObjectTabs(props: {
     set(applyPlacement(obj, p));
     game.setPlacing(null);
   });
+
+  if (tab === 'npc' && obj.kind === 'npc') {
+    return <NpcResident obj={obj} set={set} game={game} assets={props.assets} full={full} placing={placingHere} place={place} />;
+  }
 
   if (tab === 'look') {
     return (
@@ -396,7 +481,7 @@ export function ObjectTabs(props: {
             </Button>
             <InfoTip id="placeByClick" />
           </div>
-          {full && (
+          {full && obj.kind !== 'npc' && (
             <div className="field">
               <span className="field-label">
                 {t('objectType')}
@@ -471,7 +556,7 @@ export function ObjectTabs(props: {
             <PivotPicker
               label={obj.kind === 'spatial' ? t('anchorPoint') : t('pivotPoint')}
               hint={obj.kind === 'spatial' ? t('anchorPointHint') : t('pivotPointHint')}
-              value={obj.kind === 'spatial' ? obj.anchor : (obj.pivot ?? { x: 0.5, y: 0.5 })}
+              value={obj.kind !== 'wall' ? obj.anchor : (obj.pivot ?? { x: 0.5, y: 0.5 })}
               onChange={(v) => set(withAnchor(obj, v))}
             />
           )}
@@ -528,9 +613,43 @@ export function ObjectTabs(props: {
             </>
           )}
         </Group>
-        <Group title={t('section_interaction')} help="rules">
-          {props.rules ?? <RuleSummary rules={obj.rules} game={game} onOpen={openLogic} />}
+        {obj.kind === 'npc' && full && (
+          <Group title={t('npcLogic')}>
+            <div className="row-wrap">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  npcLogicTab.set('states');
+                  openLogic(null);
+                }}
+              >
+                {t('npcLogicOpen')}
+              </Button>
+            </div>
+          </Group>
+        )}
+        {/* An NPC's rules are in its logic window («Правила»): here only when it has any. */}
+        {!(obj.kind === 'npc' && full && !obj.rules.length) && (
+        <Group title={obj.kind === 'npc' && !full ? t('npcActivity') : t('section_interaction')} help={obj.kind === 'npc' && !full ? 'npcActivity' : 'rules'}>
+          {props.rules ?? (
+            <RuleSummary
+              rules={obj.rules}
+              game={game}
+              onOpen={(ruleId) => {
+                if (obj.kind === 'npc') npcLogicTab.set('rules');
+                openLogic(ruleId);
+              }}
+            />
+          )}
         </Group>
+        )}
+        {obj.kind === 'npc' && full && (
+          <>
+            <TagsField obj={obj} set={set} game={game} />
+            <VariablesSection obj={obj} set={set} game={game} />
+          </>
+        )}
       </div>
     );
   }

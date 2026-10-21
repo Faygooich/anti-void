@@ -475,10 +475,13 @@ export class CharacterAnimator {
     return pose;
   }
 
+  /** Whether it rolls its own idle gags (an NPC's are rolled for every screen alike, see NpcObjectView). */
+  idleGags = true;
+
   private maybeIdleEmote(dt: number, moving: boolean): void {
     const p = this.profile;
     const pool = p.idleGags ?? p.emotes;
-    if (moving || this.emote || this.activityKind || !pool.length) return;
+    if (!this.idleGags || moving || this.emote || this.activityKind || !pool.length) return;
     if (Math.random() < p.idleEmoteChance * dt) this.playEmote(pool[Math.floor(Math.random() * pool.length)]!);
   }
 

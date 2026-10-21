@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w43b',
+    version: '26w43b',
+    date: '2026-10-21',
+    ru: {
+      title: 'NPC',
+      paragraphs: [
+        'Переделал NPC, теперь они - отдельный вид объектов. В их карточке больше нет лишних настроек, зато теперь можно сменить модельку, включить имя над головой и поменять анимации.',
+        'У NPC теперь есть полноценный поиск путей и свой отдельный редактор логики. Также появились редактор диалогов и состояний.',
+      ],
+    },
+    en: {
+      title: 'NPCs',
+      paragraphs: [
+        'I redid NPCs, they are their own kind of object now. Their card has no extra settings anymore, but now you can change the model, turn on the name over the head and change the animations.',
+        'NPCs now have proper pathfinding and their own logic editor. Also there are new editors for dialogues and states.',
+      ],
+    },
+  },
+  {
     id: '26w43a',
     version: '26w43a',
     date: '2026-10-21',
