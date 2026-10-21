@@ -90,7 +90,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             <span className={`tiny muted saved-hint ${saved ? 'on' : ''}`}>{t('draftSaved')}</span>
           </div>
         </div>
-        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} showDirection />
+        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} showDirection scaleMarks />
         <div className="editor-bottom stack center">
           <Segmented<StageDemo>
             value={demo}

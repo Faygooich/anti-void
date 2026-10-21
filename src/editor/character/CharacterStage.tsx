@@ -9,6 +9,7 @@ import type { CharacterData, EmoteId } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
+import { ScaleMarks } from './scaleMarks';
 
 export type StageDemo = 'idle' | 'walk' | 'run';
 
@@ -27,6 +28,8 @@ export function CharacterStage(props: {
   className?: string;
   /** Show an arrow for the direction the Матия is walking (the editor's facing check). */
   showDirection?: boolean;
+  /** Stand it in a diorama of an ordinary room, so its size reads (the editor). */
+  scaleMarks?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
@@ -34,6 +37,7 @@ export function CharacterStage(props: {
   const demoRef = useRef(props.demo);
   demoRef.current = props.demo;
   const initial = useRef(props.character);
+  const marksOn = !!props.scaleMarks;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -43,6 +47,8 @@ export function CharacterStage(props: {
     const renderer = new SpriteCharacterRenderer(textures, initial.current);
     rendererRef.current = renderer;
     engine.scene.add(renderer.root);
+    const marks = marksOn ? new ScaleMarks() : null;
+    if (marks) engine.scene.add(marks.root);
     const focus = new Spring(1, cameraSpring);
     let facing: 1 | -1 = 1;
     let turnClock = 0;
@@ -63,20 +69,28 @@ export function CharacterStage(props: {
         arrow.dataset.dir = facing === 1 ? 'right' : 'left';
         arrow.style.opacity = demo === 'idle' ? '0' : '1';
       }
-      // Frame the whole Матия whatever its height; glide when proportions change.
+      // Frame the whole Матия whatever its height; glide when proportions change. With the size
+      // marks the whole room is framed: a small Матия then looks small in it.
       focus.target = Math.max(0.6, renderer.height);
       const h = focus.update(dt);
+      if (marks) {
+        const f = ScaleMarks.frame(h);
+        engine.camera.position.set(0, f.y, f.back);
+        engine.camera.lookAt(0, f.lookY, 0);
+        return;
+      }
       engine.camera.position.set(0, h * 0.62, h * 2.9 + 1.2);
       engine.camera.lookAt(0, h * 0.5, 0);
     });
     engine.start();
     return () => {
       renderer.dispose();
+      marks?.dispose();
       textures.dispose();
       engine.dispose();
       rendererRef.current = null;
     };
-  }, [props.assets]);
+  }, [props.assets, marksOn]);
 
   useEffect(() => {
     rendererRef.current?.setCharacter(props.character);
