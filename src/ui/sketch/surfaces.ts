@@ -23,8 +23,8 @@ function borderWidth(cs: CSSStyleDeclaration): number {
   return Math.max(parseFloat(cs.borderTopWidth) || 0, parseFloat(cs.borderLeftWidth) || 0);
 }
 
-/** The masks a plate shows now, so a new set can be laid over them (setMasks). */
-const shown = new WeakMap<Element, Record<string, string>>();
+/** The masks a plate shows now and the size they were cut for, so a new set can be laid over them (setMasks). */
+const shown = new WeakMap<Element, { masks: Record<string, string>; size: string }>();
 /** How long an old shape stays under the new one: the new one is surely on screen by then. */
 const HOLD_MS = 250;
 
@@ -32,16 +32,18 @@ const HOLD_MS = 250;
  * Puts a plate's masks on. A shape it had is kept a moment as a second layer under the new one
  * (the layers add up): Firefox drawing on the graphics card showed a new mask only a frame after it
  * was decoded, and the window's paper blinked out with nothing under it (the pen giving way to the
- * plain line). Old and new are the same shape, or nearly (a plate grown), so the two together look as one.
+ * plain line). Only the paper is kept when the size changed: an old line stretched to the new size is
+ * another shape, and a tab's plate riding to a wider tab showed a second oval inside its outline.
  */
-function setMasks(el: HTMLElement, masks: Record<string, string>, bw: number): void {
+function setMasks(el: HTMLElement, masks: Record<string, string>, bw: number, size: string): void {
   const old = shown.get(el);
-  shown.set(el, masks);
-  for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, old?.[k] ? `${v}, ${old[k]}` : v);
+  shown.set(el, { masks, size });
+  const keep = (k: string) => old?.masks[k] && (old.size === size || k === '--sk-fill-mask');
+  for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, keep(k) ? `${v}, ${old!.masks[k]}` : v);
   el.style.setProperty('--sk-bw', `${bw}px`);
   if (!old) return;
   setTimeout(() => {
-    if (shown.get(el) !== masks) return;
+    if (shown.get(el)?.masks !== masks) return;
     for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
   }, HOLD_MS);
 }
@@ -105,7 +107,7 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
     }
     Promise.all(Object.values(masks).map(preload)).then(() => {
       if (drawn.get(el) !== key) return;
-      setMasks(el, masks, bw);
+      setMasks(el, masks, bw, `${w}x${h}`);
       delete el.dataset.skWait;
     });
     return;
@@ -127,6 +129,7 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
       '--sk-dash-mask': plainMasks(w, h, [d])['--sk-dash-mask']!,
     },
     bw,
+    `${w}x${h}`,
   );
 }
 
