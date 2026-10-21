@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tools/anim-studio/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tools/anim-studio/tsconfig.json && tsc --noEmit -p tools/anim-lab/tsconfig.json",
     "lint": "eslint src server tools",
     "test": "vitest run",
     "e2e": "node e2e/makeSprites.mjs && node e2e/scenario.mjs",
@@ -16,7 +16,8 @@
     "server": "npm run build:server && node dist-server/server.mjs",
     "build:pages": "npm run typecheck && vite build --mode pages --outDir dist-pages",
     "dev:pages": "vite --mode pages",
-    "studio": "vite --config tools/anim-studio/vite.config.ts"
+    "studio": "vite --config tools/anim-studio/vite.config.ts",
+    "anim": "node tools/anim-lab/run.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
