@@ -100,15 +100,9 @@ try {
   const en = await app(() => [...document.querySelectorAll('.home .link-btn')].findIndex((b) => b.textContent === 'English'));
   if (en >= 0) await press(`.home .row-wrap .link-btn:nth-of-type(${en + 1})`);
   check(await app(() => document.documentElement.lang !== 'en' && !!document.querySelector('.home .title')?.textContent.includes('Анти')), 'the language stays');
-  // the home Матия stays put: a drag on her does nothing
-  const stage = await app(() => document.querySelector('.home .home-matia').getBoundingClientRect().toJSON());
-  const sx = stage.x + stage.width / 2;
-  const sy = stage.y + stage.height * 0.55;
-  await page.mouse.move(sx, sy);
-  await page.mouse.down();
-  await page.mouse.move(sx + 200, sy - 120, { steps: 8 });
-  await page.mouse.up();
-  await shot('1b-matia-held', 600);
+  // A new player has no Матия, so none on the home screen (no stand-in since 710e500).
+  check(await app(() => !document.querySelector('.home .home-matia')), 'no home Матия before the first one');
+  await shot('1b-no-matia', 600);
   await press('.home .matia-chip');
   await waitScreen('matias');
   check(true, 'the chip opens «Мои Матии»');
