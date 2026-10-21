@@ -229,17 +229,17 @@ try {
 
   // ── the profile ──
   check(await hurryTo('А теперь вы', 30000), '«А теперь вы. Откройте свой профиль.»');
-  check(await waitLoop('.home .nick-menu > .link-btn'), 'the loop on the @nick');
-  await press('.home .nick-menu > .link-btn');
-  await page.waitForFunction(() => document.querySelector('.nick-menu-pop'), { timeout: 5000 });
+  check(await waitLoop('.home .my-nick-menu > .link-btn'), 'the loop on the @nick');
+  await press('.home .my-nick-menu > .link-btn');
+  await page.waitForFunction(() => document.querySelector('.my-nick-menu .nick-menu-pop'), { timeout: 5000 });
   await sleep(1200);
   await shot('8a-menu', 0);
   check(await app(() => {
-    const m = document.querySelector('.nick-menu-pop').getBoundingClientRect();
+    const m = document.querySelector('.my-nick-menu .nick-menu-pop').getBoundingClientRect();
     const b = window.__guideStage.ctrl.frameNow.box;
     return !!b && (b.right < m.left || b.left > m.right || b.bottom < m.top || b.top > m.bottom);
   }), "he steps out of the @nick menu's way");
-  await press('.nick-menu-pop .btn:first-child');
+  await press('.my-nick-menu .nick-menu-pop .btn:first-child');
   await page.waitForFunction(() => document.querySelector('.profile-head'), { timeout: 10000 });
   check(await hurryTo('Попробуйте что-нибудь', 30000), '«Попробуйте что-нибудь сотворить»');
   await press('.profile-close');

@@ -333,18 +333,18 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
 export async function profileScene(k: SceneKit, t: (key: MessageKey) => string): Promise<void> {
   const g = k.guide;
   const app = k.app;
-  const nick = () => document.querySelector('.home .nick-menu > .link-btn');
+  const nick = () => document.querySelector('.home .my-nick-menu > .link-btn');
   const mineOpen = () => !!app.profile.get() && app.profile.get()?.username === app.backend.get()?.account.username;
   k.point(nick);
-  k.fenceTo('.home .nick-menu');
+  k.fenceTo('.home .my-nick-menu');
   await g.ctrl.goTo(nick(), 0.5);
-  const menu = () => !!document.querySelector('.nick-menu-pop') || mineOpen();
+  const menu = () => !!document.querySelector('.my-nick-menu .nick-menu-pop') || mineOpen();
   await k.sayUntil('profile1', menu);
   await k.until(menu);
-  k.point(byText('.nick-menu-pop .btn', t('myProfile')));
+  k.point(byText('.my-nick-menu .nick-menu-pop .btn', t('myProfile')));
   // Out of the menu's way (it opens upward over the right of «Войти по @id»): onto its left end.
   if (!mineOpen()) void g.ctrl.goTo(document.querySelector('.home .stack > .btn:not(.btn-primary)'), 0.1);
-  k.fenceTo('.nick-menu-pop .btn:first-child');
+  k.fenceTo('.my-nick-menu .nick-menu-pop .btn:first-child');
   await k.until(() => mineOpen() && !!document.querySelector('.profile-head'));
   k.point(null);
   // On the page: everything in it works except closing it and «Отмена».

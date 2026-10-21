@@ -241,8 +241,11 @@ export function HomeScreen() {
   );
 }
 
-/** A small link on the main page that drops a menu of buttons; `children` gets `pick`, which closes the menu and runs the action. */
-function PopMenu(props: { label: string; children(pick: (go: () => void) => void): React.ReactNode }) {
+/**
+ * A small link on the main page that drops a menu of buttons; `children` gets `pick`, which closes the menu and runs the action.
+ * `className` tells one such menu from the others (the tutorial points at the @nick one).
+ */
+function PopMenu(props: { label: string; className?: string; children(pick: (go: () => void) => void): React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   const root = useRef<HTMLSpanElement>(null);
@@ -262,7 +265,7 @@ function PopMenu(props: { label: string; children(pick: (go: () => void) => void
     go();
   };
   return (
-    <span ref={root} className="nick-menu">
+    <span ref={root} className={`nick-menu ${props.className ?? ''}`}>
       <button type="button" className="link-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         {props.label}
       </button>
@@ -280,7 +283,7 @@ function NickMenu(props: { username: string }) {
   const app = useApp();
   const { t } = useI18n();
   return (
-    <PopMenu label={`@${props.username}`}>
+    <PopMenu label={`@${props.username}`} className="my-nick-menu">
       {(pick) => (
         <>
           <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => app.openProfile(props.username))}>
