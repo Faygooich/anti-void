@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'Теперь на сайте есть туториал! Всем игрокам, и новым, и старым, на главной страничке один раз предлагается его пройти. Также потом его можно пройти по кнопке в левом верхнем углу и перепройти заново в меню «Аккаунт».',
         'В туториале вы познакомитесь с Церетэлом, хозяином Анти-пустоты, архитектором снов и фантазий!',
+        'Ещё в этом обновлении: обновил меню, добавил систему поддержки и жалоб, возможность нарисовать спрайты используя рисовалку, отдельное меню «Настройки», предупреждение перед удалением объектов, новая система паролей, система предзагрузки контента, исправленный интерфейс, упрощенные переменные и прочие исправления...',
       ],
     },
     en: {
@@ -31,6 +32,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         "The site has a tutorial now! Every player, new and old, gets offered it once on the main page. After that you can take it with the button in the top left corner, and take it again from the «Account» menu.",
         "In the tutorial you'll meet Cereteel, the master of the Anti-void, architect of dreams and fantasies!",
+        'Also in this update: I redid the menu, added support and reports, a way to draw sprites with the drawing tool, a separate «Settings» menu, a warning before deleting objects, a new password system, content preloading, a fixed-up interface, simpler variables and other fixes...',
       ],
     },
   },
