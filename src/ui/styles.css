@@ -2389,6 +2389,11 @@ div.pf-image-frame {
   color: var(--ink);
 }
 .pf-ach > .pf-ach-eye {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.pf-ach-eye {
   display: inline-flex;
   align-items: center;
   gap: 4px;

@@ -26,7 +26,8 @@ export function WorldLabels(props: { stores: GameStores }) {
 
   const bind = (key: string) => (el: HTMLElement | null) => {
     if (el) refs.current.set(key, el);
-    else refs.current.delete(key);
+    // A new bubble in an old one's place may be bound before the old one lets go: keep the new one.
+    else if (!refs.current.get(key)?.isConnected) refs.current.delete(key);
   };
 
   return (

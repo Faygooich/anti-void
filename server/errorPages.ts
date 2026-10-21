@@ -62,7 +62,7 @@ export function errorPage(status: number, lang: Lang, missingName?: string): str
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${status} · ${escape(copy.title)} · Анти-пустота</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.png" type="image/png">
 <style>${PAGE_CSS}</style>
 </head>
 <body>

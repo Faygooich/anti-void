@@ -83,6 +83,10 @@ export default film((t) => {
         room: 'one',
         tag: tags.one,
         warmup: 2,
+        overlay: [
+          { type: 'write', text: 'Создавай', at: b(16.5), y: 200, size: 110, color: '#ffffff' },
+          { type: 'write', text: 'свои миры', at: b(17.5), y: 320, size: 110, color: '#ffffff' },
+        ],
         cam: { pos: [v(3.2, 4.1, -3.0), v(2.5, 3.0, -1.0), v(1.5, 2.0, 0.2)], look: [v(0, 0.3, 0.6), v(-1.0, 0.85, 2.0), v(-2.2, 0.95, 3.2)], fov: [44, 42] },
         actors: [{ player: 'faygooich', at: [0.4, 0.9], walk: { to: [-1.6, 2.7], from: b(16) + 0.1, until: b(16) + 1.7 } }],
       },
@@ -130,12 +134,12 @@ export default film((t) => {
         script: 'guestbook',
         room: 'forest',
         params: {
-          title: 'Гостевая книга «MY DELTARUNE.»',
+          title: 'Гостевая книга',
           entries: [['faygooich', 'Спасибо всем'], ['xusus', 'Хороший сайт'], ['fourththefourth', 'Четвёртый'], ['lehamalhov', 'нормальный']],
           show: [b(45), b(46), b(47), b(48)],
         },
       },
-      { kind: 'stickers', in: 'pixel', from: b(49), to: drop[0]!, player: 'faygooich', name: 'Фейга', avatar: '22406cab4017ad4a5a0f5ba1e2742ad86bd135af03041e45eb74cdae5b007394', stickers: STICKERS, title: 'Стикеры' },
+      { kind: 'stickers', in: 'pixel', from: b(49), to: drop[0]!, player: 'faygooich', name: 'Фейга', avatar: '22406cab4017ad4a5a0f5ba1e2742ad86bd135af03041e45eb74cdae5b007394', stickers: STICKERS, title: 'Оставляй стикеры' },
       // The drop: a cut on each hit.
       { kind: 'room', in: 'ink', punch: true, from: drop[0]!, to: drop[1]!, room: 'forest', warmup: 1, cam: { pos: [v(0, 4.0, -5.6), v(0, 3.8, -5.2)], look: [v(0, 0.4, -0.8), v(0, 0.4, -0.8)], fov: [50, 50], ease: 'linear' }, actors: ring(PLAYERS), emotes: PLAYERS.map((_, i) => [drop[0]!, i, 'hop'] as const) },
       { kind: 'room', punch: true, from: drop[1]!, to: drop[2]!, room: 'one', cam: { pos: [v(3.2, 3.6, 3.2), v(2.9, 3.4, 2.7)], look: [v(0, 0.5, 0.5), v(0, 0.5, 0.5)], fov: [44, 44], ease: 'linear' }, actors: [{ player: 'evilmaiden', at: [0, 0.6] }], emotes: [[drop[1]!, 0, 'twirl']] },
