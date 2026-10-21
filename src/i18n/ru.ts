@@ -1284,6 +1284,7 @@ export const ru = {
   adminHelp_pull: '/pull @ник - игрока к себе',
   adminHelp_say: '/say текст - объявление в этом сабспейсе',
   adminHelp_sayall: '/sayall текст - объявление во всех сабспейсах',
+  adminHelp_summon: '/summon - позвать Церетэла в этот сабспейс',
   keysGroup_admin: 'Админ',
   key_flyDown: 'Полёт вниз',
 

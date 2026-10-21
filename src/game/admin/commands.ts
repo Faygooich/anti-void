@@ -8,7 +8,7 @@ export const ADMIN_MODES = ['noclip', 'fly', 'moon', 'tp'] as const;
 export type AdminMode = (typeof ADMIN_MODES)[number];
 
 /** Every command, in the order `/help` lists them. */
-export const ADMIN_COMMANDS = ['help', ...ADMIN_MODES, 'size', 'hide', 'goto', 'pull', 'say', 'sayall'] as const;
+export const ADMIN_COMMANDS = ['help', ...ADMIN_MODES, 'size', 'hide', 'goto', 'pull', 'say', 'sayall', 'summon'] as const;
 export type AdminCommandName = (typeof ADMIN_COMMANDS)[number];
 
 export const SIZE_MIN = 0.3;
@@ -19,6 +19,7 @@ export type AdminCommand =
   | { kind: 'mode'; mode: AdminMode }
   | { kind: 'size'; scale: number }
   | { kind: 'hide' }
+  | { kind: 'summon' }
   | { kind: 'goto' | 'pull'; username: string }
   | { kind: 'say'; text: string; all: boolean }
   /** A known command with arguments it can't take: show how it's written. */
@@ -39,6 +40,7 @@ export function parseCommand(line: string): AdminCommand | null {
   if (name === 'help') return { kind: 'help' };
   if (isMode(name)) return arg ? { kind: 'usage', name } : { kind: 'mode', mode: name };
   if (name === 'hide') return arg ? { kind: 'usage', name } : { kind: 'hide' };
+  if (name === 'summon') return arg ? { kind: 'usage', name } : { kind: 'summon' };
   if (name === 'size') {
     if (!arg) return { kind: 'size', scale: 1 };
     const scale = Number(arg.replace(',', '.'));

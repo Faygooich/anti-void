@@ -939,7 +939,21 @@ export class RoomAuthority {
         else this.summonPlayer(found.id, dest, by);
         return reply({ kind: 'pulled', username });
       }
+      case 'summon':
+        this.hooks.log?.(`@${info.username || info.name} summons Церетэл`);
+        return this.cereteelVisit();
     }
+  }
+
+  /**
+   * Церетэл drops in (the half-hourly roll's hit, or the admin's /summon): a random spot of the
+   * room, a step in from the walls, at a random height.
+   */
+  cereteelVisit(): void {
+    const { width, depth } = this.state.subspace.room;
+    const at = (size: number) => (Math.random() - 0.5) * Math.max(0, size - 1);
+    this.hooks.log?.('Церетэл drops in');
+    this.broadcast({ type: 'CERETEEL_VISIT', x: at(width), z: at(depth), lift: Math.random() });
   }
 
   /** Someone inside by @username (for /goto and /pull). */

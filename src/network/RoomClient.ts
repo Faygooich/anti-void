@@ -30,6 +30,8 @@ export interface RoomClientEvents extends Record<string, unknown> {
   announce: Announcement;
   adminResult: AdminResult;
   summoned: AdminDestination & { by: string };
+  /** Церетэл drops in (see CERETEEL_VISIT). */
+  cereteelVisit: { x: number; z: number; lift: number };
   guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
@@ -176,6 +178,11 @@ export class RoomClient {
   /** The admin's /say (this room) and /sayall (every room). */
   announce(text: string, all: boolean): void {
     this.send({ type: 'ADMIN', cmd: { action: 'announce', text, all } });
+  }
+
+  /** /summon: Церетэл drops in here. */
+  summonCereteel(): void {
+    this.send({ type: 'ADMIN', cmd: { action: 'summon' } });
   }
 
   sendMove(s: PlayerState): void {
@@ -455,6 +462,9 @@ export class RoomClient {
         break;
       case 'ANNOUNCE':
         this.events.emit('announce', msg.announcement);
+        break;
+      case 'CERETEEL_VISIT':
+        this.events.emit('cereteelVisit', { x: msg.x, z: msg.z, lift: msg.lift });
         break;
       case 'ADMIN_STATE':
         carryHidden = msg.hidden;

@@ -1267,6 +1267,7 @@ export const en: Record<MessageKey, string> = {
   adminHelp_pull: '/pull @nick - bring a player to you',
   adminHelp_say: '/say text - announcement in this subspace',
   adminHelp_sayall: '/sayall text - announcement in every subspace',
+  adminHelp_summon: '/summon - call Cereteel into this subspace',
   keysGroup_admin: 'Admin',
   key_flyDown: 'Fly down',
 

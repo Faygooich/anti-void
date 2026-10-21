@@ -57,7 +57,9 @@ export type AdminRequest =
   | { action: 'hide'; on: boolean }
   | { action: 'announce'; text: string; all: boolean }
   /** /goto @nick and /pull @nick: to the player, or the player here — in any running subspace. */
-  | { action: 'goto' | 'pull'; username: string };
+  | { action: 'goto' | 'pull'; username: string }
+  /** /summon: Церетэл drops in here now (what the half-hourly roll does on a hit). */
+  | { action: 'summon' };
 
 /** Where someone is sent: a subspace and a spot in it (a Blinkie's arrival, in effect). */
 export interface AdminDestination {
@@ -75,6 +77,7 @@ const adminRequestSchema: z.ZodType<AdminRequest> = z.discriminatedUnion('action
   z.object({ action: z.literal('hide'), on: z.boolean() }),
   z.object({ action: z.literal('announce'), text: z.string().min(1).max(LIMITS.maxChat), all: z.boolean() }),
   z.object({ action: z.enum(['goto', 'pull']), username: z.string().min(1).max(40) }),
+  z.object({ action: z.literal('summon') }),
 ]);
 
 const destinationSchema = z.object({ handle: z.string().min(1).max(64), arrival: z.object({ x: z.number().finite(), z: z.number().finite() }) });
@@ -227,7 +230,12 @@ export type ServerMessage =
   | { type: 'ANNOUNCE'; announcement: Announcement }
   | { type: 'ADMIN_RESULT'; result: AdminResult }
   /** The admin's /pull: go there now (a Blinkie without a Blinkie). */
-  | ({ type: 'SUMMONED'; by: string } & AdminDestination);
+  | ({ type: 'SUMMONED'; by: string } & AdminDestination)
+  /**
+   * Церетэл drops in: where on the floor plan, and how high (0 the floor, 1 as high as he fits under
+   * the ceiling - each client knows his height). Played by every client the same way, then gone.
+   */
+  | { type: 'CERETEEL_VISIT'; x: number; z: number; lift: number };
 
 /** A menu or a question as the player sees it (the signals stay on the authority). */
 export type PromptView =
@@ -496,6 +504,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
     type: z.literal('ANNOUNCE'),
     announcement: z.object({ id: pid, text: z.string().min(1).max(LIMITS.maxChat), from: z.object({ name: z.string().max(80), username: z.string().max(40) }), all: z.boolean() }),
   }),
+  z.object({ type: z.literal('CERETEEL_VISIT'), x: z.number().finite(), z: z.number().finite(), lift: z.number().min(0).max(1) }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({

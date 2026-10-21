@@ -6,6 +6,7 @@ import type { SubspaceData } from '../src/types/subspace';
 import { debounce, type Debounced } from '../src/utils/timing';
 import { hashPassword, verifyPassword, type AppDatabase, type SubspaceRow } from './db';
 import type { FsAssetRepository } from './fsAssets';
+import type { VisitRoom } from './cereteelVisits';
 
 interface LiveRoom {
   authority: RoomAuthority;
@@ -194,6 +195,16 @@ export class RoomRegistry {
   /** Account ids inside a subspace right now. */
   playerIdsIn(id: string): string[] {
     return [...(this.rooms.get(id)?.stays.keys() ?? [])];
+  }
+
+  /** Running subspaces as Церетэл's half-hourly roll sees them (an invisible admin isn't someone inside). */
+  visitRooms(): VisitRoom[] {
+    return [...this.rooms.values()].map(({ authority }) => ({
+      objects: authority.state.subspace.objects.length,
+      players: authority.visibleCount,
+      value: () => this.db.subspaceRow(authority.info.id)?.drawings ?? 0,
+      visit: () => authority.cereteelVisit(),
+    }));
   }
 
   /** Subspaces loaded right now. */

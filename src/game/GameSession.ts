@@ -51,6 +51,7 @@ import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 import { fxTarget, type Fx } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
+import { cereteelDropIn } from '../tutorial/guide/cereteelDropIn';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
 
@@ -103,6 +104,7 @@ export class GameSession {
   readonly stores = new GameStores();
   readonly engine: Engine;
   private readonly textures: TextureCache;
+  private readonly assets: AssetStore;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
@@ -167,6 +169,7 @@ export class GameSession {
     arrival: { x: number; z: number } | null = null,
   ) {
     this.character = character;
+    this.assets = assets;
     this.engine = new Engine(canvas);
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     const state = session.client.state;
@@ -316,6 +319,10 @@ export class GameSession {
       client.events.on('announce', (a) => {
         this.stores.announcement.set(a);
         this.system('announce', a.text);
+      }),
+      client.events.on('cereteelVisit', (at) => {
+        const visit = cereteelDropIn(this, this.assets, at, (kind, who) => this.system(kind, who));
+        this.unsubs.push(() => visit.stop());
       }),
       // An achievement: a card for whoever earned it, a line in everyone's chat.
       client.events.on('achievement', (e) => {
@@ -1374,6 +1381,8 @@ export class GameSession {
         return this.note('adminSize', String(c.scale));
       case 'say':
         return this.session.client.announce(c.text, c.all);
+      case 'summon':
+        return this.session.client.summonCereteel();
       case 'goto':
       case 'pull':
         return this.session.client.adminTravel(c.kind, c.username);

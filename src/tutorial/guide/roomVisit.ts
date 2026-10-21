@@ -7,16 +7,27 @@ import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
 import type { GuideFrame } from './GuideController';
-import { ENTRANCE, VANISH, type GuideClip } from './guidePoses';
+import type { Face } from './cereteel';
+import { ENTRANCE, VANISH, WINK, type GuideClip } from './guidePoses';
 
 /** Nearer than this to the middle of the room, the player's Матия is in his seat: he sits beside her. */
 const SEAT_CLEAR = 1.2;
 const BESIDE = 1.4;
 
+/** Where he stands and how big he is, when not beside the player's Матия at his usual size. */
+export interface VisitPlace {
+  x: number;
+  z: number;
+  /** 0 on the floor, 1 as high as he fits under the ceiling (he hangs in the air there). */
+  lift: number;
+  size: number;
+}
+
 /**
  * The finale: Церетэл in the player's own room, among its things, like a Матия of theirs - drawn in
  * the game's own scene by the game's own renderer, seen only by this player (nothing goes to the
- * room or the server). Where he is on the page (`frame`) is for his bubbles.
+ * room or the server). Where he is on the page (`frame`) is for his bubbles. The same figure drops in
+ * on busy subspaces now and then (`place`: see cereteelDropIn.ts).
  */
 export class RoomVisit {
   private readonly textures: TextureCache;
@@ -28,11 +39,14 @@ export class RoomVisit {
   /** His own moves (the same pose layers as on the page): out of a point, into a point. */
   private clip: { def: GuideClip; t: number; done: () => void } | null = null;
   private capOff = false;
+  /** Who he looks at instead of the player's Матия (a spot on the floor). */
+  private lookAt: { x: number; z: number } | null = null;
 
   constructor(
     private readonly game: GameSession,
     assets: AssetStore,
-    character: CharacterData,
+    private readonly character: CharacterData,
+    place: VisitPlace | null = null,
   ) {
     const engine = game.engine;
     this.textures = new TextureCache(assets, engine.maxAnisotropy);
@@ -50,7 +64,11 @@ export class RoomVisit {
         c.done();
       }
     });
-    this.renderer.root.position.copy(this.seat());
+    if (place) {
+      this.renderer.setSize(place.size);
+      const ceiling = game.session.client.state.subspace.room.height;
+      this.renderer.root.position.set(place.x, place.lift * Math.max(0, ceiling - this.renderer.height), place.z);
+    } else this.renderer.root.position.copy(this.seat());
     engine.scene.add(this.renderer.root);
     this.off = engine.add((dt) => this.tick(dt));
   }
@@ -78,6 +96,20 @@ export class RoomVisit {
     const shown = this.play(ENTRANCE);
     this.renderer.root.visible = true;
     return shown;
+  }
+
+  /** Turns toward a spot on the floor (null: the player's Матия again). */
+  look(at: { x: number; z: number } | null): void {
+    this.lookAt = at;
+  }
+
+  /** A wink: his drawn winking face for half a second, the head tipped with it. */
+  async wink(faces: Partial<Record<Face, CharacterData>>): Promise<void> {
+    const flipped = this.facing !== (this.character.artFacing === 'left' ? -1 : 1);
+    const drawn = (flipped && faces.winkMirror) || faces.wink;
+    if (drawn) this.renderer.setCharacter(drawn);
+    await Promise.all([this.play(WINK), new Promise((r) => setTimeout(r, 500))]);
+    if (drawn) this.renderer.setCharacter(this.character);
   }
 
   /**
@@ -120,7 +152,8 @@ export class RoomVisit {
     // Turned toward the player's Матия, like anyone talking to her.
     const self = this.self();
     const me = this.project(this.renderer.root.position);
-    const her = self ? this.project(new THREE.Vector3(self.x, 0, self.z)) : null;
+    const target = this.lookAt ?? self;
+    const her = target ? this.project(new THREE.Vector3(target.x, 0, target.z)) : null;
     if (me && her && Math.abs(her.x - me.x) > 4) this.facing = her.x > me.x ? 1 : -1;
     this.renderer.update(dt, {
       speed: 0,

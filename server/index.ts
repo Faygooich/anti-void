@@ -16,6 +16,7 @@ import { parseClientMessage, type ServerMessage } from '../src/network/protocol'
 import { createApi } from './api';
 import { startAssetGc } from './assetGc';
 import { backupSettingsFromEnv, startDailyBackup } from './backup';
+import { startCereteelVisits } from './cereteelVisits';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
 import { errorPage, pickLang } from './errorPages';
@@ -212,6 +213,7 @@ http.listen(SERVER.port, SERVER.host, () => {
   if (backup) startDailyBackup(db, SERVER.dataDir, backup);
   else console.log('  backup:  off (set BACKUP_TELEGRAM_TOKEN and BACKUP_TELEGRAM_CHAT)');
   startAssetGc(db, () => rooms.liveSubspaces(), assets.dir);
+  startCereteelVisits(() => rooms.visitRooms());
 });
 
 // Sessions unused for SESSION_TTL_MS are signed out: now and once a day.
