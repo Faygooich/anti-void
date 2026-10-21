@@ -28,6 +28,7 @@ import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
 import { downloadBlob, safeFileName } from '../utils/download';
+import { loadCereteelKit } from '../tutorial/guide/cereteelSystem';
 import { Store } from '../utils/emitter';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
@@ -179,6 +180,8 @@ export class AppController {
 
   private async bootOnce(): Promise<void> {
     this.persistence = await Persistence.open();
+    // Церетэл first: his file and faces are part of the system (a late sprite is drawn white).
+    if (!IS_PAGES) void loadCereteelKit(this.persistence.assets).catch(() => undefined);
     if (!this.persistence.persistent) this.notify('storageUnavailable', undefined, 'error');
     this.draft = await this.persistence.loadDraft();
     const params = new URLSearchParams(location.search);

@@ -31,6 +31,7 @@ export interface VisitPlace {
  */
 export class RoomVisit {
   private readonly textures: TextureCache;
+  private readonly shared: boolean;
   private readonly renderer: SpriteCharacterRenderer;
   private readonly walkSpeed: number;
   private readonly off: () => void;
@@ -47,9 +48,12 @@ export class RoomVisit {
     assets: AssetStore,
     private readonly character: CharacterData,
     place: VisitPlace | null = null,
+    /** His textures already held by the room (never disposed here); else his own, loaded now. */
+    shared: TextureCache | null = null,
   ) {
     const engine = game.engine;
-    this.textures = new TextureCache(assets, engine.maxAnisotropy);
+    this.shared = !!shared;
+    this.textures = shared ?? new TextureCache(assets, engine.maxAnisotropy);
     this.renderer = new SpriteCharacterRenderer(this.textures, character);
     this.walkSpeed = MOVEMENT.walkSpeed * resolveProfile(character).walkSpeed;
     this.renderer.root.visible = false;
@@ -193,6 +197,6 @@ export class RoomVisit {
     this.disposed = true;
     this.off();
     this.renderer.dispose();
-    this.textures.dispose();
+    if (!this.shared) this.textures.dispose();
   }
 }

@@ -52,6 +52,7 @@ import { windowShapes } from './room/windowHoles';
 import { fxTarget, type Fx } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
 import { cereteelDropIn } from '../tutorial/guide/cereteelDropIn';
+import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
 
@@ -105,6 +106,8 @@ export class GameSession {
   readonly engine: Engine;
   private readonly textures: TextureCache;
   private readonly assets: AssetStore;
+  /** Церетэл's pictures, on this room's GPU before anyone calls him. */
+  readonly cereteel: CereteelResident;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
@@ -172,6 +175,7 @@ export class GameSession {
     this.assets = assets;
     this.engine = new Engine(canvas);
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
+    this.cereteel = new CereteelResident(this.engine, assets);
     const state = session.client.state;
     this.roomView = new RoomView(state.subspace.room, state.subspace.surfaces, assets, this.engine.maxAnisotropy);
     this.roomView.setWindows(windowShapes(state.subspace.objects));
@@ -1425,6 +1429,7 @@ export class GameSession {
     this.walkMarker.geometry.dispose();
     this.walkMarker.material.dispose();
     this.textures.dispose();
+    this.cereteel.dispose();
     this.engine.dispose();
   }
 }

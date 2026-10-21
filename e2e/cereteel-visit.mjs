@@ -83,10 +83,16 @@ try {
   await sleep(500);
   check((await chatLines()).some((l) => l.includes('/summon')), '/help lists /summon');
 
+  // He is part of the system: loaded at start, warm on the room's GPU - his drop-in must not wait.
+  await page.evaluate(() => window.__antiVoid.game.cereteel.kit);
+  let t0 = 0;
   await film('summon', async () => {
+    t0 = Date.now();
     await say('/summon');
     await page.waitForFunction(() => [...document.querySelectorAll('.chat-line')].some((e) => e.textContent.includes('@cereteel зашёл')), { timeout: 15000 });
-    log('he is in');
+    const waited = Date.now() - t0;
+    log('he is in after', waited, 'ms');
+    check(waited < 3000, 'he is there at once, nothing loads on the call');
     await page.waitForFunction(() => [...document.querySelectorAll('.chat-line')].some((e) => e.textContent.includes('@cereteel вышел')), { timeout: 20000 });
     log('he is gone');
     await sleep(600);

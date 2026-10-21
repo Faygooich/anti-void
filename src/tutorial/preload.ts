@@ -1,6 +1,7 @@
 import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
-import { loadCereteel, loadFaces, type Face } from './guide/cereteel';
+import type { Face } from './guide/cereteel';
+import { loadCereteelKit } from './guide/cereteelSystem';
 import kissUrl from '../content/tutorial/kiss.png?url';
 
 export interface TutorialKit {
@@ -24,10 +25,9 @@ export async function preloadTutorial(assets: AssetStore, progress: (p: number) 
     document.fonts.load('650 14px "Inter Variable"', 'Церетэл'),
   ]).catch(() => undefined);
   void fonts.then(() => step(0.1));
-  const character = await loadCereteel(assets);
-  step(0.45);
-  const faces = await loadFaces(assets, character);
-  step(0.15);
+  // Usually already in (the app fetches him as it starts).
+  const { character, faces } = await loadCereteelKit(assets);
+  step(0.6);
   const kiss = await loadKiss(assets);
   await fonts;
   return { character, faces, kiss };

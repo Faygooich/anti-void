@@ -1,10 +1,8 @@
 import type { GameSession } from '../../game/GameSession';
 import { NpcObjectView } from '../../game/objects/NpcObjectView';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { CharacterData } from '../../types/character';
 import { GUIDE_USERNAME } from '../kiss';
 import { pop, wakeSound } from '../sound';
-import { loadCereteel, loadFaces, type Face } from './cereteel';
 import { RoomVisit } from './roomVisit';
 
 /** Half his own size: a little dream walking through. */
@@ -13,8 +11,6 @@ const SIZE = 0.5;
 const LOOK_MS = 5000;
 /** How long he looks at one Матия before the next. */
 const GLANCE_MS = 1700;
-
-let faces: Promise<Partial<Record<Face, CharacterData>>> | null = null;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,11 +31,11 @@ export function cereteelDropIn(
   let stopped = false;
   const who = `@${GUIDE_USERNAME}`;
   void (async () => {
-    const character = await loadCereteel(assets);
-    faces ??= loadFaces(assets, character).catch(() => ({}));
-    const drawn = await faces;
-    if (stopped) return;
-    visit = new RoomVisit(game, assets, character, { ...at, size: SIZE });
+    // Already in the room's GPU memory (GameSession.cereteel): nothing loads between his steps.
+    const kit = await game.cereteel.kit;
+    if (!kit || stopped) return;
+    const { character, faces: drawn } = kit;
+    visit = new RoomVisit(game, assets, character, { ...at, size: SIZE }, game.cereteel.textures);
     note('joined', who);
     wakeSound();
     pop(true);
