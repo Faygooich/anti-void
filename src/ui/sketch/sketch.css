@@ -108,6 +108,10 @@ html.sketchy {
     transform: translateY(3px);
   }
 }
+/* A new plate whose shape is still decoding (surfaces.ts): unseen rather than its words on no paper. */
+.sketchy [data-sk-wait] {
+  opacity: 0 !important;
+}
 /* Until the shape is cut (the first frame) nothing is drawn rather than a plain box. */
 .sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::before,
 .sketchy [data-sk='1']:not([style*='--sk-fill-mask'])::after {

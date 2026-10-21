@@ -2808,8 +2808,13 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .look-theme > :is(.pf-bg, .pf-dim) {
   inset: calc(var(--sk-bw, 0px) * -1);
   border-radius: inherit;
-  -webkit-mask: var(--sk-fill-mask) 0 0 / 100% 100% no-repeat;
-  mask: var(--sk-fill-mask) 0 0 / 100% 100% no-repeat;
+  /* Longhands: the mask can be two layers for a moment (surfaces.ts setMasks), each sized the same. */
+  -webkit-mask-image: var(--sk-fill-mask);
+  mask-image: var(--sk-fill-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 .look-theme .muted {
   color: color-mix(in srgb, var(--pf-text) 62%, transparent);

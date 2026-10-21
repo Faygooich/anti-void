@@ -23,6 +23,29 @@ function borderWidth(cs: CSSStyleDeclaration): number {
   return Math.max(parseFloat(cs.borderTopWidth) || 0, parseFloat(cs.borderLeftWidth) || 0);
 }
 
+/** The masks a plate shows now, so a new set can be laid over them (setMasks). */
+const shown = new WeakMap<Element, Record<string, string>>();
+/** How long an old shape stays under the new one: the new one is surely on screen by then. */
+const HOLD_MS = 250;
+
+/**
+ * Puts a plate's masks on. A shape it had is kept a moment as a second layer under the new one
+ * (the layers add up): Firefox drawing on the graphics card showed a new mask only a frame after it
+ * was decoded, and the window's paper blinked out with nothing under it (the pen giving way to the
+ * plain line). Old and new are the same shape, or nearly (a plate grown), so the two together look as one.
+ */
+function setMasks(el: HTMLElement, masks: Record<string, string>, bw: number): void {
+  const old = shown.get(el);
+  shown.set(el, masks);
+  for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, old?.[k] ? `${v}, ${old[k]}` : v);
+  el.style.setProperty('--sk-bw', `${bw}px`);
+  if (!old) return;
+  setTimeout(() => {
+    if (shown.get(el) !== masks) return;
+    for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
+  }, HOLD_MS);
+}
+
 const url = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 type Size = { w: number; h: number; radius: number; bw: number };
@@ -64,42 +87,47 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
   const key = `${w}x${h}/${radius}/${seed}`;
   const before = drawn.get(el);
   if (before === key) return;
+  // Reshaped while the pen draws (a profile's «Загрузка...» turning into the profile): the pen's line
+  // stretches to the new size and goes on; drawn from the start again, the window blinked empty.
+  // The pen's end draws the plain shape at the size it has then.
+  if (before && el.dataset.pen !== undefined) return;
   drawn.set(el, key);
-  // Reshaped (a segmented plate taking a new width): a new mask shows nothing until the browser has
-  // decoded it, so the plate blinked the first times. The old shape stays until the new one is ready.
-  if (before && el.dataset.pen === undefined) {
+  // A new mask shows nothing until the browser has decoded it. Reshaped (a segmented plate taking a
+  // new width, a window filling up), the old shape stays, stretched, until the new one is ready; a new
+  // plate stays unseen meanwhile (data-sk-wait), so it comes whole, not its words first on no paper.
+  if (el.dataset.pen === undefined) {
     const masks = masksOf(el, w, h, radius, seed);
     if (!masks) return;
+    if (!before) {
+      el.dataset.skWait = '';
+      // Never unseen for good, whatever happens to the decoding.
+      setTimeout(() => delete el.dataset.skWait, 400);
+    }
     Promise.all(Object.values(masks).map(preload)).then(() => {
       if (drawn.get(el) !== key) return;
-      for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
-      el.style.setProperty('--sk-bw', `${bw}px`);
+      setMasks(el, masks, bw);
+      delete el.dataset.skWait;
     });
     return;
   }
-  if (el.dataset.pen !== undefined) {
-    const d = outlinePath({ w, h, radius, seed });
-    if (!d) return;
-    const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}'`;
-    // A window opening: the pen runs round the outline from where its line begins (the slip), the paper
-    // comes in behind it. The animation lives inside the mask's own SVG, so it plays once per shape.
-    el.style.setProperty(
-      '--sk-fill-mask',
-      url(`<svg ${box}><path d='${d}' fill='#000' fill-opacity='0'><animate attributeName='fill-opacity' from='0' to='1' begin='0.16s' dur='0.26s' fill='freeze'/></path></svg>`),
-    );
-    el.style.setProperty(
-      '--sk-ring-mask',
-      url(
-        `<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1'><animate attributeName='stroke-dashoffset' from='1' to='0' dur='0.52s' fill='freeze' calcMode='spline' keyTimes='0;1' keySplines='0.35 0.6 0.2 1'/></path></svg>`,
+  const d = outlinePath({ w, h, radius, seed });
+  if (!d) return;
+  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'`;
+  // A window opening: the pen runs round the outline from where its line begins (the slip), the paper
+  // comes in behind it. The animation lives inside the mask's own SVG, so it plays once per shape.
+  setMasks(
+    el,
+    {
+      '--sk-fill-mask': url(
+        `<svg ${box}><path d='${d}' fill='#000' fill-opacity='0'><animate attributeName='fill-opacity' from='0' to='1' begin='0.16s' dur='0.26s' fill='freeze'/></path></svg>`,
       ),
-    );
-    el.style.setProperty('--sk-dash-mask', plainMasks(w, h, [d])['--sk-dash-mask']!);
-  } else {
-    const masks = masksOf(el, w, h, radius, seed);
-    if (!masks) return;
-    for (const [k, v] of Object.entries(masks)) el.style.setProperty(k, v);
-  }
-  el.style.setProperty('--sk-bw', `${bw}px`);
+      '--sk-ring-mask': url(
+        `<svg ${box}><path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' vector-effect='non-scaling-stroke' pathLength='1' stroke-dasharray='1' stroke-dashoffset='1'><animate attributeName='stroke-dashoffset' from='1' to='0' dur='0.52s' fill='freeze' calcMode='spline' keyTimes='0;1' keySplines='0.35 0.6 0.2 1'/></path></svg>`,
+      ),
+      '--sk-dash-mask': plainMasks(w, h, [d])['--sk-dash-mask']!,
+    },
+    bw,
+  );
 }
 
 /** The plain masks of a plate; a button's hold all its boiling takes side by side (see BOIL). */
@@ -114,7 +142,9 @@ function masksOf(el: HTMLElement, w: number, h: number, radius: number, seed: nu
 
 /** One take is the whole image; several are a strip of them, each cut to its own box. */
 function plainMasks(w: number, h: number, takes: string[]): Record<string, string> {
-  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w * takes.length} ${h}'`;
+  // Stretched, not fitted: an old shape left on a plate that has grown (paint) covers it, as a fitted one
+  // shrank to a strip across its middle. The line keeps its width however far it is stretched.
+  const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w * takes.length} ${h}' preserveAspectRatio='none'`;
   const strip = (path: (d: string) => string) =>
     url(
       `<svg ${box}>${
@@ -123,9 +153,9 @@ function plainMasks(w: number, h: number, takes: string[]): Record<string, strin
     );
   return {
     '--sk-fill-mask': strip((d) => `<path d='${d}' fill='#000'/>`),
-    '--sk-ring-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round'/>`),
+    '--sk-ring-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' vector-effect='non-scaling-stroke'/>`),
     // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
-    '--sk-dash-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round'/>`),
+    '--sk-dash-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/>`),
   };
 }
 
