@@ -14,6 +14,7 @@ import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
 import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
+import { cleanPerms, isStaffPerm, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
 import { SERVER } from './config';
@@ -140,6 +141,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     return user;
   };
 
+  /** Throws unless this staff member holds the switch. */
+  const need = (staff: User, perm: StaffPerm): void => {
+    if (!db.staffPerms(staff).includes(perm)) throw new HttpError(403, 'forbidden');
+  };
+
+  /** The account as the client gets it: with what its staff role may do. */
+  const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
+
   const summary = (r: SubspaceRow, role: 'owner' | 'editor' | 'guest') => ({
     id: r.id,
     handle: r.handle,
@@ -218,7 +227,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!user) throw new HttpError(409, 'usernameTaken');
         db.recordIp(user.id, ip);
         if (signupNotify) notifyNewSignup(signupNotify, user.username);
-        return send(res, 200, { token: db.createSession(user.id), user });
+        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
       }
       if (parts[1] === 'login') {
         const user = await db.checkLogin(username, body.password);
@@ -226,7 +235,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const ban = db.activeBan(user.id);
         if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
         db.recordIp(user.id, ip);
-        return send(res, 200, { token: db.createSession(user.id), user });
+        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
       }
       throw new HttpError(404, 'notFound');
     }
@@ -234,7 +243,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── me ──
     if (parts[0] === 'me') {
       const user = requireUser(req);
-      if (method === 'GET' && !parts[1]) return send(res, 200, { user });
+      if (method === 'GET' && !parts[1]) return send(res, 200, { user: withPerms(user) });
       if (parts[1] === 'stickers') {
         if (method === 'GET' && parts[2] === 'archive') return send(res, 200, { stickers: db.stickerArchive(user.id) });
         if (method === 'PUT' && !parts[2]) {
@@ -407,7 +416,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (method === 'DELETE' && parts[3]) {
         const sticker = db.sticker(owner.id, parts[3]);
         if (!sticker) throw new HttpError(404, 'notFound');
-        if (!own && sticker.authorId !== user.id && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        if (!own && sticker.authorId !== user.id) {
+          if (!isStaff(user)) throw new HttpError(403, 'forbidden');
+          need(user, 'guestbook');
+          db.auditAdd(user, 'sticker', `@${owner.username}`, `sticker ${sticker.id}`);
+        }
         db.removeSticker(owner.id, sticker.id);
         return send(res, 200, { ok: true });
       }
@@ -524,6 +537,10 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       if (parts[1] && !parts[2] && method === 'DELETE') {
         const row = ownedRow(user, parts[1]);
+        if (row.ownerId !== user.id) {
+          need(user, 'deleteSubspace');
+          db.auditAdd(user, 'deleteSubspace', `@${row.handle}`, row.name ?? '');
+        }
         rooms.remove(row.id);
         db.deleteSubspace(row.id);
         return send(res, 200, { ok: true });
@@ -583,6 +600,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
             ? { id: null, handle: null, name: null, hidden: true, deleted: false }
             : { id: p.id, handle: p.handle, name: p.name, hidden: false, deleted: false };
       if (parts[1] === 'users' && !parts[2] && method === 'GET') {
+        need(staff, 'usersView');
         const where = rooms.whereIsEveryone();
         const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => ({ ...u, playingIn: (where.get(u.id) ?? []).map(place) }));
         // Those playing now come first; the database already put the rest by last play.
@@ -590,12 +608,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { users, playersOnline: rooms.playersOnline });
       }
       if (parts[1] === 'users' && parts[2] && parts[3] === 'plays' && method === 'GET') {
+        need(staff, 'usersView');
         if (!db.user(parts[2])) throw new HttpError(404, 'notFound');
         return send(res, 200, {
           plays: db.playHistory(parts[2]).map((p) => ({ place: place({ ...p, id: p.subspaceId }), startedAt: p.startedAt, endedAt: p.endedAt })),
         });
       }
       if (parts[1] === 'subspaces' && method === 'GET') {
+        need(staff, 'usersView');
         const nameOf = (id: string) => db.user(id)?.username ?? id;
         return send(res, 200, {
           subspaces: db.listAllSubspaces(url.searchParams.get('q') ?? '').map((r) => ({
@@ -612,6 +632,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'reports' && !parts[2] && method === 'GET') {
         const group = url.searchParams.get('group');
         if (!REPORT_GROUPS.some((g) => g === group)) throw new HttpError(400, 'invalid');
+        need(staff, group === 'support' ? 'supportView' : 'reportsView');
         const done = url.searchParams.get('done') === '1';
         return send(res, 200, { reports: db.reportList(group as 'support' | 'complaints', done, 200), counts: db.reportCounts() });
       }
@@ -619,16 +640,47 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const report = db.reportGet(parts[2]);
         if (!report) throw new HttpError(404, 'notFound');
         if (parts[3] === 'done') {
+          need(staff, reportGroup(report.target.kind) === 'support' ? 'supportView' : 'reportsHandle');
           const body = await readJson(req, z.object({ done: z.boolean() }));
           db.reportSetDone(report.id, body.done ? staff.username : null);
           return send(res, 200, { ok: true });
         }
         // Takes a guestbook entry off its book (the complaint stays, with what was written).
         if (parts[3] === 'remove' && report.target.kind === 'guestbook') {
+          need(staff, 'guestbook');
+          db.auditAdd(staff, 'guestbook', `@${report.target.username}`, `complaint ${report.id}`);
           db.guestbookRemove(report.target.book, report.target.entry);
           console.log(`[admin] @${staff.username} removed guestbook entry ${report.target.entry} of @${report.target.username} (complaint ${report.id})`);
           return send(res, 200, { ok: true });
         }
+      }
+      // The moderators and what each may do (admin only).
+      if (parts[1] === 'staff' && !parts[2] && method === 'GET') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        return send(res, 200, { staff: db.listModerators() });
+      }
+      // The log of what staff did, and taking an action back from it.
+      if (parts[1] === 'log' && !parts[2] && method === 'GET') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        return send(res, 200, { log: db.auditList() });
+      }
+      if (parts[1] === 'log' && parts[2] && parts[3] === 'undo' && method === 'POST') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        const id = Number(parts[2]);
+        const found = Number.isInteger(id) ? db.auditUndoOf(id) : null;
+        if (!found) throw new HttpError(404, 'notFound');
+        const u = found.undo;
+        const who = db.user(u.userId);
+        if (!who) throw new HttpError(404, 'notFound');
+        if (u.kind === 'unban') db.unbanUser(u.userId);
+        else if (u.kind === 'reban') {
+          db.banUser(u.userId, staff.id, u.reason, u.until, false);
+          rooms.accountBanned(u.userId);
+        } else if (u.kind === 'moderator') db.setModerator(u.userId, u.on);
+        else db.setStaffPerms(u.userId, u.perms);
+        db.auditMarkUndone(id);
+        db.auditAdd(staff, 'undo', `@${who.username}`, found.action);
+        return send(res, 200, { ok: true });
       }
       if (parts[1] === 'users' && parts[2] && method === 'POST') {
         const target = db.user(parts[2]);
@@ -636,26 +688,45 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         // Admins can't be touched; moderators only by admins.
         if (target.role === 'admin' || (target.role === 'moderator' && staff.role !== 'admin') || target.id === staff.id) throw new HttpError(403, 'forbidden');
         if (parts[3] === 'ban') {
+          need(staff, 'ban');
           const body = await readJson(req, z.object({ reason: z.string().max(300), minutes: z.number().int().min(1).max(525_600 * 10).nullable(), ip: z.boolean() }));
           const until = body.minutes === null ? null : Date.now() + body.minutes * 60_000;
           db.banUser(target.id, staff.id, body.reason.trim() || '-', until, body.ip);
+          db.auditAdd(staff, 'ban', `@${target.username}`, `${body.reason.trim() || '-'} · ${until ? new Date(until).toISOString().slice(0, 16) : 'forever'}${body.ip ? ' · IP' : ''}`, { kind: 'unban', userId: target.id });
           rooms.accountBanned(target.id);
           console.log(`[admin] @${staff.username} banned @${target.username}${until ? ` until ${new Date(until).toISOString()}` : ' permanently'}${body.ip ? ' (+IP)' : ''}`);
           return send(res, 200, { ok: true });
         }
         if (parts[3] === 'kick') {
+          need(staff, 'kick');
           const n = rooms.kickEverywhere(target.id);
           if (n) console.log(`[admin] @${staff.username} sent @${target.username} out of ${n} subspace(s)`);
+          db.auditAdd(staff, 'kick', `@${target.username}`, `${n}`);
           return send(res, 200, { ok: true, kicked: n });
         }
         if (parts[3] === 'unban') {
+          need(staff, 'ban');
+          const was = db.activeBan(target.id);
           db.unbanUser(target.id);
+          db.auditAdd(staff, 'unban', `@${target.username}`, was?.reason ?? '', was ? { kind: 'reban', userId: target.id, reason: was.reason, until: was.until } : null);
           return send(res, 200, { ok: true });
         }
         if (parts[3] === 'moderator') {
           if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
           const body = await readJson(req, z.object({ on: z.boolean() }));
           db.setModerator(target.id, body.on);
+          db.auditAdd(staff, 'moderator', `@${target.username}`, body.on ? 'on' : 'off', { kind: 'moderator', userId: target.id, on: !body.on });
+          return send(res, 200, { ok: true });
+        }
+        // The switches of one moderator (admin only); null puts them back on the ready set.
+        if (parts[3] === 'perms') {
+          if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+          if (target.role !== 'moderator') throw new HttpError(400, 'invalid');
+          const body = await readJson(req, z.object({ perms: z.array(z.string()).max(STAFF_PERMS.length).nullable() }));
+          if (body.perms && !body.perms.every(isStaffPerm)) throw new HttpError(400, 'invalid');
+          const before = db.storedPerms(target.id);
+          db.setStaffPerms(target.id, body.perms);
+          db.auditAdd(staff, 'perms', `@${target.username}`, body.perms ? cleanPerms(body.perms).join(', ') || '-' : 'default', { kind: 'perms', userId: target.id, perms: before });
           return send(res, 200, { ok: true });
         }
       }
@@ -705,7 +776,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (method === 'DELETE' && parts[1]) {
         const entry = db.guestbookGet(HOME_BOOK, parts[1]);
         if (!entry) throw new HttpError(404, 'notFound');
-        if (entry.authorId !== user.id && !isStaff(user)) throw new HttpError(403, 'forbidden');
+        if (entry.authorId !== user.id) {
+          if (!isStaff(user)) throw new HttpError(403, 'forbidden');
+          need(user, 'guestbook');
+          db.auditAdd(user, 'guestbook', `@${entry.username}`, entry.text);
+        }
         db.guestbookRemove(HOME_BOOK, entry.id);
         return send(res, 200, { ok: true });
       }

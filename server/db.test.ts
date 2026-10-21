@@ -4,7 +4,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptySubspace, createSpatialObject } from '../src/model/subspace';
 import { emptyProfile } from '../src/model/profile';
-import { AppDatabase, SESSION_TTL_MS } from './db';
+import { MODERATOR_PERMS, STAFF_PERMS } from '../src/model/staffPerms';
+import { AppDatabase, AUDIT_KEEP_MS, SESSION_TTL_MS } from './db';
 
 describe('sessions', () => {
   it('expire after SESSION_TTL_MS without use', async () => {
@@ -344,6 +345,41 @@ describe('reports', () => {
     expect(db.reportAdd(a, 'matia', 'опять', target, `matia:${b.id}`)).toBe(true);
     db.reportSetDone(complaint.id, null);
     expect(db.reportGet(complaint.id)?.done).toBeNull();
+    db.close();
+  });
+});
+
+describe('staff rights and the action log', () => {
+  it('gives the admin everything, a moderator the ready set until it is changed, a player nothing', async () => {
+    const db = new AppDatabase(':memory:');
+    const mod = (await db.createUser('helper', 'secret-pass'))!;
+    expect(db.staffPerms({ id: mod.id, role: 'user' })).toEqual([]);
+    expect(db.staffPerms({ id: mod.id, role: 'admin' })).toEqual([...STAFF_PERMS]);
+    db.setModerator(mod.id, true);
+    expect(db.staffPerms({ id: mod.id, role: 'moderator' })).toEqual([...MODERATOR_PERMS]);
+    db.setStaffPerms(mod.id, ['reportsView', 'nope', 'ban']);
+    expect(db.staffPerms({ id: mod.id, role: 'moderator' })).toEqual(['ban', 'reportsView']);
+    // A new appointment starts from the ready set again.
+    db.setModerator(mod.id, false);
+    db.setModerator(mod.id, true);
+    expect(db.staffPerms({ id: mod.id, role: 'moderator' })).toEqual([...MODERATOR_PERMS]);
+    db.close();
+  });
+
+  it('keeps the log for two weeks and takes an undo only once', async () => {
+    const db = new AppDatabase(':memory:');
+    const staff = { id: 'u_1', username: 'boss' };
+    const t0 = Date.now() - AUDIT_KEEP_MS - 1000;
+    db.auditAdd(staff, 'kick', '@a', '1', null, t0);
+    db.auditAdd(staff, 'ban', '@b', 'why', { kind: 'unban', userId: 'u_2' });
+    expect(db.auditList().map((e) => e.action)).toEqual(['ban', 'kick']);
+    expect(db.pruneAudit()).toBe(1);
+    const [ban] = db.auditList();
+    expect(ban?.undoable).toBe(true);
+    expect(db.auditUndoOf(ban!.id)?.undo).toEqual({ kind: 'unban', userId: 'u_2' });
+    db.auditMarkUndone(ban!.id);
+    expect(db.auditUndoOf(ban!.id)).toBeNull();
+    expect(db.auditList()[0]?.undoable).toBe(false);
     db.close();
   });
 });

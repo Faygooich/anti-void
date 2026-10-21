@@ -3,6 +3,8 @@ import { useApp } from '../../app/App';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { ReportGroup, ReportItem } from '../../model/reports';
+import type { StaffPerm } from '../../model/staffPerms';
+import { useStore } from '../hooks';
 import { Button, Note, Toggle } from '../primitives/controls';
 import { UserLink } from '../profile/UserLink';
 import { AtLink } from '../links/AtLink';
@@ -76,6 +78,8 @@ function personOf(item: ReportItem): ReportPerson | null {
 export function AdminReports(props: { group: ReportGroup; onBan(person: ReportPerson): void; onDeleteSubspace(s: { id: string; name: string; handle: string }): void; onChanged(): void }) {
   const app = useApp();
   const { t, lang } = useI18n();
+  const backend = useStore(app.backend);
+  const can = (perm: StaffPerm) => backend?.account.role === 'admin' || (backend?.account.perms ?? []).includes(perm);
   const [done, setDone] = useState(false);
   const [items, setItems] = useState<ReportItem[] | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -132,24 +136,24 @@ export function AdminReports(props: { group: ReportGroup; onBan(person: ReportPe
                 </span>
               </span>
               <span className="row-wrap" style={{ gap: 4, justifyContent: 'flex-end' }}>
-                {!item.done && target.kind === 'guestbook' && (
+                {!item.done && target.kind === 'guestbook' && can('guestbook') && (
                   <Button size="sm" className="btn-quiet-danger" onClick={() => void act(() => app.adminApi()!.adminReportRemove(item.id))}>
                     {t('adminReportRemove')}
                   </Button>
                 )}
-                {!item.done && target.kind === 'subspace' && (
+                {!item.done && target.kind === 'subspace' && can('deleteSubspace') && (
                   <Button size="sm" className="btn-quiet-danger" onClick={() => props.onDeleteSubspace(target)}>
                     {t('deleteSubspace')}
                   </Button>
                 )}
-                {!item.done && person && (
+                {!item.done && person && can('ban') && (
                   <Button size="sm" className="btn-quiet-danger" onClick={() => props.onBan(person)}>
                     {t('adminBan')}
                   </Button>
                 )}
-                <Button size="sm" variant={item.done ? 'ghost' : undefined} onClick={() => void act(() => app.adminApi()!.adminReportDone(item.id, !item.done))}>
+                {can(props.group === 'support' ? 'supportView' : 'reportsHandle') && <Button size="sm" variant={item.done ? 'ghost' : undefined} onClick={() => void act(() => app.adminApi()!.adminReportDone(item.id, !item.done))}>
                   {item.done ? t('adminReportReopen') : t('adminReportDone')}
-                </Button>
+                </Button>}
               </span>
             </div>
           );

@@ -1,3 +1,4 @@
+import type { StaffPerm } from '../model/staffPerms';
 import type { SubspaceSort } from '../model/ranking';
 import type { NetworkSession } from '../network/RoomManager';
 import type { CharacterData } from '../types/character';
@@ -45,6 +46,8 @@ export interface Account {
   username: string;
   /** Server staff: `admin` (from the ADMINS list) or an appointed `moderator`. */
   role: 'user' | 'moderator' | 'admin';
+  /** What this staff member may do (the admin: everything). Missing for players. */
+  perms?: readonly StaffPerm[];
 }
 
 export type BackendErrorCode =

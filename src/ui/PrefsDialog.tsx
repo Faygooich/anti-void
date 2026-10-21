@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { preloadEnabled, setPreloadEnabled } from '../app/preloadEnabled';
+import { setStreamerMode, streamerMode } from '../app/streamerMode';
+import { useApp } from '../app/App';
 import { IS_PAGES } from '../config/target';
 import { frameRate, FRAME_RATE_CAPS, setFrameRate } from '../game/frameRate';
 import { touchUI } from '../game/input/touch';
@@ -25,6 +27,9 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
   const helpShown = useStore(helpBadgesShown);
   const colors = useStore(uiColors);
   const [keysOpen, setKeysOpen] = useState(false);
+  const streamer = useStore(streamerMode);
+  const staff = useStore(useApp().backend)?.account.role;
+  const [asking, setAsking] = useState(false);
 
   const setColor = (key: keyof UiColors, value: string) => setUiColors({ ...colors, [key]: value.toLowerCase() });
   const untouched = colors.accent === DEFAULT_UI_COLORS.accent && colors.ink === DEFAULT_UI_COLORS.ink;
@@ -61,6 +66,12 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
             <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
             <span className="tiny muted">{t('helpBadgesHint')}</span>
           </div>
+          {(staff === 'admin' || staff === 'moderator') && (
+            <div className="stack-sm">
+              <Toggle label={t('streamerMode')} checked={streamer} onChange={() => setAsking(true)} />
+              <span className="tiny muted">{t('streamerHint')}</span>
+            </div>
+          )}
           {!touch && (
             <div className="row">
               <Button onClick={() => setKeysOpen(true)}>{t('settingsKeys')}</Button>
@@ -74,6 +85,28 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
         </div>
       </Dialog>
       <KeysDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
+      <Dialog open={asking} onClose={() => setAsking(false)} label={t('streamerMode')} width={380}>
+        <div className="stack">
+          <h2 className="h2">{streamer ? t('streamerOffTitle') : t('streamerOnTitle')}</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            {streamer ? t('streamerOffText') : t('streamerOnText')}
+          </p>
+          <div className="row-wrap">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setStreamerMode(!streamer);
+                setAsking(false);
+              }}
+            >
+              {streamer ? t('streamerOffDo') : t('streamerOnDo')}
+            </Button>
+            <Button variant="ghost" onClick={() => setAsking(false)}>
+              {t('cancel')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </>
   );
 }

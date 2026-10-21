@@ -243,6 +243,17 @@ const prunePlays = () => {
 prunePlays();
 setInterval(prunePlays, DAY_MS).unref();
 
+// The staff's action log keeps two weeks.
+const pruneAudit = () => {
+  try {
+    db.pruneAudit();
+  } catch (err) {
+    console.error('Pruning the staff log failed:', err);
+  }
+};
+pruneAudit();
+setInterval(pruneAudit, DAY_MS).unref();
+
 const shutdown = () => {
   rooms.endAllStays();
   rooms.flushAll();

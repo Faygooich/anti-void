@@ -8,8 +8,11 @@ import { Dialog } from '../primitives/Dialog';
 import { UserLink } from '../profile/UserLink';
 import { AtLink, MentionText } from '../links/AtLink';
 import { AdminReports, type ReportPerson } from './AdminReports';
+import { AdminStaff } from './AdminStaff';
+import { AdminLog } from './AdminLog';
+import type { StaffPerm } from '../../model/staffPerms';
 
-type Tab = 'users' | 'subspaces' | 'support' | 'complaints';
+type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 
 /** While the admin screen is open, who plays where is refreshed this often. */
@@ -167,7 +170,7 @@ export function AdminScreen() {
   const app = useApp();
   const { t, lang } = useI18n();
   const backend = useStore(app.backend);
-  const [tab, setTab] = useState<Tab>('users');
+  const [chosen, setTab] = useState<Tab>('users');
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [history, setHistory] = useState<AdminUser | null>(null);
@@ -178,18 +181,28 @@ export function AdminScreen() {
   const [onlyPlaying, setOnlyPlaying] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const isAdmin = backend?.account.role === 'admin';
+  const can = (perm: StaffPerm) => isAdmin || (backend?.account.perms ?? []).includes(perm);
+  const seesUsers = can('usersView');
+  const tabs: Tab[] = [
+    ...(can('usersView') ? (['users', 'subspaces'] as const) : []),
+    ...(can('supportView') ? (['support'] as const) : []),
+    ...(can('reportsView') ? (['complaints'] as const) : []),
+    ...(isAdmin ? (['staff', 'log'] as const) : []),
+  ];
+  // A tab the staff member may not open is never shown, whatever was picked before.
+  const tab: Tab = tabs.includes(chosen) ? chosen : (tabs[0] ?? 'users');
 
   const load = useCallback(async () => {
     const api = app.adminApi();
     if (!api) return;
     try {
       void api.adminStats().then(setStats, () => {});
-      if (tab === 'users') setUsers((await api.adminUsers(query)).users);
-      else if (tab === 'subspaces') setSubspaces(await api.adminSubspaces(query));
+      if (tab === 'users' && seesUsers) setUsers((await api.adminUsers(query)).users);
+      else if (tab === 'subspaces' && seesUsers) setSubspaces(await api.adminSubspaces(query));
     } catch {
       setError('somethingWrong');
     }
-  }, [app, tab, query]);
+  }, [app, tab, query, seesUsers]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), 200);
@@ -229,12 +242,16 @@ export function AdminScreen() {
           <Segmented<Tab>
             value={tab}
             onChange={setTab}
-            options={[
-              { value: 'users', label: t('adminUsers') },
-              { value: 'subspaces', label: t('adminSubspaces') },
-              { value: 'support', label: waiting(t('adminSupport'), stats?.reports.support) },
-              { value: 'complaints', label: waiting(t('adminComplaints'), stats?.reports.complaints) },
-            ]}
+            options={tabs.map((v) => ({
+              value: v,
+              label:
+                v === 'users' ? t('adminUsers')
+                : v === 'subspaces' ? t('adminSubspaces')
+                : v === 'support' ? waiting(t('adminSupport'), stats?.reports.support)
+                : v === 'complaints' ? waiting(t('adminComplaints'), stats?.reports.complaints)
+                : v === 'staff' ? t('adminStaff')
+                : t('adminLog'),
+            }))}
           />
           {(tab === 'users' || tab === 'subspaces') && <input className="input grow" value={query} placeholder={t('adminSearch')} aria-label={t('adminSearch')} onChange={(e) => setQuery(e.target.value)} style={{ minWidth: 180 }} />}
         </div>
@@ -251,6 +268,9 @@ export function AdminScreen() {
         )}
         {tab === 'users' && <Toggle label={t('adminOnlyPlaying')} checked={onlyPlaying} onChange={setOnlyPlaying} />}
         {error && <Note tone="error">{t(error)}</Note>}
+        {tabs.length === 0 && <span className="small muted">{t('adminLogCantSee')}</span>}
+        {tab === 'staff' && <AdminStaff />}
+        {tab === 'log' && <AdminLog />}
 
         {(tab === 'support' || tab === 'complaints') && (
           <AdminReports key={tab} group={tab} onBan={setBanning} onDeleteSubspace={setDeleting} onChanged={() => void load()} />
@@ -284,24 +304,24 @@ export function AdminScreen() {
                 <Button size="sm" variant="ghost" onClick={() => setHistory(u)}>
                   {t('adminHistory')}
                 </Button>
-                {u.role !== 'admin' && u.id !== backend?.account.id && (
+                {u.role !== 'admin' && u.id !== backend?.account.id && (isAdmin || can('kick') || can('ban')) && (
                   <span className="row-wrap" style={{ gap: 4 }}>
                     {isAdmin && (
                       <Button size="sm" variant="ghost" onClick={() => void act(() => app.adminApi()!.adminSetModerator(u.id, u.role !== 'moderator'))}>
                         {u.role === 'moderator' ? t('adminDemote') : t('adminPromote')}
                       </Button>
                     )}
-                    {u.playingIn.length > 0 && (isAdmin || u.role === 'user') && (
+                    {u.playingIn.length > 0 && can('kick') && (isAdmin || u.role === 'user') && (
                       <Button size="sm" variant="ghost" title={t('adminKickHint')} onClick={() => void act(() => app.adminApi()!.adminKick(u.id))}>
                         {t('adminKick')}
                       </Button>
                     )}
-                    {u.ban ? (
+                    {can('ban') && u.ban ? (
                       <Button size="sm" onClick={() => void act(() => app.adminApi()!.adminUnban(u.id))}>
                         {t('unban')}
                       </Button>
                     ) : (
-                      (isAdmin || u.role === 'user') && (
+                      can('ban') && !u.ban && (isAdmin || u.role === 'user') && (
                         <Button size="sm" className="btn-quiet-danger" onClick={() => setBanning(u)}>
                           {t('adminBan')}
                         </Button>
@@ -335,9 +355,11 @@ export function AdminScreen() {
                 <Button size="sm" variant="ghost" onClick={() => app.requestEnter(s.id, null)}>
                   {t('play')}
                 </Button>
-                <Button size="sm" className="btn-quiet-danger" onClick={() => setDeleting(s)}>
-                  {t('deleteSubspace')}
-                </Button>
+                {can('deleteSubspace') && (
+                  <Button size="sm" className="btn-quiet-danger" onClick={() => setDeleting(s)}>
+                    {t('deleteSubspace')}
+                  </Button>
+                )}
               </div>
             ))}
         </div>}

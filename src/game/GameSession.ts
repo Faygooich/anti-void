@@ -148,6 +148,8 @@ export class GameSession {
   private selfUsername = '';
   /** The site admin: chat commands and the modes they switch on. */
   private admin = false;
+  /** Streamer mode on for the admin: command lines are swallowed instead of reaching the chat. */
+  private hushCommands = false;
   /** Invisibility as the chat last reported it (a note only when it actually changes). */
   private shownHidden = false;
   private lastTrack: string | null = null;
@@ -1325,13 +1327,17 @@ export class GameSession {
 
   sendChat(text: string): void {
     const t = text.trim();
+    if (this.hushCommands && t.startsWith('/')) return;
     const command = this.admin ? parseCommand(t) : null;
     if (command) this.command(command);
     else if (t) this.session.client.sendChat(t);
   }
 
   /** Whether this Матия belongs to the site admin (the account says so; the server checks again). */
-  setAdmin(admin: boolean): void {
+  setAdmin(admin: boolean, hushed = false): void {
+    // Streamer mode: the powers are off and a line starting with "/" is dropped, not said aloud.
+    this.hushCommands = admin && hushed;
+    admin = admin && !hushed;
     this.admin = admin;
     if (!admin) {
       this.setModes([]);

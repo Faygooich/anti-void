@@ -1,3 +1,4 @@
+import { streamerMode } from './streamerMode';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
 import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, ServerBackend, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
@@ -313,7 +314,8 @@ export class AppController {
   /** Staff API, or null for everyone else. */
   adminApi(): ServerBackend | null {
     const b = this.server;
-    return b && b.account.role !== 'user' ? b : null;
+    // In the streamer mode nothing of the staff's side opens.
+    return b && b.account.role !== 'user' && !streamerMode.get() ? b : null;
   }
 
   async adminDeleteSubspace(id: string): Promise<void> {
@@ -325,6 +327,7 @@ export class AppController {
   }
 
   openAdmin(): void {
+    if (streamerMode.get()) return;
     this.screen.set({ name: 'admin' });
   }
 

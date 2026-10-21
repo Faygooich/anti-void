@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { streamerMode } from '../../app/streamerMode';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
 import { CHANGELOG, changelogSeen, markChangelogSeen, type ChangelogEntry } from '../../config/changelog';
 import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
+import { HomeCereteel } from '../home/HomeCereteel';
 import { HomeMatia } from '../home/HomeMatia';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
@@ -152,6 +154,7 @@ export function HomeScreen() {
   const others = useMemo(() => myMatias.filter((m) => m.id !== character?.id), [myMatias, character]);
   const dialog = useStore(app.dialog);
   const backend = useStore(app.backend);
+  const streamer = useStore(streamerMode);
   const latest = CHANGELOG[0]?.id;
   const tutorial = useStore(tutorialRun);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -195,7 +198,7 @@ export function HomeScreen() {
             <>
               <span className="muted">-</span>
               <NickMenu username={backend.account.username} />
-              {backend.account.role !== 'user' && (
+              {backend.account.role !== 'user' && !streamer && (
                 <>
                   <span className="muted">-</span>
                   <button type="button" className="link-btn" onClick={() => app.openAdmin()}>
@@ -217,6 +220,8 @@ export function HomeScreen() {
       )}
       <WhatsNew open={newsOpen} onClose={closeNews} />
       {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
+
+      {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial} />}
 
       <PrefsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 

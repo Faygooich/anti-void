@@ -51,6 +51,7 @@ import { Icon } from '../icons';
 import { openReport } from '../report/reportStore';
 import { PencilLoop } from '../sketch/PencilLoop';
 import { roomIsDark } from '../../game/ambience/AmbienceView';
+import { streamerMode } from '../../app/streamerMode';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
@@ -629,7 +630,9 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     if (!canvas) return;
     const g = new GameSession(canvas, props.session, props.character, app.persistence.assets, arrivalRef.current);
     g.setSelfUsername(app.backend.get()?.account.username ?? '');
-    g.setAdmin(app.backend.get()?.account.role === 'admin');
+    const syncAdmin = () => g.setAdmin(app.backend.get()?.account.role === 'admin', streamerMode.get());
+    syncAdmin();
+    const offStreamer = streamerMode.subscribe(syncAdmin);
     setGame(g);
     app.game = g;
     // A Blinkie was used: the controller carries you through.
@@ -640,6 +643,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     });
     return () => {
       offPortal();
+      offStreamer();
       if (app.game === g) app.game = null;
       g.dispose();
       setGame(null);

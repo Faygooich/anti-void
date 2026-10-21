@@ -17,6 +17,7 @@ import type { Achievement, SubspaceData } from '../src/types/subspace';
 import type { BoardEntry } from '../src/network/authority/RoomAuthority';
 import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
 import type { EarnedAchievement } from '../src/model/profile';
+import { cleanPerms, MODERATOR_PERMS, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -276,7 +277,47 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE INDEX IF NOT EXISTS reports_shelf ON reports(kind, done_ms, created_ms);
 CREATE INDEX IF NOT EXISTS reports_from ON reports(from_id, created_ms);
+CREATE TABLE IF NOT EXISTS staff_perms (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  perms TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at_ms INTEGER NOT NULL,
+  staff_id TEXT NOT NULL,
+  staff_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_name TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  undo TEXT,
+  undone_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at_ms);
 `;
+
+/** How long the staff's action log keeps an entry. */
+export const AUDIT_KEEP_MS = 14 * 24 * 3600_000;
+
+export interface AuditEntry {
+  id: number;
+  at: number;
+  staffId: string;
+  staffName: string;
+  /** What was done: `ban`, `unban`, `kick`, `moderator`, `perms`, `guestbook`, `deleteSubspace`. */
+  action: string;
+  target: string;
+  detail: string;
+  /** Whether the action can still be taken back from the log. */
+  undoable: boolean;
+  undoneAt: number | null;
+}
+
+/** How to take an action back; what's stored in `audit_log.undo`. */
+export type AuditUndo =
+  | { kind: 'unban'; userId: string }
+  | { kind: 'reban'; userId: string; reason: string; until: number | null }
+  | { kind: 'moderator'; userId: string; on: boolean }
+  | { kind: 'perms'; userId: string; perms: StaffPerm[] | null };
 
 /** Columns added after the first release; added to older databases on start. */
 const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
@@ -704,7 +745,72 @@ export class AppDatabase {
   }
 
   setModerator(userId: string, on: boolean): void {
-    this.stmt('UPDATE users SET role = ? WHERE id = ?').run(on ? 'moderator' : 'user', userId);
+    this.tx(() => {
+      this.stmt('UPDATE users SET role = ? WHERE id = ?').run(on ? 'moderator' : 'user', userId);
+      // A new appointment starts from the ready set again.
+      this.stmt('DELETE FROM staff_perms WHERE user_id = ?').run(userId);
+    });
+  }
+
+  // ── staff permissions & the action log ──────────────────────
+  /** What the account may do as staff: the admin everything, a moderator what was set (or the ready set), others nothing. */
+  staffPerms(user: { id: string; role: UserRole }): StaffPerm[] {
+    if (user.role === 'admin') return [...STAFF_PERMS];
+    if (user.role !== 'moderator') return [];
+    return this.storedPerms(user.id) ?? [...MODERATOR_PERMS];
+  }
+
+  /** The switches set for a moderator by hand, or null while they have the ready set. */
+  storedPerms(userId: string): StaffPerm[] | null {
+    const r = this.stmt('SELECT perms FROM staff_perms WHERE user_id = ?').get(userId) as { perms: string } | undefined;
+    if (!r) return null;
+    try {
+      return cleanPerms(JSON.parse(r.perms) as string[]);
+    } catch {
+      return [...MODERATOR_PERMS];
+    }
+  }
+
+  setStaffPerms(userId: string, perms: readonly string[] | null): void {
+    if (perms === null) this.stmt('DELETE FROM staff_perms WHERE user_id = ?').run(userId);
+    else this.stmt('INSERT OR REPLACE INTO staff_perms(user_id, perms) VALUES (?, ?)').run(userId, JSON.stringify(cleanPerms(perms)));
+  }
+
+  /** Every moderator with the switches they have now (the admin is not listed: they have all). */
+  listModerators(): { id: string; username: string; perms: StaffPerm[] }[] {
+    const rows = this.stmt("SELECT id, username FROM users WHERE role = 'moderator' ORDER BY username").all() as { id: string; username: string }[];
+    return rows.filter((r) => !this.admins.includes(r.username)).map((r) => ({ ...r, perms: this.staffPerms({ id: r.id, role: 'moderator' }) }));
+  }
+
+  auditAdd(staff: { id: string; username: string }, action: string, target: string, detail: string, undo: AuditUndo | null = null, nowMs = Date.now()): void {
+    this.stmt('INSERT INTO audit_log(at_ms, staff_id, staff_name, action, target_name, detail, undo) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      nowMs, staff.id, staff.username, action, target, detail.slice(0, 300), undo ? JSON.stringify(undo) : null,
+    );
+  }
+
+  auditList(limit = 200): AuditEntry[] {
+    const rows = this.stmt('SELECT id, at_ms, staff_id, staff_name, action, target_name, detail, undo, undone_ms FROM audit_log ORDER BY id DESC LIMIT ?').all(limit) as {
+      id: number; at_ms: number; staff_id: string; staff_name: string; action: string; target_name: string; detail: string; undo: string | null; undone_ms: number | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id, at: r.at_ms, staffId: r.staff_id, staffName: r.staff_name, action: r.action, target: r.target_name, detail: r.detail,
+      undoable: r.undo !== null && r.undone_ms === null, undoneAt: r.undone_ms,
+    }));
+  }
+
+  /** The way back for an entry that can still be undone, or null. */
+  auditUndoOf(id: number): { action: string; undo: AuditUndo } | null {
+    const r = this.stmt('SELECT action, undo FROM audit_log WHERE id = ? AND undo IS NOT NULL AND undone_ms IS NULL').get(id) as { action: string; undo: string } | undefined;
+    return r ? { action: r.action, undo: JSON.parse(r.undo) as AuditUndo } : null;
+  }
+
+  auditMarkUndone(id: number, nowMs = Date.now()): void {
+    this.stmt('UPDATE audit_log SET undone_ms = ? WHERE id = ?').run(nowMs, id);
+  }
+
+  /** Forgets the entries older than the log keeps. */
+  pruneAudit(nowMs = Date.now()): number {
+    return Number(this.stmt('DELETE FROM audit_log WHERE at_ms < ?').run(nowMs - AUDIT_KEEP_MS).changes);
   }
 
   /** Accounts, the most recently playing first. */

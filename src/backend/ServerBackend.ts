@@ -1,3 +1,4 @@
+import type { StaffPerm } from '../model/staffPerms';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
 import { characterSchema, subspaceSchema } from '../model/schemas';
@@ -18,6 +19,7 @@ export interface ServerUser {
   username: string;
   activeMatiaId: string | null;
   role: Account['role'];
+  perms?: StaffPerm[];
 }
 
 export interface BanInfo {
@@ -51,6 +53,25 @@ export class AuthError extends Error {
   ) {
     super(code);
   }
+}
+
+/** A moderator in the admin's staff list, with what they may do. */
+export interface AdminModerator {
+  id: string;
+  username: string;
+  perms: StaffPerm[];
+}
+
+/** A line of the staff's action log. */
+export interface AuditItem {
+  id: number;
+  at: number;
+  staffName: string;
+  action: string;
+  target: string;
+  detail: string;
+  undoable: boolean;
+  undoneAt: number | null;
 }
 
 /** A row of the admin's player list. */
@@ -175,7 +196,7 @@ export class ServerBackend implements Backend {
     user: ServerUser,
     private readonly assets: AssetStore,
   ) {
-    this.account = { id: user.id, username: user.username, role: user.role ?? 'user' };
+    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}) };
     this.activeId = user.activeMatiaId;
     assets.remote = async (id) => {
       const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);
@@ -454,6 +475,23 @@ export class ServerBackend implements Backend {
 
   async adminBan(userId: string, reason: string, minutes: number | null, ip: boolean): Promise<void> {
     await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/ban`, { reason, minutes, ip });
+  }
+
+  async adminStaff(): Promise<AdminModerator[]> {
+    return (await this.api<{ staff: AdminModerator[] }>('/admin/staff')).staff;
+  }
+
+  /** The switches of one moderator; null puts them back on the ready set. */
+  async adminSetPerms(userId: string, perms: StaffPerm[] | null): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/perms`, { perms });
+  }
+
+  async adminLog(): Promise<AuditItem[]> {
+    return (await this.api<{ log: AuditItem[] }>('/admin/log')).log;
+  }
+
+  async adminUndo(id: number): Promise<void> {
+    await this.accountCall(`/admin/log/${id}/undo`, {});
   }
 
   async adminUnban(userId: string): Promise<void> {
