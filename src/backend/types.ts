@@ -59,9 +59,12 @@ export type BackendErrorCode =
   | 'tooManyMatias'
   | 'roomNotFound'
   | 'forbidden'
+  | 'sanctioned'
   | 'server';
 
 export class BackendError extends Error {
+  /** For `sanctioned`: what the staff has shut, why and until when. */
+  info: { kind: string; reason: string; until: number } | null = null;
   constructor(readonly code: BackendErrorCode) {
     super(code);
   }

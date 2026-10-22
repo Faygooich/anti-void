@@ -58,7 +58,7 @@ export interface ChatLine {
   /** Chat: the message. System: a message key's params are already applied by the UI. */
   text: string;
   /** System lines: which note it is. */
-  system?: 'joined' | 'left' | 'music' | 'muted' | 'chatOff' | 'tooFast' | 'achievement' | AdminNote;
+  system?: 'joined' | 'left' | 'music' | 'muted' | 'staffMuted' | 'chatOff' | 'tooFast' | 'achievement' | AdminNote;
   /** System lines: a second thing they name (an achievement's title). */
   title?: string;
   at: number;

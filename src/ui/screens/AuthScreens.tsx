@@ -3,6 +3,8 @@ import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note, Segmented } from '../primitives/controls';
+import { Dialog } from '../primitives/Dialog';
+import { REPORT_TEXT_MAX } from '../../model/reports';
 import { LangMenu } from '../primitives/LangMenu';
 import { PasswordMeter } from '../primitives/PasswordMeter';
 import { passwordLevel } from '../../model/passwordStrength';
@@ -85,6 +87,9 @@ export function AuthScreen() {
   const [repeat, setRepeat] = useState('');
   const [error, setError] = useState<MessageKey | null>(null);
   const [ban, setBan] = useState<BanInfo | null>(null);
+  // The appeal of the ban: its text while the window is open, null when closed.
+  const [appeal, setAppeal] = useState<string | null>(null);
+  const [appealNote, setAppealNote] = useState<MessageKey | null>(null);
   // The hint the player left for this name: «Подсказка?» shows once it is known, its text on a click.
   const [hint, setHint] = useState<string | null>(null);
   const [hintOpen, setHintOpen] = useState(false);
@@ -166,6 +171,11 @@ export function AuthScreen() {
                     {banUntilText(ban.until, lang, t)}
                   </span>
                 )}
+                {ban && (
+                  <Button size="sm" onClick={() => setAppeal('')}>
+                    {t('appealBtn')}
+                  </Button>
+                )}
               </div>
             </Note>
           )}
@@ -177,6 +187,34 @@ export function AuthScreen() {
           <LangMenu />
         </div>
       </div>
+      <Dialog open={appeal !== null} onClose={() => setAppeal(null)} label={t('appealTitle')} width={400}>
+        <div className="stack">
+          <h2 className="h2">{t('appealTitle')}</h2>
+          <span className="small muted">{t('appealHint')}</span>
+          {appealNote ? (
+            <Note tone={appealNote === 'appealSent' ? 'calm' : 'error'}>{t(appealNote)}</Note>
+          ) : (
+            <textarea className="input" rows={5} maxLength={REPORT_TEXT_MAX} value={appeal ?? ''} autoFocus onChange={(e) => setAppeal(e.target.value)} />
+          )}
+          <div className="row-wrap">
+            {!appealNote && (
+              <Button
+                variant="primary"
+                disabled={!appeal?.trim()}
+                onClick={async () => {
+                  const code = await app.appealBan(username, password, appeal ?? '');
+                  setAppealNote(code === null ? 'appealSent' : code === 'appealUsed' ? 'appealUsed' : 'somethingWrong');
+                }}
+              >
+                {t('appealSend')}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => { setAppeal(null); setAppealNote(null); }}>
+              {t('close')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }

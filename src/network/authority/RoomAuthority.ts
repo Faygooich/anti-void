@@ -128,6 +128,10 @@ export interface AuthorityHooks {
   onPlayersChanged?(count: number): void;
   /** The admin's /sayall: hand it to every running subspace (without it, only this one hears). */
   announceAll?(announcement: Announcement): void;
+  /** The staff's mute on this account (server-wide), or null. */
+  staffMute?(userId: string): { until: number; reason: string } | null;
+  /** Whether the staff has shut this thing for the account right now. */
+  restricted?(userId: string, kind: 'guestbook' | 'drawings' | 'public'): boolean;
   /** The admin's /goto and /pull: find a player in any running subspace (without it, only here). */
   findPlayer?(username: string): FoundPlayer | null;
   /** /pull: let them into the admin's subspace once, and send them there. */
@@ -452,6 +456,12 @@ export class RoomAuthority {
     this.send(s, { type: 'KICKED', reason });
     this.drop(s);
     setTimeout(() => s.link.close(), KICK_CLOSE_DELAY_MS);
+  }
+
+  /** The staff left this player a message: tell their tab to fetch it. */
+  notifyPlayer(playerId: string): void {
+    const s = this.players.get(playerId);
+    if (s) this.send(s, { type: 'NOTICE' });
   }
 
   /** Settings and moderation touch persistent state asynchronously: one at a time, in order. */
@@ -853,6 +863,7 @@ export class RoomAuthority {
       }
     }
     if (patch.name !== undefined && patch.name.trim()) this.room = { ...this.room, name: patch.name.trim().slice(0, 64) };
+    if (patch.access === 'public' && this.access.access !== 'public' && this.hooks.restricted?.(this.access.ownerId, 'public')) return result('forbidden');
     if (patch.access) this.access.access = patch.access;
     if (patch.password !== undefined) this.access.passwordHash = patch.password ? await this.hooks.hashPassword(patch.password) : null;
     if (patch.whitelist) this.access.whitelist = await this.hooks.resolveMembers(patch.whitelist);
@@ -993,6 +1004,8 @@ export class RoomAuthority {
   private chat(session: Session, info: PlayerInfo, raw: string): void {
     if (!this.access.chatEnabled && !this.manages(session)) return this.error(session, 'chatOff');
     if (isMuted(this.access, info.id)) return this.error(session, 'muted');
+    const staffMute = this.hooks.staffMute?.(info.id);
+    if (staffMute) return this.send(session, { type: 'STAFF_MUTED', until: staffMute.until, reason: staffMute.reason });
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, LIMITS.maxChat);
     if (!text) return;
     const t = this.now();
@@ -1015,6 +1028,7 @@ export class RoomAuthority {
     if (!store || !this.access.guestbookEnabled) return result('guestbookOff');
     const text = draft.text.trim();
     if (!text && !draft.drawing) return result('invalid');
+    if (this.hooks.restricted?.(info.id, 'guestbook') || (draft.drawing && this.hooks.restricted?.(info.id, 'drawings'))) return result('forbidden');
     const last = await store.lastPostAt(info.id);
     if (last !== null && this.now() - last < GUESTBOOK_COOLDOWN_MS && !this.manages(session)) return result('tooFast');
     const link = draft.link ? normalizeHandle(draft.link) : null;

@@ -79,6 +79,11 @@ export class RoomRegistry {
         verifyPassword,
         hashPassword,
         resolveMembers: async (names) => this.db.usersByName(names),
+        staffMute: (userId) => {
+          const m = this.db.sanctionActive(userId, 'mute');
+          return m ? { until: m.until, reason: m.reason } : null;
+        },
+        restricted: (userId, kind) => !!this.db.sanctionActive(userId, kind),
         claimHandle: async (handle) => !this.db.handleTaken(handle, id) && this.db.renameHandle(id, handle),
         onAccessChanged: (access, room) => this.db.saveAccess(id, room.name, access),
         onMemberSeen: (m) => this.db.recordVisit(id, m.id),
@@ -179,6 +184,11 @@ export class RoomRegistry {
       for (const userId of live.stays.keys()) out.set(userId, [...(out.get(userId) ?? []), place]);
     }
     return out;
+  }
+
+  /** Tells the account's open tabs that a message from the staff waits for them. */
+  notifyUser(userId: string): void {
+    for (const live of this.rooms.values()) live.authority.notifyPlayer(userId);
   }
 
   /** Staff sent an account out of every subspace it is in; returns how many. */

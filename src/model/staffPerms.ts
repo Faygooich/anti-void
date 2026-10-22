@@ -3,7 +3,7 @@
  * has the "Модератор" set until the admin changes it for that person.
  * In-game chat commands are not here: they stay with the admin.
  */
-export const STAFF_PERMS = ['ban', 'kick', 'deleteSubspace', 'guestbook', 'reportsView', 'reportsHandle', 'supportView', 'usersView'] as const;
+export const STAFF_PERMS = ['ban', 'kick', 'deleteSubspace', 'guestbook', 'reportsView', 'reportsHandle', 'supportView', 'usersView', 'punish'] as const;
 export type StaffPerm = (typeof STAFF_PERMS)[number];
 
 /** The ready set a freshly appointed moderator gets: everything except deleting whole subspaces. */

@@ -228,6 +228,10 @@ export type ServerMessage =
   /** The admin's own state as the authority keeps it: invisible or not. */
   | { type: 'ADMIN_STATE'; hidden: boolean }
   | { type: 'ANNOUNCE'; announcement: Announcement }
+  /** The staff has shut this player's chat: until when (ms) and why. Sent when they try to write. */
+  | { type: 'STAFF_MUTED'; until: number; reason: string }
+  /** The staff left this player a message: ask the server for it now. */
+  | { type: 'NOTICE' }
   | { type: 'ADMIN_RESULT'; result: AdminResult }
   /** The admin's /pull: go there now (a Blinkie without a Blinkie). */
   | ({ type: 'SUMMONED'; by: string } & AdminDestination)
@@ -491,6 +495,8 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
   z.object({ type: z.literal('ADMIN_STATE'), hidden: z.boolean() }),
+  z.object({ type: z.literal('STAFF_MUTED'), until: z.number(), reason: z.string().max(300) }),
+  z.object({ type: z.literal('NOTICE') }),
   z.object({
     type: z.literal('ADMIN_RESULT'),
     result: z.discriminatedUnion('kind', [

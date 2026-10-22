@@ -1,3 +1,4 @@
+import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
 import type { StaffPerm } from '../model/staffPerms';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
@@ -28,7 +29,8 @@ export interface BanInfo {
   until: number | null;
 }
 
-type AuthErrorCode =
+export type AuthErrorCode =
+  | 'appealUsed'
   | 'badUsername'
   | 'weakPassword'
   | 'hintHoldsPassword'
@@ -88,6 +90,8 @@ export interface AdminUser {
   weekMs: number;
   /** Subspaces the account is inside right now. */
   playingIn: AdminPlace[];
+  /** What the staff has shut for this player right now. */
+  sanctions: ActiveSanction[];
 }
 
 /** A subspace in the admin's play info: hidden from moderators when private or behind a password. */
@@ -156,6 +160,20 @@ function authError(body: { error?: string; reason?: unknown; until?: unknown }):
   return new AuthError((body.error as AuthErrorCode | undefined) ?? 'server', ban);
 }
 
+/** A banned player's one appeal: it goes to «Поддержка» marked as an appeal of the ban. */
+export async function sendAppeal(serverUrl: string, username: string, password: string, text: string): Promise<AuthErrorCode | null> {
+  try {
+    const r = await call(`${serverUrl}/api/auth/appeal`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password, text }),
+    });
+    return r.ok ? null : authError(r.body).code;
+  } catch {
+    return 'unreachable';
+  }
+}
+
 /** The password hint a player left, for the login screen; null when there is none (or no such player). */
 export async function fetchPasswordHint(serverUrl: string, username: string): Promise<string | null> {
   const r = await call<{ hint: string | null }>(`${serverUrl}/api/auth/hint?username=${encodeURIComponent(username)}`).catch(() => null);
@@ -211,7 +229,12 @@ export class ServerBackend implements Backend {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
     if (init.body && typeof init.body === 'string') headers['Content-Type'] = 'application/json';
     const r = await call<T>(`${this.url}/api${path}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string> | undefined) } });
-    if (!r.ok) throw new BackendError(errorCode(r.status, r.body.error));
+    if (!r.ok) {
+      const err = new BackendError(errorCode(r.status, r.body.error));
+      const b = r.body as { kind?: unknown; reason?: unknown; until?: unknown };
+      if (err.code === 'sanctioned') err.info = { kind: String(b.kind ?? ''), reason: String(b.reason ?? ''), until: Number(b.until ?? 0) };
+      throw err;
+    }
     return r.body;
   }
 
@@ -414,8 +437,43 @@ export class ServerBackend implements Backend {
   }
 
   /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
-  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[] }> {
+  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; username: string }> {
     return this.api('/me/notices');
+  }
+
+  async noticeSeen(id: string): Promise<void> {
+    await this.api(`/me/notices/${encodeURIComponent(id)}/seen`, { method: 'POST' });
+  }
+
+  /** After the staff took the name away: the new one (the server says if it is taken). */
+  async forcedRename(username: string): Promise<void> {
+    const r = await this.accountCall<{ user: { username: string } }>('/me/username-forced', { username });
+    this.account.username = r.user.username;
+  }
+
+  /** Words the staff has for a player: a warning with a reason that waits for «Понял». */
+  async adminWarn(userId: string, reason: string): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/warn`, { reason });
+  }
+
+  async adminMute(userId: string, reason: string, minutes: number): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/mute`, { reason, minutes });
+  }
+
+  async adminRestrict(userId: string, kind: SanctionKind, reason: string, minutes: number): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/restrict`, { kind, reason, minutes });
+  }
+
+  async adminUnrestrict(userId: string, kind: SanctionKind): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/unrestrict`, { kind });
+  }
+
+  async adminRename(userId: string, reason: string): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/rename`, { reason });
+  }
+
+  async adminReset(userId: string, what: ResetKind, reason: string): Promise<void> {
+    await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/reset`, { what, reason });
   }
 
   async logoutEverywhere(): Promise<void> {
@@ -510,7 +568,7 @@ export class ServerBackend implements Backend {
 }
 
 function errorCode(status: number, error: string | undefined): BackendErrorCode {
-  const known: BackendErrorCode[] = ['handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'unauthorized'];
+  const known: BackendErrorCode[] = ['handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'sanctioned', 'unauthorized'];
   if (error && (known as string[]).includes(error)) return error as BackendErrorCode;
   if (status === 401) return 'unauthorized';
   return 'server';

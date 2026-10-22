@@ -1,3 +1,4 @@
+import { leftText } from '../../timeLeft';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../../app/App';
 import { IS_PAGES } from '../../../config/target';
@@ -78,7 +79,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   };
 
   /** The admin's notes name a mode by its name, and a command by its line from /help. */
-  const systemWho = (l: ChatLine) => (l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.text);
+  const systemWho = (l: ChatLine) => (l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.system === 'staffMuted' ? leftText(Number(l.title) - Date.now(), t) : l.text);
   const adminHelp = (l: ChatLine) =>
     l.system === 'adminHelp' || l.system === 'adminUsage'
       ? t(`adminHelp_${l.text}` as MessageKey, { up: primaryLabel('jump', lang, binds) ?? '-', down: primaryLabel('flyDown', lang, binds) ?? '-' })

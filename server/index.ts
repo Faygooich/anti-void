@@ -247,6 +247,7 @@ setInterval(prunePlays, DAY_MS).unref();
 const pruneAudit = () => {
   try {
     db.pruneAudit();
+    db.pruneSanctions();
   } catch (err) {
     console.error('Pruning the staff log failed:', err);
   }

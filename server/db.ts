@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { ProfileStats } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
-import { profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
+import { emptyProfile, profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
@@ -18,6 +18,7 @@ import type { BoardEntry } from '../src/network/authority/RoomAuthority';
 import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
 import type { EarnedAchievement } from '../src/model/profile';
 import { cleanPerms, MODERATOR_PERMS, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
+import type { ActiveSanction, SanctionKind, StaffNotice } from '../src/model/sanctions';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -293,6 +294,27 @@ CREATE TABLE IF NOT EXISTS audit_log (
   undone_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at_ms);
+CREATE TABLE IF NOT EXISTS sanctions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  until_ms INTEGER NOT NULL,
+  by_name TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  lifted_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS sanctions_user ON sanctions(user_id, kind);
+CREATE TABLE IF NOT EXISTS notices (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  seen_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS notices_user ON notices(user_id, seen_ms);
 `;
 
 /** How long the staff's action log keeps an entry. */
@@ -317,7 +339,9 @@ export type AuditUndo =
   | { kind: 'unban'; userId: string }
   | { kind: 'reban'; userId: string; reason: string; until: number | null }
   | { kind: 'moderator'; userId: string; on: boolean }
-  | { kind: 'perms'; userId: string; perms: StaffPerm[] | null };
+  | { kind: 'perms'; userId: string; perms: StaffPerm[] | null }
+  | { kind: 'lift'; userId: string; sanction: SanctionKind }
+  | { kind: 'profile'; userId: string; profile: ProfileData };
 
 /** Columns added after the first release; added to older databases on start. */
 const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
@@ -326,6 +350,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['subspaces', 'guestbook_enabled', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
   ['users', 'last_ip', 'TEXT'],
+  ['users', 'must_rename', 'INTEGER NOT NULL DEFAULT 0'],
+  ['account_bans', 'appealed', 'INTEGER NOT NULL DEFAULT 0'],
   ['subspaces', 'cover', 'TEXT'],
   ['users', 'password_hint', 'TEXT'],
 ];
@@ -750,6 +776,108 @@ export class AppDatabase {
       // A new appointment starts from the ready set again.
       this.stmt('DELETE FROM staff_perms WHERE user_id = ?').run(userId);
     });
+  }
+
+  // ── sanctions, notices, appeals ─────────────────────────────
+  /** Puts a sanction on the player; one of a kind at a time (a new one replaces the old). */
+  sanctionAdd(userId: string, kind: SanctionKind, reason: string, untilMs: number, byName: string): void {
+    this.tx(() => {
+      this.stmt('UPDATE sanctions SET lifted_ms = ? WHERE user_id = ? AND kind = ? AND lifted_ms IS NULL').run(Date.now(), userId, kind);
+      this.stmt('INSERT INTO sanctions(id, user_id, kind, reason, until_ms, by_name, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        newServerId('x_'), userId, kind, reason, untilMs, byName, Date.now(),
+      );
+    });
+  }
+
+  /** The running sanction of a kind, or null. */
+  sanctionActive(userId: string, kind: SanctionKind, nowMs = Date.now()): ActiveSanction | null {
+    const r = this.stmt('SELECT reason, until_ms FROM sanctions WHERE user_id = ? AND kind = ? AND lifted_ms IS NULL AND until_ms > ? ORDER BY created_ms DESC LIMIT 1').get(userId, kind, nowMs) as
+      | { reason: string; until_ms: number }
+      | undefined;
+    return r ? { kind, reason: r.reason, until: r.until_ms } : null;
+  }
+
+  sanctionsOf(userId: string, nowMs = Date.now()): ActiveSanction[] {
+    const rows = this.stmt('SELECT kind, reason, until_ms FROM sanctions WHERE user_id = ? AND lifted_ms IS NULL AND until_ms > ? ORDER BY created_ms').all(userId, nowMs) as {
+      kind: SanctionKind;
+      reason: string;
+      until_ms: number;
+    }[];
+    return rows.map((r) => ({ kind: r.kind, reason: r.reason, until: r.until_ms }));
+  }
+
+  sanctionLift(userId: string, kind: SanctionKind): void {
+    this.stmt('UPDATE sanctions SET lifted_ms = ? WHERE user_id = ? AND kind = ? AND lifted_ms IS NULL').run(Date.now(), userId, kind);
+  }
+
+  /** A note for the player to read; shown once they are in the game. */
+  noticeAdd(userId: string, kind: StaffNotice['kind'], reason: string, detail = ''): void {
+    this.stmt('INSERT INTO notices(id, user_id, kind, reason, detail, created_ms) VALUES (?, ?, ?, ?, ?, ?)').run(newServerId('n_'), userId, kind, reason.slice(0, 300), detail.slice(0, 300), Date.now());
+  }
+
+  noticesPending(userId: string): StaffNotice[] {
+    const rows = this.stmt('SELECT id, kind, reason, detail, created_ms FROM notices WHERE user_id = ? AND seen_ms IS NULL ORDER BY created_ms LIMIT 20').all(userId) as {
+      id: string;
+      kind: StaffNotice['kind'];
+      reason: string;
+      detail: string;
+      created_ms: number;
+    }[];
+    return rows.map((r) => ({ id: r.id, kind: r.kind, reason: r.reason, detail: r.detail, at: r.created_ms }));
+  }
+
+  noticeSeen(userId: string, id: string): void {
+    this.stmt('UPDATE notices SET seen_ms = ? WHERE id = ? AND user_id = ?').run(Date.now(), id, userId);
+  }
+
+  /** Notes and sanctions older than a month are forgotten. */
+  pruneSanctions(nowMs = Date.now()): void {
+    const cutoff = nowMs - 30 * 24 * 3600_000;
+    this.stmt('DELETE FROM sanctions WHERE until_ms < ? OR lifted_ms < ?').run(cutoff, cutoff);
+    this.stmt('DELETE FROM notices WHERE seen_ms IS NOT NULL AND seen_ms < ?').run(cutoff);
+  }
+
+  mustRename(userId: string): boolean {
+    return !!(this.stmt('SELECT must_rename AS m FROM users WHERE id = ?').get(userId) as { m: number } | undefined)?.m;
+  }
+
+  setMustRename(userId: string, on: boolean): void {
+    this.stmt('UPDATE users SET must_rename = ? WHERE id = ?').run(on ? 1 : 0, userId);
+  }
+
+  /** Whether this ban was already appealed (once per ban). */
+  banAppealed(userId: string): boolean {
+    return !!(this.stmt('SELECT appealed AS a FROM account_bans WHERE user_id = ?').get(userId) as { a: number } | undefined)?.a;
+  }
+
+  markBanAppealed(userId: string): void {
+    this.stmt('UPDATE account_bans SET appealed = 1 WHERE user_id = ?').run(userId);
+  }
+
+  /** The account's name given by hand, as a safe stand-in when the staff takes the name away. */
+  renameToStandIn(userId: string): string {
+    for (;;) {
+      const name = `player${Math.random().toString(36).slice(2, 7)}`;
+      if (this.renameUser(userId, name)) return name;
+    }
+  }
+
+  /** Back to the default look: the pictures or the whole page; returns what it held, for taking back. */
+  resetProfile(userId: string, what: 'avatar' | 'frame' | 'profile'): ProfileData {
+    const before = this.profile(userId);
+    const fresh = emptyProfile();
+    const after = what === 'profile' ? fresh : { ...before, [what]: fresh[what] };
+    this.saveProfile(userId, after);
+    return before;
+  }
+
+  /** The name of the player's active Матия goes back to the plain one. */
+  resetMatiaName(userId: string): boolean {
+    const active = this.activeMatia(userId);
+    if (!active) return false;
+    const next = { ...active, name: 'Матия' };
+    this.saveMatia(userId, next);
+    return true;
   }
 
   // ── staff permissions & the action log ──────────────────────

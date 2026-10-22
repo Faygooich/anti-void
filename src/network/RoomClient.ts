@@ -28,6 +28,10 @@ export interface RoomClientEvents extends Record<string, unknown> {
   kicked: KickReason;
   chat: ChatMessage;
   announce: Announcement;
+  /** The staff shut this player's chat: until when and why. */
+  staffMuted: { until: number; reason: string };
+  /** The staff left a message for this player. */
+  notice: undefined;
   adminResult: AdminResult;
   summoned: AdminDestination & { by: string };
   /** Церетэл drops in (see CERETEEL_VISIT). */
@@ -462,6 +466,12 @@ export class RoomClient {
         break;
       case 'ANNOUNCE':
         this.events.emit('announce', msg.announcement);
+        break;
+      case 'STAFF_MUTED':
+        this.events.emit('staffMuted', { until: msg.until, reason: msg.reason });
+        break;
+      case 'NOTICE':
+        this.events.emit('notice', undefined);
         break;
       case 'CERETEEL_VISIT':
         this.events.emit('cereteelVisit', { x: msg.x, z: msg.z, lift: msg.lift });

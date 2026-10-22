@@ -18,6 +18,7 @@ import { GameScreen } from '../ui/screens/GameScreen';
 import { Button } from '../ui/primitives/controls';
 import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
 import { ReportDialog } from '../ui/report/ReportDialog';
+import { NoticeHost } from '../ui/notices/NoticeHost';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
@@ -121,6 +122,7 @@ export function App() {
             <PortalPasswordDialog />
             <ProfileOverlay />
             <ReportDialog />
+            <NoticeHost />
             <RoomPeekDialog />
             <TutorialStage />
             <EnterLoading />

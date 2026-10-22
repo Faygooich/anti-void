@@ -365,6 +365,8 @@ export class GameSession {
         this.pushChat({ id: m.id, kind: 'chat', name: m.from.name, username: m.from.username, authorId: m.from.id, text: m.text, at: Date.now() });
         this.chatBubble(m.from.id, m.text);
       }),
+      // The staff shut this player's chat: a line says for how long and why (title carries the end, ms).
+      client.events.on('staffMuted', (m) => this.pushChat({ id: `s${++this.chatSeq}`, kind: 'system', system: 'staffMuted', name: '', username: '', authorId: '', text: m.reason, title: String(m.until), at: Date.now() })),
       client.events.on('error', (code) => {
         if (code === 'muted' || code === 'chatOff' || code === 'tooFast') this.system(code, '');
       }),

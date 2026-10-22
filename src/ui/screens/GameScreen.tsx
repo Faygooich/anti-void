@@ -633,6 +633,8 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     const syncAdmin = () => g.setAdmin(app.backend.get()?.account.role === 'admin', streamerMode.get());
     syncAdmin();
     const offStreamer = streamerMode.subscribe(syncAdmin);
+    // The staff left a message: fetch it now, don't wait for the next check.
+    const offNotice = props.session.client.events.on('notice', () => void app.checkNotices());
     setGame(g);
     app.game = g;
     // A Blinkie was used: the controller carries you through.
@@ -644,6 +646,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     return () => {
       offPortal();
       offStreamer();
+      offNotice();
       if (app.game === g) app.game = null;
       g.dispose();
       setGame(null);

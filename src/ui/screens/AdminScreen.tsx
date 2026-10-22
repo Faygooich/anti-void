@@ -10,6 +10,8 @@ import { AtLink, MentionText } from '../links/AtLink';
 import { AdminReports, type ReportPerson } from './AdminReports';
 import { AdminStaff } from './AdminStaff';
 import { AdminLog } from './AdminLog';
+import { PunishDialog } from './PunishDialog';
+import { leftText } from '../timeLeft';
 import type { StaffPerm } from '../../model/staffPerms';
 
 type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log';
@@ -176,6 +178,7 @@ export function AdminScreen() {
   const [history, setHistory] = useState<AdminUser | null>(null);
   const [subspaces, setSubspaces] = useState<AdminSubspace[]>([]);
   const [banning, setBanning] = useState<ReportPerson | null>(null);
+  const [punishing, setPunishing] = useState<AdminUser | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; name: string; handle: string } | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [onlyPlaying, setOnlyPlaying] = useState(false);
@@ -285,6 +288,11 @@ export function AdminScreen() {
                     <UserLink username={u.username} />
                     {u.role !== 'user' && <span className="chip tiny">{t(`staff_${u.role}` as MessageKey)}</span>}
                     {u.ban && <span className="chip tiny" style={{ color: 'var(--calm-error)' }}>{t('adminBanned')}</span>}
+                    {u.sanctions.map((s) => (
+                      <span key={s.kind} className="chip tiny" title={s.reason} style={{ color: 'var(--calm-error)' }}>
+                        {t(`sanction_${s.kind}` as MessageKey)} · {leftText(s.until - now, t)}
+                      </span>
+                    ))}
                   </span>
                   <span className="tiny row" style={{ gap: 6, flexWrap: 'wrap' }}>
                     {u.playingIn.length > 0 ? (
@@ -304,7 +312,7 @@ export function AdminScreen() {
                 <Button size="sm" variant="ghost" onClick={() => setHistory(u)}>
                   {t('adminHistory')}
                 </Button>
-                {u.role !== 'admin' && u.id !== backend?.account.id && (isAdmin || can('kick') || can('ban')) && (
+                {u.role !== 'admin' && u.id !== backend?.account.id && (isAdmin || can('kick') || can('ban') || can('punish')) && (
                   <span className="row-wrap" style={{ gap: 4 }}>
                     {isAdmin && (
                       <Button size="sm" variant="ghost" onClick={() => void act(() => app.adminApi()!.adminSetModerator(u.id, u.role !== 'moderator'))}>
@@ -314,6 +322,11 @@ export function AdminScreen() {
                     {u.playingIn.length > 0 && can('kick') && (isAdmin || u.role === 'user') && (
                       <Button size="sm" variant="ghost" title={t('adminKickHint')} onClick={() => void act(() => app.adminApi()!.adminKick(u.id))}>
                         {t('adminKick')}
+                      </Button>
+                    )}
+                    {can('punish') && (isAdmin || u.role === 'user') && (
+                      <Button size="sm" variant="ghost" onClick={() => setPunishing(u)}>
+                        {t('adminPunish')}
                       </Button>
                     )}
                     {can('ban') && u.ban ? (
@@ -371,6 +384,15 @@ export function AdminScreen() {
         onEnter={(id) => {
           setHistory(null);
           app.requestEnter(id, null);
+        }}
+      />
+      <PunishDialog
+        user={punishing}
+        active={punishing?.sanctions.map((s) => s.kind) ?? []}
+        onClose={() => setPunishing(null)}
+        onDone={() => {
+          setPunishing(null);
+          void load();
         }}
       />
       <BanDialog

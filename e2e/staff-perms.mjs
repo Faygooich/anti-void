@@ -47,7 +47,7 @@ log('the API');
 check((await api(tokens.admin, 'POST', `/admin/users/${ids.mod}/moderator`, { on: true })).status === 200, 'the admin appoints a moderator');
 const me = (await api(tokens.mod, 'GET', '/me')).body.user;
 check(me.perms?.includes('ban') && !me.perms.includes('deleteSubspace'), `a moderator starts on the ready set: ${me.perms}`);
-check((await api(tokens.admin, 'GET', '/me')).body.user.perms.length === 8, 'the admin has all eight');
+check((await api(tokens.admin, 'GET', '/me')).body.user.perms.length === 9, 'the admin has all nine');
 check((await api(tokens.bob, 'GET', '/me')).body.user.perms === undefined, 'a player has none');
 
 check((await api(tokens.mod, 'GET', '/admin/users?q=')).status === 200, 'the moderator sees the player list');

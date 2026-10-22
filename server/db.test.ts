@@ -383,3 +383,42 @@ describe('staff rights and the action log', () => {
     db.close();
   });
 });
+
+describe('sanctions and notices', () => {
+  it('runs a sanction until its time, replaces one of a kind, and lets notices be read once', async () => {
+    const db = new AppDatabase(':memory:');
+    const u = (await db.createUser('player', 'secret-pass'))!;
+    db.sanctionAdd(u.id, 'mute', 'спам', Date.now() + 60_000, 'boss');
+    expect(db.sanctionActive(u.id, 'mute')?.reason).toBe('спам');
+    expect(db.sanctionActive(u.id, 'guestbook')).toBeNull();
+    db.sanctionAdd(u.id, 'mute', 'снова', Date.now() + 60_000, 'boss');
+    expect(db.sanctionsOf(u.id)).toHaveLength(1);
+    expect(db.sanctionsOf(u.id)[0]?.reason).toBe('снова');
+    expect(db.sanctionActive(u.id, 'mute', Date.now() + 120_000)).toBeNull();
+    db.sanctionLift(u.id, 'mute');
+    expect(db.sanctionActive(u.id, 'mute')).toBeNull();
+
+    db.noticeAdd(u.id, 'warning', 'не груби');
+    const [n] = db.noticesPending(u.id);
+    expect(n?.reason).toBe('не груби');
+    db.noticeSeen(u.id, n!.id);
+    expect(db.noticesPending(u.id)).toEqual([]);
+    db.close();
+  });
+
+  it('takes a name away for a stand-in and demands a new one; a ban is appealed once', async () => {
+    const db = new AppDatabase(':memory:');
+    const u = (await db.createUser('rude', 'secret-pass'))!;
+    const stand = db.renameToStandIn(u.id);
+    expect(db.user(u.id)?.username).toBe(stand);
+    db.setMustRename(u.id, true);
+    expect(db.mustRename(u.id)).toBe(true);
+    db.banUser(u.id, 'boss', 'why', null, false);
+    expect(db.banAppealed(u.id)).toBe(false);
+    db.markBanAppealed(u.id);
+    expect(db.banAppealed(u.id)).toBe(true);
+    db.banUser(u.id, 'boss', 'again', null, false);
+    expect(db.banAppealed(u.id)).toBe(false);
+    db.close();
+  });
+});

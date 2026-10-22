@@ -1,6 +1,7 @@
+import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
-import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, ServerBackend, type BanInfo } from '../backend/ServerBackend';
+import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
@@ -77,6 +78,9 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
   ownerAway: 'join_ownerAway',
 };
 
+/** How often the open game asks the server for messages from the staff (a live one is pushed besides). */
+const NOTICE_POLL_MS = 60_000;
+
 export type DialogState = { kind: 'draft' } | null;
 
 export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'done' | 'error') => void;
@@ -125,6 +129,11 @@ function loadSubspaceSort(): SubspaceSort {
 export class AppController {
   readonly screen = new Store<Screen>({ name: 'boot' });
   readonly dialog = new Store<DialogState>(null);
+  /** Messages from the staff waiting for «Понял», oldest first. */
+  readonly staffNotices = new Store<StaffNotice[]>([]);
+  /** The staff took the name away: the player must choose a new one before going on. */
+  readonly mustRename = new Store(false);
+  private noticeTimer: ReturnType<typeof setInterval> | null = null;
   readonly backend = new Store<Backend | null>(null);
   /** The Anti-void server in use (server build). */
   readonly serverUrl = new Store<string | null>(null);
@@ -277,6 +286,12 @@ export class AppController {
   }
 
   /** The hint a player left for this name, for the login screen. */
+  /** A banned player's one appeal (the name and password prove who they are); null when it went. */
+  async appealBan(username: string, password: string, text: string): Promise<AuthErrorCode | null> {
+    const url = this.serverUrl.get();
+    return url ? sendAppeal(url, username, password, text) : 'unreachable';
+  }
+
   passwordHintFor(username: string): Promise<string | null> {
     const url = this.serverUrl.get();
     return url ? fetchPasswordHint(url, username) : Promise.resolve(null);
@@ -347,6 +362,10 @@ export class AppController {
     const url = this.serverUrl.get();
     this.stopRejoin();
     this.roomPasswords.clear();
+    if (this.noticeTimer) clearInterval(this.noticeTimer);
+    this.noticeTimer = null;
+    this.staffNotices.set([]);
+    this.mustRename.set(false);
     await b?.logout();
     if (url) await this.persistence.kv.delete('meta', tokenKey(url));
     this.backend.set(null);
@@ -365,9 +384,43 @@ export class AppController {
     else this.screen.set({ name: 'home' });
     if (this.draft) this.dialog.set({ kind: 'draft' });
     if (backend instanceof ServerBackend) {
-      const notices = await backend.takeNotices().catch(() => null);
-      for (const r of notices?.renamed ?? []) this.notify('handleRenamedNotice', { from: r.from, to: r.to });
+      await this.checkNotices();
+      if (this.noticeTimer) clearInterval(this.noticeTimer);
+      this.noticeTimer = setInterval(() => void this.checkNotices(), NOTICE_POLL_MS);
     }
+  }
+
+  /** Asks the server what waits for the player: moved subspaces, messages from the staff, a name to choose. */
+  async checkNotices(): Promise<void> {
+    const backend = this.server;
+    if (!backend) return;
+    const notices = await backend.takeNotices().catch(() => null);
+    if (!notices) return;
+    for (const r of notices.renamed) this.notify('handleRenamedNotice', { from: r.from, to: r.to });
+    if (notices.username !== backend.account.username) {
+      backend.account.username = notices.username;
+      this.backend.set(backend);
+    }
+    this.mustRename.set(notices.mustRename);
+    const shown = new Set(this.staffNotices.get().map((n) => n.id));
+    const fresh = notices.staff.filter((n) => !shown.has(n.id));
+    if (fresh.length) this.staffNotices.set([...this.staffNotices.get(), ...fresh]);
+  }
+
+  /** «Понял»: the message is read and does not come back. */
+  noticeSeen(id: string): void {
+    this.staffNotices.set(this.staffNotices.get().filter((n) => n.id !== id));
+    void this.server?.noticeSeen(id).catch(() => {});
+  }
+
+  /** The new name after the staff took the old one; the message key of what went wrong, or null. */
+  async forcedRename(username: string): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => (b as ServerBackend).forcedRename(username));
+    if (!error) {
+      this.mustRename.set(false);
+      this.backend.set(this.backend.get());
+    }
+    return error;
   }
 
   private get api(): Backend {
@@ -381,6 +434,11 @@ export class AppController {
     const code = err instanceof BackendError ? err.code : 'server';
     if (code === 'unauthorized' && !IS_PAGES) {
       void this.logout();
+      return;
+    }
+    // The staff shut this thing: say what, until when and why.
+    if (err instanceof BackendError && err.info) {
+      this.notify(`sanctioned_${err.info.kind}` as MessageKey, { until: new Date(err.info.until).toLocaleString(), reason: err.info.reason }, 'error');
       return;
     }
     this.notify(`backend_${code}` as MessageKey, undefined, 'error');

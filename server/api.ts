@@ -13,8 +13,9 @@ import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
-import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
+import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_TEXT_MAX, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
 import { cleanPerms, isStaffPerm, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
+import { isResetKind, isSanctionKind, RESET_KINDS, SANCTION_KINDS, SANCTION_MINUTES, type SanctionKind } from '../src/model/sanctions';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
 import { SERVER } from './config';
@@ -146,6 +147,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (!db.staffPerms(staff).includes(perm)) throw new HttpError(403, 'forbidden');
   };
 
+  /** Refuses with the reason when the staff has shut this thing for the player. */
+  const unlessShut = (userId: string, kind: SanctionKind): void => {
+    const s = db.sanctionActive(userId, kind);
+    if (s) throw new HttpError(403, 'sanctioned', { kind, reason: s.reason, until: s.until });
+  };
+
   /** The account as the client gets it: with what its staff role may do. */
   const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
 
@@ -215,6 +222,18 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { ok: true });
       }
       if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+      // A banned player's one appeal per ban: it lands in «Поддержка» marked as such.
+      if (parts[1] === 'appeal') {
+        const appeal = await readJson(req, credentials.extend({ text: z.string().trim().min(1).max(REPORT_TEXT_MAX) }));
+        const who = await db.checkLogin(normalizeUsername(appeal.username) ?? '', appeal.password);
+        if (!who) throw new HttpError(401, 'badLogin');
+        const ban = db.activeBan(who.id);
+        if (!ban) throw new HttpError(400, 'invalid');
+        if (db.banAppealed(who.id)) throw new HttpError(409, 'appealUsed');
+        db.reportAdd(who, 'support', `[Обжалование бана: ${ban.reason}] ${appeal.text}`, { kind: 'support' }, 'support');
+        db.markBanAppealed(who.id);
+        return send(res, 200, { ok: true });
+      }
       const body = await readJson(req, credentials);
       const username = normalizeUsername(body.username);
       if (!username) throw new HttpError(400, 'badUsername');
@@ -247,6 +266,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'stickers') {
         if (method === 'GET' && parts[2] === 'archive') return send(res, 200, { stickers: db.stickerArchive(user.id) });
         if (method === 'PUT' && !parts[2]) {
+          unlessShut(user.id, 'drawings');
           const changes = await readJson(req, stickerChangesSchema);
           if (!db.applyStickerChanges(user.id, changes)) throw new HttpError(400, 'tooMany');
           return send(res, 200, { stickers: db.stickers(user.id) });
@@ -264,7 +284,23 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         db.saveProfile(user.id, profile);
         return send(res, 200, { profile });
       }
-      if (method === 'GET' && parts[1] === 'notices') return send(res, 200, { renamed: db.takeRenameNotices(user.id) });
+      if (method === 'GET' && parts[1] === 'notices') {
+        return send(res, 200, { renamed: db.takeRenameNotices(user.id), staff: db.noticesPending(user.id), mustRename: db.mustRename(user.id), username: user.username });
+      }
+      if (method === 'POST' && parts[1] === 'notices' && parts[2] && parts[3] === 'seen') {
+        db.noticeSeen(user.id, parts[2]);
+        return send(res, 200, { ok: true });
+      }
+      // The new name a player must choose after the staff took theirs away.
+      if (method === 'POST' && parts[1] === 'username-forced') {
+        if (!db.mustRename(user.id)) throw new HttpError(400, 'invalid');
+        const body = await readJson(req, z.object({ username: z.string().max(64) }));
+        const username = normalizeUsername(body.username);
+        if (!username) throw new HttpError(400, 'badUsername');
+        if (!db.renameUser(user.id, username)) throw new HttpError(409, 'usernameTaken');
+        db.setMustRename(user.id, false);
+        return send(res, 200, { user: withPerms(db.user(user.id)!) });
+      }
       if (method === 'POST' && parts[1] === 'password') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));
@@ -288,6 +324,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       if (method === 'POST' && parts[1] === 'username') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        unlessShut(user.id, 'nick');
         const body = await readJson(req, z.object({ username: z.string().max(64), password: z.string().max(200) }));
         if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
         const username = normalizeUsername(body.username);
@@ -602,7 +639,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'users' && !parts[2] && method === 'GET') {
         need(staff, 'usersView');
         const where = rooms.whereIsEveryone();
-        const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => ({ ...u, playingIn: (where.get(u.id) ?? []).map(place) }));
+        const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => ({ ...u, playingIn: (where.get(u.id) ?? []).map(place), sanctions: db.sanctionsOf(u.id) }));
         // Those playing now come first; the database already put the rest by last play.
         users.sort((a, b) => Number(b.playingIn.length > 0) - Number(a.playingIn.length > 0));
         return send(res, 200, { users, playersOnline: rooms.playersOnline });
@@ -677,6 +714,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           db.banUser(u.userId, staff.id, u.reason, u.until, false);
           rooms.accountBanned(u.userId);
         } else if (u.kind === 'moderator') db.setModerator(u.userId, u.on);
+        else if (u.kind === 'lift') db.sanctionLift(u.userId, u.sanction);
+        else if (u.kind === 'profile') db.saveProfile(u.userId, u.profile);
         else db.setStaffPerms(u.userId, u.perms);
         db.auditMarkUndone(id);
         db.auditAdd(staff, 'undo', `@${who.username}`, found.action);
@@ -709,6 +748,64 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           const was = db.activeBan(target.id);
           db.unbanUser(target.id);
           db.auditAdd(staff, 'unban', `@${target.username}`, was?.reason ?? '', was ? { kind: 'reban', userId: target.id, reason: was.reason, until: was.until } : null);
+          return send(res, 200, { ok: true });
+        }
+        // ── what the staff can put on a player short of a ban ──
+        const reasonBody = z.object({ reason: z.string().trim().min(1).max(300) });
+        if (parts[3] === 'warn') {
+          need(staff, 'punish');
+          const body = await readJson(req, reasonBody);
+          db.noticeAdd(target.id, 'warning', body.reason);
+          rooms.notifyUser(target.id);
+          db.auditAdd(staff, 'warn', `@${target.username}`, body.reason);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'mute' || parts[3] === 'restrict') {
+          need(staff, 'punish');
+          const body = await readJson(req, reasonBody.extend({ kind: z.string().optional(), minutes: z.number().int() }));
+          const kind = parts[3] === 'mute' ? 'mute' : body.kind ?? '';
+          if (!isSanctionKind(kind) || (parts[3] === 'restrict' && kind === 'mute') || !(SANCTION_MINUTES as readonly number[]).includes(body.minutes)) throw new HttpError(400, 'invalid');
+          const until = Date.now() + body.minutes * 60_000;
+          db.sanctionAdd(target.id, kind, body.reason, until, staff.username);
+          // A mute shows itself in the chat; the rest is told once, here, so the player knows what is shut and why.
+          if (kind !== 'mute') {
+            db.noticeAdd(target.id, 'sanction', body.reason, `${kind}|${until}`);
+            rooms.notifyUser(target.id);
+          }
+          db.auditAdd(staff, kind === 'mute' ? 'mute' : 'restrict', `@${target.username}`, `${kind} · ${body.minutes} min · ${body.reason}`, { kind: 'lift', userId: target.id, sanction: kind });
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'unrestrict') {
+          need(staff, 'punish');
+          const body = await readJson(req, z.object({ kind: z.enum(SANCTION_KINDS) }));
+          db.sanctionLift(target.id, body.kind);
+          db.auditAdd(staff, 'unrestrict', `@${target.username}`, body.kind);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'rename') {
+          need(staff, 'punish');
+          const body = await readJson(req, reasonBody);
+          const old = target.username;
+          const fresh = db.renameToStandIn(target.id);
+          db.setMustRename(target.id, true);
+          db.noticeAdd(target.id, 'rename', body.reason, fresh);
+          rooms.notifyUser(target.id);
+          db.auditAdd(staff, 'rename', `@${old}`, `@${fresh} · ${body.reason}`);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[3] === 'reset') {
+          need(staff, 'punish');
+          const body = await readJson(req, reasonBody.extend({ what: z.enum(RESET_KINDS) }));
+          if (!isResetKind(body.what)) throw new HttpError(400, 'invalid');
+          if (body.what === 'matia') {
+            if (!db.resetMatiaName(target.id)) throw new HttpError(404, 'notFound');
+            db.auditAdd(staff, 'reset', `@${target.username}`, `matia · ${body.reason}`);
+          } else {
+            const before = db.resetProfile(target.id, body.what);
+            db.auditAdd(staff, 'reset', `@${target.username}`, `${body.what} · ${body.reason}`, { kind: 'profile', userId: target.id, profile: before });
+          }
+          db.noticeAdd(target.id, 'reset', body.reason, body.what);
+          rooms.notifyUser(target.id);
           return send(res, 200, { ok: true });
         }
         if (parts[3] === 'moderator') {
@@ -752,7 +849,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       const user = requireUser(req);
       if (method === 'POST' && !parts[1]) {
+        unlessShut(user.id, 'guestbook');
         const draft = await readJson(req, guestbookDraft);
+        if (draft.drawing) unlessShut(user.id, 'drawings');
         const text = draft.text.trim();
         if (!text && !draft.drawing) throw new HttpError(400, 'invalid');
         const last = db.guestbookLastPost(HOME_BOOK, user.id);
