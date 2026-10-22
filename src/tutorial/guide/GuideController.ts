@@ -83,6 +83,8 @@ export class GuideController {
   private readonly pos = new THREE.Vector3();
   /** The plate he stands on (null: the page's bottom edge). */
   private floorEl: Element | null = null;
+  /** World y where he hangs in the air (no plate under him), else null. */
+  private airY: number | null = null;
   private facing: 1 | -1 = 1;
   private task: Task | null = null;
   private clip: { def: GuideClip; t: number; done?: () => void } | null = null;
@@ -194,7 +196,7 @@ export class GuideController {
    * was, hanging in the air, until a scene sends him somewhere - he does not drop to the bottom.
    */
   private floorNow(): Floor {
-    if (!this.floorEl) return this.bottom();
+    if (!this.floorEl) return this.airY === null ? this.bottom() : { x0: this.pos.x - 0.1, x1: this.pos.x + 0.1, y: this.airY, el: null };
     const f = this.floorOf(this.floorEl);
     if (f) return f;
     return { x0: this.pos.x - 0.1, x1: this.pos.x + 0.1, y: this.pos.y, el: this.floorEl };
@@ -220,7 +222,32 @@ export class GuideController {
       this.cancel();
       this.pos.copy(p);
       this.floorEl = floor;
+      this.airY = null;
       this.task = { kind: 'poof', stage: 'in', t: 0, to: p, floor, done, resolved: false };
+      this.startClip(clip);
+      this.onPop?.(true);
+      this.shown = true;
+      this.renderer.root.visible = true;
+    });
+  }
+
+  /**
+   * Comes out of a point hanging in the air at a random spot, all of him (cap too) inside the
+   * screen, `margin` px from its edges.
+   */
+  appearInAir(margin = 24, clip: GuideClip = APPEAR): Promise<void> {
+    // His height on the page (the cap over his head: a bit more) and half his width.
+    const h = this.renderer.height * this.scale * 1.2;
+    const w = h * 0.6;
+    const x = margin + w / 2 + Math.random() * Math.max(0, window.innerWidth - 2 * margin - w);
+    const y = margin + h + Math.random() * Math.max(0, window.innerHeight - 2 * margin - h);
+    const p = this.toWorld(x, y);
+    return new Promise((done) => {
+      this.cancel();
+      this.pos.copy(p);
+      this.floorEl = null;
+      this.airY = p.y;
+      this.task = { kind: 'poof', stage: 'in', t: 0, to: p, floor: null, done, resolved: false };
       this.startClip(clip);
       this.onPop?.(true);
       this.shown = true;
