@@ -74,6 +74,13 @@ export const TRIGGERS: { [K in TriggerType]: TriggerHandler<K> } = {
     create: () => ({ type: 'useItem', item: '' }),
     fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: 40 }],
   },
+  itemDropped: {
+    type: 'itemDropped',
+    label: 'trigger_itemDropped',
+    detection: 'server',
+    create: () => ({ type: 'itemDropped', item: '' }),
+    fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: 40 }],
+  },
   arrived: { type: 'arrived', label: 'trigger_arrived', detection: 'server', create: () => ({ type: 'arrived' }), fields: [] },
   roomStart: { type: 'roomStart', label: 'trigger_roomStart', detection: 'server', create: () => ({ type: 'roomStart' }), fields: [] },
   every: {

@@ -1458,6 +1458,34 @@ describe('things and copies over the network', () => {
     expect(owner.client.heldItems.get()).toEqual({});
   });
 
+  it('«Выкинул предмет» fires for the thing thrown off the top of the stack, with whoever threw it', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    const stand = createSpatialObject('Санс', 0, 0);
+    stand.rules.push(
+      { id: 'give', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'giveItem', name: 'хот-дог', image: null, droppable: true, slot: 'head', stack: true }, { type: 'setVar', scope: 'player', name: 'dogs', op: 'add', value: 1 }], cooldown: 0 },
+      { id: 'lost', enabled: true, trigger: { type: 'itemDropped', item: 'хот-дог' }, conditions: [], actions: [{ type: 'setVar', scope: 'player', name: 'dogs', op: 'sub', value: 1 }], cooldown: 0 },
+      { id: 'other', enabled: true, trigger: { type: 'itemDropped', item: 'мяч' }, conditions: [], actions: [{ type: 'setVar', scope: 'subspace', name: 'balls', op: 'add', value: 1 }], cooldown: 0 },
+    );
+    owner.client.createObject(stand);
+    await tick();
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.4, y: 0, z: 0 } } });
+    await tick();
+    for (let i = 0; i < 2; i++) {
+      guest.send({ type: 'INTERACTION', objectId: stand.id, trigger: 'interact' });
+      await tick(300);
+    }
+    expect(owner.client.playerVars.get()['u_guest']?.['dogs']).toBe(2);
+    guest.send({ type: 'DROP_ITEM' });
+    await tick();
+    expect(owner.client.playerVars.get()['u_guest']?.['dogs']).toBe(1);
+    expect(owner.client.state.subspace.variables['balls']).toBeUndefined();
+  });
+
   it('copies appear, vanish when their time is up, never sleep with the room, and stop at the limit', async () => {
     let t = 1_000_000;
     const s = createEmptySubspace('Кафе');

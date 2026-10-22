@@ -643,7 +643,9 @@ export class RoomAuthority {
       case 'DROP_ITEM': {
         // Off the top of a stack, one at a time.
         const held = this.heldItems.get(info.id);
-        if (held?.droppable) this.setItems([[info.id, fromStack(itemStack(held).slice(0, -1))]]);
+        if (!held?.droppable) break;
+        this.setItems([[info.id, fromStack(itemStack(held).slice(0, -1))]]);
+        this.dropped(held.name, this.interactionPlayer(session, info));
         break;
       }
       case 'AS_GUEST':
@@ -1542,6 +1544,18 @@ export class RoomAuthority {
     const events: LogicEvent[] = [];
     for (const object of this.state.subspace.objects) {
       for (const rule of object.rules) if (rule.enabled && rule.trigger.type === trigger) events.push({ objectId: object.id, trigger, ruleId: rule.id, player, depth: 0 });
+    }
+    if (events.length) this.apply(runLogic(this.world(), events, this.clock()), player);
+  }
+
+  /** Rules about a thing thrown away: `player` threw `item` (the top of their stack). */
+  private dropped(item: string, player: InteractionPlayer): void {
+    const events: LogicEvent[] = [];
+    for (const object of this.state.subspace.objects) {
+      for (const rule of object.rules) {
+        const t = rule.trigger;
+        if (rule.enabled && t.type === 'itemDropped' && (!t.item.trim() || t.item.trim() === item)) events.push({ objectId: object.id, trigger: 'itemDropped', ruleId: rule.id, player, depth: 0 });
+      }
     }
     if (events.length) this.apply(runLogic(this.world(), events, this.clock()), player);
   }

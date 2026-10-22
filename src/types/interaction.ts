@@ -41,6 +41,8 @@ export type InteractionTrigger =
   | { type: 'playerLeave' }
   /** A player holding a thing pressed E at the object (`item` "" = any thing). */
   | { type: 'useItem'; item: string }
+  /** A player threw away a thing (key G, «Выкинуть»; `item` "" = any thing). */
+  | { type: 'itemDropped'; item: string }
   /** The object (an NPC) finished walking its route or reached its point. */
   | { type: 'arrived' };
 

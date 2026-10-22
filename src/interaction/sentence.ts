@@ -59,6 +59,8 @@ export function triggerPhrase(tr: InteractionTrigger, w: SentenceWords): string 
       return t('s_varChanged', { name: varName(w, tr.scope, tr.name) });
     case 'useItem':
       return tr.item ? t('s_useItem', { item: quote(tr.item) }) : t('s_useAnyItem');
+    case 'itemDropped':
+      return tr.item ? t('s_itemDropped', { item: quote(tr.item) }) : t('s_dropAnyItem');
     default:
       return t(`s_${tr.type}` as MessageKey);
   }

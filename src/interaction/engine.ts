@@ -17,7 +17,7 @@ import { defKey, objectFloorPosition, type ActionContext, type ConditionContext,
 export const MIN_RULE_COOLDOWN = 0.25;
 
 /** Triggers the room sets off by itself (its clock, players coming and going, variables changing). */
-const SERVER_TRIGGERS: ReadonlySet<TriggerType> = new Set(['roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave']);
+const SERVER_TRIGGERS: ReadonlySet<TriggerType> = new Set(['roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'itemDropped']);
 
 /** How many signals deep a chain may go (A tells B tells C...): past it the signal is dropped and logged. */
 export const MAX_SIGNAL_DEPTH = 8;

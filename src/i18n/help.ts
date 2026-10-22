@@ -187,6 +187,7 @@ const ru = {
   t_playerJoin: { text: 'Кто-то зашёл в комнату.' },
   t_playerLeave: { text: 'Кто-то ушёл из комнаты.' },
   t_useItem: { text: 'Матия с предметом в руке нажала E у объекта. Например, ключ у двери.' },
+  t_itemDropped: { text: 'Игрок выкинул предмет. Например, хот-дог со стопки на голове.' },
   t_arrived: { text: 'NPC или объект дошёл до конца маршрута.' },
   // ── «Если» ──
   c_always: { text: 'Без условий: правило делает «То» каждый раз.' },
@@ -377,6 +378,7 @@ const en: Record<HelpId, HelpEntry> = {
   t_playerJoin: { text: 'Someone came into the room.' },
   t_playerLeave: { text: 'Someone left the room.' },
   t_useItem: { text: 'A Matia holding an item pressed E at the object. For example, a key at a door.' },
+  t_itemDropped: { text: 'A player threw an item away. For example, a hot dog off the stack on their head.' },
   t_arrived: { text: 'An NPC or an object reached the end of its route.' },
   c_always: { text: 'No conditions: the rule does «Then» every time.' },
   c_playerState: { text: 'What the Matia is doing now: standing, walking, sitting and so on.' },

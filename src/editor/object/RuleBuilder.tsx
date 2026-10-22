@@ -74,6 +74,7 @@ const HINTS: Partial<Record<ActionType | ConditionType | TriggerType, MessageKey
   matiaEmote: 'hint_matiaEmote',
   freezePlayer: 'hint_freezePlayer',
   useItem: 'hint_useItem',
+  itemDropped: 'hint_itemDropped',
   giveItem: 'hint_giveItem',
   takeItem: 'hint_takeItem',
   spawnCopy: 'hint_spawnCopy',

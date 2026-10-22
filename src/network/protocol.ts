@@ -289,7 +289,7 @@ const logEntry: z.ZodType<LogEntry> = z.object({
   objectId: pid,
   ruleId: pid.nullable(),
   outcome: z.enum(['fired', 'else', 'failed', 'cooldown', 'busy', 'depth', 'budget', 'resumed', 'far', 'cancelled', 'unreachable']),
-  trigger: z.enum(['click', 'interact', 'touch', 'zone', 'signal', 'chat', 'roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'useItem']),
+  trigger: z.enum(['click', 'interact', 'touch', 'zone', 'signal', 'chat', 'roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'useItem', 'itemDropped']),
   playerId: z.string().max(64),
   depth: z.number().int().min(0).max(64),
   signal: z.string().max(LIMITS.maxSignalName).optional(),

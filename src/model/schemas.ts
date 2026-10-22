@@ -225,6 +225,7 @@ export const triggerSchema: z.ZodType<InteractionTrigger> = z.preprocess(
     z.object({ type: z.literal('playerJoin') }),
     z.object({ type: z.literal('playerLeave') }),
     z.object({ type: z.literal('useItem'), item: z.string().max(LIMITS.maxItemName) }),
+    z.object({ type: z.literal('itemDropped'), item: z.string().max(LIMITS.maxItemName) }),
     z.object({ type: z.literal('arrived') }),
   ]),
 ) as unknown as z.ZodType<InteractionTrigger>;
