@@ -118,6 +118,17 @@ await clickText('Настроить свой вид');
 await sleep(600);
 await clickText('Цвета', '.wl-dialog button');
 await clickText('Ночь', '.pf-palette');
+// The colour of the typed answer, its own (the look's text colour until set).
+const answerSet = await page.evaluate(() => {
+  const input = [...document.querySelectorAll('.wl-dialog .pf-color')].find((e) => e.textContent.includes('Текст ответа'))?.querySelector('input');
+  if (!input) return false;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '#ff3355');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+});
+if (!answerSet) fail('no «Текст ответа» colour in the colours tab');
+await sleep(400);
+await shot('02a-dialog-answer-colour', '.dialog');
 await clickText('Плашки', '.wl-dialog button');
 await clickText('Пиксельные', '.pf-panel-style');
 await clickText('Шрифты', '.wl-dialog button');
@@ -127,7 +138,8 @@ await shot('02-dialog-night-pixel', '.dialog');
 await clickText('Сохранить', '.wl-dialog button');
 await sleep(1200);
 const roomLook = await page.evaluate(`${C}.state.subspace.windowLook`);
-log('room look', JSON.stringify(roomLook?.panels.style), JSON.stringify(roomLook?.fonts));
+log('room look', JSON.stringify(roomLook?.panels.style), JSON.stringify(roomLook?.fonts), roomLook?.answerColor);
+if (roomLook?.answerColor !== '#ff3355') fail('the answer colour was not saved');
 if (roomLook?.panels.style !== 'pixel' || roomLook?.fonts.title !== 'p:press-start-2p') fail('the room look was not saved');
 
 // ── the menu in the room wears it ──
@@ -180,6 +192,10 @@ await page.waitForSelector('.prompt-ask', { timeout: 10000 });
 await sleep(1200);
 const askThemed = await page.evaluate(() => !!document.querySelector('.prompt-card.look-theme .prompt-ask.lt-panel'));
 if (!askThemed) fail('the question does not wear the room look');
+await page.type('.prompt-ask .input', 'Фейга');
+const answerColour = await page.evaluate(() => getComputedStyle(document.querySelector('.prompt-ask .input')).color);
+log('answer colour', answerColour);
+if (answerColour !== 'rgb(255, 51, 85)') fail(`the answer is not in its own colour: ${answerColour}`);
 await shot('05-ask-room-look', '.prompt-card');
 await closePrompt();
 

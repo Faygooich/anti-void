@@ -19,7 +19,7 @@ export type Look = z.infer<typeof lookSchema>;
 
 /** A leaderboard's plate look as its window's: the same background, colours and panels, its fonts for title and rows. */
 export function boardWindowLook(look: Look): WindowLook {
-  return { background: look.background, colors: look.colors, panels: look.panels, fonts: { title: look.font, text: look.rowsFont, buttons: look.rowsFont } };
+  return { background: look.background, colors: look.colors, panels: look.panels, fonts: { title: look.font, text: look.rowsFont, buttons: look.rowsFont }, answerColor: null };
 }
 
 /** The texts of a window that each have a font: its title, its text, its buttons (and the answer field). */
@@ -40,6 +40,8 @@ export const windowLookSchema = z.object({
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
   fonts: windowFontsSchema.default(() => windowFontsSchema.parse({})),
+  /** What the player types into the answer field (null: the look's text colour). */
+  answerColor: z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase()).nullable().default(null),
 });
 export type WindowLook = z.infer<typeof windowLookSchema>;
 

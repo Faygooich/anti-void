@@ -1827,6 +1827,7 @@ export const en: Record<MessageKey, string> = {
   wlFont_title: 'Title',
   wlFont_text: 'Text',
   wlFont_buttons: 'Buttons',
+  wlAnswerColor: 'Answer text',
   wlFontDefault: 'As in the game',
   wlFontDefaultTitle: 'As in the game (Buccaneer)',
   wlAchWindow: 'Achievement card look',

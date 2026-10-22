@@ -8,7 +8,7 @@ import type { CharacterData } from '../../types/character';
 import type { MenuButton } from '../../types/interaction';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
-import { ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
+import { ColorField, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
 import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Dialog } from '../../ui/primitives/Dialog';
@@ -83,6 +83,8 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
   const dirty = target?.kind === 'step' ? draft !== target.look : target?.kind === 'achievement' ? draft !== (target.achievement.look ?? null) : draft !== room;
   // What the card shows: an achievement without its own look wears the room's.
   const cardLook = target?.kind === 'achievement' ? (draft ?? room) : draft;
+  // The answer's colour where a question can wear this look: the room's windows, or a «Спросить игрока» step.
+  const asks = target?.kind === 'room' || (target?.kind === 'step' && target.sample.kind === 'ask');
   return (
     <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640}>
       <div className="stack wl-dialog">
@@ -116,7 +118,16 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
           <>
             <Segmented<Tab> value={tab} onChange={setTab} options={TABS.map((value) => ({ value, label: t(`wlTab_${value}`) }))} />
             <div className="wl-controls scroll">
-              {tab === 'colors' && <ColorsControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
+              {tab === 'colors' && (
+                <div className="stack-sm">
+                  <ColorsControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />
+                  {asks && (
+                    <div className="row-wrap">
+                      <ColorField label={t('wlAnswerColor')} value={draft.answerColor} fallback={draft.colors.text ?? '#2c2a27'} onChange={(v) => setDraft({ ...draft, answerColor: v })} />
+                    </div>
+                  )}
+                </div>
+              )}
               {tab === 'panels' && <PanelControls bare look={draft} onChange={(l: WindowLook) => setDraft(l)} editing={editing} />}
               {tab === 'fonts' && (
                 <div className="stack-sm">

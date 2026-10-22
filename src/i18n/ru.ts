@@ -1844,6 +1844,7 @@ export const ru = {
   wlFont_title: 'Заголовок',
   wlFont_text: 'Текст',
   wlFont_buttons: 'Кнопки',
+  wlAnswerColor: 'Текст ответа',
   wlFontDefault: 'Как в игре',
   wlFontDefaultTitle: 'Как в игре (Buccaneer)',
   wlAchWindow: 'Вид карточки достижения',

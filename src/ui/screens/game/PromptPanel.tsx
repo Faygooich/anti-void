@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useAssetUrl } from '../../../editor/useAssetUrl';
 import { useI18n } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
@@ -190,7 +190,16 @@ function PromptCard(props: { prompt: PromptView; assets: AssetStore; face: strin
           }}
         >
           <span className="prompt-pointer">{face}</span>
-          <input ref={field} className="input grow" value={answer} maxLength={LIMITS.maxAnswer} placeholder={t('askPlaceholder')} aria-label={t('askPlaceholder')} onChange={(e) => setAnswer(e.target.value)} />
+          <input
+            ref={field}
+            className="input grow"
+            style={prompt.look?.answerColor ? ({ '--wl-answer': prompt.look.answerColor } as CSSProperties) : undefined}
+            value={answer}
+            maxLength={LIMITS.maxAnswer}
+            placeholder={t('askPlaceholder')}
+            aria-label={t('askPlaceholder')}
+            onChange={(e) => setAnswer(e.target.value)}
+          />
           <Button type="submit" variant="primary" disabled={!answer.trim()}>
             {t('askSend')}
           </Button>
