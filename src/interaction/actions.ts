@@ -1,6 +1,6 @@
 import { planWalk } from '../model/navgrid';
 import type { MessageKey } from '../i18n/ru';
-import type { ActionType, Audience, Ease, FloorPoint, InteractionAction, ToggleMode } from '../types/interaction';
+import type { ActionType, Audience, Ease, FloorPoint, HeldItem, InteractionAction, ToggleMode } from '../types/interaction';
 import type { StandingObject } from '../types/subspace';
 import { pathAt } from '../model/path';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/subspace';
@@ -8,7 +8,7 @@ import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
 import { normalizeHandle } from '../model/handle';
 import { LIMITS } from '../model/schemas';
-import { applyVarOp, fillText, hasAchievement, heldBy, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
+import { applyVarOp, fillText, fromStack, hasAchievement, heldBy, itemStack, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
 import { varToken } from './substitutions';
 import { newId } from '../utils/random';
@@ -712,14 +712,37 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   giveItem: {
     type: 'giveItem',
     label: 'action_giveItem',
-    create: () => ({ type: 'giveItem', name: 'чашка', image: null, droppable: false }),
+    create: () => ({ type: 'giveItem', name: 'чашка', image: null, droppable: false, slot: 'hand', pixelArt: false }),
     fields: [
       { key: 'name', label: 'field_itemName', kind: 'text', maxLength: LIMITS.maxItemName },
-      { key: 'image', label: 'field_asset', kind: 'asset', accept: 'image' },
+      {
+        key: 'slot',
+        label: 'field_itemSlot',
+        kind: 'select',
+        options: [
+          { value: 'hand', label: 'itemSlot_hand' },
+          { value: 'head', label: 'itemSlot_head' },
+        ],
+      },
+      { key: 'image', label: 'field_asset', kind: 'asset', accept: 'image', pixelKey: 'pixelArt' },
+      { key: 'pixelArt', label: 'pixelArt', kind: 'boolean' },
       { key: 'droppable', label: 'field_droppable', kind: 'boolean' },
+      { key: 'stack', label: 'field_itemStack', kind: 'boolean', whenValue: { slot: 'head' } },
     ],
     execute: (a, ctx) => {
-      if (ctx.player.id) ctx.items.set(ctx.player.id, { name: a.name.trim(), image: a.image, droppable: a.droppable });
+      if (!ctx.player.id) return;
+      const item: HeldItem = {
+        name: a.name.trim(),
+        image: a.image,
+        droppable: a.droppable,
+        ...(a.slot === 'head' ? { onHead: true } : {}),
+        ...(a.pixelArt ? { pixelArt: true } : {}),
+      };
+      // Stacking on the head: on top of what is already worn there; a full stack takes nothing more.
+      const held = heldBy(ctx);
+      const below = a.slot === 'head' && a.stack && held?.onHead ? itemStack(held) : [];
+      if (below.length >= LIMITS.maxItemStack) return;
+      ctx.items.set(ctx.player.id, fromStack([...below, item]));
     },
   },
   takeItem: {
@@ -728,8 +751,11 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'takeItem', item: '' }),
     fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: LIMITS.maxItemName }],
     execute: (a, ctx) => {
-      const held = heldBy(ctx);
-      if (held && (!a.item.trim() || held.name === a.item.trim())) ctx.items.set(ctx.player.id, null);
+      // A name takes the topmost thing of that name out of a stack; no name takes everything.
+      const stack = itemStack(heldBy(ctx));
+      const name = a.item.trim();
+      const i = name ? stack.findLastIndex((s) => s.name === name) : stack.length ? 0 : -1;
+      if (i >= 0) ctx.items.set(ctx.player.id, name ? fromStack(stack.filter((_, j) => j !== i)) : null);
     },
   },
   spawnCopy: {

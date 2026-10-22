@@ -17,6 +17,8 @@ import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
+import { inspectImage } from '../imageValidation';
+import { PIXEL_ART_MAX_SIDE } from '../../model/profile';
 import { Icon } from '../../ui/icons';
 
 type VarKind = 'number' | 'text' | 'bool';
@@ -44,7 +46,8 @@ export function ImagePickField(props: { label: string; value: string | null; ass
   return <AssetField label={props.label} value={props.value} accept="image" assets={props.assets} onChange={props.onChange} />;
 }
 
-function AssetField(props: { label: string; value: string | null; accept: 'image' | 'audio'; assets: AssetStore; onChange(id: string | null): void }) {
+/** `onPixelArt`: told on upload whether the picture is small enough to be pixel art. */
+function AssetField(props: { label: string; value: string | null; accept: 'image' | 'audio'; assets: AssetStore; onChange(id: string | null): void; onPixelArt?(pixel: boolean, id: string): void }) {
   const { t } = useI18n();
   const url = useAssetUrl(props.assets, props.accept === 'image' ? props.value : null);
   const choose = async () => {
@@ -52,8 +55,10 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
     if (file) await take(file);
   };
   const take = async (file: File) => {
+    const info = props.onPixelArt ? await inspectImage(file) : null;
     const meta = await props.assets.importFile(file, file.name, props.accept);
-    props.onChange(meta.id);
+    if (info?.ok) props.onPixelArt!(Math.max(info.width, info.height) <= PIXEL_ART_MAX_SIDE, meta.id);
+    else props.onChange(meta.id);
   };
   return (
     <div className="field">
@@ -157,7 +162,7 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return (
         <Select
           label={label}
-          value={String(current)}
+          value={String(current ?? spec.options[0]?.value)}
           options={spec.options.map((o) => ({ value: o.value, label: 'label' in o ? t(o.label) : o.text }))}
           onChange={set}
         />
@@ -165,7 +170,16 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
     case 'boolean':
       return <Toggle label={label} checked={Boolean(current)} onChange={set} />;
     case 'asset':
-      return <AssetField label={label} value={(current as string | null) ?? null} accept={spec.accept} assets={props.assets} onChange={set} />;
+      return (
+        <AssetField
+          label={label}
+          value={(current as string | null) ?? null}
+          accept={spec.accept}
+          assets={props.assets}
+          onChange={set}
+          onPixelArt={spec.pixelKey && ((pixel, id) => props.onChange({ ...value, [spec.key]: id, [spec.pixelKey!]: pixel }))}
+        />
+      );
     case 'varValue':
       return <VarValueField label={label} value={current as VarValue} onChange={set} />;
     case 'color':

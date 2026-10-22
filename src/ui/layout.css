@@ -2829,6 +2829,14 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   width: 54px;
   height: 54px;
 }
+/* Above and to the left of «Прыжок», out of the thumb's way to it. */
+.touch-drop {
+  width: 66px;
+  height: 66px;
+  margin-bottom: 56px;
+  font-size: var(--text-xs);
+  color: var(--ink);
+}
 .touch-run[aria-pressed='true'] {
   background: var(--accent);
   border-color: var(--accent);

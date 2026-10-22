@@ -61,6 +61,22 @@ describe('things in hands', () => {
     expect(fire([till], guest(null, true)).firedRules).toHaveLength(1);
     expect(fire([till], guest(null, false)).firedRules).toHaveLength(0);
   });
+
+  it('things on the head stack up to 30 when asked; "Забрать" by name pulls one out, "держит" sees all', () => {
+    const hat = (name: string, stack: boolean) => thing([rule({ actions: [{ type: 'giveItem', name, image: null, droppable: true, slot: 'head', stack }] })]);
+    const cap: HeldItem = { name: 'кепка', image: null, droppable: true, onHead: true };
+    expect(fire([hat('шляпа', true)], guest(cap)).items[0]!.item).toEqual({ ...cap, name: 'шляпа', under: [{ name: 'кепка', image: null, droppable: true }] });
+    // Without the switch, or over a thing in the hand, it replaces.
+    expect(fire([hat('шляпа', false)], guest(cap)).items[0]!.item).toEqual({ ...cap, name: 'шляпа' });
+    expect(fire([hat('шляпа', true)], guest(cup)).items[0]!.item).toEqual({ ...cap, name: 'шляпа' });
+    const full: HeldItem = { ...cap, under: Array.from({ length: 29 }, () => ({ name: 'кепка', image: null, droppable: true })) };
+    expect(fire([hat('шляпа', true)], guest(full)).items).toEqual([]);
+    const tall: HeldItem = { ...cap, name: 'шляпа', under: [{ name: 'кепка', image: null, droppable: true }] };
+    const holds = thing([rule({ conditions: [{ type: 'holdsItem', item: 'кепка' }], actions: [{ type: 'takeItem', item: 'кепка' }] })]);
+    expect(fire([holds], guest(tall)).items[0]!.item).toEqual({ ...cap, name: 'шляпа' });
+    const all = thing([rule({ actions: [{ type: 'takeItem', item: '' }] })]);
+    expect(fire([all], guest(tall)).items[0]!.item).toBeNull();
+  });
 });
 
 describe('copies', () => {

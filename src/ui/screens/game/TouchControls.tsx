@@ -61,11 +61,13 @@ function Joystick(props: { game: GameSession }) {
   );
 }
 
-/** Phone controls over the world: the joystick (if chosen), jump, and the run toggle for tap mode. */
+/** Phone controls over the world: the joystick (if chosen), jump, the run toggle for tap mode, and throwing a thing away. */
 export function TouchControls(props: { game: GameSession }) {
   const { t } = useI18n();
   const { game } = props;
   const mode = useStore(touchControls);
+  const items = useStore(game.session.client.heldItems);
+  const droppable = !!items[game.session.client.selfId]?.droppable;
   const [run, setRun] = useState(false);
 
   useEffect(() => game.setTouchRun(run), [game, run]);
@@ -77,6 +79,11 @@ export function TouchControls(props: { game: GameSession }) {
         {mode === 'tap' && (
           <button type="button" className="touch-btn touch-run" aria-pressed={run} onClick={() => setRun(!run)}>
             {t('touchRun')}
+          </button>
+        )}
+        {droppable && (
+          <button type="button" className="touch-btn touch-drop float-in" onClick={() => game.dropItem()}>
+            {t('touchDrop')}
           </button>
         )}
         <button

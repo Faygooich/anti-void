@@ -21,7 +21,8 @@ export type FieldSpec<T> = {
   | { kind: 'number'; min: number; max: number; step: number }
   | { kind: 'select'; options: readonly SelectOption[] }
   | { kind: 'boolean' }
-  | { kind: 'asset'; accept: 'image' | 'audio' }
+  /** `pixelKey`: a switch of the same step set on upload when the picture is small enough to be pixel art. */
+  | { kind: 'asset'; accept: 'image' | 'audio'; pixelKey?: Extract<keyof T, string> }
   | { kind: 'varValue' }
   /** `auto`: the value may be null, shown as a switch with this label (the sky's colour, the kind's own...). */
   | { kind: 'color'; auto?: MessageKey }

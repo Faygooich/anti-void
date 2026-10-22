@@ -92,13 +92,25 @@ export interface VarRef {
 /** `crew`: on the subspace's list of staff (a barista behind the counter). */
 export type PlayerStateKind = 'moving' | 'standing' | 'owner' | 'guest' | 'crew';
 
-/** A thing a Матия holds in its hand: one at a time; gone when it leaves the subspace. */
+/** A thing a Матия holds in its hand or wears on its head: one at a time; gone when it leaves the subspace. */
 export interface HeldItem {
   name: string;
   image: AssetId | null;
   /** The player may throw it away themselves (key G). */
   droppable: boolean;
+  /** Worn on the head instead of held in the hand. */
+  onHead?: boolean;
+  /** The picture is pixel art: kept sharp. */
+  pixelArt?: boolean;
+  /** On the head, stacked: the things under this one, the lowest first (this one is the top). */
+  under?: WornItem[];
 }
+
+/** One thing of a stack on the head, under its top. */
+export type WornItem = Pick<HeldItem, 'name' | 'image' | 'droppable' | 'pixelArt'>;
+
+/** Where "Дать предмет" puts the thing. */
+export type ItemSlot = 'hand' | 'head';
 
 type ConditionBody =
   | { type: 'always' }
@@ -231,8 +243,11 @@ type ActionBody =
   | { type: 'hideHud'; key: string; audience: Audience }
   /** Switches the object's looping sound on or off. */
   | { type: 'setLoopSound'; mode: ToggleMode }
-  /** Puts a thing in the hand (instead of whatever was there). */
-  | { type: 'giveItem'; name: string; image: AssetId | null; droppable: boolean }
+  /**
+   * Puts a thing in the hand or on the head (instead of whatever was there); older steps: the hand.
+   * `stack`: on the head, it goes on top of the things already there (up to LIMITS.maxItemStack).
+   */
+  | { type: 'giveItem'; name: string; image: AssetId | null; droppable: boolean; slot?: ItemSlot; pixelArt?: boolean; stack?: boolean }
   /** Takes the thing out of the hand (`item` "" = whatever it is; otherwise only that one). */
   | { type: 'takeItem'; item: string }
   /**

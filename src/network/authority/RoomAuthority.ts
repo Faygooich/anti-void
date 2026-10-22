@@ -3,7 +3,7 @@ import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes }
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import { MOVEMENT } from '../../config/player';
-import { defKey, moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
+import { defKey, fromStack, itemStack, moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
 import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
@@ -641,8 +641,9 @@ export class RoomAuthority {
         this.answer(session, info, msg.id, msg.choice, msg.text);
         break;
       case 'DROP_ITEM': {
+        // Off the top of a stack, one at a time.
         const held = this.heldItems.get(info.id);
-        if (held?.droppable) this.setItems([[info.id, null]]);
+        if (held?.droppable) this.setItems([[info.id, fromStack(itemStack(held).slice(0, -1))]]);
         break;
       }
       case 'AS_GUEST':

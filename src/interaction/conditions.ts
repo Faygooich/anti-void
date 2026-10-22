@@ -1,6 +1,6 @@
 import type { MessageKey } from '../i18n/ru';
 import type { ConditionType, InteractionCondition } from '../types/interaction';
-import { compareValues, hasAchievement, heldBy, readVar, type ConditionContext } from './context';
+import { compareValues, hasAchievement, heldBy, itemStack, readVar, type ConditionContext } from './context';
 import { VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
 
 type ConditionOf<T extends ConditionType> = Extract<InteractionCondition, { type: T }>;
@@ -37,8 +37,8 @@ export const CONDITIONS: { [K in ConditionType]: ConditionHandler<K> } = {
     create: () => ({ type: 'holdsItem', item: '' }),
     fields: [{ key: 'item', label: 'field_itemName', kind: 'text', maxLength: 40 }],
     evaluate: (c, ctx) => {
-      const held = heldBy(ctx);
-      return !!held && (!c.item.trim() || held.name === c.item.trim());
+      const stack = itemStack(heldBy(ctx));
+      return !!stack.length && (!c.item.trim() || stack.some((s) => s.name === c.item.trim()));
     },
   },
   chance: {

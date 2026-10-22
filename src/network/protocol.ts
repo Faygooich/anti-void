@@ -262,6 +262,7 @@ export interface ChunkHeader {
 }
 
 const pid = z.string().min(1).max(64);
+const wornItem = z.object({ name: z.string().max(LIMITS.maxItemName), image: z.string().regex(/^[0-9a-f]{64}$/).nullable(), droppable: z.boolean(), pixelArt: z.boolean().optional() });
 const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
   z.object({
     id: z.string().min(1).max(40),
@@ -480,7 +481,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('PROMPT'), prompt: promptView.nullable() }),
   z.object({ type: z.literal('PLAYER_VARS'), players: z.record(pid, z.record(z.string().max(LIMITS.maxVarName), varValueSchema)), replace: z.boolean().optional() }),
   z.object({ type: z.literal('AS_GUEST'), on: z.boolean() }),
-  z.object({ type: z.literal('PLAYER_ITEMS'), items: z.record(pid, z.object({ name: z.string().max(LIMITS.maxItemName), image: z.string().regex(/^[0-9a-f]{64}$/).nullable(), droppable: z.boolean() })) }),
+  z.object({ type: z.literal('PLAYER_ITEMS'), items: z.record(pid, wornItem.extend({ onHead: z.boolean().optional(), under: z.array(wornItem).max(LIMITS.maxItemStack).optional() })) }),
   z.object({ type: z.literal('LOGIC_WAITS'), waits: z.array(z.object({ objectId: pid, ruleId: pid, at: z.number() })).max(LOG_BATCH) }),
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),

@@ -39,6 +39,8 @@ export const LIMITS = {
   maxMenuButtons: 6,
   maxRepeat: 20,
   maxItemName: 40,
+  /** Things in one stack on a Матия's head. */
+  maxItemStack: 30,
   maxAchievements: 50,
   maxAchievementName: 60,
   maxAchievementText: 200,
@@ -358,7 +360,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   }),
   z.object({ type: z.literal('hideHud'), key: z.string().max(LIMITS.maxHudKey), audience, ...addressed }),
   z.object({ type: z.literal('setLoopSound'), mode: toggleMode, ...addressed }),
-  z.object({ type: z.literal('giveItem'), name: z.string().max(LIMITS.maxItemName), image: assetId.nullable(), droppable: z.boolean(), ...addressed }),
+  z.object({ type: z.literal('giveItem'), name: z.string().max(LIMITS.maxItemName), image: assetId.nullable(), droppable: z.boolean(), slot: z.enum(['hand', 'head']).optional(), pixelArt: z.boolean().optional(), stack: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('takeItem'), item: z.string().max(LIMITS.maxItemName), ...addressed }),
   z.object({ type: z.literal('spawnCopy'), template: z.string().max(64), relative: z.boolean(), x: coord, y: coord, z: coord, minutes: finite(0.1, 1440), ...addressed }),
   z.object({ type: z.literal('deleteCopy'), ...addressed }),

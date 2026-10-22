@@ -96,6 +96,21 @@ export function heldBy(ctx: ConditionContext, player: InteractionPlayer = ctx.pl
   return player.item ?? null;
 }
 
+/** The things a Матия holds or wears, the lowest first (the top one is what it "holds"). */
+export function itemStack(item: HeldItem | null): HeldItem[] {
+  if (!item) return [];
+  const { under, ...top } = item;
+  return [...(under ?? []).map((w) => ({ ...w, onHead: true })), top];
+}
+
+/** A stack (the lowest first) back as what the Матия holds: its top with the rest under it. */
+export function fromStack(stack: HeldItem[]): HeldItem | null {
+  const top = stack[stack.length - 1];
+  if (!top) return null;
+  const under = stack.slice(0, -1).map(({ name, image, droppable, pixelArt }) => ({ name, image, droppable, ...(pixelArt ? { pixelArt } : {}) }));
+  return { ...top, ...(under.length ? { under } : {}) };
+}
+
 /** Whether the player has the achievement, counting what this run already gave. */
 export function hasAchievement(ctx: ConditionContext, id: string, player: InteractionPlayer = ctx.player): boolean {
   if (player.achievements?.includes(id)) return true;

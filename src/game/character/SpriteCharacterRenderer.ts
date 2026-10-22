@@ -7,6 +7,7 @@ import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
+import type { HeldItem } from '../../types/interaction';
 import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
@@ -25,6 +26,19 @@ const LAYER_DEPTH = 0.02;
 const TIE_DEPTH = 0.0025;
 /** A thing held in the hand is this many heads tall. */
 const HELD_SIZE = 0.75;
+/** A thing worn on the head fits into this many head widths and heights... */
+const WORN_W = 0.95;
+const WORN_H = 0.9;
+/** ...and stands on this point of the head (0 = its centre, 0.5 = its top), sinking into the crown. */
+const WORN_SEAT = 0.28;
+/** In a stack each thing sinks this much of its height into the one below. */
+const WORN_OVERLAP = 0.1;
+
+/** A loaded picture's width to height (1 until it loads). */
+function aspectOf(texture: SpriteTexture): number {
+  const img = texture.texture.image as { width?: number; height?: number } | undefined;
+  return img?.width && img.height ? img.width / img.height : 1;
+}
 /** Two Матии standing in one spot get slightly different depths, so they never flicker. */
 const INSTANCE_DEPTH_JITTER = 0.03;
 /** Part layers run -MAX_LAYER..MAX_LAYER (see the character schema). */
@@ -118,7 +132,9 @@ export class SpriteCharacterRenderer {
   /** Temperament numbers shown instead of the Матия's own (see setProfileOverride). */
   private profileOverride: AnimationProfile | null = null;
   /** The thing in the right hand: a picture at the hand, drawn just over the arm. */
-  private held: { assetId: string | null; mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; texture: SpriteTexture; unsub: () => void } | null = null;
+  /** Top of the things worn on the head, in world units above the feet (0 = none). */
+  private wornTop = 0;
+  private held: { key: string; onHead: boolean; parts: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; texture: SpriteTexture; unsub: () => void }[] } | null = null;
 
   constructor(
     private readonly textures: TextureCache,
@@ -179,6 +195,11 @@ export class SpriteCharacterRenderer {
   /** Top of the head in world units above the feet (for name labels and camera occlusion). */
   get height(): number {
     return this.layoutCache.totalHeight * this.character.proportions.height * this.root.scale.y;
+  }
+
+  /** Where the name and chat lines float: over the head, or over the things stacked on it. */
+  get labelHeight(): number {
+    return Math.max(this.height, this.wornTop);
   }
 
   /** The admin's /size: the whole figure, shadow and effects included, `k` times bigger. */
@@ -453,45 +474,85 @@ export class SpriteCharacterRenderer {
     };
   }
 
-  /** Puts a thing in the right hand (its picture; null = a plain one), or takes it away (`undefined`). */
-  setHeldItem(item: { image: string | null } | undefined): void {
-    const assetId = item ? item.image : undefined;
-    if (this.held && item && this.held.assetId === assetId) return;
+  /**
+   * Puts a thing in the right hand or on the head (its picture; null = a plain one), or takes it
+   * away (`undefined`). Things `under` it on the head stand in a stack, the top one last.
+   */
+  setHeldItem(item: HeldItem | undefined): void {
+    const stack = item ? [...(item.under ?? []), item] : [];
+    const key = item ? `${!!item.onHead}|${stack.map((s) => `${s.image}:${!!s.pixelArt}`).join(',')}` : '';
+    if (this.held && item && this.held.key === key) return;
     if (this.held) {
-      this.held.unsub();
-      this.held.texture.release();
-      this.held.mesh.geometry.dispose();
-      this.held.mesh.material.dispose();
-      this.held.mesh.removeFromParent();
+      for (const part of this.held.parts) {
+        part.unsub();
+        part.texture.release();
+        part.mesh.geometry.dispose();
+        part.mesh.material.dispose();
+        part.mesh.removeFromParent();
+      }
       this.held = null;
     }
-    this.animator.setHolding(!!item);
+    this.animator.setHolding(!!item && !item.onHead);
     if (!item) return;
-    const texture = this.textures.acquire(item.image, false, 'thing', 64, 64);
-    const mesh = new THREE.Mesh(createSpriteGeometry(0.5, 0.15), createSpriteMaterial(texture.texture));
-    mesh.material.alphaTest = 0.02;
-    this.lift.add(mesh);
-    const held = { assetId: item.image, mesh, texture, unsub: () => {} };
-    held.unsub = texture.onChange((t) => {
-      mesh.material.map = t;
-      mesh.material.needsUpdate = true;
+    const parts = stack.map((s) => {
+      const texture = this.textures.acquire(s.image, !!s.pixelArt, 'thing', 64, 64);
+      const mesh = new THREE.Mesh(createSpriteGeometry(0.5, 0.15), createSpriteMaterial(texture.texture));
+      mesh.material.alphaTest = 0.02;
+      this.lift.add(mesh);
+      const unsub = texture.onChange((t) => {
+        mesh.material.map = t;
+        mesh.material.needsUpdate = true;
+      });
+      return { mesh, texture, unsub };
     });
-    this.held = held;
+    this.held = { key, onHead: !!item.onHead, parts };
   }
 
   /** The thing in the hand follows the hand's tip, upright, a head's height tall, over the arm. */
   private placeHeld(): void {
     const held = this.held;
+    this.wornTop = 0;
     if (!held) return;
+    if (held.onHead) return this.placeWorn(held.parts);
+    const { mesh, texture } = held.parts[0]!;
+    mesh.rotation.z = 0;
     const arm = this.nodes.rightArm;
     const tip = this.lift.worldToLocal(this.handles().handR);
-    const img = held.texture.texture.image as { width?: number; height?: number } | undefined;
-    const aspect = img?.width && img.height ? img.width / img.height : 1;
     const h = this.rig.head.h * HELD_SIZE;
-    held.mesh.scale.set(h * aspect, h, 1);
-    held.mesh.position.set(tip.x, tip.y - h * 0.15, arm.mesh.position.z + TIE_DEPTH * 0.5);
-    held.mesh.renderOrder = arm.mesh.renderOrder + 0.0001;
-    held.mesh.visible = arm.mesh.visible;
+    mesh.scale.set(h * aspectOf(texture), h, 1);
+    mesh.position.set(tip.x, tip.y - h * 0.15, arm.mesh.position.z + TIE_DEPTH * 0.5);
+    mesh.renderOrder = arm.mesh.renderOrder + 0.0001;
+    mesh.visible = arm.mesh.visible;
+  }
+
+  /**
+   * Things on the head stand on its crown, each on the one below, tilt with it, and are drawn over
+   * the head and the hat, every one over the one under it.
+   */
+  private placeWorn(parts: { mesh: THREE.Mesh; texture: SpriteTexture }[]): void {
+    const n = this.nodes;
+    const rig = this.rig;
+    const joint = this.layoutCache.parts.head.joint;
+    const at = (up: number) => this.lift.worldToLocal(n.head.joint.localToWorld(new THREE.Vector3(rig.head.x - joint.x, rig.head.y - joint.y + up, 0)));
+    const seat = at(rig.head.h * WORN_SEAT);
+    const dir = at(rig.head.h * (WORN_SEAT + 1)).sub(seat).normalize();
+    const angle = Math.atan2(dir.y, dir.x) - Math.PI / 2;
+    const top = n.hat.mesh.visible && n.hat.mesh.renderOrder > n.head.mesh.renderOrder ? n.hat.mesh : n.head.mesh;
+    let rise = 0;
+    parts.forEach(({ mesh, texture }, i) => {
+      const aspect = aspectOf(texture);
+      const h = Math.min(rig.head.h * WORN_H, (rig.head.w * WORN_W) / aspect);
+      mesh.scale.set(h * aspect, h, 1);
+      // The geometry's pivot is 15% up from its bottom edge.
+      const up = rise + h * 0.15;
+      mesh.position.set(seat.x + dir.x * up, seat.y + dir.y * up, top.position.z + (TIE_DEPTH * 0.5 * (i + 1)) / parts.length);
+      mesh.rotation.z = angle;
+      mesh.renderOrder = top.renderOrder + 0.00001 * (i + 1);
+      mesh.visible = n.head.mesh.visible;
+      rise += h * (1 - WORN_OVERLAP);
+    });
+    const peak = new THREE.Vector3(seat.x + dir.x * rise, seat.y + dir.y * rise, 0);
+    this.wornTop = this.lift.localToWorld(peak).y - this.root.getWorldPosition(new THREE.Vector3()).y;
   }
 
   get emote(): EmoteId | null {

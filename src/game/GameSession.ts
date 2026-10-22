@@ -904,13 +904,13 @@ export class GameSession {
       else this.stores.anchors.set(`obj:${id}`, 0, 0, false);
     }
     const selfId = this.session.client.selfId;
-    this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + LABEL_LIFT, this.player.z), `player:${selfId}`);
+    this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.labelHeight + LABEL_LIFT, this.player.z), `player:${selfId}`);
     // Your own name and speech bubble would hang right in front of your eyes.
     const selfHidden = !this.avatar.root.visible;
     if (selfHidden) this.stores.anchors.set(`player:${selfId}`, 0, 0, false);
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer.root.position;
-      this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + LABEL_LIFT, r.z), `player:${a.info.id}`);
+      this.project(new THREE.Vector3(r.x, r.y + a.renderer.labelHeight + LABEL_LIFT, r.z), `player:${a.info.id}`);
     }
     for (const n of this.stores.npcNames.get()) {
       if (this.objects.npcHead(n.id, this.tmp)) this.project(this.tmp.setY(this.tmp.y + LABEL_LIFT), `npc:${n.id}`);
@@ -922,12 +922,12 @@ export class GameSession {
         const id = b.anchor.slice('chat:'.length);
         if (id === selfId) {
           if (selfHidden) this.stores.anchors.set(b.anchor, 0, 0, false);
-          else this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.height + CHAT_LIFT, this.player.z), b.anchor);
+          else this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.labelHeight + CHAT_LIFT, this.player.z), b.anchor);
         }
         const a = this.remotes.avatars.get(id);
         if (a) {
           const r = a.renderer.root.position;
-          this.project(new THREE.Vector3(r.x, r.y + a.renderer.height + CHAT_LIFT, r.z), b.anchor);
+          this.project(new THREE.Vector3(r.x, r.y + a.renderer.labelHeight + CHAT_LIFT, r.z), b.anchor);
         }
         continue;
       }
