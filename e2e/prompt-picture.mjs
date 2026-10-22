@@ -132,7 +132,9 @@ const ids = await page.evaluate(async () => {
   const counter = m.createSpatialObject('Стойка', -1.5, -1);
   counter.id = 'o_counter';
   counter.rules = [
-    { id: 'menu', enabled: true, trigger: { type: 'interact' }, conditions: [], cooldown: 0, actions: [{ type: 'showMenu', title: 'Кофейня', text: 'Что будешь?', image: menuPic, buttons: [{ label: 'Кофе', price: '', image: null, signal: 'кофе' }, { label: 'Ничего', price: '', image: null, signal: '' }] }] },
+    { id: 'menu', enabled: true, trigger: { type: 'interact' }, conditions: [], cooldown: 0, actions: [{ type: 'showMenu', title: 'Кофейня', text: 'Что будешь?', image: menuPic, buttons: [{ label: 'Кофе', price: '', image: null, signal: 'кофе' }, { label: 'Ничего', price: '', image: null, signal: '' }, { label: 'Ещё', price: '', image: null, signal: 'ещё' }] }] },
+    // The same picture in the next menu: it must not blink between them.
+    { id: 'more', enabled: true, trigger: { type: 'signal', name: 'ещё' }, conditions: [], cooldown: 0, actions: [{ type: 'showMenu', title: 'Кофейня', text: 'А ещё?', image: menuPic, buttons: [{ label: 'Хватит', price: '', image: null, signal: '' }] }] },
     { id: 'ask', enabled: true, trigger: { type: 'signal', name: 'кофе' }, conditions: [], cooldown: 0, actions: [{ type: 'askPlayer', text: 'Как тебя зовут?', scope: 'player', name: 'имя', signal: '', image: askPic }] },
   ];
   client.createObject(counter);
@@ -174,10 +176,42 @@ else if (!v.picture.above) fail('the picture is not above the card');
 pictureOf = v.picture?.src;
 await shot('01-menu');
 await press('Escape');
-await sleep(500);
+await sleep(150);
 v = await view();
 if (v.card || v.picture) fail(`Esc left something: ${JSON.stringify(v)}`);
 await shot('02-menu-closed');
+
+// Menu → «Ещё» → a menu with the same picture: the very same picture element stays all along.
+await interact('o_counter');
+await page.evaluate(() => {
+  const pic = document.querySelector('.prompt-picture');
+  pic.dataset.mark = '1';
+  window.__picGaps = 0;
+  window.__picWatch = true;
+  const tick = () => {
+    const p = document.querySelector('.prompt-picture');
+    if (!p || p.dataset.mark !== '1' || !p.getAttribute('src')) window.__picGaps++;
+    if (window.__picWatch) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+});
+await press('ArrowDown');
+await press('ArrowDown');
+await press('Enter');
+await sleep(1500);
+const chain = await page.evaluate(() => {
+  window.__picWatch = false;
+  return { gaps: window.__picGaps, text: document.querySelector('.prompt-text')?.textContent ?? '', same: document.querySelector('.prompt-picture')?.dataset.mark === '1' };
+});
+log('chain', JSON.stringify(chain));
+if (chain.text !== 'А ещё?') fail('no second menu');
+if (chain.gaps || !chain.same) fail('the picture blinked between two menus with it');
+await shot('02b-next-menu');
+// A button that leads nowhere: the picture waits a moment, then goes.
+await press('Enter');
+await sleep(1200);
+v = await view();
+if (v.card || v.picture) fail(`a dead-end button left something: ${JSON.stringify(v)}`);
 
 // Menu → «Кофе» → the question with its own picture.
 await interact('o_counter');
@@ -191,7 +225,7 @@ else if (v.picture.src === pictureOf) fail('the question shows the menu picture'
 await shot('03-ask');
 await page.keyboard.type('Фейга');
 await page.keyboard.press('Enter');
-await sleep(800);
+await sleep(1200);
 v = await view();
 if (v.card || v.picture) fail(`the answer left something: ${JSON.stringify(v)}`);
 

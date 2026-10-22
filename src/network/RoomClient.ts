@@ -411,6 +411,7 @@ export class RoomClient {
         break;
       case 'PROMPT':
         for (const b of msg.prompt?.kind === 'menu' ? msg.prompt.buttons : []) if (b.image) void this.fetchAssets([b.image]);
+        if (msg.prompt?.image) void this.fetchAssets([msg.prompt.image]);
         this.prompt.set(msg.prompt);
         break;
       case 'PLAYER_VARS':

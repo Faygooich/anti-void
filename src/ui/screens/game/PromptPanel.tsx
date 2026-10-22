@@ -70,6 +70,8 @@ function useTyped(text: string, on: boolean): { shown: string; done: boolean; al
   return { shown: text.slice(0, count), done: count >= text.length, all };
 }
 const BACK = ['Escape'];
+/** How long the picture waits after an answer for the next window (it may carry the same picture). */
+const PICTURE_HOLD = 700;
 
 /**
  * A rule's menu or question: a card at the bottom of the screen in the interface's own look. The
@@ -79,11 +81,39 @@ const BACK = ['Escape'];
 export function PromptPanel(props: { client: RoomClient; assets: AssetStore; character: CharacterData }) {
   const prompt = useStore(props.client.prompt);
   const face = usePortrait(props.character, props.assets);
-  if (!prompt) return null;
+  // An answer may open another window with the same picture: it stays put a moment instead of blinking.
+  // `room`: the closed card's height, kept empty under it so the picture does not drop meanwhile.
+  const [held, setHeld] = useState<{ image: string; room: number } | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (prompt) return setHeld(null);
+    if (!held) return;
+    const timer = setTimeout(() => setHeld(null), PICTURE_HOLD);
+    return () => clearTimeout(timer);
+  }, [prompt, held]);
+  const picture = prompt ? (prompt.image ?? null) : (held?.image ?? null);
+  if (!prompt && !picture) return null;
   return (
-    <div className="prompt-wrap">
-      {prompt.image && <PromptPicture key={prompt.image} assets={props.assets} id={prompt.image} />}
-      <PromptCard key={prompt.kind === 'menu' && prompt.talk ? 'talk' : prompt.id} prompt={prompt} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} onAnswer={(answer) => props.client.answerPrompt(prompt.id, answer)} />
+    <div className="prompt-wrap" ref={wrap}>
+      {picture && <PromptPicture key={picture} assets={props.assets} id={picture} />}
+      {!prompt && held && <div style={{ height: held.room }} />}
+      {prompt && (
+        <PromptCard
+          key={prompt.kind === 'menu' && prompt.talk ? 'talk' : prompt.id}
+          prompt={prompt}
+          assets={props.assets}
+          face={face}
+          initial={props.character.name.slice(0, 1).toUpperCase()}
+          onAnswer={(answer) => {
+            // Esc closes it with the window; a button or a typed answer keeps it for what comes next.
+            if (prompt.image && (answer.choice !== undefined || answer.text !== undefined)) {
+              const card = wrap.current?.querySelector<HTMLElement>('.prompt-card');
+              setHeld({ image: prompt.image, room: card?.offsetHeight ?? 0 });
+            }
+            props.client.answerPrompt(prompt.id, answer);
+          }}
+        />
+      )}
     </div>
   );
 }
