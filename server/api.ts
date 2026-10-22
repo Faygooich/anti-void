@@ -15,6 +15,7 @@ import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
 import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_TEXT_MAX, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
 import { cleanPerms, isStaffPerm, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
+import { nextStep } from '../src/model/ladder';
 import { isResetKind, isSanctionKind, RESET_KINDS, SANCTION_KINDS, SANCTION_MINUTES, type SanctionKind } from '../src/model/sanctions';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
@@ -720,6 +721,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         db.auditMarkUndone(id);
         db.auditAdd(staff, 'undo', `@${who.username}`, found.action);
         return send(res, 200, { ok: true });
+      }
+      // The player's marks of the last month and the hint for the next step.
+      if (parts[1] === 'users' && parts[2] && parts[3] === 'history' && method === 'GET') {
+        need(staff, 'punish');
+        if (!db.user(parts[2])) throw new HttpError(404, 'notFound');
+        const marks = db.punishmentMarks(parts[2]);
+        return send(res, 200, { marks, next: nextStep(marks.length) });
       }
       if (parts[1] === 'users' && parts[2] && method === 'POST') {
         const target = db.user(parts[2]);

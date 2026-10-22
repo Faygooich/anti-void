@@ -91,6 +91,17 @@ check((await api(null, 'POST', '/auth/appeal', { username: names.carl, password:
 const inbox = (await api(tokens.admin, 'GET', '/admin/reports?group=support&done=0')).body.reports;
 check(inbox.some((r) => r.text.startsWith('[Обжалование бана: ошибся]') && r.from.id === ids.carl), 'it lands in the support marked as an appeal');
 
+// The ladder hint: four warnings, then a 10 minute mute.
+log('the ladder');
+let hist = (await api(tokens.mod, 'GET', `/admin/users/${ids.dan}/history`)).body;
+check(hist.marks.length === 2 && hist.next.kind === 'warn', `dan has two marks (the lifted mute does not count): ${hist.marks.length}, next ${hist.next.kind}`);
+check((await api(tokens.bob, 'GET', `/admin/users/${ids.dan}/history`)).status === 403, 'a player cannot read it');
+await act('mod', 'dan', 'warn', { reason: 'раз' });
+await act('mod', 'dan', 'warn', { reason: 'два' });
+hist = (await api(tokens.mod, 'GET', `/admin/users/${ids.dan}/history`)).body;
+check(hist.marks.length === 4 && hist.next.kind === 'mute' && hist.next.minutes === 10, `four marks: next is a 10 minute mute (${JSON.stringify(hist.next)})`);
+check(hist.marks[0].kind === 'warn' && hist.marks.some((m) => m.kind === 'restrict'), 'the marks name their kinds');
+
 // ── the screens ──
 const browser = await puppeteer.launch({
   browser: 'firefox',
@@ -252,6 +263,18 @@ try {
   await clickText('.dialog button', 'Отправить');
   await sleep(1200);
   check((await dialogText()).includes('уже обжаловал'), 'the second try is told no');
+
+  log('the staff window');
+  await page.evaluate(() => window.__antiVoid.logout());
+  await login('admin');
+  await clickText('.link-btn', 'Админка');
+  await waitScreen('admin');
+  await sleep(1500);
+  await page.evaluate((n) => [...document.querySelectorAll('.world-row')].find((r) => r.textContent.includes(n))?.querySelectorAll('button').forEach((b) => b.textContent.trim() === 'Наказать' && b.click()), names.dan);
+  await sleep(1500);
+  const punish = await dialogText();
+  check(punish.includes('Следующая ступень: мьют на 10 минут') && punish.includes('Предупреждение') && punish.includes('Это только подсказка'), `the window shows the hint and the marks: ${punish.slice(0, 160)}`);
+  await shot('punish-dialog');
 
   check(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' / ') : ''}`);
 } catch (err) {

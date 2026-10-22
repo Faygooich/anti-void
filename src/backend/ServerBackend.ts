@@ -1,3 +1,4 @@
+import type { LadderStep, PunishmentMark } from '../model/ladder';
 import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
 import type { StaffPerm } from '../model/staffPerms';
 import { characterAssetIds } from '../model/character';
@@ -452,6 +453,11 @@ export class ServerBackend implements Backend {
   }
 
   /** Words the staff has for a player: a warning with a reason that waits for «Понял». */
+  /** The player's marks of the last month and the hint for the next step. */
+  async adminHistory(userId: string): Promise<{ marks: PunishmentMark[]; next: LadderStep }> {
+    return this.api(`/admin/users/${encodeURIComponent(userId)}/history`);
+  }
+
   async adminWarn(userId: string, reason: string): Promise<void> {
     await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/warn`, { reason });
   }

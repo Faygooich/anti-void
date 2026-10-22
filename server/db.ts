@@ -19,6 +19,7 @@ import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } 
 import type { EarnedAchievement } from '../src/model/profile';
 import { cleanPerms, MODERATOR_PERMS, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
 import type { ActiveSanction, SanctionKind, StaffNotice } from '../src/model/sanctions';
+import { LADDER_DAYS, type PunishmentMark } from '../src/model/ladder';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
 
@@ -835,6 +836,22 @@ export class AppDatabase {
     const cutoff = nowMs - 30 * 24 * 3600_000;
     this.stmt('DELETE FROM sanctions WHERE until_ms < ? OR lifted_ms < ?').run(cutoff, cutoff);
     this.stmt('DELETE FROM notices WHERE seen_ms IS NOT NULL AND seen_ms < ?').run(cutoff);
+  }
+
+  /**
+   * The player's marks of the last LADDER_DAYS days, newest first: warnings (told in notices), mutes
+   * and shut things, bans (from the staff log, which keeps two weeks). Taken back ones don't count.
+   */
+  punishmentMarks(userId: string, nowMs = Date.now()): PunishmentMark[] {
+    const since = nowMs - LADDER_DAYS * 24 * 3600_000;
+    const marks: PunishmentMark[] = [];
+    const warns = this.stmt("SELECT created_ms, reason FROM notices WHERE user_id = ? AND kind = 'warning' AND created_ms >= ?").all(userId, since) as { created_ms: number; reason: string }[];
+    for (const w of warns) marks.push({ kind: 'warn', at: w.created_ms, detail: w.reason });
+    const shut = this.stmt('SELECT kind, reason, created_ms FROM sanctions WHERE user_id = ? AND lifted_ms IS NULL AND created_ms >= ?').all(userId, since) as { kind: string; reason: string; created_ms: number }[];
+    for (const s of shut) marks.push({ kind: s.kind === 'mute' ? 'mute' : 'restrict', at: s.created_ms, detail: s.kind === 'mute' ? s.reason : `${s.kind}: ${s.reason}` });
+    const bans = this.stmt("SELECT at_ms, detail FROM audit_log WHERE action = 'ban' AND undone_ms IS NULL AND at_ms >= ? AND json_extract(undo, '$.userId') = ?").all(since, userId) as { at_ms: number; detail: string }[];
+    for (const b of bans) marks.push({ kind: 'ban', at: b.at_ms, detail: b.detail });
+    return marks.sort((a, b) => b.at - a.at);
   }
 
   mustRename(userId: string): boolean {

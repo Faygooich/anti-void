@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
+import type { LadderStep, PunishmentMark } from '../../model/ladder';
+import { leftText } from '../timeLeft';
 import { RESET_KINDS, SANCTION_KINDS, SANCTION_MINUTES, type ResetKind, type SanctionKind } from '../../model/sanctions';
 import { Button, Note, Select } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -21,11 +23,26 @@ export function PunishDialog(props: { user: ReportPerson | null; active: Sanctio
   const [kind, setKind] = useState<SanctionKind>('guestbook');
   const [what, setWhat] = useState<ResetKind>('avatar');
   const [error, setError] = useState<MessageKey | null>(null);
+  const [past, setPast] = useState<{ marks: PunishmentMark[]; next: LadderStep } | null>(null);
   useEffect(() => {
     setAction('warn');
     setReason('');
     setError(null);
-  }, [props.user]);
+    setPast(null);
+    const u = props.user;
+    const api = app.adminApi();
+    if (!u || !api) return;
+    let alive = true;
+    api.adminHistory(u.id).then(
+      (h) => alive && setPast(h),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [app, props.user]);
+  const stepText = (s: LadderStep) =>
+    s.kind === 'warn' ? t('ladder_warn') : s.kind === 'mute' ? t('ladder_mute', { term: t(`term_${s.minutes}` as MessageKey) }) : s.minutes === null ? t('ladder_banForever') : t('ladder_ban', { term: t(`term_${s.minutes}` as MessageKey) });
 
   const run = async () => {
     const api = app.adminApi();
@@ -50,6 +67,19 @@ export function PunishDialog(props: { user: ReportPerson | null; active: Sanctio
       {props.user && (
         <div className="stack">
           <h2 className="h2">{t('adminPunishTitle', { name: `@${props.user.username}` })}</h2>
+          {past && (
+            <div className="stack-sm">
+              <span className="small">
+                <strong>{t('ladderNext', { step: stepText(past.next) })}</strong> <span className="muted">{t('ladderOnlyHint')}</span>
+              </span>
+              <span className="tiny muted">{past.marks.length === 0 ? t('ladderNone') : t('ladderTitle', { count: past.marks.length })}</span>
+              {past.marks.map((m) => (
+                <span key={`${m.kind}${m.at}`} className="tiny" style={{ overflowWrap: 'anywhere' }}>
+                  {t(`mark_${m.kind}` as MessageKey)} · {leftText(Date.now() - m.at, t)} {t('ladderAgo')} · {m.detail}
+                </span>
+              ))}
+            </div>
+          )}
           <Select<Action> label={t('punishAction')} value={action} options={ACTIONS.map((a) => ({ value: a, label: t(`punish_${a}` as MessageKey) }))} onChange={setAction} />
           {action === 'restrict' && <Select<SanctionKind> label={t('punishWhat')} value={kind} options={SHUTTABLE.map((k) => ({ value: k, label: t(`sanction_${k}` as MessageKey) }))} onChange={setKind} />}
           {action === 'reset' && <Select<ResetKind> label={t('punishWhat')} value={what} options={RESET_KINDS.map((k) => ({ value: k, label: t(`reset_${k}` as MessageKey) }))} onChange={setWhat} />}
