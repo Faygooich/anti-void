@@ -3128,6 +3128,16 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 .look-theme .prompt-choices {
   gap: 8px 10px;
 }
+/* The answer field lies on its panel: the look's text on it, not the plain field's white. */
+.prompt-card.look-theme .prompt-ask .input {
+  background: transparent;
+  color: var(--pf-text);
+  caret-color: var(--pf-text);
+  border-color: color-mix(in srgb, var(--pf-text) 45%, transparent);
+}
+.prompt-card.look-theme .prompt-ask .input::placeholder {
+  color: color-mix(in srgb, var(--pf-text) 55%, transparent);
+}
 .look-theme[data-panel-style] .prompt-choice.lt-panel,
 .look-theme[data-panel-style] .prompt-ask.lt-panel {
   padding: 4px 10px 4px 4px;

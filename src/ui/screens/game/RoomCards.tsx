@@ -87,7 +87,8 @@ export function BoardCard(props: { game: GameSession; assets: AssetStore }) {
   const number = (v: number | string | boolean) => (typeof v === 'number' ? v.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return (
     <div className="prompt-wrap">
-      <div {...theme?.root} className={`prompt-card board-card card float-in${theme ? ` ${theme.root.className}` : ''}`} role="dialog" aria-label={title}>
+      {/* With a look the window is one of its panels (as a menu's is), not the plain card's paper. */}
+      <div key={theme ? 'look' : 'plain'} {...theme?.root} className={`prompt-card board-card float-in${theme ? ` ${theme.root.className} lt-panel` : ' card'}`} role="dialog" aria-label={title}>
         {theme?.layers}
         <div className="row prompt-head">
           <h2 className="h2 grow prompt-title">{title}</h2>
