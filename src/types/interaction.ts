@@ -193,9 +193,10 @@ type ActionBody =
   | { type: 'setVar'; scope: VarScope; name: string; op: VarOp; value: VarValue; max?: number; useVar?: boolean; from?: VarRef }
   /** A menu at the bottom of the screen; each button signals the object that showed it. */
   /** `speaker`: a line of an NPC: the text shows over this object too, and the box carries its name. */
-  | { type: 'showMenu'; title: string; text: string; buttons: MenuButton[]; speaker?: boolean; look?: WindowLook }
+  /** `image`: a picture over the window, as in a visual novel: it comes and goes with the window. */
+  | { type: 'showMenu'; title: string; text: string; buttons: MenuButton[]; speaker?: boolean; look?: WindowLook; image?: AssetId | null }
   /** Asks the player to type something: the answer goes into a variable, then `signal` goes to this object. */
-  | { type: 'askPlayer'; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook }
+  | { type: 'askPlayer'; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook; image?: AssetId | null }
   | { type: 'openGuestbook' }
   /** A Blinkie: carry the player to another subspace by its @id ("" = not set up yet), or out to the main menu. */
   | { type: 'goToSubspace'; handle: string; customArrival: boolean; x: number; z: number; toMenu?: boolean }

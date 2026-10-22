@@ -256,6 +256,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
   // An NPC wears a Матия: its pictures go with the world.
   if (obj.kind === 'npc') for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
+  if (obj.kind === 'npc') for (const d of obj.npc.brain.dialogues) for (const l of d.lines) if (l.image) ids.add(l.image);
   if (obj.loop?.assetId) ids.add(obj.loop.assetId);
   if (obj.sign) for (const id of lookAssetIds(obj.sign.look)) ids.add(id);
   for (const rule of obj.rules) {
@@ -265,6 +266,7 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
       if (a.type === 'giveItem' && a.image) ids.add(a.image);
       if (a.type === 'showMenu') for (const b of a.buttons) if (b.image) ids.add(b.image);
       if ((a.type === 'showMenu' || a.type === 'askPlayer') && a.look) for (const id of windowLookAssetIds(a.look)) ids.add(id);
+      if ((a.type === 'showMenu' || a.type === 'askPlayer') && a.image) ids.add(a.image);
     }
   }
   return [...ids];

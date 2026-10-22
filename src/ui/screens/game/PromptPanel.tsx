@@ -17,6 +17,12 @@ function ButtonImage(props: { assets: AssetStore; id: string | null }) {
   return url ? <img className="prompt-image" src={url} alt="" /> : null;
 }
 
+/** The step's (or the line's) picture standing over the card, as in a visual novel: it goes with the card. */
+function PromptPicture(props: { assets: AssetStore; id: string }) {
+  const url = useAssetUrl(props.assets, props.id);
+  return url ? <img className="prompt-picture float-in" src={url} alt="" draggable={false} /> : null;
+}
+
 /** The player's own Матия's face (as in the guestbook, without the tile), for the pointer at the chosen line. */
 function usePortrait(character: CharacterData | null, assets: AssetStore): string | null {
   const [url, setUrl] = useState<string | null>(null);
@@ -76,6 +82,7 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
   if (!prompt) return null;
   return (
     <div className="prompt-wrap">
+      {prompt.image && <PromptPicture key={prompt.image} assets={props.assets} id={prompt.image} />}
       <PromptCard key={prompt.kind === 'menu' && prompt.talk ? 'talk' : prompt.id} prompt={prompt} assets={props.assets} face={face} initial={props.character.name.slice(0, 1).toUpperCase()} onAnswer={(answer) => props.client.answerPrompt(prompt.id, answer)} />
     </div>
   );

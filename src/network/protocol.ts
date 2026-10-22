@@ -247,8 +247,8 @@ export type PromptView =
    * `talk`: a line of an NPC's dialogue: typed out letter by letter, the card stays between lines;
    * a button with no words says «Дальше» (`more: 'next'`) or «Пока» (`'end'`).
    */
-  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook; talk?: true; more?: 'next' | 'end' }
-  | { id: string; kind: 'ask'; text: string; look?: WindowLook };
+  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook; talk?: true; more?: 'next' | 'end'; image?: string }
+  | { id: string; kind: 'ask'; text: string; look?: WindowLook; image?: string };
 
 export interface ChunkHeader {
   type: 'ASSET_CHUNK';
@@ -273,8 +273,9 @@ const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
     look: windowLookSchema.optional(),
     talk: z.literal(true).optional(),
     more: z.enum(['next', 'end']).optional(),
+    image: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   }),
-  z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText), look: windowLookSchema.optional() }),
+  z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText), look: windowLookSchema.optional(), image: z.string().regex(/^[0-9a-f]{64}$/).optional() }),
 ]);
 /** The most log lines one LOGIC_LOG carries (a longer run sends its first ones). */
 export const LOG_BATCH = 100;

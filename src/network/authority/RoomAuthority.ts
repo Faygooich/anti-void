@@ -1976,10 +1976,11 @@ export class RoomAuthority {
     this.prompts.set(prompt.playerId, { id, prompt });
     // The step's own look, else the room's; none: the interface's own card.
     const look = prompt.look ?? this.state.subspace.windowLook;
+    const image = prompt.image ? { image: prompt.image } : {};
     const view: PromptView =
       prompt.kind === 'menu'
-        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })), ...(look ? { look } : {}) }
-        : { id, kind: 'ask', text: prompt.text, ...(look ? { look } : {}) };
+        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })), ...(look ? { look } : {}), ...image }
+        : { id, kind: 'ask', text: prompt.text, ...(look ? { look } : {}), ...image };
     this.send(session, { type: 'PROMPT', prompt: view });
   }
 
@@ -2044,7 +2045,7 @@ export class RoomAuthority {
       : [{ label: textFor(world, npcId, line.button, player, clock), price: '', image: null }];
     const shownLook = look ?? this.state.subspace.windowLook;
     const more = shown.length ? {} : { more: line.next ? ('next' as const) : ('end' as const) };
-    const view: PromptView = { id, kind: 'menu', title: textFor(world, npcId, npc.name, player, clock), text, buttons, talk: true, ...more, ...(shownLook ? { look: shownLook } : {}) };
+    const view: PromptView = { id, kind: 'menu', title: textFor(world, npcId, npc.name, player, clock), text, buttons, talk: true, ...more, ...(shownLook ? { look: shownLook } : {}), ...(line.image ? { image: line.image } : {}) };
     this.send(session, { type: 'PROMPT', prompt: view });
     // The room hears it too: a bubble over the NPC's head, long enough to read.
     if (text) this.routeFx({ kind: 'text', objectId: npcId, text, seconds: Math.min(10, Math.max(3, 1.5 + text.length / 15)) });

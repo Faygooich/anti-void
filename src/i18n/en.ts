@@ -595,6 +595,7 @@ export const en: Record<MessageKey, string> = {
   field_volume: 'Volume',
   field_frameCount: 'Frames',
   field_asset: 'File',
+  field_promptImage: 'Picture',
   field_x: 'X',
   field_y: 'Y',
   field_z: 'Z',

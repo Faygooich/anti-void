@@ -7,6 +7,7 @@ import type { NpcAnswer, NpcBrain, NpcDialogue, NpcLine } from '../../../types/n
 import type { NpcObject } from '../../../types/subspace';
 import { Button, Select, TextField } from '../../../ui/primitives/controls';
 import { newId } from '../../../utils/random';
+import { ImagePickField } from '../FieldEditor';
 import { ConditionsEditor, StepsEditor } from '../RuleBuilder';
 import { EmotePick } from './NpcSheets';
 
@@ -124,6 +125,7 @@ function LineCard(props: { obj: NpcObject; brain: NpcBrain; dialogue: NpcDialogu
       </div>
       <TextField label={t('npcLineText')} value={l.text} maxLength={LIMITS.maxText} multiline onChange={(text) => props.set({ ...l, text })} />
       <EmotePick label={t('npcLineEmote')} value={l.emote} onChange={(emote) => props.set({ ...l, emote })} />
+      <ImagePickField label={t('field_promptImage')} value={l.image ?? null} assets={props.assets} onChange={(image) => props.set({ ...l, image })} />
       <div className="field">
         <span className="field-label">{t('npcAnswers')}</span>
         {l.answers.map((a) => (

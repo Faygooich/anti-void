@@ -2992,10 +2992,22 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   right: 0;
   bottom: 22px;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   padding: 0 16px;
   z-index: 6;
   pointer-events: none;
+}
+/* A picture of the menu, question or NPC line: stands on the card, as in a visual novel. */
+.prompt-picture {
+  display: block;
+  max-width: min(90vw, 900px);
+  max-height: min(50vh, 480px);
+  object-fit: contain;
+  user-select: none;
+}
+.touch .prompt-picture {
+  max-height: 40dvh;
 }
 .sketchy .prompt-card.card {
   --sk-r: 20px;

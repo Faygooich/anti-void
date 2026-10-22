@@ -90,6 +90,8 @@ export interface NpcLine {
   text: string;
   /** An emote it plays saying it; null: none. */
   emote: string | null;
+  /** A picture over the card while this line is on; null or missing: none. */
+  image?: string | null;
   answers: NpcAnswer[];
   /** A line without answers: the button's words ("" = «Дальше», or «Пока» at the end) and where it leads. */
   button: string;

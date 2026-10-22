@@ -452,6 +452,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [
       { key: 'title', label: 'field_menuTitle', kind: 'text', maxLength: LIMITS.maxMenuTitle },
       { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
+      { key: 'image', label: 'field_promptImage', kind: 'asset', accept: 'image' },
       { key: 'speaker', label: 'field_speaker', kind: 'boolean' },
       { key: 'buttons', label: 'field_menuButtons', kind: 'menuButtons' },
       { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
@@ -468,6 +469,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         text: a.text.slice(0, LIMITS.maxText),
         buttons: a.buttons.map((b) => ({ ...b, label: b.label.slice(0, LIMITS.maxMenuLabel), price: b.price.slice(0, LIMITS.maxMenuPrice) })),
         ...(a.look ? { look: a.look } : {}),
+        ...(a.image ? { image: a.image } : {}),
       });
     },
   },
@@ -477,13 +479,14 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'askPlayer', text: '', scope: 'player', name: 'answer', signal: '' }),
     fields: [
       { key: 'text', label: 'field_question', kind: 'text', multiline: true, maxLength: 500 },
+      { key: 'image', label: 'field_promptImage', kind: 'asset', accept: 'image' },
       { key: 'scope', label: 'field_answerScope', kind: 'select', options: VAR_SCOPE_OPTIONS },
       { key: 'name', label: 'field_answerVar', kind: 'varName', scopeKey: 'scope' },
       { key: 'signal', label: 'field_answerSignal', kind: 'signal' },
       { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
     ],
     execute: (a, ctx) => {
-      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: a.text.slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal, ...(a.look ? { look: a.look } : {}) });
+      ctx.prompts.push({ kind: 'ask', playerId: ctx.player.id, objectId: ctx.object.id, depth: 0, text: a.text.slice(0, LIMITS.maxText), scope: a.scope, name: a.name, signal: a.signal, ...(a.look ? { look: a.look } : {}), ...(a.image ? { image: a.image } : {}) });
     },
   },
   openGuestbook: {

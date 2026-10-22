@@ -34,8 +34,8 @@ export interface Spawn {
 
 /** A window a rule opens for one player: a menu, or a question. The authority gives it an id. */
 export type Prompt =
-  | { kind: 'menu'; playerId: string; objectId: string; depth: number; title: string; text: string; buttons: MenuButton[]; look?: WindowLook }
-  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook }
+  | { kind: 'menu'; playerId: string; objectId: string; depth: number; title: string; text: string; buttons: MenuButton[]; look?: WindowLook; image?: string }
+  | { kind: 'ask'; playerId: string; objectId: string; depth: number; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook; image?: string }
   /** An NPC (`objectId`) talks with the player: one of its dialogues, from its first line. */
   | { kind: 'dialogue'; playerId: string; objectId: string; depth: number; dialogue: string; look?: WindowLook };
 

@@ -121,13 +121,15 @@ describe('menus, questions and chat', () => {
               { label: 'Чай', price: '2', image: null, signal: 'чай' },
             ],
           },
-          { type: 'askPlayer', text: 'Имя на стаканчике?', scope: 'player', name: 'имя', signal: 'имя_есть' },
+          { type: 'askPlayer', text: 'Имя на стаканчике?', scope: 'player', name: 'имя', signal: 'имя_есть', image: 'cup' },
         ],
       }),
     ]);
     const r = fire(world([o]), o.id);
     expect(r.prompts[0]).toMatchObject({ kind: 'menu', playerId: 'p1', objectId: o.id, text: 'Что будешь, Маша?', depth: 0 });
-    expect(r.prompts[1]).toMatchObject({ kind: 'ask', name: 'имя', signal: 'имя_есть' });
+    expect(r.prompts[1]).toMatchObject({ kind: 'ask', name: 'имя', signal: 'имя_есть', image: 'cup' });
+    // No picture: the window carries none.
+    expect(r.prompts[0]).not.toHaveProperty('image');
   });
 
   it('chat words: any of them, any case, ё as е', () => {

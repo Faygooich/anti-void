@@ -609,6 +609,7 @@ export const ru = {
   field_volume: 'Громкость',
   field_frameCount: 'Кадров',
   field_asset: 'Файл',
+  field_promptImage: 'Картинка',
   field_x: 'X',
   field_y: 'Y',
   field_z: 'Z',
