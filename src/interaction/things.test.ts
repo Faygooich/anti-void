@@ -53,6 +53,17 @@ describe('things in hands', () => {
     expect(fire([keyOnly], guest(cup)).items).toEqual([]);
   });
 
+  it('E with a thing runs only the rules for that thing (and the ones for any thing)', () => {
+    const say = (text: string) => ({ type: 'showText' as const, text, seconds: 1 });
+    const counter = thing([
+      rule({ trigger: { type: 'useItem', item: 'бургер' }, actions: [say('бургер')] }),
+      rule({ trigger: { type: 'useItem', item: 'фри' }, actions: [say('фри')] }),
+      rule({ trigger: { type: 'useItem', item: '' }, actions: [say('что-то')] }),
+    ]);
+    const burger: HeldItem = { name: 'бургер', image: null, droppable: true };
+    expect(fire([counter], guest(burger), 'useItem').fx.map((f) => (f as { text?: string }).text)).toEqual(['бургер', 'что-то']);
+  });
+
   it('"держит предмет" with an empty name means anything; staff are told apart', () => {
     const any = thing([rule({ conditions: [{ type: 'holdsItem', item: '' }], actions: [{ type: 'showText', text: 'да', seconds: 1 }] })]);
     expect(fire([any], guest(cup)).firedRules).toHaveLength(1);

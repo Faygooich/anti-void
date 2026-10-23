@@ -299,6 +299,11 @@ class Run {
         this.bind(object, ev.player);
         if (fillText(rule.trigger.name, this.ctx) !== ev.signal) continue;
       }
+      // E with a thing at an object: a rule for a named thing is only for that thing (the one on top), as the client picks it.
+      if (rule.trigger.type === 'useItem' && rule.trigger.item.trim()) {
+        this.bind(object, ev.player);
+        if (fillText(rule.trigger.item, this.ctx).trim() !== ev.player.item?.name) continue;
+      }
       const key = cooldownKey(object.id, rule, ev.player.id);
       if (this.clock.paused?.has(key) || this.pausedNow.has(key)) {
         this.note(ev, rule.id, 'busy');
