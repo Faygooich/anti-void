@@ -14,6 +14,8 @@ export interface PlayerState {
   scale?: number;
   /** What the player is busy with in the interface (absent = nothing): the Матия plays its loop for it. */
   activity?: Activity;
+  /** Sitting on this object (by id), drawn over it for everyone (a rule's «Сесть или лечь здесь»). */
+  over?: string;
 }
 
 /**

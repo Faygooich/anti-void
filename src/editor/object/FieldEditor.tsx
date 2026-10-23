@@ -164,7 +164,8 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
           label={label}
           value={String(current ?? spec.options[0]?.value)}
           options={spec.options.map((o) => ({ value: o.value, label: 'label' in o ? t(o.label) : o.text }))}
-          onChange={set}
+          // A number stays a number («Лицом» 1 / -1): saved as text the step failed the format and fell back
+          onChange={(v) => set(typeof current === 'number' ? Number(v) : v)}
         />
       );
     case 'boolean':

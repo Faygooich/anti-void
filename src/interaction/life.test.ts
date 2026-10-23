@@ -95,7 +95,19 @@ describe('the Матия and NPCs', () => {
     const kinds = fire(chair).fx.map((f) => f.kind);
     // Not an NPC: no NPC emote.
     expect(kinds).toEqual(['pose', 'emote', 'freeze', 'lookAt']);
-    expect(fire(chair).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 2, z: -1, facing: -1 });
+    // Older steps have no layer: the Матия draws over its chair.
+    expect(fire(chair).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 2, z: -1, facing: -1, over: chair.id });
+  });
+
+  it('sits at its own point (from the object, Y the seat height), drawn over the stool or by distance; the format keeps it', () => {
+    const sit = { type: 'sitOn' as const, pose: 'sit' as const, facing: 1, atPoint: true, relative: true, x: 0.1, y: 0.6, z: -0.2 };
+    const stool = thing([rule({ actions: [sit] })]);
+    stool.position = { x: 2, y: 0, z: -1 };
+    expect(fire(stool).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 2.1, y: 0.6, z: -1.2, facing: 1, over: stool.id });
+    stool.rules = [rule({ actions: [{ ...sit, relative: false, layer: 'auto' }] })];
+    expect(fire(stool).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 0.1, y: 0.6, z: -0.2, facing: 1 });
+    const r = rule({ actions: [{ ...sit, layer: 'over' }] });
+    expect(ruleSchema.parse(r)).toEqual(r);
   });
 
   it('keeps the new steps and object fields', () => {

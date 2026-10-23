@@ -93,7 +93,8 @@ export type Fx =
   /** An NPC object plays an emote. */
   | { kind: 'npcEmote'; objectId: string; emote: string }
   /** This player's Матия sits or lies down at (x, z), turned to `facing` (0: as it was). */
-  | { kind: 'pose'; playerId: string; emote: string; x: number; z: number; facing: number }
+  /** `y`: the seat's height (absent = the floor); `over`: the object the Матия sits on, drawn over it. */
+  | { kind: 'pose'; playerId: string; emote: string; x: number; z: number; facing: number; y?: number; over?: string }
   /** This player's Матия plays an emote, or busies itself with `activity` for `seconds`. */
   | { kind: 'emote'; playerId: string; emote: string; activity: 'build' | 'write' | 'read' | 'type' | null; seconds: number }
   | { kind: 'freeze'; playerId: string; seconds: number }

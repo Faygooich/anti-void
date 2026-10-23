@@ -311,7 +311,18 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('npcEmote'), emote: z.string().max(40), ...addressed }),
   z.object({ type: z.literal('startDialogue'), dialogue: z.string().max(64), ...addressed }),
   z.object({ type: z.literal('setNpcState'), state: z.string().max(64), ...addressed }),
-  z.object({ type: z.literal('sitOn'), pose: z.enum(['sit', 'lie']), facing: z.number().int().min(-1).max(1), ...addressed }),
+  z.object({
+    type: z.literal('sitOn'),
+    pose: z.enum(['sit', 'lie']),
+    facing: z.number().int().min(-1).max(1),
+    atPoint: z.boolean().optional(),
+    relative: z.boolean().optional(),
+    x: coord.optional(),
+    y: coord.optional(),
+    z: coord.optional(),
+    layer: z.enum(['over', 'auto']).optional(),
+    ...addressed,
+  }),
   z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: finite(0, 600), ...addressed }),
   z.object({ type: z.literal('freezePlayer'), seconds: finite(0.1, 60), ...addressed }),
   z.object({ type: z.literal('lookAt'), ...addressed }),
@@ -791,6 +802,7 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   scale: z.number().min(0.3).max(4).optional(),
   // An activity this build doesn't know (a newer peer's) is dropped, not the whole move.
   activity: z.enum(ACTIVITIES).optional().catch(undefined),
+  over: id.optional().catch(undefined),
 });
 
 export const playerInfoSchema: z.ZodType<PlayerInfo> = z.object({

@@ -114,6 +114,9 @@ export type WornItem = Pick<HeldItem, 'name' | 'image' | 'droppable' | 'pixelArt
 /** Where "Дать предмет" puts the thing. */
 export type ItemSlot = 'hand' | 'head';
 
+/** How a sitting Матия draws against its seat: over it, or by distance like everything else. */
+export type SeatLayer = 'over' | 'auto';
+
 type ConditionBody =
   | { type: 'always' }
   | { type: 'playerState'; state: PlayerStateKind }
@@ -264,7 +267,19 @@ type ActionBody =
    * The Матия sits (or lies) on this object, at its spot, facing `facing` (+1 right, -1 left, 0 as
    * it was); it gets up when its player walks.
    */
-  | { type: 'sitOn'; pose: 'sit' | 'lie'; facing: number }
+  | {
+      type: 'sitOn';
+      pose: 'sit' | 'lie';
+      facing: number;
+      /** Its own seat point instead of the object's spot on the floor: x/y/z from the object when `relative` (else from the room's centre). */
+      atPoint?: boolean;
+      relative?: boolean;
+      x?: number;
+      y?: number;
+      z?: number;
+      /** `over` (or absent): the sitting Матия draws over the object it sits on; `auto`: by distance, as everything else. */
+      layer?: SeatLayer;
+    }
   /** The Матия plays an emote (any, e.g. «Попить»), or busies itself (`activity`) for `seconds`. */
   | { type: 'matiaEmote'; emote: string; activity: '' | 'build' | 'write' | 'read' | 'type'; seconds: number }
   /** The player can't move for `seconds` (a cutscene). */

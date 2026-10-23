@@ -38,6 +38,11 @@ export class LocalPlayer {
   mods = { noclip: false, fly: false, moon: false };
   /** The admin's /size, sent along so everyone draws it. */
   scale = 1;
+  /**
+   * Sat down by a rule at a seat's height (`y`), drawn over the object `over` for everyone; null when
+   * standing. The Матия holds the height until the player walks or jumps off.
+   */
+  seat: { y: number; over: string | null } | null = null;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -63,6 +68,16 @@ export class LocalPlayer {
     this.z = z;
     this.vx = 0;
     this.vz = 0;
+    this.seat = null;
+  }
+
+  /** A rule's «Сесть или лечь здесь»: up at the seat's height (0 = the floor), over the object it sits on. */
+  sit(y: number, over: string | null): void {
+    this.seat = y > 0 || over ? { y: Math.max(0, y), over } : null;
+    if (this.seat) {
+      this.y = this.groundY = this.seat.y;
+      this.vy = 0;
+    }
   }
 
   update(dt: number, keys: Keyboard, cameraYaw: number, profile: AnimationProfile, room: RoomDimensions, boxes: readonly Aabb[], bodyHeight: number): void {
@@ -84,6 +99,15 @@ export class LocalPlayer {
     if (len > 0) {
       ix /= len;
       iz /= len;
+    }
+    // On a seat: it stays up there, still, until the player walks off it.
+    if (this.seat && len > 0) this.seat = null;
+    if (this.seat) {
+      this.vx = this.vz = this.vy = 0;
+      this.y = this.groundY = this.seat.y;
+      this.touched = [];
+      this.running = false;
+      return;
     }
     this.running = this.enabled && (keys.isDown('run') || (touch !== null && len > 0 && touch.run));
     const speed = MOVEMENT.walkSpeed * profile.walkSpeed * (this.running ? MOVEMENT.runMultiplier : 1);
@@ -148,6 +172,8 @@ export class LocalPlayer {
   }
 
   jump(): void {
+    // Jumping off a seat: from its height.
+    this.seat = null;
     // Flying, the held key lifts instead.
     if (this.enabled && this.grounded && !this.mods.fly) this.vy = MOVEMENT.jumpVelocity * (this.mods.moon ? MOON_JUMP : 1);
   }
@@ -166,6 +192,7 @@ export class LocalPlayer {
       emote: this.emote,
       ...(this.scale !== 1 ? { scale: this.scale } : {}),
       ...(this.activity ? { activity: this.activity } : {}),
+      ...(this.seat?.over ? { over: this.seat.over } : {}),
     };
   }
 }

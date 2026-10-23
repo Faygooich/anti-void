@@ -659,6 +659,7 @@ export class GameSession {
         // Onto the seat, turned the asked way; the sit (a loop) ends when the player walks.
         this.stopWalking();
         this.teleport(fx.x, fx.z);
+        this.player.sit(fx.y ?? 0, fx.over ?? null);
         this.detector.unsettle();
         if (fx.facing === 1 || fx.facing === -1) this.player.facing = fx.facing;
         if (isEmoteId(fx.emote)) this.emote(fx.emote);
@@ -849,19 +850,30 @@ export class GameSession {
     const cam = this.engine.camera.position;
     const items = this.drawItems;
     items.length = 0;
-    for (const r of [this.avatar, ...[...this.remotes.avatars.values()].map((a) => a.renderer)]) {
-      items.push({ dist: r.root.position.distanceToSquared(cam), set: (start, width) => r.setDrawOrder(start, width) });
-    }
+    const objectDist = this.drawObjectDist;
+    objectDist.clear();
     for (const v of this.objects.drawables()) {
       if (!(v instanceof SpatialObjectView)) continue;
       const dist = v.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam);
+      objectDist.set(v.id, dist);
       items.push({ dist, set: (start, width) => v.setDrawOrder(start, width) });
+    }
+    // A Матия sitting on an object (a rule's seat) draws right after it, whatever is nearer the camera.
+    const seated = (dist: number, over: string | null | undefined) => {
+      const under = over ? objectDist.get(over) : undefined;
+      return under === undefined ? dist : Math.min(dist, under - 1e-6);
+    };
+    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width) });
+    for (const a of this.remotes.avatars.values()) {
+      const r = a.renderer;
+      items.push({ dist: seated(r.root.position.distanceToSquared(cam), a.buffer.latest?.over), set: (start, width) => r.setDrawOrder(start, width) });
     }
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
   private readonly drawItems: { dist: number; set(start: number, width: number): void }[] = [];
+  private readonly drawObjectDist = new Map<string, number>();
   private readonly drawPoint = new THREE.Vector3();
 
   /** Throttled: at most NET.moveSendHz, and only when something changed. */

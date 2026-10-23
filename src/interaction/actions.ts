@@ -320,7 +320,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   sitOn: {
     type: 'sitOn',
     label: 'action_sitOn',
-    create: () => ({ type: 'sitOn', pose: 'sit', facing: 0 }),
+    create: () => ({ type: 'sitOn', pose: 'sit', facing: 0, atPoint: false, relative: true, x: 0, y: 0.5, z: 0, layer: 'over' }),
     fields: [
       {
         key: 'pose',
@@ -341,11 +341,42 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
           { value: '-1', label: 'facing_left' },
         ],
       },
+      { key: 'atPoint', label: 'field_sitAtPoint', kind: 'boolean' },
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean', when: 'atPoint' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+      { key: 'y', label: 'field_y', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1, when: 'atPoint' },
+      {
+        key: 'layer',
+        label: 'field_seatLayer',
+        kind: 'select',
+        options: [
+          { value: 'over', label: 'seatLayer_over' },
+          { value: 'auto', label: 'seatLayer_auto' },
+        ],
+      },
     ],
     execute: (a, ctx) => {
       if (!ctx.player.id) return;
-      const p = objectFloorPosition(ctx.object, ctx.room, ctx.clock);
-      ctx.fx.push({ kind: 'pose', playerId: ctx.player.id, emote: a.pose === 'lie' ? 'lieDown' : 'sitDown', x: p.x, z: p.z, facing: Number(a.facing) });
+      // On the object's spot on the floor, or at its own seat point (like a text's point: from the object, or from the room's centre).
+      let at: { x: number; y: number; z: number };
+      if (a.atPoint) {
+        const base = a.relative !== false ? objectWorldPoint(ctx.object, ctx.room, ctx.clock) : { x: 0, y: 0, z: 0 };
+        at = { x: base.x + (a.x ?? 0), y: Math.max(0, base.y + (a.y ?? 0)), z: base.z + (a.z ?? 0) };
+      } else {
+        const p = objectFloorPosition(ctx.object, ctx.room, ctx.clock);
+        at = { x: p.x, y: 0, z: p.z };
+      }
+      ctx.fx.push({
+        kind: 'pose',
+        playerId: ctx.player.id,
+        emote: a.pose === 'lie' ? 'lieDown' : 'sitDown',
+        x: at.x,
+        z: at.z,
+        facing: Number(a.facing),
+        ...(at.y > 0 ? { y: at.y } : {}),
+        ...((a.layer ?? 'over') === 'over' ? { over: ctx.object.id } : {}),
+      });
     },
   },
   matiaEmote: {
