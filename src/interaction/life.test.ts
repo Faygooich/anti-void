@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAmbience } from '../model/ambience';
 import { easeAt, pathAt, pathDuration } from '../model/path';
+import { fxSchema } from '../core/ops';
 import { ruleSchema } from '../model/schemas';
 import { createSpatialObject } from '../model/subspace';
 import type { InteractionRule } from '../types/interaction';
@@ -108,6 +109,10 @@ describe('the Матия and NPCs', () => {
     expect(fire(stool).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 0.1, y: 0.6, z: -0.2, facing: 1 });
     const r = rule({ actions: [{ ...sit, layer: 'over' }] });
     expect(ruleSchema.parse(r)).toEqual(r);
+    // and the seat's height and its object reach the player's screen
+    stool.rules = [rule({ actions: [sit] })];
+    const fx = fire(stool).fx[0]!;
+    expect(fxSchema.parse(fx)).toEqual(fx);
   });
 
   it('keeps the new steps and object fields', () => {
