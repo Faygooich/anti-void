@@ -20,6 +20,7 @@ import { useAssetUrl } from '../useAssetUrl';
 import { inspectImage } from '../imageValidation';
 import { PIXEL_ART_MAX_SIDE } from '../../model/profile';
 import { Icon } from '../../ui/icons';
+import { evalNumber } from '../../utils/mathExpr';
 
 type VarKind = 'number' | 'text' | 'bool';
 
@@ -88,8 +89,7 @@ export function VarValueField(props: { label: string; value: VarValue; onChange(
   const commit = () => {
     if (draft === null) return;
     if (kind === 'number') {
-      const n = Number(draft.replace(',', '.'));
-      props.onChange(Number.isFinite(n) ? n : 0);
+      props.onChange(evalNumber(draft) ?? 0);
     } else props.onChange(draft);
     setDraft(null);
   };

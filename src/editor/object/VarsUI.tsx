@@ -15,6 +15,7 @@ import { Dialog } from '../../ui/primitives/Dialog';
 import { Button, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
+import { evalNumber } from '../../utils/mathExpr';
 import { ImagePickField } from './FieldEditor';
 import { SignalsContext, SuggestField } from './LogicPickers';
 import { logicLogOpen } from './LogicLogPanel';
@@ -237,8 +238,7 @@ function CompactValue(props: { value: VarValue; onChange(v: VarValue): void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
-    const n = Number(draft.replace(',', '.'));
-    props.onChange(kind === 'number' ? (Number.isFinite(n) ? n : 0) : draft);
+    props.onChange(kind === 'number' ? (evalNumber(draft) ?? 0) : draft);
     setDraft(null);
   };
   return (

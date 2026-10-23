@@ -3,6 +3,7 @@ import { Icon } from '../icons';
 import type { HelpRef } from '../../i18n/help';
 import { InfoTip } from './InfoTip';
 import { prefersReducedMotion } from '../motion/spring';
+import { evalNumber } from '../../utils/mathExpr';
 
 /** A field's label with its help badge «i», when it has one. */
 function Label(props: { text: ReactNode; help?: HelpRef }) {
@@ -83,8 +84,8 @@ export function NumberField(props: { label: string; value: number; onChange(v: n
   const [draft, setDraft] = useState<string | null>(null);
   const id = useId();
   const commit = (text: string) => {
-    const n = Number(text.replace(',', '.'));
-    if (Number.isFinite(n)) props.onChange(Math.min(props.max, Math.max(props.min, n)));
+    const n = evalNumber(text);
+    if (n !== null) props.onChange(Math.min(props.max, Math.max(props.min, n)));
     setDraft(null);
   };
   return (
@@ -160,7 +161,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
   const scale = text.trim().endsWith('%') ? 100 : 1;
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, round(v, props.step)));
   const commit = (s: string) => {
-    const n = numberIn(s);
+    const n = evalNumber(s) ?? numberIn(s);
     if (s !== untouched.current && n !== null && Number.isFinite(n)) props.onChange(clamp(n / scale));
     untouched.current = null;
     setDraft(null);
