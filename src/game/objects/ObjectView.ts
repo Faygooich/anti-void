@@ -27,10 +27,12 @@ editorColors.subscribe(() => tintFrom(editorColors.get()));
 /** Opacity of hidden objects while the owner edits (so they can still be found). */
 const GHOST_OPACITY = 0.3;
 /**
- * Billboards that overlap are set apart by this much per place in the object list (later objects in
- * front), so two sprites never share a depth and never flicker against each other.
+ * Billboards that overlap are set apart by this much per billboard under them (later objects in the
+ * list in front), so two sprites never share a depth and never flicker against each other. A
+ * millimetre is still far above the depth buffer's step at 20 m (about 0.25 mm), and a dozen
+ * overlapping sprites stay within a centimetre of their spot as the camera turns round them.
  */
-export const STACK_GAP = 0.004;
+export const STACK_GAP = 0.001;
 /**
  * Sprites lying on a surface touch it and win the depth tie by a depth-buffer bias instead of a
  * gap: this much for the surface, plus a step per layer of objects under it.
@@ -70,7 +72,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
   protected readonly px = new Spring(0, softSpring);
   protected readonly py = new Spring(0, softSpring);
   protected readonly pz = new Spring(0, softSpring);
-  /** Position in the object list — decides who is in front when objects overlap. */
+  /** How many earlier camera-turning sprites it may overlap — how far it steps towards the viewer over them. */
   protected stack = 0;
   /** How many objects on its surface it may overlap lie under it — how far it lifts to lie on top. */
   protected layer = 0;
@@ -135,9 +137,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
     return this.object;
   }
 
-  setStack(index: number, layer: number): void {
-    if (index === this.stack && layer === this.layer) return;
-    this.stack = index;
+  setStack(front: number, layer: number): void {
+    if (front === this.stack && layer === this.layer) return;
+    this.stack = front;
     this.layer = layer;
     this.layout();
   }
@@ -155,6 +157,15 @@ export abstract class ObjectView<T extends SubspaceObject> {
   setDrawOrder(start: number, width: number): void {
     this.drawSlot = { start, width };
   }
+
+  /**
+   * A Матия sits on it «Поверх объекта»: it keeps out of the depth buffer, so the sitter (drawn right
+   * after it) shows whole instead of losing the half behind its picture.
+   */
+  setUnderSeat(on: boolean): void {
+    this.underSeat = on;
+  }
+  private underSeat = false;
 
   /** Apply new data from the shared state. `quiet`: a drag in the editor is under way, no crouch on every step. */
   apply(object: T, quiet = false): void {
@@ -289,7 +300,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const bareHole = this.isBareWindow() && !this.editorMode;
     m.opacity = bareHole || this.pictureHidden ? 0 : Math.min(1, a * visibleTarget) * fade * this.shown.opacity;
     m.transparent = true;
-    m.depthWrite = m.opacity > SOLID_ALPHA;
+    m.depthWrite = m.opacity > SOLID_ALPHA && !this.underSeat;
     // A see-through picture: the main pass keeps only its solid texels, the soft pass the rest.
     m.alphaTest = this.softPass ? SOLID_ALPHA : 0.02;
     // Faded with its wall: drawn after the wall so the room behind shows through both.

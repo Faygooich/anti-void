@@ -24,6 +24,11 @@ function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
   return false;
 }
 
+/** A sprite that turns to the camera: it steps towards the viewer over the ones it overlaps. */
+function turnsToCamera(o: SubspaceObject): boolean {
+  return o.kind === 'npc' || (o.kind === 'spatial' && o.billboard !== 'none');
+}
+
 /**
  * Keeps one view per object in sync with the Shared Subspace State: creates, updates and
  * removes views as versioned ops arrive, and answers picking/collision questions.
@@ -75,16 +80,23 @@ export class ObjectLayer {
   /**
    * Later objects in the list draw in front of earlier ones where they overlap. The layer lifts an
    * object only above the earlier objects on its surface that it could actually overlap, so things
-   * lying apart all stay right on the surface.
+   * lying apart all stay right on the surface. A sprite turning to the camera steps forward only over
+   * the earlier such sprites it overlaps: by its place in the whole list, the hundredth object of a
+   * room stood half a metre off its spot and swung round it as the camera turned.
    */
   private restack(): void {
-    const placed: { o: SubspaceObject; layer: number }[] = [];
-    this.state.subspace.objects.forEach((o, i) => {
+    const placed: { o: SubspaceObject; layer: number; front: number }[] = [];
+    for (const o of this.state.subspace.objects) {
       let layer = 0;
-      for (const p of placed) if (mayOverlap(p.o, o)) layer = Math.max(layer, p.layer + 1);
-      placed.push({ o, layer });
-      this.views.get(o.id)?.setStack(i, layer);
-    });
+      let front = 0;
+      for (const p of placed) {
+        if (!mayOverlap(p.o, o)) continue;
+        layer = Math.max(layer, p.layer + 1);
+        if (turnsToCamera(p.o) && turnsToCamera(o)) front = Math.max(front, p.front + 1);
+      }
+      placed.push({ o, layer, front });
+      this.views.get(o.id)?.setStack(front, layer);
+    }
   }
 
   private applyOp(op: WorldOp): void {

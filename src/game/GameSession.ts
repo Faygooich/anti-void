@@ -863,17 +863,24 @@ export class GameSession {
       const under = over ? objectDist.get(over) : undefined;
       return under === undefined ? dist : Math.min(dist, under - 1e-6);
     };
+    const seats = this.drawSeats;
+    seats.clear();
+    if (this.player.seat?.over) seats.add(this.player.seat.over);
     items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width) });
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer;
-      items.push({ dist: seated(r.root.position.distanceToSquared(cam), a.buffer.latest?.over), set: (start, width) => r.setDrawOrder(start, width) });
+      const over = a.buffer.latest?.over;
+      if (over) seats.add(over);
+      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width) });
     }
+    for (const v of this.objects.drawables()) if (v instanceof SpatialObjectView) v.setUnderSeat(seats.has(v.id));
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
   private readonly drawItems: { dist: number; set(start: number, width: number): void }[] = [];
   private readonly drawObjectDist = new Map<string, number>();
+  private readonly drawSeats = new Set<string>();
   private readonly drawPoint = new THREE.Vector3();
 
   /** Throttled: at most NET.moveSendHz, and only when something changed. */
