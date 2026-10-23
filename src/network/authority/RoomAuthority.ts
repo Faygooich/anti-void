@@ -2008,7 +2008,9 @@ export class RoomAuthority {
       signal = prompt.signal;
     }
     if (!signal) return;
-    const result = runLogic(this.world(), [{ objectId: prompt.objectId, trigger: 'signal', signal, player, depth: prompt.depth + 1, from: prompt.objectId }], this.clock());
+    // The answer is the player's own step, like a click: it starts a fresh chain, so a long talk of windows
+    // never runs out of signal depth (only signals that set each other off without a player are cut).
+    const result = runLogic(this.world(), [{ objectId: prompt.objectId, trigger: 'signal', signal, player, depth: 0, from: prompt.objectId }], this.clock());
     this.apply(result, player);
   }
 

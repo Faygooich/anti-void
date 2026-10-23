@@ -1167,6 +1167,35 @@ describe('guests and their variables over the network', () => {
   const idle = { velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: null };
   const last = <T extends ServerMessage['type']>(peer: { received: ServerMessage[] }, type: T) => peer.received.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type).at(-1);
 
+  it('a long talk of windows answered one by one never runs out of signal depth', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    await tick(60);
+    const host = createSpatialObject('Санс', 0, 0);
+    const LINES = 12;
+    host.rules.push({ id: 'l0', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'showMenu', title: 'Санс', text: 'окно 0', buttons: [{ label: 'Дальше', price: '', image: null, signal: 's1' }] }], cooldown: 0 });
+    for (let i = 1; i < LINES; i++) {
+      host.rules.push({ id: `l${i}`, enabled: true, trigger: { type: 'signal', name: `s${i}` }, conditions: [], actions: [{ type: 'showMenu', title: 'Санс', text: `окно ${i}`, buttons: [{ label: 'Дальше', price: '', image: null, signal: `s${i + 1}` }] }], cooldown: 0 });
+    }
+    owner.client.createObject(host);
+    await tick();
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(60);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 0.5, y: 0, z: 0 } } });
+    await tick();
+    guest.send({ type: 'INTERACTION', objectId: host.id, trigger: 'interact' });
+    await tick();
+    for (let i = 1; i < LINES; i++) {
+      const prompt = last(guest, 'PROMPT')!.prompt!;
+      expect(prompt).toMatchObject({ text: `окно ${i - 1}` });
+      guest.send({ type: 'PROMPT_ANSWER', id: prompt.id, choice: 0 });
+      await tick();
+    }
+    // Each answer is the player's own step, like a click: the twelfth window still opens.
+    expect(last(guest, 'PROMPT')!.prompt).toMatchObject({ text: `окно ${LINES - 1}` });
+  });
+
   it('a menu goes to the player, the chosen button signals the object, coins are remembered between visits', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);
