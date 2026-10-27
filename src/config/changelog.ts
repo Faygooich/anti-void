@@ -16,6 +16,33 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w44a',
+    version: '26w44a',
+    date: '2026-10-27',
+    ru: {
+      title: 'Значки',
+      paragraphs: [
+        'Переделал значки. Теперь это настоящие значки-пины, как на рюкзаке или шоппере: они висят на своей плашке в шапке профиля, немного вразнобой, и их можно покрутить мышкой или пальцем.',
+        'В редакторе профиля значки можно расставить как хочешь, повернуть и убрать лишние в «Все значки». По клику на значок видно, когда он получен и у скольких игроков он есть.',
+        'Каждый новый значок вручается с небольшой сценой посередине экрана, а потом сам прилетает тебе в профиль.',
+        'Если поймать Церетэла, когда он заглядывает в сабспейс, и кликнуть по нему, получишь его значок. А первые 100 игроков, которые сделали свой сабспейс, получат значок «Первопроходец».',
+        'В Tab-списке рядом с ником теперь видно значки админа, модератора, владельца и соредактора комнаты. А ещё туда можно вывести до 3 своих значков звёздочкой в «Все значки».',
+        'У админа и модератора теперь разные значки, а все значки, их картинки, описания и условия я теперь настраиваю сам в админке, так что новые будут появляться.',
+      ],
+    },
+    en: {
+      title: 'Badges',
+      paragraphs: [
+        'I redid badges. They are real pins now, like on a backpack or a tote bag: they hang on their own plate in the profile header, a bit messy, and you can tilt them with the mouse or a finger.',
+        'In the profile editor you can arrange them however you like, turn them and put the extra ones away in «All badges». Clicking a badge shows when you got it and how many players have it.',
+        'Every new badge comes with a little award scene in the middle of the screen, then flies into your profile by itself.',
+        'Catch Cereteel when he drops in on a subspace and click him, and you get his badge. And the first 100 players who made their own subspace get the «Pioneer» badge.',
+        'The Tab list now shows the admin, moderator, room owner and co-editor badges next to the name. And you can put up to 3 of your own there with the star in «All badges».',
+        'Admins and moderators have different badges now, and I set up all the badges, their pictures, descriptions and how to get them myself in the admin panel, so new ones will keep coming.',
+      ],
+    },
+  },
+  {
     id: '26w43b',
     version: '26w43b',
     date: '2026-10-21',
