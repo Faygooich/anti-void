@@ -116,6 +116,8 @@ export class RoomRegistry {
           top: async (name, limit, order) => this.db.playerVarTop(id, name, limit, order),
           seen: (userId, matiaName) => this.db.playerNameSeen(id, userId, matiaName),
         },
+        // A click on the visiting Церетэл hands out his badge.
+        cereteelCatch: (userId) => this.db.catchCereteel(userId),
         achievements: {
           load: async (userId) => this.db.achievementsLoad(id, userId),
           grant: (userId, achievement) => this.db.achievementGrant(id, userId, achievement, { handle: authority.info.handle, name: authority.state.subspace.name }),

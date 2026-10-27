@@ -1,3 +1,4 @@
+import { queueAwards } from '../ui/badges/awards';
 import { NET, PROTOCOL_VERSION } from '../config/net';
 import type { Fx } from '../core/ops';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
@@ -35,7 +36,7 @@ export interface RoomClientEvents extends Record<string, unknown> {
   adminResult: AdminResult;
   summoned: AdminDestination & { by: string };
   /** Церетэл drops in (see CERETEEL_VISIT). */
-  cereteelVisit: { x: number; z: number; lift: number };
+  cereteelVisit: { id: string; x: number; z: number; lift: number };
   guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
@@ -187,6 +188,11 @@ export class RoomClient {
   /** /summon: Церетэл drops in here. */
   summonCereteel(): void {
     this.send({ type: 'ADMIN', cmd: { action: 'summon' } });
+  }
+
+  /** A click on Церетэл while he visits (the id of CERETEEL_VISIT): the server may answer with his badge. */
+  catchCereteel(id: string): void {
+    this.send({ type: 'CERETEEL_CATCH', id });
   }
 
   sendMove(s: PlayerState): void {
@@ -474,8 +480,11 @@ export class RoomClient {
       case 'NOTICE':
         this.events.emit('notice', undefined);
         break;
+      case 'BADGE':
+        queueAwards([msg.badge]);
+        break;
       case 'CERETEEL_VISIT':
-        this.events.emit('cereteelVisit', { x: msg.x, z: msg.z, lift: msg.lift });
+        this.events.emit('cereteelVisit', { id: msg.id, x: msg.x, z: msg.z, lift: msg.lift });
         break;
       case 'ADMIN_STATE':
         carryHidden = msg.hidden;

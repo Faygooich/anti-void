@@ -1,0 +1,686 @@
+/*
+ * Badges as pins (the design approved in the «Значки в профиле» artifact): a flat drawn pin with an
+ * ink outline, a rolled edge in one hard-edged tone and a drawn glint from a lamp that does not move
+ * (it creeps a pixel at most). Finishes: gloss (the glint), matte (no glint, a soft-touch grain),
+ * holo (a rainbow film that turns with the tilt), metal (a gold rim).
+ */
+.bpin {
+  --s: 52px;
+  /* --rx/--ry (tilt) and --tx/--ty (glint creep) are set on it or on its slot while it moves. */
+  position: relative;
+  display: block;
+  width: var(--s);
+  height: var(--s);
+  flex: none;
+  --depth: calc(var(--s) * 0.09);
+  /* the outline: 1.8 px on a plate (52), 6 px in the award scene (230) */
+  --ink-w: calc(var(--s) * 0.024 + 0.6px);
+}
+/*
+ * The 3D pin and its toon outline: the outline is drawn round whatever the pin looks like from
+ * here (the dome, the edge, the back as it turns), by growing its silhouette in ink. The
+ * perspective is in pin diameters, as DEPTH and EYE in Pin.tsx: the same look at any size.
+ */
+.bpin-body {
+  /* larger than the pin: the outline and the shadow draw past its box */
+  --pad: calc(var(--s) * 0.2 + 4px);
+  position: absolute;
+  inset: calc(-1 * var(--pad));
+  pointer-events: none;
+  perspective: calc(var(--s) * 8);
+}
+/* while its picture loads the pin is not there at all (its ink disc would show as a black ball) */
+.bpin[data-loading] .bpin-body {
+  visibility: hidden;
+}
+/* the toon outline: an ink disc a little larger than the pin just behind its face; it turns with
+   the pin and rings its back too. A little thicker than the line it stands for, as the rolled edge
+   of a turned pin rises past the face's rim. */
+.bpin-ink {
+  position: absolute;
+  inset: calc(-1 * var(--ink-w));
+  border-radius: 50%;
+  background: #2c2a27;
+  transform: translateZ(-0.25px);
+}
+/* the shadow on the plate: the pin's round silhouette away from the lamp; it does not turn with the pin */
+.bpin-shade {
+  position: absolute;
+  inset: calc(var(--pad) - var(--ink-w));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(30 24 18 / var(--sh-a, 0.28)) calc(100% - var(--sh-soft, 1.6px)), transparent);
+  translate: var(--sh-x, 2.6px) var(--sh-y, 3.6px);
+  /* as narrow as the turned pin's silhouette (the tilt's own easing) */
+  scale: calc(cos(var(--ry, 0deg))) calc(cos(var(--rx, 0deg)));
+  transition:
+    translate 0.2s ease,
+    scale 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bpin[data-shadow='m'] .bpin-shade {
+  --sh-x: 6px;
+  --sh-y: 8.4px;
+  --sh-soft: 2.4px;
+}
+.bpin[data-shadow='l'] .bpin-shade {
+  display: none;
+}
+/* lifted while carried: the shadow falls further and softer */
+.bplate-slot[data-dragging] .bpin-shade {
+  --sh-x: 6.8px;
+  --sh-y: 9.4px;
+  --sh-soft: 4px;
+  --sh-a: 0.2;
+  transition:
+    translate 0.2s ease,
+    scale 0.05s linear;
+}
+/* a ring of the dome: a round window onto the full-size picture inside it (Pin.tsx sets both insets) */
+.bpin-layer {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  isolation: isolate;
+  backface-visibility: hidden;
+}
+/* the glint lies on the dome's rings, in the picture itself */
+.bpin-layer .bpin-glare {
+  inset: 0;
+}
+.bpin-tilt {
+  position: absolute;
+  inset: var(--pad);
+  pointer-events: auto;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.bpin[data-live] .bpin-tilt {
+  transition: transform 0.06s linear;
+}
+.bpin-front,
+.bpin-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+/* the back: a worn tinplate back with its pin (tools/badges/pin-back.py), unless the admin uploaded one */
+.bpin-back {
+  backface-visibility: hidden;
+  transform: rotateY(180deg) translateZ(0.5px);
+  background: url('./pin-back.webp') center / cover;
+}
+.bpin-front {
+  transform-style: preserve-3d;
+}
+.bpin-face {
+  isolation: isolate;
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.bpin-face img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+/* the edge curling away from the lamp: one flat tone, hard edge */
+.bpin-dome {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 44% 40%, transparent 62%, rgba(44, 42, 39, 0.2) 62.6%);
+}
+.bpin-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  translate: var(--tx, 0px) var(--ty, 0px);
+  opacity: 0.92;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='.45'/%3E%3C/filter%3E%3Cg filter='url(%23b)' fill='white'%3E%3Cpath d='M17.5 50.5 C17.8 36 26.5 23.5 42.5 17.2 C44.6 16.5 45.6 18.6 43.8 19.8 C31 26.5 24.5 37.5 23.2 50.2 C22.9 53.6 17.6 54 17.5 50.5 Z'/%3E%3Cellipse cx='51.5' cy='16.2' rx='3.4' ry='2.8' transform='rotate(-18 51.5 16.2)'/%3E%3C/g%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+}
+.bpin[data-fin='holo'] .bpin-glare,
+.bpin[data-fin='riso'] .bpin-glare,
+.bpin[data-fin='velvet'] .bpin-glare,
+.bpin[data-fin='matte'] .bpin-glare {
+  display: none;
+}
+.bpin[data-fin='matte'] .bpin-dome {
+  opacity: 0.55;
+}
+.bpin[data-fin='matte'] .bpin-face img {
+  filter: saturate(0.82) contrast(0.94);
+}
+.bpin[data-fin='matte'] .bpin-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.3' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .45 0 0 0 0 .4 0 0 0 .45 0'/%3E%3C/filter%3E%3Crect width='64' height='64' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.bpin[data-fin='holo'] .bpin-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* blended inside its own dome ring (isolated), so the dome stays in 3D */
+  mix-blend-mode: overlay;
+  opacity: 0.45;
+  background:
+    radial-gradient(ellipse 30% 70% at calc(34% + var(--tx, 0px) * 4) calc(28% + var(--ty, 0px) * 4), rgba(255, 255, 255, 0.55), transparent 70%),
+    conic-gradient(from calc(var(--ry, 0deg) * 8 - var(--rx, 0deg) * 6 + var(--t, 0) * 140deg) at calc(34% + var(--tx, 0px) * 4) calc(28% + var(--ty, 0px) * 4), #ff6fae88, #ffe36f88, #6fffc388, #6fb4ff88, #c46fff88, #ff6fae88);
+}
+
+/* ── the plate in the profile head ── */
+.bplate {
+  position: relative;
+  flex: 0 1 340px;
+  align-self: stretch;
+  min-width: 220px;
+  min-height: 180px;
+  margin-left: auto;
+  touch-action: none;
+}
+.bplate-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  color: var(--pf-muted, var(--muted));
+  font-size: var(--text-sm);
+}
+.bplate-slot {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  translate: -50% -50%;
+  rotate: calc(var(--r) + var(--sw, 0deg));
+  z-index: var(--z, 1);
+  transition:
+    scale 0.2s ease,
+    rotate 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+  cursor: pointer;
+  border-radius: 50%;
+}
+.bplate-slot:focus-visible {
+  outline: 2px solid var(--pf-accent, var(--accent));
+  outline-offset: 4px;
+}
+.bplate[data-arranging] .bplate-slot {
+  cursor: grab;
+}
+.bplate-slot[data-dragging] {
+  scale: 1.1;
+  cursor: grabbing;
+  transition:
+    scale 0.2s ease,
+    rotate 0s;
+}
+.bplate-slot[data-dragging] .bpin-tilt {
+  transition: transform 0.05s linear;
+}
+.bplate-slot[data-stab] {
+  animation: bpin-stab 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes bpin-stab {
+  0% {
+    scale: 1.25;
+  }
+  40% {
+    scale: 0.92;
+    rotate: calc(var(--r) - 7deg);
+  }
+  70% {
+    scale: 1.03;
+    rotate: calc(var(--r) + 4deg);
+  }
+  100% {
+    scale: 1;
+    rotate: var(--r);
+  }
+}
+/* the turn handle while arranging (a phone has no wheel) */
+.bplate-turn {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sk-fill, #fff);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  rotate: calc(-1 * var(--r));
+  cursor: alias;
+  touch-action: none;
+}
+.bplate-turn .icon {
+  width: 13px;
+  height: 13px;
+}
+.bplate-tools {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  display: flex;
+  gap: 6px;
+  z-index: 30;
+}
+@media (max-width: 760px) {
+  .bplate {
+    flex: none;
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
+/* ── a badge's card and the collection ── */
+.bcard {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  width: min(280px, 80vw);
+}
+/* room for its shadow under the pin */
+.bcard .bpin {
+  margin: 6px 0 14px;
+}
+.bcard-title {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.bcard-desc {
+  color: var(--ink-soft);
+}
+.bcard-meta {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.bcollection {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 12px;
+  max-width: min(460px, 86vw);
+  max-height: 50vh;
+  overflow: auto;
+  padding: 6px;
+}
+.bcollection-item {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  background: none;
+  border: 1.5px solid transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: inherit;
+  cursor: pointer;
+}
+.bcollection-item[data-on] {
+  border-color: var(--line-strong);
+}
+.bcollection-item:hover {
+  background: var(--surface-sunk);
+}
+
+/* ── the award scene ── */
+.baward {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-top);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+.baward-in {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  max-width: 420px;
+}
+.baward-stage {
+  position: relative;
+  width: min(230px, 60vw);
+  aspect-ratio: 1;
+}
+.baward-stage .bpin {
+  /* --s comes in px from the scene: a depth in % would not work in 3D */
+}
+.baward-title {
+  font-family: var(--font-heading);
+  font-size: 32px;
+  line-height: 1.1;
+  opacity: 0;
+}
+.baward-desc {
+  color: var(--ink-soft);
+  opacity: 0;
+  margin: 0;
+}
+.baward-tap {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  opacity: 0;
+}
+.baward-flyer {
+  position: fixed;
+  z-index: calc(var(--z-top) + 1);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bpin-tilt {
+    transition: none;
+  }
+  .bplate-slot[data-stab] {
+    animation: none;
+  }
+}
+
+
+/*
+ * Riso: printed in two passes that never quite line up - a pink copy of the picture over it,
+ * a little off, parting further as the pin turns; coarse coloured grain over all.
+ */
+.bpin[data-fin='riso'] .bpin-face > img:first-child {
+  filter: contrast(1.08) saturate(1.15);
+}
+/* the second pass: the picture again, tinted and multiplied a little off - the muted, greyed riso look */
+.bpin-riso {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  filter: sepia(1) hue-rotate(290deg) saturate(4) brightness(1.05);
+  translate: calc(var(--tx, 0px) * 3 + var(--s) * 0.012) calc(var(--ty, 0px) * 3 - var(--s) * 0.008);
+}
+.bpin[data-fin='riso'] .bpin-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  mix-blend-mode: multiply;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='1' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .55 0 0 0 0 .75 0 0 0 1.4 -.55'/%3E%3C/filter%3E%3Crect width='90' height='90' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/*
+ * Velvet: soft-touch, no glint; the colours a little hushed, and a pale sheen gathering round the
+ * rolled edge only when the pin leans (as on velvet or rubbery film at a grazing angle).
+ */
+.bpin[data-fin='velvet'] .bpin-face > img:first-child {
+  filter: saturate(0.85) brightness(0.97);
+}
+.bpin[data-fin='velvet'] .bpin-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: calc(0.25 + var(--lean, 0) * 0.75);
+  background: radial-gradient(circle at calc(50% - var(--tx, 0px) * 6) calc(50% - var(--ty, 0px) * 6), transparent 58%, rgba(255, 250, 244, 0.18) 76%, rgba(255, 250, 244, 0.55) 100%);
+  transition: opacity 0.25s ease;
+}
+
+/* the empty plate: a pencil ring where the first badge will hang */
+.bplate-empty-ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2px dashed var(--line-strong);
+  rotate: -8deg;
+}
+.bplate-tools .btn {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+/* a status sign in the Tab list as a mini pin (no tilt), with nothing behind it while its picture loads */
+.tab-row .tab-sign[data-pin] {
+  background: none;
+  overflow: visible;
+}
+/* the player's own chosen badges come after the status signs, a little apart */
+.tab-sign[data-chosen] {
+  margin-left: 6px;
+}
+/* «Все значки» in the profile: each badge on a hand-drawn plate (the interface's own line, sketch
+   surfaces), its star for the Tab list a hand-drawn chip; chosen ones lavender with an ink line */
+.bshelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bshelf-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
+.bshelf-count > :first-child {
+  margin-left: 4px;
+}
+.bshelf-count .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.bshelf-count .bshelf-star-on {
+  color: var(--ink);
+  fill: currentColor;
+}
+.bshelf-count[data-shake] {
+  animation: bshelf-shake 0.45s ease-in-out;
+}
+@keyframes bshelf-shake {
+  20% {
+    translate: -3px 0;
+  }
+  40% {
+    translate: 3px 0;
+  }
+  60% {
+    translate: -2px 0;
+  }
+  80% {
+    translate: 1px 0;
+  }
+}
+.bshelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 14px 10px;
+  max-height: 50vh;
+  overflow: auto;
+  padding: 10px 6px;
+}
+.bshelf-cell {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+}
+.bshelf-tile.profile-card {
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px 10px;
+  text-align: center;
+  --sk-r: 18px;
+}
+.bshelf-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: 1.25;
+  color: var(--ink-soft);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+.bshelf-tile[aria-pressed='true'] .bshelf-name {
+  color: var(--ink);
+}
+.bshelf-tab.chip {
+  gap: 4px;
+  padding: 2px 10px 2px 8px;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.bshelf-tab .icon {
+  width: 13px;
+  height: 13px;
+}
+.bshelf-tab[aria-pressed='true'] .icon {
+  fill: currentColor;
+}
+.bshelf-tab[data-dim] {
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bshelf-count[data-shake] {
+    animation: none;
+  }
+}
+/* mini pins in a row: a shorter shadow and room for it */
+.tab-row .tab-sign[data-pin] + .tab-sign[data-pin] {
+  margin-left: 3px;
+}
+.tab-row .bpin .bpin-shade {
+  --sh-x: 1.2px;
+  --sh-y: 1.6px;
+  --sh-soft: 1px;
+}
+.tab-row .tab-sign[data-pin] + .tab-sign[data-chosen] {
+  margin-left: 9px;
+}
+/* a mini pin rings like a little bell under the mouse: it swings from its top and dies down */
+.tab-row .tab-sign[data-pin] .bpin {
+  transform-origin: 50% -15%;
+}
+.tab-row .tab-sign[data-pin]:hover .bpin {
+  animation: bpin-bell 0.7s ease-in-out;
+}
+@keyframes bpin-bell {
+  0% {
+    rotate: 0deg;
+  }
+  14% {
+    rotate: 8deg;
+  }
+  30% {
+    rotate: -6deg;
+  }
+  46% {
+    rotate: 4deg;
+  }
+  62% {
+    rotate: -2deg;
+  }
+  78% {
+    rotate: 1deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-row .tab-sign[data-pin]:hover .bpin {
+    animation: none;
+  }
+}
+
+/* ── the admin's «Значки»: the badges as a grid of plates, the picked one's editor under it ── */
+.abadges-grid.bshelf {
+  max-height: none;
+  overflow: visible;
+  padding: 4px 2px;
+}
+.abadges-new .abadges-plus {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px dashed var(--line-strong);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--ink-soft);
+}
+.abadges-editor {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 20px;
+  padding-top: 16px;
+  border-top: 1.5px solid var(--line);
+}
+.abadges-look {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 10px;
+  text-align: center;
+}
+.abadges-look .bpin {
+  margin: 8px 0 12px;
+}
+.abadges-buttons {
+  justify-content: center;
+  gap: 6px;
+}
+.abadges-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.abadges-pair textarea {
+  min-height: 88px;
+}
+.abadges-rule {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 10px;
+  align-items: end;
+}
+.abadges-rule > .tiny {
+  grid-column: 1 / -1;
+}
+.abadges-owners {
+  padding-top: 12px;
+  border-top: 1.5px solid var(--line);
+}
+.abadges-names {
+  gap: 4px 10px;
+}
+@media (max-width: 640px) {
+  .abadges-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .abadges-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

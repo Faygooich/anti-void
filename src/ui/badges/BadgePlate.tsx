@@ -1,0 +1,296 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useApp } from '../../app/App';
+import { useI18n } from '../../i18n';
+import { ruPluralIndex } from '../../i18n/matia';
+import { BADGE_PLATE_MAX, BADGE_TAB_MAX, badgeDesc, badgeName, hangingIds, type BadgeBoard, type BadgeView } from '../../model/badges';
+import type { ProfileView } from '../../model/profile';
+import { Icon } from '../icons';
+import { Dialog } from '../primitives/Dialog';
+import { Button } from '../primitives/controls';
+import { Pin } from './Pin';
+import { autoRot, findSpot, pushOut, type PlateSize, type Spot } from './placement';
+
+/** A pin on the plate, px; how far one turns, degrees (as badgePinSchema). */
+const PIN = 52;
+const ROT_MAX = 45;
+/** A press that moved less than this is a click (a card), not a turn of the pin. */
+const CLICK_SLOP = 4;
+
+interface Hung extends Spot {
+  b: BadgeView;
+  rot: number;
+}
+
+const clampRot = (r: number) => Math.max(-ROT_MAX, Math.min(ROT_MAX, Math.round(r)));
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+/** Where each hanging badge is: where the owner put it, else a free spot picked by its id. */
+function layout(badges: readonly BadgeView[], board: BadgeBoard, size: PlateSize): Hung[] {
+  const placed: Hung[] = [];
+  for (const id of hangingIds(board, badges.map((b) => b.id))) {
+    const b = badges.find((x) => x.id === id)!;
+    const own = board.pins.find((p) => p.id === id);
+    const at = own ?? findSpot(id, placed, size);
+    if (at) placed.push({ b, x: at.x, y: at.y, rot: own?.rot ?? autoRot(id) });
+  }
+  return placed;
+}
+
+/**
+ * The board as it is seen now, written out: every hanging pin where it is, every other badge
+ * taken off (so taking one off does not bring another in its place; only new ones hang by themselves).
+ */
+function boardOf(hung: readonly Hung[], all: readonly BadgeView[], tab: readonly string[]): BadgeBoard {
+  const pins = hung.map((h) => ({ id: h.b.id, x: round1(h.x), y: round1(h.y), rot: clampRot(h.rot) }));
+  return { pins, stowed: all.map((b) => b.id).filter((id) => !pins.some((p) => p.id === id)), tab: [...tab] };
+}
+
+/**
+ * The badges plate in the profile header: pins hanging loosely, never on top of each other. While
+ * the owner edits the profile (`onBoard`), a pin is carried (leaning with its speed), turned (the
+ * wheel, or the handle of the picked pin) and hung or taken off in the collection; the board is
+ * saved with the profile. A click on a pin shows its card.
+ */
+export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: boolean; onBoard: ((board: BadgeBoard) => void) | null }) {
+  const { lang, t } = useI18n();
+  const app = useApp();
+  const assets = app.persistence?.assets ?? null;
+  const { view, board, onBoard } = props;
+  const arranging = !!onBoard;
+  // The plate's real size: the free spots are worked out in its pixels (it is narrower on a phone).
+  const plateRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 300, h: 180 });
+  const size: PlateSize = { ...box, pin: PIN };
+  const hung = layout(view.badges, board, size);
+  const hasPins = hung.length > 0;
+  useLayoutEffect(() => {
+    const el = plateRef.current;
+    if (!el) return;
+    const measure = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) setBox((b) => (Math.abs(b.w - r.width) < 1 && Math.abs(b.h - r.height) < 1 ? b : { w: r.width, h: r.height }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasPins]);
+  const [card, setCard] = useState<BadgeView | null>(null);
+  const [shelf, setShelf] = useState(false);
+  const [full, setFull] = useState(false);
+  /** Counted up when a 4th star is asked for: the Tab count's stars shake (a new key replays it). */
+  const [tabFull, setTabFull] = useState(0);
+  /** The pin last picked while arranging: its turn handle shows. */
+  const [picked, setPicked] = useState<string | null>(null);
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const live = useRef({ hung, onBoard, board });
+  live.current = { hung, onBoard, board };
+  const commit = (next: Hung[]) => live.current.onBoard?.(boardOf(next, view.badges, live.current.board.tab));
+  const moved = (id: string, change: Partial<Hung>) => commit(live.current.hung.map((h) => (h.b.id === id ? { ...h, ...change } : h)));
+
+  // ── carrying a pin ──
+  const drag = useRef<{ id: string; el: HTMLElement; at: Spot; vel: Spot; last: Spot; raf: number } | null>(null);
+  const swing = () => {
+    const d = drag.current;
+    if (!d) return;
+    d.vel.x *= 0.82;
+    d.vel.y *= 0.82;
+    const c = (v: number, m: number) => Math.max(-m, Math.min(m, v)).toFixed(1) + 'deg';
+    d.el.style.setProperty('--ry', c(d.vel.x * 2.2, 32));
+    d.el.style.setProperty('--rx', c(-d.vel.y * 2.2, 32));
+    d.el.style.setProperty('--sw', c(d.vel.x * 0.9, 16));
+    d.raf = requestAnimationFrame(swing);
+  };
+  const startDrag = (e: React.PointerEvent<HTMLElement>, h: Hung) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    setPicked(h.b.id);
+    drag.current = { id: h.b.id, el, at: { x: h.x, y: h.y }, vel: { x: 0, y: 0 }, last: { x: e.clientX, y: e.clientY }, raf: 0 };
+    el.dataset.dragging = '';
+    el.style.setProperty('--z', '3');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) drag.current.raf = requestAnimationFrame(swing);
+  };
+  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    const plate = plateRef.current;
+    if (!d || !plate) return;
+    d.vel.x += (e.clientX - d.last.x) * 0.35;
+    d.vel.y += (e.clientY - d.last.y) * 0.35;
+    d.last = { x: e.clientX, y: e.clientY };
+    const r = plate.getBoundingClientRect();
+    const others = live.current.hung.filter((h) => h.b.id !== d.id);
+    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }, others, { w: r.width, h: r.height, pin: PIN });
+    if (!at) return;
+    d.at = at;
+    d.el.style.setProperty('--x', String(at.x));
+    d.el.style.setProperty('--y', String(at.y));
+  };
+  const drop = () => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    cancelAnimationFrame(d.raf);
+    delete d.el.dataset.dragging;
+    for (const k of ['--z', '--sw', '--rx', '--ry']) d.el.style.removeProperty(k);
+    moved(d.id, d.at);
+  };
+
+  // ── turning: the wheel over a pin (React's wheel listener cannot stop the page scrolling) ──
+  useEffect(() => {
+    const plate = plateRef.current;
+    if (!plate || !arranging) return;
+    const onWheel = (e: WheelEvent) => {
+      const slot = (e.target as Element).closest<HTMLElement>('[data-badge-pin]');
+      const h = slot && live.current.hung.find((x) => x.b.id === slot.dataset.badgePin);
+      if (!h) return;
+      e.preventDefault();
+      moved(h.b.id, { rot: clampRot(h.rot + Math.sign(e.deltaY) * 6) });
+    };
+    plate.addEventListener('wheel', onWheel, { passive: false });
+    return () => plate.removeEventListener('wheel', onWheel);
+  });
+  /** The handle: the pin turns after the pointer round its centre. */
+  const turn = (e: React.PointerEvent<HTMLElement>, h: Hung) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const slot = handle.parentElement!;
+    handle.setPointerCapture(e.pointerId);
+    const r = slot.getBoundingClientRect();
+    const angle = (ev: { clientX: number; clientY: number }) => (Math.atan2(ev.clientY - (r.top + r.height / 2), ev.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
+    const from = angle(e);
+    let rot = h.rot;
+    const onMove = (ev: PointerEvent) => {
+      rot = clampRot(h.rot + angle(ev) - from);
+      slot.style.setProperty('--r', rot + 'deg');
+    };
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      moved(h.b.id, { rot });
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  };
+
+  // ── the collection: hang a badge or take it off ──
+  const toggle = (b: BadgeView) => {
+    const now = live.current.hung;
+    if (now.some((h) => h.b.id === b.id)) return commit(now.filter((h) => h.b.id !== b.id));
+    const at = now.length < BADGE_PLATE_MAX ? findSpot(b.id, now, size) : null;
+    setFull(!at);
+    if (at) commit([...now, { b, x: at.x, y: at.y, rot: autoRot(b.id) }]);
+  };
+  /** The star: shown beside the name in the Tab list (up to 3, in the order picked). */
+  const tab = board.tab.filter((id) => view.badges.some((b) => b.id === id));
+  const toggleTab = (b: BadgeView) => {
+    const on = tab.includes(b.id);
+    if (!on && tab.length >= BADGE_TAB_MAX) setTabFull((n) => n + 1);
+    if (on || tab.length < BADGE_TAB_MAX) onBoard?.({ ...board, tab: on ? tab.filter((id) => id !== b.id) : [...tab, b.id] });
+  };
+
+  if (!hasPins && !props.own) return null;
+  const owners = (n: number) => t((lang === 'ru' ? ruPluralIndex(n) === 0 : n === 1) ? 'badgeOwnersOne' : 'badgeOwnersMany', { n });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return (
+    <div ref={plateRef} className="bplate pf-panel" aria-label={t('profileBadges')} data-arranging={arranging || undefined}>
+      {!hasPins && (
+        <div className="bplate-empty">
+          <span className="bplate-empty-ring" aria-hidden />
+          <span>{t('badgeEmpty')}</span>
+          {view.badges.length === 0 && <span className="tiny">{t('badgeEmptyHint')}</span>}
+        </div>
+      )}
+      {hung.map((h) => (
+        <span
+          key={h.b.id}
+          className="bplate-slot"
+          data-badge-pin={h.b.id}
+          tabIndex={arranging ? -1 : 0}
+          role={arranging ? undefined : 'button'}
+          aria-label={badgeName(h.b.data, lang)}
+          style={{ ['--x' as string]: h.x, ['--y' as string]: h.y, ['--r' as string]: h.rot + 'deg' }}
+          onPointerDown={(e) => (arranging ? startDrag(e, h) : (press.current = { x: e.clientX, y: e.clientY }))}
+          onPointerMove={arranging ? moveDrag : undefined}
+          onPointerUp={arranging ? drop : undefined}
+          onPointerCancel={arranging ? drop : undefined}
+          onClick={(e) => {
+            if (arranging) return;
+            const p = press.current;
+            press.current = null;
+            if (!p || Math.hypot(e.clientX - p.x, e.clientY - p.y) <= CLICK_SLOP) setCard(h.b);
+          }}
+          onKeyDown={(e) => !arranging && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCard(h.b))}
+        >
+          <Pin data={h.b.data} assets={assets} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}`} />
+          {arranging && picked === h.b.id && (
+            <span className="bplate-turn" title={t('badgeTurn')} onPointerDown={(e) => turn(e, h)}>
+              <Icon name="redo" />
+            </span>
+          )}
+        </span>
+      ))}
+      {props.own && view.badges.length > 0 && (
+        <div className="bplate-tools">
+          <Button size="sm" variant="ghost" onClick={() => (setFull(false), setTabFull(0), setShelf(true))}>
+            {t('badgeAll', { n: view.badges.length })}
+          </Button>
+        </div>
+      )}
+      <Dialog open={!!card} onClose={() => setCard(null)} label={card ? badgeName(card.data, lang) : undefined} width={340}>
+        {card && (
+          <div className="bcard">
+            <Pin data={card.data} assets={assets} size={150} big />
+            <b className="bcard-title">{badgeName(card.data, lang)}</b>
+            {badgeDesc(card.data, lang) && <p className="bcard-desc">{badgeDesc(card.data, lang)}</p>}
+            <span className="bcard-meta">
+              {t('badgeGot', { date: date(card.gotAt) })} · {owners(card.owners)}
+            </span>
+          </div>
+        )}
+      </Dialog>
+      <Dialog open={shelf} onClose={() => setShelf(false)} label={t('badgeAll', { n: view.badges.length })} width={500}>
+        <div className="bshelf-head">
+          <h3 className="h3">{t('badgeAll', { n: view.badges.length })}</h3>
+          {arranging && (
+            // How many of the 3 are starred, in the same stars as the badges' buttons.
+            <span key={tabFull} className="bshelf-count" data-shake={tabFull > 0 || undefined} title={t('badgeTabToggleHint')} aria-label={t('badgeTabCount', { n: tab.length })}>
+              {t('badgeTabToggle')}
+              {Array.from({ length: BADGE_TAB_MAX }, (_, i) => (
+                <Icon key={i} name="star" className={i < tab.length ? 'bshelf-star-on' : undefined} />
+              ))}
+            </span>
+          )}
+        </div>
+        <p className="tiny pf-muted">{t(arranging ? 'badgeShelfHint' : 'badgeShelfHintView')}</p>
+        {full && <p className="tiny">{t('badgePlateFull')}</p>}
+        <span className="visually-hidden" aria-live="polite">
+          {tabFull > 0 ? t('badgeTabFull') : ''}
+        </span>
+        <div className="bshelf">
+          {view.badges.map((b) => {
+            const starred = tab.includes(b.id);
+            return (
+              <div key={b.id} className="bshelf-cell">
+                {/* While arranging, a hanging badge is a chosen plate (lavender, ink line); a tap hangs or takes it off. */}
+                <button type="button" className="profile-card bshelf-tile" aria-pressed={arranging ? hung.some((h) => h.b.id === b.id) : undefined} onClick={() => (arranging ? toggle(b) : setCard(b))}>
+                  <Pin data={b.data} assets={assets} size={56} still />
+                  <span className="bshelf-name">{badgeName(b.data, lang)}</span>
+                </button>
+                {arranging && (
+                  <button type="button" className="chip bshelf-tab" aria-pressed={starred} data-dim={(!starred && tab.length >= BADGE_TAB_MAX) || undefined} title={t('badgeTabToggleHint')} onClick={() => toggleTab(b)}>
+                    <Icon name="star" /> {t('badgeTabToggle')}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Dialog>
+    </div>
+  );
+}

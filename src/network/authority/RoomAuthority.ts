@@ -20,6 +20,7 @@ import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, npcCount, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import { windowLookAssetIds, type WindowLook } from '../../model/look';
+import type { BadgeView } from '../../model/badges';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
@@ -114,6 +115,9 @@ function lastClockTime(now: number, hour: number, minute: number): number {
 /** How long a /pull pass lets its player in (the trip takes a second or two). */
 const PASS_MS = 30_000;
 
+/** How long after Церетэл drops in a click on him still counts. */
+const CERETEEL_CATCH_MS = 10_000;
+
 export interface AuthorityHooks {
   verifyPassword(password: string, hash: string): Promise<boolean>;
   hashPassword(password: string): Promise<string>;
@@ -142,6 +146,8 @@ export interface AuthorityHooks {
   playerVars?: PlayerVarStore;
   /** Where the achievements players earn here are kept (their profiles show them). */
   achievements?: AchievementStore;
+  /** A click on the visiting Церетэл: his badge for the account, when it is newly given (else null). */
+  cereteelCatch?(userId: string): BadgeView | null;
 }
 
 /** Players' achievements in this subspace. */
@@ -229,6 +235,8 @@ export class RoomAuthority {
   private room: RoomInfo;
   private access: AccessRecord;
   private readonly sessions = new Set<Session>();
+  /** Церетэл here now: his visit's id, until when a click on him counts, and who has clicked. */
+  private visit: { id: string; until: number; caught: Set<string> } | null = null;
   private readonly players = new Map<string, Session>();
   /** Which peers can provide an asset the authority does not have yet. */
   private readonly assetSources = new Map<string, Set<Session>>();
@@ -668,6 +676,14 @@ export class RoomAuthority {
         if (!this.isAdmin(session)) return this.error(session, 'forbidden');
         this.admin(session, info, msg.cmd);
         break;
+      case 'CERETEEL_CATCH': {
+        const v = this.visit;
+        if (!v || v.id !== msg.id || Date.now() > v.until || session.asGuest || v.caught.has(info.id)) return;
+        v.caught.add(info.id);
+        const badge = this.hooks.cereteelCatch?.(info.id);
+        if (badge) this.send(session, { type: 'BADGE', badge });
+        break;
+      }
       case 'GUESTBOOK_OPEN':
         if (!this.allow(session, 'guestbookOpen')) return;
         this.detach(this.sendGuestbook(session), 'guestbook');
@@ -967,7 +983,10 @@ export class RoomAuthority {
     const { width, depth } = this.state.subspace.room;
     const at = (size: number) => (Math.random() - 0.5) * Math.max(0, size - 1);
     this.hooks.log?.('Церетэл drops in');
-    this.broadcast({ type: 'CERETEEL_VISIT', x: at(width), z: at(depth), lift: Math.random() });
+    const id = Math.random().toString(36).slice(2, 12);
+    // He is in the room about 8 s (cereteelDropIn); a click a little after still counts.
+    this.visit = { id, until: Date.now() + CERETEEL_CATCH_MS, caught: new Set() };
+    this.broadcast({ type: 'CERETEEL_VISIT', id, x: at(width), z: at(depth), lift: Math.random() });
   }
 
   /** Someone inside by @username (for /goto and /pull). */

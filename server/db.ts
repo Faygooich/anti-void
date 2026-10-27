@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
-import type { ProfileStats } from '../src/model/badges';
+import { autoEligible, badgeAssetIds as assetsOfBadge, badgeDataSchema, BUILTIN_BADGES, isRoleSign, type BadgeData, type BadgeDef, type BadgeView, type ProfileStats, type RoleSign } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
 import { emptyProfile, profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
@@ -316,6 +316,23 @@ CREATE TABLE IF NOT EXISTS notices (
   seen_ms INTEGER
 );
 CREATE INDEX IF NOT EXISTS notices_user ON notices(user_id, seen_ms);
+CREATE TABLE IF NOT EXISTS badge_defs (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  sort INTEGER NOT NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_badges (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  badge_id TEXT NOT NULL,
+  got_at TEXT NOT NULL,
+  got_ms INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  seen INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, badge_id)
+);
+CREATE INDEX IF NOT EXISTS user_badges_badge ON user_badges(badge_id);
 `;
 
 /** How long the staff's action log keeps an entry. */
@@ -552,6 +569,7 @@ export class AppDatabase {
     }
     this.stmt('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run('schema', String(SCHEMA_VERSION));
     for (const r of this.separateRoomsFromLogins()) console.log(`Subspace @${r.from} is now @${r.to}: a player has that name`);
+    this.seedBadges();
   }
 
   /**
@@ -1296,6 +1314,182 @@ export class AppDatabase {
       playedSeconds: Math.round(n('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?', userId) / 1000),
       matias: n('SELECT COUNT(*) AS n FROM matias WHERE user_id = ?', userId),
     };
+  }
+
+  // ── badges ──────────────────────────────────────────────────
+  private badgeFromRow(r: { id: string; data: string; sort: number; archived: number }): BadgeDef | null {
+    try {
+      const data = badgeDataSchema.safeParse(JSON.parse(r.data));
+      return data.success ? { id: r.id, sort: r.sort, archived: !!r.archived, data: data.data } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Every badge and role sign, in the admin's order (archived ones too). */
+  badgeDefs(): BadgeDef[] {
+    const rows = this.stmt('SELECT id, data, sort, archived FROM badge_defs ORDER BY sort, created_ms').all() as { id: string; data: string; sort: number; archived: number }[];
+    return rows.flatMap((r) => {
+      const d = this.badgeFromRow(r);
+      return d ? [d] : [];
+    });
+  }
+
+  badgeDef(id: string): BadgeDef | null {
+    const r = this.stmt('SELECT id, data, sort, archived FROM badge_defs WHERE id = ?').get(id) as { id: string; data: string; sort: number; archived: number } | undefined;
+    return r ? this.badgeFromRow(r) : null;
+  }
+
+  /** Makes or changes a badge; a new one goes to the end of the list. A new «first N» badge is handed out at once. */
+  saveBadgeDef(id: string, data: BadgeData, archived = false, nowMs = Date.now()): BadgeDef {
+    const had = this.badgeDef(id);
+    if (had) this.stmt('UPDATE badge_defs SET data = ?, archived = ? WHERE id = ?').run(JSON.stringify(data), archived ? 1 : 0, id);
+    else {
+      const last = (this.stmt('SELECT MAX(sort) AS n FROM badge_defs').get() as { n: number | null }).n ?? -1;
+      this.stmt('INSERT INTO badge_defs(id, data, sort, archived, created_ms) VALUES (?, ?, ?, ?, ?)').run(id, JSON.stringify(data), last + 1, archived ? 1 : 0, nowMs);
+    }
+    if (data.rule.kind === 'firstCreators' && !this.badgeOwnerCount(id)) this.fillFirstCreators(id, data.rule.n, false);
+    return this.badgeDef(id)!;
+  }
+
+  /** The admin's order: these ids first, in this order. */
+  reorderBadges(ids: string[]): void {
+    this.tx(() => ids.forEach((id, i) => this.stmt('UPDATE badge_defs SET sort = ? WHERE id = ?').run(i, id)));
+  }
+
+  /** Gives a badge once; true when the player did not have it. `seen` = no award scene for it. */
+  grantBadge(userId: string, badgeId: string, source: 'auto' | 'admin' | 'event' | 'first', seen: boolean, at = new Date()): boolean {
+    const r = this.stmt('INSERT OR IGNORE INTO user_badges(user_id, badge_id, got_at, got_ms, source, seen) VALUES (?, ?, ?, ?, ?, ?)').run(userId, badgeId, at.toISOString(), at.getTime(), source, seen ? 1 : 0);
+    return Number(r.changes) > 0;
+  }
+
+  revokeBadge(userId: string, badgeId: string): boolean {
+    return Number(this.stmt('DELETE FROM user_badges WHERE user_id = ? AND badge_id = ?').run(userId, badgeId).changes) > 0;
+  }
+
+  markBadgeSeen(userId: string, badgeId: string): void {
+    this.stmt('UPDATE user_badges SET seen = 1 WHERE user_id = ? AND badge_id = ?').run(userId, badgeId);
+  }
+
+  private badgeOwnerCount(badgeId: string): number {
+    return (this.stmt('SELECT COUNT(*) AS n FROM user_badges WHERE badge_id = ?').get(badgeId) as { n: number }).n;
+  }
+
+  /** How many players have each badge. */
+  badgeOwnerCounts(): Map<string, number> {
+    const rows = this.stmt('SELECT badge_id AS id, COUNT(*) AS n FROM user_badges GROUP BY badge_id').all() as { id: string; n: number }[];
+    return new Map(rows.map((r) => [r.id, r.n]));
+  }
+
+  /** Who has a badge, newest first. */
+  badgeOwners(badgeId: string): { username: string; gotAt: string }[] {
+    return this.stmt('SELECT u.username AS username, b.got_at AS gotAt FROM user_badges b JOIN users u ON u.id = b.user_id WHERE b.badge_id = ? ORDER BY b.got_ms DESC').all(badgeId) as { username: string; gotAt: string }[];
+  }
+
+  /** A player's badges (not archived ones), newest first; `unseen`: only those still waiting for their award scene. */
+  badgeViews(userId: string, unseen = false): BadgeView[] {
+    const defs = new Map(this.badgeDefs().filter((d) => !d.archived && !isRoleSign(d.data)).map((d) => [d.id, d]));
+    const counts = this.badgeOwnerCounts();
+    const rows = this.stmt(`SELECT badge_id AS id, got_at AS gotAt FROM user_badges WHERE user_id = ? ${unseen ? 'AND seen = 0' : ''} ORDER BY got_ms DESC`).all(userId) as { id: string; gotAt: string }[];
+    return rows.flatMap((r) => {
+      const d = defs.get(r.id);
+      return d ? [{ id: d.id, data: d.data, gotAt: r.gotAt, owners: counts.get(d.id) ?? 0 }] : [];
+    });
+  }
+
+  /**
+   * The Tab list's status signs, by rank or room role: the admin's and the moderator's own badges
+   * (the ones their role gives), the room's owner and co-editor their signs.
+   */
+  roleSigns(): Partial<Record<RoleSign, BadgeView>> {
+    const out: Partial<Record<RoleSign, BadgeView>> = {};
+    const live = this.badgeDefs().filter((d) => !d.archived);
+    for (const d of live) if (d.data.rule.kind === 'roleSign' && !out[d.data.rule.sign]) out[d.data.rule.sign] = { id: d.id, data: d.data, gotAt: '', owners: 0 };
+    for (const d of live) if (d.data.rule.kind === 'role') out[d.data.rule.role] = { id: d.id, data: d.data, gotAt: '', owners: 0 };
+    return out;
+  }
+
+  /** The 1-3 badges each of these players chose for the Tab list (of the ones they still have), by username. */
+  tabBadges(usernames: readonly string[]): Record<string, BadgeView[]> {
+    const out: Record<string, BadgeView[]> = {};
+    for (const name of usernames) {
+      const user = this.userByName(name);
+      const tab = user ? this.profile(user.id).badgeBoard.tab : [];
+      if (!user || !tab.length) continue;
+      const have = this.badgeViews(user.id);
+      out[user.username] = tab.flatMap((id) => have.filter((b) => b.id === id));
+    }
+    return out;
+  }
+
+  /** Pictures of badges (kept by the asset clean-up). */
+  badgeAssetIds(): string[] {
+    return [...new Set(this.badgeDefs().flatMap((d) => assetsOfBadge(d.data)))];
+  }
+
+  /**
+   * Hands out the badges that come by themselves (role, numbers, account age) and takes a role's
+   * badge back when the role is gone. `seen`: given without an award scene.
+   */
+  syncBadges(user: User, seen = false, nowMs = Date.now()): void {
+    const defs = this.badgeDefs().filter((d) => !d.archived);
+    if (!defs.some((d) => ['role', 'stat', 'age'].includes(d.data.rule.kind))) return;
+    const stats = this.profileStats(user.id);
+    const have = new Set((this.stmt('SELECT badge_id AS id FROM user_badges WHERE user_id = ?').all(user.id) as { id: string }[]).map((r) => r.id));
+    for (const d of defs) {
+      const ok = autoEligible(d.data.rule, stats, user.role, user.createdAt, nowMs);
+      if (ok === true && !have.has(d.id)) this.grantBadge(user.id, d.id, 'auto', seen, new Date(nowMs));
+      if (ok === false && have.has(d.id) && d.data.rule.kind === 'role') this.revokeBadge(user.id, d.id);
+    }
+  }
+
+  /** The first creators' badges, for a player who has just made a subspace (while places are left). */
+  grantFirstCreators(userId: string): void {
+    for (const d of this.badgeDefs()) {
+      if (d.archived || d.data.rule.kind !== 'firstCreators') continue;
+      if (this.badgeOwnerCount(d.id) < d.data.rule.n) this.grantBadge(userId, d.id, 'first', false);
+    }
+  }
+
+  /** Gives a «first N» badge to the first N players, counted by the first subspace each still has. */
+  private fillFirstCreators(badgeId: string, n: number, seen: boolean): void {
+    const first = this.stmt('SELECT owner_id AS id, MIN(created_at) AS at FROM subspaces GROUP BY owner_id ORDER BY at LIMIT ?').all(n) as { id: string; at: string }[];
+    this.tx(() => {
+      for (const f of first) this.grantBadge(f.id, badgeId, 'first', seen);
+    });
+  }
+
+  /** A click on a visiting Церетэл: his badges for the player, the first one newly given (or null). */
+  catchCereteel(userId: string): BadgeView | null {
+    let given: string | null = null;
+    for (const d of this.badgeDefs()) {
+      if (d.archived || d.data.rule.kind !== 'event' || d.data.rule.event !== 'cereteelCatch') continue;
+      if (this.grantBadge(userId, d.id, 'event', true)) given ??= d.id;
+    }
+    return given ? (this.badgeViews(userId).find((b) => b.id === given) ?? null) : null;
+  }
+
+  /**
+   * Once, into a database without badges: the built-in badges and role signs, every player's badges
+   * for what they had already done (quietly), and the first creators' badge (with its award scene).
+   */
+  private seedBadges(): void {
+    if (this.stmt("SELECT 1 FROM meta WHERE key = 'badges'").get()) return;
+    const at = Date.now();
+    this.tx(() => {
+      BUILTIN_BADGES.forEach((b, i) => {
+        this.stmt('INSERT OR IGNORE INTO badge_defs(id, data, sort, archived, created_ms) VALUES (?, ?, ?, 0, ?)').run(b.id, JSON.stringify(badgeDataSchema.parse(b.data)), i, at);
+      });
+    });
+    const ids = (this.stmt('SELECT id FROM users').all() as { id: string }[]).map((r) => r.id);
+    this.tx(() => {
+      for (const id of ids) {
+        const u = this.user(id);
+        if (u) this.syncBadges(u, true, at);
+      }
+    });
+    for (const d of this.badgeDefs()) if (d.data.rule.kind === 'firstCreators') this.fillFirstCreators(d.id, d.data.rule.n, false);
+    this.stmt("INSERT OR REPLACE INTO meta(key, value) VALUES ('badges', '1')").run();
   }
 
   // ── stickers on profiles ────────────────────────────────────

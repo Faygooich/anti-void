@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ProfileStats } from './badges';
+import { badgeBoardSchema, type BadgeView, type ProfileStats } from './badges';
 import type { Sticker } from './stickers';
 import type { CharacterData } from '../types/character';
 import type { WindowLook } from './look';
@@ -245,6 +245,8 @@ export const profileSchema = z.object({
   panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
   /** Stickers from guests: whether others may stick new ones (the owner always may). */
   stickers: z.object({ open: z.boolean().default(true) }).default(() => ({ open: true })),
+  /** The badge plate in the head: where the owner hung the badges and which they took off. */
+  badgeBoard: badgeBoardSchema.default(() => ({ pins: [], stowed: [], tab: [] })),
   /** The blocks under the head, in order. «О себе» is one of them. */
   blocks: z
     .array(profileBlockSchema)
@@ -326,10 +328,12 @@ export interface ProfileView {
   activeMatiaId: string | null;
   /** The stickers on the profile now, oldest first. */
   stickers: Sticker[];
-  /** What the server counts about the player (the badges come from it too). */
+  /** What the server counts about the player. */
   stats: ProfileStats;
   /** The achievements earned in subspaces, newest first (others don't get the ones hidden). */
   achievements: EarnedAchievement[];
+  /** Their badges, newest first: all of them for the owner, the ones on the plate for others. */
+  badges: BadgeView[];
 }
 
 /**

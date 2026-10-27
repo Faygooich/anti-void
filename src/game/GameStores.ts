@@ -78,7 +78,11 @@ export type AdminNote =
   | 'adminErr_notFound'
   | 'adminErr_self'
   | 'adminErr_staff'
-  | 'summoned';
+  | 'summoned'
+  | 'badgeGiven'
+  | 'badgeTaken'
+  | 'badgeSame'
+  | 'badgeErr';
 
 const MUTES_KEY = 'anti-void.chatMutes';
 

@@ -181,6 +181,11 @@ export class RoomVisit {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
+  /** Is he under this ray (shown, any part of him)? */
+  pick(raycaster: THREE.Raycaster): boolean {
+    return this.renderer.root.visible && this.renderer.pickPart(raycaster) !== null;
+  }
+
   /** Where he is on the page now. */
   frame(): GuideFrame {
     const head = this.project(this.renderer.handles().headTop);

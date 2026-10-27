@@ -19,6 +19,7 @@ import { Button } from '../ui/primitives/controls';
 import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
 import { ReportDialog } from '../ui/report/ReportDialog';
 import { NoticeHost } from '../ui/notices/NoticeHost';
+import { AwardHost } from '../ui/badges/AwardScene';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
@@ -123,6 +124,7 @@ export function App() {
             <ProfileOverlay />
             <ReportDialog />
             <NoticeHost />
+            <AwardHost />
             <RoomPeekDialog />
             <TutorialStage />
             <EnterLoading />

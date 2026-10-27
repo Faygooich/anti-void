@@ -10,11 +10,12 @@ import { AtLink, MentionText } from '../links/AtLink';
 import { AdminReports, type ReportPerson } from './AdminReports';
 import { AdminStaff } from './AdminStaff';
 import { AdminLog } from './AdminLog';
+import { AdminBadges } from './AdminBadges';
 import { PunishDialog } from './PunishDialog';
 import { leftText } from '../timeLeft';
 import type { StaffPerm } from '../../model/staffPerms';
 
-type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log';
+type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log' | 'badges';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 
 /** While the admin screen is open, who plays where is refreshed this often. */
@@ -190,7 +191,7 @@ export function AdminScreen() {
     ...(can('usersView') ? (['users', 'subspaces'] as const) : []),
     ...(can('supportView') ? (['support'] as const) : []),
     ...(can('reportsView') ? (['complaints'] as const) : []),
-    ...(isAdmin ? (['staff', 'log'] as const) : []),
+    ...(isAdmin ? (['staff', 'log', 'badges'] as const) : []),
   ];
   // A tab the staff member may not open is never shown, whatever was picked before.
   const tab: Tab = tabs.includes(chosen) ? chosen : (tabs[0] ?? 'users');
@@ -253,6 +254,7 @@ export function AdminScreen() {
                 : v === 'support' ? waiting(t('adminSupport'), stats?.reports.support)
                 : v === 'complaints' ? waiting(t('adminComplaints'), stats?.reports.complaints)
                 : v === 'staff' ? t('adminStaff')
+                : v === 'badges' ? t('adminBadges')
                 : t('adminLog'),
             }))}
           />
@@ -274,6 +276,7 @@ export function AdminScreen() {
         {tabs.length === 0 && <span className="small muted">{t('adminLogCantSee')}</span>}
         {tab === 'staff' && <AdminStaff />}
         {tab === 'log' && <AdminLog />}
+        {tab === 'badges' && <AdminBadges />}
 
         {(tab === 'support' || tab === 'complaints') && (
           <AdminReports key={tab} group={tab} onBan={setBanning} onDeleteSubspace={setDeleting} onChanged={() => void load()} />

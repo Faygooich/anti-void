@@ -25,6 +25,7 @@ function source(over: Partial<{ subspaces: { id: string; data: string }[]; matia
     guestbookAssetIds: () => over.guestbook ?? [id('c')],
     profileAssetIds: () => [id('f')],
     achievementAssetIds: () => [],
+    badgeAssetIds: () => [],
     coverAssetIds: () => [id('9')],
     stickerAssetIds: () => [id('8')],
   };

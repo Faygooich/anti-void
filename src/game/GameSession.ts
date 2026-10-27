@@ -51,7 +51,7 @@ import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 import { fxTarget, type Fx } from '../core/ops';
 import { prefersReducedMotion } from '../ui/motion/spring';
-import { cereteelDropIn } from '../tutorial/guide/cereteelDropIn';
+import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
 import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
@@ -108,6 +108,10 @@ export class GameSession {
   private readonly assets: AssetStore;
   /** Церетэл's pictures, on this room's GPU before anyone calls him. */
   readonly cereteel: CereteelResident;
+  /** His visits going on now (a click on him catches him). */
+  private readonly dropIns = new Set<DropIn>();
+  /** The admin's /badge: a badge given or taken through the admin's REST API (set by the game screen); false: nothing changed. */
+  badgeApi: ((id: string, username: string, on: boolean) => Promise<boolean>) | null = null;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
@@ -327,7 +331,10 @@ export class GameSession {
         this.system('announce', a.text);
       }),
       client.events.on('cereteelVisit', (at) => {
-        const visit = cereteelDropIn(this, this.assets, at, (kind, who) => this.system(kind, who));
+        const visit = cereteelDropIn(this, this.assets, at, (kind, who) => this.system(kind, who), () => client.catchCereteel(at.id));
+        this.dropIns.add(visit);
+        // He is gone in about 8 s; the server counts a click until 10 s.
+        setTimeout(() => this.dropIns.delete(visit), 12_000);
         this.unsubs.push(() => visit.stop());
       }),
       // An achievement: a card for whoever earned it, a line in everyone's chat.
@@ -444,6 +451,8 @@ export class GameSession {
     if (this.inputLocked) return;
     this.setRay(ndcX, ndcY);
     const editor = this.stores.editor.get();
+    // Церетэл dropping in comes before whatever stands behind him.
+    if (!editor.active && [...this.dropIns].some((v) => v.pick(this.raycaster))) return;
     if (!editor.active && this.admin && (alt || this.hasMode('tp'))) {
       const spot = this.placementFromRay();
       if (spot?.kind === 'floor') {
@@ -575,6 +584,10 @@ export class GameSession {
 
   /** While a spot is being picked, a ghost marker follows the cursor over the spots it would take. */
   private hoverPick(ndcX: number, ndcY: number): void {
+    if (this.dropIns.size && !this.stores.editor.get().active) {
+      this.setRay(ndcX, ndcY);
+      this.engine.canvas.style.cursor = [...this.dropIns].some((v) => v.over(this.raycaster)) ? 'pointer' : '';
+    }
     if (!this.placeHandler || !this.stores.editor.get().active) return;
     this.setRay(ndcX, ndcY);
     const p = this.placementFromRay();
@@ -1414,6 +1427,15 @@ export class GameSession {
         return this.session.client.announce(c.text, c.all);
       case 'summon':
         return this.session.client.summonCereteel();
+      case 'badge': {
+        const what = `${c.id} · @${c.username}`;
+        if (!this.badgeApi) return this.note('badgeErr', what);
+        void this.badgeApi(c.id, c.username, c.on).then(
+          (changed) => this.note(changed ? (c.on ? 'badgeGiven' : 'badgeTaken') : 'badgeSame', what),
+          () => this.note('badgeErr', what),
+        );
+        return;
+      }
       case 'goto':
       case 'pull':
         return this.session.client.adminTravel(c.kind, c.username);

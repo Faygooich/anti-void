@@ -22,7 +22,7 @@ const GC_EVERY_MS = 24 * 3600_000;
 const FIRST_GC_AFTER_MS = 60_000;
 const ASSET_FILE = /^([0-9a-f]{64})(\.mime)?$/;
 
-export type AssetRefSource = Pick<AppDatabase, 'subspaceDataRows' | 'matiaDataRows' | 'guestbookAssetIds' | 'profileAssetIds' | 'coverAssetIds' | 'stickerAssetIds' | 'achievementAssetIds'>;
+export type AssetRefSource = Pick<AppDatabase, 'subspaceDataRows' | 'matiaDataRows' | 'guestbookAssetIds' | 'profileAssetIds' | 'coverAssetIds' | 'stickerAssetIds' | 'achievementAssetIds' | 'badgeAssetIds'>;
 
 /** Every asset id referenced by the database and by the rooms running right now. Throws on any row it can't read. */
 export function collectAssetRefs(db: AssetRefSource, live: readonly Readonly<SubspaceData>[]): Set<string> {
@@ -47,6 +47,7 @@ export function collectAssetRefs(db: AssetRefSource, live: readonly Readonly<Sub
   add(db.coverAssetIds());
   add(db.stickerAssetIds());
   add(db.achievementAssetIds());
+  add(db.badgeAssetIds());
   for (const subspace of live) add(subspaceAssetIds(subspace as SubspaceData));
   return refs;
 }

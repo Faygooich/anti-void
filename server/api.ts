@@ -8,6 +8,7 @@ import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
 import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
+import { BADGE_ID_RE, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
@@ -286,7 +287,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { profile });
       }
       if (method === 'GET' && parts[1] === 'notices') {
-        return send(res, 200, { renamed: db.takeRenameNotices(user.id), staff: db.noticesPending(user.id), mustRename: db.mustRename(user.id), username: user.username });
+        db.syncBadges(user);
+        return send(res, 200, { badges: db.badgeViews(user.id, true), renamed: db.takeRenameNotices(user.id), staff: db.noticesPending(user.id), mustRename: db.mustRename(user.id), username: user.username });
+      }
+      // A badge's award scene has played.
+      if (method === 'POST' && parts[1] === 'badges' && parts[2] && parts[3] === 'seen') {
+        db.markBadgeSeen(user.id, parts[2]);
+        return send(res, 200, { ok: true });
       }
       if (method === 'POST' && parts[1] === 'notices' && parts[2] && parts[3] === 'seen') {
         db.noticeSeen(user.id, parts[2]);
@@ -393,6 +400,17 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     }
 
     // ── profiles (signed-in players only) ──
+    if (parts[0] === 'badges' && parts[1] === 'signs' && method === 'GET') {
+      requireUser(req);
+      return send(res, 200, { signs: db.roleSigns() });
+    }
+    // The badges the players in a room chose for the Tab list (?users=a,b,c).
+    if (parts[0] === 'badges' && parts[1] === 'tab' && method === 'GET') {
+      requireUser(req);
+      const names = (url.searchParams.get('users') ?? '').split(',').map((n) => n.trim().toLowerCase()).filter(Boolean).slice(0, PRELOAD_MAX);
+      return send(res, 200, { badges: db.tabBadges(names) });
+    }
+
     if (parts[0] === 'users' && parts[1] && parts[2] === 'profile' && method === 'GET') {
       requireUser(req);
       const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
@@ -406,6 +424,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const wanted = new Set(profileMatiaIds(profile));
       const staged: ProfileView['matias'] = {};
       for (const m of db.listMatias(owner.id)) if (wanted.has(m.character.id)) staged[m.character.id] = m.character;
+      db.syncBadges(owner);
+      const ownBadges = db.badgeViews(owner.id);
+      const onPlate = new Set(hangingIds(profile.badgeBoard, ownBadges.map((b) => b.id)));
       const view: ProfileView = {
         username: owner.username,
         createdAt: owner.createdAt,
@@ -419,6 +440,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         stats: db.profileStats(owner.id),
         // The owner sees everything (to choose what to hide); others only what is shown.
         achievements: db.playerAchievements(owner.id).filter((a) => owner.id === viewer.id || (profile.blocks.some((b) => b.type === 'achievements') && !achievementHidden(profile, a))),
+        badges: owner.id === viewer.id ? ownBadges : ownBadges.filter((b) => onPlate.has(b.id)),
       };
       return send(res, 200, view);
     }
@@ -554,6 +576,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const subspace = { ...base, id: newServerId('s_'), name: body.name.trim() };
         const row = db.createSubspace(user.id, handle, subspace);
         if (!row) throw new HttpError(409, 'handleTaken');
+        db.grantFirstCreators(user.id);
+        db.syncBadges(user);
         return send(res, 200, { subspace: summary(row, 'owner') });
       }
       // A cover picture: set by the owner or a co-editor (staff too), the picture uploaded first.
@@ -690,6 +714,41 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           db.guestbookRemove(report.target.book, report.target.entry);
           console.log(`[admin] @${staff.username} removed guestbook entry ${report.target.entry} of @${report.target.username} (complaint ${report.id})`);
           return send(res, 200, { ok: true });
+        }
+      }
+      // Badges: made, changed, put in order, given and taken by the admin only.
+      if (parts[1] === 'badges') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        if (!parts[2] && method === 'GET') return send(res, 200, { badges: db.badgeDefs(), owners: Object.fromEntries(db.badgeOwnerCounts()) });
+        if (parts[2] === 'order' && !parts[3] && method === 'PUT') {
+          const body = await readJson(req, z.object({ ids: z.array(z.string().regex(BADGE_ID_RE)).max(1000) }));
+          db.reorderBadges(body.ids);
+          return send(res, 200, { ok: true });
+        }
+        if (parts[2] && !parts[3] && method === 'PUT') {
+          if (!BADGE_ID_RE.test(parts[2])) throw new HttpError(400, 'invalid');
+          const body = await readJson(req, z.object({ data: badgeDataSchema, archived: z.boolean().default(false) }), 32 * 1024);
+          // Pictures are uploaded before the badge that shows them.
+          for (const a of badgeAssetIds(body.data)) if (!(await assets.has(a))) throw new HttpError(400, 'invalid');
+          const isNew = !db.badgeDef(parts[2]);
+          const badge = db.saveBadgeDef(parts[2], body.data, body.archived);
+          db.auditAdd(staff, isNew ? 'badgeNew' : 'badgeEdit', parts[2], body.data.name.ru);
+          return send(res, 200, { badge });
+        }
+        if (parts[2] && parts[3] === 'owners' && method === 'GET') return send(res, 200, { owners: db.badgeOwners(parts[2]) });
+        if (parts[2] && parts[3] === 'grant' && method === 'POST') {
+          const body = await readJson(req, z.object({ username: z.string().max(64), on: z.boolean() }));
+          const badge = db.badgeDef(parts[2]);
+          if (!badge || badge.data.rule.kind === 'roleSign') throw new HttpError(404, 'notFound');
+          const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
+          if (!who) throw new HttpError(404, 'notFound');
+          const changed = body.on ? db.grantBadge(who.id, badge.id, 'admin', false) : db.revokeBadge(who.id, badge.id);
+          if (changed) {
+            db.auditAdd(staff, body.on ? 'badgeGive' : 'badgeTake', `@${who.username}`, badge.id);
+            // The player's client asks for notices and plays the award scene.
+            if (body.on) rooms.notifyUser(who.id);
+          }
+          return send(res, 200, { changed });
         }
       }
       // The moderators and what each may do (admin only).

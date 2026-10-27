@@ -8,7 +8,7 @@ export const ADMIN_MODES = ['noclip', 'fly', 'moon', 'tp'] as const;
 export type AdminMode = (typeof ADMIN_MODES)[number];
 
 /** Every command, in the order `/help` lists them. */
-export const ADMIN_COMMANDS = ['help', ...ADMIN_MODES, 'size', 'hide', 'goto', 'pull', 'say', 'sayall', 'summon'] as const;
+export const ADMIN_COMMANDS = ['help', ...ADMIN_MODES, 'size', 'hide', 'goto', 'pull', 'say', 'sayall', 'summon', 'badge'] as const;
 export type AdminCommandName = (typeof ADMIN_COMMANDS)[number];
 
 export const SIZE_MIN = 0.3;
@@ -20,6 +20,8 @@ export type AdminCommand =
   | { kind: 'size'; scale: number }
   | { kind: 'hide' }
   | { kind: 'summon' }
+  /** /badge give|take @name id: a badge given or taken (the admin's own REST call, see GameSession). */
+  | { kind: 'badge'; on: boolean; username: string; id: string }
   | { kind: 'goto' | 'pull'; username: string }
   | { kind: 'say'; text: string; all: boolean }
   /** A known command with arguments it can't take: show how it's written. */
@@ -46,6 +48,12 @@ export function parseCommand(line: string): AdminCommand | null {
     const scale = Number(arg.replace(',', '.'));
     if (!Number.isFinite(scale) || scale < SIZE_MIN || scale > SIZE_MAX) return { kind: 'usage', name };
     return { kind: 'size', scale };
+  }
+  if (name === 'badge') {
+    const [how = '', who = '', id = '', ...extra] = rest;
+    const username = who.replace(/^@+/, '').toLowerCase();
+    if ((how !== 'give' && how !== 'take') || !username || !/^[a-z0-9-]{1,40}$/.test(id) || extra.length) return { kind: 'usage', name };
+    return { kind: 'badge', on: how === 'give', username, id };
   }
   if (name === 'goto' || name === 'pull') {
     const username = arg.replace(/^@+/, '').toLowerCase();

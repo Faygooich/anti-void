@@ -630,6 +630,8 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     if (!canvas) return;
     const g = new GameSession(canvas, props.session, props.character, app.persistence.assets, arrivalRef.current);
     g.setSelfUsername(app.backend.get()?.account.username ?? '');
+    // The admin's /badge goes through the admin's API (the server refuses anyone else).
+    g.badgeApi = (id, username, on) => app.adminApi()?.adminGrantBadge(id, username, on) ?? Promise.reject(new Error('no server'));
     const syncAdmin = () => g.setAdmin(app.backend.get()?.account.role === 'admin', streamerMode.get());
     syncAdmin();
     const offStreamer = streamerMode.subscribe(syncAdmin);

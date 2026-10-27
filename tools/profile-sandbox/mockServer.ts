@@ -312,6 +312,9 @@ export async function installMockServer(identity: Identity): Promise<void> {
             playedSeconds: name === OWNER ? 37 * 3600 + 1200 : 5400,
             matias: list.length,
           },
+          achievements: [],
+          // The sandbox has no badges: the plate shows its empty state to the owner.
+          badges: [],
         };
         return json(200, view);
       }

@@ -29,10 +29,10 @@ import { backgroundStyle, panelVars, themeVars } from './looks';
 import { DrawButton } from '../drawing/DrawDialog';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
-import { Icon, type IconName } from '../icons';
+import { Icon } from '../icons';
 import { openReport } from '../report/reportStore';
 import { ReportFlag } from '../report/ReportDialog';
-import { badgesFor, type Badge } from '../../model/badges';
+import { BadgePlate } from '../badges/BadgePlate';
 import { guideSticker } from '../../tutorial/startTutorial';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
@@ -401,7 +401,6 @@ function ProfilePage(props: {
             ) : (
               <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
             )}
-            <Badges view={view} />
             {editing ? (
               <FontRow field="buttons" pop={pop} setPop={setPop} profile={profile} editing={editing}>
                 {/* A preview for the font: while editing, these buttons do nothing. */}
@@ -454,6 +453,7 @@ function ProfilePage(props: {
               </div>
             )}
           </div>
+          <BadgePlate view={view} board={profile.badgeBoard} own={props.own} onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null} />
         </header>
         <Blocks
           profile={profile}
@@ -1437,35 +1437,6 @@ function BlockTitle(props: BlocksProps & { block: TextBlock | ImagesBlock }) {
     <FontRow field="heading" scope={block.id} pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
       <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBlockTitleOptional')} onChange={setTitle} />
     </FontRow>
-  );
-}
-
-const BADGE_ICONS: Record<Badge, IconName> = {
-  admin: 'shield',
-  moderator: 'shield',
-  year: 'cake',
-  firstRoom: 'house',
-  guests10: 'people',
-  guests100: 'people',
-  drawings10: 'drawing',
-  drawings100: 'drawing',
-};
-
-/** The player's badges under the status: small signs, their names on hover (or a tap). */
-function Badges(props: { view: ProfileView }) {
-  const { t } = useI18n();
-  const badges = badgesFor(props.view.stats, props.view.role, props.view.createdAt);
-  if (badges.length === 0) return null;
-  return (
-    <ul className="pf-badges" aria-label={t('profileBadges')}>
-      {badges.map((b) => (
-        <li key={b} className="pf-badge" data-badge={b} title={t(`badge_${b}`)} tabIndex={0}>
-          <Icon name={BADGE_ICONS[b]} />
-          {/(100)$/.test(b) && <span className="pf-badge-level">100</span>}
-          <span className="visually-hidden">{t(`badge_${b}`)}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 

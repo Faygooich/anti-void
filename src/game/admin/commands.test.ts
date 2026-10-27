@@ -31,6 +31,14 @@ describe('admin commands', () => {
     expect(parseCommand('/pull a b')).toEqual({ kind: 'usage', name: 'pull' });
   });
 
+  it('reads a badge given or taken', () => {
+    expect(parseCommand('/badge give @Somebody cereteel')).toEqual({ kind: 'badge', on: true, username: 'somebody', id: 'cereteel' });
+    expect(parseCommand('/badge take somebody first-room')).toEqual({ kind: 'badge', on: false, username: 'somebody', id: 'first-room' });
+    expect(parseCommand('/badge give @somebody')).toEqual({ kind: 'usage', name: 'badge' });
+    expect(parseCommand('/badge throw @somebody cereteel')).toEqual({ kind: 'usage', name: 'badge' });
+    expect(parseCommand('/badge give @somebody Bad_Id')).toEqual({ kind: 'usage', name: 'badge' });
+  });
+
   it('reads announcements for the room and for everyone', () => {
     expect(parseCommand('/say сервер перезапустится')).toEqual({ kind: 'say', text: 'сервер перезапустится', all: false });
     expect(parseCommand('/sayall привет всем')).toEqual({ kind: 'say', text: 'привет всем', all: true });

@@ -10,6 +10,9 @@ import { useStore } from '../../hooks';
 import { Icon, type IconName } from '../../icons';
 import { MatiaAvatar } from '../../MatiaAvatar';
 import { tabListGuide } from '../../../tutorial/startTutorial';
+import { Pin } from '../../badges/Pin';
+import { useRoleSigns, useTabBadges } from '../../badges/roleSigns';
+import { badgeName, type RoleSign } from '../../../model/badges';
 
 /** Opened from the touch button: shown and held open until closed. */
 export const tabListPinned = new Store(false);
@@ -33,13 +36,14 @@ const ORDER: Record<PlayerListItem['role'], number> = { owner: 0, admin: 1, edit
  * a row opens that player's profile; Tab again or Esc closes it.
  */
 export function PlayerTabList(props: { game: GameSession }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const app = useApp();
   const client = props.game.session.client;
   const players = useStore(props.game.stores.players);
   const room = useStore(client.room);
   const pings = useStore(client.pings);
   const backend = useStore(app.backend);
+  const roleSigns = useRoleSigns(backend, app.persistence.assets);
   const touchPinned = useStore(tabListPinned);
   // The tutorial: Церетэл is «here» too, at the bottom.
   const guide = useStore(tabListGuide);
@@ -85,6 +89,8 @@ export function PlayerTabList(props: { game: GameSession }) {
     };
   }, []);
 
+  // Each player's 1-3 chosen badges: asked as players come in, and again when the list opens.
+  const chosenOf = useTabBadges(backend, app.persistence.assets, players.flatMap((p) => (p.username ? [p.username] : [])), open);
   if (!open) return null;
   const selfRank = backend?.account.role === 'admin' || backend?.account.role === 'moderator' ? backend.account.role : undefined;
   const sorted = [...players].sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || ORDER[a.role] - ORDER[b.role] || a.name.localeCompare(b.name));
@@ -111,7 +117,7 @@ export function PlayerTabList(props: { game: GameSession }) {
         <ul className="tab-list-rows">
           {sorted.map((p) => {
             const rank = p.isSelf ? selfRank : p.rank;
-            const signs: [IconName, MessageKey, string][] = [];
+            const signs: [IconName, MessageKey, RoleSign][] = [];
             if (rank) signs.push(['shield', rank === 'admin' ? 'rank_admin' : 'rank_moderator', rank]);
             if (p.role === 'owner') signs.push(['crown', 'rank_owner', 'owner']);
             if (p.role === 'editor') signs.push(['edit', 'rank_editor', 'editor']);
@@ -125,11 +131,21 @@ export function PlayerTabList(props: { game: GameSession }) {
                   <span className="tab-row-name matia-name">{p.name}</span>
                   {p.username && <span className="tab-row-nick mono">@{p.username}</span>}
                   <span className="tab-row-signs">
-                    {signs.map(([icon, label, kind]) => (
-                      <span key={kind} className="tab-sign" data-kind={kind} title={t(label)} aria-label={t(label)}>
-                        <Icon name={icon} />
-                      </span>
-                    ))}
+                    {signs.map(([icon, label, kind]) => {
+                      // The admin's pin for the role, when there is one; the plain sign until it loads.
+                      const pin = roleSigns?.[kind];
+                      return (
+                        <span key={kind} className="tab-sign" data-kind={kind} data-pin={pin ? '' : undefined} title={t(label)} aria-label={t(label)}>
+                          {pin ? <Pin data={pin.data} assets={app.persistence.assets} size={22} still /> : <Icon name={icon} />}
+                        </span>
+                      );
+                    })}
+                    {p.username &&
+                      chosenOf(p.username).map((b, i) => (
+                        <span key={b.id} className="tab-sign" data-pin="" data-chosen={i === 0 || undefined} title={badgeName(b.data, lang)} aria-label={badgeName(b.data, lang)}>
+                          <Pin data={b.data} assets={app.persistence.assets} size={22} still />
+                        </span>
+                      ))}
                   </span>
                   <span className="grow" />
                   <span className="tab-ping" title={ms === undefined ? t('tabPingUnknown') : t('tabPing', { ms })} aria-label={ms === undefined ? t('tabPingUnknown') : t('tabPing', { ms })}>

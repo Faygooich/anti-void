@@ -1,3 +1,4 @@
+import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
 import type { LadderStep, PunishmentMark } from '../model/ladder';
 import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
 import type { StaffPerm } from '../model/staffPerms';
@@ -438,12 +439,52 @@ export class ServerBackend implements Backend {
   }
 
   /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
-  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; username: string }> {
+  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; badges?: BadgeView[]; username: string }> {
     return this.api('/me/notices');
   }
 
   async noticeSeen(id: string): Promise<void> {
     await this.api(`/me/notices/${encodeURIComponent(id)}/seen`, { method: 'POST' });
+  }
+
+  // ── badges ──
+  /** A badge's award scene has played: it is not offered again. */
+  async badgeSeen(id: string): Promise<void> {
+    await this.api(`/me/badges/${encodeURIComponent(id)}/seen`, { method: 'POST' });
+  }
+
+  /** The Tab list's signs for ranks and room roles. */
+  async badgeSigns(): Promise<Partial<Record<RoleSign, BadgeView>>> {
+    return (await this.api<{ signs: Partial<Record<RoleSign, BadgeView>> }>('/badges/signs')).signs;
+  }
+
+  /** The badges these players chose for the Tab list, by username (a player who chose none is not there). */
+  async tabBadges(usernames: readonly string[]): Promise<Record<string, BadgeView[]>> {
+    return (await this.api<{ badges: Record<string, BadgeView[]> }>(`/badges/tab?users=${encodeURIComponent(usernames.join(','))}`)).badges;
+  }
+
+  /** «Значки» (admin): every badge, and how many players have each. */
+  async adminBadges(): Promise<{ badges: BadgeDef[]; owners: Record<string, number> }> {
+    return this.api('/admin/badges');
+  }
+
+  /** Makes or changes a badge; its pictures are uploaded first. */
+  async adminSaveBadge(id: string, data: BadgeData, archived: boolean): Promise<BadgeDef> {
+    await this.upload([data.image, data.thumb, data.rimImage, data.backImage].filter((a): a is string => !!a));
+    return (await this.api<{ badge: BadgeDef }>(`/admin/badges/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ data, archived }) })).badge;
+  }
+
+  async adminBadgeOrder(ids: string[]): Promise<void> {
+    await this.api('/admin/badges/order', { method: 'PUT', body: JSON.stringify({ ids }) });
+  }
+
+  async adminBadgeOwners(id: string): Promise<{ username: string; gotAt: string }[]> {
+    return (await this.api<{ owners: { username: string; gotAt: string }[] }>(`/admin/badges/${encodeURIComponent(id)}/owners`)).owners;
+  }
+
+  /** Gives (on) or takes a badge from a player by @name; false when nothing changed. */
+  async adminGrantBadge(id: string, username: string, on: boolean): Promise<boolean> {
+    return (await this.api<{ changed: boolean }>(`/admin/badges/${encodeURIComponent(id)}/grant`, { method: 'POST', body: JSON.stringify({ username, on }) })).changed;
   }
 
   /** After the staff took the name away: the new one (the server says if it is taken). */

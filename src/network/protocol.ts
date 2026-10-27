@@ -9,6 +9,7 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
+import { badgeDataSchema, type BadgeView } from '../model/badges';
 import { windowLookSchema, type WindowLook } from '../model/look';
 import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
 import type { CharacterData, Vec2 } from '../types/character';
@@ -109,6 +110,8 @@ export type ClientMessage =
   | { type: 'PLAYER_MOVE'; s: PlayerState }
   /** The admin's chat commands that need the authority (admins only). */
   | { type: 'ADMIN'; cmd: AdminRequest }
+  /** A click on the visiting Церетэл (`id` of his visit): the server hands out his badge. */
+  | { type: 'CERETEEL_CATCH'; id: string }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
   /** `ruleId`: a zone crossing names the one rule whose zone it was. Signals never come from a client. */
   | { type: 'INTERACTION'; objectId: string; trigger: PlayerTrigger; ruleId?: string }
@@ -239,7 +242,9 @@ export type ServerMessage =
    * Церетэл drops in: where on the floor plan, and how high (0 the floor, 1 as high as he fits under
    * the ceiling - each client knows his height). Played by every client the same way, then gone.
    */
-  | { type: 'CERETEEL_VISIT'; x: number; z: number; lift: number };
+  | { type: 'CERETEEL_VISIT'; id: string; x: number; z: number; lift: number }
+  /** A badge this player has just earned here (its award scene plays at once). */
+  | { type: 'BADGE'; badge: BadgeView };
 
 /** A menu or a question as the player sees it (the signals stay on the authority). */
 export type PromptView =
@@ -363,6 +368,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     hidden: z.boolean().optional(),
   }),
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
+  z.object({ type: z.literal('CERETEEL_CATCH'), id: pid }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
   z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: playerTrigger, ruleId: pid.optional() }),
@@ -512,7 +518,8 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
     type: z.literal('ANNOUNCE'),
     announcement: z.object({ id: pid, text: z.string().min(1).max(LIMITS.maxChat), from: z.object({ name: z.string().max(80), username: z.string().max(40) }), all: z.boolean() }),
   }),
-  z.object({ type: z.literal('CERETEEL_VISIT'), x: z.number().finite(), z: z.number().finite(), lift: z.number().min(0).max(1) }),
+  z.object({ type: z.literal('CERETEEL_VISIT'), id: pid, x: z.number().finite(), z: z.number().finite(), lift: z.number().min(0).max(1) }),
+  z.object({ type: z.literal('BADGE'), badge: z.object({ id: z.string().max(40), data: badgeDataSchema, gotAt: z.string().max(40), owners: z.number().int().min(0) }) }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({

@@ -1,5 +1,6 @@
 import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
+import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
 import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
@@ -405,6 +406,8 @@ export class AppController {
     const shown = new Set(this.staffNotices.get().map((n) => n.id));
     const fresh = notices.staff.filter((n) => !shown.has(n.id));
     if (fresh.length) this.staffNotices.set([...this.staffNotices.get(), ...fresh]);
+    // New badges: their award scenes, one after another.
+    if (notices.badges?.length) queueAwards(notices.badges);
   }
 
   /** «Понял»: the message is read and does not come back. */
