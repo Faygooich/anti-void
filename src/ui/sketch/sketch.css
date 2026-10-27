@@ -130,7 +130,7 @@ html.sketchy {
 .sketchy :is(.gb-form, .drop-overlay-card) {
   --sk-r: 24px;
 }
-.sketchy .rule {
+.sketchy :is(.rule, .collider-shape) {
   --sk-r: 18px;
 }
 .sketchy .bubble {

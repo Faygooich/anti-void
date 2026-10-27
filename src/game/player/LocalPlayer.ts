@@ -43,6 +43,8 @@ export class LocalPlayer {
    * standing. The Матия holds the height until the player walks or jumps off.
    */
   seat: { y: number; over: string | null } | null = null;
+  /** Seconds spent pressing on with no room to stand (a gap too tight, a solid against a wall). */
+  private squeeze = 0;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -126,12 +128,36 @@ export class LocalPlayer {
     const { noclip, fly, moon } = this.mods;
     // Objects stop the body only where their heights overlap: jump over them, walk under them.
     // Through walls nothing stops it; it only stays where the network can still say where it is.
-    const moved = noclip
-      ? { x: clampWorld(this.x + this.vx * dt), z: clampWorld(this.z + this.vz * dt), touched: [] as string[] }
-      : moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, { y: this.y, height: bodyHeight });
-    // Kill velocity into walls so the Матия doesn't "push" against them forever.
-    if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = 0;
-    if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = 0;
+    const inRoom = (x: number, z: number) => Math.abs(x) <= room.width / 2 && Math.abs(z) <= room.depth / 2;
+    const wasOut = !inRoom(this.x, this.z);
+    const body = { y: this.y, height: bodyHeight };
+    const free = { free: LIMITS.worldCoord - 1 };
+    let moved = noclip
+      ? { x: clampWorld(this.x + this.vx * dt), z: clampWorld(this.z + this.vz * dt), touched: [] as string[], stuck: false }
+      : moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, body, wasOut ? free : {});
+    // Out in the void the room does not hold her; walking back into its walls throws her in, as a glitch would.
+    let jumped = false;
+    if (!noclip && wasOut && inRoom(moved.x, moved.z)) {
+      moved = moveWithCollision(moved.x, moved.z, 0, 0, MOVEMENT.radius, room, boxes, body);
+      this.vx = this.vz = 0;
+      jumped = true;
+    }
+    // No room to stand and still pressing on: after a second the squeeze pops her out through the nearest wall.
+    this.squeeze = moved.stuck && len > 0 ? this.squeeze + dt : 0;
+    if (this.squeeze >= SQUEEZE_SECONDS) {
+      const out = squeezeOut(moved.x, moved.z, room);
+      this.squeeze = 0;
+      if (out) {
+        moved = { x: out.x, z: out.z, touched: [], stuck: false };
+        this.vx = this.vz = 0;
+        jumped = true;
+      }
+    }
+    // Slide along what stopped her: she keeps the speed she really made, so a diagonal wall does not stall her.
+    if (dt > 0 && !jumped) {
+      if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = (moved.x - this.x) / dt;
+      if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = (moved.z - this.z) / dt;
+    }
     this.x = moved.x;
     this.z = moved.z;
 
@@ -195,6 +221,24 @@ export class LocalPlayer {
       ...(this.seat?.over ? { over: this.seat.over } : {}),
     };
   }
+}
+
+/** Pressing into a tight spot this long squeezes the Матия out through a wall: the old out-of-bounds, kept on purpose. */
+const SQUEEZE_SECONDS = 1;
+/** The squeeze only reaches a wall this close to the body. */
+const SQUEEZE_REACH = 2;
+
+/** Where the nearest wall would put the body just outside the room, or null when no wall is near. */
+function squeezeOut(x: number, z: number, room: RoomDimensions): { x: number; z: number } | null {
+  const gap = MOVEMENT.radius + 0.1;
+  const sides = [
+    { d: room.width / 2 - x, x: room.width / 2 + gap, z },
+    { d: x + room.width / 2, x: -room.width / 2 - gap, z },
+    { d: room.depth / 2 - z, x, z: room.depth / 2 + gap },
+    { d: z + room.depth / 2, x, z: -room.depth / 2 - gap },
+  ];
+  const best = sides.reduce((a, b) => (b.d < a.d ? b : a));
+  return best.d <= SQUEEZE_REACH ? { x: best.x, z: best.z } : null;
 }
 
 /** Admin flight speed, m/s (the run key makes it faster, as on foot). */

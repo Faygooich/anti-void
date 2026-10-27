@@ -17,7 +17,7 @@ import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
 import type { NpcBrain, NpcLive } from '../types/npc';
 import { standingBrain } from './npc';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, ColliderShape, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
 import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import { signSchema, windowLookSchema } from './look';
@@ -77,6 +77,7 @@ export const LIMITS = {
   /** An object's rotation, degrees either way. */
   maxRotation: 1e6,
   maxHitRects: 16,
+  maxColliderShapes: 16,
   maxTracks: 50,
   maxUrl: 1000,
   maxChat: 200,
@@ -215,7 +216,17 @@ export const triggerSchema: z.ZodType<InteractionTrigger> = z.preprocess(
     z.object({ type: z.literal('click') }),
     z.object({ type: z.literal('interact') }),
     z.object({ type: z.literal('touch') }),
-    z.object({ type: z.literal('zone'), edge: z.enum(['in', 'out']), shape: z.enum(['circle', 'rect']), radius, w: finite(0.2, 100), d: finite(0.2, 100) }),
+    z.object({
+      type: z.literal('zone'),
+      edge: z.enum(['in', 'out']),
+      shape: z.enum(['circle', 'rect']),
+      radius,
+      w: finite(0.2, 100),
+      d: finite(0.2, 100),
+      height: finite(0.1, 100).optional(),
+      offset: z.object({ x: finite(-100, 100), y: finite(-50, 100), z: finite(-100, 100) }).optional(),
+      yaw: finite(-360, 360).optional(),
+    }),
     z.object({ type: z.literal('signal'), name: signalName }),
     z.object({ type: z.literal('chat'), words: z.string().max(LIMITS.maxChatWords), radius }),
     z.object({ type: z.literal('roomStart') }),
@@ -399,6 +410,13 @@ export const hitboxSchema: z.ZodType<Hitbox> = z.object({
   rects: z.array(hitRectSchema).max(LIMITS.maxHitRects),
 });
 
+const shapeLen = finite(0.02, 50);
+const shapeAt = { x: finite(-50, 50), y: finite(-50, 50), z: finite(-50, 50) };
+export const colliderShapeSchema: z.ZodType<ColliderShape> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('box'), ...shapeAt, w: shapeLen, h: shapeLen, d: shapeLen, yaw: finite(-360, 360) }),
+  z.object({ kind: z.literal('cylinder'), ...shapeAt, r: finite(0.01, 25), h: shapeLen }),
+]);
+
 export const glowSchema: z.ZodType<ObjectGlow> = z.object({
   on: z.boolean(),
   color: hexColor,
@@ -458,6 +476,7 @@ export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   depthOffset: finite(0, 5),
   cutout: z.object({ mask: assetId.nullable(), invert: z.boolean() }).optional(),
   pivot: z.object({ x: finite(0, 1), y: finite(0, 1) }).optional(),
+  tilt: z.object({ x: finite(-3600, 3600), y: finite(-3600, 3600) }).optional(),
 });
 
 const standingFields = {
@@ -466,7 +485,7 @@ const standingFields = {
   anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
   billboard: z.enum(['full', 'yaw', 'none']),
   tilt: z.object({ x: finite(-3600, 3600), z: finite(-3600, 3600) }).default({ x: 0, z: 0 }),
-  collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50) }),
+  collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50), shapes: z.array(colliderShapeSchema).max(LIMITS.maxColliderShapes).optional() }),
   shadow: z
     .object({ on: z.boolean(), opacity: finite(0, 1), width: finite(0, 10), depth: finite(0, 10), x: finite(-20, 20), z: finite(-20, 20) })
     .optional(),

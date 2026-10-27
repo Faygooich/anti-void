@@ -3,7 +3,7 @@ import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes }
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import { MOVEMENT } from '../../config/player';
-import { defKey, fromStack, itemStack, moscowTime, objectFloorPosition, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
+import { defKey, fromStack, heightGap, itemStack, moscowTime, objectFloorPosition, reachDistance, zoneBase, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
 import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
@@ -1137,22 +1137,25 @@ export class RoomAuthority {
     const dx = player.position.x - p.x;
     const dz = player.position.z - p.z;
     const d = Math.hypot(dx, dz);
+    // E reaches in 3D: across the floor joined with the gap in height between her body and the object.
+    const reach = Math.hypot(d, heightGap(object, this.state.subspace.room, player.position.y, this.now()));
     switch (trigger) {
       case 'click':
         return d <= CLICK_REACH;
       case 'interact':
-        return d <= MOVEMENT.interactRadius + REACH_SLACK;
+        return reach <= MOVEMENT.interactRadius + REACH_SLACK;
       case 'touch':
         return d <= (Math.max(object.size.w, object.size.h) * object.scale) / 2 + REACH_SLACK;
       case 'zone': {
         const rule = object.rules.find((r) => r.id === ruleId);
         if (rule?.trigger.type !== 'zone') return false;
         const zone = rule.trigger;
-        return zone.edge === 'in' ? inZone(zone, dx, dz, REACH_SLACK) : !inZone(zone, dx, dz, -REACH_SLACK);
+        const dy = player.position.y - zoneBase(object);
+        return zone.edge === 'in' ? inZone(zone, dx, dz, REACH_SLACK, dy) : !inZone(zone, dx, dz, -REACH_SLACK, dy);
       }
       case 'useItem':
         // E with a thing in hand: only with something in it, and close enough to press E.
-        return !!player.item && d <= MOVEMENT.interactRadius + REACH_SLACK;
+        return !!player.item && reach <= MOVEMENT.interactRadius + REACH_SLACK;
     }
   }
 
@@ -2162,8 +2165,7 @@ export class RoomAuthority {
     for (const object of this.state.subspace.objects) {
       for (const rule of object.rules) {
         if (!rule.enabled || rule.trigger.type !== 'chat' || !chatMatches(textFor(this.world(), object.id, rule.trigger.words, player, this.clock()), text)) continue;
-        const p = objectFloorPosition(object, room, this.now());
-        if (Math.hypot(player.position.x - p.x, player.position.z - p.z) > rule.trigger.radius + REACH_SLACK) continue;
+        if (reachDistance(object, room, player.position.x, player.position.y, player.position.z, this.now()) > rule.trigger.radius + REACH_SLACK) continue;
         events.push({ objectId: object.id, trigger: 'chat', ruleId: rule.id, player, depth: 0 });
       }
     }

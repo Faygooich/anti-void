@@ -23,6 +23,7 @@ export const SURFACES = [
   '.profile-card',
   '.part-pill',
   '.rule',
+  '.collider-shape',
   '.npc-state',
   '.npc-when',
   '.npc-line',

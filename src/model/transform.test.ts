@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSpatialObject, createWallObject } from './subspace';
-import { moveMembers, movable, sized, turnAxes, turned, wrapDegrees } from './transform';
-import type { SpatialObject, WallObject } from '../types/subspace';
+import { moveMembers, movable, sized, turnAxes, turnOf, turned, wrapDegrees } from './transform';
+import type { SpatialObject, SubspaceObject, WallObject } from '../types/subspace';
 
 const room = { width: 8, depth: 6, height: 3 };
 
@@ -41,12 +41,24 @@ describe('the transform tool', () => {
     expect(tipped.rotation).toBe(o.rotation);
   });
 
-  it('only a sprite that does not face the camera gets the tilt rings, and only in the full editor', () => {
+  it('every object but an NPC has three rings, an NPC only tips', () => {
     const o = createSpatialObject('Стул', 0, 0);
-    expect(turnAxes({ ...o, billboard: 'none' }, false)).toEqual(['yaw']);
-    expect(turnAxes({ ...o, billboard: 'none' }, true)).toEqual(['yaw', 'tiltX', 'tiltZ']);
-    expect(turnAxes({ ...o, billboard: 'yaw' }, true)).toEqual(['roll']);
-    expect(turnAxes(createWallObject('Постер', 'east', 0, 1), true)).toEqual(['roll']);
+    expect(turnAxes({ ...o, billboard: 'none' })).toEqual(['yaw', 'tiltX', 'tiltZ']);
+    expect(turnAxes({ ...o, billboard: 'yaw' })).toEqual(['roll', 'tiltX', 'tiltZ']);
+    expect(turnAxes({ ...o, billboard: 'full' })).toEqual(['roll', 'tiltX', 'tiltZ']);
+    expect(turnAxes(createWallObject('Постер', 'east', 0, 1))).toEqual(['roll', 'tiltX', 'tiltY']);
+    expect(turnAxes({ ...o, kind: 'npc' } as unknown as SubspaceObject)).toEqual(['tiltX', 'tiltZ']);
+  });
+
+  it('a poster leans out of its wall on its own two axes and keeps its turn in the plane', () => {
+    const p = { ...createWallObject('Постер', 'east', 0, 1), rotation: 30 };
+    const a = turned(p, 'tiltX', 40, false) as WallObject;
+    expect(a.tilt).toEqual({ x: 40, y: 0 });
+    const b = turned(a, 'tiltY', -20, false) as WallObject;
+    expect(b.tilt).toEqual({ x: 40, y: -20 });
+    expect(b.rotation).toBe(30);
+    expect(turnOf(b, 'tiltY')).toBe(-20);
+    expect(turnOf(p, 'tiltX')).toBe(0);
   });
 
   it('sizes within the fields\' ranges, snapping to tenths', () => {

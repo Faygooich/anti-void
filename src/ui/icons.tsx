@@ -275,6 +275,13 @@ const PATHS = {
       <circle cx="8" cy="8" r="1.5" />
     </>
   ),
+  // The colliders' view: a box drawn through, the way their frames stand in the room.
+  collider: (
+    <>
+      <path d="M2.5 6.2h7.3v7.3H2.5zM2.5 6.2L5.6 3h7.3M9.8 6.2L12.9 3v7.3l-3.1 3.2" />
+      <path d="M5.6 3v.01" />
+    </>
+  ),
   // A complaint's flag: a pole and a pennant, drawn in one stroke.
   flag: <path d="M4.5 14V2.5M4.5 3h7.2l-1.6 2.6 1.6 2.6H4.5" />,
   // The «i» of a help badge: a pen stroke with a dot over it (its ring is the badge's own outline).

@@ -28,6 +28,8 @@ const BOX_WIDTH = 0.45;
 export class NpcObjectView extends ObjectView<NpcObject> {
   private readonly pivot = new THREE.Group();
   private readonly tmp = new THREE.Vector3();
+  private readonly tip = new THREE.Quaternion();
+  private readonly tipEuler = new THREE.Euler();
   private readonly figure: SpriteCharacterRenderer;
   private facing: 1 | -1 = 1;
   /** The pose (sitting, lying) it is shown holding. */
@@ -109,6 +111,10 @@ export class NpcObjectView extends ObjectView<NpcObject> {
     const yaw = Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z);
     // The click box turns to the camera like the figure does.
     this.pivot.rotation.set(0, yaw, 0);
+    // Tipped over (lying, fallen) after facing the camera: the figure and its click box together.
+    const rad = Math.PI / 180;
+    if (o.tilt.x || o.tilt.z) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(o.tilt.x * rad, 0, o.tilt.z * rad, 'YXZ')));
+    this.figure.tip(o.tilt.x, o.tilt.z, yaw);
     // Screen-right is the camera's right: a walk towards it faces right.
     if (speed > 0) this.faceAlong(dirX, dirZ, yaw);
     else this.faceNearest(yaw);

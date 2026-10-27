@@ -14,6 +14,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
   private readonly pivot = new THREE.Group();
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly tmp = new THREE.Vector3();
+  private readonly tip = new THREE.Quaternion();
+  private readonly tipEuler = new THREE.Euler();
 
   constructor(textures: TextureCache, object: SpatialObject) {
     super(textures, object);
@@ -75,15 +77,19 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.shadow.material.opacity = sh.on ? this.mesh.material.opacity * sh.opacity * Math.max(0, 1 - y / 1.5) : 0;
     this.shadow.visible = this.shadow.material.opacity > 0.005;
 
-    if (o.billboard === 'full') {
-      this.pivot.quaternion.copy(camera.quaternion);
-    } else if (o.billboard === 'yaw') {
-      camera.getWorldPosition(this.tmp);
-      this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
-    } else {
+    const rad = Math.PI / 180;
+    if (o.billboard === 'none') {
       // Turned around y, then tipped forwards/back (x) and sideways (z) — lying flat is x = -90°.
-      const rad = Math.PI / 180;
       this.pivot.rotation.set(o.tilt.x * rad, this.shown.rotation * rad, o.tilt.z * rad, 'YXZ');
+    } else {
+      if (o.billboard === 'full') {
+        this.pivot.quaternion.copy(camera.quaternion);
+      } else {
+        camera.getWorldPosition(this.tmp);
+        this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
+      }
+      // Turned to the camera first, then tipped the same way: a tree falling, a thing lying down.
+      if (o.tilt.x || o.tilt.z) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(o.tilt.x * rad, 0, o.tilt.z * rad, 'YXZ')));
     }
     if (o.billboard !== 'none') this.mesh.rotation.z = (-this.shown.rotation * Math.PI) / 180;
     else this.mesh.rotation.z = 0;

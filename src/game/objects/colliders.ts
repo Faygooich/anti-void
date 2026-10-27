@@ -1,4 +1,4 @@
-import type { SpatialObject } from '../../types/subspace';
+import type { ColliderShape, SpatialObject } from '../../types/subspace';
 import type { Aabb } from '../room/collision';
 
 /**
@@ -10,6 +10,7 @@ import type { Aabb } from '../room/collision';
 export function objectColliders(o: SpatialObject): Aabb[] {
   // Pushed things are walked into, not walled off: the authority moves them instead.
   if (!o.collision.enabled || !o.visible || o.push) return [];
+  if (o.collision.shapes) return shapeColliders(o, o.collision.shapes);
   const depth = o.collision.depth * o.scale;
   const w = o.size.w * o.scale;
   const h = o.size.h * o.scale;
@@ -25,7 +26,8 @@ export function objectColliders(o: SpatialObject): Aabb[] {
     const a = (o.rotation * Math.PI) / 180;
     const cx = o.position.x + along * Math.cos(a);
     const cz = o.position.z - along * Math.sin(a);
-    return [{ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd, minY: bottom, maxY: bottom + h, id: o.id }];
+    // A fixed sprite's box turns with it; one that turns to the camera stays square to the room.
+    return [slab(cx, cz, hw, hd, o.billboard === 'none' ? a : 0, bottom, bottom + h, o.id)];
   }
   // Sprites that turn to the camera are treated as lying along x; fixed ones use their rotation.
   const angle = o.billboard === 'none' ? (o.rotation * Math.PI) / 180 : 0;
@@ -37,23 +39,30 @@ export function objectColliders(o: SpatialObject): Aabb[] {
     const u0 = o.flipX ? 1 - r.x - r.w : r.x;
     const x0 = (u0 - o.anchor.x) * w;
     const x1 = (u0 + r.w - o.anchor.x) * w;
-    const corners = [
-      [x0, -depth / 2],
-      [x1, -depth / 2],
-      [x0, depth / 2],
-      [x1, depth / 2],
-    ].map(([lx, lz]) => ({ x: o.position.x + lx! * cos + lz! * sin, z: o.position.z - lx! * sin + lz! * cos }));
-    out.push({
-      minX: Math.min(...corners.map((c) => c.x)),
-      maxX: Math.max(...corners.map((c) => c.x)),
-      minZ: Math.min(...corners.map((c) => c.z)),
-      maxZ: Math.max(...corners.map((c) => c.z)),
-      minY: bottom + r.y * h,
-      maxY: bottom + (r.y + r.h) * h,
-      id: o.id,
-    });
+    const mid = (x0 + x1) / 2;
+    // Each rectangle is a slab turned with the object, not the box that wraps the turned slab.
+    out.push(
+      slab(o.position.x + mid * cos, o.position.z - mid * sin, Math.abs(x1 - x0) / 2, depth / 2, angle, bottom + r.y * h, bottom + (r.y + r.h) * h, o.id),
+    );
   }
   return out;
+}
+
+/**
+ * A box of half-sizes (hx along the object's x, hz across) centred at (cx, cz), turned by `angle`
+ * about the vertical. A quarter turn is still a plain box; any other angle keeps its exact shape.
+ */
+function slab(cx: number, cz: number, hx: number, hz: number, angle: number, minY: number, maxY: number, id: string): Aabb {
+  const quarter = Math.round(angle / (Math.PI / 2));
+  if (Math.abs(angle - (quarter * Math.PI) / 2) < 1e-6) {
+    const [ex, ez] = quarter % 2 === 0 ? [hx, hz] : [hz, hx];
+    return { minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, minY, maxY, id };
+  }
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const ex = Math.abs(cos) * hx + Math.abs(sin) * hz;
+  const ez = Math.abs(sin) * hx + Math.abs(cos) * hz;
+  return { minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, minY, maxY, id, shape: { kind: 'obb', cx, cz, hx, hz, cos, sin } };
 }
 
 /**
@@ -97,4 +106,91 @@ function tiltedColliders(o: SpatialObject, w: number, h: number, depth: number):
     });
   }
   return out;
+}
+
+const RAD = Math.PI / 180;
+
+/** The turn a standing sprite's solids follow: a fixed one turns with its picture, one facing the camera stays square. */
+const yawOf = (o: SpatialObject) => (o.billboard === 'none' ? o.rotation * RAD : 0);
+
+/**
+ * The frame shapes are set in: where its origin stands in the room, how it is turned about the
+ * vertical (radians, as an object's `rotation`) and how much it is scaled. A collider's is its
+ * object's; a zone's is the room's own, standing on the object's floor spot.
+ */
+export interface ShapeFrame {
+  x: number;
+  y: number;
+  z: number;
+  angle: number;
+  scale: number;
+}
+
+export const colliderFrame = (o: SpatialObject): ShapeFrame => ({ x: o.position.x, y: o.position.y, z: o.position.z, angle: yawOf(o), scale: o.scale });
+
+/** Where a shape stands in the room: its centre, and the turn of its own axes (radians). */
+export function shapeWorld(f: ShapeFrame, sh: ColliderShape): { x: number; y: number; z: number; yaw: number } {
+  const lx = sh.x * f.scale;
+  const lz = sh.z * f.scale;
+  return {
+    x: f.x + lx * Math.cos(f.angle) + lz * Math.sin(f.angle),
+    y: f.y + sh.y * f.scale,
+    z: f.z - lx * Math.sin(f.angle) + lz * Math.cos(f.angle),
+    yaw: sh.kind === 'box' ? f.angle + sh.yaw * RAD : f.angle,
+  };
+}
+
+/** Shapes put into the room as solids (one per shape, in order). */
+export function placeShapes(f: ShapeFrame, shapes: readonly ColliderShape[], id: string): Aabb[] {
+  const k = f.scale;
+  return shapes.map((sh) => {
+    const w = shapeWorld(f, sh);
+    const minY = w.y - (sh.h * k) / 2;
+    const maxY = w.y + (sh.h * k) / 2;
+    if (sh.kind === 'box') return slab(w.x, w.z, (sh.w * k) / 2, (sh.d * k) / 2, w.yaw, minY, maxY, id);
+    const r = sh.r * k;
+    return { minX: w.x - r, maxX: w.x + r, minZ: w.z - r, maxZ: w.z + r, minY, maxY, id, shape: { kind: 'cyl' as const, cx: w.x, cz: w.z, r } };
+  });
+}
+
+/** A hand-made collider: its shapes, set in the object's own frame, put into the room. */
+export function shapeColliders(o: SpatialObject, shapes: readonly ColliderShape[]): Aabb[] {
+  return placeShapes(colliderFrame(o), shapes, o.id);
+}
+
+/**
+ * The automatic collider written out as hand-made shapes, so a player can start from what the
+ * object does now and then change it. Every solid becomes a box in the object's own frame.
+ */
+export function autoShapes(o: SpatialObject): ColliderShape[] {
+  const a = yawOf(o);
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const k = o.scale || 1;
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  return objectColliders({ ...o, collision: { ...o.collision, shapes: undefined }, visible: true, push: undefined }).map((b) => {
+    const s = b.shape;
+    const obb = s?.kind === 'obb' ? s : null;
+    const cx = obb ? obb.cx : (b.minX + b.maxX) / 2;
+    const cz = obb ? obb.cz : (b.minZ + b.maxZ) / 2;
+    const hx = obb ? obb.hx : (b.maxX - b.minX) / 2;
+    const hz = obb ? obb.hz : (b.maxZ - b.minZ) / 2;
+    const world = obb ? Math.atan2(obb.sin, obb.cos) : 0;
+    const dx = cx - o.position.x;
+    const dz = cz - o.position.z;
+    const lo = b.minY ?? 0;
+    const hi = b.maxY ?? lo + o.size.h * k;
+    let yaw = (((world - a) / RAD) % 360 + 540) % 360 - 180;
+    if (Math.abs(yaw) < 1e-6) yaw = 0;
+    return {
+      kind: 'box' as const,
+      x: round((dx * cos - dz * sin) / k),
+      y: round((((lo + hi) / 2) - o.position.y) / k),
+      z: round((dx * sin + dz * cos) / k),
+      w: Math.max(0.02, round((2 * hx) / k)),
+      h: Math.max(0.02, round((hi - lo) / k)),
+      d: Math.max(0.02, round((2 * hz) / k)),
+      yaw: round(yaw),
+    };
+  });
 }

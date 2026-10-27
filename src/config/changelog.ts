@@ -20,7 +20,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '26w44a',
     date: '2026-10-27',
     ru: {
-      title: 'Значки',
+      title: 'Значки и 3D',
       paragraphs: [
         'Переделал значки. Теперь это настоящие значки-пины, как на рюкзаке или шоппере: они висят на своей плашке в шапке профиля, немного вразнобой, и их можно покрутить мышкой или пальцем.',
         'В редакторе профиля значки можно расставить как хочешь, повернуть и убрать лишние в «Все значки». По клику на значок видно, когда он получен и у скольких игроков он есть.',
@@ -28,10 +28,15 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Если поймать Церетэла, когда он заглядывает в сабспейс, и кликнуть по нему, получишь его значок. А первые 100 игроков, которые сделали свой сабспейс, получат значок «Первопроходец».',
         'В Tab-списке рядом с ником теперь видно значки админа, модератора, владельца и соредактора комнаты. А ещё туда можно вывести до 3 своих значков звёздочкой в «Все значки».',
         'У админа и модератора теперь разные значки, а все значки, их картинки, описания и условия я теперь настраиваю сам в админке, так что новые будут появляться.',
+        'Починил столкновения Матии. Раньше у углов и стыков коллайдеров её могло дёрнуть, телепортировать рядом или вообще вынести за комнату, теперь она нормально скользит вдоль объектов. А выход за пределы комнаты я оставил как фишку: упрёшься в тупик и будешь жать секунду - протолкнёт сквозь стену, а снаружи можно гулять по пустоте, пока не подойдёшь к стенам, тогда выкинет обратно в комнату рывком.',
+        'У объектов можно сделать свой коллайдер: коробки и цилиндры, сколько нужно, и тянуть их грани мышкой прямо в комнате. Это в «Поведение → Столкновения» (кнопка «Ручной коллайдер», только в полном редакторе). А кнопка «Коллайдеры» вверху показывает коллайдеры всей комнаты.',
+        'Зона в правиле теперь тоже трёхмерная: у неё есть высота, сдвиг и поворот, и её можно править мышкой в комнате. Старые зоны остались бесконечными по высоте, новые по умолчанию три метра, так что прыжок над низкой зоной её не заденет.',
+        'Любой объект теперь можно повернуть по трём осям, и в простом редакторе тоже: плакаты отгибаются от стены, спрайты наклоняются после поворота к камере, а NPC можно уложить на бок.',
+        'Точку в воздухе можно выбрать кликом по верху предмета и поднять стрелкой, а у «Сесть или лечь здесь» теперь виден маркер сиденья. И ещё «Рядом», E и слова в чате учитывают высоту: лампу под потолком с пола уже не достанешь.',
       ],
     },
     en: {
-      title: 'Badges',
+      title: 'Badges and 3D',
       paragraphs: [
         'I redid badges. They are real pins now, like on a backpack or a tote bag: they hang on their own plate in the profile header, a bit messy, and you can tilt them with the mouse or a finger.',
         'In the profile editor you can arrange them however you like, turn them and put the extra ones away in «All badges». Clicking a badge shows when you got it and how many players have it.',
@@ -39,6 +44,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Catch Cereteel when he drops in on a subspace and click him, and you get his badge. And the first 100 players who made their own subspace get the «Pioneer» badge.',
         'The Tab list now shows the admin, moderator, room owner and co-editor badges next to the name. And you can put up to 3 of your own there with the star in «All badges».',
         'Admins and moderators have different badges now, and I set up all the badges, their pictures, descriptions and how to get them myself in the admin panel, so new ones will keep coming.',
+        'I fixed the Matia\'s collisions. She used to get jerked, teleported next to an object or even thrown out of the room at the corners and joints of colliders, now she slides along objects like she should. And I kept going out of bounds as a feature: press into a dead end for a second and you get pushed through the wall, and outside you can walk around the void until you come near the walls, then you are thrown back into the room with a jerk.',
+        'Objects can have a collider of their own: boxes and cylinders, as many as you need, and you drag their faces with the mouse right in the room. It is in «Behavior → Collisions» (the «Manual collider» button, full editor only). And the «Colliders» button at the top shows the colliders of the whole room.',
+        'A rule\'s zone is three-dimensional too now: it has a height, an offset and a turn, and you can edit it with the mouse in the room. Old zones stay endless in height, new ones are three metres by default, so jumping over a low zone does not touch it.',
+        'Any object can be turned on three axes now, in the simple editor too: posters lean away from the wall, sprites tilt after turning to the camera, and an NPC can be laid on its side.',
+        'You can pick a point in the air by clicking the top of an object and raise it with an arrow, and «Sit or lie here» now shows a seat marker. Also «Nearby», E and words in the chat take the height into account: you can\'t reach a lamp under the ceiling from the floor anymore.',
       ],
     },
   },

@@ -1,8 +1,18 @@
 import type { RoomDimensions } from '../../types/subspace';
 
 /**
- * A solid box: its footprint on the floor plane plus, optionally, its height range. Boxes with a
- * height are also platforms — a Матия can stand on top of them.
+ * The exact footprint of a solid that is not an axis-aligned box: a box turned about the vertical
+ * (local x runs along (cos, -sin) in x/z, like the objects are turned) or a cylinder.
+ */
+export type Footprint =
+  | { kind: 'obb'; cx: number; cz: number; hx: number; hz: number; cos: number; sin: number }
+  | { kind: 'cyl'; cx: number; cz: number; r: number };
+
+/**
+ * A solid: its footprint on the floor plane plus, optionally, its height range. Solids with a
+ * height are also platforms — a Матия can stand on top of them. `minX…maxZ` always bound the
+ * footprint (a quick reject, and the whole footprint for a plain box); `shape` is the exact form
+ * of a turned box or a cylinder inside those bounds.
  */
 export interface Aabb {
   minX: number;
@@ -13,10 +23,17 @@ export interface Aabb {
   minY?: number;
   maxY?: number;
   id?: string;
+  shape?: Footprint;
 }
 
 /** Tops lower than this above the feet are simply stepped onto (rugs, low steps, curbs). */
 export const STEP_UP = 0.25;
+
+/** How much of the body must be over a top to stand on it: a Матия doesn't hang on a corner by one toe. */
+const GROUND_REACH = 0.7;
+
+/** After a push-out the body is this far clear of the solid, so touching never counts as overlapping. */
+const SKIN = 1e-5;
 
 /** The moving body's vertical extent: feet height and how tall it is. */
 export interface Body {
@@ -30,10 +47,87 @@ function blocks(b: Aabb, body: Body | undefined): boolean {
   return body.y < (b.maxY ?? Infinity) - STEP_UP && body.y + body.height > (b.minY ?? -Infinity);
 }
 
+interface Push {
+  /** Unit direction out of the solid, and how deep the circle is in it. */
+  nx: number;
+  nz: number;
+  depth: number;
+}
+
+/** How a circle at (x, z) of `r` sits in a solid: null when clear, else the shortest way out. */
+function overlap(b: Aabb, x: number, z: number, r: number): Push | null {
+  if (x + r <= b.minX || x - r >= b.maxX || z + r <= b.minZ || z - r >= b.maxZ) return null;
+  const s = b.shape;
+  if (s?.kind === 'cyl') {
+    const dx = x - s.cx;
+    const dz = z - s.cz;
+    const d = Math.hypot(dx, dz);
+    const sum = s.r + r;
+    if (d >= sum) return null;
+    return d < 1e-9 ? { nx: 1, nz: 0, depth: sum } : { nx: dx / d, nz: dz / d, depth: sum - d };
+  }
+  const cx = s ? s.cx : (b.minX + b.maxX) / 2;
+  const cz = s ? s.cz : (b.minZ + b.maxZ) / 2;
+  const hx = s ? s.hx : (b.maxX - b.minX) / 2;
+  const hz = s ? s.hz : (b.maxZ - b.minZ) / 2;
+  const cos = s ? s.cos : 1;
+  const sin = s ? s.sin : 0;
+  const dx = x - cx;
+  const dz = z - cz;
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  const ex = lx - Math.min(hx, Math.max(-hx, lx));
+  const ez = lz - Math.min(hz, Math.max(-hz, lz));
+  const d = Math.hypot(ex, ez);
+  let nlx: number;
+  let nlz: number;
+  let depth: number;
+  if (d > 0) {
+    if (d >= r) return null;
+    nlx = ex / d;
+    nlz = ez / d;
+    depth = r - d;
+  } else {
+    // The centre is inside: out through the nearest face, not the one the body happens to face.
+    const px = hx - Math.abs(lx);
+    const pz = hz - Math.abs(lz);
+    if (px < pz) {
+      nlx = lx < 0 ? -1 : 1;
+      nlz = 0;
+      depth = px + r;
+    } else {
+      nlx = 0;
+      nlz = lz < 0 ? -1 : 1;
+      depth = pz + r;
+    }
+  }
+  return { nx: nlx * cos + nlz * sin, nz: -nlx * sin + nlz * cos, depth };
+}
+
+/** Whether the point (x, z) lies on the solid's footprint (its exact shape, not just the bounds). */
+export function coversPoint(b: Aabb, x: number, z: number): boolean {
+  return overlap(b, x, z, 1e-4) !== null;
+}
+
+export interface MoveOptions {
+  /** Out in the void (past the room's walls): no room clamp, only this limit on |x| and |z|. */
+  free?: number;
+}
+
+export interface MoveResult {
+  x: number;
+  z: number;
+  touched: string[];
+  /** Still overlapping a solid, or held inside a wall by a solid that pushes the other way: no room to stand. */
+  stuck: boolean;
+}
+
 /**
- * Moves a circle of `radius` from (x,z) by (dx,dz), sliding along walls and object boxes.
- * Axes are resolved separately — cheap, stable, and good enough for a room of sprites.
- * Returns the new position and the ids of boxes that were touched.
+ * Moves a circle of `radius` from (x,z) by (dx,dz) through the room's walls and the solids.
+ * The move is cut into short steps (never more than half a radius, so nothing thin is skipped);
+ * after each one the circle is pushed out of whatever it overlaps along the shortest way out, a
+ * few rounds over, so corners and seams settle. Walls come first and solids last: a solid
+ * squeezed against a wall wins and can push the body through it.
  */
 export function moveWithCollision(
   x: number,
@@ -44,52 +138,56 @@ export function moveWithCollision(
   room: RoomDimensions,
   boxes: readonly Aabb[],
   body?: Body,
-): { x: number; z: number; touched: string[] } {
+  opts: MoveOptions = {},
+): MoveResult {
   const touched = new Set<string>();
-  const hw = room.width / 2 - radius;
-  const hd = room.depth / 2 - radius;
+  const free = opts.free;
+  const hw = free === undefined ? room.width / 2 - radius : free;
+  const hd = free === undefined ? room.depth / 2 - radius : free;
   const solid = boxes.filter((b) => blocks(b, body));
 
-  let nx = Math.min(hw, Math.max(-hw, x + dx));
-  for (const b of solid) {
-    if (z + radius <= b.minZ || z - radius >= b.maxZ) continue;
-    if (nx + radius > b.minX && nx - radius < b.maxX) {
-      nx = dx > 0 ? b.minX - radius : dx < 0 ? b.maxX + radius : x;
-      if (b.id) touched.add(b.id);
+  const steps = Math.min(32, Math.max(1, Math.ceil(Math.hypot(dx, dz) / (radius * 0.5))));
+  let px = x;
+  let pz = z;
+  let pushed = false;
+  for (let i = 0; i < steps; i++) {
+    px = Math.min(hw, Math.max(-hw, px + dx / steps));
+    pz = Math.min(hd, Math.max(-hd, pz + dz / steps));
+    for (let round = 0; round < 6; round++) {
+      pushed = false;
+      for (const b of solid) {
+        const o = overlap(b, px, pz, radius);
+        if (!o) continue;
+        px += o.nx * (o.depth + SKIN);
+        pz += o.nz * (o.depth + SKIN);
+        if (b.id) touched.add(b.id);
+        pushed = true;
+      }
+      if (!pushed) break;
     }
   }
-  let nz = Math.min(hd, Math.max(-hd, z + dz));
-  for (const b of solid) {
-    if (nx + radius <= b.minX || nx - radius >= b.maxX) continue;
-    if (nz + radius > b.minZ && nz - radius < b.maxZ) {
-      nz = dz > 0 ? b.minZ - radius : dz < 0 ? b.maxZ + radius : z;
-      if (b.id) touched.add(b.id);
-    }
-  }
-  return { x: nx, z: nz, touched: [...touched] };
+  const held = Math.abs(px) > hw + 1e-4 || Math.abs(pz) > hd + 1e-4;
+  return { x: px, z: pz, touched: [...touched], stuck: pushed || (held && free === undefined) };
 }
 
 /**
  * What the feet at (x, y, z) rest on: the highest box top under them that is no higher than a
- * step above the feet — or the floor (0). The body needs to be at least half over the edge, so a
- * Матия doesn't hang on a corner by one toe.
+ * step above the feet — or the floor (0). The body needs to be mostly over the edge.
  */
 export function groundAt(x: number, z: number, y: number, radius: number, boxes: readonly Aabb[]): { y: number; id: string | null } {
   let best = 0;
   let id: string | null = null;
-  const r = radius * 0.5;
+  const r = radius * GROUND_REACH;
   for (const b of boxes) {
     if (b.maxY === undefined || b.maxY <= best || b.maxY > y + STEP_UP) continue;
-    if (x + r <= b.minX || x - r >= b.maxX || z + r <= b.minZ || z - r >= b.maxZ) continue;
+    if (!overlap(b, x, z, r)) continue;
     best = b.maxY;
     id = b.id ?? null;
   }
   return { y: best, id };
 }
 
-/** True when a circle overlaps a box (with a small margin) — used for "touch" triggers. */
+/** True when a circle overlaps a solid (with a small margin) — used for "touch" triggers. */
 export function circleTouchesBox(x: number, z: number, radius: number, b: Aabb, margin = 0.05): boolean {
-  const cx = Math.min(b.maxX, Math.max(b.minX, x));
-  const cz = Math.min(b.maxZ, Math.max(b.minZ, z));
-  return Math.hypot(x - cx, z - cz) <= radius + margin;
+  return overlap(b, x, z, radius + margin) !== null;
 }

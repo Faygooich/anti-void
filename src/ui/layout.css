@@ -1271,6 +1271,21 @@ body:has(.logic-window) .logic-log {
   flex-direction: column;
   background: var(--surface-solid);
 }
+/* One shape of a hand-made collider: a plate like a rule's, its fields in a grid. */
+.collider-shape {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 8px 10px;
+  display: grid;
+  gap: 8px;
+  background: var(--surface-solid);
+}
+.collider-shape[data-picked] {
+  --sk-fill: var(--accent-soft);
+}
+.collider-shape-head {
+  justify-content: space-between;
+}
 .rule-head {
   display: flex;
   align-items: center;

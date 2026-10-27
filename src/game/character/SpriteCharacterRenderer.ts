@@ -101,6 +101,11 @@ export interface CharacterFrameInput extends MotionInput {
   lift: number;
 }
 
+const TIP_UP = new THREE.Vector3(0, 1, 0);
+const TIP_FACE = new THREE.Quaternion();
+const TIP_Q = new THREE.Quaternion();
+const TIP_EULER = new THREE.Euler();
+
 /**
  * Draws any Матия (or any character built from the same skeleton) as camera-facing sprite parts
  * that move independently. Reused by the game (local and remote players) and the editor preview.
@@ -200,6 +205,20 @@ export class SpriteCharacterRenderer {
   /** Where the name and chat lines float: over the head, or over the things stacked on it. */
   get labelHeight(): number {
     return Math.max(this.height, this.wornTop);
+  }
+
+  /**
+   * Tips the whole figure over around its feet, after she has turned to the camera: `x` degrees
+   * forwards/back, `z` sideways (an NPC laid on its side, fallen over). The shadow stays on the floor.
+   */
+  tip(x: number, z: number, cameraYaw: number): void {
+    if (!x && !z) {
+      this.scaleGroup.quaternion.identity();
+      return;
+    }
+    const rad = Math.PI / 180;
+    const face = TIP_FACE.setFromAxisAngle(TIP_UP, cameraYaw);
+    this.scaleGroup.quaternion.copy(face).multiply(TIP_Q.setFromEuler(TIP_EULER.set(x * rad, 0, z * rad, 'YXZ'))).multiply(face.invert());
   }
 
   /** The admin's /size: the whole figure, shadow and effects included, `k` times bigger. */

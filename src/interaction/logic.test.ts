@@ -186,4 +186,19 @@ describe('logic: the rule format', () => {
     expect(inZone({ shape: 'rect', radius: 0, w: 4, d: 1 }, 1.9, 0.4)).toBe(true);
     expect(inZone({ shape: 'rect', radius: 0, w: 4, d: 1 }, 1.9, 0.6)).toBe(false);
   });
+
+  it('zones in 3D: height, offset and turn; old endless zones ignore the height', () => {
+    const tall = { shape: 'circle', radius: 1, w: 0, d: 0, height: 2 } as const;
+    expect(inZone(tall, 0, 0, 0, 0)).toBe(true);
+    expect(inZone(tall, 0, 0, 0, 1.5)).toBe(true); // feet in it
+    expect(inZone(tall, 0, 0, 0, 2.5)).toBe(false); // over it
+    const high = { shape: 'circle', radius: 1, w: 0, d: 0, height: 1, offset: { x: 0, y: 3, z: 0 } } as const;
+    expect(inZone(high, 0, 0, 0, 0)).toBe(false); // the body (1.7 m) ends below it
+    expect(inZone(high, 0, 0, 0, 1.5)).toBe(true); // her head reaches into it
+    expect(inZone({ shape: 'circle', radius: 1, w: 0, d: 0 }, 0, 0, 0, 50)).toBe(true); // endless
+    const moved = { shape: 'rect', radius: 0, w: 4, d: 1, offset: { x: 5, y: 0, z: 0 }, yaw: 90 } as const;
+    expect(inZone(moved, 5, 1.9)).toBe(true); // turned a quarter: its long side runs along z
+    expect(inZone(moved, 5, 2.1)).toBe(false);
+    expect(inZone(moved, 6, 0)).toBe(false);
+  });
 });

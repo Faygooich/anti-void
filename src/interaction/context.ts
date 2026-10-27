@@ -4,7 +4,8 @@ import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
-import { surfaceFrame, surfacePoint } from '../model/walls';
+import { isFlatSurface, surfaceFrame, surfacePoint } from '../model/walls';
+import { ZONE_BODY } from './triggers';
 import { pathAt, walkClock } from '../model/path';
 import { replaceTokens } from './substitutions';
 
@@ -232,6 +233,42 @@ export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions, n
     return { x: p.x, y: object.position.y, z: p.z };
   }
   return surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
+}
+
+/**
+ * The heights an object's picture covers, standing upright: a sprite from its anchor up, an NPC as tall
+ * as a Матия, a poster by its size around its spot on the wall, a rug or a ceiling hatch at its own height.
+ */
+export function objectSpan(object: SubspaceObject, room: RoomDimensions, now = walkClock.now()): { bottom: number; top: number } {
+  if (object.kind === 'npc') return { bottom: object.position.y, top: object.position.y + ZONE_BODY * object.scale };
+  if (object.kind === 'spatial') {
+    const h = object.size.h * object.scale;
+    const bottom = objectWorldPoint(object, room, now).y - object.anchor.y * h;
+    return { bottom, top: bottom + h };
+  }
+  const y = objectWorldPoint(object, room, now).y;
+  const half = isFlatSurface(object.wallId) ? 0 : (object.size.h * object.scale) / 2;
+  return { bottom: y - half, top: y + half };
+}
+
+/**
+ * How far in height an object is from a Матия standing with her feet at `feetY`: nothing while her body
+ * (feet up to `ZONE_BODY`) and the object's picture share a height, else the gap between them.
+ */
+export function heightGap(object: SubspaceObject, room: RoomDimensions, feetY: number, now = walkClock.now()): number {
+  const span = objectSpan(object, room, now);
+  return Math.max(0, span.bottom - (feetY + ZONE_BODY), feetY - span.top);
+}
+
+/** The way from a Матия at (`x`, `feetY`, `z`) to an object: across the floor, joined with the gap in height. */
+export function reachDistance(object: SubspaceObject, room: RoomDimensions, x: number, feetY: number, z: number, now = walkClock.now()): number {
+  const p = objectFloorPosition(object, room, now);
+  return Math.hypot(x - p.x, z - p.z, heightGap(object, room, feetY, now));
+}
+
+/** The height a zone's own measures start from: where the object stands (a poster's, the floor). */
+export function zoneBase(object: SubspaceObject): number {
+  return object.kind === 'wall' ? 0 : object.position.y;
 }
 
 /** Where an object stands on the floor plan — distances and proximity are measured from here. */

@@ -5,13 +5,24 @@ import { objectFloorPosition, objectWorldPoint } from '../../interaction/context
 import type { InteractionAction } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
 import { round } from './SpawnSection';
+import { useHeightHandle, type HeightPoint } from './pointHeight';
 import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
 
-type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'moveObject' | 'goToSubspace' | 'showText' | 'spawnCopy' | 'walkTo' }>;
+/**
+ * A click on the floor or on an object's top as the point of an action with a height: where it is
+ * across the room, measured from `from`. On an object's top the height comes with it; on the floor it stays as typed.
+ */
+function spot<A extends { x?: number; y?: number; z?: number }>(a: A, p: Extract<Placement, { kind: 'floor' }>, from: { x: number; y: number; z: number }): A {
+  return { ...a, x: round(p.x - from.x), z: round(p.z - from.z), ...(p.y !== undefined ? { y: round(p.y - from.y) } : {}) };
+}
 
-/** The actions whose fields are a place in the room (a line of text only when it is shown at a point). */
+type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'moveObject' | 'goToSubspace' | 'showText' | 'spawnCopy' | 'walkTo' | 'sitOn' }>;
+
+/** The actions whose fields are a place in the room (a line of text or a seat only when set at a point). */
 export function isPointAction(a: InteractionAction): a is PointAction {
-  return a.type === 'moveMatia' || a.type === 'moveObject' || a.type === 'goToSubspace' || a.type === 'spawnCopy' || a.type === 'walkTo' || (a.type === 'showText' && !!a.atPoint);
+  return (
+    a.type === 'moveMatia' || a.type === 'moveObject' || a.type === 'goToSubspace' || a.type === 'spawnCopy' || a.type === 'walkTo' || ((a.type === 'showText' || a.type === 'sitOn') && !!a.atPoint)
+  );
 }
 
 /**
@@ -25,8 +36,10 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   const arrival = useArrivalLabel(game, a.type === 'goToSubspace' ? a.handle : '');
 
   let marker: CoordMarker | null = null;
-  let what: 'floor' | 'surface' = 'floor';
+  let what: 'floor' | 'surface' | 'space' = 'floor';
   let pick: (p: Placement) => PointAction | null;
+  // A spot in the air (a text, a moved object, a seat) wears an arrow in the room to set its height.
+  let height: HeightPoint | null = null;
 
   const room = game.session.client.state.subspace.room;
   if (a.type === 'moveMatia') {
@@ -37,8 +50,17 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     const from = a.relative ? objectWorldPoint(obj, room) : { x: 0, y: 0, z: 0 };
     const to = { x: from.x + (a.x ?? 0), y: from.y + (a.y ?? 0), z: from.z + (a.z ?? 0) };
     marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_showText'), tone: 'object' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_showText'), tone: 'object' };
-    // A click on the floor sets where it hangs across the room; the height stays as typed.
-    pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
+    what = 'space';
+    pick = (p) => (p.kind === 'floor' ? spot(a, p, from) : null);
+    height = { ...to, set: (y) => props.onChange({ ...a, y: round(y - from.y) }) };
+  } else if (a.type === 'sitOn') {
+    // The seat: from the object (or the room's centre), like a text's point; it never sinks under the floor.
+    const from = a.relative !== false ? objectWorldPoint(obj, room) : { x: 0, y: 0, z: 0 };
+    const to = { x: from.x + (a.x ?? 0), y: Math.max(0, from.y + (a.y ?? 0)), z: from.z + (a.z ?? 0) };
+    marker = { kind: 'space', ...to, label: t('marker_seat'), tone: 'matia' };
+    what = 'space';
+    pick = (p) => (p.kind === 'floor' ? spot(a, p, from) : null);
+    height = { ...to, set: (y) => props.onChange({ ...a, y: round(Math.max(0, y) - from.y) }) };
   } else if (a.type === 'walkTo') {
     const from = a.relative ? objectFloorPosition(obj, room) : { x: 0, z: 0 };
     marker = { kind: 'floor', x: from.x + a.x, z: from.z + a.z, label: t('action_walkTo'), tone: 'matia' };
@@ -55,8 +77,10 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     const from = obj.position;
     const to = a.relative ? { x: from.x + a.x, y: from.y + a.y, z: from.z + a.z } : { x: a.x, y: a.y, z: a.z };
     marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_moveObject'), tone: 'object' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_moveObject'), tone: 'object' };
-    // A click on the floor sets where it goes across the room; the height stays as typed.
-    pick = (p) => (p.kind === 'floor' ? { ...a, x: round(a.relative ? p.x - from.x : p.x), z: round(a.relative ? p.z - from.z : p.z) } : null);
+    what = 'space';
+    const base = a.relative ? from : { x: 0, y: 0, z: 0 };
+    pick = (p) => (p.kind === 'floor' ? spot(a, p, base) : null);
+    height = { ...to, set: (y) => props.onChange({ ...a, y: round(y - base.y) }) };
   } else {
     // A poster moves over its own surface: x along it, y up it (towards the far wall on the floor).
     const from = obj.local;
@@ -71,6 +95,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   }
 
   useCoordMarkers(game, marker ? [marker] : null);
+  useHeightHandle(height);
   if (a.type === 'goToSubspace' && (!a.customArrival || a.toMenu)) return null;
   return (
     <>

@@ -26,6 +26,7 @@ import { FieldEditor } from './FieldEditor';
 import { EditorGameContext } from './VarsUI';
 import { ActionPicker, signalNames, SignalsContext, SimpleContext, TargetField, useRoomObjects, WhoField } from './LogicPickers';
 import { Icon } from '../../ui/icons';
+import { ZoneExtras } from './ZoneExtras';
 
 // Registry entries are keyed by type; these helpers re-join what TypeScript splits per type.
 function fieldsOf<T extends object>(list: unknown): FieldSpec<T>[] {
@@ -512,6 +513,7 @@ function RuleCard(
                 <KindTip prefix="t" type={rule.trigger.type} label={t(TRIGGERS[rule.trigger.type].label)} />
               </div>
               <Fields specs={fieldsOf<InteractionTrigger>(TRIGGERS[rule.trigger.type].fields)} value={rule.trigger} onChange={(trigger) => set({ trigger })} assets={assets} />
+              {rule.trigger.type === 'zone' && <ZoneExtras trigger={rule.trigger} onChange={(trigger) => set({ trigger })} ruleId={rule.id} game={props.game} full={!simple} />}
             </Part>
 
             <Part word={t('ruleIf')} help="ruleIf">

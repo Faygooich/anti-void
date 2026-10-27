@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Keyboard } from '../game/input/Keyboard';
-import { objectColliders } from '../game/objects/colliders';
+import { autoShapes, objectColliders } from '../game/objects/colliders';
 import { LocalPlayer } from '../game/player/LocalPlayer';
 import { groundAt, type Aabb } from '../game/room/collision';
 import { BUILTIN_PROFILES } from '../model/profiles';
@@ -293,5 +293,44 @@ describe('windows', () => {
     // Fully opaque: black opens, white stays.
     expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 255]), false)]).toEqual([255, 0]);
     expect([...holeAlpha(px([0, 0, 0, 255], [255, 255, 255, 255]), true)]).toEqual([0, 255]);
+  });
+});
+
+describe('hand-made colliders', () => {
+  const spatial = (rotation: number) => {
+    const o = createSpatialObject('шкаф', 1, -2);
+    o.size = { w: 2, h: 2 };
+    o.billboard = 'none';
+    o.rotation = rotation;
+    o.hitbox = { mode: 'auto', rects: [{ x: 0, y: 0, w: 0.3, h: 1 }, { x: 0.6, y: 0, w: 0.4, h: 0.5 }] };
+    o.collision = { enabled: true, width: 2, depth: 0.4 };
+    return o;
+  };
+
+  it('writing the automatic collider out as shapes changes nothing in the room', () => {
+    for (const rotation of [0, 30, 90, 137]) {
+      const o = spatial(rotation);
+      const auto = objectColliders(o);
+      const manual = objectColliders({ ...o, collision: { ...o.collision, shapes: autoShapes(o) } });
+      expect(manual).toHaveLength(auto.length);
+      manual.forEach((m, i) => {
+        const a = auto[i]!;
+        for (const k of ['minX', 'maxX', 'minZ', 'maxZ', 'minY', 'maxY'] as const) expect(m[k]).toBeCloseTo(a[k]!, 2);
+      });
+    }
+  });
+
+  it('boxes follow the object, cylinders are round, a size change scales them', () => {
+    const o = spatial(0);
+    o.collision = { enabled: true, width: 1, depth: 1, shapes: [{ kind: 'cylinder', x: 1, y: 1, z: 0, r: 0.5, h: 2 }] };
+    const [c] = objectColliders(o);
+    expect(c!.shape).toMatchObject({ kind: 'cyl', cx: 2, cz: -2, r: 0.5 });
+    expect(c!.minY).toBeCloseTo(0);
+    expect(c!.maxY).toBeCloseTo(2);
+    o.scale = 2;
+    const [big] = objectColliders(o);
+    expect(big!.shape).toMatchObject({ kind: 'cyl', cx: 3, r: 1 });
+    o.collision.shapes = [];
+    expect(objectColliders(o)).toEqual([]);
   });
 });

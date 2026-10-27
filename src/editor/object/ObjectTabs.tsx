@@ -28,6 +28,7 @@ import { useAssetUrl } from '../useAssetUrl';
 import { BlinkieSection } from './BlinkieSection';
 import { GlowSection } from './GlowSection';
 import { LoopSoundSection, SignSection } from './SignSoundSections';
+import { ColliderShapes } from './ColliderShapes';
 import { HitboxEditor } from './HitboxEditor';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { RuleSummary } from './RuleBuilder';
@@ -354,6 +355,8 @@ function NpcResident(props: { obj: NpcObject; set(o: SubspaceObject): void; game
         <Toggle label={t('npcIdle')} help="npcIdle" checked={obj.npc.idle} onChange={(idle) => set({ ...obj, npc: { ...obj.npc, idle } })} />
         <fieldset className="locked-fields stack-sm" disabled={locked} title={locked ? t('lockedNote') : undefined}>
           <Slider label={t('npcSize')} value={obj.scale} min={NPC_SCALE.min} max={NPC_SCALE.max} step={0.05} format={(v) => `${v.toFixed(2)}×`} onChange={(scale) => set({ ...obj, scale })} />
+          <Slider label={t('tiltFB')} help="rotationXYZ" value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
+          <Slider label={t('tiltLR')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
         </fieldset>
       </Group>
       <Group title={t('tabPlace')}>
@@ -534,14 +537,26 @@ export function ObjectTabs(props: {
                 <NumberField label="Z" value={obj.position.z} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
               </div>
             ))}
-          {full && turnFree ? (
+          {obj.kind === 'wall' ? (
+            // A poster: the turn in its plane, and two ways to lean out of the surface.
+            <>
+              <Slider label={t('rotation')} help="rotationXYZ" value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+              <Slider label={t('tiltWallTop')} value={obj.tilt?.x ?? 0} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { x, y: obj.tilt?.y ?? 0 } })} />
+              <Slider label={t('tiltWallSide')} value={obj.tilt?.y ?? 0} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(y) => set({ ...obj, tilt: { x: obj.tilt?.x ?? 0, y } })} />
+            </>
+          ) : full && turnFree ? (
             <>
               <Slider label={t('rotationX')} help="rotationXYZ" value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
               <Slider label={t('rotationY')} value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
               <Slider label={t('rotationZ')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
             </>
           ) : (
-            <Slider label={t('rotation')} help="rotation" value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+            // Simple words, in both editors: the turn (around y, or in the picture's plane for what faces the camera) and two tips.
+            <>
+              <Slider label={t('rotation')} help="rotationXYZ" value={obj.rotation} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(rotation) => set({ ...obj, rotation })} />
+              <Slider label={t('tiltFB')} value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
+              <Slider label={t('tiltLR')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
+            </>
           )}
           {full && obj.kind === 'spatial' && (
             <Select<BillboardMode>
@@ -582,12 +597,15 @@ export function ObjectTabs(props: {
               <Toggle label={t('collision')} help="collision" checked={obj.collision.enabled} onChange={(enabled) => set({ ...obj, collision: { ...obj.collision, enabled } })} />
               {full && obj.collision.enabled && (
                 <div className="grid-2">
-                  {obj.hitbox.mode === 'sprite' && (
+                  {obj.hitbox.mode === 'sprite' && !obj.collision.shapes && (
                     <NumberField label={`${t('collisionSize')} W`} value={obj.collision.width} min={0.05} max={20} step={0.05} onChange={(width) => set({ ...obj, collision: { ...obj.collision, width } })} />
                   )}
-                  <NumberField label={t('collisionDepth')} help="collisionDepth" value={obj.collision.depth} min={0.05} max={20} step={0.05} onChange={(depth) => set({ ...obj, collision: { ...obj.collision, depth } })} />
+                  {!obj.collision.shapes && (
+                    <NumberField label={t('collisionDepth')} help="collisionDepth" value={obj.collision.depth} min={0.05} max={20} step={0.05} onChange={(depth) => set({ ...obj, collision: { ...obj.collision, depth } })} />
+                  )}
                 </div>
               )}
+              {full && obj.collision.enabled && <ColliderShapes obj={obj} set={set} />}
               {full && (
                 <Toggle
                   label={t('pushable')}

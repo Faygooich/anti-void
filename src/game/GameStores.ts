@@ -114,7 +114,8 @@ export interface EditorUiState {
   objectPickId?: string | null;
 }
 
-export type PickWhat = 'any' | 'floor' | 'surface';
+/** `space`: the floor or the top of an object (a spot with a height). */
+export type PickWhat = 'any' | 'floor' | 'surface' | 'space';
 
 /** Screen-space positions of world things (names, bubbles), updated every frame without React. */
 export class ScreenAnchors {

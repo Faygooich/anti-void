@@ -83,8 +83,8 @@ function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSes
   }
   if (t.group) return [];
   if (mode === 'rotate') {
-    return turnAxes(o, full).map((turn): Handle => {
-      const tone: Tone = turn === 'yaw' ? 'y' : turn === 'tiltX' ? 'x' : turn === 'tiltZ' ? 'z' : o.kind === 'wall' ? mainAxis(surfaceFrame(o.wallId, game.session.client.state.subspace.room).normal) : 'ink';
+    return turnAxes(o).map((turn): Handle => {
+      const tone: Tone = turn === 'yaw' || turn === 'tiltY' ? 'y' : turn === 'tiltX' ? 'x' : turn === 'tiltZ' ? 'z' : o.kind === 'wall' ? mainAxis(surfaceFrame(o.wallId, game.session.client.state.subspace.room).normal) : 'ink';
       return { id: `r-${turn}`, kind: 'ring', turn, tone };
     });
   }
@@ -96,7 +96,11 @@ function handleForKey(mode: TransformMode, key: MoveAxis | null, t: Target, full
   const all = handlesFor(mode, t, full, game);
   if (mode === 'move') return key ? (all.find((h) => h.kind === 'axis' && h.axis === key) ?? null) : (all.find((h) => h.kind === 'free') ?? null);
   if (mode === 'rotate') {
-    const turn: TurnAxis | undefined = key === null ? undefined : ({ x: 'tiltX', y: 'yaw', z: 'tiltZ' } as const)[key];
+    // R then X/Y/Z: the ring about that world axis. A poster has no world-y turn: its y is the side leaning out, and z its turn in the plane.
+    const first = t.members[0];
+    const wall = first?.kind === 'wall';
+    const faces = first?.kind === 'spatial' && first.billboard !== 'none';
+    const turn: TurnAxis | undefined = key === null ? undefined : wall ? ({ x: 'tiltX', y: 'tiltY', z: 'roll' } as const)[key] : ({ x: 'tiltX', y: faces ? 'roll' : 'yaw', z: 'tiltZ' } as const)[key];
     return (turn && all.find((h) => h.kind === 'ring' && h.turn === turn)) || (key === null ? (all[0] ?? null) : null);
   }
   const size: SizeAxis | null = key === null ? 'all' : key === 'x' ? 'w' : key === 'y' ? 'h' : null;
@@ -108,7 +112,7 @@ function handleForKey(mode: TransformMode, key: MoveAxis | null, t: Target, full
 const P = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
 
 /** A line with a slight bow in it, the same bow every frame (`bow` px to one side). */
-function penLine(ax: number, ay: number, bx: number, by: number, bow: number): string {
+export function penLine(ax: number, ay: number, bx: number, by: number, bow: number): string {
   const len = Math.hypot(bx - ax, by - ay) || 1;
   const nx = -(by - ay) / len;
   const ny = (bx - ax) / len;
@@ -116,7 +120,7 @@ function penLine(ax: number, ay: number, bx: number, by: number, bow: number): s
 }
 
 /** A closed loop through screen points whose ends overlap a little, as a pen's do. */
-function penLoop(pts: { x: number; y: number }[]): string {
+export function penLoop(pts: { x: number; y: number }[]): string {
   if (pts.length < 3) return '';
   const extra = Math.max(2, Math.round(pts.length / 24));
   let d = `M${P(pts[0]!.x, pts[0]!.y)}`;
@@ -128,7 +132,7 @@ function penLoop(pts: { x: number; y: number }[]): string {
 }
 
 /** A circle on the screen that wanders a pixel in and out. */
-function penCircle(cx: number, cy: number, r: number, seed: number): { x: number; y: number }[] {
+export function penCircle(cx: number, cy: number, r: number, seed: number): { x: number; y: number }[] {
   const pts: { x: number; y: number }[] = [];
   const n = Math.max(24, Math.round(r * 0.9));
   for (let i = 0; i < n; i++) {
@@ -139,14 +143,14 @@ function penCircle(cx: number, cy: number, r: number, seed: number): { x: number
   return pts;
 }
 
-function arrowHead(tx: number, ty: number, ux: number, uy: number): string {
+export function arrowHead(tx: number, ty: number, ux: number, uy: number): string {
   const bx = tx - ux * HEAD;
   const by = ty - uy * HEAD;
   const w = HEAD * 0.46;
   return `M${P(tx, ty)}L${P(bx - uy * w, by + ux * w)}Q${P(bx + ux * 1.6, by + uy * 1.6)} ${P(bx + uy * w, by - ux * w)}Z`;
 }
 
-function square(cx: number, cy: number, r: number): string {
+export function square(cx: number, cy: number, r: number): string {
   // A hand's square: the corners not quite even.
   return `M${P(cx - r, cy - r + 0.4)}L${P(cx + r - 0.3, cy - r)}L${P(cx + r, cy + r - 0.2)}L${P(cx - r + 0.3, cy + r)}Z`;
 }
@@ -681,7 +685,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
   );
 }
 
-const TURN_LABEL: Partial<Record<TurnAxis, MessageKey>> = { yaw: 'transformAroundY', tiltX: 'transformAroundX', tiltZ: 'transformAroundZ' };
+const TURN_LABEL: Partial<Record<TurnAxis, MessageKey>> = { yaw: 'transformAroundY', tiltX: 'transformAroundX', tiltZ: 'transformAroundZ', tiltY: 'transformAroundY' };
 
 const signed = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(2)}`;
 
@@ -693,8 +697,23 @@ const signed = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(2)}`;
 function ringNormal(turn: TurnAxis, o: SubspaceObject, q: THREE.Quaternion): THREE.Vector3 | null {
   const rad = Math.PI / 180;
   if (turn === 'yaw') return WORLD.y.clone();
-  if (o.kind === 'spatial' && turn === 'tiltX') return WORLD.x.clone().applyEuler(new THREE.Euler(0, o.rotation * rad, 0, 'YXZ'));
-  if (o.kind === 'spatial' && turn === 'tiltZ') return WORLD.z.clone().applyEuler(new THREE.Euler(o.tilt.x * rad, o.rotation * rad, 0, 'YXZ'));
-  return WORLD.z.clone().applyQuaternion(tmpQ.copy(q));
+  if (o.kind === 'spatial' && o.billboard === 'none') {
+    if (turn === 'tiltX') return WORLD.x.clone().applyEuler(new THREE.Euler(0, o.rotation * rad, 0, 'YXZ'));
+    if (turn === 'tiltZ') return WORLD.z.clone().applyEuler(new THREE.Euler(o.tilt.x * rad, o.rotation * rad, 0, 'YXZ'));
+  }
+  // The turn in the picture's plane is about the picture's own normal.
+  if (turn === 'roll') return WORLD.z.clone().applyQuaternion(tmpQ.copy(q));
+  // The tips come after what faces the camera (or lies on the surface) and before the turn in the plane:
+  // peel the inner turns off the picture's own turn to get that outer frame.
+  const tx = (o.kind === 'wall' ? (o.tilt?.x ?? 0) : o.tilt.x) * rad;
+  const inner = o.kind === 'wall' ? new THREE.Euler(tx, (o.tilt?.y ?? 0) * rad, -o.rotation * rad, 'XYZ') : new THREE.Euler(tx, 0, o.tilt.z * rad, 'YXZ');
+  const base = q.clone();
+  // A sprite's own turn in its plane is its innermost one (an NPC has none).
+  if (o.kind === 'spatial') base.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -o.rotation * rad)).invert());
+  base.multiply(new THREE.Quaternion().setFromEuler(inner).invert());
+  const tipped = new THREE.Quaternion().setFromEuler(new THREE.Euler(tx, 0, 0));
+  if (turn === 'tiltX') return WORLD.x.clone().applyQuaternion(base);
+  if (turn === 'tiltY') return WORLD.y.clone().applyQuaternion(base.multiply(tipped));
+  return WORLD.z.clone().applyQuaternion(base.multiply(tipped));
 }
 

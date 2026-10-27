@@ -3,6 +3,7 @@ import type { CoordMarker } from '../../game/editor/CoordMarkers';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n } from '../../i18n';
 import { ACTION_SECTION, ACTION_SECTIONS, ACTIONS } from '../../interaction/actions';
+import { zoneBase } from '../../interaction/context';
 import { SIMPLE_ACTIONS } from '../../interaction/simple';
 import { groupsOf } from '../../model/groups';
 import { LIMITS } from '../../model/schemas';
@@ -63,7 +64,8 @@ export function zoneMarkers(o: SubspaceObject, floor: { x: number; z: number }):
   for (const r of o.rules) {
     if (!r.enabled || r.trigger.type !== 'zone') continue;
     const z = r.trigger;
-    out.push({ kind: 'zone', x: floor.x, z: floor.z, shape: z.shape, radius: z.radius, w: z.w, d: z.d, label: r.name ?? '', tone: 'matia' });
+    const off = z.offset ?? { x: 0, y: 0, z: 0 };
+    out.push({ kind: 'zone', x: floor.x + off.x, y: zoneBase(o) + off.y, z: floor.z + off.z, yaw: z.yaw ?? 0, shape: z.shape, radius: z.radius, w: z.w, d: z.d, label: r.name ?? '', tone: 'matia' });
   }
   return out;
 }

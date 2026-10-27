@@ -32,7 +32,7 @@ export const TRIGGERS: { [K in TriggerType]: TriggerHandler<K> } = {
     type: 'zone',
     label: 'trigger_zone',
     detection: 'zone',
-    create: () => ({ type: 'zone', edge: 'in', shape: 'circle', radius: 1.5, w: 3, d: 3 }),
+    create: () => ({ type: 'zone', edge: 'in', shape: 'circle', radius: 1.5, w: 3, d: 3, height: 3 }),
     fields: [
       {
         key: 'edge',
@@ -123,10 +123,26 @@ export const TRIGGERS: { [K in TriggerType]: TriggerHandler<K> } = {
 
 export const TRIGGER_TYPES = Object.keys(TRIGGERS) as TriggerType[];
 
-/** Whether a floor point (dx, dz from the object's floor position) is inside the zone, grown by `slack` metres. */
-export function inZone(zone: Zone, dx: number, dz: number, slack = 0): boolean {
-  if (zone.shape === 'rect') return Math.abs(dx) <= zone.w / 2 + slack && Math.abs(dz) <= zone.d / 2 + slack;
-  return Math.hypot(dx, dz) <= zone.radius + slack;
+/** How tall a Матия is for a zone: her body, from the feet up, has to touch the zone's height. */
+export const ZONE_BODY = 1.7;
+
+/**
+ * Whether a Матия at (dx, dz) from the object's floor spot, her feet `feetY` above the object's
+ * own height, is in the zone, grown by `slack` metres. Without `feetY`, or for an endless zone, the
+ * height is not looked at; otherwise the body (feet to ZONE_BODY above) has to reach into it.
+ */
+export function inZone(zone: Zone, dx: number, dz: number, slack = 0, feetY?: number): boolean {
+  const x = dx - (zone.offset?.x ?? 0);
+  const z = dz - (zone.offset?.z ?? 0);
+  if (zone.shape === 'rect') {
+    const a = ((zone.yaw ?? 0) * Math.PI) / 180;
+    const lx = x * Math.cos(a) - z * Math.sin(a);
+    const lz = x * Math.sin(a) + z * Math.cos(a);
+    if (Math.abs(lx) > zone.w / 2 + slack || Math.abs(lz) > zone.d / 2 + slack) return false;
+  } else if (Math.hypot(x, z) > zone.radius + slack) return false;
+  if (zone.height === undefined || feetY === undefined) return true;
+  const bottom = zone.offset?.y ?? 0;
+  return feetY + ZONE_BODY >= bottom - slack && feetY <= bottom + zone.height + slack;
 }
 
 /** Whether a chat message holds one of the comma-separated words (case and ё/е do not matter). */

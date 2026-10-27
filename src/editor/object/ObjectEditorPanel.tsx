@@ -38,6 +38,11 @@ import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
 import { intoRoom, objectTabs, ObjectTabs, withLock, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
+import { ColliderOverlay } from './ColliderOverlay';
+import { ColliderGizmo } from './ColliderGizmo';
+import { gizmoTarget } from './colliderTarget';
+import { colliderEdit, colliderView, setColliderEdit, setColliderViewAll } from './colliderView';
+import { HeightHandle } from './HeightHandle';
 import { TransformGizmo } from './TransformGizmo';
 import { setTransformMode, setTransformOn, transformTool } from './transformTool';
 import type { TransformMode } from '../../model/transform';
@@ -118,6 +123,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const mode = useStore(editorMode);
   const full = mode === 'full';
   const transform = useStore(transformTool);
+  const colliders = useStore(colliderView);
+  const colliderPick = useStore(colliderEdit);
   const [colorsOpen, setColorsOpen] = useState(false);
   const logOpen = useStore(logicLogOpen);
   const logicOpen = useStore(logicWindowOpen);
@@ -384,7 +391,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       />
     )}
     <RecordBar game={game} update={update} />
+    <ColliderOverlay game={game} />
+    {!touch && <ColliderGizmo game={game} target={draft ? gizmoTarget(draft, colliderPick.zone, game.session.client.state.subspace.room) : null} />}
     {!touch && <TransformGizmo game={game} editorMode={mode} />}
+    {!touch && <HeightHandle game={game} />}
     <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties} data-beside-logic={showLogic || undefined} data-editor-mode={mode}>
       <div className="row editor-head">
         <span className="editor-mode">
@@ -431,13 +441,26 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         >
           <Icon name="pin" />
         </Button>
+        <Button
+          variant={colliders.all ? 'accent' : 'ghost'}
+          className="btn-icon"
+          aria-pressed={colliders.all}
+          onClick={() => setColliderViewAll(!colliders.all)}
+          aria-label={t('colliderView')}
+          title={t('colliderViewHint')}
+        >
+          <Icon name="collider" />
+        </Button>
         {/* A mouse tool: a phone has no handles to aim at so finely, nor G, R, T. */}
         {!touch && (
           <Button
             variant={transform.on ? 'accent' : 'ghost'}
             className="btn-icon"
             aria-pressed={transform.on}
-            onClick={() => setTransformOn(!transform.on)}
+            onClick={() => {
+              setColliderEdit(false);
+              setTransformOn(!transform.on);
+            }}
             aria-label={t('transformTool')}
             title={`${t('transformTool')} (G, R, T)`}
           >

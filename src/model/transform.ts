@@ -9,8 +9,11 @@ import { groupAnchor, shiftMembers } from './groups';
 
 export type TransformMode = 'move' | 'rotate' | 'scale';
 export type MoveAxis = 'x' | 'y' | 'z';
-/** What a ring turns: the turn around y, a tip forwards/back or sideways, or the turn in the picture's own plane. */
-export type TurnAxis = 'yaw' | 'tiltX' | 'tiltZ' | 'roll';
+/**
+ * What a ring turns: the turn around y, a tip forwards/back (`tiltX`) or sideways (`tiltZ`, a poster's
+ * `tiltY`: a side leaning out), or the turn in the picture's own plane.
+ */
+export type TurnAxis = 'yaw' | 'tiltX' | 'tiltZ' | 'tiltY' | 'roll';
 /** The whole size, or the width or height on their own. */
 export type SizeAxis = 'all' | 'w' | 'h';
 
@@ -49,18 +52,23 @@ export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, roo
   return shiftMembers(members, d, room);
 }
 
-/** The rings an object has: a standing sprite that doesn't face the camera turns around y (and, in the full editor, tips over); the rest turn in their own plane. */
-export function turnAxes(o: SubspaceObject, full: boolean): TurnAxis[] {
-  // An NPC's Матия always faces the camera, turned only by where it walks.
-  if (o.kind === 'npc') return [];
-  if (o.kind === 'spatial' && o.billboard === 'none') return full ? ['yaw', 'tiltX', 'tiltZ'] : ['yaw'];
-  return ['roll'];
+/**
+ * The rings an object has, three for all but an NPC. A sprite standing as placed turns around y and
+ * tips forwards/back and sideways; one that faces the camera turns in its picture's plane and tips
+ * after facing; a poster turns in its plane and leans out of its surface. An NPC's Матия faces the
+ * camera and walks where she goes, so she only tips over (lies down, falls).
+ */
+export function turnAxes(o: SubspaceObject): TurnAxis[] {
+  if (o.kind === 'npc') return ['tiltX', 'tiltZ'];
+  if (o.kind === 'wall') return ['roll', 'tiltX', 'tiltY'];
+  return o.billboard === 'none' ? ['yaw', 'tiltX', 'tiltZ'] : ['roll', 'tiltX', 'tiltZ'];
 }
 
 /** The angle a ring stands for. */
 export function turnOf(o: SubspaceObject, axis: TurnAxis): number {
-  if (o.kind === 'spatial' && axis === 'tiltX') return o.tilt.x;
-  if (o.kind === 'spatial' && axis === 'tiltZ') return o.tilt.z;
+  if (o.kind === 'wall') return axis === 'tiltX' ? (o.tilt?.x ?? 0) : axis === 'tiltY' ? (o.tilt?.y ?? 0) : o.rotation;
+  if (axis === 'tiltX') return o.tilt.x;
+  if (axis === 'tiltZ') return o.tilt.z;
   return o.rotation;
 }
 
@@ -69,8 +77,12 @@ export function turned(start: SubspaceObject, axis: TurnAxis, delta: number, sna
   let a = turnOf(start, axis) + delta;
   if (snap) a = snapTo(a, SNAP.turn);
   a = tidy(wrapDegrees(a));
-  if (start.kind === 'spatial' && axis === 'tiltX') return { ...start, tilt: { ...start.tilt, x: a } };
-  if (start.kind === 'spatial' && axis === 'tiltZ') return { ...start, tilt: { ...start.tilt, z: a } };
+  if (start.kind === 'wall') {
+    if (axis === 'tiltX' || axis === 'tiltY') return { ...start, tilt: { x: start.tilt?.x ?? 0, y: start.tilt?.y ?? 0, [axis === 'tiltX' ? 'x' : 'y']: a } };
+    return { ...start, rotation: a };
+  }
+  if (axis === 'tiltX') return { ...start, tilt: { ...start.tilt, x: a } };
+  if (axis === 'tiltZ') return { ...start, tilt: { ...start.tilt, z: a } };
   return { ...start, rotation: a };
 }
 

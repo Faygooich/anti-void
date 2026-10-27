@@ -72,6 +72,7 @@ const TOUCH_MODES: TouchMode[] = ['tap', 'joystick'];
 const PICK_HINTS: Record<PickWhat, [MessageKey, MessageKey]> = {
   any: ['placeHint', 'placeHintTouch'],
   floor: ['pickFloorHint', 'pickFloorHintTouch'],
+  space: ['pickSpaceHint', 'pickSpaceHintTouch'],
   surface: ['pickSurfaceHint', 'pickSurfaceHintTouch'],
 };
 

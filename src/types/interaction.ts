@@ -9,14 +9,20 @@ export type ZoneShape = 'circle' | 'rect';
 export type ZoneEdge = 'in' | 'out';
 
 /**
- * A zone around the object on the floor: a circle of `radius`, or a `w` × `d` rectangle along the
- * room's axes. Rules from before zones (proximity, enter/leave area) are read as circles.
+ * A zone around the object: a cylinder of `radius`, or a `w` × `d` box turned by `yaw`. It stands
+ * on the object's floor spot, moved by `offset` (room axes, y up from the object's own height), and
+ * rises `height` metres; without a height it goes on up for ever, as zones always did. Rules from
+ * before zones (proximity, enter/leave area) are read as such endless circles.
  */
 export interface Zone {
   shape: ZoneShape;
   radius: number;
   w: number;
   d: number;
+  height?: number;
+  offset?: { x: number; y: number; z: number };
+  /** Degrees about the vertical, for a box. */
+  yaw?: number;
 }
 
 export type InteractionTrigger =

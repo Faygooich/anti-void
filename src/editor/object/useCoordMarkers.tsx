@@ -50,7 +50,7 @@ export function PickButton(props: {
 
   const accept = (p: Placement): boolean => {
     if (props.what === 'any') return true;
-    if (props.what === 'floor') return p.kind === 'floor';
+    if (props.what === 'floor' || props.what === 'space') return p.kind === 'floor';
     return props.surface === 'floor' ? p.kind === 'floor' : p.kind === 'wall' && p.wallId === props.surface;
   };
 

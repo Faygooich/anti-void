@@ -1,0 +1,64 @@
+/*
+ * The colliders' frames over the room: the transform handles' pen line, ink with a muted green
+ * inside it (flat, no glow). The picked object's stand out; the rest of the room's are paler.
+ */
+.collider-overlay,
+.collider-gizmo {
+  --co: #5d9350;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.collider-overlay path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.co-ink {
+  stroke: var(--ink);
+  stroke-width: 4;
+}
+.co-core {
+  stroke: var(--co);
+  stroke-width: 1.8;
+}
+.co-others {
+  stroke: var(--co);
+  stroke-width: 1.4;
+  opacity: 0.55;
+}
+
+/* Editing in the room: a click on any frame picks that shape, the picked one is drawn bolder. */
+.collider-gizmo .co-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.collider-gizmo .co-pick-ink,
+.collider-gizmo .co-pick-core {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+/* A zone is drawn dashed, so it is never taken for a collider. */
+.collider-gizmo[data-kind='zone'] .co-pick-ink,
+.collider-gizmo[data-kind='zone'] .co-pick-core {
+  stroke-dasharray: 10 7;
+}
+.collider-gizmo[data-kind='zone'] .co-pick-core {
+  stroke: var(--gz-z);
+}
+.collider-gizmo .co-pick-ink {
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+.collider-gizmo .co-pick-core {
+  stroke: var(--co);
+  stroke-width: 2.6;
+}

@@ -45,7 +45,7 @@ import { npcListens } from '../interaction/npcBrain';
 import { LookResources } from './objects/lookResources';
 import { defKey, fillText } from '../interaction/context';
 import { TextureCache } from './rendering/TextureCache';
-import { groundAt } from './room/collision';
+import { coversPoint, groundAt, type Aabb } from './room/collision';
 import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
@@ -63,7 +63,8 @@ const DRAW_SLOTS = { start: 1, span: 8 } as const;
  * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
  * poster lies there); `wall` is a spot on a wall or the ceiling, in that surface's local coordinates.
  */
-export type Placement = { kind: 'floor'; x: number; z: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
+/** A floor spot may carry the height of the object top it was picked on (only for picks that ask for it). */
+export type Placement = { kind: 'floor'; x: number; z: number; y?: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
 /** How often objects' looping sounds follow the Матия around, seconds. */
@@ -138,6 +139,8 @@ export class GameSession {
   /** Which spots the armed pick takes (the rest are ignored), and the colour of its ghost. */
   private placeAccept: (p: Placement) => boolean = () => true;
   private placeTone: MarkerTone = 'ghost';
+  /** The pick in progress also takes the top of an object (a spot in the air), not only the floor and the walls. */
+  private placeHeight = false;
   /** Editor pointers: where the coordinates in the open forms land in the room. */
   private readonly markers: CoordMarkers;
   private character: CharacterData;
@@ -463,7 +466,7 @@ export class GameSession {
       }
     }
     if (editor.active && this.placeHandler) {
-      const placement = this.placementFromRay();
+      const placement = this.placementFromRay(this.placeHeight);
       if (placement && this.placeAccept(placement)) this.placeHandler(placement);
       return;
     }
@@ -528,9 +531,9 @@ export class GameSession {
     if (this.stores.editor.get().active || this.inputLocked || this.session.client.prompt.get()) return;
     // With a thing in hand, E at something that takes it applies the thing; elsewhere it is plain E.
     const held = this.heldItem();
-    const usable = held ? this.detector.nearestUsable(this.session.client.state.subspace, this.player.x, this.player.z, held.name) : null;
+    const usable = held ? this.detector.nearestUsable(this.session.client.state.subspace, this.player.x, this.player.z, held.name, this.player.y) : null;
     if (usable) return this.report(usable.id, 'useItem');
-    const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z);
+    const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z, this.player.y);
     if (target?.board) this.openBoard(target.id);
     if (target) this.report(target.id, 'interact');
   }
@@ -590,21 +593,44 @@ export class GameSession {
     }
     if (!this.placeHandler || !this.stores.editor.get().active) return;
     this.setRay(ndcX, ndcY);
-    const p = this.placementFromRay();
+    const p = this.placementFromRay(this.placeHeight);
     this.markers.setGhost(p && this.placeAccept(p) ? placementMarker(p, this.placeTone) : null);
   }
 
-  private placementFromRay(): Placement | null {
+  /**
+   * The spot under the ray. With `onObjects` the top of a solid object that the ray meets before the
+   * floor counts too (a table's top, a shelf): a floor spot that also carries its `y`.
+   */
+  private placementFromRay(onObjects = false): Placement | null {
     const surfaces = [...this.roomView.surfaces.values()].map((s) => s.mesh);
+    let found: { placement: Placement; distance: number } | null = null;
     for (const hit of this.raycaster.intersectObjects(surfaces, false)) {
       const id = hit.object.userData.surfaceId as SurfaceId;
       const room = this.roomView.dimensions;
       // Skip surfaces the camera has faded out — the user is looking through them — and those taken away.
       if (this.roomView.surfaces.get(id)!.opacity.target < 0.5 || this.roomView.isRemoved(id)) continue;
-      if (id === 'floor') return { kind: 'floor', x: hit.point.x, z: hit.point.z };
-      return { kind: 'wall', wallId: id, ...surfaceLocal(surfaceFrame(id, room), hit.point) };
+      found = {
+        placement: id === 'floor' ? { kind: 'floor', x: hit.point.x, z: hit.point.z } : { kind: 'wall', wallId: id, ...surfaceLocal(surfaceFrame(id, room), hit.point) },
+        distance: hit.distance,
+      };
+      break;
     }
-    return null;
+    if (onObjects) {
+      const { origin, direction } = this.raycaster.ray;
+      let best: { x: number; y: number; z: number; t: number } | null = null;
+      if (direction.y < -1e-4) {
+        for (const b of this.objects.colliders()) {
+          if (b.maxY === undefined || b.maxY < 0.05) continue;
+          const t = (b.maxY - origin.y) / direction.y;
+          if (t <= 0 || t >= (found?.distance ?? Infinity) || (best && t >= best.t)) continue;
+          const x = origin.x + direction.x * t;
+          const z = origin.z + direction.z * t;
+          if (coversPoint(b, x, z)) best = { x, y: b.maxY, z, t };
+        }
+      }
+      if (best) return { kind: 'floor', x: best.x, z: best.z, y: best.y };
+    }
+    return found?.placement ?? null;
   }
 
   private handleKeys(): void {
@@ -801,12 +827,12 @@ export class GameSession {
       // Veiled: nothing fires, and zones are looked at afresh once the veil lifts.
       this.detector.unsettle();
     } else if (!this.stores.editor.get().active) {
-      for (const t of this.detector.update(state.subspace, this.player.x, this.player.z, this.player.touched)) {
+      for (const t of this.detector.update(state.subspace, this.player.x, this.player.z, this.player.touched, this.player.y)) {
         this.report(t.objectId, t.trigger, t.ruleId);
       }
       const held = this.heldItem();
-      const usable = held ? this.detector.nearestUsable(state.subspace, this.player.x, this.player.z, held.name) : null;
-      const near = usable ? null : this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z);
+      const usable = held ? this.detector.nearestUsable(state.subspace, this.player.x, this.player.z, held.name, this.player.y) : null;
+      const near = usable ? null : this.detector.nearestInteractable(state.subspace, this.player.x, this.player.z, this.player.y);
       const goTo = near ? blinkieAction(near) : null;
       const target = goTo && !goTo.toMenu ? normalizeHandle(goTo.handle) : null;
       const hint = usable && held ? `${held.name || '…'} → ${usable.name}` : near ? (target ? `${near.name} → @${target}` : near.name) : null;
@@ -1249,6 +1275,7 @@ export class GameSession {
     this.placeHandler = handler;
     this.placeAccept = opts.accept ?? (() => true);
     this.placeTone = opts.tone ?? 'ghost';
+    this.placeHeight = !!opts.height || opts.what === 'space';
     if (!handler) this.markers.setGhost(null);
     // One pick at a time: a spot being picked lets go of a pipette.
     if (handler) this.objectPickHandler = null;
@@ -1282,6 +1309,11 @@ export class GameSession {
     this.objectPickHandler = handler;
     if (handler) this.setPlacing(null);
     this.stores.editor.update((e) => ({ ...e, objectPickId: handler ? id : null }));
+  }
+
+  /** The solids the Матия meets in this room, for the editor to draw. */
+  roomColliders(): readonly Aabb[] {
+    return this.objects.colliders();
   }
 
   /** The transform tool: where an object's picture is this frame (see ObjectLayer.frameOf). */
@@ -1488,10 +1520,13 @@ export interface PickOptions {
   tone?: MarkerTone;
   id?: string;
   what?: PickWhat;
+  /** A click on the top of a solid object picks that spot, height and all (the floor spot carries its `y`). */
+  height?: boolean;
 }
 
 /** The ghost marker for a spot under the cursor. */
 function placementMarker(p: Placement, tone: MarkerTone): CoordMarker {
+  if (p.kind === 'floor' && p.y !== undefined) return { kind: 'space', x: p.x, y: p.y, z: p.z, label: '', tone };
   return p.kind === 'floor' ? { kind: 'floor', x: p.x, z: p.z, label: '', tone } : { kind: 'surface', surface: p.wallId, x: p.x, y: p.y, label: '', tone };
 }
 

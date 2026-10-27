@@ -7,7 +7,7 @@ import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subs
 import { LIMITS } from '../model/schemas';
 import { ACTION_ADDRESSING, ACTIONS } from './actions';
 import { CONDITIONS } from './conditions';
-import { defKey, objectFloorPosition, type ActionContext, type ConditionContext, type InteractionPlayer, type Prompt, type Spawn } from './context';
+import { defKey, reachDistance, type ActionContext, type ConditionContext, type InteractionPlayer, type Prompt, type Spawn } from './context';
 
 /**
  * The shortest pause between two firings of a rule by one player, whatever the rule says: with
@@ -235,7 +235,6 @@ class Run {
   }
 
   private bind(object: SubspaceObject, player: InteractionPlayer): void {
-    const floor = objectFloorPosition(object, this.world.room, this.ctx.clock);
     let pv = this.pvars.get(player.id);
     if (!pv) {
       pv = { vars: { ...(this.world.playerVars?.(player.id) ?? {}) }, changed: new Set() };
@@ -245,7 +244,7 @@ class Run {
     this.ctx.player = player;
     this.ctx.playerVars = pv.vars;
     this.ctx.changedPlayerVars = pv.changed;
-    this.ctx.distance = Math.hypot(player.position.x - floor.x, player.position.z - floor.z);
+    this.ctx.distance = reachDistance(object, this.world.room, player.position.x, player.position.y, player.position.z, this.ctx.clock);
   }
 
   push(ev: LogicEvent): void {
@@ -436,8 +435,7 @@ class Run {
     if (who.kind === 'trigger') return player.id ? [player] : [];
     const everyone = this.clock.players?.length ? this.clock.players : [player];
     if (who.kind === 'room') return everyone;
-    const p = objectFloorPosition(home, this.world.room, this.ctx.clock);
-    return everyone.filter((m) => Math.hypot(m.position.x - p.x, m.position.z - p.z) <= who.radius);
+    return everyone.filter((m) => reachDistance(home, this.world.room, m.position.x, m.position.y, m.position.z, this.ctx.clock) <= who.radius);
   }
 
   finish(): InteractionResult {

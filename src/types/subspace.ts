@@ -59,6 +59,16 @@ export interface Hitbox {
   rects: HitRect[];
 }
 
+/**
+ * One solid of a hand-made collider, in the object's own frame: x along its width, y up and z across,
+ * metres from its turning point (its position), turning with it about the vertical, and scaled by
+ * its size. A box is `w`×`h`×`d` about its centre and may be turned further by `yaw` degrees; a
+ * cylinder stands on its centre with radius `r` and height `h`.
+ */
+export type ColliderShape =
+  | { kind: 'box'; x: number; y: number; z: number; w: number; h: number; d: number; yaw: number }
+  | { kind: 'cylinder'; x: number; y: number; z: number; r: number; h: number };
+
 interface SubspaceObjectBase {
   id: string;
   name: string;
@@ -209,6 +219,12 @@ export interface WallObject extends SubspaceObjectBase {
    * picture's centre either way. Absent in older rooms = the centre.
    */
   pivot?: Vec2;
+  /**
+   * Degrees. Leans out of its surface around its pivot: `x` tips the top away from the surface (around
+   * the picture's horizontal axis), `y` swings a side away (around its vertical one). `rotation` is the
+   * turn in its own plane. Absent = flat on the surface, as in older rooms.
+   */
+  tilt?: { x: number; y: number };
   /** Makes the object a window: it cuts a hole in its surface. The object's own picture is the frame. */
   cutout?: WindowCut;
 }
@@ -232,11 +248,13 @@ export interface SpatialObject extends SubspaceObjectBase {
   anchor: Vec2;
   billboard: BillboardMode;
   /**
-   * Degrees. Tilts around the object's own x (forwards/back) and z (sideways) axes; only when it
-   * does not turn to the camera (`billboard: 'none'`), where `rotation` is the turn around y.
+   * Degrees. Tilts around the object's own x (forwards/back) and z (sideways) axes. Standing as
+   * placed (`billboard: 'none'`) `rotation` is the turn around y, and the tips come after it; turning
+   * to the camera, the tips come after that turn and `rotation` turns the picture in its own plane.
    */
   tilt: { x: number; z: number };
-  collision: { enabled: boolean; width: number; depth: number };
+  /** `shapes` set: a hand-made collider that stands instead of the automatic one (width and depth then do nothing). */
+  collision: { enabled: boolean; width: number; depth: number; shapes?: ColliderShape[] };
   /** The soft spot under it on the floor. Absent in older rooms = the default one. */
   shadow?: ObjectShadow;
 }

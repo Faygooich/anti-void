@@ -18,7 +18,7 @@ export type CoordMarker =
   /** A route on the floor: a line through the points. */
   | { kind: 'path'; points: { x: number; z: number }[]; label: string; tone: MarkerTone }
   /** A rule's zone on the floor around (x, z): a circle of `radius`, or a `w` × `d` rectangle. */
-  | { kind: 'zone'; x: number; z: number; shape: 'circle' | 'rect'; radius: number; w: number; d: number; label: string; tone: MarkerTone };
+  | { kind: 'zone'; x: number; z: number; shape: 'circle' | 'rect'; radius: number; w: number; d: number; label: string; tone: MarkerTone; y?: number; yaw?: number };
 
 /** A tone's colour: the ghost is always white, the rest are the player's editor colours. */
 function toneColor(tone: MarkerTone): number {
@@ -90,8 +90,9 @@ function zoneMeshes(m: Extract<CoordMarker, { kind: 'zone' }>, color: number, ke
   const fillMat = material(color, 0.12);
   keep.push(outline, fill, lineMat, fillMat);
   return [new THREE.Mesh(outline, lineMat), new THREE.Mesh(fill, fillMat)].map((mesh) => {
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(m.x, 0.025, m.z);
+    // Flat, then turned about the vertical (a positive turn takes +x towards -z, as the objects turn).
+    mesh.rotation.set(-Math.PI / 2, 0, ((m.yaw ?? 0) * Math.PI) / 180);
+    mesh.position.set(m.x, (m.y ?? 0) + 0.025, m.z);
     return mesh;
   });
 }
