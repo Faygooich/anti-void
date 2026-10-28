@@ -51,10 +51,18 @@ const ops = await page.evaluate(async () => {
   const meta = await assets.importFile(blob, 't.png', 'image');
   const part = { ...defaultPart('leftArm'), sprite: { ...defaultPart('leftArm').sprite, assetId: meta.id, frameWidth: 40, frameHeight: 20 }, anchor: { x: 0.25, y: 0.5 } };
   const crop = await cropPartImage(assets, part);
-  const turn = await turnPartImage(assets, part, 90);
+  // 30°, then 90° from there: the same as 90° from the original; then back to 0° is the original itself.
+  const { pictureTurn } = await import('/src/editor/character/imageOps.ts');
+  const t30 = await turnPartImage(assets, part, 30);
+  const turn = await turnPartImage(assets, { ...part, ...t30.patch }, 90);
+  const shownTurn = turn.ok ? pictureTurn(turn.patch.sprite) : null;
+  const back = turn.ok ? await turnPartImage(assets, { ...part, ...turn.patch }, 0) : null;
   const again = crop.ok ? await cropPartImage(assets, { ...part, ...crop.patch }) : null;
-  return { crop, turn, again };
+  return { crop, turn, again, shownTurn, back: back?.ok ? { same: back.patch.sprite.assetId === meta.id, w: back.patch.sprite.frameWidth, anchor: back.patch.anchor } : back };
 });
+log('turn shown', ops.shownTurn, 'back', JSON.stringify(ops.back));
+if (ops.shownTurn !== 90) fail('the slider should show 90°');
+if (!ops.back?.same || ops.back.w !== 40 || Math.abs(ops.back.anchor.x - 0.25) > 1e-9 || Math.abs(ops.back.anchor.y - 0.5) > 1e-9) fail('0° should give the original picture back');
 log('crop', JSON.stringify(ops.crop.ok ? { w: ops.crop.patch.sprite.frameWidth, h: ops.crop.patch.sprite.frameHeight, anchor: ops.crop.patch.anchor } : ops.crop));
 log('turn', JSON.stringify(ops.turn.ok ? { w: ops.turn.patch.sprite.frameWidth, h: ops.turn.patch.sprite.frameHeight, anchor: ops.turn.patch.anchor } : ops.turn));
 log('crop again', JSON.stringify(ops.again));
@@ -107,6 +115,37 @@ const tilt = await page.evaluate(() => {
 log('tilt', tilt);
 if (tilt !== '60°') fail('tilt did not take 60');
 await page.screenshot({ path: `${OUT}/tilt.png` });
+
+// Drop an 88 × 240 arm picture, then set «Поворот картинки» to 30°: the frame grows to 197 × 252.
+await page.evaluate(async () => {
+  const c = document.createElement('canvas');
+  c.width = 88;
+  c.height = 240;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#36a';
+  ctx.fillRect(20, 0, 48, 240);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const dt = new DataTransfer();
+  dt.items.add(new File([blob], 'arm.png', { type: 'image/png' }));
+  const zone = document.querySelector('.editor-left .thumb')?.closest('.row');
+  for (const type of ['dragenter', 'dragover', 'drop']) zone?.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
+});
+await sleep(1500);
+await page.evaluate(() => {
+  const slider = [...document.querySelectorAll('.editor-left .slider')].find((s) => s.querySelector('span[id]')?.textContent.trim() === 'Поворот картинки');
+  slider?.querySelector('.slider-value')?.focus();
+});
+await page.keyboard.type('30');
+await page.keyboard.press('Enter');
+await sleep(1500);
+const size = await page.evaluate(() => {
+  const inputs = [...document.querySelectorAll('.editor-left .field input')].slice(0, 2).map((i) => i.value);
+  const slider = [...document.querySelectorAll('.editor-left .slider')].find((s) => s.querySelector('span[id]')?.textContent.trim() === 'Поворот картинки');
+  return { inputs, turn: slider?.querySelector('.slider-value')?.value ?? null };
+});
+log('turned arm', JSON.stringify(size));
+if (size.turn !== '30°' || size.inputs[0] !== '197' || size.inputs[1] !== '252') fail('the slider should turn the arm by 30°: 197 × 252');
+await page.screenshot({ path: `${OUT}/turned.png` });
 await page.evaluate(() => document.querySelector('.editor-left .sk-scroll')?.scrollTo(0, 99999));
 await sleep(300);
 await page.screenshot({ path: `${OUT}/editor-bottom.png` });

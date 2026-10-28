@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_TILT_MAX, PART_SCALE_RANGE, SHEET_FPS_RANGE, ANCHOR_RANGE, UNLOCKED_ANCHOR_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
 import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -13,7 +13,7 @@ import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/pri
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { checkSheet, inspectImage } from '../imageValidation';
-import { cropPartImage, turnPartImage, type ImageOpResult } from './imageOps';
+import { cropPartImage, pictureTurn, turnPartImage, type ImageOpResult } from './imageOps';
 import { useAssetUrl } from '../useAssetUrl';
 
 export type CharacterUpdate = (fn: (c: CharacterData) => CharacterData) => void;
@@ -60,11 +60,31 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const [opProblem, setOpProblem] = useState<Extract<ImageOpResult, { ok: false }>['reason'] | null>(null);
-  const [turnBy, setTurnBy] = useState(15);
+  const [turnDraft, setTurnDraft] = useState<number | null>(null);
+  const turnTimer = useRef(0);
+  const turnSeq = useRef(0);
+  const latest = useRef(part);
+  latest.current = part;
+  useEffect(() => () => clearTimeout(turnTimer.current), []);
   const thumb = useAssetUrl(assets, part.sprite.assetId);
 
   const setPart = (patch: Partial<BodyPartData>) =>
     update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], ...patch } } }));
+
+  /** The picture follows the slider a moment after it stops, always turned from the original. */
+  const turnTo = (degrees: number) => {
+    setTurnDraft(degrees);
+    clearTimeout(turnTimer.current);
+    turnTimer.current = window.setTimeout(async () => {
+      const seq = ++turnSeq.current;
+      const r = await turnPartImage(assets, latest.current, degrees);
+      if (seq !== turnSeq.current) return;
+      setTurnDraft(null);
+      if (!r.ok) return setOpProblem(r.reason);
+      setOpProblem(null);
+      setPart(r.patch);
+    }, 150);
+  };
   const setSprite = (patch: Partial<SpriteSheet>) =>
     update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], sprite: { ...c.parts[partId].sprite, ...patch } } } }));
 
@@ -258,21 +278,10 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 {t('imageEdit')}
                 <InfoTip id={['imageEditHint']} title={t('imageEdit')} />
               </span>
+              <Slider label={t('turnImage')} value={turnDraft ?? pictureTurn(part.sprite)} min={-180} max={180} step={1} format={(v) => `${Math.round(v)}°`} onChange={turnTo} />
               <div className="row-wrap">
-                <Button size="sm" disabled={busy} aria-label={t('turnLeft')} title={t('turnLeft')} onClick={() => void runOp(() => turnPartImage(assets, part, -90))}>
-                  ↺ 90°
-                </Button>
-                <Button size="sm" disabled={busy} aria-label={t('turnRight')} title={t('turnRight')} onClick={() => void runOp(() => turnPartImage(assets, part, 90))}>
-                  ↻ 90°
-                </Button>
                 <Button size="sm" disabled={busy} onClick={() => void runOp(() => cropPartImage(assets, part))}>
                   {t('cropEmpty')}
-                </Button>
-              </div>
-              <div className="row">
-                <NumberField label={t('turnBy')} value={turnBy} min={-180} max={180} step={1} onChange={setTurnBy} />
-                <Button size="sm" disabled={busy || turnBy === 0} style={{ marginTop: 18 }} onClick={() => void runOp(() => turnPartImage(assets, part, turnBy))}>
-                  {t('turnImage')}
                 </Button>
               </div>
               {opProblem && <Note tone={opProblem === 'nothingToCrop' ? 'calm' : 'error'}>{opText(opProblem)}</Note>}
