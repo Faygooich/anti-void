@@ -78,6 +78,8 @@ export const en: Record<MessageKey, string> = {
   advanced: 'More',
   anchor: 'Anchor point',
   offset: 'Offset',
+  unlockLimits: 'Lift the limits of sizes and offsets',
+  lockLimits: 'Bring the limits back',
   scale: 'Scale',
   layer: 'Layer',
   framesFor: 'Frames: {state}',

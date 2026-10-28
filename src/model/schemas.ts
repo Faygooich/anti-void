@@ -131,7 +131,7 @@ export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
   enabled: z.boolean(),
   sprite: spriteSheetSchema,
   anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
-  offset: z.object({ x: finite(-2000, 2000), y: finite(-2000, 2000) }),
+  offset: z.object({ x: finite(-2000, 2000), y: finite(-2000, 2000), z: finite(-2000, 2000).optional() }),
   scale: finite(0.05, 10),
   flipX: z.boolean(),
   mirrorOf: z.enum(BODY_PART_IDS).nullable(),
@@ -195,6 +195,7 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   // Files and rows from before the facing setting: the default art looks to the right.
   artFacing: z.enum(['left', 'right']).default('right'),
   particles: z.partialRecord(z.enum(CUSTOM_PARTICLES), assetId).optional(),
+  unlocked: z.boolean().optional(),
 });
 
 const radius = finite(0.1, 50);

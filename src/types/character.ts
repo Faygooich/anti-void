@@ -33,8 +33,8 @@ export interface BodyPartData {
    * around this point (an arm pivots at the shoulder, so its anchor is near the top).
    */
   anchor: Vec2;
-  /** Extra joint offset from the parent's attach point, in source px. */
-  offset: Vec2;
+  /** Extra joint offset from the parent's attach point, in source px. `z` (towards the viewer) counts only on an unlocked Матия. */
+  offset: Vec2 & { z?: number };
   scale: number;
   /** Flip this part's own image horizontally (UV flip, no second file). */
   flipX: boolean;
@@ -199,6 +199,12 @@ export interface CharacterData {
    * by the particle ("z", "♥", "ring"…). Absent or missing a key: the drawn default.
    */
   particles?: Partial<Record<string, string>>;
+  /**
+   * The editor's lock is open: proportions, part scales and offsets (with Z) go past the usual
+   * limits up to what the format holds. Only for the accounts in UNLOCK_USERNAMES, the server
+   * takes it off everyone else's.
+   */
+  unlocked?: boolean;
 }
 
 export type ArtFacing = 'left' | 'right';

@@ -1,6 +1,6 @@
 import { PART_OFFSET_LIMIT_RATIO, PART_OFFSET_MIN_LIMIT_PX } from '../../config/character';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
-import type { BodyPartId, CharacterData, Vec2 } from '../../types/character';
+import type { BodyPartId, CharacterData, Vec2, Vec3 } from '../../types/character';
 
 /** Rest pose of one part, in character units (before the global height scale). */
 export interface PartLayout {
@@ -13,6 +13,8 @@ export interface PartLayout {
   anchor: Vec2;
   /** Joint position relative to the parent's joint. */
   joint: Vec2;
+  /** Joint depth towards the viewer relative to the parent's (only an unlocked Матия has one). */
+  depth: number;
   /** Horizontal UV flip (own flip XOR mirror). */
   flipX: boolean;
   layer: number;
@@ -36,11 +38,12 @@ export function partOffsetLimit(c: CharacterData, id: BodyPartId): Vec2 {
   return { x: limit(src.sprite.frameWidth), y: limit(src.sprite.frameHeight) };
 }
 
-/** The part's offset clamped to {@link partOffsetLimit} — what the renderer actually uses. */
-export function clampedPartOffset(c: CharacterData, id: BodyPartId): Vec2 {
-  const { x, y } = c.parts[id].offset;
+/** The part's offset clamped to {@link partOffsetLimit} — what the renderer actually uses. An unlocked Матия keeps it as is. */
+export function clampedPartOffset(c: CharacterData, id: BodyPartId): Vec3 {
+  const { x, y, z } = c.parts[id].offset;
+  if (c.unlocked) return { x, y, z: z ?? 0 };
   const lim = partOffsetLimit(c, id);
-  return { x: Math.max(-lim.x, Math.min(lim.x, x)), y: Math.max(-lim.y, Math.min(lim.y, y)) };
+  return { x: Math.max(-lim.x, Math.min(lim.x, x)), y: Math.max(-lim.y, Math.min(lim.y, y)), z: 0 };
 }
 
 /**
@@ -69,6 +72,7 @@ export function computeLayout(c: CharacterData): CharacterLayout {
       height: (src.sprite.frameHeight / ppu) * scale * size * length,
       anchor,
       joint: { x: 0, y: 0 },
+      depth: 0,
       flipX: mirrored ? !src.flipX : part.flipX,
       layer: part.layer,
     };
@@ -79,6 +83,7 @@ export function computeLayout(c: CharacterData): CharacterLayout {
     const part = parts[id];
     const offset = clampedPartOffset(c, id);
     const off = { x: offset.x / ppu, y: offset.y / ppu };
+    part.depth = offset.z / ppu;
     if (bone.parent === 'root') {
       part.joint = off;
       continue;

@@ -1,20 +1,34 @@
-import { NAME_MAX_LENGTH, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS } from '../../config/character';
+import { NAME_MAX_LENGTH, PART_SCALE_RANGE, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS, UNLOCKED_PROPORTION_RANGE } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import { clampProportions, defaultProportions } from '../../model/character';
 import type { CharacterProportions } from '../../types/character';
+import { Icon } from '../../ui/icons';
 import { Button, Section, Segmented, Slider, TextField } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
-import type { ArtFacing, CharacterData } from '../../types/character';
+import type { ArtFacing, BodyPartData, BodyPartId, CharacterData } from '../../types/character';
+import { clamp } from '../../utils/timing';
 import type { CharacterUpdate } from './PartPanel';
 
 const KEYS = Object.keys(PROPORTION_LIMITS) as (keyof CharacterProportions)[];
 
-/** Name + body proportion sliders. Ranges come from config, so nothing can break the body. */
-export function ProportionsPanel(props: { character: CharacterData; update: CharacterUpdate }) {
+/** Closing the lock brings proportions and part scales back inside the usual limits. */
+function locked(c: CharacterData): CharacterData {
+  const parts = {} as Record<BodyPartId, BodyPartData>;
+  for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) parts[id] = { ...part, scale: clamp(part.scale, PART_SCALE_RANGE.min, PART_SCALE_RANGE.max) };
+  const { unlocked: _, ...rest } = c;
+  return { ...rest, parts, proportions: clampProportions(c.proportions) };
+}
+
+/**
+ * Name + body proportion sliders. Ranges come from config, so nothing can break the body, unless
+ * `canUnlock` and the lock is open: then they go as far as the format does.
+ */
+export function ProportionsPanel(props: { character: CharacterData; update: CharacterUpdate; canUnlock?: boolean }) {
   const { t } = useI18n();
   const { character, update } = props;
+  const open = !!character.unlocked;
   const set = (key: keyof CharacterProportions, v: number) =>
-    update((c) => ({ ...c, proportions: clampProportions({ ...c.proportions, [key]: v }) }));
+    update((c) => ({ ...c, proportions: c.unlocked ? { ...c.proportions, [key]: v } : clampProportions({ ...c.proportions, [key]: v }) }));
   return (
     <div className="stack">
       <TextField
@@ -43,12 +57,24 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
           {t('proportions')}
           <InfoTip id="matiaProportions" title={t('proportions')} />
         </span>
+        {(props.canUnlock || open) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={open}
+            aria-label={open ? t('lockLimits') : t('unlockLimits')}
+            title={open ? t('lockLimits') : t('unlockLimits')}
+            onClick={() => update((c) => (c.unlocked ? locked(c) : { ...c, unlocked: true }))}
+          >
+            <Icon name={open ? 'unlock' : 'lock'} />
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={() => update((c) => ({ ...c, proportions: defaultProportions() }))}>
           {t('reset')}
         </Button>
       </div>
       {KEYS.map((key) => {
-        const lim = PROPORTION_LIMITS[key];
+        const lim = open ? { ...UNLOCKED_PROPORTION_RANGE, step: 0.01 } : PROPORTION_LIMITS[key];
         if (key === 'tailSize' && !character.parts.tail.enabled) return null;
         return (
           <Slider

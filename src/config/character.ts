@@ -60,5 +60,11 @@ export const PART_OFFSET_LIMIT_RATIO = 0.5;
 /** Floor of the offset limit (px), so tiny parts can still be moved a little. */
 export const PART_OFFSET_MIN_LIMIT_PX = 8;
 export const PART_SCALE_RANGE = { min: 0.25, max: 3 } as const;
+/** With the editor's lock open: as far as the character format goes (see model/schemas). */
+export const UNLOCKED_PROPORTION_RANGE = { min: 0.1, max: 10 } as const;
+export const UNLOCKED_PART_SCALE_RANGE = { min: 0.05, max: 10 } as const;
+export const UNLOCKED_OFFSET_PX = 2000;
+/** Accounts that see the lock in the Матия editor. */
+export const UNLOCK_USERNAMES = ['faygooich', 'taisiyatem'];
 export const SHEET_FPS_RANGE = { min: 1, max: 30 } as const;
 export const NAME_MAX_LENGTH = 32;

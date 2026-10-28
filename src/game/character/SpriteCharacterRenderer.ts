@@ -243,7 +243,7 @@ export class SpriteCharacterRenderer {
       const src = character.parts[part.source];
       // Only the picture goes: the joint carries the parts hung on it (arms, head, hat on the torso…).
       node.mesh.visible = part.visible;
-      node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, 0);
+      node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, part.depth);
       node.layer = part.layer;
       node.shownLayer = Number.NaN;
       this.placeLayer(id, part.layer);
@@ -649,7 +649,7 @@ export class SpriteCharacterRenderer {
     this.placeLayer('leftLeg', legLayer('leftLeg', pose.legLLayer));
     this.placeLayer('rightLeg', legLayer('rightLeg', pose.legRLayer));
     n.tail.joint.rotation.z = pose.tail;
-    n.hat.joint.position.set(layout.parts.hat.joint.x + pose.hatX, layout.parts.hat.joint.y + pose.hatY, 0);
+    n.hat.joint.position.set(layout.parts.hat.joint.x + pose.hatX, layout.parts.hat.joint.y + pose.hatY, layout.parts.hat.depth);
     n.hat.joint.rotation.z = pose.hatRot;
     // Depth stays unscaled: the layers inside the billboard must keep their order.
     n.hat.joint.scale.set(Math.max(0.001, pose.hatScale), Math.max(0.001, pose.hatScale), 1);

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import type { Intent } from '../../app/AppController';
 import { useI18n, type MessageKey } from '../../i18n';
+import { mayUnlock } from '../../model/character';
 import type { EditorState } from '../../storage/Persistence';
 import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import { BODY_PART_IDS } from '../../types/character';
@@ -24,6 +25,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const app = useApp();
   const { t } = useI18n();
   const busy = useStore(app.busy);
+  const backend = useStore(app.backend);
   const [character, setCharacter] = useState(props.initial);
   const [step, setStep] = useState<EditorState['step']>(props.editorState?.step ?? 'body');
   const [partId, setPartId] = useState<BodyPartId>(
@@ -131,7 +133,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
 
       <aside className="editor-panel editor-right card float-in">
         <div className="sk-scroll">
-          <ProportionsPanel character={character} update={update} />
+          <ProportionsPanel character={character} update={update} canUnlock={mayUnlock(backend?.account.username)} />
         </div>
       </aside>
     </div>

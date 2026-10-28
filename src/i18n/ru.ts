@@ -85,6 +85,8 @@ export const ru = {
   advanced: 'Дополнительно',
   anchor: 'Точка привязки',
   offset: 'Смещение',
+  unlockLimits: 'Снять ограничения размеров и смещений',
+  lockLimits: 'Вернуть ограничения',
   scale: 'Масштаб',
   layer: 'Слой',
   framesFor: 'Кадры: {state}',

@@ -11,6 +11,7 @@ import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileM
 import { BADGE_ID_RE, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
+import { allowedUnlock } from '../src/model/character';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
@@ -360,7 +361,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (body.character.id !== parts[1]) throw new HttpError(400, 'invalid');
         const exists = db.listMatias(user.id).some((m) => m.character.id === parts[1]);
         if (!exists && db.countMatias(user.id) >= SERVER.maxMatiasPerUser) throw new HttpError(403, 'tooManyMatias');
-        db.saveMatia(user.id, body.character);
+        db.saveMatia(user.id, allowedUnlock(body.character, user.username));
         return send(res, 200, { ok: true });
       }
       if (method === 'DELETE' && parts[1]) {

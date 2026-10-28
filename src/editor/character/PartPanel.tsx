@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
 import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
@@ -127,8 +127,10 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   };
 
   const mirrorKey = `mirror_${partId}` as MessageKey;
-  const offsetLimit = partOffsetLimit(character, partId);
+  const open = !!character.unlocked;
+  const offsetLimit = open ? { x: UNLOCKED_OFFSET_PX, y: UNLOCKED_OFFSET_PX } : partOffsetLimit(character, partId);
   const offset = clampedPartOffset(character, partId);
+  const scaleRange = open ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
   const px = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} px`;
 
   return (
@@ -231,14 +233,15 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
             {t('offset')}
             <InfoTip id="partOffset" title={t('offset')} />
           </span>
-          {(offset.x !== 0 || offset.y !== 0) && (
+          {(offset.x !== 0 || offset.y !== 0 || offset.z !== 0) && (
             <Button size="sm" variant="ghost" onClick={() => setPart({ offset: { x: 0, y: 0 } })}>
               {t('reset')}
             </Button>
           )}
         </div>
-        <Slider label="X" value={offset.x} min={-offsetLimit.x} max={offsetLimit.x} step={1} format={px} onChange={(v) => setPart({ offset: { ...offset, x: v } })} />
-        <Slider label="Y" value={offset.y} min={-offsetLimit.y} max={offsetLimit.y} step={1} format={px} onChange={(v) => setPart({ offset: { ...offset, y: v } })} />
+        <Slider label="X" value={offset.x} min={-offsetLimit.x} max={offsetLimit.x} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, x: v, y: offset.y } })} />
+        <Slider label="Y" value={offset.y} min={-offsetLimit.y} max={offsetLimit.y} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, x: offset.x, y: v } })} />
+        {open && <Slider label="Z" value={offset.z} min={-UNLOCKED_OFFSET_PX} max={UNLOCKED_OFFSET_PX} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, z: v } })} />}
       </div>
 
       <Section title={t('advanced')}>
@@ -247,7 +250,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
         <div className="row">
           <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
         </div>
-        <Slider label={t('scale')} value={part.scale} min={PART_SCALE_RANGE.min} max={PART_SCALE_RANGE.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
+        <Slider label={t('scale')} value={part.scale} min={scaleRange.min} max={scaleRange.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
         {!mirrored && part.sprite.frameCount > 1 && (
           <div className="stack-sm">
             {FRAME_STATES.map((s: FrameState) => (

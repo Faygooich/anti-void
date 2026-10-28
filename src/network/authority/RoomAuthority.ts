@@ -16,6 +16,7 @@ import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
 import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
+import { allowedUnlock } from '../../model/character';
 import { allowedCharacter, isAdminEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, npcCount, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
@@ -557,7 +558,7 @@ export class RoomAuthority {
         break;
       }
       case 'CHARACTER_DATA':
-        session.character = allowedCharacter(msg.character, this.isAdmin(session));
+        session.character = allowedUnlock(allowedCharacter(msg.character, this.isAdmin(session)), session.member?.username);
         info.name = msg.character.name;
         info.characterId = msg.character.id;
         this.shareCharacter(session);
@@ -730,7 +731,7 @@ export class RoomAuthority {
 
     const info: PlayerInfo = { id: member.id, name: msg.character.name, username: member.username, role: admission.role, characterId: msg.character.id, ...(member.rank ? { rank: member.rank } : {}) };
     session.info = info;
-    const character = allowedCharacter(msg.character, member.rank === 'admin');
+    const character = allowedUnlock(allowedCharacter(msg.character, member.rank === 'admin'), member.username);
     session.character = character;
     if (msg.hidden && this.isAdmin(session)) {
       session.hidden = true;
