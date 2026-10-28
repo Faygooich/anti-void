@@ -11,6 +11,7 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import { APP_VERSION } from '../src/config/app';
+import { LOWERSPACE } from '../src/config/lowerspace';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
 import { createApi } from './api';
@@ -49,7 +50,7 @@ const DAY_MS = 24 * 3600_000;
 
 const assets = new FsAssetRepository(path.join(SERVER.dataDir, 'assets'));
 const db = new AppDatabase(path.join(SERVER.dataDir, 'anti-void.db'), SERVER.admins);
-const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs);
+const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs, SERVER.lowerWalkMs);
 const api = createApi(db, rooms, assets);
 
 /** Encodings the request accepts ("br;q=0" means no). */
@@ -184,6 +185,13 @@ wss.on('connection', (socket) => {
     if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
     // Staff status comes from the account, never from anything the client says.
     const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role };
+    // Lowerspace lets in only someone a room has just seen walk far enough out into the void.
+    if (msg.room === LOWERSPACE.room) {
+      if (!rooms.joinLower(link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });
+      clearTimeout(helloTimer);
+      link.onMessage?.(data);
+      return;
+    }
     if (!rooms.join(msg.room, link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });
     clearTimeout(helloTimer);
     link.onMessage?.(data); // replay the HELLO into the room

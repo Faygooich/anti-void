@@ -3,6 +3,8 @@ import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes }
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import { MOVEMENT } from '../../config/player';
+import { LOWERSPACE } from '../../config/lowerspace';
+import { distanceOutside } from '../../game/oob/outOfBounds';
 import { defKey, fromStack, heightGap, itemStack, moscowTime, objectFloorPosition, reachDistance, zoneBase, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
@@ -148,6 +150,8 @@ export interface AuthorityHooks {
   achievements?: AchievementStore;
   /** A click on the visiting Церетэл: his badge for the account, when it is newly given (else null). */
   cereteelCatch?(userId: string): BadgeView | null;
+  /** A player out in the void far enough: the server lets them into Lowerspace (shortly, once). Server only. */
+  lowerPass?(playerId: string): void;
 }
 
 /** Players' achievements in this subspace. */
@@ -552,6 +556,8 @@ export class RoomAuthority {
         if (!this.isAdmin(session)) delete s.scale;
         // Only someone who may change the room is seen building it.
         if (s.activity === 'build' && !this.canEdit(session)) delete s.activity;
+        // Only Lowerspace reaches past the void round a room.
+        if (Math.abs(s.position.x) >= LIMITS.voidCoord || Math.abs(s.position.z) >= LIMITS.voidCoord) return;
         session.state = s;
         this.broadcastAbout(session, { type: 'PLAYER_MOVE', playerId: info.id, s });
         break;
@@ -682,6 +688,15 @@ export class RoomAuthority {
         v.caught.add(info.id);
         const badge = this.hooks.cereteelCatch?.(info.id);
         if (badge) this.send(session, { type: 'BADGE', badge });
+        break;
+      }
+      case 'LOWER_ENTER': {
+        // Believed only from where the Матия was last seen in this room: as far out as the void takes her.
+        const p = session.state?.position;
+        if (!this.hooks.lowerPass || !p || session.hidden || !this.allow(session, 'interact')) return;
+        if (distanceOutside(p.x, p.z, this.state.subspace.room) < LOWERSPACE.transfer - 1) return;
+        this.hooks.lowerPass(info.id);
+        this.send(session, { type: 'LOWER_PASS' });
         break;
       }
       case 'GUESTBOOK_OPEN':

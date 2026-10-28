@@ -274,7 +274,7 @@ function BadgeEditor(props: {
             )}
             {rule.kind === 'age' && <NumberField label={t('adminBadgeRuleDays')} value={rule.days} min={1} max={36500} step={1} onChange={(days) => setRule({ ...rule, days: Math.max(1, Math.round(days)) })} />}
             {rule.kind === 'firstCreators' && <NumberField label={t('adminBadgeRuleFirst')} value={rule.n} min={1} max={100_000} step={1} onChange={(n) => setRule({ ...rule, n: Math.max(1, Math.round(n)) })} />}
-            {rule.kind === 'event' && <Select<'cereteelCatch'> label={t('adminBadgeRuleEvent')} value={rule.event} onChange={(event) => setRule({ ...rule, event })} options={[{ value: 'cereteelCatch', label: t('adminBadgeEvent_cereteelCatch') }]} />}
+            {rule.kind === 'event' && <Select<'cereteelCatch' | 'darkness'> label={t('adminBadgeRuleEvent')} value={rule.event} onChange={(event) => setRule({ ...rule, event })} options={[{ value: 'cereteelCatch', label: t('adminBadgeEvent_cereteelCatch') }, { value: 'darkness', label: t('adminBadgeEvent_darkness') }]} />}
             <span className="tiny muted">{t(`adminBadgeRuleHint_${rule.kind}` as MessageKey)}</span>
           </div>
         )}

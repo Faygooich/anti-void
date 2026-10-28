@@ -19,6 +19,7 @@ const browser = await puppeteer.launch({
   executablePath: process.env.BROWSER_PATH ?? 'C:/Program Files/Mozilla Firefox/firefox.exe',
   headless: process.env.HEADED !== '1',
   protocol: 'webDriverBiDi',
+  args: ['-remote-allow-system-access'],
 });
 const errors = [];
 

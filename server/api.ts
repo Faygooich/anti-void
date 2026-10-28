@@ -655,8 +655,10 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'admin') {
       const staff = requireStaff(req);
       // Where someone plays: moderators see only public subspaces without a password by name.
-      const place = (p: { id: string; handle: string | null; name: string | null; access: SubspaceRow['access'] | null; hasPassword: boolean }) =>
-        p.handle === null
+      const place = (p: { id: string; handle: string | null; name: string | null; access: SubspaceRow['access'] | null; hasPassword: boolean; lower?: boolean }) =>
+        p.lower
+          ? { id: null, handle: null, name: null, hidden: false, deleted: false, lower: true }
+          : p.handle === null
           ? { id: p.id, handle: null, name: null, hidden: false, deleted: true }
           : staff.role !== 'admin' && (p.access !== 'public' || p.hasPassword)
             ? { id: null, handle: null, name: null, hidden: true, deleted: false }

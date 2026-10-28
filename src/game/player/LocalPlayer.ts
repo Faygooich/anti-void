@@ -1,10 +1,13 @@
 import { MOVEMENT } from '../../config/player';
+import { SNOCUBES } from '../../config/lowerspace';
 import { LIMITS } from '../../model/schemas';
 import type { Activity, AnimationProfile, EmoteId } from '../../types/character';
 import type { MotionState, PlayerState } from '../../types/player';
 import type { RoomDimensions } from '../../types/subspace';
 import { damp } from '../../utils/timing';
 import type { Keyboard } from '../input/Keyboard';
+import { OOB_NO_RETURN } from '../../config/oob';
+import { distanceOutside, keepOut } from '../oob/outOfBounds';
 import { groundAt, moveWithCollision, type Aabb } from '../room/collision';
 
 /**
@@ -45,6 +48,19 @@ export class LocalPlayer {
   seat: { y: number; over: string | null } | null = null;
   /** Seconds spent pressing on with no room to stand (a gap too tight, a solid against a wall). */
   private squeeze = 0;
+  /** Out in the void the way back closes (not on the Pages edition, where the void is as it always was). */
+  voidWall = false;
+  /**
+   * A snocube is carrying her through (Lowerspace): the way, a unit vector, and the way on the level
+   * if the ground stops the fall. Nothing she presses counts until it lets go.
+   */
+  carry: { x: number; y: number; z: number; level: { x: number; z: number }; entry: { x: number; y: number; z: number } } | null = null;
+  /** Seconds left of a snocube's fling out: her speed eases off slower meanwhile. */
+  fling = 0;
+  /** How far from the centre she may ever get, metres (the network's limit for a room; Lowerspace is wider). */
+  reach: number = LIMITS.voidCoord;
+  /** Gone past the point of no return: an invisible wall now stands between her and the room. */
+  private noReturn = false;
 
   constructor(x: number, z: number) {
     this.x = x;
@@ -60,12 +76,15 @@ export class LocalPlayer {
   }
 
   get motion(): MotionState {
-    if (!this.grounded) return 'jump';
+    // Carried through a snocube she floats, whatever her feet are doing.
+    if (this.carry || !this.grounded) return 'jump';
     if (this.speed < 0.05) return 'idle';
     return this.running ? 'run' : 'walk';
   }
 
   teleport(x: number, z: number): void {
+    this.noReturn = false;
+    this.carry = null;
     this.x = x;
     this.z = z;
     this.vx = 0;
@@ -83,6 +102,7 @@ export class LocalPlayer {
   }
 
   update(dt: number, keys: Keyboard, cameraYaw: number, profile: AnimationProfile, room: RoomDimensions, boxes: readonly Aabb[], bodyHeight: number): void {
+    if (this.carry) return this.carried(dt, keys, cameraYaw);
     let ix = 0;
     let iz = 0;
     if (this.enabled) {
@@ -119,7 +139,9 @@ export class LocalPlayer {
     const tx = (ix * cos + iz * sin) * speed;
     const tz = (-ix * sin + iz * cos) * speed;
     const rate = len > 0 ? MOVEMENT.acceleration : MOVEMENT.deceleration;
-    const k = damp(rate, dt);
+    // Flung out of a snocube: the speed it gave goes off slowly at first.
+    this.fling = Math.max(0, this.fling - dt);
+    const k = damp(this.fling > 0 ? rate * 0.15 : rate, dt);
     this.vx += (tx - this.vx) * k;
     this.vz += (tz - this.vz) * k;
     if (Math.abs(this.vx) < 1e-3) this.vx = 0;
@@ -131,9 +153,9 @@ export class LocalPlayer {
     const inRoom = (x: number, z: number) => Math.abs(x) <= room.width / 2 && Math.abs(z) <= room.depth / 2;
     const wasOut = !inRoom(this.x, this.z);
     const body = { y: this.y, height: bodyHeight };
-    const free = { free: LIMITS.worldCoord - 1 };
+    const free = { free: this.reach - 1 };
     let moved = noclip
-      ? { x: clampWorld(this.x + this.vx * dt), z: clampWorld(this.z + this.vz * dt), touched: [] as string[], stuck: false }
+      ? { x: this.clampWorld(this.x + this.vx * dt), z: this.clampWorld(this.z + this.vz * dt), touched: [] as string[], stuck: false }
       : moveWithCollision(this.x, this.z, this.vx * dt, this.vz * dt, MOVEMENT.radius, room, boxes, body, wasOut ? free : {});
     // Out in the void the room does not hold her; walking back into its walls throws her in, as a glitch would.
     let jumped = false;
@@ -152,6 +174,12 @@ export class LocalPlayer {
         this.vx = this.vz = 0;
         jumped = true;
       }
+    }
+    // Far enough out there is no way back: an invisible wall behind her, at that distance from the room.
+    if (this.voidWall && !noclip) {
+      if (distanceOutside(moved.x, moved.z, room) >= OOB_NO_RETURN) this.noReturn = true;
+      const kept = this.noReturn ? keepOut(moved.x, moved.z, room, OOB_NO_RETURN) : null;
+      if (kept) moved = { ...moved, x: kept.x, z: kept.z };
     }
     // Slide along what stopped her: she keeps the speed she really made, so a diagonal wall does not stall her.
     if (dt > 0 && !jumped) {
@@ -197,7 +225,82 @@ export class LocalPlayer {
     if (Math.abs(screenX) > 0.3) this.facing = screenX > 0 ? 1 : -1;
   }
 
+  /** Bends the way through a snocube a little towards the keys (screen-relative, jump up, run down). */
+  private steer(dt: number, keys: Keyboard, cameraYaw: number): void {
+    const c = this.carry!;
+    if (!this.enabled) return;
+    let ix = 0;
+    let iz = 0;
+    let iy = 0;
+    if (keys.isDown('left')) ix -= 1;
+    if (keys.isDown('right')) ix += 1;
+    if (keys.isDown('up')) iz -= 1;
+    if (keys.isDown('down')) iz += 1;
+    if (keys.isDown('jump')) iy += 1;
+    if (keys.isDown('run')) iy -= 1;
+    if (this.touch && !ix && !iz) {
+      ix = this.touch.x;
+      iz = this.touch.z;
+    }
+    if (!ix && !iz && !iy) return;
+    const sin = Math.sin(cameraYaw);
+    const cos = Math.cos(cameraYaw);
+    const want = { x: ix * cos + iz * sin, y: iy, z: -ix * sin + iz * cos };
+    const wl = Math.hypot(want.x, want.y, want.z);
+    // Towards the wanted way by at most the turn rate this frame.
+    const dot = Math.max(-1, Math.min(1, (c.x * want.x + c.y * want.y + c.z * want.z) / wl));
+    const angle = Math.acos(dot);
+    if (angle < 1e-3) return;
+    const t = Math.min(1, (SNOCUBES.steerRate * dt) / angle);
+    let nx = c.x + (want.x / wl - c.x) * t;
+    let ny = c.y + (want.y / wl - c.y) * t;
+    let nz = c.z + (want.z / wl - c.z) * t;
+    let n = Math.hypot(nx, ny, nz);
+    if (n < 1e-4) return;
+    nx /= n;
+    ny /= n;
+    nz /= n;
+    // Never round and back: no further than steerMax from the way she came in.
+    const e = c.entry;
+    const off = Math.acos(Math.max(-1, Math.min(1, nx * e.x + ny * e.y + nz * e.z)));
+    if (off > SNOCUBES.steerMax) {
+      const back = (off - SNOCUBES.steerMax) / off;
+      nx += (e.x - nx) * back;
+      ny += (e.y - ny) * back;
+      nz += (e.z - nz) * back;
+      n = Math.hypot(nx, ny, nz);
+      nx /= n;
+      ny /= n;
+      nz /= n;
+    }
+    this.carry = { ...c, x: nx, y: ny, z: nz };
+  }
+
+  /** Through a snocube at its own slow pace; the ground below Lowerspace turns a fall into a glide. */
+  private carried(dt: number, keys: Keyboard, cameraYaw: number): void {
+    this.steer(dt, keys, cameraYaw);
+    const c = this.carry!;
+    if (this.y <= 0 && c.y < 0) {
+      const h = Math.hypot(c.x, c.z);
+      const flat = h > 0.05 ? { x: c.x / h, z: c.z / h } : c.level;
+      this.carry = { ...c, x: flat.x, y: 0, z: flat.z };
+    }
+    const way = this.carry!;
+    const speed = SNOCUBES.carrySpeed;
+    this.vx = way.x * speed;
+    this.vy = way.y * speed;
+    this.vz = way.z * speed;
+    this.x = this.clampWorld(this.x + this.vx * dt);
+    this.z = this.clampWorld(this.z + this.vz * dt);
+    this.y = Math.max(0, this.y + this.vy * dt);
+    this.groundY = 0;
+    this.running = false;
+    this.touched = [];
+    if (Math.abs(this.vx) > 0.05) this.facing = this.vx > 0 ? 1 : -1;
+  }
+
   jump(): void {
+    if (this.carry) return;
     // Jumping off a seat: from its height.
     this.seat = null;
     // Flying, the held key lifts instead.
@@ -206,7 +309,12 @@ export class LocalPlayer {
 
   /** The admin's teleport: anywhere, walls or not — only the network's limits apply. */
   teleportFree(x: number, z: number): void {
-    this.teleport(clampWorld(x), clampWorld(z));
+    this.teleport(this.clampWorld(x), this.clampWorld(z));
+  }
+
+  /** Positions past the reach can't be sent. */
+  private clampWorld(v: number): number {
+    return Math.max(-(this.reach - 1), Math.min(this.reach - 1, v));
   }
 
   snapshot(): PlayerState {
@@ -247,8 +355,6 @@ const FLY_SPEED = 3;
 const MOON_GRAVITY = 0.25;
 const MOON_JUMP = 1.15;
 
-/** Positions past this can't be sent (the schema's limit). */
-const clampWorld = (v: number) => Math.max(-(LIMITS.worldCoord - 1), Math.min(LIMITS.worldCoord - 1, v));
 
 /** Centimetre precision is plenty and keeps movement messages small. */
 const round = (v: number) => Math.round(v * 100) / 100;

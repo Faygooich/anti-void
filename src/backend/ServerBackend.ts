@@ -103,6 +103,8 @@ export interface AdminPlace {
   name: string | null;
   hidden: boolean;
   deleted: boolean;
+  /** Down in Lowerspace (not a subspace, not a link). */
+  lower?: boolean;
 }
 
 /** A subspace in the admin's list: who is inside (null when hidden from a moderator). */

@@ -15,6 +15,68 @@ void main() {
   gl_Position = vec4(position.xy, 0.0, 1.0);
 }`;
 
+/**
+ * Out in the void: a dense dark fog round the Матия. Each pixel is put back into the world from the depth
+ * buffer; near her it is clear, further off the dark closes in (`voidFog`: clear radius and the depth of
+ * the fade, metres), and the colour drains. What is inside the room's box (`voidRoom`: half width, height,
+ * half depth) keeps its own light (`voidRoomLight` of it), like a lit place far off while it is dark here.
+ */
+const VOID_GLSL = /* glsl */ `
+uniform sampler2D tDepth;
+uniform mat4 voidProjInv;
+uniform mat4 voidCamWorld;
+uniform float darken;
+uniform float saturation;
+uniform vec3 voidCentre;
+uniform vec2 voidFog;
+uniform vec3 voidRoom;
+uniform float voidRoomLight;
+uniform float voidWarp;
+uniform float voidSeed;
+uniform vec2 voidBody;
+float voidHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+// «Далёкие земли»: some columns of the picture smear into long vertical streaks, some bands slide sideways;
+// voidSeed changes in jerks, so the breakage jumps rather than flows.
+vec2 voidBend(vec2 uv) {
+  if (voidWarp <= 0.0) return uv;
+  float col = floor(uv.x * 48.0);
+  if (voidHash(vec2(col, voidSeed)) < voidWarp * 0.55) {
+    float steps = max(2.0, mix(24.0, 2.0, voidHash(vec2(col + 7.0, voidSeed)) * voidWarp));
+    uv.y = (floor(uv.y * steps) + 0.5) / steps;
+  }
+  float band = floor(uv.y * 30.0);
+  if (voidHash(vec2(band, voidSeed + 3.1)) < voidWarp * 0.35) uv.x += (voidHash(vec2(band, voidSeed + 9.7)) - 0.5) * 0.12 * voidWarp;
+  return clamp(uv, 0.0, 1.0);
+}
+vec3 voidWorld(vec2 uv, float depth) {
+  vec4 v = voidProjInv * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  return (voidCamWorld * vec4(v.xyz / v.w, 1.0)).xyz;
+}
+// The Матия herself is never torn: what is drawn within her body's reach (voidBody: radius, half height) stays.
+bool voidOnBody(vec2 uv) {
+  float depth = texture2D(tDepth, uv).x;
+  if (depth >= 1.0) return false;
+  vec3 w = voidWorld(uv, depth);
+  return length(w.xz - voidCentre.xz) < voidBody.x && abs(w.y - voidCentre.y) < voidBody.y;
+}
+vec3 voidShade(vec3 color, vec2 uv, float depth) {
+  if (darken <= 0.0 && saturation >= 1.0) return color;
+  float k = 1.0;
+  float room = 0.0;
+  // The sky (nothing drawn) is the void itself: fully dark.
+  if (depth < 1.0) {
+    vec3 w = voidWorld(uv, depth);
+    k = smoothstep(voidFog.x, voidFog.x + voidFog.y, distance(w, voidCentre));
+    vec3 a = abs(w - vec3(0.0, voidRoom.y * 0.5, 0.0)) - vec3(voidRoom.x, voidRoom.y * 0.5, voidRoom.z);
+    room = max(a.x, max(a.y, a.z)) <= 0.05 ? voidRoomLight : 0.0;
+  }
+  color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, mix(saturation, 1.0, room));
+  // As the eye sees it: 0.5 looks half as bright.
+  return color * pow(1.0 - darken * k * (1.0 - room), 2.2);
+}`;
+
 const MOSAIC_FRAGMENT = /* glsl */ `
 uniform sampler2D tScene;
 uniform vec2 resolution;
@@ -25,15 +87,35 @@ uniform float vignette;
 uniform vec3 flashColor;
 uniform float flash;
 uniform float keepAlpha;
+uniform vec3 ripple;
+${VOID_GLSL}
 varying vec2 vUv;
+// A ring running out from ripple.xy (0..1 of the screen) as ripple.z goes 0 → 1: under it the picture
+// wobbles in and out, in steps of 2 px, weaker as it spreads (into a snocube and out of it).
+vec2 rippled(vec2 uv) {
+  if (ripple.z < 0.0 || ripple.z >= 1.0) return uv;
+  vec2 aspect = vec2(resolution.x / resolution.y, 1.0);
+  vec2 d = (uv - ripple.xy) * aspect;
+  float r = length(d);
+  float front = ripple.z * 1.4;
+  float band = 0.09;
+  float across = (r - front) / band;
+  if (abs(across) > 1.0 || r < 1e-4) return uv;
+  float push = sin(across * 3.14159) * (1.0 - abs(across)) * 0.03 * (1.0 - ripple.z);
+  vec2 moved = uv + (d / r) * push / aspect;
+  return (floor(moved * resolution / 2.0) + 0.5) * 2.0 / resolution;
+}
 void main() {
-  vec2 p = vUv * resolution;
+  vec2 base = rippled(vUv);
+  vec2 bent = voidBend(base);
+  if (voidWarp > 0.0 && (voidOnBody(base) || voidOnBody(bent))) bent = base;
+  vec2 p = bent * resolution;
   vec2 centre = resolution * 0.5;
   // Every pixel of a block takes the colour at the block's middle.
   vec2 q = (floor((p - centre) / block) + 0.5) * block + centre;
   q = clamp(q, vec2(0.5), resolution - 0.5);
   vec4 texel = texture2D(tScene, q / resolution);
-  vec3 color = texel.rgb;
+  vec3 color = voidShade(texel.rgb, vUv, texture2D(tDepth, q / resolution).x);
   vec2 e = (vUv - 0.5) * vec2(resolution.x / resolution.y, 1.0);
   color *= 1.0 - vignette * smoothstep(0.25, 0.95, length(e) * 1.25);
   color = mix(color, flashColor, flash);
@@ -54,10 +136,12 @@ uniform vec2 size;
 uniform float vignette;
 uniform vec3 flashColor;
 uniform float flash;
+${VOID_GLSL}
 varying vec2 vUv;
 void main() {
-  vec3 color = texture2D(tScene, vUv).rgb;
   vec2 uv = (offset + vUv * size) / full;
+  // Each tile has its own slice of the camera, so the world is put back from the tile's own corner.
+  vec3 color = voidShade(texture2D(tScene, vUv).rgb, vUv, texture2D(tDepth, vUv).x);
   vec2 e = (uv - 0.5) * vec2(full.x / full.y, 1.0);
   color *= 1.0 - vignette * smoothstep(0.25, 0.95, length(e) * 1.25);
   color = mix(color, flashColor, flash);
@@ -67,6 +151,21 @@ void main() {
 
 /** Side of one screenshot tile, px: small enough for a phone's GPU memory, even multisampled. */
 const CAPTURE_TILE = 1024;
+
+/** The void's uniforms (VOID_GLSL) at rest; the depth texture is added by each pass. */
+const voidUniforms = () => ({
+  darken: { value: 0 },
+  saturation: { value: 1 },
+  voidCentre: { value: new THREE.Vector3() },
+  voidFog: { value: new THREE.Vector2(0, 1) },
+  voidRoom: { value: new THREE.Vector3() },
+  voidRoomLight: { value: 1 },
+  voidWarp: { value: 0 },
+  voidSeed: { value: 0 },
+  voidBody: { value: new THREE.Vector2() },
+  voidProjInv: { value: new THREE.Matrix4() },
+  voidCamWorld: { value: new THREE.Matrix4() },
+});
 
 interface MosaicPass {
   target: THREE.WebGLRenderTarget;
@@ -97,6 +196,13 @@ export class Engine {
   /** The room's darkening towards the screen's edges, and a flash of colour over everything (0..1). */
   vignette = 0;
   flash = 0;
+  /**
+   * Out in the void (see VOID_GLSL): how dark it gets as the eye sees it (0..1), how much colour is left,
+   * where the Матия is (the fog's middle), the fog's clear radius and fade (m), the room's box (half width,
+   * height, half depth), how much of its own light the room keeps, how broken the picture is (warp, with
+   * the seed of its current jerk) and the reach of the Матия's body that the breakage leaves whole (radius, half height).
+   */
+  readonly voidFx = { dark: 0, saturation: 1, centre: new THREE.Vector3(), clear: 0, soft: 1, room: new THREE.Vector3(), roomLight: 1, warp: 0, seed: 0, body: new THREE.Vector2() };
   readonly flashColor = new THREE.Color(1, 1, 1);
   private post: MosaicPass | null = null;
   /** When the post pass was last needed (performance.now, ms); it is kept a while after that. */
@@ -164,12 +270,30 @@ export class Engine {
     this.frame = requestAnimationFrame(loop);
   }
 
+  /** The picture hangs: nothing is drawn, the last frame stays on screen while the world goes on (a lag). */
+  hold = false;
+
+  /** A ring of ripple over the picture: where it starts (0..1 of the screen, from the bottom), when (ms) and for how long. */
+  private readonly rippleAt = new THREE.Vector2(0.5, 0.5);
+  private rippleStart = -Infinity;
+  private rippleMs = 600;
+
+  /** Sends a ring of ripple over the picture from (x, y), 0..1 of the screen counted from its bottom left. */
+  startRipple(x: number, y: number, seconds: number): void {
+    this.rippleAt.set(x, y);
+    this.rippleStart = performance.now();
+    this.rippleMs = seconds * 1000;
+  }
+
   private draw(): void {
+    if (this.hold) return;
     // A see-through layer stays sharp at mosaic 1: on a phone (pixel ratio 2) the pass would
     // otherwise run every frame for nothing.
     const block = this.transparent && this.mosaic <= 1 ? 1 : Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
     const now = performance.now();
-    if (block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001) {
+    const ripple = (now - this.rippleStart) / this.rippleMs;
+    const rippling = ripple >= 0 && ripple < 1;
+    if (!rippling && block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001 && this.voidFx.dark <= 0.001 && this.voidFx.saturation >= 0.999 && this.voidFx.warp <= 0) {
       // Flashes come in bursts: the pass waits a while before it is let go.
       if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
       this.renderer.render(this.scene, this.camera);
@@ -188,6 +312,8 @@ export class Engine {
     u.wash!.value = Math.min(1, this.wash);
     u.vignette!.value = Math.min(1, this.vignette);
     u.flash!.value = Math.min(1, this.flash);
+    this.applyVoid(u);
+    (u.ripple!.value as THREE.Vector3).set(this.rippleAt.x, this.rippleAt.y, rippling ? ripple : -1);
     (u.flashColor!.value as THREE.Color).copy(this.flashColor);
     this.renderer.render(post.scene, post.camera);
   }
@@ -195,7 +321,7 @@ export class Engine {
   private createPost(): MosaicPass {
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
     // Multisampled: a vignette may keep this pass on for a whole visit, and edges must stay smooth.
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4, depthTexture: new THREE.DepthTexture(size.x, size.y) });
     // sRGB storage keeps the 8-bit picture free of banding; sampling decodes it back to linear.
     target.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
@@ -210,7 +336,10 @@ export class Engine {
         vignette: { value: 0 },
         flashColor: { value: new THREE.Color(1, 1, 1) },
         flash: { value: 0 },
+        tDepth: { value: target.depthTexture },
+        ...voidUniforms(),
         keepAlpha: { value: this.transparent ? 1 : 0 },
+        ripple: { value: new THREE.Vector3(0.5, 0.5, -1) },
       },
       depthTest: false,
       depthWrite: false,
@@ -224,9 +353,27 @@ export class Engine {
     const post = this.post;
     if (!post) return;
     this.post = null;
+    post.target.depthTexture?.dispose();
     post.target.dispose();
     post.material.dispose();
     post.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  }
+
+  /** Hands the void's numbers and the camera this frame was drawn with to a pass's uniforms. */
+  private applyVoid(u: Record<string, THREE.IUniform>): void {
+    const v = this.voidFx;
+    u.darken!.value = Math.min(1, Math.max(0, v.dark));
+    u.saturation!.value = Math.min(1, Math.max(0, v.saturation));
+    (u.voidCentre!.value as THREE.Vector3).copy(v.centre);
+    (u.voidFog!.value as THREE.Vector2).set(v.clear, Math.max(0.01, v.soft));
+    (u.voidRoom!.value as THREE.Vector3).copy(v.room);
+    u.voidRoomLight!.value = v.roomLight;
+    // A screenshot is taken tile by tile, and a tile cannot reach into its neighbours: it shows the space unbroken.
+    if (u.voidWarp) u.voidWarp.value = u.block ? v.warp : 0;
+    if (u.voidSeed) u.voidSeed.value = v.seed;
+    if (u.voidBody) (u.voidBody.value as THREE.Vector2).copy(v.body);
+    (u.voidProjInv!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
+    (u.voidCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
   }
 
   /**
@@ -243,7 +390,7 @@ export class Engine {
     const ctx = out.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('no 2d context');
     const tile = Math.min(CAPTURE_TILE, this.renderer.capabilities.maxTextureSize);
-    const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false });
+    const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false, depthTexture: new THREE.DepthTexture(tile, tile) });
     sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
     const postTarget = new THREE.WebGLRenderTarget(tile, tile, { generateMipmaps: false });
     postTarget.texture.colorSpace = THREE.SRGBColorSpace;
@@ -258,6 +405,8 @@ export class Engine {
         vignette: { value: Math.min(1, this.vignette) },
         flashColor: { value: this.flashColor.clone() },
         flash: { value: Math.min(1, this.flash) },
+        tDepth: { value: sceneTarget.depthTexture },
+        ...voidUniforms(),
       },
       depthTest: false,
       depthWrite: false,
@@ -279,6 +428,7 @@ export class Engine {
           this.renderer.render(this.scene, this.camera);
           (u.offset!.value as THREE.Vector2).set(x, height - y - h);
           (u.size!.value as THREE.Vector2).set(w, h);
+          this.applyVoid(u);
           this.renderer.setRenderTarget(postTarget);
           this.renderer.render(postScene, postCamera);
           this.renderer.readRenderTargetPixels(postTarget, 0, 0, w, h, pixels);
@@ -292,6 +442,7 @@ export class Engine {
     } finally {
       this.camera.clearViewOffset();
       this.renderer.setRenderTarget(null);
+      sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       postTarget.dispose();
       material.dispose();

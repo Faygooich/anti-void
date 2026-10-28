@@ -100,7 +100,7 @@ void main() {
   q.y = -q.y;
   float r = length(q);
   vec3 light = avLight(vAvWorld);
-  float a;
+  float a = 0.0;
   vec3 c = uColor;
 
   if (uHasMap > 0.5) {

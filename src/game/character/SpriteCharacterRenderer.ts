@@ -9,6 +9,9 @@ import { withAmbience } from '../ambience/lightingChunk';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import type { HeldItem } from '../../types/interaction';
 import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { setSmudge, withSmudge, type Smudge } from '../oob/smudge';
+import { setSkyFill, withSkyFill } from '../lowerspace/skyFill';
+import type { SkyAtlas } from '../lowerspace/spaceGenerator';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
 import { CharacterFx } from './CharacterFx';
@@ -105,6 +108,7 @@ const TIP_UP = new THREE.Vector3(0, 1, 0);
 const TIP_FACE = new THREE.Quaternion();
 const TIP_Q = new THREE.Quaternion();
 const TIP_EULER = new THREE.Euler();
+const ZERO2 = new THREE.Vector2();
 
 /**
  * Draws any Матия (or any character built from the same skeleton) as camera-facing sprite parts
@@ -166,7 +170,7 @@ export class SpriteCharacterRenderer {
       const joint = new THREE.Group();
       joint.name = `joint:${id}`;
       const isLimb = LIMBS.includes(id);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), createSpriteMaterial(new THREE.Texture()));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), withSkyFill(withSmudge(createSpriteMaterial(new THREE.Texture()))));
       mesh.name = `part:${id}`;
       joint.add(mesh);
       this.nodes[id] = {
@@ -444,6 +448,16 @@ export class SpriteCharacterRenderer {
   /** Which way the artwork looks inside the billboard (+1 = +x). */
   get artForward(): 1 | -1 {
     return this.character.artFacing === 'left' ? -1 : 1;
+  }
+
+  /** Out in the void, on the leaving Матия's own screen: one part smudged and broken (null mends it). */
+  smudgePart(id: BodyPartId, s: Smudge | null): void {
+    setSmudge(this.nodes[id].mesh, s);
+  }
+
+  /** Inside a snocube (Lowerspace): the whole Матия filled with its sky, chalk round her; null: herself again. */
+  skyFill(sky: SkyAtlas | null, offset = 0, drift: THREE.Vector2 = ZERO2): void {
+    for (const id of BONE_ORDER) setSkyFill(this.nodes[id].mesh.material, sky, offset, drift);
   }
 
   /** Draws the whole Матия see-through (onion skins). */

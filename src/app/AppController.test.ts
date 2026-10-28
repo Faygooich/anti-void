@@ -13,6 +13,7 @@ function fakeSession(kind: SessionKind = 'server', handle = 'cafe') {
     events,
     selfId: 'u1',
     room: new Store({ id: 's_1', handle, name: 'Cafe' }),
+    lower: new Store(null),
     closed: false,
     sent: [] as PlayerState[],
     close() {

@@ -16,7 +16,7 @@ import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import { EditHistory } from './EditHistory';
 import type { Link } from './link';
-import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type BoardRow, type ClientMessage, type ErrorCode, type PlayerSnapshot, type PlayerTrigger, type PromptView, type ServerMessage } from './protocol';
+import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type BoardRow, type ClientMessage, type CubeletSnap, type ErrorCode, type PlayerSnapshot, type PlayerTrigger, type PromptView, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
   ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
@@ -46,6 +46,19 @@ export interface RoomClientEvents extends Record<string, unknown> {
   ping: number;
   /** Someone here earned an achievement. */
   achievement: { playerId: string; name: string; username: string; achievement: Achievement };
+  /** The room let this player go down to Lowerspace (see requestLowerspace). */
+  lowerPass: undefined;
+  /** Snocubelets in Lowerspace moved: where they are now and how they fly. */
+  cubelets: CubeletSnap[];
+}
+
+/** A stay in Lowerspace as the server set it: coming in (authority clock, ms), the walk before the music box, where. */
+export interface LowerStay {
+  since: number;
+  walkMs: number;
+  spawn: { x: number; z: number };
+  /** Other players' Матии for the figures far off. */
+  shades: CharacterData[];
 }
 
 /** A line of the editor's logic log: when (authority clock, ms) and a running number for React keys. */
@@ -98,6 +111,10 @@ export class RoomClient {
   readonly logicWaits = new Store<{ objectId: string; ruleId: string; at: number }[]>([]);
   /** The room's leaderboards, by board object id. */
   readonly boards = new Store<Record<string, BoardRow[]>>({});
+  /** Set when this is Lowerspace (it comes before the snapshot), null in a subspace. */
+  readonly lower = new Store<LowerStay | null>(null);
+  /** The latest word on each moved snocubelet (it may come before the game screen is up). */
+  readonly cubelets = new Map<string, CubeletSnap>();
   private logSeq = 0;
   private lastRtt: number | null = null;
   selfId = '';
@@ -193,6 +210,11 @@ export class RoomClient {
   /** A click on Церетэл while he visits (the id of CERETEEL_VISIT): the server may answer with his badge. */
   catchCereteel(id: string): void {
     this.send({ type: 'CERETEEL_CATCH', id });
+  }
+
+  /** Out in the void as far as Lowerspace: asks the room to let the Матия go down (it answers with lowerPass). */
+  requestLowerspace(): void {
+    this.send({ type: 'LOWER_ENTER' });
   }
 
   sendMove(s: PlayerState): void {
@@ -482,6 +504,16 @@ export class RoomClient {
         break;
       case 'BADGE':
         queueAwards([msg.badge]);
+        break;
+      case 'LOWER_PASS':
+        this.events.emit('lowerPass', undefined);
+        break;
+      case 'CUBELETS':
+        for (const c of msg.c) this.cubelets.set(c.id, c);
+        this.events.emit('cubelets', msg.c);
+        break;
+      case 'LOWERSPACE':
+        this.lower.set({ since: msg.since, walkMs: msg.walkMs, spawn: msg.spawn, shades: msg.shades });
         break;
       case 'CERETEEL_VISIT':
         this.events.emit('cereteelVisit', { id: msg.id, x: msg.x, z: msg.z, lift: msg.lift });

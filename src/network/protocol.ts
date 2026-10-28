@@ -7,6 +7,7 @@
  * Every incoming frame is validated; invalid frames are counted and dropped, never trusted.
  */
 import { z } from 'zod';
+import { LOWERSPACE } from '../config/lowerspace';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
 import { badgeDataSchema, type BadgeView } from '../model/badges';
@@ -18,6 +19,17 @@ import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
 import type { Achievement, LogicSleep, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
 import type { LogEntry } from '../interaction/engine';
+
+/** A snocubelet on the wire: its id, where its middle is and how fast it goes, m and m/s. */
+export interface CubeletSnap {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
 
 export { PROTOCOL_VERSION };
 
@@ -112,6 +124,8 @@ export type ClientMessage =
   | { type: 'ADMIN'; cmd: AdminRequest }
   /** A click on the visiting Церетэл (`id` of his visit): the server hands out his badge. */
   | { type: 'CERETEEL_CATCH'; id: string }
+  /** Out in the void as far as Lowerspace: the room checks where the Матия is and lets her go down (LOWER_PASS). */
+  | { type: 'LOWER_ENTER' }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
   /** `ruleId`: a zone crossing names the one rule whose zone it was. Signals never come from a client. */
   | { type: 'INTERACTION'; objectId: string; trigger: PlayerTrigger; ruleId?: string }
@@ -244,7 +258,16 @@ export type ServerMessage =
    */
   | { type: 'CERETEEL_VISIT'; id: string; x: number; z: number; lift: number }
   /** A badge this player has just earned here (its award scene plays at once). */
-  | { type: 'BADGE'; badge: BadgeView };
+  | { type: 'BADGE'; badge: BadgeView }
+  /** The room believed it: the server will let this player into Lowerspace, shortly and once. */
+  | { type: 'LOWER_PASS' }
+  /**
+   * Lowerspace, before ROOM_STATE: when this player came in (authority clock, ms), how long the walk
+   * before the music box is, and where they come down. The rest of the stay follows from these (lowerTimeline).
+   */
+  | { type: 'LOWERSPACE'; since: number; walkMs: number; spawn: { x: number; z: number }; shades: CharacterData[] }
+  /** Snocubelets in Lowerspace that moved: where they are and how they fly (the rest lie where the world put them). */
+  | { type: 'CUBELETS'; c: CubeletSnap[] };
 
 /** A menu or a question as the player sees it (the signals stay on the authority). */
 export type PromptView =
@@ -286,6 +309,7 @@ const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
 export const LOG_BATCH = 100;
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
+const lowerCoord = z.number().min(-LIMITS.lowerCoord).max(LIMITS.lowerCoord);
 const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects);
 const room = z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) });
 const playerTrigger = z.enum(['click', 'interact', 'touch', 'zone', 'useItem']);
@@ -369,6 +393,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('CERETEEL_CATCH'), id: pid }),
+  z.object({ type: z.literal('LOWER_ENTER') }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
   z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: playerTrigger, ruleId: pid.optional() }),
@@ -458,7 +483,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('SETTINGS'), settings: roomSettingsSchema }),
   z.object({ type: z.literal('SETTINGS_RESULT'), ok: z.boolean(), error: errorCode.nullable() }),
   z.object({ type: z.literal('ROLE'), role }),
-  z.object({ type: z.literal('KICKED'), reason: z.enum(['kick', 'ban', 'access', 'account', 'elsewhere', 'staff']) }),
+  z.object({ type: z.literal('KICKED'), reason: z.enum(['kick', 'ban', 'access', 'account', 'elsewhere', 'staff', 'lowerspace']) }),
   z.object({
     type: z.literal('CHAT'),
     message: z.object({ id: pid, from: z.object({ id: pid, name: z.string().max(64), username: z.string().max(40) }), text: z.string().max(LIMITS.maxChat), at: z.number() }),
@@ -520,6 +545,12 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('CERETEEL_VISIT'), id: pid, x: z.number().finite(), z: z.number().finite(), lift: z.number().min(0).max(1) }),
   z.object({ type: z.literal('BADGE'), badge: z.object({ id: z.string().max(40), data: badgeDataSchema, gotAt: z.string().max(40), owners: z.number().int().min(0) }) }),
+  z.object({ type: z.literal('LOWER_PASS') }),
+  z.object({ type: z.literal('LOWERSPACE'), since: z.number(), walkMs: z.number().min(0).max(3_600_000), spawn: z.object({ x: lowerCoord, z: lowerCoord }), shades: z.array(characterSchema).max(LOWERSPACE.shades) }),
+  z.object({
+    type: z.literal('CUBELETS'),
+    c: z.array(z.object({ id: z.string().max(40), x: lowerCoord, y: z.number().min(0).max(1000), z: lowerCoord, vx: z.number().finite(), vy: z.number().finite(), vz: z.number().finite() })).max(500),
+  }),
 ]);
 
 const chunkHeaderSchema: z.ZodType<ChunkHeader> = z.object({

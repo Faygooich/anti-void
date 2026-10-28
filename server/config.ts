@@ -20,6 +20,8 @@ export const SERVER = {
   saveDebounceMs: 1500,
   /** A room nobody is in stays loaded this long, then lives only in the database. */
   idleUnloadMs: 10 * 60_000,
+  /** LOWER_WALK_S: a shorter walk in Lowerspace before the music box, only to try the ending out (default 4:13). */
+  lowerWalkMs: process.env.LOWER_WALK_S ? Math.max(0, Number(process.env.LOWER_WALK_S)) * 1000 : undefined,
   maxSubspacesPerUser: Number(process.env.MAX_SUBSPACES_PER_USER ?? 30),
   maxMatiasPerUser: Number(process.env.MAX_MATIAS_PER_USER ?? 50),
   openRegistration: (process.env.OPEN_REGISTRATION ?? 'true') !== 'false',

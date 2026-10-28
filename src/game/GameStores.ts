@@ -152,6 +152,8 @@ export class GameStores {
   readonly image = new Store<ShownImage | null>(null);
   readonly editor = new Store<EditorUiState>({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   readonly anchors = new ScreenAnchors();
+  /** How much light the void leaves (1 in the room, towards 0 far out); the names over Матии darken with the picture. Written every frame. */
+  readonly voidLight = { value: 1 };
   /** The leaderboard whose card is open (its object id). */
   readonly board = new Store<string | null>(null);
   /** Achievements this player just earned, shown one card at a time at the top. */
@@ -174,6 +176,8 @@ export class GameStores {
   readonly guestbookOpen = new Store(0);
   /** A Blinkie wants to take you somewhere (a fresh object each time, so the same one twice still fires). */
   readonly portal = new Store<PortalRequest | null>(null);
+  /** The void has let go of the Матия: the app carries her down to Lowerspace. */
+  readonly lowerspace = new Store(false);
   /** Looking out of the Матия's eyes, and whether the mouse is held for looking around. */
   readonly firstPerson = new Store(false);
   readonly pointerLocked = new Store(false);

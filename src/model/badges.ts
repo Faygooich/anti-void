@@ -55,8 +55,8 @@ export const badgeRuleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('age'), days: z.number().int().min(1).max(36500) }),
   /** The first `n` players to make a subspace (counted back from the oldest subspace that still exists). */
   z.object({ kind: z.literal('firstCreators'), n: z.number().int().min(1).max(100_000) }),
-  /** Something done in the game: clicking a visiting Церетэл. */
-  z.object({ kind: z.literal('event'), event: z.enum(['cereteelCatch']) }),
+  /** Something done in the game: clicking a visiting Церетэл, staying in Lowerspace to the very end. */
+  z.object({ kind: z.literal('event'), event: z.enum(['cereteelCatch', 'darkness']) }),
   /** Not a badge to earn: the Tab list's sign for a rank or a role in the room. */
   z.object({ kind: z.literal('roleSign'), sign: z.enum(ROLE_SIGNS) }),
 ]);
@@ -226,6 +226,8 @@ export const BUILTIN_BADGES: Seed[] = [
     id: 'pioneer',
     data: { name: { ru: 'Первопроходец', en: 'Pioneer' }, desc: { ru: 'Один из первых ста, кто построил свой сабспейс в Анти-пустоте.', en: 'One of the first hundred to build a subspace in the Anti-void.' }, rim: '#d9b45a', scene: 'menu', rule: { kind: 'firstCreators', n: 100 }, fallback: fb('#2f5d4e', '#ffe9a3', 'flag', 'ПЕРВЫЕ СТО · ПЕРВЫЕ СТО · ') },
   },
+  // Only a name, no words under it; a black placeholder until the admin puts the real picture on.
+  { id: 'darkness', data: { name: { ru: 'Тьма', en: 'Darkness' }, scene: 'menu', rule: { kind: 'event', event: 'darkness' }, fallback: fb('#000000', '#000000', 'star', '') } },
   { id: 'sign-owner', data: { name: { ru: 'Владелец сабспейса', en: 'Subspace owner' }, scene: 'silent', rule: { kind: 'roleSign', sign: 'owner' }, fallback: fb('#ffe27a', '#2c2a27', 'crown', '') } },
   { id: 'sign-editor', data: { name: { ru: 'Соредактор', en: 'Co-editor' }, finish: 'matte', scene: 'silent', rule: { kind: 'roleSign', sign: 'editor' }, fallback: fb('#ffffff', '#2c2a27', 'pencil', '') } },
 ];

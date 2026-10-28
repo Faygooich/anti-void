@@ -2,7 +2,7 @@
 // build (no account needed): node e2e/staticServer.mjs dist-pages 8095
 import puppeteer from 'puppeteer-core';
 const BASE = process.env.BASE ?? 'http://localhost:8095/';
-const browser = await puppeteer.launch({ browser: 'firefox', executablePath: 'C:/Program Files/Mozilla Firefox/firefox.exe', headless: true, protocol: 'webDriverBiDi' });
+const browser = await puppeteer.launch({ browser: 'firefox', executablePath: 'C:/Program Files/Mozilla Firefox/firefox.exe', headless: true, protocol: 'webDriverBiDi', args: ['-remote-allow-system-access'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

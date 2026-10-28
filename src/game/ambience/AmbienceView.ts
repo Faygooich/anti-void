@@ -37,6 +37,8 @@ export interface AmbienceScene {
   viewHeight: number;
   centre(id: string, target: THREE.Vector3): boolean;
   mesh(id: string): THREE.Mesh | undefined;
+  /** How much darker the picture is made on top of the room's light (out in the void), 0..1: the HUD follows it. */
+  extraDark: number;
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
@@ -186,7 +188,7 @@ export class AmbienceView {
     this.ambient.copy(mix.tint).multiplyScalar(mix.brightness).lerp(WHITE, fx.boost);
     u.avAmbient.value.copy(this.ambient);
     const darkness = 1 - Math.min(1, luminance(this.ambient));
-    const corner = luminance(this.ambient) * (1 - 0.6 * mix.vignette);
+    const corner = luminance(this.ambient) * (1 - 0.6 * mix.vignette) * (1 - scene.extraDark);
     if (roomIsDark.get() ? corner > LIGHT_ABOVE : corner < DARK_BELOW) roomIsDark.set(!roomIsDark.get());
     this.frame.skyDim.copy(WHITE).lerp(this.ambient, mix.sky);
 

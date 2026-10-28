@@ -13,14 +13,19 @@ export function WorldLabels(props: { stores: GameStores }) {
   const bubbles = useStore(props.stores.bubbles);
   const refs = useRef(new Map<string, HTMLElement>());
 
+  const self = players.find((p) => p.isSelf);
+  const selfKey = self ? `player:${self.id}` : null;
+
   useAnimationFrame(() => {
+    // Out in the void the others' names sink into the dark; the own one stays, like the Матия in her fog.
+    const light = String(props.stores.voidLight.value);
     for (const [key, el] of refs.current) {
       const p = props.stores.anchors.points.get(key);
       if (!p || !p.visible) {
         el.style.opacity = '0';
         continue;
       }
-      el.style.opacity = '1';
+      el.style.opacity = key === selfKey ? '1' : light;
       el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
     }
   });

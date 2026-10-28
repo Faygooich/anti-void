@@ -570,6 +570,7 @@ export class AppDatabase {
     this.stmt('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run('schema', String(SCHEMA_VERSION));
     for (const r of this.separateRoomsFromLogins()) console.log(`Subspace @${r.from} is now @${r.to}: a player has that name`);
     this.seedBadges();
+    this.seedLateBadges();
   }
 
   /**
@@ -1470,6 +1471,31 @@ export class AppDatabase {
   }
 
   /**
+   * Staying in Lowerspace to the end: «Тьма» (it plays its award scene in the main menu, where the player
+   * is thrown). Returns whether it was newly given.
+   */
+  darknessBadge(userId: string): boolean {
+    let given = false;
+    for (const d of this.badgeDefs()) {
+      if (d.archived || d.data.rule.kind !== 'event' || d.data.rule.event !== 'darkness') continue;
+      if (this.grantBadge(userId, d.id, 'event', false)) given = true;
+    }
+    return given;
+  }
+
+  /** Built-in badges added after a database got its first ones: each written once, so one the admin deleted stays deleted. */
+  private seedLateBadges(): void {
+    for (const id of ['darkness']) {
+      const key = `badge:${id}`;
+      const b = BUILTIN_BADGES.find((x) => x.id === id);
+      if (!b || this.stmt('SELECT 1 FROM meta WHERE key = ?').get(key)) continue;
+      const sort = (this.stmt('SELECT COALESCE(MAX(sort), -1) + 1 AS n FROM badge_defs').get() as { n: number }).n;
+      this.stmt('INSERT OR IGNORE INTO badge_defs(id, data, sort, archived, created_ms) VALUES (?, ?, ?, 0, ?)').run(b.id, JSON.stringify(badgeDataSchema.parse(b.data)), sort, Date.now());
+      this.stmt('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(key, '1');
+    }
+  }
+
+  /**
    * Once, into a database without badges: the built-in badges and role signs, every player's badges
    * for what they had already done (quietly), and the first creators' badge (with its award scene).
    */
@@ -1604,6 +1630,21 @@ export class AppDatabase {
     for (const r of rows) {
       const parsed = characterSchema.safeParse(JSON.parse(r.data));
       if (parsed.success) out.push({ character: parsed.data, createdAt: r.created_at, modifiedAt: r.modified_at });
+    }
+    return out;
+  }
+
+  /**
+   * A few Матии of other players picked at random, only those `fit` lets through (the figures far off
+   * in Lowerspace). Looks through a random few hundred at most.
+   */
+  randomMatias(excludeUserId: string, n: number, fit: (c: CharacterData) => boolean = () => true): CharacterData[] {
+    const rows = this.stmt('SELECT data FROM matias WHERE user_id != ? ORDER BY RANDOM() LIMIT 300').all(excludeUserId) as { data: string }[];
+    const out: CharacterData[] = [];
+    for (const r of rows) {
+      const parsed = characterSchema.safeParse(JSON.parse(r.data));
+      if (parsed.success && fit(parsed.data)) out.push(parsed.data);
+      if (out.length >= n) break;
     }
     return out;
   }

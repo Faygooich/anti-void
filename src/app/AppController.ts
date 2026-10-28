@@ -27,6 +27,8 @@ import { detectSameOriginServer, normalizeServerUrl, probeServer } from '../netw
 import { PeerJsSignaling } from '../network/signaling/PeerJsSignaling';
 import { Persistence, type EditorState } from '../storage/Persistence';
 import { portalTransition } from '../game/fx/portalTransition';
+import { lowerVeil } from '../game/fx/lowerVeil';
+import { LOWERSPACE } from '../config/lowerspace';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
@@ -1054,6 +1056,52 @@ export class AppController {
     }
   }
 
+  /**
+   * The void lets go at the far end: the last torn frame hangs, fades to black, and the Матия comes
+   * down into Lowerspace out of the dark. Anything going wrong on the way ends in the main menu.
+   */
+  async toLowerspace(): Promise<void> {
+    const from = this.screen.get();
+    const character = this.character.get();
+    if (this.portalling || from.name !== 'game' || !character) return;
+    this.portalling = true;
+    this.game?.holdPicture();
+    try {
+      const [result] = await Promise.all([
+        this.api.enter(LOWERSPACE.room, character, null).then(
+          (session) => ({ session, error: null }),
+          (error: unknown) => ({ session: null, error }),
+        ),
+        new Promise((resolve) => setTimeout(resolve, LOWERSPACE.freezeMs)),
+      ]);
+      await lowerVeil.fade(1, LOWERSPACE.fadeOutMs);
+      if (!result.session || this.screen.get() !== from) {
+        result.session?.close();
+        if (this.screen.get() === from) this.leaveToMenu();
+        await lowerVeil.fade(0, 400);
+        return;
+      }
+      this.persistence.flush();
+      from.session.close();
+      this.enterGame(result.session, character);
+      await settleFrames();
+      await lowerVeil.fade(0, LOWERSPACE.fadeInMs);
+    } finally {
+      this.portalling = false;
+      lowerVeil.drop();
+    }
+  }
+
+  /** Straight out to the main menu (the end of Lowerspace, or its link gone): nothing to come back to. */
+  private leaveToMenu(): void {
+    const s = this.screen.get();
+    this.stopRejoin();
+    this.persistence.flush();
+    if (s.name === 'game') s.session.close();
+    if (!this.profile.get()) history.replaceState(null, '', addressFor(null));
+    this.home();
+  }
+
   /** Through a Blinkie set to the main menu: the same pixel veil, and out of the game behind it. */
   async portalToMenu(): Promise<void> {
     const from = this.screen.get();
@@ -1093,6 +1141,12 @@ export class AppController {
       stopWatchdog();
       // Our own Blinkie: the next room took us in, so the server showed us out of this one. The portal goes on.
       if (reason === 'elsewhere' && this.portalling) return;
+      // The stay in Lowerspace is over: straight to the menu, where «Тьма» waits.
+      if (reason === 'lowerspace') {
+        this.leaveToMenu();
+        void this.checkNotices();
+        return;
+      }
       this.notify(`kicked_${reason}` as MessageKey, undefined, 'error');
       // A banned account is signed out everywhere: its session is gone.
       if (reason === 'account') {
@@ -1115,6 +1169,11 @@ export class AppController {
       // A room left behind long ago (a kick that closed only the link) must not end the game you are in now.
       const s = this.screen.get();
       if (s.name !== 'game' || s.session !== session) return session.close();
+      // Lowerspace is never come back to: a lost link ends the stay, without the badge.
+      if (session.client.lower.get()) {
+        this.notify('connectionLost', undefined, 'error');
+        return this.leaveToMenu();
+      }
       // A server link that drops by itself is picked up again behind the running game.
       if (session.kind === 'server' && this.startRejoin(session)) return;
       this.notify(session.kind === 'p2p' ? 'hostLeft' : 'connectionLost', undefined, 'error');

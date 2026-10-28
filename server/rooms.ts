@@ -1,4 +1,6 @@
+import { LOWERSPACE } from '../src/config/lowerspace';
 import { normalizeHandle } from '../src/model/handle';
+import { drawnByOwner } from '../src/model/lowerspace';
 import { RoomAuthority } from '../src/network/authority/RoomAuthority';
 import type { Link } from '../src/network/link';
 import type { RoomMember } from '../src/types/room';
@@ -7,6 +9,7 @@ import { debounce, type Debounced } from '../src/utils/timing';
 import { hashPassword, verifyPassword, type AppDatabase, type SubspaceRow } from './db';
 import type { FsAssetRepository } from './fsAssets';
 import type { VisitRoom } from './cereteelVisits';
+import { LowerspaceAuthority } from './lowerspace';
 
 interface LiveRoom {
   authority: RoomAuthority;
@@ -23,6 +26,8 @@ export interface LivePlace {
   name: string;
   access: SubspaceRow['access'];
   hasPassword: boolean;
+  /** Down in Lowerspace, not in a subspace. */
+  lower?: boolean;
 }
 
 /**
@@ -32,13 +37,31 @@ export interface LivePlace {
  */
 export class RoomRegistry {
   private rooms = new Map<string, LiveRoom>();
+  /** The one Lowerspace under every subspace (never loaded or unloaded: it holds nothing). */
+  readonly lower: LowerspaceAuthority;
 
   constructor(
     private readonly db: AppDatabase,
     private readonly assets: FsAssetRepository,
     private readonly saveDebounceMs: number,
     private readonly idleUnloadMs: number,
-  ) {}
+    lowerWalkMs?: number,
+  ) {
+    this.lower = new LowerspaceAuthority({
+      walkMs: lowerWalkMs,
+      hooks: {
+        staffMute: (userId) => {
+          const m = this.db.sanctionActive(userId, 'mute');
+          return m ? { until: m.until, reason: m.reason } : null;
+        },
+        entered: (userId) => this.leaveOtherRooms(userId, ''),
+        finished: (userId) => void this.db.darknessBadge(userId),
+        shades: (userId) => this.db.randomMatias(userId, LOWERSPACE.shades, drawnByOwner),
+        onPlayersChanged: (n) => console.log(`[Lowerspace] ${n} online`),
+        log: (m) => console.log(`[Lowerspace] ${m}`),
+      },
+    });
+  }
 
   get size(): number {
     return this.rooms.size;
@@ -96,6 +119,7 @@ export class RoomRegistry {
         log: (m) => console.log(`[@${authority.info.handle}] ${m}`),
         announceAll: (a) => {
           for (const live of this.rooms.values()) live.authority.announce(a);
+          this.lower.announce(a);
         },
         findPlayer: (username) => {
           for (const live of this.rooms.values()) {
@@ -118,6 +142,8 @@ export class RoomRegistry {
         },
         // A click on the visiting Церетэл hands out his badge.
         cereteelCatch: (userId) => this.db.catchCereteel(userId),
+        // Out in the void far enough: down to Lowerspace.
+        lowerPass: (userId) => this.lower.grantPass(userId, id),
         achievements: {
           load: async (userId) => this.db.achievementsLoad(id, userId),
           grant: (userId, achievement) => this.db.achievementGrant(id, userId, achievement, { handle: authority.info.handle, name: authority.state.subspace.name }),
@@ -141,6 +167,13 @@ export class RoomRegistry {
     const authority = this.open(idOrHandle);
     if (!authority) return false;
     authority.addPeer(link, member);
+    return true;
+  }
+
+  /** Hands a connection to Lowerspace, only with a pass from the room the account has just left. */
+  joinLower(link: Link, member: RoomMember): boolean {
+    if (!this.lower.hasPass(member.id)) return false;
+    this.lower.addPeer(link, member);
     return true;
   }
 
@@ -170,6 +203,7 @@ export class RoomRegistry {
     for (const [otherId, other] of this.rooms) {
       if (otherId !== id && other.authority.hasPlayer(userId)) other.authority.kick(userId, 'elsewhere');
     }
+    if (id && this.lower.hasPlayer(userId)) this.lower.kick(userId, 'elsewhere');
   }
 
   private endStays(live: LiveRoom): void {
@@ -185,12 +219,15 @@ export class RoomRegistry {
       const place: LivePlace = { id: a.info.id, handle: a.info.handle, name: a.info.name, access: a.accessRecord.access, hasPassword: !!a.accessRecord.passwordHash };
       for (const userId of live.stays.keys()) out.set(userId, [...(out.get(userId) ?? []), place]);
     }
+    const down: LivePlace = { id: '', handle: '', name: 'Lowerspace', access: 'public', hasPassword: false, lower: true };
+    for (const userId of this.lower.playerIds()) out.set(userId, [...(out.get(userId) ?? []), down]);
     return out;
   }
 
   /** Tells the account's open tabs that a message from the staff waits for them. */
   notifyUser(userId: string): void {
     for (const live of this.rooms.values()) live.authority.notifyPlayer(userId);
+    this.lower.notifyPlayer(userId);
   }
 
   /** Staff sent an account out of every subspace it is in; returns how many. */
@@ -199,6 +236,10 @@ export class RoomRegistry {
     for (const live of this.rooms.values()) {
       if (!live.authority.hasPlayer(userId)) continue;
       live.authority.kick(userId, 'staff');
+      n++;
+    }
+    if (this.lower.hasPlayer(userId)) {
+      this.lower.kick(userId, 'staff');
       n++;
     }
     return n;
@@ -226,7 +267,7 @@ export class RoomRegistry {
 
   /** Accounts inside any subspace right now. */
   get playersOnline(): number {
-    return new Set([...this.rooms.values()].flatMap((r) => [...r.stays.keys()])).size;
+    return new Set([...[...this.rooms.values()].flatMap((r) => [...r.stays.keys()]), ...this.lower.playerIds()]).size;
   }
 
   private scheduleUnload(id: string, players: number): void {
@@ -256,6 +297,7 @@ export class RoomRegistry {
 
   /** An account was banned server-wide: it leaves every room, and its own rooms close. */
   accountBanned(userId: string): void {
+    this.lower.kick(userId, 'account');
     for (const [id, live] of [...this.rooms]) {
       live.authority.kick(userId, 'account');
       if (live.authority.accessRecord.ownerId === userId) {

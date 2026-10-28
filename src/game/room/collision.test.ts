@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_PROFILES } from '../../model/profiles';
 import type { Keyboard } from '../input/Keyboard';
+import { OOB_NO_RETURN } from '../../config/oob';
 import { LocalPlayer } from '../player/LocalPlayer';
 import { groundAt, moveWithCollision, type Aabb } from './collision';
 
@@ -114,5 +115,45 @@ describe('out of bounds, kept on purpose', () => {
     const p = new LocalPlayer(7, 0);
     run(p, [], 3, ['left']);
     expect(p.x).toBeLessThanOrEqual(6 - R + 1e-3);
+  });
+});
+
+describe('past the point of no return', () => {
+  const keys = (held: string[] = []) => ({ isDown: (a: string) => held.includes(a) }) as unknown as Keyboard;
+  const profile = BUILTIN_PROFILES[0]!;
+  const W = OOB_NO_RETURN;
+  const run = (p: LocalPlayer, seconds: number, held: string[]) => {
+    for (let t = 0; t < seconds; t += 1 / 60) p.update(1 / 60, keys(held), 0, profile, room, [], 1.7);
+  };
+
+  it('lets her walk back from before it', () => {
+    const p = new LocalPlayer(6 + W - 5, 0);
+    p.voidWall = true;
+    run(p, 3, ['left']);
+    expect(p.x).toBeLessThan(6 + W - 5);
+  });
+
+  it('once crossed, holds her at that distance from the room, while she can still walk along it and further out', () => {
+    const p = new LocalPlayer(6 + W - 0.5, 0);
+    p.voidWall = true;
+    run(p, 1, ['right']);
+    expect(p.x).toBeGreaterThan(6 + W);
+    run(p, 6, ['left']);
+    expect(p.x).toBeGreaterThanOrEqual(6 + W - 1e-6);
+    const z = p.z;
+    run(p, 2, ['up']);
+    expect(Math.abs(p.z - z)).toBeGreaterThan(1);
+  });
+
+  it('is gone after a teleport, and never there without the void wall (the Pages edition)', () => {
+    const p = new LocalPlayer(6 + W + 5, 0);
+    p.voidWall = true;
+    run(p, 0.1, []);
+    p.teleport(6 + W - 5, 0);
+    run(p, 3, ['left']);
+    expect(p.x).toBeLessThan(6 + W - 5);
+    const q = new LocalPlayer(6 + W + 5, 0);
+    run(q, 3, ['left']);
+    expect(q.x).toBeLessThan(6 + W);
   });
 });

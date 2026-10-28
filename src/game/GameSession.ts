@@ -11,7 +11,7 @@ import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/wa
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
 import { isEmoteId, type Activity, type CharacterData, type EmoteId } from '../types/character';
-import type { SubspaceObject, SurfaceId, WallId } from '../types/subspace';
+import type { RoomDimensions, SubspaceObject, SurfaceId, WallId } from '../types/subspace';
 import { WALL_IDS } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
 import { IsoCameraController } from './camera/IsoCameraController';
@@ -23,6 +23,19 @@ import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
 import { MusicPlayer } from './audio/MusicPlayer';
+import { IS_PAGES } from '../config/target';
+import { NO_OOB, oobLevel, type OobLevel } from './oob/outOfBounds';
+import { OOB_GLITCH } from '../config/oob';
+import { LOWERSPACE, SNOCUBES } from '../config/lowerspace';
+import { carryDirection, clearOfSnocubes, insideSnocube, LOWER_DIMS, lowerTimeline } from '../model/lowerspace';
+import { Snocubes } from './lowerspace/Snocubes';
+import { skyAtlas } from './lowerspace/spaceGenerator';
+import { SkyDome } from './lowerspace/SkyDome';
+import { Shades } from './lowerspace/Shades';
+import { Cubelets } from './lowerspace/Cubelets';
+import { LowerSound } from './lowerspace/LowerSound';
+import type { LowerStay } from '../network/RoomClient';
+import { BONE_ORDER } from '../model/skeleton';
 import { ADMIN_COMMANDS, parseCommand, type AdminCommand, type AdminMode } from './admin/commands';
 import { GameStores, type AdminNote, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
@@ -55,6 +68,9 @@ import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
 import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
+
+/** A part of a Матия as it is: no slices sliding, a stroke in the middle going nowhere, no smudge. */
+const PART_REST = [0, 0.5, 0.5, 0, 0, 0, 0.4] as const;
 
 /** Render orders shared out among the Матии and standing objects: after surface objects (0), before faded walls (10). */
 const DRAW_SLOTS = { start: 1, span: 8 } as const;
@@ -145,6 +161,27 @@ export class GameSession {
   private readonly markers: CoordMarkers;
   private character: CharacterData;
   private readonly loops: LoopSounds;
+  /** What the void does to the picture and the music where the Матия stands now (nothing in the room, or on the Pages edition). */
+  private oob: OobLevel = NO_OOB;
+  /** This is Lowerspace, not a room: the stay as the server set it. */
+  readonly lower: LowerStay | null;
+  /** Out as far as Lowerspace: when the room was last asked to let her go (performance.now ms), null not yet. */
+  private lowerAskedAt: number | null = null;
+  /** When she first stood as far out as Lowerspace (null: not there now). */
+  private lowerReachedAt: number | null = null;
+  /** On the way down: the last torn frame hangs on screen. */
+  private pictureHeld = false;
+  /** Lowerspace's snocubes round the player (null in a room). */
+  private readonly snocubes: Snocubes | null = null;
+  /** Lowerspace's sky (null in a room). */
+  private readonly skyDome: SkyDome | null = null;
+  private readonly shades: Shades | null = null;
+  private readonly cubelets: Cubelets | null = null;
+  private readonly lowerSound: LowerSound | null = null;
+  private readonly skyDrift = new THREE.Vector2();
+  /** The snocube she was in last frame (null: none), and whether that has been looked at yet. */
+  private inCube: string | null = null;
+  private cubeLooked = false;
   /** A rule's «Заморозить управление» holds the Матия until then (performance.now ms). */
   private frozenUntil = 0;
   /** A rule's «Занятие»: what and until when. */
@@ -182,6 +219,7 @@ export class GameSession {
   ) {
     this.character = character;
     this.assets = assets;
+    this.lower = session.client.lower.get();
     this.engine = new Engine(canvas);
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     this.cereteel = new CereteelResident(this.engine, assets);
@@ -197,8 +235,24 @@ export class GameSession {
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
     this.fader = new OcclusionFader(this.roomView, this.engine.camera);
-    const spawn = this.arrivalSpot(arrival);
+    // Lowerspace has no room: nothing of one is drawn, and she comes down where her subspace leads.
+    this.roomView.group.visible = !this.lower;
+    if (this.lower) {
+      this.snocubes = new Snocubes(prefersReducedMotion);
+      this.engine.scene.add(this.snocubes.group);
+      this.skyDome = new SkyDome();
+      this.engine.scene.add(this.skyDome.mesh);
+      this.shades = new Shades(this.textures, this.lower.shades);
+      this.cubelets = new Cubelets();
+      this.lowerSound = new LowerSound(this.lower.since, this.lower.walkMs);
+      this.cubelets.heard([...session.client.cubelets.values()]);
+      this.engine.scene.add(this.shades.group);
+    }
+    // Never inside a snocube on arrival: out to the nearest face of the one the spot falls in.
+    const spawn = this.lower ? clearOfSnocubes(this.lower.spawn.x, this.lower.spawn.z) : this.arrivalSpot(arrival);
     this.player = new LocalPlayer(spawn.x, spawn.z);
+    this.player.voidWall = !IS_PAGES && !this.lower;
+    if (this.lower) this.player.reach = LOWERSPACE.world;
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
     if (carryFirstPerson) this.cameraCtl.setFirstPerson(true, true);
     this.avatar = new SpriteCharacterRenderer(this.textures, character);
@@ -333,6 +387,8 @@ export class GameSession {
         this.stores.announcement.set(a);
         this.system('announce', a.text);
       }),
+      client.events.on('lowerPass', () => this.stores.lowerspace.set(true)),
+      client.events.on('cubelets', (list) => this.cubelets?.heard(list)),
       client.events.on('cereteelVisit', (at) => {
         const visit = cereteelDropIn(this, this.assets, at, (kind, who) => this.system(kind, who), () => client.catchCereteel(at.id));
         this.dropIns.add(visit);
@@ -678,6 +734,87 @@ export class GameSession {
     this.detector.unsettle();
   }
 
+  /**
+   * Walking (or falling) into a snocube from outside: it takes her and carries her through the way she
+   * was going, or the way she faces if she stood still. Coming down inside one takes nothing.
+   */
+  private snocubeCarry(viewYaw: number): void {
+    if (!this.snocubes) return;
+    const p = this.player;
+    const mid = p.y + this.avatar.height * 0.5;
+    const cube = this.snocubes.find((c) => insideSnocube(c, p.x, mid, p.z));
+    const looked = this.cubeLooked;
+    this.cubeLooked = true;
+    if (!cube) {
+      if (this.inCube !== null) this.cubeRipple();
+      // Out of the far side: the cube flings her on (a fall out of the air, she keeps falling).
+      if (p.carry) {
+        const s = SNOCUBES.exitSpeed;
+        p.vx = p.carry.x * s;
+        p.vz = p.carry.z * s;
+        p.vy = p.carry.y > 0 ? p.carry.y * s : p.vy;
+        p.fling = SNOCUBES.exitHold;
+      }
+      this.inCube = null;
+      p.carry = null;
+      return;
+    }
+    if (cube.id === this.inCube) return;
+    const fromOutside = looked && this.inCube === null;
+    if (this.inCube === null) this.cubeRipple();
+    this.inCube = cube.id;
+    if (!fromOutside || p.carry) return;
+    // Facing is left or right on screen: the camera's right, either way.
+    const level = { x: Math.cos(viewYaw) * p.facing, z: -Math.sin(viewYaw) * p.facing };
+    this.stopWalking();
+    const way = carryDirection(p.vx, p.vy, p.vz, level);
+    p.carry = { ...way, level, entry: way };
+  }
+
+  /** Every Матия inside a snocube is filled with its sky (her own on this screen, and the others too). */
+  private fillInCubes(): void {
+    if (!this.snocubes) return;
+    const t = performance.now() / 1000;
+    this.skyDrift.set(t * 0.012, t * 0.005);
+    const figures: [SpriteCharacterRenderer, number, number, number][] = [[this.avatar, this.player.x, this.player.y, this.player.z]];
+    for (const a of this.remotes.avatars.values()) {
+      const p = a.renderer.root.position;
+      figures.push([a.renderer, p.x, p.y, p.z]);
+    }
+    for (const [figure, x, y, z] of figures) {
+      const mid = y + figure.height * 0.5;
+      const cube = this.snocubes.find((c) => insideSnocube(c, x, mid, z));
+      figure.skyFill(cube ? skyAtlas(cube.theme) : null, cube?.seed ?? 0, this.skyDrift);
+    }
+  }
+
+  /** A ring runs over the screen from the Матия: into a snocube or out of it. */
+  private cubeRipple(): void {
+    const at = this.tmp.set(this.player.x, this.player.y + this.avatar.height * 0.5, this.player.z).project(this.engine.camera);
+    this.engine.startRipple((at.x + 1) / 2, (at.y + 1) / 2, SNOCUBES.rippleS);
+  }
+
+  /** As far out as the void goes: the room is asked (again every few seconds) to let her down to Lowerspace. */
+  private askLowerspace(): void {
+    if (this.oob.distance < LOWERSPACE.transfer || this.pictureHeld) {
+      this.lowerReachedAt = null;
+      return;
+    }
+    const now = performance.now();
+    // Not at once: first a while of the wildest lag out there.
+    this.lowerReachedAt ??= now;
+    if (now - this.lowerReachedAt < LOWERSPACE.transferHoldMs) return;
+    if (this.lowerAskedAt !== null && now - this.lowerAskedAt < 3000) return;
+    this.lowerAskedAt = now;
+    this.session.client.requestLowerspace();
+  }
+
+  /** On the way down: the last frame hangs, and the Матия stands still. */
+  holdPicture(): void {
+    this.pictureHeld = true;
+    this.setInputLocked(true);
+  }
+
   /** Freezes the Матия and the room's triggers while a Blinkie's veil covers the screen. */
   setInputLocked(locked: boolean): void {
     this.inputLocked = locked;
@@ -758,7 +895,7 @@ export class GameSession {
     this.engine.wash = portalTransition.wash;
     this.handleKeys();
     const state = this.session.client.state;
-    const room = state.subspace.room;
+    const room = this.lower ? LOWER_DIMS : state.subspace.room;
     const profile = resolveProfile(this.character);
     const cam = this.cameraCtl;
     if (this.keys.isDown('rotateLeft')) cam.rotateBy(CAMERA.keyYawSpeed * dt);
@@ -778,7 +915,13 @@ export class GameSession {
     }
     this.updateTouchMove(dt, cam.viewYaw);
     const colliders = this.objects.colliders();
+    this.snocubeCarry(cam.viewYaw);
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
+    // Out in the void it grows dark, grey and quiet, whatever the room's own light and music say.
+    this.oob = this.lower ? this.lowerEnd() : IS_PAGES ? NO_OOB : oobLevel(this.player.x, this.player.z, room);
+    this.askLowerspace();
+    this.music.setDuck(this.oob.music);
+    this.stores.voidLight.value = 1 - this.oob.dark;
     const ground = this.player.groundY;
     this.player.emote = this.avatar.emote;
     const activity = this.currentActivity();
@@ -787,13 +930,24 @@ export class GameSession {
     if (this.player.speed > 0.05) this.bump();
 
     // The camera follows what the Матия stands on, not every hop of a jump — but it goes up with a flight.
-    cam.setFollowTarget(this.player.x, this.player.mods.fly ? this.player.y : ground, this.player.z);
+    // Down in Lowerspace it goes up too with a snocube's carry and the fall after it.
+    const aloft = this.player.mods.fly || (this.lower !== null && (this.player.carry !== null || this.player.y - ground > 2));
+    cam.setFollowTarget(this.player.x, aloft ? this.player.y : ground, this.player.z);
     cam.setEye(this.player.x, this.player.y + this.avatar.height * FIRST_PERSON.eyeHeight, this.player.z);
     cam.update(dt);
     this.syncFirstPerson();
     // Inside the head the own figure (shadow included) would only fill the lens.
     const inHead = cam.firstPersonBlend > FIRST_PERSON.hideSelfAt;
     this.avatar.root.visible = !inHead;
+    this.updateVoidFog(room);
+    this.skyDome?.update(performance.now() / 1000, this.engine.camera, this.player);
+    this.shades?.update(dt, this.engine.camera, cam.viewYaw, this.player.x, this.player.z);
+    this.fillInCubes();
+    if (this.cubelets) {
+      const p = this.player;
+      this.snocubes?.setLoose(this.cubelets.update(dt, { x: p.x, y: p.y, z: p.z, vx: p.vx, vy: p.vy, vz: p.vz }));
+    }
+    this.snocubes?.update(dt, performance.now() / 1000, this.engine.camera, this.tmp.set(this.player.x, this.player.y + this.avatar.height * 0.5, this.player.z), this.engine.renderer.getDrawingBufferSize(this.bufferSize), this.engine.renderer.getPixelRatio());
 
     // Root (and contact shadow) on the surface underfoot; the jump itself is the lift.
     this.avatar.root.position.set(this.player.x, ground, this.player.z);
@@ -807,6 +961,8 @@ export class GameSession {
       lift: this.player.y - ground,
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
+    this.applyGlitch(dt);
+    if (this.pictureHeld) this.engine.hold = true;
     this.markers.update(this.stores.editor.get().active && !this.markersHidden);
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
     this.orderDrawing();
@@ -861,6 +1017,8 @@ export class GameSession {
       viewHeight: this.engine.renderer.getDrawingBufferSize(this.bufferSize).y,
       centre: (id, target) => this.objects.centerOf(id, target),
       mesh: (id) => this.objects.meshOf(id),
+      // The void's darkening is as the eye sees it; the HUD's threshold counts in light.
+      extraDark: 1 - Math.pow(1 - this.oob.dark, 2.2),
     });
     this.engine.vignette = frame.vignette;
     this.engine.flash = frame.flash;
@@ -868,6 +1026,206 @@ export class GameSession {
     this.sky.setDim(frame.skyDim);
     this.sky.update();
     camera.position.add(frame.shake);
+  }
+
+  /**
+   * «Далёкие земли» on the leaving Матия's own screen: the picture tears and the room stretches in jerks
+   * that come faster the further she goes; the Матии she sees twist out of shape and the interface melts,
+   * now oozing, now jerking. Nothing of it is sent: the others see her as she is.
+   */
+  private applyGlitch(dt: number): void {
+    const g = this.glitch;
+    const w = this.oob.warp;
+    if (w <= 0) {
+      if (g.on) this.endGlitch();
+      return;
+    }
+    g.on = true;
+    const reduced = prefersReducedMotion();
+    const strength = Math.pow(w, OOB_GLITCH.curve);
+    const k = reduced ? strength / 2 : strength;
+    const jump = (span: number) => 1 + (Math.random() * 2 - 1) * span * k;
+    // The last stretch: the wildest lag on top of everything.
+    const wild = reduced ? this.oob.frenzy / 2 : this.oob.frenzy;
+    this.lagSpikes(dt, wild);
+    g.clock -= dt;
+    if (g.clock <= 0) {
+      const [slow, fast] = OOB_GLITCH.rate;
+      g.clock = 1 / (reduced ? OOB_GLITCH.reducedRate : slow + (fast - slow) * strength + OOB_GLITCH.wildRate * wild);
+      g.seed = Math.random() * 1000;
+      const room = OOB_GLITCH.room * (1 + OOB_GLITCH.wildRoom * wild);
+      g.room.set(jump(room), jump(room), jump(room));
+    }
+    this.engine.voidFx.warp = k + OOB_GLITCH.wildWarp * wild;
+    this.engine.voidFx.seed = g.seed;
+    this.roomView.group.scale.copy(g.room);
+    this.objects.group.scale.copy(g.room);
+
+    // The Матии break part by part, each on its own time: smudged as by a finger and sliced like broken data.
+    // Her own body is kept out of the torn picture (Engine) so that what happens to her reads clearly.
+    this.engine.voidFx.body.set(this.avatar.height * 0.35 + 0.25, this.avatar.height / 2 + 0.2);
+    const figures: [string, SpriteCharacterRenderer][] = [['self', this.avatar], ...[...this.remotes.avatars].map(([id, a]): [string, SpriteCharacterRenderer] => [id, a.renderer])];
+    const [s0, s1] = OOB_GLITCH.stroke;
+    for (const [who, figure] of figures) {
+      for (const part of BONE_ORDER) {
+        const v = this.warpShape(`${who}:${part}`, dt, strength, PART_REST, () => {
+          if (Math.random() > OOB_GLITCH.parts * k) return [...PART_REST];
+          const angle = Math.random() * Math.PI * 2;
+          const len = s0 + Math.random() * (s1 - s0);
+          return [Math.random() < 0.5 ? 0 : 1, 0.2 + Math.random() * 0.6, 0.2 + Math.random() * 0.6, Math.cos(angle) * len, Math.sin(angle) * len - 0.2, (0.5 + Math.random() * 0.5) * k, 0.25 + Math.random() * 0.35];
+        });
+        figure.smudgePart(part, { cx: v[1]!, cy: v[2]!, dx: v[3]!, dy: v[4]!, amount: v[5]!, radius: v[6]!, slices: v[0]! * OOB_GLITCH.slices * k, seed: g.seed });
+      }
+    }
+    g.figures = figures.map(([, f]) => f);
+
+    // The interface melts: its pixels drip down in streaks, now oozing, now jerking.
+    const melt = this.warpShape('melt', dt, strength, [0], () => [(0.4 + Math.random() * 0.6) * k]);
+    // The streaks themselves shift only now and then, in a jerk: re-seeded every frame they would flicker.
+    this.melt(melt[0]! * OOB_GLITCH.melt.drip * (1 + OOB_GLITCH.wildDrip * wild), Math.floor(performance.now() / OOB_GLITCH.melt.shiftMs));
+  }
+
+  /**
+   * The interface's melting: an SVG displacement filter on each HUD panel (small boxes, never the whole
+   * screen: a filter is drawn again every frame), its pixels pulled down in streaks by `drip` px.
+   */
+  private melt(drip: number, seed: number): void {
+    const panels = document.querySelectorAll<HTMLElement>('.hud > *');
+    if (drip < 0.5) {
+      for (const el of panels) el.style.filter = '';
+      return;
+    }
+    let svg = document.getElementById('void-melt-svg');
+    if (!svg) {
+      // Streaky noise (fine across, long up and down), its green squeezed into the lower half so every pixel
+      // takes its colour from above: the picture runs down.
+      const streak = (1 / OOB_GLITCH.melt.streak).toFixed(3);
+      const ns = 'http://www.w3.org/2000/svg';
+      const make = (tag: string, attrs: Record<string, string>, parent: Element) => {
+        const el = document.createElementNS(ns, tag);
+        for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+        parent.appendChild(el);
+        return el;
+      };
+      svg = document.createElementNS(ns, 'svg') as unknown as HTMLElement;
+      svg.id = 'void-melt-svg';
+      svg.setAttribute('width', '0');
+      svg.setAttribute('height', '0');
+      svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      const filter = make('filter', { id: 'void-melt', x: '-5%', y: '-5%', width: '110%', height: '160%', 'color-interpolation-filters': 'sRGB' }, svg);
+      make('feTurbulence', { type: 'fractalNoise', baseFrequency: `${streak} 0.004`, numOctaves: '2', seed: '1', result: 'noise' }, filter);
+      const down = make('feComponentTransfer', { in: 'noise', result: 'down' }, filter);
+      make('feFuncR', { type: 'linear', slope: '0.2', intercept: '0.4' }, down);
+      make('feFuncG', { type: 'linear', slope: '0.5', intercept: '0' }, down);
+      make('feDisplacementMap', { in: 'SourceGraphic', in2: 'down', scale: '0', xChannelSelector: 'R', yChannelSelector: 'G' }, filter);
+      document.body.appendChild(svg);
+    }
+    const map = svg.querySelector('feDisplacementMap');
+    const noise = svg.querySelector('feTurbulence');
+    const scale = String(Math.round(drip * 2));
+    if (map && map.getAttribute('scale') !== scale) map.setAttribute('scale', scale);
+    const s = String(Math.floor(seed) % 97);
+    if (noise && noise.getAttribute('seed') !== s) noise.setAttribute('seed', s);
+    for (const el of panels) if (el.style.filter !== 'url("#void-melt")') el.style.filter = 'url("#void-melt")';
+  }
+
+  /**
+   * The last stretch's lag: the picture hangs for a moment while the world goes on, and now and then she is
+   * snapped back to where she was a moment ago, like a bad connection. Both come more often the closer she
+   * is to being taken. The invisible wall stays: being snapped back never lets her past it.
+   */
+  private lagSpikes(dt: number, wild: number): void {
+    const g = this.glitch;
+    const now = performance.now();
+    g.trail.push({ t: now, x: this.player.x, z: this.player.z });
+    while (g.trail.length > 0 && now - g.trail[0]!.t > OOB_GLITCH.rubberBandMs[1] + 200) g.trail.shift();
+    if (wild <= 0) {
+      this.engine.hold = false;
+      return;
+    }
+    if (now >= g.holdUntil) {
+      this.engine.hold = false;
+      if (Math.random() < OOB_GLITCH.hangs * wild * dt) {
+        const [a, b] = OOB_GLITCH.hangMs;
+        g.holdUntil = now + a + Math.random() * (b - a) * wild;
+        this.engine.hold = true;
+      }
+    }
+    if (Math.random() < OOB_GLITCH.rubberBand * wild * dt) {
+      const [a, b] = OOB_GLITCH.rubberBandMs;
+      const back = a + Math.random() * (b - a);
+      const then = g.trail.find((p) => now - p.t <= back);
+      if (then) this.player.teleport(then.x, then.z);
+    }
+  }
+
+  /** One thing's twist: it moves towards a new shape every so often, now in a jerk, now oozing into it. */
+  private warpShape(key: unknown, dt: number, w: number, rest: readonly number[], next: () => number[]): number[] {
+    let s = this.glitch.shapes.get(key);
+    if (!s) {
+      s = { now: [...rest], to: [...rest], wait: 0, snap: false };
+      this.glitch.shapes.set(key, s);
+    }
+    s.wait -= dt;
+    if (s.wait <= 0) {
+      const [a, b] = OOB_GLITCH.shapeEvery;
+      s.wait = (a + Math.random() * (b - a)) / (0.5 + w);
+      s.to = next();
+      s.snap = Math.random() < OOB_GLITCH.snap;
+    }
+    const t = s.snap ? 1 : 1 - Math.exp(-OOB_GLITCH.ease * dt);
+    s.now = s.now.map((v, i) => v + (s.to[i]! - v) * t);
+    return s.now;
+  }
+
+  /**
+   * Lowerspace's sound on the server's clock, and its very end: in the last half second of the silence
+   * the picture cracks (the wildest of the void's breaking) before the server shows her out.
+   */
+  private lowerEnd(): OobLevel {
+    const now = this.session.client.authorityNow();
+    this.lowerSound?.update(now);
+    const { crack } = lowerTimeline(this.lower!.since, this.lower!.walkMs);
+    // The picture tears at its fullest; no hangs or steps back: she is already standing still in the silence.
+    return now >= crack ? { ...NO_OOB, warp: 1 } : NO_OOB;
+  }
+
+  /** Back from the broken space: everything drawn as it is again. */
+  private endGlitch(): void {
+    const g = this.glitch;
+    g.on = false;
+    g.clock = 0;
+    g.shapes.clear();
+    g.room.set(1, 1, 1);
+    this.engine.voidFx.warp = 0;
+    for (const f of g.figures) for (const part of BONE_ORDER) f.smudgePart(part, null);
+    g.figures = [];
+    this.roomView.group.scale.set(1, 1, 1);
+    this.objects.group.scale.set(1, 1, 1);
+    this.melt(0, 0);
+    this.engine.hold = false;
+    g.trail = [];
+  }
+  private readonly glitch = { on: false, clock: 0, seed: 0, holdUntil: 0, trail: [] as { t: number; x: number; z: number }[], room: new THREE.Vector3(1, 1, 1), figures: [] as SpriteCharacterRenderer[], shapes: new Map<unknown, { now: number[]; to: number[]; wait: number; snap: boolean }>() };
+
+  /** The void's dark fog round the Матия (see Engine.voidFx): thick close by her, the far room still lit. */
+  private updateVoidFog(room: RoomDimensions): void {
+    const v = this.engine.voidFx;
+    const o = this.oob;
+    v.dark = o.dark;
+    v.saturation = o.saturation;
+    v.clear = o.fogClear;
+    v.soft = o.fogSoft;
+    v.roomLight = o.roomLight;
+    v.centre.set(this.player.x, this.player.y + this.avatar.height / 2, this.player.z);
+    v.room.set(room.width / 2, room.height, room.depth / 2);
+    // A figure far off has just gone: the camera blinks, the whole picture black for a moment.
+    if (this.shades?.blinking) {
+      v.dark = 1;
+      v.clear = 0;
+      v.soft = 0.001;
+      v.roomLight = 0;
+    }
   }
 
   /** Tells the HUD and the mouse when the camera steps into the eyes or back out. */
@@ -1494,6 +1852,7 @@ export class GameSession {
   }
 
   dispose(): void {
+    if (this.glitch.on) this.endGlitch();
     for (const u of this.unsubs) u();
     this.keys.dispose();
     this.pointer.dispose();
@@ -1511,6 +1870,10 @@ export class GameSession {
     this.walkMarker.material.dispose();
     this.textures.dispose();
     this.cereteel.dispose();
+    this.snocubes?.dispose();
+    this.skyDome?.dispose();
+    this.shades?.dispose();
+    this.lowerSound?.dispose();
     this.engine.dispose();
   }
 }

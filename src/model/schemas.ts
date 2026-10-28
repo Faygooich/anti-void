@@ -74,6 +74,10 @@ export const LIMITS = {
   maxText: 500,
   maxVarName: 40,
   worldCoord: 100,
+  /** A player's position: out in the void past a room's walls a Матия may wander this far (the way to Lowerspace). */
+  voidCoord: 250,
+  /** A player's position on the wire: Lowerspace reaches this far (rooms take only `voidCoord`). */
+  lowerCoord: 5000,
   /** An object's rotation, degrees either way. */
   maxRotation: 1e6,
   maxHitRects: 16,
@@ -94,6 +98,8 @@ const finite = (min: number, max: number) => z.number().min(min).max(max);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
 export const vec2 = z.object({ x: coord, y: coord });
 const vec3 = z.object({ x: coord, y: coord, z: coord });
+const lowerCoord = finite(-LIMITS.lowerCoord, LIMITS.lowerCoord);
+const playerPosition = z.object({ x: lowerCoord, y: lowerCoord, z: lowerCoord });
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const name = z.string().max(NAME_MAX_LENGTH * 2);
 const iso = z.string().max(40);
@@ -816,7 +822,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess(migrateSubst
 })) as unknown as z.ZodType<SubspaceData>;
 
 export const playerStateSchema: z.ZodType<PlayerState> = z.object({
-  position: vec3,
+  position: playerPosition,
   velocity: vec3,
   facing: z.union([z.literal(1), z.literal(-1)]),
   motion: z.enum(['idle', 'walk', 'run', 'jump']),

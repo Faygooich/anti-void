@@ -304,6 +304,47 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const quiet = idle && !menu && !emotesOpen && !editor.active && !musicOpen;
   const status = session.kind === 'server' ? 'online' : signaling;
 
+  const emoteControl = (
+    <div style={{ position: 'relative' }}>
+      {emotePresence.mounted && (
+        <div className={`card menu-pop menu-pop-start ${emotePresence.className}`} style={{ width: 190 }}>
+          <div className="sk-scroll menu-pop-body">
+            {emotes.slice(0, 4).map((e, i) => (
+              <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
+                <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen}>
+        {t('emotes')}
+        <PencilLoop />
+      </Button>
+    </div>
+  );
+
+  // Down in Lowerspace nothing is over the world but the chat (D11, D28): names over heads stay, and
+  // the staff's word to all. Emotes and the camera stay on their keys; a phone keeps its sticks and
+  // the emotes button, having no keys.
+  if (game.lower) {
+    return (
+      <>
+        <WorldLabels stores={game.stores} />
+        <AnnouncementBanner game={game} />
+        <ChatPanel game={game} enabled />
+        {touch && (
+          <>
+            <div className="hud">
+              <div className="hud-br float-in">{emoteControl}</div>
+            </div>
+            <TouchControls game={game} />
+          </>
+        )}
+      </>
+    );
+  }
+
   if (hidden && !editor.active) {
     return (
       <>
@@ -370,23 +411,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
         {!editor.active && !musicOpen && (
           <div className="hud-br float-in">
-            <div style={{ position: 'relative' }}>
-              {emotePresence.mounted && (
-                <div className={`card menu-pop menu-pop-start ${emotePresence.className}`} style={{ width: 190 }}>
-                  <div className="sk-scroll menu-pop-body">
-                    {emotes.slice(0, 4).map((e, i) => (
-                      <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
-                        <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen}>
-                {t('emotes')}
-                <PencilLoop />
-              </Button>
-            </div>
+            {emoteControl}
             <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
               {music.playing && <Icon name="note" />}
               {t('music')}
@@ -646,7 +671,10 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
       if (req?.menu) void app.portalToMenu();
       else if (req) void app.portal(req.handle, req.arrival);
     });
+    // Out at the far end of the void: down to Lowerspace.
+    const offLower = g.stores.lowerspace.subscribe(() => g.stores.lowerspace.get() && void app.toLowerspace());
     return () => {
+      offLower();
       offPortal();
       offStreamer();
       offNotice();

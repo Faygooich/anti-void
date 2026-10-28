@@ -22,7 +22,8 @@ export interface MusicStatus {
   blocked: boolean;
 }
 
-function loadPrefs(): ListenerPrefs {
+/** The listener's own music volume and mute (Lowerspace's sound follows them too). */
+export function loadPrefs(): ListenerPrefs {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<ListenerPrefs> | null;
     if (p && typeof p.volume === 'number') return { volume: Math.min(1, Math.max(0, p.volume)), muted: !!p.muted };
@@ -93,9 +94,19 @@ export class MusicPlayer {
     return this.music.mode === 'one' && Number.isFinite(d) && d > 0 ? pos % d : pos;
   }
 
+  /** Out in the void the room's music fades with the distance: 1 as it is, 0 silent. */
+  private duck = 1;
+
+  setDuck(k: number): void {
+    const next = Math.min(1, Math.max(0, k));
+    if (Math.abs(next - this.duck) < 0.004 && (next === this.duck || (next > 0 && next < 1))) return;
+    this.duck = next;
+    this.applyVolume();
+  }
+
   private applyVolume(): void {
     const p = this.prefs.get();
-    this.audio.volume = p.muted ? 0 : Math.min(1, this.music.volume * p.volume);
+    this.audio.volume = p.muted ? 0 : Math.min(1, this.music.volume * p.volume * this.duck);
   }
 
   private async source(track: MusicTrack): Promise<string | null> {

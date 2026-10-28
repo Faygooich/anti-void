@@ -22,6 +22,7 @@ type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 const LIVE_REFRESH_MS = 15_000;
 
 function placeText(p: AdminPlace, t: T): string {
+  if (p.lower) return t('adminPlaceLower');
   if (p.deleted) return t('adminPlaceDeleted');
   if (p.hidden) return t('adminPlaceHidden');
   return `@${p.handle}`;
