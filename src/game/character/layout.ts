@@ -15,6 +15,8 @@ export interface PartLayout {
   joint: Vec2;
   /** Joint depth towards the viewer relative to the parent's (only an unlocked Матия has one). */
   depth: number;
+  /** Turn at rest, radians (three.js sense: counter-clockwise). */
+  tilt: number;
   /** Horizontal UV flip (own flip XOR mirror). */
   flipX: boolean;
   layer: number;
@@ -54,6 +56,7 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   const ppu = c.pixelsPerUnit;
   const p = c.proportions;
   const parts = {} as Record<BodyPartId, PartLayout>;
+  const shift = {} as Record<BodyPartId, Vec2>;
 
   for (const id of BONE_ORDER) {
     const part = c.parts[id];
@@ -63,16 +66,23 @@ export function computeLayout(c: CharacterData): CharacterLayout {
     const size = p[bone.sizeProp];
     const length = bone.lengthProp ? p[bone.lengthProp] : 1;
     const scale = src.scale;
-    const anchor = mirrored ? { x: 1 - src.anchor.x, y: src.anchor.y } : part.anchor;
+    const placed = mirrored ? { x: 1 - src.anchor.x, y: src.anchor.y } : part.anchor;
+    const pivotOf = mirrored ? src.pivot && { x: 1 - src.pivot.x, y: src.pivot.y } : part.pivot;
+    // The part hangs on its pivot; the joint moves there too, so the picture stays where the anchor put it.
+    const anchor = pivotOf ?? placed;
+    const width = (src.sprite.frameWidth / ppu) * scale * size;
+    const height = (src.sprite.frameHeight / ppu) * scale * size * length;
+    shift[id] = { x: (anchor.x - placed.x) * width, y: (anchor.y - placed.y) * height };
     parts[id] = {
       id,
       visible: part.enabled,
       source: src.id,
-      width: (src.sprite.frameWidth / ppu) * scale * size,
-      height: (src.sprite.frameHeight / ppu) * scale * size * length,
+      width,
+      height,
       anchor,
       joint: { x: 0, y: 0 },
       depth: 0,
+      tilt: (-(part.tilt ?? 0) * Math.PI) / 180,
       flipX: mirrored ? !src.flipX : part.flipX,
       layer: part.layer,
     };
@@ -82,7 +92,7 @@ export function computeLayout(c: CharacterData): CharacterLayout {
     const bone = SKELETON[id];
     const part = parts[id];
     const offset = clampedPartOffset(c, id);
-    const off = { x: offset.x / ppu, y: offset.y / ppu };
+    const off = { x: offset.x / ppu + shift[id].x, y: offset.y / ppu + shift[id].y };
     part.depth = offset.z / ppu;
     if (bone.parent === 'root') {
       part.joint = off;
@@ -102,7 +112,8 @@ export function computeLayout(c: CharacterData): CharacterLayout {
     const l = parts[leg];
     if (l.visible) lowest = Math.min(lowest, l.joint.y - l.anchor.y * l.height);
   }
-  const hipY = -lowest + torso.joint.y;
+  // Only the torso's own offset lifts the body; its pivot's shift is already in the distance to the feet.
+  const hipY = -lowest + torso.joint.y - shift.torso.y;
   const head = parts.head;
   const hat = parts.hat;
   // Headwear worn over the head counts toward the height (name labels stay above it).

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE, ANCHOR_RANGE, UNLOCKED_ANCHOR_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_TILT_MAX, PART_SCALE_RANGE, SHEET_FPS_RANGE, ANCHOR_RANGE, UNLOCKED_ANCHOR_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
 import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
@@ -13,6 +13,7 @@ import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/pri
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { checkSheet, inspectImage } from '../imageValidation';
+import { cropPartImage, turnPartImage, type ImageOpResult } from './imageOps';
 import { useAssetUrl } from '../useAssetUrl';
 
 export type CharacterUpdate = (fn: (c: CharacterData) => CharacterData) => void;
@@ -58,6 +59,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const mirrored = part.mirrorOf !== null;
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opProblem, setOpProblem] = useState<Extract<ImageOpResult, { ok: false }>['reason'] | null>(null);
+  const [turnBy, setTurnBy] = useState(15);
   const thumb = useAssetUrl(assets, part.sprite.assetId);
 
   const setPart = (patch: Partial<BodyPartData>) =>
@@ -109,6 +112,35 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     setSprite({ vertical, frameCount: check.frames });
   };
 
+  /** Turning or cropping writes a new picture; the part keeps its place. */
+  const runOp = async (op: () => Promise<ImageOpResult>) => {
+    setBusy(true);
+    try {
+      const r = await op();
+      if (!r.ok) return setOpProblem(r.reason);
+      setOpProblem(null);
+      setProblem(null);
+      setPart(r.patch);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const opText = (reason: NonNullable<typeof opProblem>): string => {
+    switch (reason) {
+      case 'gif':
+        return t('imageOpGif');
+      case 'empty':
+        return t('imageOpEmpty');
+      case 'nothingToCrop':
+        return t('imageOpNothing');
+      case 'tooLarge':
+        return t('imageTooLarge', { max: MAX_IMAGE_SIDE });
+      case 'unreadable':
+        return t('imageUnreadable');
+    }
+  };
+
   const problemText = (p: UploadProblem): string => {
     switch (p.reason) {
       case 'wrongSize':
@@ -132,6 +164,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const offset = clampedPartOffset(character, partId);
   const scaleRange = open ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
   const anchorRange = open ? UNLOCKED_ANCHOR_RANGE : ANCHOR_RANGE;
+  const pivot = part.pivot ?? part.anchor;
   const px = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} px`;
 
   return (
@@ -219,6 +252,33 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
             </Note>
           )}
 
+          {part.sprite.assetId && (
+            <div className="stack-sm">
+              <span className="h3 field-label">
+                {t('imageEdit')}
+                <InfoTip id={['imageEditHint']} title={t('imageEdit')} />
+              </span>
+              <div className="row-wrap">
+                <Button size="sm" disabled={busy} aria-label={t('turnLeft')} title={t('turnLeft')} onClick={() => void runOp(() => turnPartImage(assets, part, -90))}>
+                  ↺ 90°
+                </Button>
+                <Button size="sm" disabled={busy} aria-label={t('turnRight')} title={t('turnRight')} onClick={() => void runOp(() => turnPartImage(assets, part, 90))}>
+                  ↻ 90°
+                </Button>
+                <Button size="sm" disabled={busy} onClick={() => void runOp(() => cropPartImage(assets, part))}>
+                  {t('cropEmpty')}
+                </Button>
+              </div>
+              <div className="row">
+                <NumberField label={t('turnBy')} value={turnBy} min={-180} max={180} step={1} onChange={setTurnBy} />
+                <Button size="sm" disabled={busy || turnBy === 0} style={{ marginTop: 18 }} onClick={() => void runOp(() => turnPartImage(assets, part, turnBy))}>
+                  {t('turnImage')}
+                </Button>
+              </div>
+              {opProblem && <Note tone={opProblem === 'nothingToCrop' ? 'calm' : 'error'}>{opText(opProblem)}</Note>}
+            </div>
+          )}
+
           {part.sprite.frameCount > 1 && (
             <Slider label={t('fps')} value={part.sprite.fps} min={SHEET_FPS_RANGE.min} max={SHEET_FPS_RANGE.max} step={1} format={(v) => String(v)} onChange={(v) => setSprite({ fps: v })} />
           )}
@@ -245,9 +305,28 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
         {open && <Slider label="Z" value={offset.z} min={-UNLOCKED_OFFSET_PX} max={UNLOCKED_OFFSET_PX} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, z: v } })} />}
       </div>
 
+      <div className="stack-sm">
+        <div className="row">
+          <span className="h3 grow field-label">
+            {t('partRotation')}
+            <InfoTip id={['rotationHint']} title={t('partRotation')} />
+          </span>
+          {(part.pivot || part.tilt) && (
+            <Button size="sm" variant="ghost" onClick={() => setPart({ pivot: undefined, tilt: undefined })}>
+              {t('reset')}
+            </Button>
+          )}
+        </div>
+        {!mirrored && (
+          <>
+            <Slider label={`${t('pivot')} X`} value={pivot.x} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ pivot: { ...pivot, x: v } })} />
+            <Slider label={`${t('pivot')} Y`} value={pivot.y} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ pivot: { ...pivot, y: v } })} />
+          </>
+        )}
+        <Slider label={t('tilt')} value={part.tilt ?? 0} min={-PART_TILT_MAX} max={PART_TILT_MAX} step={1} format={(v) => `${Math.round(v)}°`} onChange={(v) => setPart({ tilt: v })} />
+      </div>
+
       <Section title={t('advanced')}>
-        <Slider label={`${t('anchor')} X`} value={part.anchor.x} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, x: v } })} />
-        <Slider label={`${t('anchor')} Y`} value={part.anchor.y} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, y: v } })} />
         <div className="row">
           <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
         </div>

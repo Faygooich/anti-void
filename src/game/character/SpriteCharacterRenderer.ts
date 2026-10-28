@@ -574,6 +574,11 @@ export class SpriteCharacterRenderer {
     this.wornTop = this.lift.localToWorld(peak).y - this.root.getWorldPosition(new THREE.Vector3()).y;
   }
 
+  /** Where a part turns (its joint), in world space: the editor marks it. */
+  pivotWorld(id: BodyPartId, out = new THREE.Vector3()): THREE.Vector3 {
+    return this.nodes[id].joint.getWorldPosition(out);
+  }
+
   get emote(): EmoteId | null {
     return this.animator.currentEmote;
   }
@@ -615,14 +620,15 @@ export class SpriteCharacterRenderer {
         n[id].mesh.material.needsUpdate = true;
       }
     }
-    n.torso.joint.rotation.z = pose.bodyRot;
+    const P = layout.parts;
+    n.torso.joint.rotation.z = pose.bodyRot + P.torso.tilt;
     n.torso.joint.scale.set(1 / Math.sqrt(Math.max(0.5, pose.squash)), pose.squash, 1);
-    n.head.joint.rotation.z = pose.headRot;
+    n.head.joint.rotation.z = pose.headRot + P.head.tilt;
     n.head.joint.position.y = layout.parts.head.joint.y + pose.headY;
-    n.leftArm.joint.rotation.z = pose.armL;
-    n.rightArm.joint.rotation.z = pose.armR;
-    n.leftLeg.joint.rotation.z = pose.legL;
-    n.rightLeg.joint.rotation.z = pose.legR;
+    n.leftArm.joint.rotation.z = pose.armL + P.leftArm.tilt;
+    n.rightArm.joint.rotation.z = pose.armR + P.rightArm.tilt;
+    n.leftLeg.joint.rotation.z = pose.legL + P.leftLeg.tilt;
+    n.rightLeg.joint.rotation.z = pose.legR + P.rightLeg.tilt;
     this.curve(n.leftArm, pose.armLBend, pose.armLScale);
     this.curve(n.rightArm, pose.armRBend, pose.armRScale);
     this.curve(n.leftLeg, pose.legLBend, pose.legLScale);
@@ -648,9 +654,9 @@ export class SpriteCharacterRenderer {
     const legLayer = (id: BodyPartId, o: number) => (o > 0 ? Math.max(torsoLayer, n[id].layer) + 0.25 : n[id].layer);
     this.placeLayer('leftLeg', legLayer('leftLeg', pose.legLLayer));
     this.placeLayer('rightLeg', legLayer('rightLeg', pose.legRLayer));
-    n.tail.joint.rotation.z = pose.tail;
+    n.tail.joint.rotation.z = pose.tail + P.tail.tilt;
     n.hat.joint.position.set(layout.parts.hat.joint.x + pose.hatX, layout.parts.hat.joint.y + pose.hatY, layout.parts.hat.depth);
-    n.hat.joint.rotation.z = pose.hatRot;
+    n.hat.joint.rotation.z = pose.hatRot + P.hat.tilt;
     // Depth stays unscaled: the layers inside the billboard must keep their order.
     n.hat.joint.scale.set(Math.max(0.001, pose.hatScale), Math.max(0.001, pose.hatScale), 1);
     this.placeLayer('hat', pose.hatLayer < 0 ? Math.min(n.hat.layer, n.head.layer - 0.5) : n.hat.layer);

@@ -11,23 +11,29 @@ import type { CharacterUpdate } from './PartPanel';
 
 const KEYS = Object.keys(PROPORTION_LIMITS) as (keyof CharacterProportions)[];
 
-/** Closing the lock brings proportions, part scales and anchor points back inside the usual limits. */
+const inside = (p: { x: number; y: number }) => ({ x: clamp(p.x, ANCHOR_RANGE.min, ANCHOR_RANGE.max), y: clamp(p.y, ANCHOR_RANGE.min, ANCHOR_RANGE.max) });
+
+/** Closing the lock brings proportions, part scales, anchors and pivots back inside the usual limits. */
 function locked(c: CharacterData): CharacterData {
   const parts = {} as Record<BodyPartId, BodyPartData>;
-  for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) parts[id] = {
+  for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) {
+    parts[id] = {
       ...part,
       scale: clamp(part.scale, PART_SCALE_RANGE.min, PART_SCALE_RANGE.max),
-      anchor: { x: clamp(part.anchor.x, ANCHOR_RANGE.min, ANCHOR_RANGE.max), y: clamp(part.anchor.y, ANCHOR_RANGE.min, ANCHOR_RANGE.max) },
+      anchor: inside(part.anchor),
+      ...(part.pivot ? { pivot: inside(part.pivot) } : {}),
     };
-  const { unlocked: _, ...rest } = c;
-  return { ...rest, parts, proportions: clampProportions(c.proportions) };
+  }
+  const out = { ...c, parts, proportions: clampProportions(c.proportions) };
+  delete out.unlocked;
+  return out;
 }
 
 /**
  * Name + body proportion sliders. Ranges come from config, so nothing can break the body, unless
- * `canUnlock` and the lock is open: then they go as far as the format does.
+ * the lock is open: then they go as far as the format does.
  */
-export function ProportionsPanel(props: { character: CharacterData; update: CharacterUpdate; canUnlock?: boolean }) {
+export function ProportionsPanel(props: { character: CharacterData; update: CharacterUpdate }) {
   const { t } = useI18n();
   const { character, update } = props;
   const open = !!character.unlocked;
@@ -61,18 +67,16 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
           {t('proportions')}
           <InfoTip id="matiaProportions" title={t('proportions')} />
         </span>
-        {(props.canUnlock || open) && (
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-pressed={open}
-            aria-label={open ? t('lockLimits') : t('unlockLimits')}
-            title={open ? t('lockLimits') : t('unlockLimits')}
-            onClick={() => update((c) => (c.unlocked ? locked(c) : { ...c, unlocked: true }))}
-          >
-            <Icon name={open ? 'unlock' : 'lock'} />
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-pressed={open}
+          aria-label={open ? t('lockLimits') : t('unlockLimits')}
+          title={open ? t('lockLimits') : t('unlockLimits')}
+          onClick={() => update((c) => (c.unlocked ? locked(c) : { ...c, unlocked: true }))}
+        >
+          <Icon name={open ? 'unlock' : 'lock'} />
+        </Button>
         <Button size="sm" variant="ghost" onClick={() => update((c) => ({ ...c, proportions: defaultProportions() }))}>
           {t('reset')}
         </Button>

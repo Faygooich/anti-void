@@ -79,14 +79,14 @@ export async function renderPortrait(character: CharacterData, assets: AssetStor
     const headLayout = layout.parts.head;
     const hatLayout = layout.parts.hat;
     const unitsToPixels = w / headLayout.width;
-    const headAnchorX = (head.anchor.x - 0.5) * w;
-    const headAnchorY = (0.5 - head.anchor.y) * h;
+    const headAnchorX = (headLayout.anchor.x - 0.5) * w;
+    const headAnchorY = (0.5 - headLayout.anchor.y) * h;
     const hatJointX = headAnchorX + hatLayout.joint.x * unitsToPixels;
     const hatJointY = headAnchorY - hatLayout.joint.y * unitsToPixels;
     const hatW = hatLayout.width * unitsToPixels;
     const hatH = hatLayout.height * unitsToPixels;
-    const hatX = hatJointX - hat.anchor.x * hatW;
-    const hatY = hatJointY - (1 - hat.anchor.y) * hatH;
+    const hatX = hatJointX - hatLayout.anchor.x * hatW;
+    const hatY = hatJointY - (1 - hatLayout.anchor.y) * hatH;
     if (hatFlipX) {
       ctx.save();
       ctx.translate(hatX + hatW / 2, 0);

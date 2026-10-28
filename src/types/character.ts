@@ -33,6 +33,13 @@ export interface BodyPartData {
    * around this point (an arm pivots at the shoulder, so its anchor is near the top).
    */
   anchor: Vec2;
+  /**
+   * The point the part really turns around in the animations, normalised like `anchor`. Moving it
+   * leaves the picture where it is (the joint moves with it). Absent = the anchor, as before.
+   */
+  pivot?: Vec2;
+  /** Turn of the part at rest, degrees clockwise; the animations play on top of it. */
+  tilt?: number;
   /** Extra joint offset from the parent's attach point, in source px. `z` (towards the viewer) counts only on an unlocked Матия. */
   offset: Vec2 & { z?: number };
   scale: number;
@@ -201,8 +208,7 @@ export interface CharacterData {
   particles?: Partial<Record<string, string>>;
   /**
    * The editor's lock is open: proportions, part scales and offsets (with Z) go past the usual
-   * limits up to what the format holds. Only for the accounts in UNLOCK_USERNAMES, the server
-   * takes it off everyone else's.
+   * limits up to what the format holds.
    */
   unlocked?: boolean;
 }

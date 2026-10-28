@@ -67,7 +67,7 @@ export const UNLOCKED_OFFSET_PX = 2000;
 /** Anchor points: usually inside the picture (0-1), with the lock open up to a picture's width/height beyond it. */
 export const ANCHOR_RANGE = { min: 0, max: 1 } as const;
 export const UNLOCKED_ANCHOR_RANGE = { min: -1, max: 2 } as const;
-/** Accounts that see the lock in the Матия editor. */
-export const UNLOCK_USERNAMES = ['faygooich', 'taisiyatem'];
+/** A part's tilt at rest, degrees either way. */
+export const PART_TILT_MAX = 180;
 export const SHEET_FPS_RANGE = { min: 1, max: 30 } as const;
 export const NAME_MAX_LENGTH = 32;

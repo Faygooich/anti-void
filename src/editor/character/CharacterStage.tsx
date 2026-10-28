@@ -5,7 +5,8 @@ import { Engine } from '../../game/Engine';
 import { TextureCache } from '../../game/rendering/TextureCache';
 import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { CharacterData, EmoteId } from '../../types/character';
+import * as THREE from 'three';
+import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
@@ -30,9 +31,14 @@ export function CharacterStage(props: {
   showDirection?: boolean;
   /** Stand it in a diorama of an ordinary room, so its size reads (the editor). */
   scaleMarks?: boolean;
+  /** Mark where this part turns (the editor's selected part). */
+  pivotOf?: BodyPartId;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
+  const dotRef = useRef<HTMLDivElement>(null);
+  const pivotRef = useRef(props.pivotOf);
+  pivotRef.current = props.pivotOf;
   const rendererRef = useRef<SpriteCharacterRenderer | null>(null);
   const demoRef = useRef(props.demo);
   demoRef.current = props.demo;
@@ -50,6 +56,7 @@ export function CharacterStage(props: {
     const marks = marksOn ? new ScaleMarks() : null;
     if (marks) engine.scene.add(marks.root);
     const focus = new Spring(1, cameraSpring);
+    const at = new THREE.Vector3();
     let facing: 1 | -1 = 1;
     let turnClock = 0;
     engine.add((dt) => {
@@ -68,6 +75,12 @@ export function CharacterStage(props: {
       if (arrow) {
         arrow.dataset.dir = facing === 1 ? 'right' : 'left';
         arrow.style.opacity = demo === 'idle' ? '0' : '1';
+      }
+      const dot = dotRef.current;
+      if (dot && pivotRef.current) {
+        renderer.pivotWorld(pivotRef.current, at).project(engine.camera);
+        dot.style.left = `${((at.x + 1) / 2) * 100}%`;
+        dot.style.top = `${((1 - at.y) / 2) * 100}%`;
       }
       // Frame the whole Матия whatever its height; glide when proportions change. With the size
       // marks the whole room is framed: a small Матия then looks small in it.
@@ -103,6 +116,7 @@ export function CharacterStage(props: {
   return (
     <div className={props.className} style={{ position: 'relative' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
+      {props.pivotOf && <div ref={dotRef} className="pivot-dot" aria-hidden />}
       {props.showDirection && (
         <div ref={arrowRef} className="walk-arrow" aria-hidden>
           <span />

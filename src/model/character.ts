@@ -1,4 +1,4 @@
-import { DEFAULT_PART_SIZES, DEFAULT_PIXELS_PER_UNIT, PROPORTION_LIMITS, UNLOCK_USERNAMES } from '../config/character';
+import { DEFAULT_PART_SIZES, DEFAULT_PIXELS_PER_UNIT, PROPORTION_LIMITS } from '../config/character';
 import type { BodyPartData, BodyPartId, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS } from '../types/character';
 import { newId } from '../utils/random';
@@ -18,18 +18,6 @@ export function clampProportions(p: CharacterProportions): CharacterProportions 
     out[key] = clamp(Number.isFinite(p[key]) ? p[key] : lim.default, lim.min, lim.max);
   }
   return out;
-}
-
-/** Whether this account may open the editor's lock. */
-export function mayUnlock(username: string | null | undefined): boolean {
-  return !!username && UNLOCK_USERNAMES.includes(username.toLowerCase());
-}
-
-/** The Матия as this account may wear it: an open lock only for the accounts allowed one. */
-export function allowedUnlock<C extends Pick<CharacterData, 'unlocked'>>(character: C, username: string | null | undefined): C {
-  if (!character.unlocked || mayUnlock(username)) return character;
-  const { unlocked: _, ...rest } = character;
-  return rest as C;
 }
 
 export function defaultPart(id: BodyPartId): BodyPartData {
