@@ -1,4 +1,4 @@
-import { NAME_MAX_LENGTH, PART_SCALE_RANGE, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS, UNLOCKED_PROPORTION_RANGE } from '../../config/character';
+import { ANCHOR_RANGE, NAME_MAX_LENGTH, PART_SCALE_RANGE, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS, UNLOCKED_PROPORTION_RANGE } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import { clampProportions, defaultProportions } from '../../model/character';
 import type { CharacterProportions } from '../../types/character';
@@ -11,10 +11,14 @@ import type { CharacterUpdate } from './PartPanel';
 
 const KEYS = Object.keys(PROPORTION_LIMITS) as (keyof CharacterProportions)[];
 
-/** Closing the lock brings proportions and part scales back inside the usual limits. */
+/** Closing the lock brings proportions, part scales and anchor points back inside the usual limits. */
 function locked(c: CharacterData): CharacterData {
   const parts = {} as Record<BodyPartId, BodyPartData>;
-  for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) parts[id] = { ...part, scale: clamp(part.scale, PART_SCALE_RANGE.min, PART_SCALE_RANGE.max) };
+  for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) parts[id] = {
+      ...part,
+      scale: clamp(part.scale, PART_SCALE_RANGE.min, PART_SCALE_RANGE.max),
+      anchor: { x: clamp(part.anchor.x, ANCHOR_RANGE.min, ANCHOR_RANGE.max), y: clamp(part.anchor.y, ANCHOR_RANGE.min, ANCHOR_RANGE.max) },
+    };
   const { unlocked: _, ...rest } = c;
   return { ...rest, parts, proportions: clampProportions(c.proportions) };
 }

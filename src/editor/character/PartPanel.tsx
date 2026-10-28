@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
+import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_SCALE_RANGE, SHEET_FPS_RANGE, ANCHOR_RANGE, UNLOCKED_ANCHOR_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
 import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
@@ -131,6 +131,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const offsetLimit = open ? { x: UNLOCKED_OFFSET_PX, y: UNLOCKED_OFFSET_PX } : partOffsetLimit(character, partId);
   const offset = clampedPartOffset(character, partId);
   const scaleRange = open ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
+  const anchorRange = open ? UNLOCKED_ANCHOR_RANGE : ANCHOR_RANGE;
   const px = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} px`;
 
   return (
@@ -245,8 +246,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       </div>
 
       <Section title={t('advanced')}>
-        <Slider label={`${t('anchor')} X`} value={part.anchor.x} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, x: v } })} />
-        <Slider label={`${t('anchor')} Y`} value={part.anchor.y} min={0} max={1} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, y: v } })} />
+        <Slider label={`${t('anchor')} X`} value={part.anchor.x} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, x: v } })} />
+        <Slider label={`${t('anchor')} Y`} value={part.anchor.y} min={anchorRange.min} max={anchorRange.max} step={0.01} onChange={(v) => setPart({ anchor: { ...part.anchor, y: v } })} />
         <div className="row">
           <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
         </div>
