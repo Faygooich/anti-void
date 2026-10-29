@@ -45,6 +45,7 @@ export class MusicPlayer {
   private srcFor = '';
   private reportedEnd = '';
   private generation = 0;
+  private disposed = false;
   private readonly unsubs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly unlock = () => {
@@ -115,6 +116,7 @@ export class MusicPlayer {
   }
 
   private async apply(): Promise<void> {
+    if (this.disposed) return;
     const gen = ++this.generation;
     const m = this.music;
     const track = currentTrack(m);
@@ -126,7 +128,7 @@ export class MusicPlayer {
       return;
     }
     const src = await this.source(track);
-    if (gen !== this.generation) return;
+    if (gen !== this.generation || this.disposed) return;
     if (!src) {
       this.audio.pause();
       this.status.set({ track, playing: false, blocked: false });
@@ -179,6 +181,9 @@ export class MusicPlayer {
   }
 
   dispose(): void {
+    // A pending apply() (waiting for a download or play()) must not start the track afterwards.
+    this.disposed = true;
+    this.generation++;
     for (const u of this.unsubs) u();
     clearInterval(this.timer);
     window.removeEventListener('pointerdown', this.unlock);
