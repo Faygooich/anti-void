@@ -59,6 +59,14 @@ describe('temperaments', () => {
     expect(a.currentEmote).toBe(null);
   });
 
+  it('a jump in place ends a loop emote too (a seat), not only walking', () => {
+    const a = new CharacterAnimator({ ...BUILTIN_PROFILES[0]!, idleEmoteChance: 0 });
+    a.playEmote('sweep');
+    for (let i = 0; i < 60; i++) a.step(1 / 30, idle);
+    a.step(1 / 30, { ...idle, motion: 'jump', grounded: false });
+    expect(a.currentEmote).toBe(null);
+  });
+
   it('the arc IK puts the hand exactly on the face, the hip and the back', () => {
     for (const F of [1, -1]) {
       for (const [limb, target] of [

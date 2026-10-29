@@ -453,7 +453,7 @@ export class CharacterAnimator {
     style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
     const under = this.advanceUnder(dt, moving);
     if (under) under.def.apply(pose, under.ctx);
-    const emote = this.advanceEmote(dt, moving);
+    const emote = this.advanceEmote(dt, moving || !input.grounded);
     // The short one is over: the loop under it is the emote again, where it got to.
     if (!this.emote && this.under) {
       this.emote = { ...this.under, fade: null };
@@ -502,7 +502,7 @@ export class CharacterAnimator {
   }
 
   /** Moves the emote's clock on; what to apply this frame (its weight is `ctx.k`), or null. */
-  private advanceEmote(dt: number, moving: boolean): { def: EmoteDef; k: number; ctx: EmoteCtx } | null {
+  private advanceEmote(dt: number, leaving: boolean): { def: EmoteDef; k: number; ctx: EmoteCtx } | null {
     const pinned = this.pin?.emote;
     if (pinned) {
       if (this.emote?.id !== pinned.id || this.emote.fade !== null) this.emote = { id: pinned.id, t: pinned.t, prevT: pinned.t, fade: null };
@@ -519,7 +519,8 @@ export class CharacterAnimator {
       this.emote = null;
       return null;
     }
-    if (moving && (def.loop || def.still)) this.stopEmote();
+    // Walking or jumping off ends a loop (a seat): a jump in place has no speed, but the feet left the floor.
+    if (leaving && (def.loop || def.still)) this.stopEmote();
     e.prevT = e.t;
     e.t += dt;
     let fadeK = 1;

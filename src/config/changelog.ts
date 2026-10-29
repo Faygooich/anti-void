@@ -36,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Починил «В чч:мм»: правило срабатывало не всегда ровно в свою минуту и могло не сработать, если его перенесли на другое время в тот же день. Теперь срабатывает раз в день в своё время, а «Каждые N секунд» сразу берёт новую паузу, если её поменять.',
         'Действие «Показать изображение» теперь всегда показывает картинку по центру экрана, что бы ни было открыто. И у него появились размер в процентах от самой картинки и сдвиг от центра.',
         'Названия треков в чате теперь можно скрыть: «Настройки → Скрыть названия треков в чате».',
+        'Починил прыжок сидя: раньше Матия взлетала и висела в позе сидения, теперь прыжок сначала поднимает её со стула.',
       ],
     },
     en: {
@@ -55,6 +56,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'I fixed «At hh:mm»: the rule did not always fire exactly in its minute and could miss it if you moved it to another time on the same day. Now it fires once a day at its time, and «Every N seconds» takes a new pause right away when you change it.',
         'The «Show image» action now always puts the picture in the middle of the screen, whatever is open. It also got a size in percent of the picture itself and an offset from the middle.',
         'Track names in the chat can be hidden now: «Settings → Hide track names in the chat».',
+        'Fixed jumping while sitting: Matia used to hang in the sitting pose, now a jump gets her up off the seat first.',
       ],
     },
   },
