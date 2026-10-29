@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { touchUI } from '../../game/input/touch';
 import { streamerMode } from '../../app/streamerMode';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
@@ -158,8 +159,14 @@ export function HomeScreen() {
   const latest = CHANGELOG[0]?.id;
   const tutorial = useStore(tutorialRun);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [newsOpen, setNewsOpen] = useState(() => latest !== undefined && changelogSeen() !== latest);
+  const phone = useStore(touchUI);
+  // On a phone the card would cover the home screen, so a fresh update waits behind the «Что нового» button.
+  const [newsOpen, setNewsOpen] = useState(() => !phone && latest !== undefined && changelogSeen() !== latest);
   const [newsSeen, setNewsSeen] = useState(() => latest === undefined || changelogSeen() === latest);
+  // The tutorial points at things on the home screen: the card must not sit on top of them.
+  useEffect(() => {
+    if (tutorial) setNewsOpen(false);
+  }, [tutorial]);
   const closeNews = () => {
     if (latest) markChangelogSeen(latest);
     setNewsOpen(false);
