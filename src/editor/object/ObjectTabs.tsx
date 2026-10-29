@@ -43,11 +43,12 @@ import { VariablesSection } from './VariablesSection';
 import { WindowSection } from './WindowSection';
 import type { EditorMode } from './editorMode';
 
-export function applyPlacement(obj: SubspaceObject, p: Placement): SubspaceObject {
+export function applyPlacement(obj: SubspaceObject, p: Placement, standUp = false): SubspaceObject {
   // An NPC stands on the floor and nowhere else.
   if (obj.kind === 'npc') return p.kind === 'floor' ? { ...obj, position: { ...obj.position, x: p.x, z: p.z } } : obj;
   // A poster put on the floor lies there (a rug, a hatch); a standing object stands there.
-  if (p.kind === 'floor' && obj.kind === 'wall') return { ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } };
+  // `standUp` is the type switch: the poster becomes a standing object instead.
+  if (p.kind === 'floor' && obj.kind === 'wall' && !standUp) return { ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } };
   if (p.kind === 'wall') {
     const base: WallObject =
       obj.kind === 'wall' ? obj : { ...createWallObject(obj.name, p.wallId, 0, 0), ...pickCommon(obj), id: obj.id };
@@ -494,7 +495,7 @@ export function ObjectTabs(props: {
                 value={obj.kind}
                 onChange={(k) => {
                   if (k === obj.kind) return;
-                  set(applyPlacement(obj, game.suggestPlacement(k)));
+                  set(applyPlacement(obj, game.suggestPlacement(k), k === 'spatial'));
                 }}
                 options={[
                   { value: 'wall', label: t('kind_wall') },
