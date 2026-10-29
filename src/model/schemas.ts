@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { CUSTOM_PARTICLES } from './particles';
-import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS } from '../config/character';
+import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS, REDRAW } from '../config/character';
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
@@ -203,6 +203,7 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   // Files and rows from before the facing setting: the default art looks to the right.
   artFacing: z.enum(['left', 'right']).default('right'),
   particles: z.partialRecord(z.enum(CUSTOM_PARTICLES), assetId).optional(),
+  redraw: z.object({ color: hexColor.optional(), width: finite(REDRAW.width.min, REDRAW.width.max).optional() }).optional(),
   unlocked: z.boolean().optional(),
 });
 

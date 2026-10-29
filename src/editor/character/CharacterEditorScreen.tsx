@@ -31,6 +31,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   );
   const [demo, setDemo] = useState<StageDemo>('idle');
   const [emote, setEmote] = useState<{ id: EmoteId; nonce: number } | null>(null);
+  /** «Проиграть» under «Контур при смене Матии»: a new number plays it again. */
+  const [redraw, setRedraw] = useState(0);
   const [saved, setSaved] = useState(false);
 
   const update = useCallback<CharacterUpdate>((fn) => setCharacter((c) => ({ ...fn(c), modifiedAt: nowIso() })), []);
@@ -74,7 +76,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
               <PartPanel key={partId} character={character} partId={partId} update={update} assets={app.persistence.assets} />
             </div>
           ) : (
-            <ProfileStep character={character} update={update} onEmote={playEmote} assets={app.persistence.assets} />
+            <ProfileStep character={character} update={update} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} assets={app.persistence.assets} />
           )}
         </div>
       </aside>
@@ -90,7 +92,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             <span className={`tiny muted saved-hint ${saved ? 'on' : ''}`}>{t('draftSaved')}</span>
           </div>
         </div>
-        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} showDirection scaleMarks pivotOf={step === 'body' ? partId : undefined} />
+        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} redraw={redraw} showDirection scaleMarks pivotOf={step === 'body' ? partId : undefined} />
         <div className="editor-bottom stack center">
           <Segmented<StageDemo>
             value={demo}
@@ -103,7 +105,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
           />
           {step === 'body' ? (
             <div className="row">
-              <Button variant="ghost" onClick={() => app.openMatias()}>
+              <Button variant="ghost" onClick={() => app.cancelMatiaEditor(props.intent)}>
                 {t('cancel')}
               </Button>
               <Button variant="primary" size="big" onClick={() => setStep('character')}>

@@ -8,10 +8,11 @@ import type { AssetStore } from '../../storage/AssetStore';
 import { Button } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { ParticleSlots } from './ParticleSlots';
+import { RedrawSettings } from './RedrawSettings';
 import type { CharacterUpdate } from './PartPanel';
 
 /** "Какой характер у Матии?" — temperament cards; the live preview shows the choice at once. */
-export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void; assets: AssetStore }) {
+export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void; onRedraw(): void; assets: AssetStore }) {
   const { t, lang } = useI18n();
   const backend = useStore(useApp().backend);
   // Admin-only temperaments are listed for admins only (rooms enforce it too).
@@ -53,6 +54,7 @@ export function ProfileStep(props: { character: CharacterData; update: Character
         </div>
       </div>
       <ParticleSlots character={props.character} update={props.update} assets={props.assets} />
+      <RedrawSettings character={props.character} update={props.update} onPlay={props.onRedraw} />
     </div>
   );
 }

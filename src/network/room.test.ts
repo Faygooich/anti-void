@@ -932,6 +932,20 @@ describe('flood guards', () => {
     authority.close();
   });
 
+  it('a Матия put on mid-game reaches the room with her name, id and pen', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const dresser = connect(authority, known[1]!);
+    await tick();
+    const seen: { id: string; name: string; redraw?: unknown }[] = [];
+    owner.client.events.on('character', (c) => seen.push({ id: c.character.id, name: c.character.name, redraw: c.character.redraw }));
+    const next = { ...createDefaultCharacter('Мятная'), redraw: { color: '#d06a8a', width: 1.8 } };
+    dresser.client.updateCharacter(next);
+    await tick();
+    expect(seen.at(-1)).toEqual({ id: next.id, name: 'Мятная', redraw: { color: '#d06a8a', width: 1.8 } });
+    authority.close();
+  });
+
   it('holds back a flood of character updates but always relays the latest one', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

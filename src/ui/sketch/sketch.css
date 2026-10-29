@@ -340,7 +340,8 @@ html.sketchy {
 .sketchy .hud-br .btn-ghost {
   position: relative;
 }
-.sketchy .hud-br .btn-ghost:hover:not(:disabled) {
+.sketchy .hud-br .btn-ghost:hover:not(:disabled),
+.sketchy .matia-switch-pop .btn-ghost:hover:not(:disabled) {
   background: transparent;
   border-color: transparent;
 }
@@ -587,6 +588,12 @@ html.sketchy {
   width: 25.2px;
   height: 26.2px;
   margin-right: 5.3px;
+  border-radius: 52% 48% 56% 44% / 46% 54% 46% 54%;
+  background: #e8eaf7;
+}
+/* The same pebble on «Ваша Матия» in a game and in its list. */
+.sketchy .hud-your-matia .hud-matia-avatar,
+.sketchy .matia-switch-row .matia-switch-avatar {
   border-radius: 52% 48% 56% 44% / 46% 54% 46% 54%;
   background: #e8eaf7;
 }

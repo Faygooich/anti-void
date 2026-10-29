@@ -13,7 +13,7 @@ const GROUPS: Group[] = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'run', 'jump'] },
   { id: 'act', actions: ['interact', 'dropItem', 'emote1', 'emote2', 'emote3', 'emote4'] },
   { id: 'camera', actions: ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut'] },
-  { id: 'ui', actions: ['chat', 'hideUi'] },
+  { id: 'ui', actions: ['chat', 'hideUi', 'switchMatia'] },
 ];
 /** Only the admin flies, so only the admin sees its key. */
 const ADMIN_GROUP: Group = { id: 'admin', actions: ['flyDown'] };

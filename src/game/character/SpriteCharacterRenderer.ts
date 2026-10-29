@@ -15,6 +15,9 @@ import type { SkyAtlas } from '../lowerspace/spaceGenerator';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
 import { CharacterFx } from './CharacterFx';
+import { RedrawFx, type PartRect } from './RedrawFx';
+import { penLoop, traceOutlines, type Pt } from './silhouette';
+import { redrawStyle } from '../../model/redraw';
 import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
 import { arcPoint, ARM_TIE, armOnTop, computeRig, DEFAULT_RIG, limbLength, type Rig } from './rig';
@@ -53,6 +56,10 @@ const MAX_LAYER = 20;
 const PART_RANKS = (2 * MAX_LAYER + 1) * BONE_ORDER.length;
 /** Rows of the strip an arm or leg is drawn on, so it can curve smoothly. */
 const LIMB_ROWS = 12;
+/** Height of the mask the «Перерисовка» outline is traced on, px. */
+const OUTLINE_MASK = 150;
+/** The order the «Перерисовка» pen goes round the parts. */
+const REDRAW_ORDER: readonly BodyPartId[] = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'];
 const LIMBS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
 
 /**
@@ -128,6 +135,10 @@ export class SpriteCharacterRenderer {
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
   private readonly fx = new CharacterFx();
+  /** «Перерисовка», made the first time a Матия is drawn in (it needs a canvas). */
+  private redraw: RedrawFx | null = null;
+  /** Where the outline's mask is drawn (made once). */
+  private outlineCanvas: HTMLCanvasElement | null = null;
   /** The owner's particle pictures, held while this character shows them. */
   private particleImages = new Map<ParticleKey, { assetId: string; texture: SpriteTexture }>();
   /** Cuts the figure at the floor while an emote sinks it below (stairs down, diving). */
@@ -233,8 +244,121 @@ export class SpriteCharacterRenderer {
     this.root.scale.setScalar(k);
   }
 
-  /** Rebuilds after any edit; unchanged textures are kept. */
+  /** Rebuilds after any edit; unchanged textures are kept. A «Перерисовка» under way is dropped. */
   setCharacter(character: CharacterData): void {
+    this.redraw?.cancel();
+    this.apply(character);
+  }
+
+  /**
+   * Puts another Матия on with «Перерисовка»: the pen scribbles this one out, then sketches the new
+   * one part by part in the new one's own pen. `instant`: just put her on. A new call while one is
+   * drawing finishes that one first.
+   */
+  redrawInto(next: CharacterData, opts: { instant?: boolean } = {}): void {
+    if (opts.instant || typeof document === 'undefined') {
+      this.setCharacter(next);
+      return;
+    }
+    if (!this.redraw) {
+      this.redraw = new RedrawFx();
+      this.lift.add(this.redraw.mesh);
+    }
+    this.redraw.finish();
+    this.redraw.start(
+      { rects: () => this.partRects(), outline: () => this.outline(), unit: () => this.character.proportions.height, setAlpha: (a) => this.setOpacity(a), swap: () => this.apply(next) },
+      redrawStyle(next),
+    );
+  }
+
+  /** «Перерисовка» is drawing. */
+  get redrawing(): boolean {
+    return this.redraw?.active ?? false;
+  }
+
+  /** Each shown part as a box in the figure's plane (where the pen draws) times her height setting, head first; `z` in the plane's own units. */
+  private partRects(): (PartRect & { z: number })[] {
+    this.root.updateMatrixWorld(true);
+    const out: (PartRect & { z: number })[] = [];
+    const p = this.tmp;
+    for (const id of REDRAW_ORDER) {
+      const mesh = this.nodes[id].mesh;
+      if (!mesh.visible) continue;
+      mesh.geometry.computeBoundingBox();
+      const b = mesh.geometry.boundingBox;
+      if (!b || b.isEmpty()) continue;
+      const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, z: -Infinity };
+      for (const x of [b.min.x, b.max.x])
+        for (const y of [b.min.y, b.max.y]) {
+          this.lift.worldToLocal(mesh.localToWorld(p.set(x, y, 0)));
+          r.x0 = Math.min(r.x0, p.x);
+          r.x1 = Math.max(r.x1, p.x);
+          r.y0 = Math.min(r.y0, p.y);
+          r.y1 = Math.max(r.y1, p.y);
+          r.z = Math.max(r.z, p.z);
+        }
+      const u = this.character.proportions.height;
+      if (r.x1 - r.x0 > 1e-4 && r.y1 - r.y0 > 1e-4) out.push({ x0: r.x0 * u, y0: r.y0 * u, x1: r.x1 * u, y1: r.y1 * u, z: r.z });
+    }
+    return out;
+  }
+
+  /**
+   * The whole figure's outline, her parts merged, in the units of partRects: each shown part's
+   * picture (its frame, as posed now) is laid into a small mask, and the mask's edge traced.
+   */
+  private outline(): Pt[][] {
+    const rects = this.partRects();
+    if (!rects.length) return [];
+    const u = this.character.proportions.height;
+    const pad = 3;
+    const bx0 = Math.min(...rects.map((r) => r.x0));
+    const bx1 = Math.max(...rects.map((r) => r.x1));
+    const by0 = Math.min(...rects.map((r) => r.y0));
+    const by1 = Math.max(...rects.map((r) => r.y1));
+    const scale = OUTLINE_MASK / Math.max(1e-4, by1 - by0);
+    const W = Math.ceil((bx1 - bx0) * scale) + pad * 2;
+    const H = OUTLINE_MASK + pad * 2;
+    const canvas = (this.outlineCanvas ??= document.createElement('canvas'));
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    g.clearRect(0, 0, W, H);
+    const toMask = (p: THREE.Vector3): Pt => [(p.x * u - bx0) * scale + pad, (by1 - p.y * u) * scale + pad];
+    const p = this.tmp;
+    for (const id of REDRAW_ORDER) {
+      const mesh = this.nodes[id].mesh;
+      if (!mesh.visible) continue;
+      const geo = mesh.geometry;
+      const pos = geo.getAttribute('position');
+      const uv = geo.getAttribute('uv');
+      const index = geo.getIndex();
+      const map = mesh.material.map;
+      const img = drawableOf(map?.image);
+      const drawable = !!img;
+      const corner = (i: number) => toMask(this.lift.worldToLocal(mesh.localToWorld(p.set(pos.getX(i), pos.getY(i), 0))));
+      const source = (i: number): Pt => [uv.getX(i) * img!.width, (map!.flipY ? 1 - uv.getY(i) : uv.getY(i)) * img!.height];
+      const count = index ? index.count : pos.count;
+      for (let k = 0; k + 2 < count; k += 3) {
+        const tri = [0, 1, 2].map((j) => (index ? index.getX(k + j) : k + j));
+        const dst = tri.map(corner);
+        if (drawable) drawTriangle(g, img!.source, tri.map(source), dst);
+        else {
+          g.beginPath();
+          g.moveTo(...dst[0]!);
+          g.lineTo(...dst[1]!);
+          g.lineTo(...dst[2]!);
+          g.fill();
+        }
+      }
+    }
+    const data = g.getImageData(0, 0, W, H).data;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3]! > 110 ? 1 : 0;
+    return traceOutlines(mask, W, H, 20).map((loop) => penLoop(loop, 2).map(([x, y]): Pt => [(x - pad) / scale + bx0, by1 - (y - pad) / scale]));
+  }
+
+  private apply(character: CharacterData): void {
     this.character = character;
     this.layoutCache = computeLayout(character);
     this.animator.setProfile(this.profileOverride ?? resolveProfile(character));
@@ -613,6 +737,7 @@ export class SpriteCharacterRenderer {
     this.updateFrames(pose.frameState);
     for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
     this.fx.update(dt);
+    this.redraw?.update(dt);
     const fade = Math.max(0, 1 - input.lift / 2);
     this.shadow.material.opacity = RENDER.contactShadowOpacity * fade;
   }
@@ -722,10 +847,71 @@ export class SpriteCharacterRenderer {
     }
     this.setHeldItem(undefined);
     this.fx.dispose();
+    this.redraw?.dispose();
     for (const held of this.particleImages.values()) held.texture.release();
     this.particleImages.clear();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
     this.root.removeFromParent();
   }
+}
+
+/** Smoothed pictures keep their pixels as ImageData; the outline draws them from a canvas, made once. */
+const imageDataCanvases = new WeakMap<ImageData, HTMLCanvasElement>();
+
+/** A part's picture as something a 2D canvas can draw, with its size; null when it is not one. */
+function drawableOf(image: unknown): { source: CanvasImageSource; width: number; height: number } | null {
+  if (typeof ImageData !== 'undefined' && image instanceof ImageData) {
+    let c = imageDataCanvases.get(image);
+    if (!c) {
+      c = document.createElement('canvas');
+      c.width = image.width;
+      c.height = image.height;
+      c.getContext('2d')!.putImageData(image, 0, 0);
+      imageDataCanvases.set(image, c);
+    }
+    return { source: c, width: image.width, height: image.height };
+  }
+  const ok =
+    (typeof HTMLImageElement !== 'undefined' && image instanceof HTMLImageElement && image.naturalWidth > 0) ||
+    (typeof HTMLCanvasElement !== 'undefined' && image instanceof HTMLCanvasElement) ||
+    (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) ||
+    (typeof OffscreenCanvas !== 'undefined' && image instanceof OffscreenCanvas);
+  if (!ok) return null;
+  const s = image as HTMLCanvasElement;
+  return s.width > 0 && s.height > 0 ? { source: s, width: s.width, height: s.height } : null;
+}
+
+/**
+ * One triangle of a picture laid onto the canvas: `src` corners in the picture's pixels go to `dst`.
+ * Clipped a hair wider than the triangle, so the triangles of a part leave no seams between them.
+ */
+function drawTriangle(g: CanvasRenderingContext2D, img: CanvasImageSource, src: Pt[], dst: Pt[]): void {
+  const [s0, s1, s2] = src as [Pt, Pt, Pt];
+  const [d0, d1, d2] = dst as [Pt, Pt, Pt];
+  const den = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
+  if (Math.abs(den) < 1e-9) return;
+  // The affine map taking the source triangle onto the destination one.
+  const a = ((d1[0] - d0[0]) * (s2[1] - s0[1]) - (d2[0] - d0[0]) * (s1[1] - s0[1])) / den;
+  const c = ((d2[0] - d0[0]) * (s1[0] - s0[0]) - (d1[0] - d0[0]) * (s2[0] - s0[0])) / den;
+  const b = ((d1[1] - d0[1]) * (s2[1] - s0[1]) - (d2[1] - d0[1]) * (s1[1] - s0[1])) / den;
+  const d = ((d2[1] - d0[1]) * (s1[0] - s0[0]) - (d1[1] - d0[1]) * (s2[0] - s0[0])) / den;
+  const e = d0[0] - a * s0[0] - c * s0[1];
+  const f = d0[1] - b * s0[0] - d * s0[1];
+  const cx = (d0[0] + d1[0] + d2[0]) / 3;
+  const cy = (d0[1] + d1[1] + d2[1]) / 3;
+  const grow = (q: Pt): Pt => {
+    const len = Math.hypot(q[0] - cx, q[1] - cy) || 1;
+    return [q[0] + ((q[0] - cx) / len) * 0.8, q[1] + ((q[1] - cy) / len) * 0.8];
+  };
+  g.save();
+  g.beginPath();
+  g.moveTo(...grow(d0));
+  g.lineTo(...grow(d1));
+  g.lineTo(...grow(d2));
+  g.closePath();
+  g.clip();
+  g.setTransform(a, b, c, d, e, f);
+  g.drawImage(img, 0, 0);
+  g.restore();
 }

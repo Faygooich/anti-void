@@ -22,6 +22,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     ru: {
       title: 'Значки и 3D',
       paragraphs: [
+        'Теперь Матию можно сменить прямо в игре, не выходя из сабспейса, как в Pony Town: жмёшь на плашку «Ваша Матия» слева сверху (или M) и выбираешь из своих. Там же её можно изменить или сделать новую, и после сохранения тебя вернёт в ту же комнату.',
+        'При смене старую Матию зачёркивает перо, а новую обводит по контуру, это видят все в комнате. Цвет и толщину контура можно поменять в редакторе Матии, на шаге с характером.',
         'Переделал значки. Теперь это настоящие значки-пины, как на рюкзаке или шоппере: они висят на своей плашке в шапке профиля, немного вразнобой, и их можно покрутить мышкой или пальцем.',
         'В редакторе профиля значки можно расставить как хочешь, повернуть и убрать лишние в «Все значки». По клику на значок видно, когда он получен и у скольких игроков он есть.',
         'Каждый новый значок вручается с небольшой сценой посередине экрана, а потом сам прилетает тебе в профиль.',
@@ -45,6 +47,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: {
       title: 'Badges and 3D',
       paragraphs: [
+        'Now you can change your Matia right in the game without leaving the subspace, like in Pony Town: click the «Your Matia» chip in the top left (or press M) and pick one of yours. From there you can also edit her or make a new one, and after saving you land back in the same room.',
+        'On the change a pen crosses out the old Matia and outlines the new one, and everyone in the room sees it. The colour and thickness of the outline can be changed in the Matia editor, on the temperament step.',
         'I redid badges. They are real pins now, like on a backpack or a tote bag: they hang on their own plate in the profile header, a bit messy, and you can tilt them with the mouse or a finger.',
         'In the profile editor you can arrange them however you like, turn them and put the extra ones away in «All badges». Clicking a badge shows when you got it and how many players have it.',
         'Every new badge comes with a little award scene in the middle of the screen, then flies into your profile by itself.',

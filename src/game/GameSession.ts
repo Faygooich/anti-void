@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { NET } from '../config/net';
 import { MOVEMENT } from '../config/player';
 import { CAMERA, FIRST_PERSON } from '../config/render';
-import { resolveProfile } from '../model/profiles';
+import { allowedCharacter, resolveProfile } from '../model/profiles';
+import { REDRAW } from '../config/character';
 import { normalizeHandle } from '../model/handle';
 import { groupAnchor, groupOf, groupsOf } from '../model/groups';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
@@ -192,6 +193,8 @@ export class GameSession {
   private selfUsername = '';
   /** The site admin: chat commands and the modes they switch on. */
   private admin = false;
+  /** When the last Матия was put on (performance.now), for REDRAW.cooldownMs. */
+  private lastPutOn = -Infinity;
   /** Streamer mode on for the admin: command lines are swallowed instead of reaching the chat. */
   private hushCommands = false;
   /** Invisibility as the chat last reported it (a note only when it actually changes). */
@@ -1844,11 +1847,24 @@ export class GameSession {
     this.session.client.createObject(createGuestbookObject(name, p.x, p.z));
   }
 
-  setCharacter(character: CharacterData): void {
-    this.character = character;
-    this.avatar.setCharacter(character);
-    this.session.client.updateCharacter(character);
+  /**
+   * Puts another Матия on in the middle of the game: the room sees «Перерисовка» (the same Матия
+   * edited is just updated). False when it is too soon after the last one.
+   */
+  putOn(character: CharacterData): boolean {
+    const now = performance.now();
+    if (now - this.lastPutOn < REDRAW.cooldownMs) return false;
+    this.lastPutOn = now;
+    // The room swaps an admin-only temperament for everyone else; so does her own screen.
+    const shown = allowedCharacter(character, this.admin);
+    const other = shown.id !== this.character.id;
+    this.character = shown;
+    this.avatar.stopEmote();
+    if (other) this.avatar.redrawInto(shown, { instant: prefersReducedMotion() });
+    else this.avatar.setCharacter(shown);
+    this.session.client.updateCharacter(shown);
     this.refreshPlayers();
+    return true;
   }
 
   dispose(): void {

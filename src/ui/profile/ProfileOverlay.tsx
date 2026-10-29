@@ -9,7 +9,7 @@ import { useI18n } from '../../i18n';
 import { BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { AtLink, MentionText } from '../links/AtLink';
-import { resolveProfile } from '../../model/profiles';
+import { temperamentName } from '../../model/profiles';
 import type { CharacterData } from '../../types/character';
 import { MatiaStage } from './MatiaStage';
 import { spriteSourcePart } from '../../model/character';
@@ -1311,10 +1311,7 @@ function RoomCard(
 }
 
 /** A temperament's name for a Матия, in the page's language. */
-function temperName(character: CharacterData, lang: 'ru' | 'en'): string {
-  const p = resolveProfile(character) as { name?: { ru?: string; en?: string } | string };
-  return typeof p.name === 'string' ? p.name : (p.name?.[lang] ?? p.name?.ru ?? '');
-}
+const temperName = temperamentName;
 
 /**
  * «Мои Матии»: the chosen Матии together on a live stage, and under each of them its name, its

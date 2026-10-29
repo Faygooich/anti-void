@@ -511,6 +511,40 @@ export class AppController {
     await this.api.setActiveMatia(id).catch((e) => this.fail(e));
   }
 
+  /**
+   * Another Матия from the list, in the middle of a game: she is put on at once (the room sees
+   * «Перерисовка») and stays chosen for next time. Outside a game it is just choosing her.
+   */
+  async switchMatia(id: string): Promise<void> {
+    const found = this.matias.get().find((m) => m.id === id);
+    if (!found || found.id === this.character.get()?.id) return;
+    if (this.game && !this.game.putOn(found)) return;
+    await this.chooseMatia(id);
+  }
+
+  /**
+   * «Изменить...» / «Новая...» under «Ваша Матия» in a game: out to the Матия editor (`id`, or a
+   * new one for null), and back into this same subspace once she is saved, or the editor cancelled.
+   */
+  editMatiaFromGame(id: string | null): void {
+    const s = this.screen.get();
+    if (s.name !== 'game') return;
+    const room = s.session.client.room.get();
+    const target = room.handle || room.id;
+    const intent: Intent = { kind: 'enter', target, password: this.roomPasswords.get(room.handle) ?? null };
+    this.stopRejoin();
+    this.persistence.flush();
+    s.session.close();
+    if (id) this.editMatia(id, intent);
+    else this.createMatia(intent);
+  }
+
+  /** The Матия editor's «Отмена»: back where the editor was opened from (a subspace, or «Мои Матии»). */
+  cancelMatiaEditor(intent: Intent): void {
+    if (intent.kind === 'enter') this.proceed(intent);
+    else this.openMatias();
+  }
+
   /** A fresh Матия, or an existing one (its id is kept, so saving updates it in place). */
   createMatia(intent: Intent = { kind: 'matias' }): void {
     this.screen.set({ name: 'editor', intent, character: createDefaultCharacter(this.defaultName), editor: null });

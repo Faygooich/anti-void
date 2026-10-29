@@ -185,6 +185,14 @@ export interface AnimationProfile {
   style?: MotionStyleId;
 }
 
+/** The owner's look for the pen that draws the Матия in; missing fields take the defaults. */
+export interface RedrawStyle {
+  /** `#rrggbb`. */
+  color?: string;
+  /** Thickness against the usual line: 1 = usual (REDRAW.width range). */
+  width?: number;
+}
+
 export interface CharacterData {
   id: string;
   name: string;
@@ -206,6 +214,8 @@ export interface CharacterData {
    * by the particle ("z", "♥", "ring"…). Absent or missing a key: the drawn default.
    */
   particles?: Partial<Record<string, string>>;
+  /** How the pen draws this Матия in when she is put on in a game («Перерисовка»). Absent: ink, mid. */
+  redraw?: RedrawStyle;
   /**
    * The editor's lock is open: proportions, part scales and offsets (with Z) go past the usual
    * limits up to what the format holds.

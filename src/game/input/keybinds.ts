@@ -24,6 +24,7 @@ export const KEY_ACTIONS = [
   'chat',
   'playerList',
   'hideUi',
+  'switchMatia',
   'flyDown',
 ] as const;
 
@@ -53,6 +54,7 @@ export const DEFAULT_BINDS: KeyBinds = {
   chat: ['Slash', 'NumpadDivide'],
   playerList: ['Tab', null],
   hideUi: ['F1', null],
+  switchMatia: ['KeyM', null],
   flyDown: ['KeyQ', null],
 };
 

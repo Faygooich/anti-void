@@ -2832,7 +2832,6 @@ html:not(.touch) .whats-new {
 .touch .hud {
   z-index: 2;
 }
-.touch .hud-your-matia,
 .touch .hud .kbd,
 .touch .chat-open .kbd {
   display: none;
@@ -2841,6 +2840,11 @@ html:not(.touch) .whats-new {
   top: max(10px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
   gap: 4px;
+  /* «Ваша Матия» and the room's chip side by side: the chat starts right under them. */
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 58vw;
 }
 .touch .hud-tr {
   top: max(10px, env(safe-area-inset-top));
@@ -3660,4 +3664,33 @@ select.input.input-compact {
 .guide-body code,
 .guide-row code {
   font-size: var(--text-xs);
+}
+
+/* «Ваша Матия» in a game: a button with her avatar; under it, the player's Матии to put on. */
+.hud-your-matia .hud-matia-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+}
+.matia-switch-pop {
+  left: 0;
+  right: auto;
+  width: 240px;
+  max-width: calc(100vw - 24px);
+}
+.world-row.matia-switch-row {
+  gap: 10px;
+  padding: 6px 10px 6px 7px;
+}
+.matia-switch-row .matia-switch-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+}
+.matia-switch-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }

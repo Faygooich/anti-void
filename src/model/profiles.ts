@@ -45,3 +45,9 @@ export function allowedCharacter<C extends Pick<CharacterData, 'profileId' | 'cu
   if (admin || !usesAdminProfile(character)) return character;
   return { ...character, profileId: DEFAULT_PROFILE_ID, customProfile: null };
 }
+
+/** A Матия's temperament name, in the page's language. */
+export function temperamentName(character: Pick<CharacterData, 'profileId' | 'customProfile'>, lang: 'ru' | 'en'): string {
+  const p = resolveProfile(character) as { name?: { ru?: string; en?: string } | string };
+  return typeof p.name === 'string' ? p.name : (p.name?.[lang] ?? p.name?.ru ?? '');
+}

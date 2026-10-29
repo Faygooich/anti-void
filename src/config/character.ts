@@ -71,3 +71,15 @@ export const UNLOCKED_ANCHOR_RANGE = { min: -1, max: 2 } as const;
 export const PART_TILT_MAX = 180;
 export const SHEET_FPS_RANGE = { min: 1, max: 30 } as const;
 export const NAME_MAX_LENGTH = 32;
+
+/** «Перерисовка»: the pen that crosses out the old Матия and sketches the new one in. */
+export const REDRAW = {
+  /** The template's ink. */
+  defaultColor: '#2c2a27',
+  /** The owner's thickness slider: times the usual line. */
+  width: { min: 0.5, max: 2, step: 0.1, default: 1 },
+  /** The usual line, as a share of the figure's height. */
+  lineShare: 0.016,
+  /** A new Матия no sooner than this after the last one, ms. */
+  cooldownMs: 1000,
+} as const;

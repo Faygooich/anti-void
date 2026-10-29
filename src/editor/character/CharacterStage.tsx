@@ -26,6 +26,8 @@ export function CharacterStage(props: {
   assets: AssetStore;
   demo: StageDemo;
   emote: { id: EmoteId; nonce: number } | null;
+  /** Changes to play «Перерисовка» of the Матия into herself (0: never yet). */
+  redraw?: number;
   className?: string;
   /** Show an arrow for the direction the Матия is walking (the editor's facing check). */
   showDirection?: boolean;
@@ -112,6 +114,10 @@ export function CharacterStage(props: {
   useEffect(() => {
     if (props.emote) rendererRef.current?.playEmote(props.emote.id);
   }, [props.emote]);
+
+  useEffect(() => {
+    if (props.redraw && rendererRef.current) rendererRef.current.redrawInto(rendererRef.current.data);
+  }, [props.redraw]);
 
   return (
     <div className={props.className} style={{ position: 'relative' }}>

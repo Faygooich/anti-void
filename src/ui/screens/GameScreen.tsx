@@ -34,6 +34,7 @@ import { AnnouncementBanner } from './game/AnnouncementBanner';
 import { ChatPanel } from './game/ChatPanel';
 import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
+import { MatiaSwitch } from './game/MatiaSwitch';
 import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
 import { PromptPanel } from './game/PromptPanel';
@@ -207,7 +208,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const mapOn = useStore(signalMapOn);
   const asGuest = useStore(client.asGuest);
   const isOwner = canManage(role);
-  const emotes = resolveProfile(props.character).emotes;
+  // The Матия put on in this game (the list under «Ваша Матия» changes her without a new session).
+  const character = useStore(app.character) ?? props.character;
+  const emotes = resolveProfile(character).emotes;
 
   useEffect(() => {
     setIdle(false);
@@ -413,9 +416,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {!editor.active && <PlayerTabList game={game} />}
       <div className="hud" data-idle={quiet} data-dark={roomDark || undefined} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
         <div className="hud-tl float-in">
-          <div className="chip hud-your-matia">
-            <span className="muted">{t('yourMatia')}:</span> <strong className="matia-name" style={{ fontWeight: 500 }}>{props.character.name}</strong>
-          </div>
+          <MatiaSwitch fallback={character} />
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
           {adminModes.length > 0 && (
             <div className="chip">
@@ -573,7 +574,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {firstPerson && pointerLocked && <div className="crosshair" aria-hidden />}
       {touch && !editor.active && !musicOpen && <TouchControls game={game} />}
 
-      <PromptPanel client={client} assets={app.persistence.assets} character={props.character} />
+      <PromptPanel client={client} assets={app.persistence.assets} character={character} />
       {!editor.active && <HudPanels huds={game.stores.huds} />}
       {!editor.active && <BoardCard game={game} assets={app.persistence.assets} />}
       <AchievementCards game={game} assets={app.persistence.assets} />
@@ -582,7 +583,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && <VarDefsDialog game={game} />}
       {canEdit && <VarsGuideDialog />}
       {canEdit && <AchievementsDialog game={game} assets={app.persistence.assets} />}
-      {canEdit && <WindowLookDialog game={game} assets={app.persistence.assets} character={props.character} />}
+      {canEdit && <WindowLookDialog game={game} assets={app.persistence.assets} character={character} />}
       {canEdit && asGuest && !editor.active && (
         <div className="guest-mode-pill hint-pill float-in">
           <span className="tiny">{t('guestModeOn')}</span>
