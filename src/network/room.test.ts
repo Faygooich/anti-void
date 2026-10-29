@@ -800,7 +800,7 @@ describe('chat, hospitality, staff and guestbooks', () => {
     expect(fake.errors).toEqual(['notAllowed']);
   });
 
-  it('guestbook: off by default, one entry per ten minutes, the author or the owner deletes', async () => {
+  it('guestbook: on in a new room, off when the owner turns it off, one entry per ten minutes, the author or the owner deletes', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);
     const guest = connect(authority, known[1]!);
@@ -810,13 +810,15 @@ describe('chat, hospitality, staff and guestbooks', () => {
     const draft = { text: 'Уютно!', portrait: null, drawing: null, link: 'my_room' };
     guest.client.postGuestbook(draft);
     await tick();
-    owner.client.updateSettings({ guestbookEnabled: true });
+    owner.client.updateSettings({ guestbookEnabled: false });
     await tick();
-    guest.client.postGuestbook(draft);
+    guest.client.postGuestbook({ ...draft, text: 'выключено' });
+    await tick();
+    owner.client.updateSettings({ guestbookEnabled: true });
     await tick();
     guest.client.postGuestbook({ ...draft, text: 'ещё раз' });
     await tick();
-    expect(results).toEqual(['guestbookOff', null, 'tooFast']);
+    expect(results).toEqual([null, 'guestbookOff', 'tooFast']);
 
     let book: GuestbookEntry[] = [];
     owner.client.events.on('guestbook', (g) => (book = g.entries));

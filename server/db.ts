@@ -1685,8 +1685,8 @@ export class AppDatabase {
     try {
       this
         .stmt(
-          `INSERT INTO subspaces(id, handle, owner_id, name, data, version, access, password, object_count, created_at, modified_at)
-           VALUES (?, ?, ?, ?, ?, 0, 'link', NULL, ?, ?, ?)`,
+          `INSERT INTO subspaces(id, handle, owner_id, name, data, version, access, password, guestbook_enabled, object_count, created_at, modified_at)
+           VALUES (?, ?, ?, ?, ?, 0, 'link', NULL, 1, ?, ?, ?)`,
         )
         .run(subspace.id, handle, ownerId, subspace.name, JSON.stringify(subspace), subspace.objects.length, t, t);
     } catch {

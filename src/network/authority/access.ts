@@ -26,7 +26,7 @@ export interface AccessRecord {
 export type Admission = { ok: true; role: PlayerRole } | { ok: false; code: ErrorCode };
 
 export function defaultAccess(ownerId: string): AccessRecord {
-  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: false, whitelist: [], editors: [], bans: [], mutes: [], crew: [] };
+  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: true, whitelist: [], editors: [], bans: [], mutes: [], crew: [] };
 }
 
 /** Rows saved before a field existed get its default. */

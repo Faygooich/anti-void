@@ -266,6 +266,17 @@ describe('leaderboards and achievements', () => {
     db.close();
   });
 
+  it('a new room opens with the guestbook on, a room saved with it off keeps it off', async () => {
+    const db = new AppDatabase(':memory:');
+    const owner = (await db.createUser('owner', 'secret-pass'))!;
+    const fresh = db.createSubspace(owner.id, 'fresh', createEmptySubspace('Новая'))!;
+    expect(db.loadSubspace(fresh.id)!.accessRecord.guestbookEnabled).toBe(true);
+    const access = db.loadSubspace(fresh.id)!.accessRecord;
+    db.saveAccess(fresh.id, 'Новая', { ...access, guestbookEnabled: false });
+    expect(db.loadSubspace(fresh.id)!.accessRecord.guestbookEnabled).toBe(false);
+    db.close();
+  });
+
   it('an achievement is kept once, survives its room, and its badge is kept from the clean-up', async () => {
     const db = new AppDatabase(':memory:');
     const u = (await db.createUser('masha', 'secret-pass'))!;
