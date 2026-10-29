@@ -225,6 +225,8 @@ export function HomeScreen() {
           {t('whatsNew')}
         </Button>
       )}
+      {/* Before the card: on a phone a long card may reach the bottom, and then it covers the corner, not the other way round. */}
+      <SupportCorner />
       <WhatsNew open={newsOpen} onClose={closeNews} />
       {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
 
@@ -310,12 +312,34 @@ function NickMenu(props: { username: string }) {
   );
 }
 
+const TELEGRAM_URL = 'https://t.me/cereteel';
+const DONATE_URL = 'https://boosty.to/fagooich';
+
 /** Where the author can be found: Telegram, TikTok and the donation page, each in a new tab. */
 const CONTACTS = [
-  { label: 'contactsTelegram', url: 'https://t.me/cereteel' },
+  { label: 'contactsTelegram', url: TELEGRAM_URL },
   { label: 'contactsTikTok', url: 'https://www.tiktok.com/@anti_void.ru/' },
-  { label: 'contactsDonate', url: 'https://boosty.to/fagooich' },
+  { label: 'contactsDonate', url: DONATE_URL },
 ] as const;
+
+/** The game's Telegram and the donation page, signed in the bottom-right corner like a note at the foot of a page; on a phone only the icons. */
+function SupportCorner() {
+  const { t } = useI18n();
+  const links = [
+    { label: t('homeTelegram'), url: TELEGRAM_URL, icon: 'plane' },
+    { label: t('homeDonate'), url: DONATE_URL, icon: 'heart' },
+  ] as const;
+  return (
+    <nav className="support-corner float-in" aria-label={t('contacts')}>
+      {links.map((l) => (
+        <a key={l.url} className="support-link" href={l.url} target="_blank" rel="noopener noreferrer" aria-label={l.label} title={l.label}>
+          <Icon name={l.icon} className={`support-icon support-${l.icon}`} />
+          <span className="support-label">{l.label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
 
 /** «Поддержка» (a note to the staff) is for signed-in players only. */
 function ContactsMenu(props: { signedIn: boolean }) {

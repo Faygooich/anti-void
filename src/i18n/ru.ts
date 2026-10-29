@@ -1260,6 +1260,8 @@ export const ru = {
   contactsTelegram: 'Telegram',
   contactsTikTok: 'TikTok',
   contactsDonate: 'Донат',
+  homeTelegram: 'ТГк игры',
+  homeDonate: 'Поддержать игру',
   support: 'Поддержка',
   supportHint: 'Опишите проблему',
   complaint: 'Жалоба',

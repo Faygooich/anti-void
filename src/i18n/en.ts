@@ -1243,6 +1243,8 @@ export const en: Record<MessageKey, string> = {
   contactsTelegram: 'Telegram',
   contactsTikTok: 'TikTok',
   contactsDonate: 'Donate',
+  homeTelegram: "The game's Telegram",
+  homeDonate: 'Support the game',
   support: 'Support',
   supportHint: 'Describe the problem',
   complaint: 'Report',
