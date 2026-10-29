@@ -901,6 +901,7 @@ export const ru = {
   adminBadgeRuleEvent: 'Событие',
   adminBadgeEvent_cereteelCatch: 'Поймать Церетэла',
   adminBadgeEvent_darkness: 'Пробыть в Lowerspace до конца',
+  adminBadgeEvent_tutorial: 'Пройти туториал',
   adminBadgeRuleHint_manual: 'Выдаётся только здесь или командой /badge.',
   adminBadgeRuleHint_role: 'Есть, пока у игрока эта роль. Роль сняли - значок тоже снимется.',
   adminBadgeRuleHint_stat: 'Выдаётся сам, когда число в профиле дойдёт до нужного. Кто уже дошёл, получит его со сценой, когда зайдёт.',

@@ -885,6 +885,7 @@ export const en: Record<MessageKey, string> = {
   adminBadgeRuleEvent: 'Event',
   adminBadgeEvent_cereteelCatch: 'Catch Cereteel',
   adminBadgeEvent_darkness: 'Stay in Lowerspace to the end',
+  adminBadgeEvent_tutorial: 'Go through the tutorial',
   adminBadgeRuleHint_manual: 'Given only here or with /badge.',
   adminBadgeRuleHint_role: 'Held while the player has the role, taken away with it.',
   adminBadgeRuleHint_stat: 'Given by itself when the profile number gets there. Those already there get it with the award scene when they come.',

@@ -413,6 +413,11 @@ export class ServerBackend implements Backend {
     return this.api('/tutorial/kiss', { method: 'POST', body: JSON.stringify({ lang }) });
   }
 
+  /** The tutorial gone through: the server gives its badge (the scene comes with the notices). */
+  async tutorialDone(): Promise<void> {
+    await this.api('/tutorial/done', { method: 'POST' });
+  }
+
   async stickerArchive(): Promise<Sticker[]> {
     return (await this.api<{ stickers: Sticker[] }>('/me/stickers/archive')).stickers;
   }

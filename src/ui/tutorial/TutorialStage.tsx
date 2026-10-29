@@ -185,6 +185,9 @@ function Stage(props: { nick: string }) {
       clearProps();
       // Gone through: the cap circle goes, «Пройти туториал снова» stays in «Аккаунт».
       endTutorial(true);
+      // ...and its badge, with the award scene at once.
+      const b = app.backend.get();
+      if (b instanceof ServerBackend) await b.tutorialDone().then(() => app.checkNotices()).catch(() => undefined);
     })().catch((e: unknown) => {
       clearProps();
       if (!(e instanceof SceneCancelled)) console.error(e);

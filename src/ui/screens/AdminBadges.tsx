@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
-import { BADGE_FINISHES, BADGE_LIMITS, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeRule } from '../../model/badges';
+import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
 import { pickFile } from '../../utils/download';
 import { previewAward } from '../badges/awards';
 import { Pin } from '../badges/Pin';
@@ -274,7 +274,7 @@ function BadgeEditor(props: {
             )}
             {rule.kind === 'age' && <NumberField label={t('adminBadgeRuleDays')} value={rule.days} min={1} max={36500} step={1} onChange={(days) => setRule({ ...rule, days: Math.max(1, Math.round(days)) })} />}
             {rule.kind === 'firstCreators' && <NumberField label={t('adminBadgeRuleFirst')} value={rule.n} min={1} max={100_000} step={1} onChange={(n) => setRule({ ...rule, n: Math.max(1, Math.round(n)) })} />}
-            {rule.kind === 'event' && <Select<'cereteelCatch' | 'darkness'> label={t('adminBadgeRuleEvent')} value={rule.event} onChange={(event) => setRule({ ...rule, event })} options={[{ value: 'cereteelCatch', label: t('adminBadgeEvent_cereteelCatch') }, { value: 'darkness', label: t('adminBadgeEvent_darkness') }]} />}
+            {rule.kind === 'event' && <Select<BadgeEvent> label={t('adminBadgeRuleEvent')} value={rule.event} onChange={(event) => setRule({ ...rule, event })} options={BADGE_EVENTS.map((e) => ({ value: e, label: t(`adminBadgeEvent_${e}`) }))} />}
             <span className="tiny muted">{t(`adminBadgeRuleHint_${rule.kind}` as MessageKey)}</span>
           </div>
         )}

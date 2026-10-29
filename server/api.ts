@@ -513,6 +513,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       return send(res, 200, { sticker, archived });
     }
 
+    // ── the tutorial gone through to the end: its badge ──
+    if (parts[0] === 'tutorial' && parts[1] === 'done' && method === 'POST') {
+      const user = requireUser(req);
+      db.tutorialBadge(user.id);
+      return send(res, 200, { ok: true });
+    }
+
     // ── anti-void.ru/@name: a player or a subspace ──
     if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
       const found = db.resolveName(decodeURIComponent(parts[1]));

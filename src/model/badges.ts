@@ -43,6 +43,9 @@ export type PinGlyph = (typeof PIN_GLYPHS)[number];
 export const ROLE_SIGNS = ['admin', 'moderator', 'owner', 'editor'] as const;
 export type RoleSign = (typeof ROLE_SIGNS)[number];
 
+export const BADGE_EVENTS = ['cereteelCatch', 'darkness', 'tutorial'] as const;
+export type BadgeEvent = (typeof BADGE_EVENTS)[number];
+
 /** How a badge comes to a player. */
 export const badgeRuleSchema = z.discriminatedUnion('kind', [
   /** Only the admin gives and takes it. */
@@ -55,8 +58,8 @@ export const badgeRuleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('age'), days: z.number().int().min(1).max(36500) }),
   /** The first `n` players to make a subspace (counted back from the oldest subspace that still exists). */
   z.object({ kind: z.literal('firstCreators'), n: z.number().int().min(1).max(100_000) }),
-  /** Something done in the game: clicking a visiting Церетэл, staying in Lowerspace to the very end. */
-  z.object({ kind: z.literal('event'), event: z.enum(['cereteelCatch', 'darkness']) }),
+  /** Something done in the game: clicking a visiting Церетэл, staying in Lowerspace to the very end, going through the tutorial. */
+  z.object({ kind: z.literal('event'), event: z.enum(BADGE_EVENTS) }),
   /** Not a badge to earn: the Tab list's sign for a rank or a role in the room. */
   z.object({ kind: z.literal('roleSign'), sign: z.enum(ROLE_SIGNS) }),
 ]);

@@ -1483,6 +1483,14 @@ export class AppDatabase {
     return given;
   }
 
+  /** Going through the tutorial: its badges, with their award scenes (they come with the next notices). */
+  tutorialBadge(userId: string): void {
+    for (const d of this.badgeDefs()) {
+      if (d.archived || d.data.rule.kind !== 'event' || d.data.rule.event !== 'tutorial') continue;
+      this.grantBadge(userId, d.id, 'event', false);
+    }
+  }
+
   /** Built-in badges added after a database got its first ones: each written once, so one the admin deleted stays deleted. */
   private seedLateBadges(): void {
     for (const id of ['darkness']) {
