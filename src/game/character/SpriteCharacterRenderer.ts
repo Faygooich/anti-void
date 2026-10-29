@@ -40,7 +40,10 @@ const WORN_OVERLAP = 0.1;
 /** A loaded picture's width to height (1 until it loads). */
 function aspectOf(texture: SpriteTexture): number {
   const img = texture.texture.image as { width?: number; height?: number } | undefined;
-  return img?.width && img.height ? img.width / img.height : 1;
+  if (!img?.width || !img.height) return 1;
+  // A GIF's texture is an atlas of frames: the shape of one frame counts.
+  const f = texture.anim?.frames[0];
+  return f ? (img.width * (f.u1 - f.u0)) / (img.height * (f.v1 - f.v0)) : img.width / img.height;
 }
 /** Two Матии standing in one spot get slightly different depths, so they never flicker. */
 const INSTANCE_DEPTH_JITTER = 0.03;
@@ -143,7 +146,7 @@ export class SpriteCharacterRenderer {
   /** The thing in the right hand: a picture at the hand, drawn just over the arm. */
   /** Top of the things worn on the head, in world units above the feet (0 = none). */
   private wornTop = 0;
-  private held: { key: string; onHead: boolean; parts: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; texture: SpriteTexture; unsub: () => void }[] } | null = null;
+  private held: { key: string; onHead: boolean; parts: { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; texture: SpriteTexture; unsub: () => void; shownFrame: number }[] } | null = null;
 
   constructor(
     private readonly textures: TextureCache,
@@ -532,11 +535,13 @@ export class SpriteCharacterRenderer {
       const mesh = new THREE.Mesh(createSpriteGeometry(0.5, 0.15), createSpriteMaterial(texture.texture));
       mesh.material.alphaTest = 0.02;
       this.lift.add(mesh);
-      const unsub = texture.onChange((t) => {
+      const part = { mesh, texture, unsub: () => {}, shownFrame: -1 };
+      part.unsub = texture.onChange((t) => {
         mesh.material.map = t;
         mesh.material.needsUpdate = true;
+        part.shownFrame = -1; // the picture arrived: a GIF starts from its first frame
       });
-      return { mesh, texture, unsub };
+      return part;
     });
     this.held = { key, onHead: !!item.onHead, parts };
   }
@@ -678,6 +683,15 @@ export class SpriteCharacterRenderer {
 
   private updateFrames(state: FrameState): void {
     const t = this.animator.frameTime;
+    // A GIF in the hand or on the head plays by its own timing.
+    for (const part of this.held?.parts ?? []) {
+      const anim = part.texture.anim;
+      if (!anim) continue;
+      const f = anim.frameAt(t);
+      if (f === part.shownFrame) continue;
+      part.shownFrame = f;
+      setUvRect(part.mesh.geometry, anim.frames[f]!, false);
+    }
     for (const id of BONE_ORDER) {
       const node = this.nodes[id];
       const anim = node.texture?.anim;
