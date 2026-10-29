@@ -422,7 +422,6 @@ export const en: Record<MessageKey, string> = {
   marker_arrival: 'Arrival',
   marker_seat: 'Seat',
   marker_arrivalTo: 'Arrival in {handle}',
-  arrivalOtherRoomHint: 'The marker stands at these coordinates in this room. In the other subspace the point is at the same place, pressed to a wall if that room is smaller.',
   collision: 'Collision',
   collisionSize: 'Footprint, m',
   billboard: 'Face the camera',

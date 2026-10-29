@@ -1956,6 +1956,33 @@ textarea.input.input-compact.ach-desc {
 .grid-2 .input-num {
   width: 100%;
 }
+/* The room a Blinkie leads to, drawn light under its arrival point (ArrivalScheme.tsx). */
+.arrival-scheme {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 160px;
+}
+.arrival-scheme svg {
+  display: block;
+  width: 100%;
+  height: 160px;
+  cursor: crosshair;
+  /* A finger taps it and scrolls the panel over it; only a mouse drags. */
+  touch-action: pan-y;
+  border-radius: 6px;
+}
+.arrival-scheme svg[data-dragging] {
+  cursor: grabbing;
+}
+.arrival-scheme svg:focus-visible {
+  outline: 1.5px dashed var(--focus-ink, var(--ink));
+  outline-offset: 2px;
+}
+.arrival-scheme-wait {
+  opacity: 0.45;
+}
 .textarea-code {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-size: var(--text-xs);

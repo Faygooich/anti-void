@@ -14,6 +14,7 @@ import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
+import { roomScheme } from '../src/model/roomScheme';
 import { reportDraftSchema, reportGroup, REPORT_GROUPS, REPORT_TEXT_MAX, REPORT_WINDOW_MS, REPORTS_PER_WINDOW, type ReportTarget } from '../src/model/reports';
 import { cleanPerms, isStaffPerm, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
 import { nextStep } from '../src/model/ladder';
@@ -555,6 +556,19 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           out.push({ handle, assets: subspaceAssetIds(data).filter((a) => !music.has(a)) });
         }
         return send(res, 200, { rooms: out });
+      }
+      // The light scheme of a subspace a Blinkie leads to, for the editor: only one this player
+      // could walk into without a password; otherwise null, marked closed when the room is there.
+      if (parts[1] === 'scheme' && method === 'GET') {
+        const handle = normalizeHandle(url.searchParams.get('h') ?? '');
+        const live = handle ? rooms.live(handle) : null;
+        const stored = live || !handle ? null : db.loadSubspace(handle);
+        const rec = live?.accessRecord ?? stored?.accessRecord;
+        const data = live?.state.subspace ?? stored?.subspace;
+        if (!rec || !data) return send(res, 200, { scheme: null });
+        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const ok = (await admit(rec, member, null, async () => false, rooms.ownerOnline(live?.info.id ?? stored!.id))).ok;
+        return send(res, 200, ok ? { scheme: roomScheme(data) } : { scheme: null, closed: true });
       }
       if (!parts[1] && method === 'GET') {
         const sort = sortParam(url);

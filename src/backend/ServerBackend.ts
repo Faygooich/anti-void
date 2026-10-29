@@ -4,6 +4,7 @@ import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../mo
 import type { StaffPerm } from '../model/staffPerms';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
+import type { RoomScheme, RoomSchemeAnswer } from '../model/roomScheme';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { subspaceAssetIds } from '../model/subspace';
 import { joinOverLink, RoomJoinError, type NetworkSession } from '../network/RoomManager';
@@ -308,6 +309,11 @@ export class ServerBackend implements Backend {
     if (!parsed.success) throw new BackendError('server');
     await this.assets.ensure(subspaceAssetIds(parsed.data));
     return parsed.data;
+  }
+
+  async roomScheme(handle: string): Promise<RoomSchemeAnswer> {
+    const r = await this.api<{ scheme: RoomScheme | null; closed?: boolean }>(`/subspaces/scheme?h=${encodeURIComponent(handle)}`);
+    return r.scheme ?? (r.closed ? 'closed' : null);
   }
 
   /** The pictures of the given subspaces (no music) that this player may walk into, for fetching ahead. */

@@ -8,6 +8,7 @@ import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
 import type { ReportDraft } from '../model/reports';
+import type { RoomSchemeAnswer } from '../model/roomScheme';
 import { STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerDraft } from '../model/stickers';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
@@ -630,6 +631,11 @@ export class AppController {
 
   isHandleFree(handle: string): Promise<boolean> {
     return this.api.isHandleFree(handle).catch(() => false);
+  }
+
+  /** The light scheme of another subspace for the editor; null when there is none to show. */
+  roomScheme(handle: string): Promise<RoomSchemeAnswer> {
+    return this.api.roomScheme(handle).catch(() => null);
   }
 
   /** Creates a permanent subspace and enters it. Returns an error message key, or null. */

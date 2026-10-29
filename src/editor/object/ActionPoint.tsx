@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n';
 import { objectFloorPosition, objectWorldPoint } from '../../interaction/context';
 import type { InteractionAction } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
+import { ArrivalScheme } from './ArrivalScheme';
 import { round } from './SpawnSection';
 import { useHeightHandle, type HeightPoint } from './pointHeight';
 import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
@@ -71,7 +72,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     marker = { kind: 'floor', x: from.x + a.x, z: from.z + a.z, label: t('action_spawnCopy'), tone: 'object' };
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
   } else if (a.type === 'goToSubspace') {
-    if (a.customArrival && !a.toMenu) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };
+    if (a.customArrival && !a.toMenu && !arrival.elsewhere) marker = { kind: 'floor', x: a.x, z: a.z, label: arrival.label, tone: 'arrival' };
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x), z: round(p.z) } : null);
   } else if (obj.kind !== 'wall') {
     const from = obj.position;
@@ -109,7 +110,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
           if (next) props.onChange(next);
         }}
       />
-      {a.type === 'goToSubspace' && arrival.elsewhere && <span className="tiny muted">{t('arrivalOtherRoomHint')}</span>}
+      {a.type === 'goToSubspace' && arrival.elsewhere && <ArrivalScheme handle={a.handle} x={a.x} z={a.z} onChange={(p) => props.onChange({ ...a, ...p })} />}
     </>
   );
 }

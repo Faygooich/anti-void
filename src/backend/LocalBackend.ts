@@ -1,6 +1,7 @@
 import { STORAGE } from '../config/storage';
 import { normalizeHandle } from '../model/handle';
 import { drawingAuthors, sortSubspaces, type SubspaceSort } from '../model/ranking';
+import { roomScheme, type RoomSchemeAnswer } from '../model/roomScheme';
 import { characterSchema, subspaceSchema } from '../model/schemas';
 import { defaultAccess, normalizeAccess, type AccessRecord } from '../network/authority/access';
 import { RoomAuthority } from '../network/authority/RoomAuthority';
@@ -162,6 +163,11 @@ export class LocalBackend implements Backend {
 
   async deleteSubspace(id: string): Promise<void> {
     await this.kv.delete('subspaces', id);
+  }
+
+  async roomScheme(handle: string): Promise<RoomSchemeAnswer> {
+    const rec = await this.record(handle);
+    return rec ? roomScheme(rec.subspace) : null;
   }
 
   async subspaceData(id: string): Promise<SubspaceData> {

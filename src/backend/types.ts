@@ -1,5 +1,6 @@
 import type { StaffPerm } from '../model/staffPerms';
 import type { SubspaceSort } from '../model/ranking';
+import type { RoomSchemeAnswer } from '../model/roomScheme';
 import type { NetworkSession } from '../network/RoomManager';
 import type { CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
@@ -94,6 +95,8 @@ export interface Backend {
   deleteSubspace(id: string): Promise<void>;
   /** The current world, for export to a file. */
   subspaceData(id: string): Promise<SubspaceData>;
+  /** A light scheme of the subspace at @handle (no pictures); 'closed' when it is not open to this player, null when there is none. */
+  roomScheme(handle: string): Promise<RoomSchemeAnswer>;
 
   /** Enter a subspace by stable id or @handle. Rejects with a RoomJoinError. */
   enter(target: string, character: CharacterData, password: string | null): Promise<NetworkSession>;

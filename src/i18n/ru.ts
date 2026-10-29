@@ -435,7 +435,6 @@ export const ru = {
   marker_arrival: 'Прибытие',
   marker_seat: 'Сиденье',
   marker_arrivalTo: 'Прибытие в {handle}',
-  arrivalOtherRoomHint: 'Маркер стоит по этим координатам в текущей комнате. В другом сабспейсе точка будет там же, но если комната меньше, прижмётся к стене.',
   collision: 'Столкновения',
   collisionSize: 'Размер основания, м',
   billboard: 'Поворот к камере',
