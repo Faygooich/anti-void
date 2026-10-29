@@ -497,6 +497,7 @@ export const en: Record<MessageKey, string> = {
   help: 'Help',
   helpAbout: 'Help: {what}',
   helpBadgesShow: 'Show the «i» badges',
+  hideTrackNames: 'Hide track names in the chat',
   helpBadgesHint: 'Turn off if you know it all. The badges go away everywhere in the game; turn them back on here.',
   confirmDeleteSetting: 'Confirm deleting',
   deleteConfirmTitle: 'Delete {what}?',

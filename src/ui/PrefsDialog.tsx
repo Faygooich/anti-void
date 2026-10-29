@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { hideTrackNames, setHideTrackNames } from '../app/hideTrackNames';
 import { preloadEnabled, setPreloadEnabled } from '../app/preloadEnabled';
 import { setStreamerMode, streamerMode } from '../app/streamerMode';
 import { useApp } from '../app/App';
@@ -25,6 +26,7 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
   const fpsCap = useStore(frameRate);
   const preload = useStore(preloadEnabled);
   const helpShown = useStore(helpBadgesShown);
+  const hideTracks = useStore(hideTrackNames);
   const colors = useStore(uiColors);
   const [keysOpen, setKeysOpen] = useState(false);
   const streamer = useStore(streamerMode);
@@ -66,6 +68,7 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
             <Toggle label={t('helpBadgesShow')} checked={helpShown} onChange={setHelpBadgesShown} />
             <span className="tiny muted">{t('helpBadgesHint')}</span>
           </div>
+          <Toggle label={t('hideTrackNames')} checked={hideTracks} onChange={setHideTrackNames} />
           {(staff === 'admin' || staff === 'moderator') && (
             <div className="stack-sm">
               <Toggle label={t('streamerMode')} checked={streamer} onChange={() => setAsking(true)} />

@@ -1,6 +1,7 @@
 import { leftText } from '../../timeLeft';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../../app/App';
+import { hideTrackNames } from '../../../app/hideTrackNames';
 import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
@@ -32,6 +33,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const mutes = useStore(game.stores.chatMutes);
   const touch = useStore(touchUI);
   const contrast = useStore(chatContrast);
+  const hideTracks = useStore(hideTrackNames);
   const binds = useStore(keybinds);
   const backend = useStore(app.backend);
   const roomId = useStore(game.session.client.room).id;
@@ -87,6 +89,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
 
   const render = (l: ChatLine) => {
     if (l.kind === 'system') {
+      if (hideTracks && l.system === 'music') return null;
       return (
         <div key={l.id} className="chat-line chat-system">
           {t(`chatSystem_${l.system}` as MessageKey, { who: systemWho(l), track: l.text, desc: adminHelp(l), title: l.title ?? '' })}

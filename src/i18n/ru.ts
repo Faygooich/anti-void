@@ -510,6 +510,7 @@ export const ru = {
   help: 'Справка',
   helpAbout: 'Справка: {what}',
   helpBadgesShow: 'Показывать значки «i»',
+  hideTrackNames: 'Скрыть названия треков в чате',
   helpBadgesHint: 'Выключи, если уже всё знаешь. Значки пропадут везде в игре, включить можно здесь же.',
   confirmDeleteSetting: 'Подтверждать удаление',
   deleteConfirmTitle: 'Удалить {what}?',

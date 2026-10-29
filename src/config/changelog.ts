@@ -35,6 +35,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Точку в воздухе можно выбрать кликом по верху предмета и поднять стрелкой, а у «Сесть или лечь здесь» теперь виден маркер сиденья. И ещё «Рядом», E и слова в чате учитывают высоту: лампу под потолком с пола уже не достанешь.',
         'Починил «В чч:мм»: правило срабатывало не всегда ровно в свою минуту и могло не сработать, если его перенесли на другое время в тот же день. Теперь срабатывает раз в день в своё время, а «Каждые N секунд» сразу берёт новую паузу, если её поменять.',
         'Действие «Показать изображение» теперь всегда показывает картинку по центру экрана, что бы ни было открыто. И у него появились размер в процентах от самой картинки и сдвиг от центра.',
+        'Названия треков в чате теперь можно скрыть: «Настройки → Скрыть названия треков в чате».',
       ],
     },
     en: {
@@ -53,6 +54,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'You can pick a point in the air by clicking the top of an object and raise it with an arrow, and «Sit or lie here» now shows a seat marker. Also «Nearby», E and words in the chat take the height into account: you can\'t reach a lamp under the ceiling from the floor anymore.',
         'I fixed «At hh:mm»: the rule did not always fire exactly in its minute and could miss it if you moved it to another time on the same day. Now it fires once a day at its time, and «Every N seconds» takes a new pause right away when you change it.',
         'The «Show image» action now always puts the picture in the middle of the screen, whatever is open. It also got a size in percent of the picture itself and an offset from the middle.',
+        'Track names in the chat can be hidden now: «Settings → Hide track names in the chat».',
       ],
     },
   },
