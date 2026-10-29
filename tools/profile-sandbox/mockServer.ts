@@ -254,7 +254,7 @@ export async function installMockServer(identity: Identity): Promise<void> {
         save();
         return json(200, { user: serverUser() });
       }
-      if (parts[1] === 'notices') return json(200, { renamed: [] });
+      if (parts[1] === 'notices') return json(200, { renamed: [], staff: [], mustRename: false, badges: [], username: me().username, jail: null });
       if (parts[1] === 'profile' && method === 'PUT') {
         const parsed = profileSchema.safeParse(await body());
         if (!parsed.success) return err(400, 'invalid');

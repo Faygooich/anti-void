@@ -570,7 +570,7 @@ export function StickerControls(props: {
   const full = d.hanging.length >= STICKERS_HANGING_MAX;
   return (
     <div className="stack-sm pf-sticker-controls">
-      <Toggle label={t('stickersOpen')} checked={props.profile.stickers.open} onChange={(open) => props.editing.onChange({ ...props.profile, stickers: { open } })} />
+      <Toggle label={t('stickersOpen')} help="stickers" checked={props.profile.stickers.open} onChange={(open) => props.editing.onChange({ ...props.profile, stickers: { open } })} />
       <span className="tiny muted">{t('stickersArrangeHint')}</span>
       <span className="h3">{t('stickersArchive')}</span>
       {d.archive === null ? (
