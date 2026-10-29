@@ -348,7 +348,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('lookAt'), ...addressed }),
   z.object({ type: z.literal('moveMatia'), x: coord, z: coord, relative: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1), ...addressed }),
-  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, ...addressed }),
+  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, size: finite(1, 1000).optional(), offsetX: finite(-100, 100).optional(), offsetY: finite(-100, 100).optional(), ...addressed }),
   z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: finite(-1e9, 1e9).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
   z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), look: windowLookSchema.optional(), image: assetId.nullable().optional(), ...addressed }),
   z.object({ type: z.literal('askPlayer'), text: z.string().max(LIMITS.maxText), scope: varScope, name: varName, signal: signalName, look: windowLookSchema.optional(), image: assetId.nullable().optional(), ...addressed }),

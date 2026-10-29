@@ -50,7 +50,7 @@ export class FxPlayer {
       case 'image':
         if (fx.playerId !== this.selfId() || !fx.assetId) break;
         void this.assets.url(fx.assetId).then((url) => {
-          if (url) this.stores.image.set({ url, until: performance.now() + fx.seconds * 1000 });
+          if (url) this.stores.image.set({ url, until: performance.now() + fx.seconds * 1000, ...(fx.size !== undefined ? { size: fx.size } : {}), ...(fx.offsetX ? { offsetX: fx.offsetX } : {}), ...(fx.offsetY ? { offsetY: fx.offsetY } : {}) });
         });
         break;
       case 'sound':

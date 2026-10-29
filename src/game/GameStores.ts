@@ -45,6 +45,11 @@ export interface Bubble {
 export interface ShownImage {
   url: string;
   until: number;
+  /** Percent of the picture's own size; missing = 100. */
+  size?: number;
+  /** Percent of the window's width/height from the middle; missing = 0. */
+  offsetX?: number;
+  offsetY?: number;
 }
 
 /** One line of the chat window: someone's message, or a quiet note from the game. */

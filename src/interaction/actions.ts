@@ -452,10 +452,16 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
   showImage: {
     type: 'showImage',
     label: 'action_showImage',
-    create: () => ({ type: 'showImage', assetId: null, seconds: 5 }),
-    fields: [{ key: 'assetId', label: 'field_asset', kind: 'asset', accept: 'image' }, secondsField],
+    create: () => ({ type: 'showImage', assetId: null, seconds: 5, size: 100, offsetX: 0, offsetY: 0 }),
+    fields: [
+      { key: 'assetId', label: 'field_asset', kind: 'asset', accept: 'image' },
+      { key: 'size', label: 'field_imageSize', kind: 'number', min: 5, max: 500, step: 5 },
+      { key: 'offsetX', label: 'field_imageOffsetX', kind: 'number', min: -100, max: 100, step: 1 },
+      { key: 'offsetY', label: 'field_imageOffsetY', kind: 'number', min: -100, max: 100, step: 1 },
+      secondsField,
+    ],
     execute: (a, ctx) => {
-      ctx.fx.push({ kind: 'image', playerId: ctx.player.id, assetId: a.assetId, seconds: a.seconds });
+      ctx.fx.push({ kind: 'image', playerId: ctx.player.id, assetId: a.assetId, seconds: a.seconds, ...(a.size !== undefined ? { size: a.size } : {}), ...(a.offsetX ? { offsetX: a.offsetX } : {}), ...(a.offsetY ? { offsetY: a.offsetY } : {}) });
     },
   },
   setVar: {

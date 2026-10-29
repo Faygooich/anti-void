@@ -194,7 +194,8 @@ type ActionBody =
   /** `relative`: x/z measured from the object (older rules: from the room's centre). */
   | { type: 'moveMatia'; x: number; z: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
-  | { type: 'showImage'; assetId: AssetId | null; seconds: number }
+  /** `size`: percent of the uploaded picture's own size (older rules: 100); the window still caps it. `offsetX/Y`: percent of the window's width/height from the middle (older rules: 0). */
+  | { type: 'showImage'; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number }
   /**
    * Changes a variable of the object, the subspace or the player (older rules' setLocalVar and
    * setSubspaceVar are read as this). `useVar`: the value comes from the variable `from`.

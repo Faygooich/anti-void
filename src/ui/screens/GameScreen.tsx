@@ -107,9 +107,25 @@ function ReconnectPill(props: { show: boolean }) {
 
 /** Phones held upright see this over the subspace: the room is played in landscape. */
 /** A picture a rule shows over the whole screen; a click or Esc closes it. */
-function ImageOverlay(props: { url: string; onClose(): void }) {
+function ImageOverlay(props: { url: string; size?: number; offsetX?: number; offsetY?: number; onClose(): void }) {
   const { t } = useI18n();
   const { onClose } = props;
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ w: number; h: number; dx: number; dy: number } | null>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  // `size` percent of the picture's own size, never past the window, the proportions kept.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !natural) return;
+    const place = () => {
+      const k = Math.min((props.size ?? 100) / 100, (el.clientWidth * 0.9) / natural.w, (el.clientHeight * 0.9) / natural.h);
+      setFit({ w: Math.max(1, Math.round(natural.w * k)), h: Math.max(1, Math.round(natural.h * k)), dx: Math.round((el.clientWidth * (props.offsetX ?? 0)) / 100), dy: Math.round((el.clientHeight * (props.offsetY ?? 0)) / 100) });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [natural, props.size, props.offsetX, props.offsetY]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -118,8 +134,13 @@ function ImageOverlay(props: { url: string; onClose(): void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="image-overlay float-in" role="button" tabIndex={-1} aria-label={t('close')} onClick={onClose}>
-      <img src={props.url} alt="" />
+    <div ref={box} className="image-overlay float-in" role="button" tabIndex={-1} aria-label={t('close')} onClick={onClose}>
+      <img
+        src={props.url}
+        alt=""
+        onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+        style={fit ? { width: fit.w, height: fit.h, maxWidth: 'none', maxHeight: 'none', transform: `translate(${fit.dx}px, ${fit.dy}px)` } : { visibility: 'hidden' }}
+      />
     </div>
   );
 }
@@ -375,7 +396,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           )
         )}
         {image && (
-          <ImageOverlay url={image.url} onClose={() => game.stores.image.set(null)} />
+          <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} onClose={() => game.stores.image.set(null)} />
         )}
       </>
     );
@@ -581,7 +602,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
 
       {image && (
-        <ImageOverlay url={image.url} onClose={() => game.stores.image.set(null)} />
+        <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} onClose={() => game.stores.image.set(null)} />
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}
