@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
-import { Button, Note, rangeStyle, Segmented, Toggle } from '../primitives/controls';
+import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
@@ -588,7 +588,7 @@ export const DrawingEditor = forwardRef<
       {picture && (
         <label className="draw-slider">
           <span className="tiny muted">{t('drawPictureOpacity')}</span>
-          <input type="range" min={0} max={100} value={Math.round(picture.opacity * 100)} style={rangeStyle(Math.round(picture.opacity * 100), 0, 100)} onChange={(e) => doc.setPictureOpacity(Number(e.target.value) / 100)} />
+          <RangeBar label={t('drawPictureOpacity')} min={0} max={100} value={Math.round(picture.opacity * 100)} onChange={(v) => doc.setPictureOpacity(v / 100)} />
           <span className="tiny draw-value">{Math.round(picture.opacity * 100)}%</span>
         </label>
       )}
@@ -696,7 +696,7 @@ export const DrawingEditor = forwardRef<
               </span>
               <label className="draw-slider" title={t('drawSizeKeys')}>
                 <span className="tiny muted">{t('brushSize')}</span>
-                <input type="range" min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} style={rangeStyle(settings.tools[tool].size, SIZE_MIN, SIZE_MAX)} onChange={(e) => setToolSetting(tool, { size: Number(e.target.value) })} />
+                <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
                 <span className="tiny draw-value">{settings.tools[tool].size}</span>
               </label>
             </>
@@ -704,13 +704,12 @@ export const DrawingEditor = forwardRef<
           {toolHasOpacity(tool) && (
             <label className="draw-slider" title={t('drawOpacityKeys')}>
               <span className="tiny muted">{t('drawOpacity')}</span>
-              <input
-                type="range"
+              <RangeBar
+                label={t('drawOpacity')}
                 min={Math.round(OPACITY_MIN * 100)}
                 max={100}
                 value={Math.round(opacity * 100)}
-                style={rangeStyle(Math.round(opacity * 100), Math.round(OPACITY_MIN * 100), 100)}
-                onChange={(e) => setToolSetting(tool, { opacity: Number(e.target.value) / 100 })}
+                onChange={(v) => setToolSetting(tool, { opacity: v / 100 })}
               />
               <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
             </label>

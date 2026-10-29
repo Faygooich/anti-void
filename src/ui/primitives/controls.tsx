@@ -142,6 +142,23 @@ export function rangeStyle(value: number, min: number, max: number): CSSProperti
   return { ['--range-p' as string]: String(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0) };
 }
 
+/** The bare track and thumb every slider on the site is made of (the `Slider` below and the drawing editor's compact ones). */
+export function RangeBar(props: { value: number; min: number; max: number; step?: number; onChange(v: number): void; labelledBy?: string; label?: string }) {
+  return (
+    <input
+      type="range"
+      aria-labelledby={props.labelledBy}
+      aria-label={props.labelledBy ? undefined : props.label}
+      min={props.min}
+      max={props.max}
+      step={props.step}
+      value={props.value}
+      style={rangeStyle(props.value, props.min, props.max)}
+      onChange={(e) => props.onChange(Number(e.target.value))}
+    />
+  );
+}
+
 export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string; help?: HelpRef }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
@@ -209,16 +226,7 @@ export function Slider(props: { label: string; value: number; min: number; max: 
           }
         }}
       />
-      <input
-        type="range"
-        aria-labelledby={id}
-        min={props.min}
-        max={props.max}
-        step={props.step}
-        value={props.value}
-        style={rangeStyle(props.value, props.min, props.max)}
-        onChange={(e) => props.onChange(Number(e.target.value))}
-      />
+      <RangeBar labelledBy={id} min={props.min} max={props.max} step={props.step} value={props.value} onChange={props.onChange} />
     </div>
   );
 }
