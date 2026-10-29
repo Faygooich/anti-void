@@ -1343,6 +1343,45 @@ describe("the room's clock", () => {
     authority.close();
   });
 
+  it('"в чч:мм" is not lost to a late or skipped tick, fires once a day, and an edited time starts afresh', async () => {
+    let t = msk(15, 50, 30);
+    const bump = [{ type: 'setVar', scope: 'subspace', name: 'раз', op: 'add', value: 1 }] as InteractionRule['actions'];
+    const { authority } = room(undefined, {}, { now: () => t, subspace: withRule({ trigger: { type: 'clock', hour: 15, minute: 51 }, actions: bump }) });
+    await tick(150);
+    // The loop stalled for two minutes: the next look is past 15:51 altogether.
+    t = msk(15, 52, 20);
+    await tick(250);
+    expect(authority.state.subspace.variables['раз']).toBe(1);
+    t = msk(15, 52, 50);
+    await tick(250);
+    expect(authority.state.subspace.variables['раз']).toBe(1);
+    // Tomorrow the same minute again.
+    t = msk(15, 51, 5) + 86_400_000;
+    await tick(250);
+    expect(authority.state.subspace.variables['раз']).toBe(2);
+    // The author moves it later in the day, after it has fired: it fires at the new time.
+    t = msk(16, 10) + 86_400_000;
+    await tick(250);
+    authority.state.subspace.objects[0]!.rules[0]!.trigger = { type: 'clock', hour: 16, minute: 12 };
+    await tick(250);
+    t = msk(16, 12, 3) + 86_400_000;
+    await tick(250);
+    expect(authority.state.subspace.variables['раз']).toBe(3);
+    authority.close();
+  });
+
+  it('"каждые N секунд" changed to another period follows the new one', async () => {
+    let t = 1_000_000;
+    const { authority } = room(undefined, {}, { now: () => t, subspace: withRule({ trigger: { type: 'every', seconds: 3600 }, actions: [{ type: 'setVar', scope: 'subspace', name: 'тики', op: 'add', value: 1 }] }) });
+    await tick(150);
+    authority.state.subspace.objects[0]!.rules[0]!.trigger = { type: 'every', seconds: 2 };
+    await tick(150);
+    t += 2000;
+    await tick(150);
+    expect(authority.state.subspace.variables['тики']).toBe(1);
+    authority.close();
+  });
+
   it('a sleeping room goes on where it stopped: due pauses run, a missed 23:00 fires once', async () => {
     let t = msk(22, 50);
     const s = withRule({ trigger: { type: 'interact' }, actions: [{ type: 'wait', seconds: 60 }, { type: 'setEnabled', mode: 'off' }] });

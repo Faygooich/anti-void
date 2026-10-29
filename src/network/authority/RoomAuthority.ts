@@ -5,7 +5,7 @@ import { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import { MOVEMENT } from '../../config/player';
 import { LOWERSPACE } from '../../config/lowerspace';
 import { distanceOutside } from '../../game/oob/outOfBounds';
-import { defKey, fromStack, heightGap, itemStack, moscowTime, objectFloorPosition, reachDistance, zoneBase, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
+import { defKey, fromStack, heightGap, itemStack, objectFloorPosition, reachDistance, zoneBase, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
 import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
@@ -98,11 +98,6 @@ interface VarChange {
   name: string;
   objectId?: string;
   playerId?: string;
-}
-
-/** The Moscow date of a moment, "2026-10-07". */
-function moscowDay(ms: number): string {
-  return new Date(ms + 3 * 3600_000).toISOString().slice(0, 10);
 }
 
 /** The latest moment at or before `now` when Moscow clocks showed hour:minute. */
@@ -270,8 +265,12 @@ export class RoomAuthority {
   private ticker: ReturnType<typeof setInterval> | null = null;
   /** When each "каждые N секунд" rule is next due, ms, by `objectId:ruleId`. */
   private readonly everyNext = new Map<string, number>();
-  /** The Moscow day each "в чч:мм" rule last fired on, by `objectId:ruleId`. */
-  private readonly clockFired = new Map<string, string>();
+  /**
+   * Each "в чч:мм" rule: the time it is set to and the moment it was last looked at, by `objectId:ruleId`.
+   * It fires when its time fell between that look and now, so a late or skipped tick never loses the minute,
+   * and a rule set to another time starts over from now (an edit never inherits "already fired today").
+   */
+  private readonly clockSeen = new Map<string, { at: string; checked: number }>();
   /** What the editors were last told is waiting (to send only changes). */
   private waitsShown = '';
   /** The room's action budget: which second it is, and how much of it the rules have spent. */
@@ -1320,8 +1319,8 @@ export class RoomAuthority {
           const key = `${object.id}:${rule.id}`;
           const last = lastClockTime(now, t.hour, t.minute);
           if (sleep && last > sleep.savedAt) events.push({ objectId: object.id, trigger: 'clock', ruleId: rule.id, player: NOBODY, depth: 0 });
-          // Today's time already past (fired now, or before the room fell asleep): not again today.
-          if (sleep ? last > sleep.savedAt || moscowDay(last) === moscowDay(now) : moscowDay(last) === moscowDay(now)) this.clockFired.set(key, moscowDay(last));
+          // Looked at from now on: a time already past (fired just now, or before the room fell asleep) is not fired again.
+          this.clockSeen.set(key, { at: `${t.hour}:${t.minute}`, checked: now });
         }
       }
     }
@@ -1548,14 +1547,15 @@ export class RoomAuthority {
     }
     const events: LogicEvent[] = [];
     const live = new Set<string>();
-    const day = moscowDay(now);
-    const { hours, minutes } = moscowTime(now);
+    const liveClocks = new Set<string>();
     for (const object of this.state.subspace.objects) {
       for (const rule of object.rules) {
         if (!rule.enabled) continue;
         const t = rule.trigger;
-        const key = `${object.id}:${rule.id}`;
+        let key = `${object.id}:${rule.id}`;
         if (t.type === 'every') {
+          // Another period is another timer: a rule changed from an hour to ten seconds does not wait out the hour.
+          key = `${key}@${t.seconds}`;
           live.add(key);
           const next = this.everyNext.get(key);
           if (next === undefined) this.everyNext.set(key, now + t.seconds * 1000);
@@ -1565,13 +1565,21 @@ export class RoomAuthority {
             this.everyNext.set(key, after > now ? after : now + t.seconds * 1000);
             events.push({ objectId: object.id, trigger: 'every', ruleId: rule.id, player: NOBODY, depth: 0 });
           }
-        } else if (t.type === 'clock' && t.hour === hours && t.minute === minutes && this.clockFired.get(key) !== day) {
-          this.clockFired.set(key, day);
-          events.push({ objectId: object.id, trigger: 'clock', ruleId: rule.id, player: NOBODY, depth: 0 });
+        } else if (t.type === 'clock') {
+          liveClocks.add(key);
+          const at = `${t.hour}:${t.minute}`;
+          const seen = this.clockSeen.get(key);
+          const last = lastClockTime(now, t.hour, t.minute);
+          if (!seen || seen.at !== at || seen.checked > now) this.clockSeen.set(key, { at, checked: now });
+          else {
+            if (last > seen.checked) events.push({ objectId: object.id, trigger: 'clock', ruleId: rule.id, player: NOBODY, depth: 0 });
+            seen.checked = now;
+          }
         }
       }
     }
     for (const key of this.everyNext.keys()) if (!live.has(key)) this.everyNext.delete(key);
+    for (const key of this.clockSeen.keys()) if (!liveClocks.has(key)) this.clockSeen.delete(key);
     if (events.length) this.apply(runLogic(this.world(), events, this.clock()), NOBODY);
     this.sendWaits();
   }

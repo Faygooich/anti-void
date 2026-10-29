@@ -33,6 +33,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Зона в правиле теперь тоже трёхмерная: у неё есть высота, сдвиг и поворот, и её можно править мышкой в комнате. Старые зоны остались бесконечными по высоте, новые по умолчанию три метра, так что прыжок над низкой зоной её не заденет.',
         'Любой объект теперь можно повернуть по трём осям, и в простом редакторе тоже: плакаты отгибаются от стены, спрайты наклоняются после поворота к камере, а NPC можно уложить на бок.',
         'Точку в воздухе можно выбрать кликом по верху предмета и поднять стрелкой, а у «Сесть или лечь здесь» теперь виден маркер сиденья. И ещё «Рядом», E и слова в чате учитывают высоту: лампу под потолком с пола уже не достанешь.',
+        'Починил «В чч:мм»: правило срабатывало не всегда ровно в свою минуту и могло не сработать, если его перенесли на другое время в тот же день. Теперь срабатывает раз в день в своё время, а «Каждые N секунд» сразу берёт новую паузу, если её поменять.',
       ],
     },
     en: {
@@ -49,6 +50,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'A rule\'s zone is three-dimensional too now: it has a height, an offset and a turn, and you can edit it with the mouse in the room. Old zones stay endless in height, new ones are three metres by default, so jumping over a low zone does not touch it.',
         'Any object can be turned on three axes now, in the simple editor too: posters lean away from the wall, sprites tilt after turning to the camera, and an NPC can be laid on its side.',
         'You can pick a point in the air by clicking the top of an object and raise it with an arrow, and «Sit or lie here» now shows a seat marker. Also «Nearby», E and words in the chat take the height into account: you can\'t reach a lamp under the ceiling from the floor anymore.',
+        'I fixed «At hh:mm»: the rule did not always fire exactly in its minute and could miss it if you moved it to another time on the same day. Now it fires once a day at its time, and «Every N seconds» takes a new pause right away when you change it.',
       ],
     },
   },
