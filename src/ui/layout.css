@@ -2101,7 +2101,7 @@ textarea.input.input-compact.ach-desc {
   border-right: 0;
 }
 /* The selected part's pivot in the Матия editor: an ink ring with a dot. */
-.pivot-dot {
+.part-pivot-ring {
   position: absolute;
   width: 12px;
   height: 12px;
@@ -2110,7 +2110,7 @@ textarea.input.input-compact.ach-desc {
   border-radius: 50%;
   pointer-events: none;
 }
-.pivot-dot::after {
+.part-pivot-ring::after {
   content: '';
   position: absolute;
   inset: 3px;

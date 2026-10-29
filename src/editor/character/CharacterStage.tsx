@@ -116,7 +116,7 @@ export function CharacterStage(props: {
   return (
     <div className={props.className} style={{ position: 'relative' }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
-      {props.pivotOf && <div ref={dotRef} className="pivot-dot" aria-hidden />}
+      {props.pivotOf && <div ref={dotRef} className="part-pivot-ring" aria-hidden />}
       {props.showDirection && (
         <div ref={arrowRef} className="walk-arrow" aria-hidden>
           <span />

@@ -85,7 +85,7 @@ const labels = await page.evaluate(() => [...document.querySelectorAll('.editor-
 log('labels', labels.join(' | '));
 for (const want of ['Вращение', 'Точка вращения X', 'Точка вращения Y', 'Наклон']) if (!labels.some((l) => l.startsWith(want))) fail(`no «${want}»`);
 const dot = await page.evaluate(() => {
-  const d = document.querySelector('.pivot-dot');
+  const d = document.querySelector('.part-pivot-ring');
   return d ? { left: d.style.left, top: d.style.top } : null;
 });
 log('pivot dot', JSON.stringify(dot));
