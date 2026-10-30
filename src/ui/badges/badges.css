@@ -181,7 +181,8 @@
 /* ── the plate in the profile head ── */
 .bplate {
   position: relative;
-  flex: 0 1 340px;
+  /* wide: it reaches left towards the name's column, which gives up room for it (below) */
+  flex: 1 1 440px;
   align-self: stretch;
   min-width: 220px;
   min-height: 180px;
@@ -279,6 +280,12 @@
   display: flex;
   gap: 6px;
   z-index: 30;
+}
+/* the name's column beside the plate: no wider than it needs, its buttons wrap */
+@media (min-width: 761px) {
+  .profile-head .profile-id {
+    flex: 0 1 230px;
+  }
 }
 @media (max-width: 760px) {
   .bplate {
@@ -455,8 +462,19 @@
   border: 2px dashed var(--line-strong);
   rotate: -8deg;
 }
-.bplate-tools .btn {
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
+/* «...» under the plate: wears the profile's own text colour on a faint tint of it, so it reads on any
+   background (a white fill under white text vanished on dark profiles). */
+.bplate-tools .btn.bplate-more {
+  min-height: 22px;
+  padding: 0 8px 4px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--pf-text, var(--ink));
+  background: color-mix(in srgb, var(--pf-text, var(--ink)) 12%, transparent);
+}
+.bplate-tools .btn.bplate-more:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pf-text, var(--ink)) 22%, transparent);
 }
 /* a status sign in the Tab list as a mini pin (no tilt), with nothing behind it while its picture loads */
 .tab-row .tab-sign[data-pin] {

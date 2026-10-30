@@ -237,8 +237,9 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
       ))}
       {props.own && view.badges.length > 0 && (
         <div className="bplate-tools">
-          <Button size="sm" variant="ghost" onClick={() => (setFull(false), setTabFull(0), setShelf(true))}>
-            {t('badgeAll', { n: view.badges.length })}
+          {/* A small «...»: the whole collection opens from it, its name is in the hint. */}
+          <Button size="sm" variant="ghost" className="bplate-more" title={t('badgeAll', { n: view.badges.length })} aria-label={t('badgeAll', { n: view.badges.length })} onClick={() => (setFull(false), setTabFull(0), setShelf(true))}>
+            ...
           </Button>
         </div>
       )}
