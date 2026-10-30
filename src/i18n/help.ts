@@ -119,6 +119,9 @@ const ru = {
   enabled: { text: 'Выключенный объект не реагирует на клики и касания. Условия «объект включён» и «объект выключен» смотрят как раз на это.' },
   collision: { text: 'Матия не проходит сквозь объект. Выключи для ковров, теней и всего, сквозь что можно идти.' },
   collisionDepth: { text: 'Насколько объект толстый в глубину, в метрах. Шире основание - раньше Матия в него упрётся.' },
+  collider: {
+    text: 'Во что упирается Матия. От него же срабатывает «Касание» в правилах.\nАвтоматический коллайдер зависит от хитбокса: каждый его прямоугольник становится частью коллайдера на своей высоте. При «Весь спрайт» это одна коробка по основанию.\nРучной - свои коробки и цилиндры, хитбокс тогда нужен только для кликов. Кнопка «Коллайдеры» в инструментах показывает их в комнате.',
+  },
   pushable: { text: '' },
   npcActivity: { text: 'Чем NPC занят: стоит, бродит по кругу или обходит точки. Разговоры, стрелки и правила - в Полном режиме, в логике NPC.' },
   rules: {
@@ -131,7 +134,7 @@ const ru = {
     title: 'Шаблон',
     text: 'Сделай объект шаблоном, и «Поставить ещё» будет ставить его связанные копии. Правка любой копии меняет все сразу, а место у каждой своё.',
   },
-  hitbox: { text: 'Область, по которой работают клики и касания. «Авто» берёт форму картинки, можно задать прямоугольники вручную.' },
+  hitbox: { text: 'Что считается объектом для кликов (и нажатий пальцем на телефоне). «Авто» берёт форму картинки, можно задать прямоугольники вручную.\nПока коллайдер автоматический, он зависит от хитбокса. Ручной коллайдер от него уже не зависит.' },
   variables: { text: 'Числа, текст или да/нет, которые этот объект помнит. Правила меняют их и проверяют в условиях.' },
   // ── the room ──
   spawn: { text: '' },
@@ -324,6 +327,9 @@ const en: Record<HelpId, HelpEntry> = {
   enabled: { text: 'A disabled object doesn\'t answer clicks and touches. The conditions «object is on» and «object is off» look at this.' },
   collision: { text: 'A Matia can\'t walk through the object. Turn off for rugs, shadows and anything you can walk through.' },
   collisionDepth: { text: 'How deep the object is, in metres. A wider base stops a Matia sooner.' },
+  collider: {
+    text: 'What a Matia bumps into. The «Touch» trigger in rules fires from it too.\nThe automatic collider depends on the hitbox: each of its rectangles becomes a part of the collider at its own height. With «Whole sprite» it is one box the size of the base.\nA manual one is your own boxes and cylinders, and the hitbox is then only for clicks. The «Colliders» button in the tools shows them in the room.',
+  },
   pushable: { text: '' },
   npcActivity: { text: 'What the NPC is busy with: stands, wanders about a circle or walks its stops. Talks, arrows and rules are in Full mode, in the NPC logic.' },
   rules: {
@@ -332,7 +338,7 @@ const en: Record<HelpId, HelpEntry> = {
   },
   tags: { text: 'Tags with commas, such as «lamp, kitchen». Rules in Full can act on every object with a tag at once.' },
   linked: { title: 'Template', text: 'Make the object a template and «Place another» puts linked copies of it. An edit to any copy changes them all; each keeps its own place.' },
-  hitbox: { text: 'The area clicks and touches work on. «Auto» takes the picture\'s shape; rectangles can be set by hand.' },
+  hitbox: { text: 'What counts as the object for clicks (and finger taps on a phone). «Auto» takes the picture\'s shape; rectangles can be set by hand.\nWhile the collider is automatic, it depends on the hitbox. A manual collider no longer does.' },
   variables: { text: 'Numbers, text or yes/no this object remembers. Rules change them and check them in conditions.' },
   spawn: { text: '' },
   surfaceFloor: { text: 'The floor\'s colour or picture. A picture repeats as tiles, as many times as you choose.' },

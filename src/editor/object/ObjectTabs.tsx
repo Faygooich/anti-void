@@ -439,6 +439,15 @@ export function ObjectTabs(props: {
             <Slider label={full ? t('scale') : t('size')} help={full ? 'scale' : 'sizeSimple'} value={obj.scale} min={0.1} max={4} step={0.01} onChange={(scale) => set({ ...obj, scale })} />
           </fieldset>
           <Toggle label={t('flip')} help="flip" checked={obj.flipX} onChange={(flipX) => set({ ...obj, flipX })} />
+          {full && obj.kind === 'spatial' && (
+            <Select<BillboardMode>
+              label={t('billboard')}
+              help="billboard"
+              value={obj.billboard}
+              options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
+              onChange={(billboard) => set({ ...obj, billboard })}
+            />
+          )}
           {full && <Toggle label={t('pixelArt')} help="pixelArt" checked={obj.sprite.pixelArt} onChange={(pixelArt) => set({ ...obj, sprite: { ...obj.sprite, pixelArt } })} />}
           {full && (
             <Slider label={t('field_opacity')} help="opacity" value={obj.opacity ?? 1} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(opacity) => set({ ...obj, opacity })} />
@@ -558,15 +567,6 @@ export function ObjectTabs(props: {
               <Slider label={t('tiltFB')} value={obj.tilt.x} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(x) => set({ ...obj, tilt: { ...obj.tilt, x } })} />
               <Slider label={t('tiltLR')} value={obj.tilt.z} min={-180} max={180} step={1} format={(v) => `${v}°`} onChange={(z) => set({ ...obj, tilt: { ...obj.tilt, z } })} />
             </>
-          )}
-          {full && obj.kind === 'spatial' && (
-            <Select<BillboardMode>
-              label={t('billboard')}
-              help="billboard"
-              value={obj.billboard}
-              options={(['yaw', 'full', 'none'] as const).map((m) => ({ value: m, label: t(`billboard_${m}` as MessageKey) }))}
-              onChange={(billboard) => set({ ...obj, billboard })}
-            />
           )}
           {full && (
             <PivotPicker

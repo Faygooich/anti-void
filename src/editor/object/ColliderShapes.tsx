@@ -4,6 +4,7 @@ import { LIMITS } from '../../model/schemas';
 import type { ColliderShape, SpatialObject } from '../../types/subspace';
 import { Button, NumberField, Segmented } from '../../ui/primitives/controls';
 import { Icon } from '../../ui/icons';
+import { InfoTip } from '../../ui/primitives/InfoTip';
 import { useStore } from '../../ui/hooks';
 import { touchUI } from '../../game/input/touch';
 import { colliderEdit, pickCollider, setColliderEdit } from './colliderView';
@@ -30,12 +31,22 @@ export function ColliderShapes(props: { obj: SpatialObject; set(o: SpatialObject
     set({ ...obj, collision });
   };
 
+  const head = (
+    <span className="field-label">
+      {t('collider')}
+      <InfoTip id="collider" title={t('collider')} />
+    </span>
+  );
+
   if (!shapes) {
     return (
-      <div className="row-wrap">
-        <Button size="sm" onClick={() => put(autoShapes(obj).slice(0, LIMITS.maxColliderShapes))} title={t('colliderManualHint')}>
-          {t('colliderManual')}
-        </Button>
+      <div className="stack-sm">
+        {head}
+        <div className="row-wrap">
+          <Button size="sm" onClick={() => put(autoShapes(obj).slice(0, LIMITS.maxColliderShapes))} title={t('colliderManualHint')}>
+            {t('colliderManual')}
+          </Button>
+        </div>
       </div>
     );
   }
@@ -53,6 +64,7 @@ export function ColliderShapes(props: { obj: SpatialObject; set(o: SpatialObject
 
   return (
     <div className="stack-sm collider-shapes">
+      {head}
       {shapes.length === 0 && <p className="tiny muted">{t('colliderEmpty')}</p>}
       {shapes.map((s, i) => (
         <div className="collider-shape" key={i} data-picked={edit.on && !edit.zone && Math.min(edit.index, shapes.length - 1) === i ? '' : undefined} onPointerDownCapture={() => pickCollider(i)}>
