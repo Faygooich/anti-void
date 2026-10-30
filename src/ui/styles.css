@@ -2376,6 +2376,7 @@ div.pf-image-frame {
   gap: 16px;
 }
 .pf-ach-room-head {
+  justify-content: center;
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2388,8 +2389,9 @@ div.pf-image-frame {
 }
 /* Each one is the card it came in at the top of the screen, at that card's size. */
 .pf-ach-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 350px));
+  justify-content: center;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -2397,11 +2399,19 @@ div.pf-image-frame {
 }
 .pf-ach {
   position: relative;
-  width: min(420px, 100%);
   min-width: 0;
 }
 .pf-ach .ach-card {
   width: 100%;
+  gap: 12px;
+  padding: 10px 15px 10px 12px;
+  font-size: calc(1em / 1.2);
+}
+.pf-ach .ach-card-name {
+  font-size: calc(19px / 1.2);
+}
+.pf-ach .ach-plate {
+  zoom: calc(1 / 1.2);
 }
 .pf-ach .ach-card.card {
   color: var(--ink);
