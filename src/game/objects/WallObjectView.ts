@@ -64,8 +64,7 @@ export class WallObjectView extends ObjectView<WallObject> {
     const drift = (1 - Math.min(1, this.appear.value)) * FLOAT_IN_DISTANCE;
     // Leaning out of the surface around the pivot (the wall's own horizontal and vertical), then the turn in the picture's plane.
     const rad = Math.PI / 180;
-    const tilt = this.object.tilt;
-    this.mesh.rotation.set((tilt?.x ?? 0) * rad, (tilt?.y ?? 0) * rad, -this.shown.rotation * rad, 'XYZ');
+    this.mesh.rotation.set(this.shown.tx * rad, this.shown.tz * rad, -this.shown.rotation * rad, 'XYZ');
     this.group.position.set(this.px.update(dt) + n.x * drift, this.py.update(dt) + n.y * drift, this.pz.update(dt) + n.z * drift);
     // `local` is the picture's centre: the pivot sits off it by its share of the (scaled) size.
     const pv = this.anchor();

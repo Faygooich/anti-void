@@ -100,9 +100,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
   static clock: () => number = () => Date.now();
 
   /** Turn, size and see-through-ness as shown this frame (a rule's glide runs between old and new). */
-  protected readonly shown = { rotation: 0, scale: 1, opacity: 1 };
+  protected readonly shown = { rotation: 0, scale: 1, opacity: 1, tx: 0, tz: 0 };
   /** The glide in progress: where it started (as shown then), when, for how long, how. */
-  private glideRun: { from: { x: number; y: number; z: number; rotation: number; scale: number; opacity: number }; to: { x: number; y: number; z: number }; start: number; ms: number; ease: Ease } | null = null;
+  private glideRun: { from: { x: number; y: number; z: number; rotation: number; scale: number; opacity: number; tx: number; tz: number }; to: { x: number; y: number; z: number }; start: number; ms: number; ease: Ease } | null = null;
   private glideAt = -1;
   /** True while the object stands for something else (an NPC's Матия): the picture stays clickable but unseen. */
   protected pictureHidden = false;
@@ -279,6 +279,10 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const gk = this.glideK();
     const from = this.glideRun?.from;
     this.shown.rotation = from ? from.rotation + (o.rotation - from.rotation) * gk : o.rotation;
+    const tl = (o as { tilt?: { x?: number; y?: number; z?: number } }).tilt;
+    const tx = tl?.x ?? 0, tz = tl?.z ?? tl?.y ?? 0;
+    this.shown.tx = from ? from.tx + (tx - from.tx) * gk : tx;
+    this.shown.tz = from ? from.tz + (tz - from.tz) * gk : tz;
     this.shown.scale = from ? from.scale + (o.scale - from.scale) * gk : o.scale;
     this.shown.opacity = from ? from.opacity + ((o.opacity ?? 1) - from.opacity) * gk : (o.opacity ?? 1);
     const run = this.glideRun;

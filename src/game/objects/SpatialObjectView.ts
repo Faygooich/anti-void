@@ -80,7 +80,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     const rad = Math.PI / 180;
     if (o.billboard === 'none') {
       // Turned around y, then tipped forwards/back (x) and sideways (z) — lying flat is x = -90°.
-      this.pivot.rotation.set(o.tilt.x * rad, this.shown.rotation * rad, o.tilt.z * rad, 'YXZ');
+      this.pivot.rotation.set(this.shown.tx * rad, this.shown.rotation * rad, this.shown.tz * rad, 'YXZ');
     } else {
       if (o.billboard === 'full') {
         this.pivot.quaternion.copy(camera.quaternion);
@@ -89,7 +89,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
         this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
       }
       // Turned to the camera first, then tipped the same way: a tree falling, a thing lying down.
-      if (o.tilt.x || o.tilt.z) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(o.tilt.x * rad, 0, o.tilt.z * rad, 'YXZ')));
+      if (this.shown.tx || this.shown.tz) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(this.shown.tx * rad, 0, this.shown.tz * rad, 'YXZ')));
     }
     if (o.billboard !== 'none') this.mesh.rotation.z = (-this.shown.rotation * Math.PI) / 180;
     else this.mesh.rotation.z = 0;
