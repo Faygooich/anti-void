@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
+import { normalizeUsername } from '../../model/handle';
 import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
 import { pickFile } from '../../utils/download';
 import { previewAward } from '../badges/awards';
@@ -88,6 +89,8 @@ export function AdminBadges() {
   const save = async () => {
     if (!edit || !picked) return;
     if (!ID_RE.test(edit.id) || (isNew && saved(edit.id))) return setNote({ tone: 'error', text: t('adminBadgeIdBad') });
+    const artist = edit.data.artist.trim().replace(/^@+/, '');
+    if (artist && !normalizeUsername(artist)) return setNote({ tone: 'error', text: t('adminBadgeArtistBad', { who: artist }) });
     try {
       await api.adminSaveBadge(edit.id, edit.data, edit.archived);
       const key = picked;
@@ -96,7 +99,8 @@ export function AdminBadges() {
       setNote({ tone: 'calm', text: t('adminBadgeSaved') });
       load();
     } catch {
-      setNote({ tone: 'error', text: t('adminBadgeSaveFailed') });
+      // The server says no to an artist without an account (pictures are checked before that).
+      setNote({ tone: 'error', text: artist ? `${t('adminBadgeSaveFailed')} ${t('adminBadgeArtistBad', { who: artist })}` : t('adminBadgeSaveFailed') });
     }
   };
   /** A new badge starts plain: a gloss pin with a star stand-in until its picture is uploaded. */
@@ -254,6 +258,7 @@ function BadgeEditor(props: {
           <TextField label={t('adminBadgeDesc')} value={d.desc.ru} maxLength={BADGE_LIMITS.desc} multiline onChange={(ru) => set({ desc: { ...d.desc, ru } })} />
           <TextField label={t('adminBadgeDescEn')} value={d.desc.en} maxLength={BADGE_LIMITS.desc} multiline onChange={(en) => set({ desc: { ...d.desc, en } })} />
         </div>
+        <TextField label={t('adminBadgeArtist')} value={d.artist} placeholder="@nick" maxLength={40} onChange={(artist) => set({ artist })} />
         <div className="field">
           <span>{t('adminBadgeFinish')}</span>
           <Segmented value={d.finish} onChange={(finish) => set({ finish })} options={BADGE_FINISHES.map((f) => ({ value: f, label: t(`adminBadgeFinish_${f}` as MessageKey) }))} className="segmented-fit" />

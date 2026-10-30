@@ -84,6 +84,12 @@ export const badgeDataSchema = z.object({
   /** A picture over the rim's colour (any texture), and the back with its pin (else the drawn metal one). */
   rimImage: sha.nullable().default(null),
   backImage: sha.nullable().default(null),
+  /** Who drew the picture: an account's username (no «@»), or empty. */
+  artist: z
+    .string()
+    .max(40)
+    .transform((s) => s.trim().replace(/^@+/, '').toLowerCase())
+    .default(''),
   /** Others' collections show «???» until it is earned. */
   secret: z.boolean().default(false),
   scene: z.enum(BADGE_SCENES).default('room'),

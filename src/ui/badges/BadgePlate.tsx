@@ -5,6 +5,7 @@ import { ruPluralIndex } from '../../i18n/matia';
 import { BADGE_PLATE_MAX, BADGE_TAB_MAX, badgeDesc, badgeName, hangingIds, type BadgeBoard, type BadgeView } from '../../model/badges';
 import type { ProfileView } from '../../model/profile';
 import { Icon } from '../icons';
+import { AtLink } from '../links/AtLink';
 import { Dialog } from '../primitives/Dialog';
 import { Button } from '../primitives/controls';
 import { Pin } from './Pin';
@@ -226,7 +227,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
           }}
           onKeyDown={(e) => !arranging && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCard(h.b))}
         >
-          <Pin data={h.b.data} assets={assets} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}`} />
+          <Pin data={h.b.data} assets={assets} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}${h.b.data.artist ? ` · ${t('badgeArtistBy')} @${h.b.data.artist}` : ''}`} />
           {arranging && picked === h.b.id && (
             <span className="bplate-turn" title={t('badgeTurn')} onPointerDown={(e) => turn(e, h)}>
               <Icon name="redo" />
@@ -250,6 +251,12 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
             <span className="bcard-meta">
               {t('badgeGot', { date: date(card.gotAt) })} · {owners(card.owners)}
             </span>
+            {card.data.artist && (
+              // The artist's profile opens in place of the card.
+              <span className="bcard-meta" onClickCapture={() => setCard(null)}>
+                {t('badgeArtistBy')} <AtLink name={card.data.artist} user />
+              </span>
+            )}
           </div>
         )}
       </Dialog>

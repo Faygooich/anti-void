@@ -753,6 +753,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           const body = await readJson(req, z.object({ data: badgeDataSchema, archived: z.boolean().default(false) }), 32 * 1024);
           // Pictures are uploaded before the badge that shows them.
           for (const a of badgeAssetIds(body.data)) if (!(await assets.has(a))) throw new HttpError(400, 'invalid');
+          // The artist is credited by a link to their profile, so the account has to be there.
+          if (body.data.artist && !db.userByName(body.data.artist)) throw new HttpError(404, 'notFound');
           const isNew = !db.badgeDef(parts[2]);
           const badge = db.saveBadgeDef(parts[2], body.data, body.archived);
           db.auditAdd(staff, isNew ? 'badgeNew' : 'badgeEdit', parts[2], body.data.name.ru);

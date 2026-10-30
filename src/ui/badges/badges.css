@@ -378,6 +378,10 @@
   opacity: 0;
   margin: 0;
 }
+.baward-artist {
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+}
 .baward-tap {
   font-size: var(--text-xs);
   color: var(--muted);
