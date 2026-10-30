@@ -174,7 +174,7 @@ type ActionBody =
   /** `seconds` > 0: glides there (with `ease`) instead of jumping. */
   | { type: 'moveObject'; relative: boolean; x: number; y: number; z: number; seconds?: number; ease?: Ease }
   /** Turns the object (degrees; added to its turn when `relative`). */
-  | { type: 'turnObject'; relative: boolean; degrees: number; seconds: number; ease: Ease }
+  | { type: 'turnObject'; relative: boolean; degrees: number; tiltX?: number; tiltZ?: number; seconds: number; ease: Ease }
   /** Sizes the object: `scale` is the new size, or a factor when `multiply`. */
   | { type: 'resizeObject'; multiply: boolean; scale: number; seconds: number; ease: Ease }
   /** How see-through the object is: 1 solid, 0 gone. */

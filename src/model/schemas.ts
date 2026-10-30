@@ -323,7 +323,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('setCollision'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('setEnabled'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord, seconds: finite(0, 600).optional(), ease: ease.optional(), ...addressed }),
-  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), seconds: finite(0, 600), ease, ...addressed }),
+  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), tiltX: finite(-3600, 3600).optional(), tiltZ: finite(-3600, 3600).optional(), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('resizeObject'), multiply: z.boolean(), scale: finite(0.05, 20), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('fadeObject'), opacity: finite(0, 1), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('walkRoute'), points: z.array(floorPoint).max(LIMITS.maxRoutePoints), loop: z.boolean(), speed: finite(0.1, 20), ...addressed }),

@@ -214,9 +214,20 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     type: 'turnObject',
     label: 'action_turnObject',
     create: () => ({ type: 'turnObject', relative: true, degrees: 90, seconds: 1, ease: 'smooth' }),
-    fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, secondsGlide, easeField],
+    fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltX', label: 'rotationX', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltZ', label: 'rotationZ', kind: 'number', min: -3600, max: 3600, step: 5 }, secondsGlide, easeField],
     execute: (a, ctx) => {
       glide(ctx, a.seconds, a.ease);
+      const o = ctx.object;
+      const tx = a.tiltX ?? 0, tz = a.tiltZ ?? 0, keepX = a.tiltX === undefined, keepZ = a.tiltZ === undefined;
+      if ((a.tiltX !== undefined || a.tiltZ !== undefined) && o.kind !== 'npc') {
+        const fold = (v: number) => (Math.abs(v) > 360 ? v % 360 : v);
+        if (o.kind === 'wall') {
+          const t0 = o.tilt ?? { x: 0, y: 0 };
+          o.tilt = { x: keepX ? t0.x : fold(a.relative ? t0.x + tx : tx), y: keepZ ? t0.y : fold(a.relative ? t0.y + tz : tz) };
+        } else {
+          o.tilt = { x: keepX ? o.tilt.x : fold(a.relative ? o.tilt.x + tx : tx), z: keepZ ? o.tilt.z : fold(a.relative ? o.tilt.z + tz : tz) };
+        }
+      }
       const turned = a.relative ? ctx.object.rotation + a.degrees : a.degrees;
       // Turn after turn a relative rule adds up; folded back by whole turns long before the schema's limit.
       ctx.object.rotation = Math.abs(turned) > LIMITS.maxRotation / 10 ? turned % 360 : turned;
