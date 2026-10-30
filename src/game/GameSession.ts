@@ -27,7 +27,7 @@ import { MusicPlayer } from './audio/MusicPlayer';
 import { IS_PAGES } from '../config/target';
 import { NO_OOB, oobLevel, type OobLevel } from './oob/outOfBounds';
 import { OOB_GLITCH } from '../config/oob';
-import { LOWERSPACE, SNOCUBES } from '../config/lowerspace';
+import { LOWER_LAG, LOWERSPACE, SNOCUBES } from '../config/lowerspace';
 import { carryDirection, clearOfSnocubes, insideSnocube, LOWER_DIMS, lowerTimeline } from '../model/lowerspace';
 import { Snocubes } from './lowerspace/Snocubes';
 import { skyAtlas } from './lowerspace/spaceGenerator';
@@ -965,6 +965,7 @@ export class GameSession {
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
     this.applyGlitch(dt);
+    if (this.lower) this.lowerLag(dt);
     if (this.pictureHeld) this.engine.hold = true;
     this.markers.update(this.stores.editor.get().active && !this.markersHidden);
     this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
@@ -1192,6 +1193,101 @@ export class GameSession {
     // The picture tears at its fullest; no hangs or steps back: she is already standing still in the silence.
     return now >= crack ? { ...NO_OOB, warp: 1 } : NO_OOB;
   }
+
+  /**
+   * «Далёкие земли» in Lowerspace itself: every 30-60 s one thing in sight breaks for a moment, on this
+   * screen only: a piece of the sky tears, a Матия (her own too) or a far figure is smudged and sliced,
+   * a snocube stretches and slips. Never while the end's crack is on (that one is the whole picture).
+   */
+  private lowerLag(dt: number): void {
+    const l = this.lag;
+    const pick = (r: readonly [number, number]) => r[0] + Math.random() * (r[1] - r[0]);
+    if (this.oob.warp > 0) return this.mendLag();
+    if (!l.on) {
+      l.wait -= dt;
+      if (l.wait > 0) return;
+      l.wait = pick(LOWER_LAG.every);
+      const target = this.lagTarget();
+      if (!target) return;
+      Object.assign(l, { on: true, left: pick(LOWER_LAG.length), jerk: 0, target });
+    }
+    l.left -= dt;
+    if (l.left <= 0) return this.mendLag();
+    const reduced = prefersReducedMotion();
+    const k = reduced ? 0.5 : 1;
+    l.jerk -= dt;
+    if (l.jerk > 0) return;
+    l.jerk = pick(LOWER_LAG.jerk) * (reduced ? 2 : 1);
+    const t = l.target!;
+    const seed = Math.random() * 1000;
+    if (t.kind === 'figure') {
+      for (const part of BONE_ORDER) {
+        if (Math.random() > 0.8) {
+          t.figure.smudgePart(part, null);
+          continue;
+        }
+        const angle = Math.random() * Math.PI * 2;
+        const len = 0.25 + Math.random() * 0.65;
+        t.figure.smudgePart(part, { cx: 0.2 + Math.random() * 0.6, cy: 0.2 + Math.random() * 0.6, dx: Math.cos(angle) * len, dy: Math.sin(angle) * len - 0.2, amount: (0.5 + Math.random() * 0.5) * LOWER_LAG.smear * k, radius: 0.25 + Math.random() * 0.35, slices: (Math.random() < 0.5 ? 0 : 1) * OOB_GLITCH.slices * k, seed });
+      }
+    } else if (t.kind === 'cube') {
+      const j = () => 1 + (Math.random() * 2 - 1) * LOWER_LAG.stretch * k;
+      const m = () => (Math.random() * 2 - 1) * LOWER_LAG.slip * k;
+      this.snocubes?.distort(t.id, new THREE.Vector3(j(), j(), j()), new THREE.Vector3(m(), m() * 0.5, m()));
+    } else {
+      this.engine.voidFx.warp = LOWER_LAG.sky * k;
+      this.engine.voidFx.seed = seed;
+    }
+  }
+
+  /** What breaks this time: one of the things in sight, or a piece of the sky. */
+  private lagTarget(): { kind: 'figure'; figure: SpriteCharacterRenderer } | { kind: 'cube'; id: string } | { kind: 'sky' } | null {
+    const cam = this.engine.camera;
+    cam.updateMatrixWorld();
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const near = (p: THREE.Vector3) => Math.hypot(p.x - this.player.x, p.z - this.player.z) < LOWER_LAG.near;
+    const seen = (f: SpriteCharacterRenderer) => frustum.intersectsSphere(new THREE.Sphere(f.root.position.clone().setY(f.root.position.y + f.height / 2), f.height / 2));
+    const all: (() => ReturnType<GameSession['lagTarget']>)[] = [() => ({ kind: 'sky' }), () => ({ kind: 'figure', figure: this.avatar })];
+    for (const a of this.remotes.avatars.values()) if (near(a.renderer.root.position) && seen(a.renderer)) all.push(() => ({ kind: 'figure', figure: a.renderer }));
+    for (const f of this.shades?.figures ?? []) if (seen(f)) all.push(() => ({ kind: 'figure', figure: f }));
+    for (const c of this.snocubes?.cubes ?? []) {
+      const at = new THREE.Vector3(c.x, c.y, c.z);
+      if (near(at) && frustum.intersectsSphere(new THREE.Sphere(at, Math.max(c.w, c.h, c.d) / 2))) all.push(() => ({ kind: 'cube', id: c.id }));
+    }
+    const target = all[Math.floor(Math.random() * all.length)]!();
+    if (target?.kind === 'sky') {
+      // A piece of the screen; only the sky in it tears (the camera looks down: the sky may be anywhere).
+      const w = LOWER_LAG.skyPiece.w[0] + Math.random() * (LOWER_LAG.skyPiece.w[1] - LOWER_LAG.skyPiece.w[0]);
+      const h = LOWER_LAG.skyPiece.h[0] + Math.random() * (LOWER_LAG.skyPiece.h[1] - LOWER_LAG.skyPiece.h[0]);
+      const x = Math.random() * (1 - w);
+      const y = Math.random() * (1 - h);
+      this.engine.voidFx.rect.set(x, y, x + w, y + h);
+      this.engine.voidFx.sky = true;
+    }
+    return target;
+  }
+
+  /** The lag is over: the thing is whole again. */
+  private mendLag(): void {
+    const l = this.lag;
+    if (!l.on) return;
+    const t = l.target;
+    if (t?.kind === 'figure') for (const part of BONE_ORDER) t.figure.smudgePart(part, null);
+    if (t?.kind === 'cube') this.snocubes?.distort(null);
+    if (t?.kind === 'sky') {
+      if (this.oob.warp <= 0) this.engine.voidFx.warp = 0;
+      this.engine.voidFx.rect.set(0, 0, 1, 1);
+      this.engine.voidFx.sky = false;
+    }
+    Object.assign(l, { on: false, target: null });
+  }
+  private readonly lag = {
+    on: false,
+    wait: LOWER_LAG.every[0] + Math.random() * (LOWER_LAG.every[1] - LOWER_LAG.every[0]),
+    left: 0,
+    jerk: 0,
+    target: null as ReturnType<GameSession['lagTarget']>,
+  };
 
   /** Back from the broken space: everything drawn as it is again. */
   private endGlitch(): void {

@@ -113,6 +113,11 @@ export class Shades {
     this.pool = Math.floor(Math.random() * Math.max(1, characters.length));
   }
 
+  /** The figures standing out there now. */
+  get figures(): SpriteCharacterRenderer[] {
+    return this.out.map((s) => s.figure);
+  }
+
   /** The camera is shut this frame (a figure has just gone). */
   get blinking(): boolean {
     return this.blinkLeft > 0;

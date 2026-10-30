@@ -34,6 +34,9 @@ uniform float voidRoomLight;
 uniform float voidWarp;
 uniform float voidSeed;
 uniform vec2 voidBody;
+// Only this part of the screen breaks (x0, y0, x1, y1), and with voidSky only where nothing is drawn (the sky).
+uniform vec4 voidRect;
+uniform float voidSky;
 float voidHash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
@@ -109,6 +112,8 @@ void main() {
   vec2 base = rippled(vUv);
   vec2 bent = voidBend(base);
   if (voidWarp > 0.0 && (voidOnBody(base) || voidOnBody(bent))) bent = base;
+  if (voidWarp > 0.0 && (any(lessThan(base, voidRect.xy)) || any(greaterThan(base, voidRect.zw)))) bent = base;
+  if (voidWarp > 0.0 && voidSky > 0.5 && (texture2D(tDepth, base).x < 1.0 || texture2D(tDepth, bent).x < 1.0)) bent = base;
   vec2 p = bent * resolution;
   vec2 centre = resolution * 0.5;
   // Every pixel of a block takes the colour at the block's middle.
@@ -163,6 +168,8 @@ const voidUniforms = () => ({
   voidWarp: { value: 0 },
   voidSeed: { value: 0 },
   voidBody: { value: new THREE.Vector2() },
+  voidRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  voidSky: { value: 0 },
   voidProjInv: { value: new THREE.Matrix4() },
   voidCamWorld: { value: new THREE.Matrix4() },
 });
@@ -200,9 +207,10 @@ export class Engine {
    * Out in the void (see VOID_GLSL): how dark it gets as the eye sees it (0..1), how much colour is left,
    * where the Матия is (the fog's middle), the fog's clear radius and fade (m), the room's box (half width,
    * height, half depth), how much of its own light the room keeps, how broken the picture is (warp, with
-   * the seed of its current jerk) and the reach of the Матия's body that the breakage leaves whole (radius, half height).
+   * the seed of its current jerk) and the reach of the Матия's body that the breakage leaves whole (radius, half height);
+   * the breakage may be kept to a piece of the screen (rect: x0, y0, x1, y1 of 0..1, bottom-up) and to the sky alone.
    */
-  readonly voidFx = { dark: 0, saturation: 1, centre: new THREE.Vector3(), clear: 0, soft: 1, room: new THREE.Vector3(), roomLight: 1, warp: 0, seed: 0, body: new THREE.Vector2() };
+  readonly voidFx = { dark: 0, saturation: 1, centre: new THREE.Vector3(), clear: 0, soft: 1, room: new THREE.Vector3(), roomLight: 1, warp: 0, seed: 0, body: new THREE.Vector2(), rect: new THREE.Vector4(0, 0, 1, 1), sky: false };
   readonly flashColor = new THREE.Color(1, 1, 1);
   private post: MosaicPass | null = null;
   /** When the post pass was last needed (performance.now, ms); it is kept a while after that. */
@@ -372,6 +380,8 @@ export class Engine {
     if (u.voidWarp) u.voidWarp.value = u.block ? v.warp : 0;
     if (u.voidSeed) u.voidSeed.value = v.seed;
     if (u.voidBody) (u.voidBody.value as THREE.Vector2).copy(v.body);
+    if (u.voidRect) (u.voidRect.value as THREE.Vector4).copy(v.rect);
+    if (u.voidSky) u.voidSky.value = v.sky ? 1 : 0;
     (u.voidProjInv!.value as THREE.Matrix4).copy(this.camera.projectionMatrixInverse);
     (u.voidCamWorld!.value as THREE.Matrix4).copy(this.camera.matrixWorld);
   }

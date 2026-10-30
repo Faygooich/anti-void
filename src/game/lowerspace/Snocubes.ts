@@ -88,6 +88,8 @@ export class Snocubes {
   /** Snocubelets: drawn the same way, but placed (and turned) by whoever moves them. */
   private readonly loose = new Map<string, LiveCube>();
   private centre: { x: number; z: number } | null = null;
+  /** One cube broken for a moment (a lag of the far lands): stretched by `scale` and slipped by `shift`, metres. */
+  private broken: { id: string; scale: THREE.Vector3; shift: THREE.Vector3 } | null = null;
   private readonly boxGeometry = new THREE.BoxGeometry(1, 1, 1);
   private readonly edges = edgeGeometry();
   private readonly resolution = new THREE.Vector2(1, 1);
@@ -132,6 +134,11 @@ export class Snocubes {
     }
   }
 
+  /** Breaks one cube for now (see `broken`), or mends it (null). */
+  distort(id: string | null, scale?: THREE.Vector3, shift?: THREE.Vector3): void {
+    this.broken = id && scale && shift ? { id, scale, shift } : null;
+  }
+
   update(dt: number, time: number, camera: THREE.Camera, self: THREE.Vector3, buffer: THREE.Vector2, pixelRatio: number): void {
     if (!this.centre || Math.hypot(self.x - this.centre.x, self.z - this.centre.z) > REBUILD_AFTER) this.rebuild(self.x, self.z);
     this.resolution.copy(buffer);
@@ -142,6 +149,10 @@ export class Snocubes {
       const c = l.cube;
       const breath = 1 + SNOCUBES.breath.amount * (reduced ? 0.5 : 1) * Math.sin(Math.PI * 2 * (time / c.period + c.phase));
       l.root.scale.set(c.w * breath, c.h * breath, c.d * breath);
+      const b = this.broken?.id === c.id ? this.broken : null;
+      if (b) l.root.scale.multiply(b.scale);
+      if (b || l.root.userData.broken) l.root.position.set(c.x + (b?.shift.x ?? 0), c.y + (b?.shift.y ?? 0), c.z + (b?.shift.z ?? 0));
+      l.root.userData.broken = !!b;
       l.root.updateMatrixWorld();
       // In the box's own unit space: is she inside, is it between her and the camera.
       const me = l.root.worldToLocal(this.tmpA.copy(self));

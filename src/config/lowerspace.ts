@@ -1,4 +1,27 @@
 /**
+ * «Далёкие земли» in Lowerspace itself: very rarely one thing in sight (a piece of the sky, a Матия,
+ * a figure far off, a snocube) breaks for a moment, on the walker's own screen only.
+ */
+export const LOWER_LAG = {
+  /** Seconds between two (at random between the two), the first one counted from the arrival too. */
+  every: [30, 60],
+  /** How long one lasts, seconds (at random between). */
+  length: [0.3, 1.5],
+  /** A new jerk of the broken shape every this many seconds (at random between). */
+  jerk: [0.06, 0.3],
+  /** A Матия or a figure: how strongly each part is smudged and sliced (as at full warp beyond the wall). */
+  smear: 0.85,
+  /** A snocube stretches along each axis this much either way, and slips this far, metres. */
+  stretch: 0.5,
+  slip: 0.6,
+  /** The sky: how torn the piece is, and how big a piece of the screen it takes (share of its width, height). */
+  sky: 0.9,
+  skyPiece: { w: [0.3, 0.6], h: [0.3, 0.6] },
+  /** A snocube or a Матия counts as in sight only this close, metres. */
+  near: 70,
+} as const;
+
+/**
  * Lowerspace: the dark shared world under every subspace, reached only by walking out of a room
  * far enough (see `OOB`). Not a subspace: its own server class, its own scene. Decisions: docs/lowerspace/.
  */
