@@ -82,8 +82,10 @@ export function StickerLayer(props: {
     addEventListener('pointerdown', away);
     return () => removeEventListener('pointerdown', away);
   }, [pinned]);
+  // A sticker whose block is gone (deleted, recreated) moves to the first block left, or the head.
+  const boxOf = (s: Sticker): Box | undefined => boxes[s.place.anchor] ?? Object.entries(boxes).find(([id]) => id !== HEAD_ANCHOR && id !== 'badges')?.[1] ?? boxes[HEAD_ANCHOR];
   const at = (s: Sticker): Center | null => {
-    const a = boxes[s.place.anchor];
+    const a = boxOf(s);
     return a ? { cx: a.left + s.place.x * a.width, cy: a.top + s.place.y * a.height, rot: s.place.rot, scale: s.place.scale } : null;
   };
 
@@ -115,7 +117,7 @@ export function StickerLayer(props: {
       {!props.hidden &&
         !props.arrange &&
         props.stickers.map((s) => {
-          const a = boxes[s.place.anchor];
+          const a = boxOf(s);
           if (!a) return null;
           return (
             <StickerView
