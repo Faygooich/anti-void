@@ -178,15 +178,27 @@
     conic-gradient(from calc(var(--ry, 0deg) * 8 - var(--rx, 0deg) * 6 + var(--t, 0) * 140deg) at calc(34% + var(--tx, 0px) * 4) calc(28% + var(--ty, 0px) * 4), #ff6fae88, #ffe36f88, #6fffc388, #6fb4ff88, #c46fff88, #ff6fae88);
 }
 
-/* ── the plate in the profile head ── */
+/* ── the badges block of a profile: a heading row (with «...»), the plate under it ── */
+.bplate-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bplate-head > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+/* the badges block's gear: as wide as the bottom bar's «Плашки» */
+.pf-pop-block.pf-pop-badges {
+  width: min(380px, calc(100vw - 40px));
+}
+/* with a look of its own the block carries its colours (the variables are set on it) */
+.pf-block[data-block='badges'].look-theme {
+  color: var(--pf-text);
+}
 .bplate {
   position: relative;
-  /* wide: it reaches left towards the name's column, which gives up room for it (below) */
-  flex: 1 1 440px;
-  align-self: stretch;
-  min-width: 220px;
   min-height: 180px;
-  margin-left: auto;
   touch-action: none;
 }
 .bplate-empty {
@@ -272,29 +284,6 @@
   width: 13px;
   height: 13px;
 }
-.bplate-tools {
-  position: absolute;
-  left: 8px;
-  /* just under the plate, so it never covers the badges */
-  top: calc(100% + 6px);
-  display: flex;
-  gap: 6px;
-  z-index: 30;
-}
-/* the name's column beside the plate: no wider than it needs, its buttons wrap */
-@media (min-width: 761px) {
-  .profile-head .profile-id {
-    flex: 0 1 230px;
-  }
-}
-@media (max-width: 760px) {
-  .bplate {
-    flex: none;
-    width: 100%;
-    margin-left: 0;
-  }
-}
-
 /* ── a badge's card and the collection ── */
 .bcard {
   display: grid;
@@ -464,7 +453,7 @@
 }
 /* «...» under the plate: wears the profile's own text colour on a faint tint of it, so it reads on any
    background (a white fill under white text vanished on dark profiles). */
-.bplate-tools .btn.bplate-more {
+.bplate-head .btn.bplate-more {
   min-height: 22px;
   padding: 0 8px 4px;
   line-height: 1;
@@ -473,7 +462,7 @@
   color: var(--pf-text, var(--ink));
   background: color-mix(in srgb, var(--pf-text, var(--ink)) 12%, transparent);
 }
-.bplate-tools .btn.bplate-more:hover:not(:disabled) {
+.bplate-head .btn.bplate-more:hover:not(:disabled) {
   background: color-mix(in srgb, var(--pf-text, var(--ink)) 22%, transparent);
 }
 /* a status sign in the Tab list as a mini pin (no tilt), with nothing behind it while its picture loads */

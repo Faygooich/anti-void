@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
+import { BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, type BadgeBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { AtLink, MentionText } from '../links/AtLink';
 import { temperamentName } from '../../model/profiles';
@@ -23,7 +23,7 @@ import { Dialog } from '../primitives/Dialog';
 import { fontStack, isUsableFont, registerFileFont, useProfileFonts } from './fonts';
 import { AvatarPicture, frameExtra } from './AvatarPicture';
 import { FrameGuide } from './guides';
-import { BackgroundControls, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
+import { BackgroundControls, ColorField, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
 import { AchievementCardView } from '../screens/game/RoomCards';
 import { backgroundStyle, panelVars, themeVars } from './looks';
 import { DrawButton } from '../drawing/DrawDialog';
@@ -33,6 +33,7 @@ import { Icon } from '../icons';
 import { openReport } from '../report/reportStore';
 import { ReportFlag } from '../report/ReportDialog';
 import { BadgePlate } from '../badges/BadgePlate';
+import { hangingIds } from '../../model/badges';
 import { guideSticker } from '../../tutorial/startTutorial';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
@@ -453,7 +454,6 @@ function ProfilePage(props: {
               </div>
             )}
           </div>
-          <BadgePlate view={view} board={profile.badgeBoard} own={props.own} onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null} />
         </header>
         <Blocks
           profile={profile}
@@ -893,17 +893,25 @@ const newBlockId = () => `b${Date.now().toString(36)}${Math.random().toString(36
  */
 function Blocks(props: BlocksProps) {
   const { t } = useI18n();
-  const { profile, editing } = props;
+  const { profile, editing, view } = props;
   const blocks = profile.blocks;
+  // The badges block stands among the others where the owner put it; for a guest only with badges hanging.
+  const showBadges = props.own || hangingIds(profile.badgeBoard, view.badges.map((b) => b.id)).length > 0;
+  const items: (ProfileBlock | 'badges')[] = [...blocks];
+  if (showBadges) items.splice(Math.min(profile.badgeBlock.at, blocks.length), 0, 'badges');
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
-  const setBlocks = (next: ProfileBlock[]) => editing?.onChange({ ...profile, blocks: next });
+  const setItems = (next: (ProfileBlock | 'badges')[]) => {
+    const at = next.indexOf('badges');
+    editing?.onChange({ ...profile, blocks: next.filter((b): b is ProfileBlock => b !== 'badges'), badgeBlock: at < 0 ? profile.badgeBlock : { ...profile.badgeBlock, at } });
+  };
+  const setBlocks = (next: ProfileBlock[]) => editing?.onChange({ ...profile, blocks: next, badgeBlock: { ...profile.badgeBlock, at: Math.min(profile.badgeBlock.at, next.length) } });
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= blocks.length || from === to) return;
-    const next = [...blocks];
+    if (to < 0 || to >= items.length || from === to) return;
+    const next = [...items];
     const [b] = next.splice(from, 1);
     next.splice(to, 0, b!);
-    setBlocks(next);
+    setItems(next);
   };
 
   /** Dragging by the handle: the block drops where the pointer is between the others. */
@@ -956,7 +964,10 @@ function Blocks(props: BlocksProps) {
 
   return (
     <div className="pf-blocks" data-dragging={drag ? '' : undefined}>
-      {blocks.map((b, i) => (
+      {items.map((b, i) =>
+        b === 'badges' ? (
+          <BadgesBlockView key="badges" {...props} index={i} last={i === items.length - 1} drag={drag} onDrag={(e) => startDrag(i, e)} onMove={(to) => move(i, to)} />
+        ) : (
         <section
           key={b.id}
           className="profile-section pf-panel pf-block"
@@ -974,10 +985,10 @@ function Blocks(props: BlocksProps) {
               <button type="button" className="pf-block-tool" title={t('profileBlockUp')} disabled={i === 0} onClick={() => move(i, i - 1)}>
                 <Icon name="up" />
               </button>
-              <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={i === blocks.length - 1} onClick={() => move(i, i + 1)}>
+              <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={i === items.length - 1} onClick={() => move(i, i + 1)}>
                 <Icon name="down" />
               </button>
-              <button type="button" className="pf-block-tool" title={t('profileBlockRemove')} onClick={() => setBlocks(blocks.filter((_, k) => k !== i))}>
+              <button type="button" className="pf-block-tool" title={t('profileBlockRemove')} onClick={() => setBlocks(blocks.filter((o) => o !== b))}>
                 <Icon name="close" />
               </button>
             </div>
@@ -995,10 +1006,11 @@ function Blocks(props: BlocksProps) {
           ) : b.type === 'achievements' ? (
             <AchievementsBlockView {...props} block={b} />
           ) : (
-            <RoomsBlockView {...props} block={b} index={i} />
+            <RoomsBlockView {...props} block={b} index={blocks.indexOf(b)} />
           )}
         </section>
-      ))}
+        ),
+      )}
       {editing && blocks.length < BLOCKS_MAX && (
         <div className="pf-add-block">
           <button ref={setAddAnchor} type="button" className="pf-add-block-btn" onClick={() => props.setPop(props.pop === 'add-block' ? null : 'add-block')}>
@@ -1759,6 +1771,97 @@ function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; in
 }
 
 /** ⚙ of a text or pictures block: its alignment, or its layout, height and fit. */
+/**
+ * The badges block: the plate of pins under its heading. It is always there (no ✕), moved like
+ * the others, and may wear a look of its own (colours and panel), set by its gear.
+ */
+function BadgesBlockView(
+  props: BlocksProps & { index: number; last: boolean; drag: { from: number; to: number } | null; onDrag(e: React.PointerEvent): void; onMove(to: number): void },
+) {
+  const { t } = useI18n();
+  const { profile, editing, view, drag, index: i } = props;
+  const block = profile.badgeBlock;
+  const look = block.look;
+  const lookUrl = useAssetUrl(props.assets, look?.panels.image.asset ?? null);
+  const setBlock = (next: BadgeBlock) => editing?.onChange({ ...profile, badgeBlock: next });
+  const heading = editing ? (
+    <FontRow field="heading" scope="badges" pop={props.pop} setPop={props.setPop} profile={profile} editing={editing}>
+      <InlineText className="h3 pf-heading" value={block.title} max={60} placeholder={t('profileBadges')} fallback={t('profileBadges')} onChange={(title) => setBlock({ ...block, title })} />
+    </FontRow>
+  ) : (
+    <h3 className="h3 pf-heading">{block.title || t('profileBadges')}</h3>
+  );
+  return (
+    <section
+      className={`profile-section pf-block ${look ? 'look-theme lt-panel' : 'pf-panel'}`}
+      data-block="badges"
+      data-anchor="badges"
+      data-drag={drag?.from === i ? 'from' : undefined}
+      data-drop={drag && drag.to === i && drag.from !== i ? (drag.to > drag.from ? 'after' : 'before') : undefined}
+      data-panel-style={look?.panels.style}
+      data-panel-image={look?.panels.image.asset && lookUrl ? '' : undefined}
+      data-panel-blur={look && !look.panels.blur ? 'off' : undefined}
+      style={look ? { ...themeVars({ background: profile.background, colors: look.colors, panels: look.panels }), ...panelVars(look.panels, lookUrl) } : undefined}
+    >
+      {editing && (
+        <div className="pf-block-tools" role="toolbar">
+          <button type="button" className="pf-block-tool pf-block-handle" title={t('profileBlockDrag')} onPointerDown={props.onDrag}>
+            <Icon name="grip" />
+          </button>
+          <BadgesLookTool {...props} />
+          <button type="button" className="pf-block-tool" title={t('profileBlockUp')} disabled={i === 0} onClick={() => props.onMove(i - 1)}>
+            <Icon name="up" />
+          </button>
+          <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={props.last} onClick={() => props.onMove(i + 1)}>
+            <Icon name="down" />
+          </button>
+        </div>
+      )}
+      <BadgePlate view={view} board={profile.badgeBoard} own={props.own} heading={heading} onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null} />
+    </section>
+  );
+}
+
+/** The badges block's gear: like the other panels, or colours and a panel of its own. */
+function BadgesLookTool(props: BlocksProps) {
+  const { t } = useI18n();
+  const { editing, profile } = props;
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const key = 'block-settings:badges' as const;
+  if (!editing) return null;
+  const block = profile.badgeBlock;
+  const look = block.look;
+  const setLook = (next: BadgeBlock['look']) => editing.onChange({ ...profile, badgeBlock: { ...block, look: next } });
+  // Its own look starts as a copy of the profile's, so turning it on changes nothing yet.
+  const parts = look ? { background: profile.background, colors: look.colors, panels: look.panels } : null;
+  return (
+    <>
+      <button ref={setAnchor} type="button" className="pf-block-tool" title={t('profileBlockSettings')} onClick={() => props.setPop(props.pop === key ? null : key)}>
+        <Icon name="settings" />
+      </button>
+      {props.pop === key && (
+        <Popover onClose={() => props.setPop(null)} className="pf-pop-block pf-pop-badges" anchor={anchor} align="end">
+          <div className="stack-sm">
+            <span className="h3">{t('profileBadgesLook')}</span>
+            <Toggle label={t('profileBadgesOwnLook')} checked={!!look} onChange={(on) => setLook(on ? { colors: { ...profile.colors }, panels: { ...profile.panels, image: { ...profile.panels.image } } } : null)} />
+            {!look && <span className="tiny muted">{t('profileBadgesOwnLookHint')}</span>}
+            {look && parts && (
+              <>
+                <div className="row-wrap">
+                  <ColorField label={t('profileBadgesPanelColor')} value={look.colors.panel} fallback="#ffffff" onChange={(v) => setLook({ ...look, colors: { ...look.colors, panel: v } })} />
+                  <ColorField label={t('profileColorText')} value={look.colors.text} fallback="#2c2a27" onChange={(v) => setLook({ ...look, colors: { ...look.colors, text: v } })} />
+                  <ColorField label={t('profileColorAccent')} value={look.colors.accent} fallback="#2c2a27" onChange={(v) => setLook({ ...look, colors: { ...look.colors, accent: v } })} />
+                </div>
+                <PanelControls look={parts} onChange={(l) => setLook({ colors: l.colors, panels: l.panels })} editing={editing} bare />
+              </>
+            )}
+          </div>
+        </Popover>
+      )}
+    </>
+  );
+}
+
 function BlockSettingsTool(props: BlocksProps & { block: TextBlock | ImagesBlock }) {
   const { t } = useI18n();
   const { block, editing, profile } = props;

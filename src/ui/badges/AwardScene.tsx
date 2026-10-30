@@ -130,6 +130,8 @@ function AwardFlight(props: { badge: BadgeView; from: DOMRect; size: number; ass
         else flyer.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.6)' }], { duration: 350, fill: 'forwards' }).onfinish = finish;
         return;
       }
+      // The badges block may stand low in the profile: bring its slot into sight first.
+      slot.scrollIntoView({ block: 'center', behavior: 'instant' });
       // Let the profile settle in (it floats in), then fly.
       slot.style.visibility = 'hidden';
       setTimeout(() => {

@@ -231,6 +231,23 @@ export type TextBlock = z.infer<typeof textBlockSchema>;
 export type ImagesBlock = z.infer<typeof imagesBlockSchema>;
 export type StatsBlock = z.infer<typeof statsBlockSchema>;
 export type AchievementsBlock = z.infer<typeof achievementsBlockSchema>;
+/**
+ * The badges block: always there (it cannot be removed), placed among the blocks by the owner.
+ * `at`: its place in the column (0: first, before every block); `look`: a look of its own
+ * (null: like the other panels).
+ */
+export const badgeBlockSchema = z.object({
+  at: z.number().int().min(0).max(BLOCKS_MAX).default(0),
+  title: line(60).default(''),
+  look: z
+    .object({
+      colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
+      panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+    })
+    .nullable()
+    .default(null),
+});
+export type BadgeBlock = z.infer<typeof badgeBlockSchema>;
 export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images', 'stats', 'achievements'] as const;
 
 export const profileSchema = z.object({
@@ -247,6 +264,8 @@ export const profileSchema = z.object({
   stickers: z.object({ open: z.boolean().default(true) }).default(() => ({ open: true })),
   /** The badge plate in the head: where the owner hung the badges and which they took off. */
   badgeBoard: badgeBoardSchema.default(() => ({ pins: [], stowed: [], tab: [] })),
+  /** The badges block (the plate lives in it): where it stands and how it looks. */
+  badgeBlock: badgeBlockSchema.default(() => badgeBlockSchema.parse({})),
   /** The blocks under the head, in order. «О себе» is one of them. */
   blocks: z
     .array(profileBlockSchema)
@@ -288,7 +307,7 @@ export const PIXEL_ART_MAX_SIDE = 256;
 /** Every uploaded file a profile uses (kept by the server's asset clean-up). */
 export function profileAssetIds(p: ProfileData): string[] {
   const blockPictures = p.blocks.flatMap((b) => (b.type === 'images' ? b.images.map((i) => i.asset) : []));
-  return [p.avatar.asset, p.frame.asset, p.background.asset, p.panels.image.asset, ...Object.values(p.fonts).map(fontRefAsset), ...blockPictures].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
+  return [p.avatar.asset, p.frame.asset, p.background.asset, p.panels.image.asset, p.badgeBlock.look?.panels.image.asset, ...Object.values(p.fonts).map(fontRefAsset), ...blockPictures].filter((a, i, all): a is string => !!a && all.indexOf(a) === i);
 }
 
 /** A stored document (maybe older or damaged) as a complete profile. */

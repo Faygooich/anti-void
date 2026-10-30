@@ -1418,7 +1418,8 @@ export class AppDatabase {
       const tab = user ? this.profile(user.id).badgeBoard.tab : [];
       if (!user || !tab.length) continue;
       const have = this.badgeViews(user.id);
-      out[user.username] = tab.flatMap((id) => have.filter((b) => b.id === id));
+      // The admin's and the moderator's badges stand in the list by the role itself, never chosen.
+      out[user.username] = tab.flatMap((id) => have.filter((b) => b.id === id && b.data.rule.kind !== 'role'));
     }
     return out;
   }

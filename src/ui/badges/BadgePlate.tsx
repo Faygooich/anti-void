@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
 import { ruPluralIndex } from '../../i18n/matia';
@@ -46,13 +46,16 @@ function boardOf(hung: readonly Hung[], all: readonly BadgeView[], tab: readonly
   return { pins, stowed: all.map((b) => b.id).filter((id) => !pins.some((p) => p.id === id)), tab: [...tab] };
 }
 
+/** The admin's and the moderator's badges always stand first in the Tab list by themselves: never starred. */
+const tabbable = (b: BadgeView) => b.data.rule.kind !== 'role';
+
 /**
- * The badges plate in the profile header: pins hanging loosely, never on top of each other. While
+ * The badges block of a profile: its heading, then the plate with pins hanging loosely, never on top of each other. While
  * the owner edits the profile (`onBoard`), a pin is carried (leaning with its speed), turned (the
  * wheel, or the handle of the picked pin) and hung or taken off in the collection; the board is
  * saved with the profile. A click on a pin shows its card.
  */
-export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: boolean; onBoard: ((board: BadgeBoard) => void) | null }) {
+export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: boolean; onBoard: ((board: BadgeBoard) => void) | null; heading: ReactNode }) {
   const { lang, t } = useI18n();
   const app = useApp();
   const assets = app.persistence?.assets ?? null;
@@ -187,18 +190,27 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
     if (at) commit([...now, { b, x: at.x, y: at.y, rot: autoRot(b.id) }]);
   };
   /** The star: shown beside the name in the Tab list (up to 3, in the order picked). */
-  const tab = board.tab.filter((id) => view.badges.some((b) => b.id === id));
+  const tab = board.tab.filter((id) => view.badges.some((b) => b.id === id && tabbable(b)));
   const toggleTab = (b: BadgeView) => {
     const on = tab.includes(b.id);
     if (!on && tab.length >= BADGE_TAB_MAX) setTabFull((n) => n + 1);
     if (on || tab.length < BADGE_TAB_MAX) onBoard?.({ ...board, tab: on ? tab.filter((id) => id !== b.id) : [...tab, b.id] });
   };
 
-  if (!hasPins && !props.own) return null;
   const owners = (n: number) => t((lang === 'ru' ? ruPluralIndex(n) === 0 : n === 1) ? 'badgeOwnersOne' : 'badgeOwnersMany', { n });
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return (
-    <div ref={plateRef} className="bplate pf-panel" aria-label={t('profileBadges')} data-arranging={arranging || undefined}>
+    <>
+    <div className="bplate-head">
+      {props.heading}
+      {props.own && view.badges.length > 0 && (
+        // A small «...»: the whole collection opens from it, its name is in the hint.
+        <Button size="sm" variant="ghost" className="bplate-more" title={t('badgeAll', { n: view.badges.length })} aria-label={t('badgeAll', { n: view.badges.length })} onClick={() => (setFull(false), setTabFull(0), setShelf(true))}>
+          ...
+        </Button>
+      )}
+    </div>
+    <div ref={plateRef} className="bplate" aria-label={t('profileBadges')} data-arranging={arranging || undefined}>
       {!hasPins && (
         <div className="bplate-empty">
           <span className="bplate-empty-ring" aria-hidden />
@@ -235,14 +247,6 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
           )}
         </span>
       ))}
-      {props.own && view.badges.length > 0 && (
-        <div className="bplate-tools">
-          {/* A small «...»: the whole collection opens from it, its name is in the hint. */}
-          <Button size="sm" variant="ghost" className="bplate-more" title={t('badgeAll', { n: view.badges.length })} aria-label={t('badgeAll', { n: view.badges.length })} onClick={() => (setFull(false), setTabFull(0), setShelf(true))}>
-            ...
-          </Button>
-        </div>
-      )}
       <Dialog open={!!card} onClose={() => setCard(null)} label={card ? badgeName(card.data, lang) : undefined} width={340}>
         {card && (
           <div className="bcard">
@@ -289,7 +293,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
                   <Pin data={b.data} assets={assets} size={56} still />
                   <span className="bshelf-name">{badgeName(b.data, lang)}</span>
                 </button>
-                {arranging && (
+                {arranging && tabbable(b) && (
                   <button type="button" className="chip bshelf-tab" aria-pressed={starred} data-dim={(!starred && tab.length >= BADGE_TAB_MAX) || undefined} title={t('badgeTabToggleHint')} onClick={() => toggleTab(b)}>
                     <Icon name="star" /> {t('badgeTabToggle')}
                   </button>
@@ -300,5 +304,6 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
         </div>
       </Dialog>
     </div>
+    </>
   );
 }
