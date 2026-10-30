@@ -6,7 +6,7 @@ import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { inspectImage } from '../../editor/imageValidation';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
-import { BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, type BadgeBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
+import { BADGES_OPTIONAL_FOR, BLOCKS_MAX, IMAGES_MAX, MAX_FONT_BYTES, PIXEL_ART_MAX_SIDE, PROFILE_LIMITS, SHOWCASE_MAX, STAGE_MAX, TEXT_BLOCK_MAX, type ImagesBlock, type MatiasBlock, type ProfileBlock, type ProfileData, type ProfileFontField, type ProfileView, type RoomsBlock, type ShowcaseRoom, type StatsBlock, type TextBlock, type BadgeBlock, achievementKey, type AchievementsBlock, type EarnedAchievement } from '../../model/profile';
 import { parseMarks } from '../../model/marks';
 import { AtLink, MentionText } from '../links/AtLink';
 import { temperamentName } from '../../model/profiles';
@@ -896,7 +896,9 @@ function Blocks(props: BlocksProps) {
   const { profile, editing, view } = props;
   const blocks = profile.blocks;
   // The badges block stands among the others where the owner put it; for a guest only with badges hanging.
-  const showBadges = props.own || hangingIds(profile.badgeBoard, view.badges.map((b) => b.id)).length > 0;
+  const badgesOptional = view.username === BADGES_OPTIONAL_FOR;
+  const badgesOff = badgesOptional && (profile.badgeBlock.hidden ?? true);
+  const showBadges = !badgesOff && (props.own || hangingIds(profile.badgeBoard, view.badges.map((b) => b.id)).length > 0);
   const items: (ProfileBlock | 'badges')[] = [...blocks];
   if (showBadges) items.splice(Math.min(profile.badgeBlock.at, blocks.length), 0, 'badges');
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
@@ -966,7 +968,7 @@ function Blocks(props: BlocksProps) {
     <div className="pf-blocks" data-dragging={drag ? '' : undefined}>
       {items.map((b, i) =>
         b === 'badges' ? (
-          <BadgesBlockView key="badges" {...props} index={i} last={i === items.length - 1} drag={drag} onDrag={(e) => startDrag(i, e)} onMove={(to) => move(i, to)} />
+          <BadgesBlockView key="badges" {...props} onRemove={badgesOptional ? () => editing?.onChange({ ...profile, badgeBlock: { ...profile.badgeBlock, hidden: true } }) : null} index={i} last={i === items.length - 1} drag={drag} onDrag={(e) => startDrag(i, e)} onMove={(to) => move(i, to)} />
         ) : (
         <section
           key={b.id}
@@ -1020,6 +1022,11 @@ function Blocks(props: BlocksProps) {
             <Popover onClose={() => props.setPop(null)} className="pf-pop-add" anchor={addAnchor}>
               <div className="stack-sm">
                 <span className="h3">{t('profileAddBlock')}</span>
+                {badgesOff && (
+                  <button type="button" className="pf-block-kind" onClick={() => { props.setPop(null); editing?.onChange({ ...profile, badgeBlock: { ...profile.badgeBlock, hidden: false } }); }}>
+                    <strong>{t('profileBadges')}</strong>
+                  </button>
+                )}
                 <button type="button" className="pf-block-kind" onClick={() => add('rooms')}>
                   <strong>{t('profileBlock_rooms')}</strong>
                   <span className="tiny muted">{t('profileBlockHint_rooms')}</span>
@@ -1776,7 +1783,7 @@ function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; in
  * the others, and may wear a look of its own (colours and panel), set by its gear.
  */
 function BadgesBlockView(
-  props: BlocksProps & { index: number; last: boolean; drag: { from: number; to: number } | null; onDrag(e: React.PointerEvent): void; onMove(to: number): void },
+  props: BlocksProps & { onRemove: (() => void) | null; index: number; last: boolean; drag: { from: number; to: number } | null; onDrag(e: React.PointerEvent): void; onMove(to: number): void },
 ) {
   const { t } = useI18n();
   const { profile, editing, view, drag, index: i } = props;
@@ -1815,6 +1822,11 @@ function BadgesBlockView(
           <button type="button" className="pf-block-tool" title={t('profileBlockDown')} disabled={props.last} onClick={() => props.onMove(i + 1)}>
             <Icon name="down" />
           </button>
+          {props.onRemove && (
+            <button type="button" className="pf-block-tool" title={t('profileBlockRemove')} onClick={props.onRemove}>
+              <Icon name="close" />
+            </button>
+          )}
         </div>
       )}
       <BadgePlate view={view} board={profile.badgeBoard} own={props.own} heading={heading} onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null} />

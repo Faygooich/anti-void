@@ -246,7 +246,11 @@ export const badgeBlockSchema = z.object({
     })
     .nullable()
     .default(null),
+  /** Taken off (only where the block is optional, see BADGES_OPTIONAL_FOR); null = the profile's default. */
+  hidden: z.boolean().nullable().default(null),
 });
+/** The one profile whose badges block is optional, and hidden until its owner adds it. */
+export const BADGES_OPTIONAL_FOR = 'cereteel';
 export type BadgeBlock = z.infer<typeof badgeBlockSchema>;
 export const BLOCK_TYPES = ['about', 'rooms', 'matias', 'text', 'images', 'stats', 'achievements'] as const;
 
