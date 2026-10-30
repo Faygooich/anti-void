@@ -82,4 +82,6 @@ export const REDRAW = {
   lineShare: 0.016,
   /** A new Матия no sooner than this after the last one, ms. */
   cooldownMs: 1000,
+  /** The pen waits this long at most for the new one's pictures to come in, s (then draws what there is). */
+  waitPictures: 4,
 } as const;

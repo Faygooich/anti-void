@@ -137,6 +137,8 @@ export class SpriteCharacterRenderer {
   private readonly fx = new CharacterFx();
   /** «Перерисовка», made the first time a Матия is drawn in (it needs a canvas). */
   private redraw: RedrawFx | null = null;
+  /** The next Матия's pictures, held from the scribble on so they load while the old one is crossed out. */
+  private preload: SpriteTexture[] = [];
   /** Where the outline's mask is drawn (made once). */
   private outlineCanvas: HTMLCanvasElement | null = null;
   /** The owner's particle pictures, held while this character shows them. */
@@ -248,6 +250,7 @@ export class SpriteCharacterRenderer {
   setCharacter(character: CharacterData): void {
     this.redraw?.cancel();
     this.apply(character);
+    this.dropPreload();
   }
 
   /**
@@ -265,10 +268,31 @@ export class SpriteCharacterRenderer {
       this.lift.add(this.redraw.mesh);
     }
     this.redraw.finish();
+    this.dropPreload();
+    for (const [id, src] of Object.entries(next.parts) as [BodyPartId, CharacterData['parts'][BodyPartId]][]) {
+      if (src.sprite.assetId === null) continue;
+      const sheet = sheetSize(src.sprite, src.sprite.frameCount);
+      this.preload.push(this.textures.acquire(src.sprite.assetId, src.sprite.pixelArt, id, sheet.w, sheet.h));
+    }
     this.redraw.start(
-      { rects: () => this.partRects(), outline: () => this.outline(), unit: () => this.character.proportions.height, setAlpha: (a) => this.setOpacity(a), swap: () => this.apply(next) },
+      {
+        rects: () => this.partRects(),
+        outline: () => this.outline(),
+        ready: () => this.preload.every((t) => t.ready) && REDRAW_ORDER.every((id) => !this.nodes[id].mesh.visible || (this.nodes[id].texture?.ready ?? true)),
+        unit: () => this.character.proportions.height,
+        setAlpha: (a) => this.setOpacity(a),
+        swap: () => {
+          this.apply(next);
+          this.dropPreload();
+        },
+      },
       redrawStyle(next),
     );
+  }
+
+  private dropPreload(): void {
+    for (const t of this.preload) t.release();
+    this.preload = [];
   }
 
   /** «Перерисовка» is drawing. */
@@ -316,15 +340,19 @@ export class SpriteCharacterRenderer {
     const bx1 = Math.max(...rects.map((r) => r.x1));
     const by0 = Math.min(...rects.map((r) => r.y0));
     const by1 = Math.max(...rects.map((r) => r.y1));
-    const scale = OUTLINE_MASK / Math.max(1e-4, by1 - by0);
-    const W = Math.ceil((bx1 - bx0) * scale) + pad * 2;
-    const H = OUTLINE_MASK + pad * 2;
+    // The mask's grid is tied to her height and to the figure's origin, not to the parts' box, so a
+    // pose that hardly moves traces the same line (no shimmer as she breathes).
+    const scale = OUTLINE_MASK / Math.max(1e-4, this.layoutCache.totalHeight * u);
+    const gx0 = Math.floor(bx0 * scale) / scale;
+    const gy1 = Math.ceil(by1 * scale) / scale;
+    const W = Math.ceil((bx1 - gx0) * scale) + pad * 2;
+    const H = Math.ceil((gy1 - by0) * scale) + pad * 2;
     const canvas = (this.outlineCanvas ??= document.createElement('canvas'));
     canvas.width = W;
     canvas.height = H;
     const g = canvas.getContext('2d', { willReadFrequently: true })!;
     g.clearRect(0, 0, W, H);
-    const toMask = (p: THREE.Vector3): Pt => [(p.x * u - bx0) * scale + pad, (by1 - p.y * u) * scale + pad];
+    const toMask = (p: THREE.Vector3): Pt => [(p.x * u - gx0) * scale + pad, (gy1 - p.y * u) * scale + pad];
     const p = this.tmp;
     for (const id of REDRAW_ORDER) {
       const mesh = this.nodes[id].mesh;
@@ -355,7 +383,7 @@ export class SpriteCharacterRenderer {
     const data = g.getImageData(0, 0, W, H).data;
     const mask = new Uint8Array(W * H);
     for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3]! > 110 ? 1 : 0;
-    return traceOutlines(mask, W, H, 20).map((loop) => penLoop(loop, 2).map(([x, y]): Pt => [(x - pad) / scale + bx0, by1 - (y - pad) / scale]));
+    return traceOutlines(mask, W, H, 20).map((loop) => penLoop(loop, 2).map(([x, y]): Pt => [(x - pad) / scale + gx0, gy1 - (y - pad) / scale]));
   }
 
   private apply(character: CharacterData): void {
@@ -848,6 +876,7 @@ export class SpriteCharacterRenderer {
     this.setHeldItem(undefined);
     this.fx.dispose();
     this.redraw?.dispose();
+    this.dropPreload();
     for (const held of this.particleImages.values()) held.texture.release();
     this.particleImages.clear();
     this.shadow.geometry.dispose();

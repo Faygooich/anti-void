@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { REDRAW } from '../../config/character';
 import { penStroke } from '../../ui/sketch/handDrawn';
-import { redrawDuration, redrawFrame } from './redrawTimeline';
+import { REDRAW_TIMES, redrawDuration, redrawFrame } from './redrawTimeline';
 
 /** A part of the figure as a box in the figure's own plane (the billboard's units). */
 export interface PartRect {
@@ -20,6 +20,11 @@ export interface RedrawHost {
   rects(): PartRect[];
   /** The whole figure's outline (her parts merged), loops of points in the units of `rects`. */
   outline(): [number, number][][];
+  /**
+   * The pictures are in: before the swap the new one's (so she is not put on as grey placeholders),
+   * after it every shown part's.
+   */
+  ready(): boolean;
   /** What one unit of the plane the canvas lies in measures, now (the Матия's height setting). */
   unit(): number;
   /** The figure, how see-through. */
@@ -51,6 +56,12 @@ export class RedrawFx {
   private t = 0;
   private running = false;
   private swapped = false;
+  /** The new one's outline is taken (the frame after the swap, once she is posed). */
+  private outlined = false;
+  /** How long the pen has waited for the new one's pictures, s. */
+  private waited = 0;
+  /** The line's thickness in the units of `rects`, the same all the way through (the canvas is refitted). */
+  private lineSize = 0;
   private host: RedrawHost | null = null;
   private color: string = REDRAW.defaultColor;
   private width: number = REDRAW.width.default;
@@ -93,7 +104,11 @@ export class RedrawFx {
     this.t = 0;
     this.running = true;
     this.swapped = false;
+    this.outlined = false;
+    this.waited = 0;
     this.oldRects = host.rects();
+    const tall = this.oldRects.length ? Math.max(...this.oldRects.map((r) => r.y1)) - Math.min(...this.oldRects.map((r) => r.y0)) : 1;
+    this.lineSize = tall * REDRAW.lineShare * this.width;
     this.newRects = [];
     this.newOutline = [];
     this.fit(this.oldRects);
@@ -118,13 +133,38 @@ export class RedrawFx {
 
   update(dt: number): void {
     if (!this.running) return;
+    if (this.swapped && !this.outlined) {
+      // Her pose comes with the frame after the swap: the outline is taken then.
+      this.outlined = true;
+      this.newRects = this.host!.rects();
+      this.newOutline = this.host!.outline();
+      this.fit([...this.oldRects, ...this.newRects]);
+    }
+    // The old one stays under the scribble until the new one's pictures are in.
+    const hold = !this.swapped && this.t + dt >= REDRAW_TIMES.oldFadeFrom && !this.host!.ready() && this.waited < REDRAW.waitPictures;
+    if (hold) {
+      this.waited += dt;
+      this.t = Math.max(this.t, REDRAW_TIMES.oldFadeFrom);
+      this.draw();
+      return;
+    }
     this.t += dt;
     if (!this.swapped && redrawFrame(this.t, this.lines).swapped) {
       this.swapped = true;
       this.host!.swap();
-      this.newRects = this.host!.rects();
-      this.newOutline = this.host!.outline();
-      this.fit([...this.oldRects, ...this.newRects]);
+      // The new one's height setting scales the plane the canvas lies in: the canvas keeps its size.
+      this.fit(this.oldRects);
+      this.draw();
+      return;
+    }
+    // While the line is out, it follows her as she moves. The number of lines stays: a piece that
+    // came off or joined her meanwhile keeps its last place.
+    if (this.swapped && redrawFrame(this.t, this.lines).sketchAlpha > 0) {
+      const now = this.host!.outline();
+      if (now.length) {
+        this.newOutline = this.newOutline.map((old, i) => now[i] ?? old);
+        this.buildSketch();
+      }
     }
     if (this.t >= redrawDuration(this.lines)) {
       this.host?.setAlpha(1);
@@ -203,7 +243,10 @@ export class RedrawFx {
       zig.push(this.px(x, y + (i % 2 ? 1 : -1) * h * (0.01 + rnd() * 0.035)));
     }
     this.scribble = stroke(penStroke(zig, this.seed), zig);
+    this.buildSketch();
+  }
 
+  private buildSketch(): void {
     // The sketch: one pen line round the new Матия's whole outline, from the top of her head.
     this.sketch = this.newOutline.map((loop, i) => {
       const pts = loop.map(([x, y]) => this.px(x, y));
@@ -218,7 +261,7 @@ export class RedrawFx {
     c.clearRect(0, 0, this.canvas.width, this.canvas.height);
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    const line = (this.canvas.height / (1 + 2 * MARGIN)) * REDRAW.lineShare * this.width;
+    const line = (this.lineSize / (this.box.y1 - this.box.y0)) * this.canvas.height;
     const pen = (s: Stroke, progress: number, alpha: number) => {
       if (progress <= 0 || alpha <= 0) return;
       c.globalAlpha = alpha;
@@ -229,7 +272,7 @@ export class RedrawFx {
       c.stroke(s.path);
     };
     if (this.scribble) pen(this.scribble, f.scribble, f.scribbleAlpha);
-    if (f.swapped) this.sketch.forEach((s, i) => pen(s, f.sketch[i] ?? 0, f.sketchAlpha));
+    if (f.swapped && this.outlined) this.sketch.forEach((s, i) => pen(s, f.sketch[i] ?? 0, f.sketchAlpha));
     c.globalAlpha = 1;
     this.texture.needsUpdate = true;
   }
