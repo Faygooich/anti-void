@@ -166,7 +166,14 @@ await film(pc, '1-pc', async () => {
   check(await pc.evaluate(() => localStorage.getItem('anti-void.frameRate') === null), 'the old key is gone');
   await pc.keyboard.press('Escape');
   await sleep(700);
-  check((await pc.evaluate(() => document.querySelectorAll('.dialog').length)) === 1, 'Esc closes only «Настройки графики»');
+  const afterEsc = await pc.evaluate(() => ({ dialogs: document.querySelectorAll('.dialog').length, title: document.querySelector('.dialog h2')?.textContent.trim() }));
+  check(afterEsc.dialogs === 1 && afterEsc.title === 'Настройки', `Esc goes back to «Настройки», one window: ${JSON.stringify(afterEsc)}`);
+  await glideClick(pc, '.dialog button', 'Графика...');
+  await sleep(900);
+  check((await pc.evaluate(() => document.querySelectorAll('.dialog').length)) === 1, '«Графика...» opens in the same window, not over it');
+  await glideClick(pc, '.dialog .page-head button');
+  await sleep(700);
+  check(await pc.evaluate(() => document.querySelector('.dialog h2')?.textContent.trim() === 'Настройки'), 'the arrow goes back');
   await glideClick(pc, '.dialog button', 'Готово');
   await sleep(600);
 });

@@ -169,6 +169,11 @@ await film(pc, '1-pc-window', async () => {
 });
 
 log('== PC: «Авто-качество» under a load');
+// The window is closed first: under a window the room is held at 15 fps on purpose and auto waits.
+await pc.keyboard.press('Escape');
+await sleep(300);
+await pc.keyboard.press('Escape');
+await sleep(500);
 await setPref(pc, 'autoQuality', true);
 // A busy main thread: each animation frame burns 45 ms, so ~20 frames/s under a 60 cap.
 await pc.evaluate(() => {
@@ -190,7 +195,22 @@ for (let i = 0; i < 30 && !lowered; i++) {
 check(!!lowered, `auto lowered the sharpness under load: ${JSON.stringify(lowered)}`);
 b = await buffer(pc);
 check(lowered && b.w < b.cssW, `buffer follows: ${b.w} < ${b.cssW}`);
+await pc.evaluate(() => (window.__burn = false));
+// Opened over the room, the window shows how far auto went (and auto holds while it is open).
+await glideClick(pc, 'button', 'Меню');
+await sleep(600);
+await glideClick(pc, '.menu-pop button', 'Настройки');
+await sleep(800);
+await glideClick(pc, '.dialog button', 'Графика...');
+await sleep(1500);
 check(((await hint(pc)) ?? '').includes('снижена'), `the window says so: ${await hint(pc)}`);
+const held = await autoScale(pc);
+await sleep(3500);
+check((await autoScale(pc)) === held, `auto holds while the window is open: ${held}`);
+await pc.keyboard.press('Escape');
+await sleep(300);
+await pc.keyboard.press('Escape');
+await sleep(300);
 await pc.screenshot({ path: `${OUT}/pc-auto-hint.png` });
 await pc.evaluate(() => (window.__burn = false));
 let back = false;

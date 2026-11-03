@@ -283,7 +283,9 @@ export class Engine {
     this.resize();
     // «Чёткость» and «Авто-качество» change the buffer at once; «Сглаживание» is read every frame.
     this.unsubscribeGraphics = graphics.subscribe(() => {
+      // Off: back to the chosen sharpness. A lower sharpness chosen: what auto took off never goes below the least.
       if (!graphicsPref('autoQuality')) this.setAutoScale(1);
+      else this.setAutoScale(Math.max(this.auto.scale, this.autoFloor()));
       this.resize();
     });
   }
@@ -312,6 +314,11 @@ export class Engine {
     c.since = now;
   }
 
+  /** The least share «Авто-качество» may leave of the chosen sharpness: never below «Чёткость»'s minimum. */
+  private autoFloor(): number {
+    return Math.min(1, SHARPNESS.min / graphicsPref('sharpness'));
+  }
+
   /** «Авто-качество», once per drawn frame: see AUTO. */
   private tuneAuto(now: number): void {
     const a = this.auto;
@@ -323,15 +330,18 @@ export class Engine {
     a.frames = 0;
     a.since = now;
     // A second much longer than a second: the tab was hidden or the loop held, not a slow device.
-    if (span > 1500) return;
+    // Under a window the room is held at COVERED_FPS on purpose: that is not slowness.
+    if (span > 1500 || screenCovered.get() > 0) {
+      a.slow = a.good = 0;
+      return;
+    }
     const interval = frameInterval();
     const cap = interval > 0 ? 1000 / interval : 60;
-    const sharpness = graphicsPref('sharpness');
     if (fps < cap * AUTO.slow) {
       a.good = 0;
       if (++a.slow < AUTO.lowSeconds) return;
       a.slow = 0;
-      const floor = Math.min(1, SHARPNESS.min / sharpness);
+      const floor = this.autoFloor();
       if (a.scale <= floor) return;
       if (now - a.raisedAt < AUTO.bounceMs) a.wait = Math.min(AUTO.maxWaitSeconds, a.wait * 2);
       this.setAutoScale(Math.max(floor, Number((a.scale - AUTO.step).toFixed(2))));

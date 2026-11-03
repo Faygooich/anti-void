@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 import { useStore } from './hooks';
 import { Button } from './primitives/controls';
 import { InfoTip } from './primitives/InfoTip';
-import { Dialog } from './primitives/Dialog';
+import { PageHead } from './primitives/PageHead';
 
 type Group = { id: 'move' | 'act' | 'camera' | 'ui' | 'admin'; actions: KeyAction[] };
 
@@ -54,10 +54,12 @@ const DRAW_KEYS = [
 ] as const;
 
 /**
- * Menu → Keys (in a subspace and on the home screen, PC only): every game action with a main
- * and a spare key. Click a slot, press the new key; a key taken from another action says so.
+ * «Настройки» → «Клавиши...» (in a subspace and on the home screen, PC only), a page in place of
+ * the settings' own: every game action with a main and a spare key. Click a slot, press the new
+ * key; a key taken from another action says so. `onCapturing` tells the window a slot listens
+ * (then Esc and a click outside belong to the slot, not to the window).
  */
-export function KeysDialog(props: { open: boolean; onClose(): void }) {
+export function KeysPage(props: { onBack(): void; onCapturing(on: boolean): void }) {
   const { t, lang } = useI18n();
   const binds = useStore(keybinds);
   const admin = useStore(useApp().backend)?.account.role === 'admin';
@@ -65,12 +67,8 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
   const [capturing, setCapturing] = useState<Slot | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!props.open) {
-      setCapturing(null);
-      setNote(null);
-    }
-  }, [props.open]);
+  const { onCapturing } = props;
+  useEffect(() => onCapturing(!!capturing), [capturing, onCapturing]);
 
   // While a slot listens, the key is the dialog's alone: it runs before the game, the chat and
   // the dialog's own Esc (all on window), so pressing F1 or "/" here only binds it.
@@ -113,68 +111,63 @@ export function KeysDialog(props: { open: boolean; onClose(): void }) {
   };
 
   return (
-    <Dialog open={props.open} onClose={capturing ? undefined : props.onClose} label={t('keysTitle')} width={480}>
-      <div className="stack">
-        <div className="stack-sm">
-          <h2 className="h2 field-label">
-            {t('keysTitle')}
-            <InfoTip id={['keysIntro']} title={t('keysTitle')} />
-          </h2>
-        </div>
-        <div className="keys-list scroll">
-          {groups.map((g) => (
-            <section key={g.id} className="keys-group">
-              <div className="keys-row keys-head tiny muted">
-                <span>{t(`keysGroup_${g.id}`)}</span>
-                <span>{t('keysMain')}</span>
-                <span>{t('keysSpare')}</span>
+    <div className="stack">
+      <PageHead title={t('keysTitle')} onBack={props.onBack}>
+        <InfoTip id={['keysIntro']} title={t('keysTitle')} />
+      </PageHead>
+      <div className="keys-list scroll">
+        {groups.map((g) => (
+          <section key={g.id} className="keys-group">
+            <div className="keys-row keys-head tiny muted">
+              <span>{t(`keysGroup_${g.id}`)}</span>
+              <span>{t('keysMain')}</span>
+              <span>{t('keysSpare')}</span>
+            </div>
+            {g.actions.map((a) => (
+              <div key={a} className="keys-row">
+                <span className="small">{t(`key_${a}`)}</span>
+                {slotButton(a, 0)}
+                {slotButton(a, 1)}
               </div>
-              {g.actions.map((a) => (
-                <div key={a} className="keys-row">
-                  <span className="small">{t(`key_${a}`)}</span>
-                  {slotButton(a, 0)}
-                  {slotButton(a, 1)}
-                </div>
-              ))}
-            </section>
+            ))}
+          </section>
+        ))}
+        <section className="keys-group">
+          <div className="keys-row keys-head tiny muted">
+            <span>{t('keysGroup_editor')}</span>
+            <span className="keys-fixed-note">{t('keysEditorNote')}</span>
+          </div>
+          {EDITOR_KEYS.map((k) => (
+            <div key={k.id} className="keys-row">
+              <span className="small">{t(`editorKey_${k.id}`)}</span>
+              <span className="key-fixed">{k.keys.replace('{click}', t('keyClick'))}</span>
+            </div>
           ))}
-          <section className="keys-group">
-            <div className="keys-row keys-head tiny muted">
-              <span>{t('keysGroup_editor')}</span>
-              <span className="keys-fixed-note">{t('keysEditorNote')}</span>
+        </section>
+        <section className="keys-group">
+          <div className="keys-row keys-head tiny muted">
+            <span>{t('keysGroup_draw')}</span>
+            <span className="keys-fixed-note">{t('keysEditorNote')}</span>
+          </div>
+          {DRAW_KEYS.map((k) => (
+            <div key={k.id} className="keys-row">
+              <span className="small">{t(`drawKey_${k.id}`)}</span>
+              <span className="key-fixed">{k.keys.replace('{wheel}', t('keyWheel')).replace('{space}', t('keySpace'))}</span>
             </div>
-            {EDITOR_KEYS.map((k) => (
-              <div key={k.id} className="keys-row">
-                <span className="small">{t(`editorKey_${k.id}`)}</span>
-                <span className="key-fixed">{k.keys.replace('{click}', t('keyClick'))}</span>
-              </div>
-            ))}
-          </section>
-          <section className="keys-group">
-            <div className="keys-row keys-head tiny muted">
-              <span>{t('keysGroup_draw')}</span>
-              <span className="keys-fixed-note">{t('keysEditorNote')}</span>
-            </div>
-            {DRAW_KEYS.map((k) => (
-              <div key={k.id} className="keys-row">
-                <span className="small">{t(`drawKey_${k.id}`)}</span>
-                <span className="key-fixed">{k.keys.replace('{wheel}', t('keyWheel')).replace('{space}', t('keySpace'))}</span>
-              </div>
-            ))}
-          </section>
-        </div>
-        <div className="keys-note tiny" aria-live="polite">
-          {note}
-        </div>
-        <div className="row-wrap">
-          <Button variant="primary" onClick={props.onClose}>
-            {t('done')}
-          </Button>
-          <Button variant="ghost" disabled={bindsAreDefault(binds)} onClick={() => (resetKeyBinds(), setNote(null))}>
-            {t('keysReset')}
-          </Button>
-        </div>
+          ))}
+        </section>
       </div>
-    </Dialog>
+      <div className="keys-note tiny" aria-live="polite">
+        {note}
+      </div>
+      <div className="row-wrap">
+        <Button variant="primary" onClick={props.onBack}>
+          {t('done')}
+        </Button>
+        <Button variant="ghost" disabled={bindsAreDefault(binds)} onClick={() => (resetKeyBinds(), setNote(null))}>
+          {t('keysReset')}
+        </Button>
+      </div>
+    </div>
   );
 }
