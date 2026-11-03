@@ -1888,7 +1888,6 @@ export const en: Record<MessageKey, string> = {
   transformMove: 'Move',
   transformRotate: 'Rotate',
   transformScale: 'Size',
-  transformGroupMoves: 'A group can only be moved.',
   transformMoveAxis: 'Along {axis}: {value} m',
   transformMoveBy: 'Moved: {value} m',
   transformTurned: 'Turn{axis}: {value}°',

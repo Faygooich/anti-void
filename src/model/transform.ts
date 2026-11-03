@@ -1,6 +1,9 @@
 import type { Vec3 } from '../types/character';
 import type { RoomDimensions, SubspaceObject } from '../types/subspace';
-import { groupAnchor, shiftMembers } from './groups';
+import * as THREE from 'three';
+import type { InteractionRule } from '../types/interaction';
+import { groupAnchor, shiftMembers, worldPointOf } from './groups';
+import { surfaceFrame, surfaceLocal } from './walls';
 
 /**
  * The «Трансформация» tool's arithmetic: an object (or a group's members) moved, turned or resized
@@ -105,4 +108,104 @@ export function sized(start: SubspaceObject, axis: SizeAxis, factor: number, sna
 /** The members a drag may touch: a locked one keeps its place, turn and size. */
 export function movable<T extends SubspaceObject>(members: readonly T[]): T[] {
   return members.filter((o) => !o.locked);
+}
+
+// ── many at once: a picked set or a group turned and resized as one ──
+
+/** What a ring turns for many objects: the world's Y, X or Z through the selection's centre. */
+export type ManyTurn = 'yaw' | 'tiltX' | 'tiltZ';
+const MANY_AXIS: Record<ManyTurn, THREE.Vector3> = { yaw: new THREE.Vector3(0, 1, 0), tiltX: new THREE.Vector3(1, 0, 0), tiltZ: new THREE.Vector3(0, 0, 1) };
+/** The axis of a ring over many objects, in the world. */
+export const manyAxis = (turn: ManyTurn): THREE.Vector3 => MANY_AXIS[turn].clone();
+
+/** The one pivot of a selection: the middle of the box round where all its members stand (locked ones too). */
+export function selectionCenter(members: readonly SubspaceObject[], room: RoomDimensions): Vec3 {
+  const pts = members.map((o) => worldPointOf(o, room));
+  const mid = (k: 'x' | 'y' | 'z') => (Math.min(...pts.map((p) => p[k])) + Math.max(...pts.map((p) => p[k]))) / 2;
+  return { x: mid('x'), y: mid('y'), z: mid('z') };
+}
+
+const RAD = Math.PI / 180;
+
+/** A spot kept inside the room, as the object's form keeps it (an object let out of the room goes anywhere). */
+function keptIn(o: SubspaceObject, p: Vec3, room: RoomDimensions): Vec3 {
+  if (o.unbounded) return p;
+  return { x: tidy(within(p.x, -room.width / 2, room.width / 2)), y: tidy(within(p.y, 0, room.height)), z: tidy(within(p.z, -room.depth / 2, room.depth / 2)) };
+}
+
+/** A wall object stays on its surface: only the part of the new spot along the surface counts. */
+function slid(o: SubspaceObject, p: Vec3, room: RoomDimensions): SubspaceObject {
+  if (o.kind !== 'wall') return { ...o, position: keptIn(o, p, room) };
+  const l = surfaceLocal(surfaceFrame(o.wallId, room), p);
+  return { ...o, local: { x: tidy(l.x), y: tidy(l.y) } };
+}
+
+/** The zones of an object's rules turned about the vertical by `deg` and made `f` times bigger (their spot included). */
+function zonesBy(rules: InteractionRule[], deg: number, f: number): InteractionRule[] {
+  if (!rules.some((r) => r.trigger.type === 'zone')) return rules;
+  const c = Math.cos(deg * RAD);
+  const s = Math.sin(deg * RAD);
+  return rules.map((r) => {
+    const z = r.trigger;
+    if (z.type !== 'zone') return r;
+    const o = z.offset ?? { x: 0, y: 0, z: 0 };
+    const offset = { x: tidy(within((o.x * c + o.z * s) * f, -100, 100)), y: tidy(within(o.y * f, -50, 100)), z: tidy(within((-o.x * s + o.z * c) * f, -100, 100)) };
+    const next = { ...z, radius: tidy(within(z.radius * f, 0.3, 50)), w: tidy(within(z.w * f, 0.3, 100)), d: tidy(within(z.d * f, 0.3, 100)) };
+    if (z.height !== undefined) next.height = tidy(within(z.height * f, 0.1, 100));
+    if (offset.x || offset.y || offset.z) next.offset = offset;
+    else delete next.offset;
+    if (z.shape === 'rect' && z.yaw !== undefined && deg) next.yaw = tidy(wrapDegrees(z.yaw + deg));
+    else if (z.shape === 'rect' && deg && z.yaw === undefined) next.yaw = tidy(wrapDegrees(deg));
+    return { ...r, trigger: next };
+  });
+}
+
+/**
+ * The members turned by `deg` about one world axis through `center`, the way one rigid thing turns:
+ * each moves round the pivot, a sprite standing as placed also turns itself (its y turn and tips
+ * are worked out again from the whole turn), a picture facing the camera and an NPC only move round,
+ * a poster stays on its surface and out of a turn. Colliders turn with their object; zones are
+ * turned about y (the tips don't reach them). Locked members are the caller's to leave out.
+ */
+export function turnMembers(members: readonly SubspaceObject[], turn: ManyTurn, deg: number, center: Vec3, room: RoomDimensions): SubspaceObject[] {
+  const R = new THREE.Quaternion().setFromAxisAngle(MANY_AXIS[turn], deg * RAD);
+  const c = new THREE.Vector3(center.x, center.y, center.z);
+  return members.map((o) => {
+    if (o.kind === 'wall') return o;
+    const v = new THREE.Vector3(o.position.x, o.position.y, o.position.z).sub(c).applyQuaternion(R).add(c);
+    let next: SubspaceObject = { ...o, position: keptIn(o, { x: v.x, y: v.y, z: v.z }, room) };
+    if (o.kind === 'spatial' && o.billboard === 'none') {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tilt.x * RAD, o.rotation * RAD, o.tilt.z * RAD, 'YXZ'));
+      const e = new THREE.Euler().setFromQuaternion(R.clone().multiply(q), 'YXZ');
+      next = { ...next, rotation: tidy(wrapDegrees(e.y / RAD)), tilt: { x: tidy(wrapDegrees(e.x / RAD)), z: tidy(wrapDegrees(e.z / RAD)) } } as SubspaceObject;
+    }
+    if (turn === 'yaw') next = { ...next, rules: zonesBy(next.rules, deg, 1) };
+    return next;
+  });
+}
+
+/**
+ * The members made `factor` times bigger about `center`: each size and each distance from the pivot
+ * grows by the same number, so the shape holds. The factor is brought into what every member's own
+ * size allows (and onto tenths with `snap`); the one used is returned. Colliders ride with their
+ * object's size, zones are scaled here (their size and spot).
+ */
+export function scaleMembers(members: readonly SubspaceObject[], factor: number, center: Vec3, room: RoomDimensions, snap: boolean): { list: SubspaceObject[]; factor: number } {
+  let f = Number.isFinite(factor) ? Math.max(0, factor) : 1;
+  if (snap) f = Math.max(SNAP.scale, snapTo(f, SNAP.scale));
+  let lo = 0;
+  let hi = Infinity;
+  for (const o of members) {
+    const range = o.kind === 'npc' ? NPC_SCALE : SCALE;
+    lo = Math.max(lo, range.min / o.scale);
+    hi = Math.min(hi, range.max / o.scale);
+  }
+  f = lo <= hi ? within(f, lo, hi) : 1;
+  const list = members.map((o) => {
+    const p = worldPointOf(o, room);
+    const at = { x: center.x + (p.x - center.x) * f, y: center.y + (p.y - center.y) * f, z: center.z + (p.z - center.z) * f };
+    const moved = slid(o, at, room);
+    return { ...moved, scale: tidy(o.scale * f), rules: zonesBy(o.rules, 0, f) } as SubspaceObject;
+  });
+  return { list, factor: f };
 }

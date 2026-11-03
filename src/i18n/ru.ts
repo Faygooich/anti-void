@@ -1905,7 +1905,6 @@ export const ru = {
   transformMove: 'Двигать',
   transformRotate: 'Крутить',
   transformScale: 'Размер',
-  transformGroupMoves: 'Группу можно только двигать.',
   transformMoveAxis: 'По {axis}: {value} м',
   transformMoveBy: 'Сдвиг: {value} м',
   transformTurned: 'Поворот{axis}: {value}°',

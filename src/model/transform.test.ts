@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSpatialObject, createWallObject } from './subspace';
-import { moveMembers, movable, sized, turnAxes, turnOf, turned, wrapDegrees } from './transform';
+import { moveMembers, movable, scaleMembers, selectionCenter, sized, turnMembers, turnAxes, turnOf, turned, wrapDegrees } from './transform';
 import type { SpatialObject, SubspaceObject, WallObject } from '../types/subspace';
 
 const room = { width: 8, depth: 6, height: 3 };
@@ -75,5 +75,64 @@ describe('the transform tool', () => {
     const a = createSpatialObject('a', 0, 0);
     const b = { ...createSpatialObject('b', 1, 0), locked: true };
     expect(movable([a, b]).map((o) => o.name)).toEqual(['a']);
+  });
+
+  describe('many at once', () => {
+    const rule = (): SpatialObject['rules'] => [
+      { id: 'r', enabled: true, trigger: { type: 'zone', edge: 'enter', shape: 'rect', radius: 1, w: 2, d: 1, height: 2, offset: { x: 1, y: 0, z: 0 }, yaw: 0 }, conditions: [], actions: [], cooldown: 0 } as never,
+    ];
+    const set = () => {
+      const a = { ...createSpatialObject('A', -1, 0), billboard: 'none' as const, rules: rule() };
+      const b = { ...createSpatialObject('B', 1, 0), billboard: 'none' as const };
+      const c = createSpatialObject('C', 0, 1);
+      return [a, b, c] as SpatialObject[];
+    };
+
+    it('the centre is the middle of the box round the members', () => {
+      expect(selectionCenter(set(), room)).toEqual({ x: 0, y: 0, z: 0.5 });
+    });
+
+    it('a quarter turn about y moves them round the centre and turns them', () => {
+      const m = set();
+      const c = selectionCenter(m, room);
+      const [a, b] = turnMembers(m, 'yaw', 90, c, room) as SpatialObject[];
+      expect(a!.position.x).toBeCloseTo(-0.5);
+      expect(a!.position.z).toBeCloseTo(0.5 + 1);
+      expect(b!.position.z).toBeCloseTo(0.5 - 1);
+      expect(a!.rotation).toBeCloseTo(90);
+      expect(a!.tilt.x).toBeCloseTo(0);
+      const zone = (a!.rules[0]!.trigger as { offset: { x: number; z: number }; yaw: number });
+      expect(zone.yaw).toBeCloseTo(90);
+      expect(zone.offset.x).toBeCloseTo(0);
+      expect(Math.abs(zone.offset.z)).toBeCloseTo(1);
+    });
+
+    it('a tip about x tips a standing sprite and keeps a facing one upright', () => {
+      const m = set();
+      const out = turnMembers(m, 'tiltX', -30, selectionCenter(m, room), room) as SpatialObject[];
+      expect(out[0]!.tilt.x).toBeCloseTo(-30);
+      expect(out[2]!.tilt.x).toBe(0);
+      expect(out[2]!.position.y).not.toBe(0);
+    });
+
+    it('a poster stays out of the turn', () => {
+      const p = createWallObject('Постер', 'north', 0, 1.5);
+      const [out] = turnMembers([p], 'yaw', 45, { x: 1, y: 1, z: 1 }, room);
+      expect(out).toBe(p);
+    });
+
+    it('resizing grows sizes, distances and zones by one factor, within every size limit', () => {
+      const m = set();
+      const c = selectionCenter(m, room);
+      const { list, factor } = scaleMembers(m, 2, c, room, false);
+      expect(factor).toBe(2);
+      expect((list[0] as SpatialObject).scale).toBeCloseTo(m[0]!.scale * 2);
+      expect((list[0] as SpatialObject).position.x).toBeCloseTo(-2);
+      const zone = list[0]!.rules[0]!.trigger as { w: number; offset: { x: number } };
+      expect(zone.w).toBeCloseTo(4);
+      expect(zone.offset.x).toBeCloseTo(2);
+      expect(scaleMembers(m, 100, c, room, false).factor).toBeLessThan(100);
+      expect(scaleMembers(m, 0.0001, c, room, false).factor).toBeGreaterThan(0.0001);
+    });
   });
 });

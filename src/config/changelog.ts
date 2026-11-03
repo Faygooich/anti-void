@@ -16,6 +16,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w45a',
+    version: '26w45a',
+    date: '2026-11-03',
+    ru: {
+      title: 'Редактор',
+      paragraphs: [
+        'Несколько выбранных объектов или группу теперь можно крутить по трём осям и менять им размер сразу все вместе, как одну вещь. Вокруг общего центра, ручки те же, что у «Трансформации». Коллайдеры и зоны едут с ними, закреплённые остаются на месте, а откат одним Ctrl+Z.',
+      ],
+    },
+    en: {
+      title: 'Editor',
+      paragraphs: [
+        'Several picked objects, or a group, can now be turned on all three axes and resized all together, like one thing. It goes about their common centre, with the same handles as the «Transform» tool. Colliders and zones go with them, locked ones stay put, and one Ctrl+Z takes it all back.',
+      ],
+    },
+  },
+  {
     id: '26w44a',
     version: '26w44a',
     date: '2026-10-30',

@@ -308,7 +308,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (!done) return;
     setChoosing(false);
     if (!done.objectId) setTab('room');
-    else if (done.exists) game.select(done.objectId);
+    else if (done.exists) {
+      // A step over several objects (a turn of a group, a resize of a picked set) leaves them picked as they were.
+      const e = game.stores.editor.get();
+      const touched = client.state.getObject(done.objectId);
+      const stays = e.multi?.includes(done.objectId) || (!!e.groupId && touched?.group?.id === e.groupId);
+      if (!stays) game.select(done.objectId);
+    }
     else if (game.stores.editor.get().selectedId === done.objectId) game.select(null);
   };
 
@@ -520,7 +526,6 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             </span>
             <InfoTip id="transform" title={t('transformTool')} />
           </div>
-          {editor.groupId && transform.mode !== 'move' && <span className="tiny muted">{t('transformGroupMoves')}</span>}
         </div>
       )}
 

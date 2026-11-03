@@ -52,7 +52,7 @@ const ru = {
     text: 'Стрелки - отменить и вернуть (Ctrl+Z, Ctrl+Y). Палитра - цвета меток редактора. Кнопка - заморозить камеру, чтобы она не ездила за объектами. Крестик из стрелок - трансформация: ручки на объекте.\nВ Полном ещё журнал логики, переменные {x}, достижения и вид окон.',
   },
   transform: {
-    text: 'Двигай, крути и меняй размер объекта прямо в комнате: тяни за ручки на нём. Кружок в середине двигает по полу (постер - по его стене).\nИли нажми G - двигать, R - крутить, T - размер, и веди мышью. X, Y, Z - только по одной оси, клик - готово, Esc или правая кнопка - отмена.\nС Ctrl - ровными шагами: 0.1 м, 15°, ×0.1. Заблокированный объект не двигается.',
+    text: 'Двигай, крути и меняй размер объекта прямо в комнате: тяни за ручки на нём. Кружок в середине двигает по полу (постер - по его стене).\nИли нажми G - двигать, R - крутить, T - размер, и веди мышью. X, Y, Z - только по одной оси, клик - готово, Esc или правая кнопка - отмена.\nС Ctrl - ровными шагами: 0.1 м, 15°, ×0.1. Заблокированный объект не двигается.\nНесколько выбранных объектов или группа крутятся и растут вместе, вокруг общего центра: как одна вещь. Коллайдеры и зоны едут с ними.',
   },
   playAsGuest: {
     text: 'Выходит из редактора и пускает тебя в комнату как обычного гостя: со своими переменными с нуля. Так видно, как всё работает для других.',
@@ -274,7 +274,7 @@ const en: Record<HelpId, HelpEntry> = {
     text: 'Arrows undo and redo (Ctrl+Z, Ctrl+Y). The palette sets the colours of the editor\'s marks. The pin freezes the camera so it stops following objects. The cross of arrows is the transform tool: handles on the object.\nFull adds the logic log, variables {x}, achievements and the look of windows.',
   },
   transform: {
-    text: 'Move, turn and resize an object right in the room: drag the handles on it. The dot in the middle moves it over the floor (a poster, along its wall).\nOr press G to move, R to turn, T to resize, and lead with the mouse. X, Y, Z keep to one axis, a click is done, Esc or the right button cancels.\nWith Ctrl it goes in even steps: 0.1 m, 15°, ×0.1. A locked object stays put.',
+    text: 'Move, turn and resize an object right in the room: drag the handles on it. The dot in the middle moves it over the floor (a poster, along its wall).\nOr press G to move, R to turn, T to resize, and lead with the mouse. X, Y, Z keep to one axis, a click is done, Esc or the right button cancels.\nWith Ctrl it goes in even steps: 0.1 m, 15°, ×0.1. A locked object stays put.\nSeveral picked objects, or a group, turn and grow together about their common centre, like one thing. Colliders and zones go with them.',
   },
   playAsGuest: { text: 'Leaves the editor and lets you into the room as an ordinary guest, with your variables from zero. That is how others see it working.' },
   objectsList: {

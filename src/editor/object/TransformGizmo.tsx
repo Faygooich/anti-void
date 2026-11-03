@@ -5,7 +5,7 @@ import type { MessageKey } from '../../i18n/ru';
 import { useI18n } from '../../i18n';
 import { groupAnchor, groupsOf } from '../../model/groups';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
-import { movable, moveMembers, sized, sizeAxes, turnAxes, turned, turnOf, type MoveAxis, type SizeAxis, type TransformMode, type TurnAxis } from '../../model/transform';
+import { manyAxis, movable, moveMembers, scaleMembers, selectionCenter, sized, sizeAxes, SNAP, turnAxes, turnMembers, turned, turnOf, type ManyTurn, type MoveAxis, type SizeAxis, type TransformMode, type TurnAxis } from '../../model/transform';
 import { surfaceFrame } from '../../model/walls';
 import type { SubspaceObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
@@ -34,7 +34,7 @@ type Handle =
   | { id: string; kind: 'ring'; turn: TurnAxis; tone: Tone }
   | { id: string; kind: 'size'; size: SizeAxis; tone: Tone };
 
-/** What the tool works on: one object, or a group's members (whose locked ones stay put). */
+/** What the tool works on: one object, or many (a group, or the objects picked together), whose locked ones stay put. `group` is true for many. */
 interface Target {
   ids: string[];
   members: SubspaceObject[];
@@ -47,6 +47,12 @@ function targetOf(game: GameSession): Target | null {
   if (e.selectedId) {
     const o = state.getObject(e.selectedId);
     return o ? { ids: [o.id], members: [o], group: false } : null;
+  }
+  if (e.multi?.length) {
+    const members = e.multi.map((id) => state.getObject(id)).filter((o): o is SubspaceObject => !!o);
+    if (members.length === 1) return { ids: [members[0]!.id], members, group: false };
+    if (members.length) return { ids: members.map((o) => o.id), members, group: true };
+    return null;
   }
   if (e.groupId) {
     const g = groupsOf(state.subspace.objects).get(e.groupId);
@@ -65,7 +71,7 @@ function mainAxis(v: { x: number; y: number; z: number }): MoveAxis {
 
 const WORLD = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) } as const;
 
-/** The handles of a mode for this target. A group only moves; a poster slides along its surface. */
+/** The handles of a mode for this target. Many objects turn about the world's axes through the selection's centre and resize as one; a poster slides along its surface. */
 function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSession): Handle[] {
   const o = t.members[0]!;
   if (mode === 'move') {
@@ -81,7 +87,10 @@ function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSes
     }
     return [{ id: 'free', kind: 'free', tone: 'ink' }, ...(['x', 'y', 'z'] as const).map((a): Handle => ({ id: `a-${a}`, kind: 'axis', axis: a, tone: a, dir: WORLD[a].clone() }))];
   }
-  if (t.group) return [];
+  if (t.group) {
+    if (mode === 'rotate') return (['yaw', 'tiltX', 'tiltZ'] as const).map((turn): Handle => ({ id: `r-${turn}`, kind: 'ring', turn, tone: turn === 'yaw' ? 'y' : turn === 'tiltX' ? 'x' : 'z' }));
+    return [{ id: 's-all', kind: 'size', size: 'all', tone: 'ink' }];
+  }
   if (mode === 'rotate') {
     return turnAxes(o).map((turn): Handle => {
       const tone: Tone = turn === 'yaw' || turn === 'tiltY' ? 'y' : turn === 'tiltX' ? 'x' : turn === 'tiltZ' ? 'z' : o.kind === 'wall' ? mainAxis(surfaceFrame(o.wallId, game.session.client.state.subspace.room).normal) : 'ink';
@@ -100,7 +109,7 @@ function handleForKey(mode: TransformMode, key: MoveAxis | null, t: Target, full
     const first = t.members[0];
     const wall = first?.kind === 'wall';
     const faces = first?.kind === 'spatial' && first.billboard !== 'none';
-    const turn: TurnAxis | undefined = key === null ? undefined : wall ? ({ x: 'tiltX', y: 'tiltY', z: 'roll' } as const)[key] : ({ x: 'tiltX', y: faces ? 'roll' : 'yaw', z: 'tiltZ' } as const)[key];
+    const turn: TurnAxis | undefined = key === null ? undefined : t.group ? ({ x: 'tiltX', y: 'yaw', z: 'tiltZ' } as const)[key] : wall ? ({ x: 'tiltX', y: 'tiltY', z: 'roll' } as const)[key] : ({ x: 'tiltX', y: faces ? 'roll' : 'yaw', z: 'tiltZ' } as const)[key];
     return (turn && all.find((h) => h.kind === 'ring' && h.turn === turn)) || (key === null ? (all[0] ?? null) : null);
   }
   const size: SizeAxis | null = key === null ? 'all' : key === 'x' ? 'w' : key === 'y' ? 'h' : null;
@@ -170,6 +179,11 @@ interface Drag {
   o2: { x: number; y: number };
   origin: THREE.Vector3;
   anchor0: THREE.Vector3;
+  /** Many objects: the pivot of the turn and the resize (fixed for the drag). */
+  center: THREE.Vector3;
+  many: boolean;
+  /** Many objects: the turn in degrees or the size factor the drag stands at. */
+  amount: number;
   t0: number;
   plane: THREE.Plane | null;
   p0: THREE.Vector3 | null;
@@ -234,9 +248,9 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
         el.dataset.shown = 'false';
       };
       if (!tg) return hide();
-      // A group's handles stand at its anchor (where its X/Y/Z fields point); an object's at its turning point.
+      // Many objects' handles stand at the selection's centre (the pivot of their turn and size); an object's at its turning point.
       if (tg.group) {
-        const a = groupAnchor(d?.result ?? tg.members, game.session.client.state.subspace.room);
+        const a = d && d.mode !== 'move' ? d.center : selectionCenter(d?.result ?? tg.members, game.session.client.state.subspace.room);
         frame.o.set(a.x, a.y, a.z);
       } else if (!game.objectFrame(tg.ids[0]!, frame.o, frame.q, frame.s)) return hide();
       const o = toScreen(frame.o, rect);
@@ -271,7 +285,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
           const bow = h.axis === 'x' ? 1.3 : h.axis === 'y' ? -1.1 : 0.9;
           set(penLine(o.x + ux * GAP, o.y + uy * GAP, e.x - ux * (HEAD - 2), e.y - uy * (HEAD - 2), bow), arrowHead(e.x, e.y, ux, uy));
         } else if (h.kind === 'ring') {
-          const n = ringNormal(h.turn, obj, frame.q);
+          const n = tg.group ? manyAxis(h.turn as ManyTurn) : ringNormal(h.turn, obj, frame.q);
           if (!n) {
             set(penLoop(penCircle(o.x, o.y, RING, 1.9)));
             continue;
@@ -347,7 +361,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
     const origin = new THREE.Vector3();
     const q = new THREE.Quaternion();
     if (tg.group) {
-      const a = groupAnchor(start, game.session.client.state.subspace.room);
+      const a = selectionCenter(tg.members, game.session.client.state.subspace.room);
       origin.set(a.x, a.y, a.z);
     } else game.objectFrame(tg.ids[0]!, origin, q, { w: 1, h: 1 });
     tmpV.copy(origin).project(game.engine.camera);
@@ -365,6 +379,9 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
       o2: keepStart?.o2 ?? o2,
       origin,
       anchor0: new THREE.Vector3(anchor.x, anchor.y, anchor.z),
+      center: origin.clone(),
+      many: tg.group,
+      amount: 0,
       t0: 0,
       plane: null,
       p0: null,
@@ -385,7 +402,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
     }
     if (handle.kind === 'ring') {
       d.angle = { last: Math.atan2(m0.y - d.o2.y, m0.x - d.o2.x), total: 0 };
-      const n = ringNormal(handle.turn, start[0]!, q);
+      const n = tg.group ? manyAxis(handle.turn as ManyTurn) : ringNormal(handle.turn, start[0]!, q);
       const toCam = game.engine.camera.getWorldPosition(new THREE.Vector3()).sub(origin);
       // A turn seen from behind its axis goes the other way round on the screen.
       const facing = n ? Math.sign(n.dot(toCam)) || 1 : 1;
@@ -439,10 +456,19 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
       d.angle.total += step;
       d.angle.last = a;
       const deg = ((d.angle.total * 180) / Math.PI) * d.sign;
+      if (d.many) {
+        d.amount = snap ? Math.round(deg / SNAP.turn) * SNAP.turn : deg;
+        return turnMembers(d.start, h.turn as ManyTurn, d.amount, d.center, room);
+      }
       return d.start.map((o) => turned(o, h.turn, deg, snap));
     }
     if (h.size === 'all') {
       const r = Math.hypot(at.x - d.o2.x, at.y - d.o2.y);
+      if (d.many) {
+        const out = scaleMembers(d.start, r / d.r0, d.center, room, snap);
+        d.amount = out.factor;
+        return out.list;
+      }
       return d.start.map((o) => sized(o, 'all', r / d.r0, snap));
     }
     const along = (at.x - d.o2.x) * d.axis2.x + (at.y - d.o2.y) * d.axis2.y;
@@ -465,6 +491,8 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
       }
       return t('transformMoveBy', { value: Math.hypot(dx, dy, dz).toFixed(2) });
     }
+    if (d.many && h.kind === 'ring') return t('transformTurned', { axis: TURN_LABEL[h.turn] ? t(TURN_LABEL[h.turn]!) : '', value: String(Math.round(d.amount)) });
+    if (d.many && h.kind === 'size') return t('transformSized', { value: d.amount.toFixed(2) });
     if (h.kind === 'ring') return t('transformTurned', { axis: TURN_LABEL[h.turn] ? t(TURN_LABEL[h.turn]!) : '', value: String(Math.round(turnOf(o, h.turn))) });
     if (h.size === 'all') return t('transformSized', { value: o.scale.toFixed(2) });
     return t(h.size === 'w' ? 'transformWidth' : 'transformHeight', { value: (h.size === 'w' ? o.size.w : o.size.h).toFixed(2) });
