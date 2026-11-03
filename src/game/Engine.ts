@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
-import { autoQualityScale, graphics, graphicsPref, roomFps, SHARPNESS } from './graphics';
+import { Store } from '../utils/emitter';
+import { autoQualityScale, COVERED_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS } from './graphics';
 
 export type Updater = (dt: number, time: number) => void;
 
@@ -224,8 +225,15 @@ export class Engine {
   /** Mosaic block size in CSS pixels (1 = sharp) and how far the picture melts into the background. */
   mosaic = 1;
   wash = 0;
-  /** The room's darkening towards the screen's edges, and a flash of colour over everything (0..1). */
+  /**
+   * The room's darkening towards the screen's edges, and a flash of colour over everything (0..1).
+   * The vignette is not drawn here but by a layer over the canvas (`vignetteShown`, the game's
+   * VignetteOverlay): the same look without a second full-screen pass for the whole visit. Only a
+   * screenshot (capture) still draws it itself.
+   */
   vignette = 0;
+  /** The vignette the overlay should show now, rounded so it changes seldom. */
+  readonly vignetteShown = new Store<number>(0);
   flash = 0;
   /**
    * Out in the void (see VOID_GLSL): how dark it gets as the eye sees it (0..1), how much colour is left,
@@ -356,7 +364,8 @@ export class Engine {
       this.frame = requestAnimationFrame(loop);
       // Under a cap, skip animation frames until the next one is due; the clock advances in whole
       // intervals (never past now), so 144 Hz averages out to the cap and 60 Hz under 60 draws every frame.
-      const interval = frameInterval();
+      // A window over the picture: drawn seldom (the battery), at full rate once it is closed.
+      const interval = screenCovered.get() > 0 ? Math.max(frameInterval(), 1000 / COVERED_FPS) : frameInterval();
       if (interval > 0) {
         const since = now - this.pace;
         if (since < interval - RENDER.frameSlackMs) return;
@@ -397,7 +406,9 @@ export class Engine {
     const now = performance.now();
     const ripple = (now - this.rippleStart) / this.rippleMs;
     const rippling = ripple >= 0 && ripple < 1;
-    const effects = rippling || block > 1 || this.wash > 0 || this.vignette > 0.001 || this.flash > 0.001 || this.voidFx.dark > 0.001 || this.voidFx.saturation < 0.999 || this.voidFx.warp > 0;
+    const shown = Math.round(Math.min(1, Math.max(0, this.vignette)) * 200) / 200;
+    if (shown !== this.vignetteShown.get()) this.vignetteShown.set(shown);
+    const effects = rippling || block > 1 || this.wash > 0 || this.flash > 0.001 || this.voidFx.dark > 0.001 || this.voidFx.saturation < 0.999 || this.voidFx.warp > 0;
     if (!effects) {
       // Flashes come in bursts: the pass waits a while before it is let go.
       if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
@@ -427,7 +438,8 @@ export class Engine {
     (u.resolution!.value as THREE.Vector2).copy(size);
     u.block!.value = block;
     u.wash!.value = Math.min(1, this.wash);
-    u.vignette!.value = Math.min(1, this.vignette);
+    // The overlay draws the vignette (see `vignette`).
+    u.vignette!.value = 0;
     u.flash!.value = Math.min(1, this.flash);
     this.applyVoid(u);
     (u.ripple!.value as THREE.Vector3).set(this.rippleAt.x, this.rippleAt.y, rippling ? ripple : -1);

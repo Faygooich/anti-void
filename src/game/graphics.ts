@@ -26,7 +26,20 @@ export interface GraphicsPrefs {
   antialias: boolean;
   /** «Авто-качество»: while frames come too slowly, the sharpness goes down by itself, then back. */
   autoQuality: boolean;
+  /** «Частицы»: how much of a room's snow, ash, fireflies... is drawn. */
+  particles: ParticleAmount;
+  /** «Вспышки и тряска»: the rooms' flashes, lightning and camera shakes. */
+  flashes: boolean;
+  /** «Ореолы ламп»: the glowing rings round lamps in the dark (their light stays either way). */
+  halos: boolean;
 }
+
+export type ParticleAmount = 'all' | 'less' | 'min' | 'off';
+
+export const PARTICLE_AMOUNTS: readonly ParticleAmount[] = ['all', 'less', 'min', 'off'];
+
+/** Share of a room's particles drawn at each «Частицы» choice. */
+export const PARTICLE_SHARE: Record<ParticleAmount, number> = { all: 1, less: 0.5, min: 0.25, off: 0 };
 
 export type GraphicsLevel = 'low' | 'medium' | 'high';
 
@@ -42,14 +55,14 @@ export function maxSharpness(touch = touchUI.get()): number {
 /** What each level sets, on a phone and on a PC. A PC's «Средне» is the look the game always had. */
 const PRESETS: Record<'touch' | 'desktop', Record<GraphicsLevel, GraphicsPrefs>> = {
   desktop: {
-    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false },
-    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false },
+    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true },
+    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true },
   },
   touch: {
-    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true },
-    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true },
+    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true },
+    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true },
   },
 };
 
@@ -82,6 +95,9 @@ function cleanPrefs(raw: unknown, base: GraphicsPrefs): GraphicsPrefs {
     sharpness: clampSharpness(typeof r.sharpness === 'number' ? r.sharpness : base.sharpness),
     antialias: bool(r.antialias, base.antialias),
     autoQuality: bool(r.autoQuality, base.autoQuality),
+    particles: PARTICLE_AMOUNTS.includes(r.particles as ParticleAmount) ? (r.particles as ParticleAmount) : base.particles,
+    flashes: bool(r.flashes, base.flashes),
+    halos: bool(r.halos, base.halos),
   };
 }
 
@@ -183,12 +199,32 @@ export function setShowFps(on: boolean): void {
   }
 }
 
+/**
+ * Saving the battery: while a window covers the picture (a Dialog, «Поверните телефон») every
+ * Engine draws at most this often; at full rate again once it is closed.
+ */
+export const COVERED_FPS = 15;
+
+/** How many windows cover the picture now. */
+export const screenCovered = new Store<number>(0);
+
+/** A window opens over the picture; call what it returns when it closes. */
+export function coverScreen(): () => void {
+  screenCovered.set(screenCovered.get() + 1);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    screenCovered.set(Math.max(0, screenCovered.get() - 1));
+  };
+}
+
 /** Frames the room drew over the last half second, per second; null while no room is shown. */
 export const roomFps = new Store<number | null>(null);
 
 // e2e/graphics*.mjs reach this very module (a dev import from the page could be a second copy).
 try {
-  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps };
+  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps, screenCovered };
 } catch {
   /* not in a browser */
 }

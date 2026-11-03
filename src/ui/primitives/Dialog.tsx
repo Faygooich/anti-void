@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { coverScreen } from '../../game/graphics';
 import { usePresence } from '../motion/usePresence';
 
 /** Open dialogs that close on Escape, oldest first: only the top one hears it. */
@@ -16,6 +17,8 @@ export function Dialog(props: { open: boolean; onClose?: () => void; children: R
   const onClose = useRef(props.onClose);
   onClose.current = props.onClose;
   const closable = !!props.onClose;
+  // Saving the battery: the room under an open window is drawn seldom (graphics.ts, COVERED_FPS).
+  useEffect(() => (open ? coverScreen() : undefined), [open]);
   useEffect(() => {
     if (!open || !closable) return;
     const id = ++nextDialogId;

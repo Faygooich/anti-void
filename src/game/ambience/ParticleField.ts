@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AmbienceParticles, ParticleKind, RoomDimensions } from '../../types/subspace';
+import { graphicsPref, PARTICLE_SHARE } from '../graphics';
 import { AMBIENCE_FRAGMENT_PARS, ambienceUniforms } from './lightingChunk';
 
 /** Most particles at full density: a lot less on phones. */
@@ -262,7 +263,8 @@ export class ParticleField {
     u.uScale!.value = pixelScale;
     u.uOpacity!.value = this.opacity;
     const volume = room.width * (top - floor) * room.depth;
-    const n = Math.round(this.density * KINDS[this.kind].amount * Math.min(this.capacity, volume * PER_M3));
+    // «Частицы» in «Настройки графики» draws only a share of them.
+    const n = Math.round(this.density * KINDS[this.kind].amount * Math.min(this.capacity, volume * PER_M3) * PARTICLE_SHARE[graphicsPref('particles')]);
     this.points.geometry.setDrawRange(0, n);
     this.points.visible = this.opacity > 0.001 && n > 0;
   }

@@ -1,4 +1,4 @@
-import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, maxSharpness, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setShowFps, SHARPNESS, showFps, type GraphicsLevel } from '../game/graphics';
+import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, maxSharpness, PARTICLE_AMOUNTS, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setShowFps, SHARPNESS, showFps, type GraphicsLevel } from '../game/graphics';
 import { touchUI } from '../game/input/touch';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
@@ -43,6 +43,16 @@ export function GraphicsDialog(props: { open: boolean; onClose(): void }) {
             <span className="tiny muted">{prefs.autoQuality && autoScale < 1 ? t('graphicsAutoNow', { value: percent(prefs.sharpness * autoScale) }) : t('graphicsAutoHint')}</span>
           </div>
           <Toggle label={t('graphicsShowFps')} checked={fpsShown} onChange={setShowFps} />
+        </section>
+        <hr className="divider" />
+        <section className="stack-sm">
+          <span className="h3">{t('graphicsSection_room')}</span>
+          <div className="stack-sm">
+            <span className="tiny muted">{t('graphicsParticles')}</span>
+            <Segmented value={prefs.particles} options={PARTICLE_AMOUNTS.map((p) => ({ value: p, label: t(`graphicsParticles_${p}`) }))} onChange={(p) => setGraphicsPref('particles', p)} />
+          </div>
+          <Toggle label={t('graphicsFlashes')} checked={prefs.flashes} onChange={(v) => setGraphicsPref('flashes', v)} />
+          <Toggle label={t('graphicsHalos')} checked={prefs.halos} onChange={(v) => setGraphicsPref('halos', v)} />
         </section>
         <div className="row-wrap">
           <Button variant="primary" onClick={props.onClose}>

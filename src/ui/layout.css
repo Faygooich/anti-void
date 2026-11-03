@@ -3695,6 +3695,13 @@ select.input.input-compact {
   min-width: 0;
 }
 
+/* The room's vignette, drawn over the canvas (VignetteOverlay), under the HUD. */
+.game .vignette-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* «Показывать FPS»: ink digits in the top left corner over everything, with a paper halo so they
    read on any room; never in the way of a click. */
 .fps-counter {

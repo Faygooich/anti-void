@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { graphicsPref } from '../graphics';
 
 interface Flash {
   color: THREE.Color;
@@ -49,6 +50,8 @@ export class ScreenFx {
   constructor(private readonly reducedMotion: () => boolean) {}
 
   flash(color: string, seconds: number, strength: number): void {
+    // «Вспышки и тряска» off in «Настройки графики»: none at all.
+    if (!graphicsPref('flashes')) return;
     if (this.reducedMotion()) {
       this.flashes.push({ color: new THREE.Color(color), start: this.time, seconds: Math.max(0.8, seconds), strength: strength * 0.4, boost: 0.2 });
       return;
@@ -57,6 +60,7 @@ export class ScreenFx {
   }
 
   lightning(strikes: number): void {
+    if (!graphicsPref('flashes')) return;
     if (this.reducedMotion()) {
       this.flashes.push({ color: new THREE.Color(LIGHTNING), start: this.time, seconds: 1, strength: 0.3, boost: 0.4 });
       return;
@@ -72,7 +76,7 @@ export class ScreenFx {
   }
 
   shake(strength: number, seconds: number): void {
-    if (this.reducedMotion()) return;
+    if (this.reducedMotion() || !graphicsPref('flashes')) return;
     this.shakes.push({ start: this.time, seconds, strength });
   }
 

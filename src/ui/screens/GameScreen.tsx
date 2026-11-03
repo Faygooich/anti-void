@@ -14,6 +14,8 @@ import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
 import { PlayerTabList } from './game/PlayerTabList';
 import { FpsCounter } from './game/FpsCounter';
+import { VignetteOverlay } from './game/VignetteOverlay';
+import { coverScreen } from '../../game/graphics';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -147,8 +149,29 @@ function ImageOverlay(props: { url: string; size?: number; offsetX?: number; off
   );
 }
 
+/** When the hint shows (layout.css .rotate-hint): a phone held upright. */
+const ROTATE_QUERY = '(orientation: portrait) and (max-width: 600px)';
+
 function RotateHint() {
   const { t } = useI18n();
+  // While it covers the room the room is drawn seldom (saving the battery).
+  useEffect(() => {
+    const mq = matchMedia(ROTATE_QUERY);
+    let release: (() => void) | null = null;
+    const apply = () => {
+      if (mq.matches && !release) release = coverScreen();
+      else if (!mq.matches && release) {
+        release();
+        release = null;
+      }
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => {
+      mq.removeEventListener('change', apply);
+      release?.();
+    };
+  }, []);
   return (
     <div className="rotate-hint">
       <div className="stack center">
@@ -710,6 +733,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
   return (
     <div className="game">
       <canvas ref={canvasRef} className="world" />
+      {game && <VignetteOverlay engine={game.engine} />}
       {game && <Hud game={game} session={props.session} character={props.character} />}
       {/* Out of the HUD, so hiding the interface (F1) doesn't close it. */}
       {game && <GuestbookDialog game={game} />}

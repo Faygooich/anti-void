@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ToggleMode } from '../../types/interaction';
 import type { GlowFlicker, ObjectGlow, SubspaceObject } from '../../types/subspace';
+import { graphicsPref } from '../graphics';
 import { ambienceUniforms, MAX_LAMPS, setUnlit } from './lightingChunk';
 
 /** Halo picture: a soft round glow, white (each halo tints it). */
@@ -138,7 +139,8 @@ export class Lamps {
 
   private halo(id: string, glow: ObjectGlow, pos: THREE.Vector3, k: number, darkness: number): void {
     let h = this.halos.get(id);
-    if (!glow.halo) {
+    // «Ореолы ламп» off in «Настройки графики»: the lamp still lights the room, only the ring goes.
+    if (!glow.halo || !graphicsPref('halos')) {
       if (h) h.sprite.visible = false;
       return;
     }
