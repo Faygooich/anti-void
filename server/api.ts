@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
+import { HEAVY_ROOM_BYTES } from '../src/config/heavyRoom';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
@@ -26,6 +27,7 @@ import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type 
 import type { FsAssetRepository } from './fsAssets';
 import { clientIp } from './ip';
 import type { RoomRegistry } from './rooms';
+import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 
 class HttpError extends Error {
@@ -159,6 +161,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   /** The account as the client gets it: with what its staff role may do. */
   const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
 
+  const weights = new RoomWeights(db, assets);
+  void weights.warmUp();
+
   const summary = (r: SubspaceRow, role: 'owner' | 'editor' | 'guest') => ({
     id: r.id,
     handle: r.handle,
@@ -175,6 +180,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     ownerOnline: rooms.ownerOnline(r.id),
     role,
     cover: r.cover,
+    /** Bytes a player downloads on entering (null until weighed). */
+    weight: weights.peek(r),
   });
 
   const sortParam = (url: URL): SubspaceSort => {
@@ -559,10 +566,26 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           if (!rec || !data) continue;
           const id = live?.info.id ?? stored!.id;
           if (!(await admit(rec, member, null, async () => false, rooms.ownerOnline(id))).ok) continue;
+          // A heavy room is not fetched ahead: the player is asked before going in, and may not.
+          const weight = await weights.of(id, live?.state.subspace);
+          if (weight !== null && weight >= HEAVY_ROOM_BYTES) continue;
           const music = new Set(musicAssetIds(data.music));
           out.push({ handle, assets: subspaceAssetIds(data).filter((a) => !music.has(a)) });
         }
         return send(res, 200, { rooms: out });
+      }
+      // What entering a subspace downloads, for the "heavy room" question: only for one this
+      // player could walk into without a password, otherwise null (nothing is told about a closed room).
+      if (parts[1] === 'weight' && method === 'GET') {
+        const key = (url.searchParams.get('h') ?? '').trim();
+        const live = key ? rooms.live(key) : null;
+        const stored = live || !key ? null : db.loadSubspace(key);
+        const rec = live?.accessRecord ?? stored?.accessRecord;
+        if (!rec || !(live || stored)) return send(res, 200, { bytes: null });
+        const id = live?.info.id ?? stored!.id;
+        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        if (!(await admit(rec, member, null, async () => false, rooms.ownerOnline(id))).ok) return send(res, 200, { bytes: null });
+        return send(res, 200, { bytes: await weights.of(id, live?.state.subspace) });
       }
       // The light scheme of a subspace a Blinkie leads to, for the editor: only one this player
       // could walk into without a password; otherwise null, marked closed when the room is there.

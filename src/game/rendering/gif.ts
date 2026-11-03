@@ -2,6 +2,12 @@ import { decompressFrame, parseGIF, type ParsedFrame, type ParsedGif } from 'gif
 
 /** Frames beyond this are merged (their delays add up) so memory stays bounded. */
 const MAX_FRAMES = 96;
+/**
+ * The kept frames of one GIF add up to at most this many pixels (8M: 32 MB of RGBA, and an atlas
+ * of about the same size). A big picture keeps fewer frames; a small one keeps all up to MAX_FRAMES.
+ * Without it a 480x380 GIF kept 96 frames, about 70 MB decoded and 250 MB with the atlas and texture.
+ */
+const MAX_FRAME_PIXELS = 8_000_000;
 /** Browsers treat tiny GIF delays as 100 ms; so do we, or 0-delay GIFs would spin. */
 const MIN_DELAY_MS = 20;
 
@@ -44,7 +50,8 @@ export function decodeGif(bytes: Uint8Array): DecodedGif | null {
   const canvas = new Uint8ClampedArray(width * height * 4);
   const frames: Uint8ClampedArray[] = [];
   const delays: number[] = [];
-  const step = Math.ceil(images.length / MAX_FRAMES);
+  const keep = Math.max(2, Math.min(MAX_FRAMES, Math.floor(MAX_FRAME_PIXELS / (width * height))));
+  const step = Math.ceil(images.length / keep);
 
   for (let i = 0; i < images.length; i++) {
     let f: ParsedFrame;

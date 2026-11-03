@@ -23,6 +23,7 @@ import { AwardHost } from '../ui/badges/AwardScene';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
+import { HeavyRoomDialog } from '../ui/screens/game/HeavyRoomDialog';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 import { EnterLoading } from '../ui/screens/EnterLoading';
 
@@ -121,6 +122,7 @@ export function App() {
           <ControllerCtx.Provider value={app}>
             <Screens app={app} />
             <PortalPasswordDialog />
+            <HeavyRoomDialog />
             <ProfileOverlay />
             <ReportDialog />
             <NoticeHost />

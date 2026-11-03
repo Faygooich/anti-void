@@ -144,6 +144,11 @@ export class LocalBackend implements Backend {
     return { mine, shared: [], public: [] };
   }
 
+  /** Local worlds are not downloaded: nothing to warn about. */
+  async roomWeight(): Promise<number | null> {
+    return null;
+  }
+
   /** Only local uniqueness can be checked up front; the broker tells when the room goes live. */
   async isHandleFree(handle: string): Promise<boolean> {
     return !(await this.records()).some((r) => r.handle === handle);

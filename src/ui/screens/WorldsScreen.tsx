@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../app/App';
 import type { SubspaceSummary } from '../../backend/types';
+import { HEAVY_ROOM_BYTES, roomWeightMb } from '../../config/heavyRoom';
 import { IS_PAGES } from '../../config/target';
 import { useI18n, type MessageKey } from '../../i18n';
 import { normalizeHandle, suggestHandle } from '../../model/handle';
@@ -237,6 +238,11 @@ export function WorldsScreen() {
                   <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
                     <Icon name="drawing" size={13} /> {s.drawings}
                   </span>
+                  {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
+                    <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
+                      {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
+                    </span>
+                  )}
                   {s.online > 0 && (
                     <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
                       <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}

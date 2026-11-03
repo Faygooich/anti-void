@@ -316,6 +316,11 @@ export class ServerBackend implements Backend {
     return r.scheme ?? (r.closed ? 'closed' : null);
   }
 
+  async roomWeight(target: string): Promise<number | null> {
+    const r = await this.api<{ bytes: number | null }>(`/subspaces/weight?h=${encodeURIComponent(target)}`);
+    return r.bytes;
+  }
+
   /** The pictures of the given subspaces (no music) that this player may walk into, for fetching ahead. */
   async preloadTargets(handles: readonly string[]): Promise<{ handle: string; assets: string[] }[]> {
     if (!handles.length) return [];

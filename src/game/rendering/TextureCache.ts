@@ -50,6 +50,12 @@ const ATLAS_PAD = 2;
  * back and forth (a rule's "change sprite") does not reload — and blink — every time.
  */
 const RELEASE_GRACE_MS = 60_000;
+/**
+ * Unused animated GIFs held in that grace time are the heavy ones (an atlas of dozens of frames),
+ * so only this many wait at once: a rule that cycles through two dozen GIFs would otherwise keep
+ * every one of them in memory for a minute after it showed.
+ */
+const MAX_IDLE_ANIMATIONS = 2;
 
 /**
  * Shared, reference-counted textures. One GPU texture per (asset, filtering) pair no matter how
@@ -58,6 +64,10 @@ const RELEASE_GRACE_MS = 60_000;
 export class TextureCache {
   private entries = new Map<string, Entry>();
   private pendingAssets = new Map<string, Set<string>>();
+  /** Keys of animated entries nobody uses right now, oldest first (see MAX_IDLE_ANIMATIONS). */
+  private idleAnimations = new Set<string>();
+  /** Animated GIFs are decoded and laid out one at a time, so a room full of them never holds all their frames at once. */
+  private gifQueue: Promise<unknown> = Promise.resolve();
   private shadow: THREE.Texture | null = null;
   private unsubscribe: () => void;
 
@@ -105,6 +115,7 @@ export class TextureCache {
       clearTimeout(entry.disposeTimer);
       entry.disposeTimer = null;
     }
+    this.idleAnimations.delete(key);
     entry.refs += 1;
     const e = entry;
     let released = false;
@@ -127,14 +138,27 @@ export class TextureCache {
         released = true;
         e.refs -= 1;
         if (e.refs > 0 || e.disposeTimer) return;
-        e.disposeTimer = setTimeout(() => {
-          e.disposeTimer = null;
-          if (e.refs > 0 || this.entries.get(key) !== e) return;
-          e.texture.dispose();
-          this.entries.delete(key);
-        }, RELEASE_GRACE_MS);
+        e.disposeTimer = setTimeout(() => this.drop(key, e), RELEASE_GRACE_MS);
+        if (!e.anim) return;
+        this.idleAnimations.add(key);
+        for (const old of this.idleAnimations) {
+          if (this.idleAnimations.size <= MAX_IDLE_ANIMATIONS) break;
+          const oldEntry = this.entries.get(old);
+          if (oldEntry) this.drop(old, oldEntry);
+          else this.idleAnimations.delete(old);
+        }
       },
     };
+  }
+
+  /** Disposes an entry nobody uses (no-op if it was picked up again meanwhile). */
+  private drop(key: string, e: Entry): void {
+    if (e.disposeTimer) clearTimeout(e.disposeTimer);
+    e.disposeTimer = null;
+    this.idleAnimations.delete(key);
+    if (e.refs > 0 || this.entries.get(key) !== e) return;
+    e.texture.dispose();
+    this.entries.delete(key);
   }
 
   shadowTexture(): THREE.Texture {
@@ -152,6 +176,7 @@ export class TextureCache {
       e.texture.dispose();
     }
     this.entries.clear();
+    this.idleAnimations.clear();
     this.shadow?.dispose();
   }
 
@@ -187,29 +212,14 @@ export class TextureCache {
       return;
     }
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const gif = isGif(bytes) ? await decodeGifAsync(bytes) : null;
-    if (gif && !this.entries.has(key)) return;
     const pixelArt = key.endsWith(':n');
-    let tex: THREE.Texture;
-    let anim: AtlasAnimation | null = null;
-    if (gif) {
-      const atlas = buildAtlas(gif);
-      tex = pixelArt ? new THREE.CanvasTexture(atlas.canvas) : smoothTexture(atlas.canvas);
-      anim = atlas.anim;
-    } else {
-      const url = await this.assets.url(assetId);
-      if (!url) return;
-      const img = new Image();
-      img.src = url;
-      try {
-        await img.decode();
-      } catch {
-        return; // undecodable: keep the placeholder
-      }
-      tex = pixelArt ? new THREE.Texture(img) : smoothTexture(img, img.naturalWidth, img.naturalHeight);
-    }
+    const made = isGif(bytes) ? await this.queueGif(key, bytes, pixelArt) : null;
+    if (made === 'gone') return;
+    const tex = made ? made.tex : await this.stillImage(assetId, pixelArt);
+    if (!tex) return;
+    const anim = made ? made.anim : null;
     const current = this.entries.get(key);
-    if (!current) return;
+    if (!current) return tex.dispose();
     this.configure(tex, pixelArt);
     const old = current.texture;
     current.texture = tex;
@@ -217,6 +227,38 @@ export class TextureCache {
     current.ready = true;
     for (const l of current.listeners) l(tex);
     old.dispose();
+  }
+
+  /** A single-frame GIF or an ordinary picture, as a texture (null when it cannot be decoded). */
+  private async stillImage(assetId: string, pixelArt: boolean): Promise<THREE.Texture | null> {
+    const url = await this.assets.url(assetId);
+    if (!url) return null;
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      return null; // undecodable: keep the placeholder
+    }
+    return pixelArt ? new THREE.Texture(img) : smoothTexture(img, img.naturalWidth, img.naturalHeight);
+  }
+
+  /**
+   * Decodes an animated GIF and lays it out as an atlas, strictly one GIF at a time. Resolves to
+   * null when it is not animated, and to 'gone' when nobody wants it any more by the time its turn comes.
+   */
+  private queueGif(key: string, bytes: Uint8Array, pixelArt: boolean): Promise<{ tex: THREE.Texture; anim: AtlasAnimation } | null | 'gone'> {
+    const job = this.gifQueue.then(async () => {
+      if (!this.entries.has(key)) return 'gone' as const;
+      const gif = await decodeGifAsync(bytes);
+      if (!gif) return null;
+      if (!this.entries.has(key)) return 'gone' as const;
+      const atlas = buildAtlas(gif);
+      const tex = pixelArt ? new THREE.CanvasTexture(atlas.canvas) : smoothTexture(atlas.canvas);
+      return { tex, anim: atlas.anim };
+    });
+    this.gifQueue = job.catch(() => undefined);
+    return job;
   }
 }
 

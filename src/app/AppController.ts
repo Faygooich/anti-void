@@ -4,6 +4,7 @@ import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
 import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
+import { HEAVY_ROOM_BYTES } from '../config/heavyRoom';
 import { IS_PAGES } from '../config/target';
 import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
@@ -85,7 +86,7 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
 /** How often the open game asks the server for messages from the staff (a live one is pushed besides). */
 const NOTICE_POLL_MS = 60_000;
 
-export type DialogState = { kind: 'draft' } | null;
+export type DialogState = { kind: 'draft' } | { kind: 'heavyRoom'; target: string; password: string | null; bar?: string; bytes: number; portal?: { arrival: Arrival | null } } | null;
 
 export type Notify = (key: MessageKey, params?: Params, tone?: 'info' | 'done' | 'error') => void;
 
@@ -948,9 +949,17 @@ export class AppController {
     return null;
   }
 
-  private async enter(target: string, password: string | null, bar?: string): Promise<void> {
+  private async enter(target: string, password: string | null, bar?: string, heavyOk = false): Promise<void> {
     const character = this.character.get();
     if (!character) return;
+    // A room of hundreds of megabytes can hang a browser: ask first (before leaving the room you are in).
+    if (!heavyOk) {
+      const bytes = await this.heavyBytes(target);
+      if (bytes !== null) {
+        this.dialog.set({ kind: 'heavyRoom', target, password, bar, bytes });
+        return;
+      }
+    }
     // From inside a game (an @id's card): the room you are in is left first, as "Выйти" does, so
     // the server showing you out of it can't end the game you are going into.
     const from = this.screen.get();
@@ -974,6 +983,21 @@ export class AppController {
       const e = this.entering.get();
       if (e) this.entering.set({ ...e, target: 1 });
     }
+  }
+
+  /** "Войти" in the heavy room question. */
+  confirmHeavyRoom(): void {
+    const d = this.dialog.get();
+    if (d?.kind !== 'heavyRoom') return;
+    this.dialog.set(null);
+    if (d.portal) void this.portal(d.target, d.portal.arrival, d.password, true);
+    else void this.enter(d.target, d.password, d.bar, true);
+  }
+
+  /** What entering this room downloads if that is heavy enough to ask about first; otherwise null (also when unknown). */
+  private async heavyBytes(target: string): Promise<number | null> {
+    const bytes = (await this.backend.get()?.roomWeight(target).catch(() => null)) ?? null;
+    return bytes !== null && bytes >= HEAVY_ROOM_BYTES ? bytes : null;
   }
 
   /** Called by the loading bar once it is full. */
@@ -1047,11 +1071,20 @@ export class AppController {
    * and the old room keeps running until the new one is ready. If the way is shut you stay where
    * you are — asked for the password right here if that's all it takes.
    */
-  async portal(handle: string, arrival: Arrival | null, password: string | null = null): Promise<void> {
+  async portal(handle: string, arrival: Arrival | null, password: string | null = null, heavyOk = false): Promise<void> {
     const from = this.screen.get();
     const character = this.character.get();
     if (this.portalling || from.name !== 'game' || !character) return;
     if (!handle) return this.notify('blinkieNowhere');
+    if (!heavyOk && handle !== from.session.client.room.get().handle) {
+      const bytes = await this.heavyBytes(handle);
+      if (bytes !== null) {
+        this.portalPassword.set(null);
+        this.dialog.set({ kind: 'heavyRoom', target: handle, password, bytes, portal: { arrival } });
+        return;
+      }
+      if (this.portalling || this.screen.get() !== from) return;
+    }
     this.portalling = true;
     this.portalPassword.set(null);
     const game = this.game;

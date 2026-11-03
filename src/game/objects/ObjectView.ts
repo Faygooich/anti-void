@@ -47,6 +47,8 @@ export const LAYER_GAP = 0.001;
 const SOLID_ALPHA = 0.95;
 /** Faded along with their surface: drawn after the faded surfaces (10). */
 const FADED_ORDER = 11;
+/** How many of an object's "change sprite" pictures are loaded ahead (see preloadRuleSprites). */
+const MAX_PRELOADED_SPRITES = 3;
 
 /**
  * Shared behaviour of placed objects: sprite texture and frames (sheet or animated GIF), the
@@ -462,12 +464,20 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.pending = null;
   }
 
-  /** Holds the pictures of this object's "change sprite" actions, so switching to them never waits. */
+  /**
+   * Holds the first few pictures of this object's "change sprite" actions, so switching to them
+   * never waits. Only a few: a rule can list dozens (a random one of 24 GIFs), and loading them
+   * all on entering the room took gigabytes. The rest load when their turn comes, and the old
+   * picture stays on screen until the new one is in (see bindTexture).
+   */
   private preloadRuleSprites(): void {
     const pixelArt = this.object.sprite.pixelArt;
     const wanted = new Set<string>();
     for (const rule of this.object.rules) {
-      for (const a of rule.actions) if (a.type === 'setSprite' && a.assetId) wanted.add(`${a.assetId}|${pixelArt}`);
+      for (const a of rule.actions) {
+        if (wanted.size >= MAX_PRELOADED_SPRITES) break;
+        if (a.type === 'setSprite' && a.assetId) wanted.add(`${a.assetId}|${pixelArt}`);
+      }
     }
     for (const [k, tex] of this.preloaded) {
       if (wanted.has(k)) continue;

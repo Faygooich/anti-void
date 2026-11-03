@@ -30,6 +30,8 @@ export interface SubspaceSummary {
   role: PlayerRole;
   /** Its cover picture (an asset; server only). */
   cover?: string | null;
+  /** Bytes a player downloads on entering (server only; null/absent while unknown). */
+  weight?: number | null;
 }
 
 /** What an @name is: a player, or a subspace with its card (null: closed, and not to you). */
@@ -86,6 +88,9 @@ export interface Backend {
   deleteMatia(id: string): Promise<void>;
   activeMatiaId(): Promise<string | null>;
   setActiveMatia(id: string | null): Promise<void>;
+
+  /** What entering this subspace (id or @handle) downloads, in bytes; null when unknown or not for this player to see. */
+  roomWeight(target: string): Promise<number | null>;
 
   /** Each list in the given order (the public one is the best of them by that order). */
   listSubspaces(sort: SubspaceSort): Promise<SubspaceLists>;
