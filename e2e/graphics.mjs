@@ -189,25 +189,16 @@ log('== PC: the cap holds in a room (30, then 60)');
 await pc.evaluate((h) => window.__antiVoid.createSubspace('Графика', h, null), `g_${sfx}`);
 await waitScreen(pc, 'game');
 await sleep(3000);
-// Frames drawn = clears of the room's canvas (the renderer clears once per drawn frame).
-const fpsIn = (page, ms = 3000) =>
-  page.evaluate(async (t) => {
-    const proto = WebGL2RenderingContext.prototype;
-    const clear = proto.clear;
-    const counts = new Map();
-    proto.clear = function (bits) {
-      counts.set(this.canvas, (counts.get(this.canvas) ?? 0) + 1);
-      return clear.call(this, bits);
-    };
-    await new Promise((res) => setTimeout(res, t));
-    proto.clear = clear;
-    return (Math.max(0, ...counts.values()) * 1000) / t;
-  }, ms);
+// Frames the room really drew (the Engine's own count, as «Показывать FPS» shows it).
+const fpsIn = async (page, ms = 3000) => {
+  await sleep(ms);
+  return page.evaluate(() => window.__graphics.roomFps.get());
+};
 const at30 = await fpsIn(pc);
-check(at30 > 20 && at30 < 34, `30 cap: ${at30.toFixed(1)} frames/s`);
-await pc.evaluate(async () => (await import('/src/game/graphics.ts')).setGraphicsLevel('medium'));
+check(at30 > 20 && at30 < 34, `30 cap: ${at30} frames/s`);
+await pc.evaluate(() => window.__graphics.setGraphicsLevel('medium'));
 const at60 = await fpsIn(pc);
-check(at60 > 34, `60 cap: ${at60.toFixed(1)} frames/s`);
+check(at60 > 45 && at60 < 66, `60 cap: ${at60} frames/s`);
 
 log('== phone: one button, the window fits');
 const phone = await newPage('phone', { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

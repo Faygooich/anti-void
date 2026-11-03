@@ -13,6 +13,7 @@ import { setWallFade, wallFade, WALL_FADE_MODES, type WallFadeMode } from '../..
 import { GameSession } from '../../game/GameSession';
 import type { PickWhat } from '../../game/GameStores';
 import { PlayerTabList } from './game/PlayerTabList';
+import { FpsCounter } from './game/FpsCounter';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -715,6 +716,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
       {game && <ScreenshotDialog game={game} roomName={roomName} canCover={canEdit && !IS_PAGES} />}
       <ReconnectPill show={reconnecting} />
       {touch && <RotateHint />}
+      <FpsCounter />
     </div>
   );
 }

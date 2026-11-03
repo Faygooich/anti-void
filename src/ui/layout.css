@@ -3694,3 +3694,24 @@ select.input.input-compact {
   flex-direction: column;
   min-width: 0;
 }
+
+/* «Показывать FPS»: ink digits in the top left corner over everything, with a paper halo so they
+   read on any room; never in the way of a click. */
+.fps-counter {
+  position: fixed;
+  top: 4px;
+  left: 6px;
+  z-index: var(--z-drop);
+  pointer-events: none;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  text-shadow:
+    -1px -1px 0 var(--bg),
+    1px -1px 0 var(--bg),
+    -1px 1px 0 var(--bg),
+    1px 1px 0 var(--bg),
+    0 0 3px var(--bg);
+}

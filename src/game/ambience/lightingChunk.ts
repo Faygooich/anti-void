@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { graphicsPref } from '../graphics';
 
 /** Lamps lighting the room at once; the nearest to the camera win. */
 export const MAX_LAMPS = 8;
@@ -74,6 +75,49 @@ interface Shader {
 }
 
 /**
+ * «Сглаживание» for pixel art (a picture sampled Nearest): each of its pixels stays a crisp square,
+ * but the seam between two of them, and the picture's cut-out edge, is blended over one screen pixel
+ * (the "fat pixel" filter), so a tilted or moving picture has no staircase and no shimmer. Sampled
+ * by hand from the Nearest texture (no texture changes), weighted by alpha so see-through pixels
+ * leave no dark fringe. Where the picture's pixels are smaller than the screen's (far away) the
+ * usual sample with its mipmaps is kept.
+ */
+const PIXEL_AA_PARS = /* glsl */ `
+uniform float avPx;
+uniform float avPxRepeat;
+vec4 avTexel(ivec2 p, ivec2 size) {
+  p = avPxRepeat > 0.5 ? ((p % size) + size) % size : clamp(p, ivec2(0), size - 1);
+  return texelFetch(map, p, 0);
+}
+vec4 avMapSample(vec2 uv) {
+  // Derivatives first, in uniform control flow.
+  vec2 size = vec2(textureSize(map, 0));
+  vec2 pix = uv * size;
+  vec2 dudv = fwidth(pix);
+  vec2 gx = dFdx(uv);
+  vec2 gy = dFdy(uv);
+  if (avPx < 0.5 || max(dudv.x, dudv.y) > 1.0) return textureGrad(map, uv, gx, gy);
+  vec2 seam = floor(pix + 0.5);
+  pix = seam + clamp((pix - seam) / max(dudv, vec2(1e-4)), -0.5, 0.5);
+  vec2 p = pix - 0.5;
+  ivec2 i = ivec2(floor(p));
+  vec2 f = fract(p);
+  ivec2 s = ivec2(size);
+  vec4 t00 = avTexel(i, s);
+  vec4 t10 = avTexel(i + ivec2(1, 0), s);
+  vec4 t01 = avTexel(i + ivec2(0, 1), s);
+  vec4 t11 = avTexel(i + ivec2(1, 1), s);
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * vec4(t00.a, t10.a, t01.a, t11.a);
+  float a = w.x + w.y + w.z + w.w;
+  vec3 rgb = (t00.rgb * w.x + t10.rgb * w.y + t01.rgb * w.z + t11.rgb * w.w) / max(a, 1e-5);
+  return vec4(rgb, a);
+}
+`;
+
+/** Pixel art = a picture magnified Nearest (TextureCache, RoomView). */
+const isPixelArt = (map: THREE.Texture | null | undefined) => !!map && map.magFilter === THREE.NearestFilter;
+
+/**
  * Makes a `MeshBasicMaterial` take the room's light and fog. `unlit` (per material) keeps its own
  * colour whatever the light — a lamp's shade, a glowing screen — though fog still covers it.
  * `extra` runs first for materials that already patch their shader (window holes).
@@ -81,9 +125,25 @@ interface Shader {
 export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, extra?: (shader: Shader) => void): M {
   const unlit = { value: 0 };
   material.userData.avUnlit = unlit;
+  // Read at every draw: the picture can change (a new sprite, an animation frame) and so can the setting.
+  const px = {
+    get value() {
+      return graphicsPref('antialias') && isPixelArt(material.map) ? 1 : 0;
+    },
+  };
+  const pxRepeat = {
+    get value() {
+      return material.map?.wrapS === THREE.RepeatWrapping ? 1 : 0;
+    },
+  };
   material.onBeforeCompile = (shader) => {
     extra?.(shader);
-    Object.assign(shader.uniforms, ambienceUniforms, { avUnlit: unlit });
+    Object.assign(shader.uniforms, ambienceUniforms, { avUnlit: unlit, avPx: px, avPxRepeat: pxRepeat });
+    if (material.map) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n#ifdef USE_MAP\n${PIXEL_AA_PARS}\n#endif`)
+        .replace('#include <map_fragment>', (THREE.ShaderChunk.map_fragment as string).replace('texture2D( map, vMapUv )', 'avMapSample( vMapUv )'));
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${AMBIENCE_VERTEX_PARS}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvAvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
+import { autoQualityScale, graphics, graphicsPref, roomFps, SHARPNESS } from './graphics';
 
 export type Updater = (dt: number, time: number) => void;
 
@@ -130,6 +131,26 @@ void main() {
 }`;
 
 /**
+ * «Сглаживание» with nothing else on the picture: the multisampled frame, already in the screen's
+ * colours (see Engine.createSmooth), is copied to the screen as it is (a see-through layer keeping its alpha).
+ */
+const COPY_FRAGMENT = /* glsl */ `
+uniform sampler2D tScene;
+uniform float keepAlpha;
+varying vec2 vUv;
+void main() {
+  vec4 texel = texture2D(tScene, vUv);
+  gl_FragColor = vec4(texel.rgb, mix(1.0, texel.a, keepAlpha));
+}`;
+
+/**
+ * «Авто-качество»: frames are counted over each second. Below `slow` of the cap for `lowSeconds`
+ * seconds in a row the sharpness drops a `step`; at `fast` of the cap for `waitSeconds` it comes back
+ * a step. A step up that brings the slowness back at once doubles the wait (up to `maxWaitSeconds`).
+ */
+const AUTO = { slow: 0.75, fast: 0.92, lowSeconds: 3, waitSeconds: 10, maxWaitSeconds: 80, step: 0.1, bounceMs: 5000 } as const;
+
+/**
  * The same vignette and flash for one tile of a screenshot: `offset` and `size` place the tile in
  * the whole picture (bottom-up, as GL counts), so the darkening follows the whole frame.
  */
@@ -181,6 +202,9 @@ interface MosaicPass {
   material: THREE.ShaderMaterial;
 }
 
+/** «Сглаживание» with nothing else on the picture (see Engine.createSmooth). */
+type SmoothPass = MosaicPass;
+
 /**
  * Owns the WebGL renderer, the scene, the camera and the requestAnimationFrame loop. Everything
  * else plugs in as an updater; nothing else calls requestAnimationFrame.
@@ -213,22 +237,31 @@ export class Engine {
   readonly voidFx = { dark: 0, saturation: 1, centre: new THREE.Vector3(), clear: 0, soft: 1, room: new THREE.Vector3(), roomLight: 1, warp: 0, seed: 0, body: new THREE.Vector2(), rect: new THREE.Vector4(0, 0, 1, 1), sky: false };
   readonly flashColor = new THREE.Color(1, 1, 1);
   private post: MosaicPass | null = null;
+  private smooth: SmoothPass | null = null;
   /** When the post pass was last needed (performance.now, ms); it is kept a while after that. */
   private postUsedAt = 0;
   private readonly bufferSize = new THREE.Vector2();
+  /** «Авто-качество»'s count: its share of the sharpness now, frames this second, slow/good seconds in a row. */
+  private readonly auto = { scale: 1, frames: 0, since: 0, slow: 0, good: 0, wait: AUTO.waitSeconds as number, raisedAt: -Infinity };
+  private readonly unsubscribeGraphics: () => void;
+  /** «Показывать FPS»: frames drawn since `since` (ms), handed to `roomFps` twice a second. Only the room's Engine counts. */
+  private readonly fpsCount: { frames: number; since: number } | null;
 
   /** `transparent`: the page shows through wherever nothing is drawn (a layer over the page). */
   private readonly transparent: boolean;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
-    opts: { transparent?: boolean } = {},
+    opts: { transparent?: boolean; countFps?: boolean } = {},
   ) {
     this.transparent = !!opts.transparent;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: !!opts.transparent, powerPreference: 'high-performance' });
+    this.fpsCount = opts.countFps ? { frames: 0, since: performance.now() } : null;
+    // No antialias of the canvas itself: «Сглаживание» multisamples in the post pass instead, so it
+    // can be turned on and off without making a new WebGL context.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: !!opts.transparent, powerPreference: 'high-performance' });
     // Матии that dive into the floor are clipped at floor level (see SpriteCharacterRenderer).
     this.renderer.localClippingEnabled = true;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio));
+    this.renderer.setPixelRatio(this.pixelRatio());
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.setClearColor(RENDER.background, opts.transparent ? 0 : 1);
     this.scene.background = opts.transparent ? null : new THREE.Color(RENDER.background);
@@ -240,6 +273,67 @@ export class Engine {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas.parentElement ?? canvas);
     this.resize();
+    // «Чёткость» and «Авто-качество» change the buffer at once; «Сглаживание» is read every frame.
+    this.unsubscribeGraphics = graphics.subscribe(() => {
+      if (!graphicsPref('autoQuality')) this.setAutoScale(1);
+      this.resize();
+    });
+  }
+
+  /** The screen's own pixel ratio (capped), times «Чёткость», times what «Авто-качество» took off. */
+  private pixelRatio(): number {
+    return Math.min(window.devicePixelRatio || 1, RENDER.maxPixelRatio) * graphicsPref('sharpness') * this.auto.scale;
+  }
+
+  private setAutoScale(scale: number): void {
+    if (scale === this.auto.scale) return;
+    this.auto.scale = scale;
+    autoQualityScale.set(scale);
+    this.resize();
+  }
+
+  /** Once per frame of the loop: a frame held on screen (a lag) is not a frame drawn. */
+  private countFps(now: number): void {
+    const c = this.fpsCount;
+    if (!c) return;
+    if (!this.hold) c.frames++;
+    const span = now - c.since;
+    if (span < 500) return;
+    roomFps.set(Math.round((c.frames * 1000) / span));
+    c.frames = 0;
+    c.since = now;
+  }
+
+  /** «Авто-качество», once per drawn frame: see AUTO. */
+  private tuneAuto(now: number): void {
+    const a = this.auto;
+    if (!graphicsPref('autoQuality')) return;
+    a.frames++;
+    const span = now - a.since;
+    if (span < 1000) return;
+    const fps = (a.frames * 1000) / span;
+    a.frames = 0;
+    a.since = now;
+    // A second much longer than a second: the tab was hidden or the loop held, not a slow device.
+    if (span > 1500) return;
+    const interval = frameInterval();
+    const cap = interval > 0 ? 1000 / interval : 60;
+    const sharpness = graphicsPref('sharpness');
+    if (fps < cap * AUTO.slow) {
+      a.good = 0;
+      if (++a.slow < AUTO.lowSeconds) return;
+      a.slow = 0;
+      const floor = Math.min(1, SHARPNESS.min / sharpness);
+      if (a.scale <= floor) return;
+      if (now - a.raisedAt < AUTO.bounceMs) a.wait = Math.min(AUTO.maxWaitSeconds, a.wait * 2);
+      this.setAutoScale(Math.max(floor, Number((a.scale - AUTO.step).toFixed(2))));
+    } else {
+      a.slow = 0;
+      if (a.scale >= 1 || fps < cap * AUTO.fast || ++a.good < a.wait) return;
+      a.good = 0;
+      a.raisedAt = now;
+      this.setAutoScale(Math.min(1, Number((a.scale + AUTO.step).toFixed(2))));
+    }
   }
 
   get maxAnisotropy(): number {
@@ -274,6 +368,8 @@ export class Engine {
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
       this.draw();
+      this.tuneAuto(now);
+      this.countFps(now);
     };
     this.frame = requestAnimationFrame(loop);
   }
@@ -301,10 +397,23 @@ export class Engine {
     const now = performance.now();
     const ripple = (now - this.rippleStart) / this.rippleMs;
     const rippling = ripple >= 0 && ripple < 1;
-    if (!rippling && block <= 1 && this.wash <= 0 && this.vignette <= 0.001 && this.flash <= 0.001 && this.voidFx.dark <= 0.001 && this.voidFx.saturation >= 0.999 && this.voidFx.warp <= 0) {
+    const effects = rippling || block > 1 || this.wash > 0 || this.vignette > 0.001 || this.flash > 0.001 || this.voidFx.dark > 0.001 || this.voidFx.saturation < 0.999 || this.voidFx.warp > 0;
+    if (!effects) {
       // Flashes come in bursts: the pass waits a while before it is let go.
       if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
+      if (!graphicsPref('antialias')) {
+        if (this.smooth) this.disposeSmooth();
+        this.renderer.render(this.scene, this.camera);
+        return;
+      }
+      // «Сглаживание»: drawn multisampled, then copied to the screen as it is.
+      const pass = (this.smooth ??= this.createSmooth());
+      const size = this.renderer.getDrawingBufferSize(this.bufferSize);
+      if (pass.target.width !== size.x || pass.target.height !== size.y) pass.target.setSize(size.x, size.y);
+      this.renderer.setRenderTarget(pass.target);
       this.renderer.render(this.scene, this.camera);
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(pass.scene, pass.camera);
       return;
     }
     this.postUsedAt = now;
@@ -365,6 +474,39 @@ export class Engine {
     post.target.dispose();
     post.material.dispose();
     post.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
+  }
+
+  /**
+   * The «Сглаживание» target. It must look exactly like drawing straight to the screen did (the
+   * canvas's own antialias), see-through edges included: so the colour is written already sRGB-encoded
+   * into plain 8-bit storage and blended there, as on the screen, not blended in linear light as in an
+   * sRGB target. three.js does just that for an XR target (shader encodes, storage RGBA8), hence the flag.
+   */
+  private createSmooth(): SmoothPass {
+    const size = this.renderer.getDrawingBufferSize(this.bufferSize);
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4 });
+    target.texture.colorSpace = THREE.SRGBColorSpace;
+    target.texture.internalFormat = 'RGBA8';
+    (target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    const material = new THREE.ShaderMaterial({
+      vertexShader: MOSAIC_VERTEX,
+      fragmentShader: COPY_FRAGMENT,
+      uniforms: { tScene: { value: target.texture }, keepAlpha: { value: this.transparent ? 1 : 0 } },
+      depthTest: false,
+      depthWrite: false,
+    });
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
+    return { target, scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), material };
+  }
+
+  private disposeSmooth(): void {
+    const pass = this.smooth;
+    if (!pass) return;
+    this.smooth = null;
+    pass.target.dispose();
+    pass.material.dispose();
+    pass.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
   }
 
   /** Hands the void's numbers and the camera this frame was drawn with to a pass's uniforms. */
@@ -470,6 +612,9 @@ export class Engine {
     const el = this.canvas.parentElement ?? this.canvas;
     const w = Math.max(1, el.clientWidth);
     const h = Math.max(1, el.clientHeight);
+    // Also picks up a new device pixel ratio (browser zoom, another monitor).
+    const ratio = this.pixelRatio();
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -478,7 +623,11 @@ export class Engine {
   dispose(): void {
     this.stop();
     this.resizeObserver.disconnect();
+    this.unsubscribeGraphics();
+    if (this.auto.scale !== 1) autoQualityScale.set(1);
+    if (this.fpsCount) roomFps.set(null);
     this.disposePost();
+    this.disposeSmooth();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

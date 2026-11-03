@@ -223,7 +223,7 @@ export class GameSession {
     this.character = character;
     this.assets = assets;
     this.lower = session.client.lower.get();
-    this.engine = new Engine(canvas);
+    this.engine = new Engine(canvas, { countFps: true });
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     this.cereteel = new CereteelResident(this.engine, assets);
     const state = session.client.state;

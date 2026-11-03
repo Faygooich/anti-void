@@ -17,23 +17,39 @@ export const FRAME_RATE_CAPS: readonly FrameRateCap[] = ['30', '60', '120', '144
 
 export interface GraphicsPrefs {
   fps: FrameRateCap;
+  /**
+   * «Чёткость»: the room is drawn at this share of the screen's own pixels (1 = as the game always
+   * drew it, the device pixel ratio capped at RENDER.maxPixelRatio). Above 1 only on a PC.
+   */
+  sharpness: number;
+  /** «Сглаживание»: smooth edges (4× multisampling), on and off at once. */
+  antialias: boolean;
+  /** «Авто-качество»: while frames come too slowly, the sharpness goes down by itself, then back. */
+  autoQuality: boolean;
 }
 
 export type GraphicsLevel = 'low' | 'medium' | 'high';
 
 export const GRAPHICS_LEVELS: readonly GraphicsLevel[] = ['low', 'medium', 'high'];
 
-/** What each level sets, on a phone and on a PC. */
+/** «Чёткость» range and step; a phone stops at 1 (its screen is already as sharp as it shows). */
+export const SHARPNESS = { min: 0.5, maxTouch: 1, maxDesktop: 1.5, step: 0.05 } as const;
+
+export function maxSharpness(touch = touchUI.get()): number {
+  return touch ? SHARPNESS.maxTouch : SHARPNESS.maxDesktop;
+}
+
+/** What each level sets, on a phone and on a PC. A PC's «Средне» is the look the game always had. */
 const PRESETS: Record<'touch' | 'desktop', Record<GraphicsLevel, GraphicsPrefs>> = {
   desktop: {
-    low: { fps: '30' },
-    medium: { fps: '60' },
-    high: { fps: '60' },
+    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false },
+    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false },
   },
   touch: {
-    low: { fps: '30' },
-    medium: { fps: '60' },
-    high: { fps: '60' },
+    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true },
+    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true },
   },
 };
 
@@ -60,10 +76,26 @@ function samePrefs(a: GraphicsPrefs, b: GraphicsPrefs): boolean {
 /** Every field checked: a missing or broken one takes the default level's value. */
 function cleanPrefs(raw: unknown, base: GraphicsPrefs): GraphicsPrefs {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
   return {
     fps: FRAME_RATE_CAPS.includes(r.fps as FrameRateCap) ? (r.fps as FrameRateCap) : base.fps,
+    sharpness: clampSharpness(typeof r.sharpness === 'number' ? r.sharpness : base.sharpness),
+    antialias: bool(r.antialias, base.antialias),
+    autoQuality: bool(r.autoQuality, base.autoQuality),
   };
 }
+
+export function clampSharpness(v: number): number {
+  if (!Number.isFinite(v)) return 1;
+  const stepped = Math.round(v / SHARPNESS.step) * SHARPNESS.step;
+  return Math.min(maxSharpness(), Math.max(SHARPNESS.min, Number(stepped.toFixed(2))));
+}
+
+/**
+ * How much «Авто-качество» has taken off the sharpness right now (1 = nothing). Not saved: it is
+ * the device's state this minute, not a choice. The window shows it.
+ */
+export const autoQualityScale = new Store<number>(1);
 
 function load(): GraphicsState {
   const base = presetOf(DEFAULT_LEVEL);
@@ -115,7 +147,7 @@ export function setGraphicsCustom(): void {
  */
 export function setGraphicsPref<K extends keyof GraphicsPrefs>(key: K, value: GraphicsPrefs[K]): void {
   const cur = graphics.get();
-  const prefs = { ...cur.prefs, [key]: value };
+  const prefs = { ...cur.prefs, [key]: key === 'sharpness' ? clampSharpness(value as number) : value };
   const order = cur.level === 'custom' ? GRAPHICS_LEVELS : [cur.level, ...GRAPHICS_LEVELS.filter((l) => l !== cur.level)];
   const level = order.find((l) => samePrefs(prefs, presetOf(l))) ?? 'custom';
   save({ level, prefs });
@@ -124,4 +156,39 @@ export function setGraphicsPref<K extends keyof GraphicsPrefs>(key: K, value: Gr
 /** The prefs as a store of their own fields would be read: `graphicsPref('fps')`. */
 export function graphicsPref<K extends keyof GraphicsPrefs>(key: K): GraphicsPrefs[K] {
   return graphics.get().prefs[key];
+}
+
+/**
+ * «Показывать FPS»: frames the room really drew each second, in ink in the top left corner (like
+ * Fraps). Its own switch: the levels never touch it.
+ */
+const FPS_KEY = 'anti-void.showFps';
+
+function loadShowFps(): boolean {
+  try {
+    return localStorage.getItem(FPS_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
+
+export const showFps = new Store<boolean>(loadShowFps());
+
+export function setShowFps(on: boolean): void {
+  showFps.set(on);
+  try {
+    localStorage.setItem(FPS_KEY, on ? 'on' : 'off');
+  } catch {
+    /* private mode: the choice lasts until the tab closes */
+  }
+}
+
+/** Frames the room drew over the last half second, per second; null while no room is shown. */
+export const roomFps = new Store<number | null>(null);
+
+// e2e/graphics*.mjs reach this very module (a dev import from the page could be a second copy).
+try {
+  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps };
+} catch {
+  /* not in a browser */
 }
