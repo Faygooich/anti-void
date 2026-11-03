@@ -218,6 +218,11 @@ export class SpriteCharacterRenderer {
   }
 
   /** Top of the head in world units above the feet (for name labels and camera occlusion). */
+  /** Every part shown has its real picture in (none still the placeholder of a picture on its way). */
+  get picturesReady(): boolean {
+    return Object.values(this.nodes).every((n) => !n.mesh.visible || (n.texture?.ready ?? true));
+  }
+
   get height(): number {
     return this.layoutCache.totalHeight * this.character.proportions.height * this.root.scale.y;
   }

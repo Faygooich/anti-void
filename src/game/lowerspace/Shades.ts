@@ -85,7 +85,14 @@ interface Shade {
   facing: 1 | -1 | 0;
   /** One that runs at the player (D73), not one that stands. */
   runner: boolean;
+  /** Not shown until every picture of it is in: a part still loading would show as the plain standard shape (D74). */
+  shown: boolean;
+  /** Seconds it has waited for its pictures. */
+  waited: number;
 }
+
+/** A figure whose pictures do not come in this long is dropped unseen, s. */
+const PICTURES_WAIT = 10;
 
 /** A chaser runs as fast as the Матия runs (the base gait, no character's own pace). */
 const CHASE_SPEED = MOVEMENT.walkSpeed * MOVEMENT.runMultiplier;
@@ -128,7 +135,7 @@ export class Shades {
 
   /** The figures standing out there now. */
   get figures(): SpriteCharacterRenderer[] {
-    return this.out.map((s) => s.figure);
+    return this.out.filter((s) => s.shown).map((s) => s.figure);
   }
 
   /** The camera is shut this frame (a figure has just gone). */
@@ -180,6 +187,17 @@ export class Shades {
     for (let i = this.out.length - 1; i >= 0; i--) {
       const s = this.out[i]!;
       const p = s.figure.root.position;
+      if (!s.shown) {
+        s.waited += dt;
+        if (s.figure.picturesReady) {
+          s.shown = true;
+          s.figure.root.visible = true;
+          s.glow.visible = true;
+        } else if (s.waited > PICTURES_WAIT) {
+          this.remove(i);
+          continue;
+        }
+      }
       if (s.runner) {
         // Straight at her, at her running pace; the one that has her ends the stay.
         const dx = x - p.x;
@@ -296,8 +314,11 @@ export class Shades {
     );
     // Before the figure, so the black always lies over it.
     glow.renderOrder = -50;
+    // Hidden until its pictures are in.
+    figure.root.visible = false;
+    glow.visible = false;
     this.group.add(glow, figure.root);
-    this.out.push({ figure, glow, facing: 0, runner });
+    this.out.push({ figure, glow, facing: 0, runner, shown: false, waited: 0 });
   }
 
   private remove(i: number): void {

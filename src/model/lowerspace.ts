@@ -5,12 +5,13 @@ import type { RoomDimensions } from '../types/subspace';
 /** Lowerspace has no room: the Матия walks a floor as wide as the world, under a sky too high to touch. */
 export const LOWER_DIMS: RoomDimensions = { width: LOWERSPACE.world * 2, depth: LOWERSPACE.world * 2, height: 100 };
 
-const BODY: readonly BodyPartId[] = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
+const BODY: readonly BodyPartId[] = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'];
 
 /**
- * A Матия fit to stand far off in Lowerspace (D58): the whole body drawn by its owner. Every one of the
- * torso, head, arms and legs is the owner's own picture, or the mirror of their own other arm or leg;
- * a part switched off does not count against it. Tail and hat do not matter.
+ * A Матия fit to stand far off in Lowerspace (D58): the whole body drawn by its owner. Every part that
+ * is on (torso, head, arms, legs, and the tail and hat when they are worn) is the owner's own picture,
+ * or the mirror of their own other one; a part switched off does not count against it. Any part still
+ * in the default shape would show as a plain standard Матия, even filled black (D74).
  */
 export function drawnByOwner(c: CharacterData): boolean {
   const own = (id: BodyPartId) => !!c.parts[id]?.sprite.assetId;

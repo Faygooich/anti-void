@@ -183,11 +183,21 @@ describe('drawnByOwner', () => {
     expect(drawnByOwner(m)).toBe(false);
   });
 
-  it('does not mind a part switched off, nor a missing tail or hat', () => {
+  it('does not mind a part switched off, tail and hat included', () => {
     const c = drawn();
     c.parts.rightArm.enabled = false;
     c.parts.rightArm.mirrorOf = null;
     expect(drawnByOwner(c)).toBe(true);
+  });
+
+  it('leaves out one wearing a tail or a hat left in the default shape', () => {
+    const c = drawn();
+    c.parts.tail.enabled = true;
+    expect(drawnByOwner(c)).toBe(false);
+    c.parts.tail.sprite.assetId = 'pic_tail';
+    expect(drawnByOwner(c)).toBe(true);
+    c.parts.hat.enabled = true;
+    expect(drawnByOwner(c)).toBe(false);
   });
 });
 
