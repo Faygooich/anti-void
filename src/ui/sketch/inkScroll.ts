@@ -5,7 +5,7 @@
  * can be dragged with the mouse. The rail is laid over the box from
  * its positioned ancestor (the plate), so the box's own layout and React's children stay untouched.
  */
-const SCROLLERS = '.sk-scroll, .dialog-body, [data-sk] .scroll';
+const SCROLLERS = '.sk-scroll, .dialog-body, .chat-log, [data-sk] .scroll';
 /** The profile scrolls with no bar at all (its bottom edge fades out instead). */
 const SKIP = '.dialog:has(.profile-close) > .dialog-body';
 

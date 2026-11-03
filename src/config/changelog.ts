@@ -23,12 +23,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       title: 'Редактор',
       paragraphs: [
         'Несколько выбранных объектов или группу теперь можно крутить по трём осям и менять им размер сразу все вместе, как одну вещь. Вокруг общего центра, ручки те же, что у «Трансформации». Коллайдеры и зоны едут с ними, закреплённые остаются на месте, а откат одним Ctrl+Z.',
+        'Ещё в чате теперь такая же нарисованная полоса прокрутки, как в остальных окнах, а не серая системная.',
       ],
     },
     en: {
       title: 'Editor',
       paragraphs: [
         'Several picked objects, or a group, can now be turned on all three axes and resized all together, like one thing. It goes about their common centre, with the same handles as the «Transform» tool. Colliders and zones go with them, locked ones stay put, and one Ctrl+Z takes it all back.',
+        'Also the chat now has the same hand-drawn scrollbar as the rest of the windows, instead of the grey system one.',
       ],
     },
   },

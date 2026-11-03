@@ -512,10 +512,10 @@ html.sketchy {
 }
 /* The scrollbar is drawn (inkScroll.ts): a dashed pencil track and an ink stroke over the box; the
    system's own bar is hidden. The box scrolls as before with the wheel, the keys and a finger. */
-.sketchy :is(.sk-scroll, .dialog-body, [data-sk] .scroll) {
+.sketchy :is(.sk-scroll, .dialog-body, .chat-log, [data-sk] .scroll) {
   scrollbar-width: none;
 }
-.sketchy :is(.sk-scroll, .dialog-body, [data-sk] .scroll)::-webkit-scrollbar {
+.sketchy :is(.sk-scroll, .dialog-body, .chat-log, [data-sk] .scroll)::-webkit-scrollbar {
   display: none;
 }
 .ink-rail {
