@@ -13,6 +13,7 @@ import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import { drawBoard, drawSign, SIGN_FONT, signTexture, TEXT_FONT, type BoardLine, type LookPaint } from './signTexture';
 import type { LookResources } from './lookResources';
 import { easeAt } from '../../model/path';
+import { graphicsPref } from '../graphics';
 import type { Ease } from '../../types/interaction';
 
 const WHITE = new THREE.Color(0xffffff);
@@ -349,8 +350,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const looping = this.object.animation.playing;
     const playing = looping || this.clock < this.onceUntil;
     const t = looping ? this.clock : this.clock - this.onceStart;
+    // «Анимировать GIF» / «Анимировать картинки» off in «Настройки графики»: the first frame stays.
     if (anim) {
-      const frame = playing ? anim.frameAt(t) : 0;
+      const frame = playing && graphicsPref('animGifs') ? anim.frameAt(t) : 0;
       if (frame === this.shownFrame) return;
       this.shownFrame = frame;
       setUvRect(this.mesh.geometry, anim.frames[frame]!, this.object.flipX);
@@ -358,7 +360,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
     }
     const count = this.sheet.frames;
     let frame = 0;
-    if (count > 1 && playing) frame = Math.floor(t * s.fps) % count;
+    if (count > 1 && playing && graphicsPref('animSheets')) frame = Math.floor(t * s.fps) % count;
     if (frame === this.shownFrame) return;
     this.shownFrame = frame;
     setFrameUV(this.mesh.geometry, frame, count, this.object.flipX, this.sheet.vertical);

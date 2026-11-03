@@ -18,6 +18,7 @@ import { openReport } from '../report/reportStore';
 import { Icon } from '../icons';
 import { TutorialCorner } from '../tutorial/TutorialCorner';
 import { tutorialRun } from '../../tutorial/startTutorial';
+import { homeMatiaLive } from '../../game/graphics';
 
 /** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -158,6 +159,8 @@ export function HomeScreen() {
   const streamer = useStore(streamerMode);
   const latest = CHANGELOG[0]?.id;
   const tutorial = useStore(tutorialRun);
+  // «Живая Матия на главной» off: no Церетэл visits either.
+  const homeLive = useStore(homeMatiaLive);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const phone = useStore(touchUI);
   // On a phone the card would cover the home screen, so a fresh update waits behind the «Что нового» button.
@@ -230,7 +233,7 @@ export function HomeScreen() {
       <WhatsNew open={newsOpen} onClose={closeNews} />
       {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
 
-      {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial} />}
+      {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial || !homeLive} />}
 
       <PrefsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
 

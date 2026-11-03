@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from '../../ui/motion/spring';
+import { systemReducedMotion } from '../../ui/motion/spring';
 
 /** What the app asks of the transition while a Blinkie carries you somewhere. */
 export interface VeilControl {
@@ -80,8 +80,8 @@ class PortalTransition implements VeilControl {
 
   private set(level: number): void {
     this.level = level;
-    this.block = prefersReducedMotion() ? 1 : Math.max(1, Math.round(1 + (MAX_BLOCK - 1) * level ** CURVE));
-    this.wash = prefersReducedMotion() ? level : smoothstep(WASH_FROM, 1, level);
+    this.block = systemReducedMotion() ? 1 : Math.max(1, Math.round(1 + (MAX_BLOCK - 1) * level ** CURVE));
+    this.wash = systemReducedMotion() ? level : smoothstep(WASH_FROM, 1, level);
   }
 }
 

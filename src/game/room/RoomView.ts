@@ -8,6 +8,7 @@ import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
+import { graphicsPref, textureLimits } from '../graphics';
 import { decodeGifAsync, frameAt, isGif } from '../rendering/gif';
 import { WindowHoles, type WindowShape } from './windowHoles';
 
@@ -296,7 +297,9 @@ export class RoomView {
     for (const s of this.surfaces.values()) {
       if (s.tiles.length > 1 && s.tileSource) {
         const d = s.tileSource.delays;
-        const frame = d ? frameAt(d, this.clock) : Math.floor(this.clock * s.fps) % s.tiles.length;
+        // A GIF (delays) or a sheet of frames; either can be held on its first frame in «Настройки графики».
+        const plays = graphicsPref(d ? 'animGifs' : 'animSheets');
+        const frame = !plays ? 0 : d ? frameAt(d, this.clock) : Math.floor(this.clock * s.fps) % s.tiles.length;
         if (frame !== s.shownFrame) {
           s.shownFrame = frame;
           s.mesh.material.map = s.tiles[frame]!;
@@ -332,7 +335,9 @@ export class RoomView {
  * together within the pixel budget.
  */
 function frameSize(w: number, h: number, count: number): { w: number; h: number } {
-  const k = Math.min(1, SURFACE.textureMaxSide / Math.max(w, h), Math.sqrt(SURFACE.animationPixelBudget / count / (w * h)));
+  // «Качество текстур» may ask for smaller pictures than SURFACE.textureMaxSide.
+  const maxSide = Math.min(SURFACE.textureMaxSide, textureLimits().surface);
+  const k = Math.min(1, maxSide / Math.max(w, h), Math.sqrt(SURFACE.animationPixelBudget / count / (w * h)));
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 

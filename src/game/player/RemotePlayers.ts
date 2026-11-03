@@ -5,7 +5,7 @@ import { InterpolationBuffer } from '../../network/interpolation';
 import type { CharacterData } from '../../types/character';
 import type { PlayerInfo, PlayerState } from '../../types/player';
 import { SpriteCharacterRenderer } from '../character/SpriteCharacterRenderer';
-import { prefersReducedMotion } from '../../ui/motion/spring';
+import { systemReducedMotion } from '../../ui/motion/spring';
 import type { TextureCache } from '../rendering/TextureCache';
 
 export interface RemoteAvatar {
@@ -48,7 +48,7 @@ export class RemotePlayers {
     // Another Матия put on is drawn in («Перерисовка»); the same one edited just changes.
     const other = character.id !== a.character.id;
     a.character = character;
-    if (other) a.renderer.redrawInto(character, { instant: prefersReducedMotion() });
+    if (other) a.renderer.redrawInto(character, { instant: systemReducedMotion() });
     else a.renderer.setCharacter(character);
   }
 

@@ -1,9 +1,10 @@
-import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, maxSharpness, PARTICLE_AMOUNTS, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setShowFps, SHARPNESS, showFps, type GraphicsLevel } from '../game/graphics';
+import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, homeMatiaLive, maxSharpness, PARTICLE_AMOUNTS, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setHomeMatiaLive, setShowFps, SHARPNESS, showFps, TEXTURE_QUALITIES, type GraphicsLevel } from '../game/graphics';
 import { touchUI } from '../game/input/touch';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
 import { Button, Segmented, Slider, Toggle } from './primitives/controls';
 import { PageHead } from './primitives/PageHead';
+import { setUiMotion, uiMotion } from './motion/uiMotion';
 
 const LEVEL_OPTIONS: readonly (GraphicsLevel | 'custom')[] = [...GRAPHICS_LEVELS, 'custom'];
 
@@ -18,6 +19,8 @@ export function GraphicsPage(props: { onBack(): void }) {
   const touch = useStore(touchUI);
   const autoScale = useStore(autoQualityScale);
   const fpsShown = useStore(showFps);
+  const homeLive = useStore(homeMatiaLive);
+  const motion = useStore(uiMotion);
   const percent = (v: number) => `${Math.round(v * 100)}%`;
 
   return (
@@ -53,6 +56,20 @@ export function GraphicsPage(props: { onBack(): void }) {
         </div>
         <Toggle label={t('graphicsFlashes')} checked={prefs.flashes} onChange={(v) => setGraphicsPref('flashes', v)} />
         <Toggle label={t('graphicsHalos')} checked={prefs.halos} onChange={(v) => setGraphicsPref('halos', v)} />
+        <Toggle label={t('graphicsAnimSheets')} checked={prefs.animSheets} onChange={(v) => setGraphicsPref('animSheets', v)} />
+        <Toggle label={t('graphicsAnimGifs')} checked={prefs.animGifs} onChange={(v) => setGraphicsPref('animGifs', v)} />
+        <Toggle label={t('graphicsAnimSky')} checked={prefs.animSky} onChange={(v) => setGraphicsPref('animSky', v)} />
+        <div className="stack-sm">
+          <span className="tiny muted">{t('graphicsTextures')}</span>
+          <Segmented value={prefs.textures} options={TEXTURE_QUALITIES.map((q) => ({ value: q, label: t(`graphicsTextures_${q}`) }))} onChange={(q) => setGraphicsPref('textures', q)} />
+          <span className="tiny muted">{t('graphicsTexturesHint')}</span>
+        </div>
+      </section>
+      <hr className="divider" />
+      <section className="stack-sm">
+        <span className="h3">{t('graphicsSection_ui')}</span>
+        <Toggle label={t('graphicsHomeMatia')} checked={homeLive} onChange={setHomeMatiaLive} />
+        <Toggle label={t('graphicsUiMotion')} checked={motion} onChange={setUiMotion} />
       </section>
       <div className="row-wrap">
         <Button variant="primary" onClick={props.onBack}>

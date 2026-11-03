@@ -32,6 +32,33 @@ export interface GraphicsPrefs {
   flashes: boolean;
   /** «Ореолы ламп»: the glowing rings round lamps in the dark (their light stays either way). */
   halos: boolean;
+  /** «Анимировать картинки»: pictures cut into frames (a sheet) play; off, the first frame stays. */
+  animSheets: boolean;
+  /** «Анимировать GIF»: GIF pictures of objects, walls and floor play. */
+  animGifs: boolean;
+  /** «Анимировать пространство вокруг» (the editor's name for the sky): a moving sky plays. The heaviest. */
+  animSky: boolean;
+  /** «Качество текстур»: how big a picture may be on the GPU; from the next room. */
+  textures: TextureQuality;
+}
+
+export type TextureQuality = 'low' | 'medium' | 'high';
+
+export const TEXTURE_QUALITIES: readonly TextureQuality[] = ['low', 'medium', 'high'];
+
+/**
+ * What «Качество текстур» allows: the longer side of an object's or a Матия's picture, of a GIF's
+ * atlas, of a sky panorama and a floor or wall picture (px; `high` is what the game always did),
+ * and the anisotropy of smooth pictures seen at a slant.
+ */
+export const TEXTURE_LIMITS: Record<TextureQuality, { picture: number; atlas: number; panorama: number; surface: number; anisotropy: number }> = {
+  low: { picture: 1024, atlas: 2048, panorama: 2048, surface: 512, anisotropy: 1 },
+  medium: { picture: 2048, atlas: 4096, panorama: 4096, surface: 1024, anisotropy: 2 },
+  high: { picture: Infinity, atlas: 4096, panorama: 4096, surface: 1024, anisotropy: 4 },
+};
+
+export function textureLimits(): (typeof TEXTURE_LIMITS)[TextureQuality] {
+  return TEXTURE_LIMITS[graphicsPref('textures')];
 }
 
 export type ParticleAmount = 'all' | 'less' | 'min' | 'off';
@@ -55,14 +82,14 @@ export function maxSharpness(touch = touchUI.get()): number {
 /** What each level sets, on a phone and on a PC. A PC's «Средне» is the look the game always had. */
 const PRESETS: Record<'touch' | 'desktop', Record<GraphicsLevel, GraphicsPrefs>> = {
   desktop: {
-    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true },
-    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true },
+    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
+    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high' },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high' },
   },
   touch: {
-    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true },
-    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true },
+    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: false, textures: 'low' },
+    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
   },
 };
 
@@ -98,6 +125,10 @@ function cleanPrefs(raw: unknown, base: GraphicsPrefs): GraphicsPrefs {
     particles: PARTICLE_AMOUNTS.includes(r.particles as ParticleAmount) ? (r.particles as ParticleAmount) : base.particles,
     flashes: bool(r.flashes, base.flashes),
     halos: bool(r.halos, base.halos),
+    animSheets: bool(r.animSheets, base.animSheets),
+    animGifs: bool(r.animGifs, base.animGifs),
+    animSky: bool(r.animSky, base.animSky),
+    textures: TEXTURE_QUALITIES.includes(r.textures as TextureQuality) ? (r.textures as TextureQuality) : base.textures,
   };
 }
 
@@ -219,12 +250,40 @@ export function coverScreen(): () => void {
   };
 }
 
+/**
+ * «Живая Матия на главной»: off, the home screen's Матия stands still (no moves, no guests, no
+ * Церетэл) and is drawn twice a second only. Its own switch: the levels never touch it.
+ */
+const HOME_KEY = 'anti-void.homeMatia';
+
+function loadHomeMatia(): boolean {
+  try {
+    return localStorage.getItem(HOME_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+export const homeMatiaLive = new Store<boolean>(loadHomeMatia());
+
+export function setHomeMatiaLive(on: boolean): void {
+  homeMatiaLive.set(on);
+  try {
+    localStorage.setItem(HOME_KEY, on ? 'on' : 'off');
+  } catch {
+    /* private mode: the choice lasts until the tab closes */
+  }
+}
+
+/** How often a still Engine (`Engine.frozen`) draws: enough for pictures still loading to show up. */
+export const FROZEN_FPS = 2;
+
 /** Frames the room drew over the last half second, per second; null while no room is shown. */
 export const roomFps = new Store<number | null>(null);
 
 // e2e/graphics*.mjs reach this very module (a dev import from the page could be a second copy).
 try {
-  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps, screenCovered };
+  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps, screenCovered, setHomeMatiaLive };
 } catch {
   /* not in a browser */
 }

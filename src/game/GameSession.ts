@@ -64,7 +64,7 @@ import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
 import { fxTarget, type Fx } from '../core/ops';
-import { prefersReducedMotion } from '../ui/motion/spring';
+import { systemReducedMotion } from '../ui/motion/spring';
 import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
 import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
@@ -232,7 +232,7 @@ export class GameSession {
     this.sky = new SkyView(this.engine.scene, this.engine.renderer, assets, this.engine.renderer.capabilities.maxTextureSize);
     this.sky.set(state.subspace.surfaces.sky);
     this.objects = new ObjectLayer(this.textures, state);
-    this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, prefersReducedMotion, assets);
+    this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, systemReducedMotion, assets);
     this.markers = new CoordMarkers(state.subspace.room);
     this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group, this.markers.group);
 
@@ -241,7 +241,7 @@ export class GameSession {
     // Lowerspace has no room: nothing of one is drawn, and she comes down where her subspace leads.
     this.roomView.group.visible = !this.lower;
     if (this.lower) {
-      this.snocubes = new Snocubes(prefersReducedMotion);
+      this.snocubes = new Snocubes(systemReducedMotion);
       this.engine.scene.add(this.snocubes.group);
       this.skyDome = new SkyDome();
       this.engine.scene.add(this.skyDome.mesh);
@@ -1046,7 +1046,7 @@ export class GameSession {
       return;
     }
     g.on = true;
-    const reduced = prefersReducedMotion();
+    const reduced = systemReducedMotion();
     const strength = Math.pow(w, OOB_GLITCH.curve);
     const k = reduced ? strength / 2 : strength;
     const jump = (span: number) => 1 + (Math.random() * 2 - 1) * span * k;
@@ -1266,7 +1266,7 @@ export class GameSession {
     }
     l.left -= dt;
     if (l.left <= 0) return this.mendLag();
-    const reduced = prefersReducedMotion();
+    const reduced = systemReducedMotion();
     const k = reduced ? 0.5 : 1;
     l.jerk -= dt;
     if (l.jerk > 0) return;
@@ -2010,7 +2010,7 @@ export class GameSession {
     const other = shown.id !== this.character.id;
     this.character = shown;
     this.avatar.stopEmote();
-    if (other) this.avatar.redrawInto(shown, { instant: prefersReducedMotion() });
+    if (other) this.avatar.redrawInto(shown, { instant: systemReducedMotion() });
     else this.avatar.setCharacter(shown);
     this.session.client.updateCharacter(shown);
     this.refreshPlayers();

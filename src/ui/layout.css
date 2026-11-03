@@ -3695,6 +3695,19 @@ select.input.input-compact {
   min-width: 0;
 }
 
+/* «Анимации интерфейса» off (motion/uiMotion.ts): every animation and transition of the interface
+   jumps to its end at once. The rooms are WebGL and keep moving. */
+html.calm *,
+html.calm *::before,
+html.calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
 /* The room's vignette, drawn over the canvas (VignetteOverlay), under the HUD. */
 .game .vignette-overlay {
   position: absolute;

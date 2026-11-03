@@ -3,6 +3,7 @@ import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
 import { paddedPixels } from './edgePadding';
 import { decodeGifAsync, frameAt, isGif, type DecodedGif } from './gif';
+import { textureLimits } from '../graphics';
 import { paintBlinkie } from './blinkie';
 import { paintPlaceholder, paintShadow, type PlaceholderShape } from './placeholders';
 import type { UvRect } from './sprite';
@@ -240,6 +241,20 @@ export class TextureCache {
     } catch {
       return null; // undecodable: keep the placeholder
     }
+    // «Качество текстур»: a picture bigger than it allows is scaled down once, here (pixel art without blur).
+    const limit = textureLimits().picture;
+    const side = Math.max(img.naturalWidth, img.naturalHeight);
+    if (side > limit) {
+      const k = limit / side;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = canvas.getContext('2d')!;
+      ctx.imageSmoothingEnabled = !pixelArt;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return pixelArt ? new THREE.CanvasTexture(canvas) : smoothTexture(canvas);
+    }
     return pixelArt ? new THREE.Texture(img) : smoothTexture(img, img.naturalWidth, img.naturalHeight);
   }
 
@@ -277,7 +292,9 @@ function buildAtlas(gif: DecodedGif): { canvas: HTMLCanvasElement; anim: AtlasAn
   const n = gif.frames.length;
   const cols = Math.ceil(Math.sqrt(n));
   const rows = Math.ceil(n / cols);
-  const scale = Math.min(1, (ATLAS_MAX_SIDE - cols * ATLAS_PAD * 2) / (cols * gif.width), (ATLAS_MAX_SIDE - rows * ATLAS_PAD * 2) / (rows * gif.height));
+  // «Качество текстур» may ask for a smaller atlas than the GPU's limit.
+  const maxSide = Math.min(ATLAS_MAX_SIDE, textureLimits().atlas);
+  const scale = Math.min(1, (maxSide - cols * ATLAS_PAD * 2) / (cols * gif.width), (maxSide - rows * ATLAS_PAD * 2) / (rows * gif.height));
   const fw = Math.max(1, Math.floor(gif.width * scale));
   const fh = Math.max(1, Math.floor(gif.height * scale));
   const cw = fw + ATLAS_PAD * 2;

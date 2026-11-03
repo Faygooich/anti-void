@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { homeMatiaLive } from '../../game/graphics';
 import { MOVEMENT } from '../../config/player';
 import { mix, smooth } from '../../game/character/animMath';
 import type { Pose } from '../../game/character/CharacterAnimator';
@@ -253,6 +254,10 @@ export class HomeMatiaController {
     this.view.engine.add((dt) => this.tick(dt));
     this.listen();
     this.greetOnStart();
+    // «Живая Матия на главной» off: she stands still, drawn twice a second.
+    const freeze = () => (this.view.engine.frozen = !homeMatiaLive.get());
+    freeze();
+    this.disposers.push(homeMatiaLive.subscribe(freeze));
     this.view.engine.start();
   }
 

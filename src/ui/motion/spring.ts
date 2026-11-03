@@ -1,4 +1,5 @@
 import type { EasingToken, SpringToken } from './tokens';
+import { uiMotion } from './uiMotion';
 
 /** Longest physics step; bigger frame gaps (tab switch) are subdivided so springs never explode. */
 const MAX_STEP = 1 / 120;
@@ -110,7 +111,15 @@ export class Tween {
   }
 }
 
-/** Reduced-motion users get the same states with most of the bounce removed. */
-export function prefersReducedMotion(): boolean {
+/** The system's own «reduce motion». The rooms follow only this (not «Анимации интерфейса»). */
+export function systemReducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * Reduced-motion users get the same states with most of the bounce removed: the system's setting,
+ * or «Анимации интерфейса» turned off in «Настройки графики».
+ */
+export function prefersReducedMotion(): boolean {
+  return systemReducedMotion() || !uiMotion.get();
 }

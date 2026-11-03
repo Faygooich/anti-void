@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
 import { Store } from '../utils/emitter';
-import { autoQualityScale, COVERED_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS } from './graphics';
+import { autoQualityScale, COVERED_FPS, FROZEN_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS, textureLimits } from './graphics';
 
 export type Updater = (dt: number, time: number) => void;
 
@@ -355,7 +355,8 @@ export class Engine {
   }
 
   get maxAnisotropy(): number {
-    return Math.min(RENDER.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+    // «Качество текстур» (read when a room's pictures are made: from the next room).
+    return Math.min(RENDER.anisotropy, textureLimits().anisotropy, this.renderer.capabilities.getMaxAnisotropy());
   }
 
   add(updater: Updater): () => void {
@@ -374,15 +375,17 @@ export class Engine {
       this.frame = requestAnimationFrame(loop);
       // Under a cap, skip animation frames until the next one is due; the clock advances in whole
       // intervals (never past now), so 144 Hz averages out to the cap and 60 Hz under 60 draws every frame.
-      // A window over the picture: drawn seldom (the battery), at full rate once it is closed.
-      const interval = screenCovered.get() > 0 ? Math.max(frameInterval(), 1000 / COVERED_FPS) : frameInterval();
+      // A window over the picture: drawn seldom (the battery), at full rate once it is closed. Frozen: seldomer still.
+      let interval = screenCovered.get() > 0 ? Math.max(frameInterval(), 1000 / COVERED_FPS) : frameInterval();
+      if (this.frozen) interval = Math.max(interval, 1000 / FROZEN_FPS);
       if (interval > 0) {
         const since = now - this.pace;
         if (since < interval - RENDER.frameSlackMs) return;
         this.pace = Math.min(now, this.pace + Math.max(1, Math.floor((since + RENDER.frameSlackMs) / interval)) * interval);
       } else this.pace = now;
       // Clamp: after a background tab the first frame must not teleport everything.
-      const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+      // Frozen, time stands: everything keeps its pose, only the picture is drawn again.
+      const dt = this.frozen ? 0 : Math.min(0.1, Math.max(0, (now - this.last) / 1000));
       this.last = now;
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
@@ -395,6 +398,12 @@ export class Engine {
 
   /** The picture hangs: nothing is drawn, the last frame stays on screen while the world goes on (a lag). */
   hold = false;
+
+  /**
+   * Time stands still: updaters get dt 0 (nothing moves) and the picture is drawn only FROZEN_FPS
+   * times a second, so pictures still loading show up («Живая Матия на главной» off).
+   */
+  frozen = false;
 
   /** A ring of ripple over the picture: where it starts (0..1 of the screen, from the bottom), when (ms) and for how long. */
   private readonly rippleAt = new THREE.Vector2(0.5, 0.5);

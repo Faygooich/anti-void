@@ -3,6 +3,7 @@ import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { SkyFace, SkyLook } from '../../types/subspace';
 import { decodeGifAsync, frameAt, isGif, type DecodedGif } from '../rendering/gif';
+import { graphicsPref, textureLimits } from '../graphics';
 import { loadImageCanvas } from './imageCanvas';
 
 /** A 360° panorama is at most this wide; each cube face at most this big (and never above the GPU's limit). */
@@ -128,6 +129,8 @@ export class SkyView {
   /** Moves the GIFs of the sky on to the frame that is due. Costs nothing when none is playing or no frame changes. */
   update(): void {
     if (!this.texture || this.animations.length === 0) return;
+    // «Анимировать пространство вокруг» off: the sky holds its picture (no repaint, no upload).
+    if (!graphicsPref('animSky')) return;
     const t = (performance.now() - this.startedAt) / 1000;
     let changed = false;
     for (const a of this.animations) {
@@ -154,7 +157,7 @@ export class SkyView {
   }
 
   private async panorama(id: string): Promise<SkyPicture | null> {
-    const src = await this.source(id, Math.min(SKY.panoramaMaxSide, this.maxTextureSize));
+    const src = await this.source(id, Math.min(SKY.panoramaMaxSide, textureLimits().panorama, this.maxTextureSize));
     if (!src || src === 'missing') return null;
     const texture = new THREE.CanvasTexture(src.canvas);
     texture.mapping = THREE.EquirectangularReflectionMapping;

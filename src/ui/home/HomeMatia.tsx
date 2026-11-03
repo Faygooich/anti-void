@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { prefersReducedMotion } from '../motion/spring';
 import { createPortal } from 'react-dom';
 import { isActionKey, type KeyAction } from '../../game/input/keybinds';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -83,7 +84,7 @@ export function HomeMatia(props: {
     const clock = clockParam();
     const ctrl = new HomeMatiaController(canvas, host, props.assets, initial.current, {
       clock,
-      reducedMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+      reducedMotion: prefersReducedMotion(),
       ...readVisit(),
       // An unread update opens its card by itself; the Матия points at the card (or at the button, if closed).
       newsTarget: () => (news.current ? (document.querySelector('.whats-new, .whats-new-btn')?.getBoundingClientRect() ?? null) : null),
