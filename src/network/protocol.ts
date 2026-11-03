@@ -126,6 +126,8 @@ export type ClientMessage =
   | { type: 'CERETEEL_CATCH'; id: string }
   /** Out in the void as far as Lowerspace: the room checks where the Матия is and lets her go down (LOWER_PASS). */
   | { type: 'LOWER_ENTER' }
+  /** Down in Lowerspace a running figure has caught the Матия: the stay ends at once, without «Тьма». */
+  | { type: 'LOWER_CAUGHT' }
   | { type: 'CHARACTER_DATA'; character: CharacterData }
   /** `ruleId`: a zone crossing names the one rule whose zone it was. Signals never come from a client. */
   | { type: 'INTERACTION'; objectId: string; trigger: PlayerTrigger; ruleId?: string }
@@ -394,6 +396,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('CERETEEL_CATCH'), id: pid }),
   z.object({ type: z.literal('LOWER_ENTER') }),
+  z.object({ type: z.literal('LOWER_CAUGHT') }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
   z.object({ type: z.literal('CHARACTER_DATA'), character: characterSchema }),
   z.object({ type: z.literal('INTERACTION'), objectId: pid, trigger: playerTrigger, ruleId: pid.optional() }),

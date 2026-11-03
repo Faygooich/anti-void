@@ -27,8 +27,8 @@ import { MusicPlayer } from './audio/MusicPlayer';
 import { IS_PAGES } from '../config/target';
 import { NO_OOB, oobLevel, type OobLevel } from './oob/outOfBounds';
 import { OOB_GLITCH } from '../config/oob';
-import { LOWER_LAG, LOWERSPACE, SNOCUBES } from '../config/lowerspace';
-import { carryDirection, clearOfSnocubes, insideSnocube, LOWER_DIMS, lowerTimeline } from '../model/lowerspace';
+import { CHASERS, DREAD, LOWER_LAG, LOWERSPACE, SNOCUBES, type DreadStop } from '../config/lowerspace';
+import { carryDirection, clearOfSnocubes, insideSnocube, LOWER_DIMS, lowerDread, lowerTimeline } from '../model/lowerspace';
 import { Snocubes } from './lowerspace/Snocubes';
 import { skyAtlas } from './lowerspace/spaceGenerator';
 import { SkyDome } from './lowerspace/SkyDome';
@@ -245,7 +245,7 @@ export class GameSession {
       this.engine.scene.add(this.snocubes.group);
       this.skyDome = new SkyDome();
       this.engine.scene.add(this.skyDome.mesh);
-      this.shades = new Shades(this.textures, this.lower.shades);
+      this.shades = new Shades(this.textures, this.lower.shades, character);
       this.cubelets = new Cubelets();
       this.lowerSound = new LowerSound(this.lower.since, this.lower.walkMs);
       this.cubelets.heard([...session.client.cubelets.values()]);
@@ -906,7 +906,7 @@ export class GameSession {
 
     const editing = this.stores.editor.get().active;
     // A menu or a question at the bottom of the screen holds the Матия where it stands.
-    this.player.enabled = !editing && !this.inputLocked && this.session.client.prompt.get() === null && performance.now() >= this.frozenUntil;
+    this.player.enabled = !editing && !this.inputLocked && this.session.client.prompt.get() === null && performance.now() >= this.frozenUntil && this.caughtAt === null;
     // In the editor the Матия stands still: the movement keys slide the camera instead.
     if (editing) {
       const kx = (this.keys.isDown('right') ? 1 : 0) - (this.keys.isDown('left') ? 1 : 0);
@@ -944,7 +944,8 @@ export class GameSession {
     this.avatar.root.visible = !inHead;
     this.updateVoidFog(room);
     this.skyDome?.update(performance.now() / 1000, this.engine.camera, this.player);
-    this.shades?.update(dt, this.engine.camera, cam.viewYaw, this.player.x, this.player.z);
+    this.shades?.update(dt, this.engine.camera, cam.viewYaw, this.player.x, this.player.z, this.dread);
+    if (this.lower) this.lowerChase(dt);
     this.fillInCubes();
     if (this.cubelets) {
       const p = this.player;
@@ -1190,8 +1191,58 @@ export class GameSession {
     const now = this.session.client.authorityNow();
     this.lowerSound?.update(now);
     const { crack } = lowerTimeline(this.lower!.since, this.lower!.walkMs);
+    this.dread = lowerDread(this.lower!.since, this.lower!.walkMs, now);
+    // Caught by a runner: the picture tears at once, and when the crack has had its time the server shows her out.
+    if (this.caughtAt !== null) {
+      if (!this.caughtSent && now >= this.caughtAt + LOWERSPACE.crackMs) {
+        this.caughtSent = true;
+        this.session.client.lowerCaught();
+      }
+      return { ...NO_OOB, warp: 1 };
+    }
     // The picture tears at its fullest; no hangs or steps back: she is already standing still in the silence.
     return now >= crack ? { ...NO_OOB, warp: 1 } : NO_OOB;
+  }
+
+  /** How bad the stay is now (DREAD), worked out each frame in `lowerEnd`. */
+  private dread: DreadStop = DREAD.start;
+  /** Where she stands and for how long (s): a minute still brings the runners. */
+  private readonly stand = { x: 0, z: 0, clock: 0 };
+  /** When a runner caught her (authority clock, ms), and whether the server has been told. */
+  private caughtAt: number | null = null;
+  private caughtSent = false;
+
+  /**
+   * D73: standing still for CHASERS.standS brings black runners from out of sight, straight at her; the
+   * one that catches her ends the stay (no «Тьма»). None come, and none stay, once the box has played out:
+   * its silence and ending are not to be broken.
+   */
+  private lowerChase(dt: number): void {
+    const shades = this.shades;
+    if (!shades || this.caughtAt !== null) return;
+    const now = this.session.client.authorityNow();
+    const s = this.stand;
+    if (now >= lowerTimeline(this.lower!.since, this.lower!.walkMs).silence) {
+      shades.clearChasers();
+      s.clock = 0;
+      return;
+    }
+    if (shades.caught) {
+      this.caughtAt = now;
+      return;
+    }
+    const p = this.player;
+    if (shades.chasing || Math.hypot(p.x - s.x, p.z - s.z) > CHASERS.moved) {
+      s.x = p.x;
+      s.z = p.z;
+      s.clock = 0;
+      return;
+    }
+    s.clock += dt;
+    if (s.clock >= CHASERS.standS) {
+      s.clock = 0;
+      shades.releaseChasers(p.x, p.z, this.engine.camera);
+    }
   }
 
   /**
@@ -1204,12 +1255,14 @@ export class GameSession {
     const pick = (r: readonly [number, number]) => r[0] + Math.random() * (r[1] - r[0]);
     if (this.oob.warp > 0) return this.mendLag();
     if (!l.on) {
-      l.wait -= dt;
-      if (l.wait > 0) return;
-      l.wait = pick(LOWER_LAG.every);
+      l.idle += dt;
+      const every = this.dread.lagEvery;
+      if (l.idle < every[0] + l.frac * (every[1] - every[0])) return;
+      l.idle = 0;
+      l.frac = Math.random();
       const target = this.lagTarget();
       if (!target) return;
-      Object.assign(l, { on: true, left: pick(LOWER_LAG.length), jerk: 0, target });
+      Object.assign(l, { on: true, left: pick(this.dread.lagLength), jerk: 0, target });
     }
     l.left -= dt;
     if (l.left <= 0) return this.mendLag();
@@ -1283,7 +1336,8 @@ export class GameSession {
   }
   private readonly lag = {
     on: false,
-    wait: LOWER_LAG.every[0] + Math.random() * (LOWER_LAG.every[1] - LOWER_LAG.every[0]),
+    idle: 0,
+    frac: Math.random(),
     left: 0,
     jerk: 0,
     target: null as ReturnType<GameSession['lagTarget']>,

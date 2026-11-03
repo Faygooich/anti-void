@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { SHADES } from '../../config/lowerspace';
+import { CHASERS, SHADES, type DreadStop } from '../../config/lowerspace';
+import { MOVEMENT } from '../../config/player';
 import type { CharacterData } from '../../types/character';
 import { SpriteCharacterRenderer } from '../character/SpriteCharacterRenderer';
 import type { TextureCache } from '../rendering/TextureCache';
@@ -82,20 +83,30 @@ interface Shade {
   glow: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   /** Which way it is turned (0: not yet). */
   facing: 1 | -1 | 0;
+  /** One that runs at the player (D73), not one that stands. */
+  runner: boolean;
 }
+
+/** A chaser runs as fast as the Матия runs (the base gait, no character's own pace). */
+const CHASE_SPEED = MOVEMENT.walkSpeed * MOVEMENT.runMultiplier;
 
 /**
  * Figures far off in Lowerspace (D52-D56): real players' Матии from the server, filled black to the
  * very edge of their drawings, standing still and always turned to the one who looks. One comes up
  * now and then, sometimes two together, somewhere out of the camera's sight; walk up to one and the
- * camera blinks and it is gone. They are only on this screen.
+ * camera blinks and it is gone. They are only on this screen. How often they come, how near and how many
+ * is the stay's dread (D72). Whoever stands still too long gets chasers of the same black (D73).
  */
 export class Shades {
   readonly group = new THREE.Group();
   private readonly out: Shade[] = [];
   /** Seconds of the stay, and when the next one comes up. */
   private clock = 0;
-  private next = between(SHADES.first);
+  private lastSpawn = 0;
+  private wait = between(SHADES.first);
+  private frac = Math.random();
+  private spawned = false;
+  private caughtFlag = false;
   private pool = 0;
   /** Seconds of the camera's blink left. */
   private blinkLeft = 0;
@@ -109,6 +120,8 @@ export class Shades {
   constructor(
     private readonly textures: TextureCache,
     private readonly characters: readonly CharacterData[],
+    /** Nobody else's Матия to use (a world still empty): the chasers wear the player's own. */
+    private readonly fallback: CharacterData | null = null,
   ) {
     this.pool = Math.floor(Math.random() * Math.max(1, characters.length));
   }
@@ -123,7 +136,40 @@ export class Shades {
     return this.blinkLeft > 0;
   }
 
-  update(dt: number, camera: THREE.PerspectiveCamera, cameraYaw: number, x: number, z: number): void {
+  /** A runner has got to the player (stays so until `clearChasers`). */
+  get caught(): boolean {
+    return this.caughtFlag;
+  }
+
+  get chasing(): boolean {
+    return this.out.some((s) => s.runner);
+  }
+
+  /** Runners from out of sight, straight at the player. */
+  releaseChasers(x: number, z: number, camera: THREE.PerspectiveCamera): void {
+    camera.updateMatrixWorld();
+    this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.viewProj);
+    for (let n = 0; n < CHASERS.count; n++) {
+      let px = 0;
+      let pz = 0;
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = between(CHASERS.distance);
+        px = x + Math.cos(a) * d;
+        pz = z + Math.sin(a) * d;
+        if (!this.frustum.containsPoint(this.tmp.set(px, 0, pz)) && !this.frustum.containsPoint(this.tmp.set(px, 2, pz))) break;
+      }
+      this.add(px, pz, true);
+    }
+  }
+
+  clearChasers(): void {
+    for (let i = this.out.length - 1; i >= 0; i--) if (this.out[i]!.runner) this.remove(i);
+    this.caughtFlag = false;
+  }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, cameraYaw: number, x: number, z: number, dread: DreadStop): void {
     this.clock += dt;
     this.time += dt;
     this.blinkLeft = Math.max(0, this.blinkLeft - dt);
@@ -133,21 +179,42 @@ export class Shades {
 
     for (let i = this.out.length - 1; i >= 0; i--) {
       const s = this.out[i]!;
-      const d = Math.hypot(s.figure.root.position.x - x, s.figure.root.position.z - z);
-      if (d < SHADES.vanish) this.blinkLeft = SHADES.blink;
-      if (d < SHADES.vanish || d > SHADES.forget) this.remove(i);
+      const p = s.figure.root.position;
+      if (s.runner) {
+        // Straight at her, at her running pace; the one that has her ends the stay.
+        const dx = x - p.x;
+        const dz = z - p.z;
+        const left = Math.hypot(dx, dz);
+        if (left < CHASERS.catch) this.caughtFlag = true;
+        else {
+          const step = Math.min(left, CHASE_SPEED * dt);
+          p.x += (dx / left) * step;
+          p.z += (dz / left) * step;
+        }
+        continue;
+      }
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < dread.vanish) this.blinkLeft = SHADES.blink;
+      if (d < dread.vanish || d > SHADES.forget) this.remove(i);
     }
-    if (this.out.length === 0 && this.clock >= this.next && this.characters.length > 0) {
-      this.next = this.clock + between(SHADES.every);
-      const first = this.place(x, z);
-      if (first && Math.random() < SHADES.pair) {
+    const standing = this.out.filter((s) => !s.runner).length;
+    const due = this.spawned ? dread.shadeEvery[0] + this.frac * (dread.shadeEvery[1] - dread.shadeEvery[0]) : this.wait;
+    if (standing < dread.cap && this.clock - this.lastSpawn >= due && this.characters.length > 0) {
+      this.lastSpawn = this.clock;
+      this.spawned = true;
+      this.frac = Math.random();
+      const whole = Math.floor(dread.group);
+      const n = Math.min(dread.cap - standing, whole + (Math.random() < dread.group - whole ? 1 : 0));
+      const first = this.place(x, z, dread);
+      if (first && n === 1 && Math.random() < SHADES.pair) {
         const a = Math.random() * Math.PI * 2;
         const gap = between(SHADES.pairGap);
         const px = first.x + Math.cos(a) * gap;
         const pz = first.z + Math.sin(a) * gap;
         // Not so close that it would be gone at once.
-        if (Math.hypot(px - x, pz - z) > SHADES.vanish + 15) this.add(px, pz);
+        if (Math.hypot(px - x, pz - z) > dread.vanish + 15) this.add(px, pz);
       }
+      for (let k = 1; k < n; k++) this.place(x, z, dread);
     }
 
     // Still as a picture: the pose never moves; only turned to the camera, and to the one who looks.
@@ -156,12 +223,18 @@ export class Shades {
     for (const s of this.out) {
       const p = s.figure.root.position;
       const facing: 1 | -1 = (x - p.x) * this.right.x + (z - p.z) * this.right.z >= 0 ? 1 : -1;
-      // A turn is played out at once in small steps (one big step leaves it half turned, edge on);
-      // otherwise no time passes for it.
-      const input = { speed: 0, walkSpeed: 1, motion: 'idle' as const, grounded: true, facing, cameraYaw, lift: 0 };
-      if (facing !== s.facing) for (let k = 0; k < 40; k++) s.figure.update(0.05, input);
-      else s.figure.update(0, input);
-      s.facing = facing;
+      if (s.runner) {
+        // Running at her: the gait plays on its own clock.
+        s.figure.update(dt, { speed: CHASE_SPEED, walkSpeed: MOVEMENT.walkSpeed, motion: 'run', grounded: true, facing, cameraYaw, lift: 0 });
+        s.facing = facing;
+      } else {
+        // A turn is played out at once in small steps (one big step leaves it half turned, edge on);
+        // otherwise no time passes for it.
+        const input = { speed: 0, walkSpeed: 1, motion: 'idle' as const, grounded: true, facing, cameraYaw, lift: 0 };
+        if (facing !== s.facing) for (let k = 0; k < 40; k++) s.figure.update(0.05, input);
+        else s.figure.update(0, input);
+        s.facing = facing;
+      }
       // The patch of space hangs behind it, square to the eye, its pixels as big as the sky's out there.
       const away = this.tmp.set(p.x - camera.position.x, 0, p.z - camera.position.z);
       const dist = Math.max(1, away.length());
@@ -175,10 +248,10 @@ export class Shades {
   }
 
   /** A spot at the distance, out of the camera's sight (a few tries), with a figure on it. */
-  private place(x: number, z: number): THREE.Vector3 | null {
+  private place(x: number, z: number, dread: DreadStop): THREE.Vector3 | null {
     for (let i = 0; i < 12; i++) {
       const a = Math.random() * Math.PI * 2;
-      const d = between(SHADES.distance);
+      const d = between(dread.distance);
       const px = x + Math.cos(a) * d;
       const pz = z + Math.sin(a) * d;
       if (this.frustum.containsPoint(this.tmp.set(px, 0, pz)) || this.frustum.containsPoint(this.tmp.set(px, 2, pz))) continue;
@@ -188,8 +261,10 @@ export class Shades {
     return null;
   }
 
-  private add(x: number, z: number): void {
-    const character = this.characters[this.pool++ % this.characters.length]!;
+  private add(x: number, z: number, runner = false): void {
+    const list = this.characters.length === 0 && this.fallback ? [this.fallback] : this.characters;
+    if (list.length === 0) return;
+    const character = list[this.pool++ % list.length]!;
     const figure = new SpriteCharacterRenderer(this.textures, character);
     figure.setIdleGags(false);
     // Never inside a snocube: out by its nearest side.
@@ -222,7 +297,7 @@ export class Shades {
     // Before the figure, so the black always lies over it.
     glow.renderOrder = -50;
     this.group.add(glow, figure.root);
-    this.out.push({ figure, glow, facing: 0 });
+    this.out.push({ figure, glow, facing: 0, runner });
   }
 
   private remove(i: number): void {

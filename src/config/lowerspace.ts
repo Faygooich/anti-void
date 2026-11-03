@@ -1,12 +1,9 @@
 /**
- * «Далёкие земли» in Lowerspace itself: very rarely one thing in sight (a piece of the sky, a Матия,
- * a figure far off, a snocube) breaks for a moment, on the walker's own screen only.
+ * «Далёкие земли» in Lowerspace itself: now and then one thing in sight (a piece of the sky, a Матия,
+ * a figure far off, a snocube) breaks for a moment, on the walker's own screen only. How often and how
+ * long is the stay's dread (DREAD).
  */
 export const LOWER_LAG = {
-  /** Seconds between two (at random between the two), the first one counted from the arrival too. */
-  every: [30, 60],
-  /** How long one lasts, seconds (at random between). */
-  length: [0.3, 1.5],
   /** A new jerk of the broken shape every this many seconds (at random between). */
   jerk: [0.06, 0.3],
   /** A Матия or a figure: how strongly each part is smudged and sliced (as at full warp beyond the wall). */
@@ -67,19 +64,56 @@ export const LOWERSPACE = {
  * looks. Each player sees their own; they come and go only on that screen (D52-D56).
  */
 export const SHADES = {
-  /** Seconds of the stay before the first one, and then between one and the next (while none is out). */
+  /** Seconds of the stay before the first one; after it the dread sets the pace (DREAD). */
   first: [20, 40] as const,
-  every: [40, 80] as const,
   /** Now and then a second one stands near the first, this far from it, metres. */
   pair: 0.3,
   pairGap: [12, 35] as const,
-  /** How far from the player one comes up, metres (always out of the camera's sight). */
-  distance: [50, 80] as const,
-  /** Closer than this it is gone, metres, with a blink of the camera this long, s. */
-  vanish: 30,
+  /** The camera blinks this long, s, when one is gone. */
   blink: 0.12,
   /** Left this far behind, it is gone quietly, metres. */
   forget: 200,
+} as const;
+
+/** One stop of the stay's growing dread: how the figures and the lags behave at that point (D72). */
+export interface DreadStop {
+  /** Seconds between one coming up of figures and the next, and how many figures may stand out at once. */
+  shadeEvery: readonly [number, number];
+  cap: number;
+  /** How many come up together (fractions are drawn at random). */
+  group: number;
+  /** How far from the player they come up, and closer than this one is gone, metres. */
+  distance: readonly [number, number];
+  vanish: number;
+  /** Seconds between two lags, and how long one lasts. */
+  lagEvery: readonly [number, number];
+  lagLength: readonly [number, number];
+}
+
+/**
+ * The stay grows worse (D72): from the arrival to the music box the figures come up oftener and nearer,
+ * go away only when nearly touched, and the lags crowd; hardly noticed. When the box starts it jumps
+ * (fast at first, flattening out over the 33 s of the fade) to the peak, which holds to the silence.
+ */
+export const DREAD: { start: DreadStop; box: DreadStop; peak: DreadStop } = {
+  start: { shadeEvery: [40, 80], cap: 1, group: 1, distance: [50, 80], vanish: 30, lagEvery: [30, 60], lagLength: [0.3, 1.5] },
+  box: { shadeEvery: [25, 40], cap: 1, group: 1, distance: [45, 70], vanish: 25, lagEvery: [20, 40], lagLength: [0.3, 1.5] },
+  peak: { shadeEvery: [3, 6], cap: 6, group: 2.5, distance: [15, 30], vanish: 6, lagEvery: [0.3, 1], lagLength: [3, 6] },
+};
+
+/**
+ * Standing still too long in Lowerspace (D73): black figures like the far ones come up out of sight and
+ * run straight at her, as fast as she runs, and the one who catches her throws her out, without «Тьма».
+ */
+export const CHASERS = {
+  /** Standing this long (s) brings them; moving further than `moved` metres from where she stood begins it again. */
+  standS: 60,
+  moved: 1.5,
+  /** How many, and how far off they come up (metres, out of the camera's sight if it can be). */
+  count: 3,
+  distance: [90, 120] as const,
+  /** Closer than this they have her, metres. */
+  catch: 1,
 } as const;
 
 /** Snocubes: blocks of another sky standing and hanging in the dark. Walked into, they carry the Матия through. */

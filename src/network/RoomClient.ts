@@ -217,6 +217,11 @@ export class RoomClient {
     this.send({ type: 'LOWER_ENTER' });
   }
 
+  /** In Lowerspace: a running figure has caught the Матия; the server shows her out without «Тьма». */
+  lowerCaught(): void {
+    this.send({ type: 'LOWER_CAUGHT' });
+  }
+
   sendMove(s: PlayerState): void {
     this.send({ type: 'PLAYER_MOVE', s });
   }

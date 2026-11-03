@@ -1,4 +1,4 @@
-import { CUBELETS, LOWERSPACE, SNOCUBES } from '../config/lowerspace';
+import { CUBELETS, DREAD, LOWERSPACE, SNOCUBES, type DreadStop } from '../config/lowerspace';
 import type { BodyPartId, CharacterData } from '../types/character';
 import type { RoomDimensions } from '../types/subspace';
 
@@ -55,6 +55,30 @@ export function lowerTimeline(since: number, walkMs: number): LowerTimeline {
   const silence = box + LOWERSPACE.boxMs;
   const end = silence + LOWERSPACE.silenceMs;
   return { box, silence, crack: end - LOWERSPACE.crackMs, end };
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mixRange = (a: readonly [number, number], b: readonly [number, number], t: number): readonly [number, number] => [mix(a[0], b[0], t), mix(a[1], b[1], t)];
+const mixStop = (a: DreadStop, b: DreadStop, t: number): DreadStop => ({
+  shadeEvery: mixRange(a.shadeEvery, b.shadeEvery, t),
+  cap: Math.round(mix(a.cap, b.cap, t)),
+  group: mix(a.group, b.group, t),
+  distance: mixRange(a.distance, b.distance, t),
+  vanish: mix(a.vanish, b.vanish, t),
+  lagEvery: mixRange(a.lagEvery, b.lagEvery, t),
+  lagLength: mixRange(a.lagLength, b.lagLength, t),
+});
+
+/**
+ * How bad the stay is at `now` (authority clock, ms) for someone who came in at `since` (D72): a slow
+ * climb from the arrival to the music box, hardly seen; when the box starts, a steep rise (fast at
+ * first, flattening) to the peak over the box's 33 s fade, held to the end.
+ */
+export function lowerDread(since: number, walkMs: number, now: number): DreadStop {
+  const walk = Math.min(1, Math.max(0, (now - since) / walkMs));
+  if (walk < 1 || now < since + walkMs) return mixStop(DREAD.start, DREAD.box, walk);
+  const into = Math.min(1, (now - since - walkMs) / LOWERSPACE.boxFadeMs);
+  return mixStop(DREAD.box, DREAD.peak, Math.sqrt(into));
 }
 
 /** A block of another sky: where it stands, how big, which way turned, its colour and its breath. */

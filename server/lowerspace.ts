@@ -48,6 +48,8 @@ interface Session {
   cell: string;
   /** The players this one sees now (always both ways). */
   seen: Set<Session>;
+  /** When the stay began (authority clock, ms). */
+  since: number;
   /** Thrown out at the end of the stay. */
   endTimer: ReturnType<typeof setTimeout> | null;
   /** A look held back by the flood guard, sent when it allows. */
@@ -136,6 +138,7 @@ export class LowerspaceAuthority {
       state: null,
       cell: '',
       seen: new Set(),
+      since: 0,
       endTimer: null,
       characterTimer: null,
       cubeletCell: '',
@@ -239,6 +242,9 @@ export class LowerspaceAuthority {
       case 'CHAT':
         this.chat(session, info, msg.text);
         break;
+      case 'LOWER_CAUGHT':
+        this.caught(session);
+        break;
       // Everything else belongs to subspaces: there is nothing here to change, open or ask for.
       default:
         break;
@@ -260,6 +266,7 @@ export class LowerspaceAuthority {
     session.state = { position: { x: spawn.x, y: 0, z: spawn.z }, velocity: { x: 0, y: 0, z: 0 }, facing: 1, motion: 'idle', emote: null };
     this.players.set(info.id, session);
     const since = this.now();
+    session.since = since;
     // Those near are there from the start, as in a room; they hear of the newcomer as of anyone coming close.
     const near = this.place(session, false);
     const players: PlayerSnapshot[] = near.slice(0, 64).map((o) => ({ info: o.info!, character: o.character!, state: o.state }));
@@ -280,6 +287,20 @@ export class LowerspaceAuthority {
     this.send(session, { type: 'ERROR', code });
     this.sessions.delete(session);
     setTimeout(() => session.link.close(), KICK_CLOSE_DELAY_MS);
+  }
+
+  /**
+   * A running figure caught her: out at once, no «Тьма». Not after the box has played out: the silence and
+   * the crack belong to the ending, which the stay's own timer finishes.
+   */
+  private caught(session: Session): void {
+    const info = session.info;
+    if (!info || this.players.get(info.id) !== session) return;
+    if (this.now() >= lowerTimeline(session.since, this.walkMs).silence) return;
+    if (session.endTimer) clearTimeout(session.endTimer);
+    session.endTimer = null;
+    this.hooks.log?.(`@${info.username} was caught`);
+    this.kick(info.id, 'lowerspace');
   }
 
   /** The whole stay is over: «Тьма», then out (the client has cracked the picture by now). */

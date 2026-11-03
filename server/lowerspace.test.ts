@@ -2,10 +2,10 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LOWERSPACE } from '../src/config/lowerspace';
+import { DREAD, LOWERSPACE } from '../src/config/lowerspace';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { createDefaultCharacter } from '../src/model/character';
-import { cubeletsInCell, lowerTimeline, spawnPoint } from '../src/model/lowerspace';
+import { cubeletsInCell, lowerDread, lowerTimeline, spawnPoint } from '../src/model/lowerspace';
 import { createEmptySubspace } from '../src/model/subspace';
 import { createLoopbackPair, type Link } from '../src/network/link';
 import { parseServerMessage, type ServerMessage } from '../src/network/protocol';
@@ -55,7 +55,66 @@ describe('lowerTimeline', () => {
   });
 });
 
+describe('lowerDread', () => {
+  const walk = LOWERSPACE.walkMs;
+  it('starts mild, climbs slowly to the box, then rises steeply over its fade to the peak', () => {
+    expect(lowerDread(0, walk, 0)).toEqual(DREAD.start);
+    const before = lowerDread(0, walk, walk - 1);
+    expect(before.vanish).toBeCloseTo(DREAD.box.vanish, 1);
+    expect(before.lagEvery[1]).toBeCloseTo(DREAD.box.lagEvery[1], 1);
+    // The walk's whole climb is small next to what the first seconds of the box bring.
+    const early = lowerDread(0, walk, walk + 4000);
+    expect(DREAD.start.vanish - before.vanish).toBeLessThan(before.vanish - early.vanish);
+    const peak = lowerDread(0, walk, walk + LOWERSPACE.boxFadeMs);
+    const same = (d: typeof peak) => expect(JSON.parse(JSON.stringify(d, (_, v) => (typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)))).toEqual(DREAD.peak);
+    same(peak);
+    same(lowerDread(0, walk, walk + LOWERSPACE.boxMs));
+  });
+  it('never gets milder as time goes on', () => {
+    let last = lowerDread(0, walk, 0);
+    for (let t = 1000; t <= walk + LOWERSPACE.boxFadeMs; t += 1000) {
+      const d = lowerDread(0, walk, t);
+      expect(d.vanish).toBeLessThanOrEqual(last.vanish);
+      expect(d.distance[0]).toBeLessThanOrEqual(last.distance[0]);
+      expect(d.shadeEvery[1]).toBeLessThanOrEqual(last.shadeEvery[1]);
+      expect(d.lagEvery[1]).toBeLessThanOrEqual(last.lagEvery[1]);
+      last = d;
+    }
+  });
+});
+
 describe('LowerspaceAuthority', () => {
+  it('a runner catching her ends the stay at once with no «Тьма», but not after the box has played out', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] });
+    const finished: string[] = [];
+    const lower = new LowerspaceAuthority({ walkMs: 1000, hooks: { finished: (id) => finished.push(id) } });
+    lower.grantPass('u_a', 's_x');
+    lower.grantPass('u_b', 's_x');
+    const a = peer(lower, 'u_a');
+    const b = peer(lower, 'u_b');
+    await vi.advanceTimersByTimeAsync(10);
+    a.send({ type: 'LOWER_CAUGHT' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(a.of('KICKED')[0]?.reason).toBe('lowerspace');
+    expect(lower.hasPlayer('u_a')).toBe(false);
+    // Out for good: the stay's own end finds nobody and gives nothing.
+    // The other one is late: the silence has begun, and a catch no longer counts.
+    const { silence, end } = lowerTimeline(0, 1000);
+    for (let t = 10; t < silence + 100; t += 3000) {
+      b.send({ type: 'PING', t: 0 });
+      await vi.advanceTimersByTimeAsync(Math.min(3000, silence + 100 - t));
+    }
+    b.send({ type: 'LOWER_CAUGHT' });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(b.of('KICKED').length).toBe(0);
+    for (let t = silence + 110; t < end + 200; t += 3000) {
+      b.send({ type: 'PING', t: 0 });
+      await vi.advanceTimersByTimeAsync(Math.min(3000, end + 200 - t));
+    }
+    expect(finished).toEqual(['u_b']);
+    lower.close();
+  });
+
   it('lets nobody in without a pass, and a pass only once', async () => {
     const lower = new LowerspaceAuthority();
     const stranger = peer(lower, 'u_a');
