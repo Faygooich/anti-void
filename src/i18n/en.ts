@@ -868,6 +868,8 @@ export const en: Record<MessageKey, string> = {
   adminBadgeArtist: 'Drawn by',
   adminBadgeArtistBad: 'Not saved: there is no @{who}.',
   adminBadgeFinish: 'Finish',
+  adminBadgePlateSize: 'Size on the plate',
+  adminBadgePlateSizeHint: 'Only in the badges block of a profile. 1 is usual, from 0.5 to 2.',
   adminBadgeFinish_gloss: 'Gloss',
   adminBadgeFinish_matte: 'Matte',
   adminBadgeFinish_holo: 'Holo',

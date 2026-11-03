@@ -64,7 +64,11 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
   // The plate's real size: the free spots are worked out in its pixels (it is narrower on a phone).
   const plateRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 300, h: 180 });
-  const size: PlateSize = { ...box, pin: PIN };
+  // Pins keep clear of each other by the biggest one hanging (each badge's own size is set by the admin).
+  const scaleOf = (b: BadgeView) => b.data.plateSize ?? 1;
+  const biggest = Math.max(...hangingIds(board, view.badges.map((b) => b.id)).map((id) => scaleOf(view.badges.find((x) => x.id === id)!)), 1);
+  const pinPx = PIN * biggest;
+  const size: PlateSize = { ...box, pin: pinPx };
   const hung = layout(view.badges, board, size);
   const hasPins = hung.length > 0;
   useLayoutEffect(() => {
@@ -125,7 +129,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
     d.last = { x: e.clientX, y: e.clientY };
     const r = plate.getBoundingClientRect();
     const others = live.current.hung.filter((h) => h.b.id !== d.id);
-    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }, others, { w: r.width, h: r.height, pin: PIN });
+    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }, others, { w: r.width, h: r.height, pin: pinPx });
     if (!at) return;
     d.at = at;
     d.el.style.setProperty('--x', String(at.x));
@@ -239,7 +243,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
           }}
           onKeyDown={(e) => !arranging && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCard(h.b))}
         >
-          <Pin data={h.b.data} assets={assets} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}${h.b.data.artist ? ` · ${t('badgeArtistBy')} @${h.b.data.artist}` : ''}`} />
+          <Pin data={h.b.data} assets={assets} size={PIN * scaleOf(h.b)} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}${h.b.data.artist ? ` · ${t('badgeArtistBy')} @${h.b.data.artist}` : ''}`} />
           {arranging && picked === h.b.id && (
             <span className="bplate-turn" title={t('badgeTurn')} onPointerDown={(e) => turn(e, h)}>
               <Icon name="redo" />

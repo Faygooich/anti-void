@@ -69,6 +69,8 @@ const sha = z.string().regex(/^[0-9a-f]{64}$/);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 const text = (max: number) => z.string().max(max).transform((s) => s.trim());
 
+export const BADGE_PLATE_SIZE = { min: 0.5, max: 2 } as const;
+
 export const BADGE_LIMITS = { name: 40, desc: 200, ring: 40 } as const;
 
 /** A badge as the admin makes it in «Значки». */
@@ -93,6 +95,8 @@ export const badgeDataSchema = z.object({
   /** Others' collections show «???» until it is earned. */
   secret: z.boolean().default(false),
   scene: z.enum(BADGE_SCENES).default('room'),
+  /** How big its pin is on a profile's badges plate, as a multiple of the usual size (nowhere else). */
+  plateSize: z.number().min(BADGE_PLATE_SIZE.min).max(BADGE_PLATE_SIZE.max).default(1),
   rule: badgeRuleSchema.default({ kind: 'manual' }),
   /** Drawn in its place until a picture is uploaded: a colour, a glyph and words round the edge. */
   fallback: z

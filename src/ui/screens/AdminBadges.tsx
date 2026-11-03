@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { normalizeUsername } from '../../model/handle';
-import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
+import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_PLATE_SIZE, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
 import { pickFile } from '../../utils/download';
 import { previewAward } from '../badges/awards';
 import { Pin } from '../badges/Pin';
@@ -263,6 +263,8 @@ function BadgeEditor(props: {
           <span>{t('adminBadgeFinish')}</span>
           <Segmented value={d.finish} onChange={(finish) => set({ finish })} options={BADGE_FINISHES.map((f) => ({ value: f, label: t(`adminBadgeFinish_${f}` as MessageKey) }))} className="segmented-fit" />
         </div>
+        <NumberField label={t('adminBadgePlateSize')} value={d.plateSize} min={BADGE_PLATE_SIZE.min} max={BADGE_PLATE_SIZE.max} step={0.1} onChange={(v) => set({ plateSize: Math.min(BADGE_PLATE_SIZE.max, Math.max(BADGE_PLATE_SIZE.min, Math.round(v * 10) / 10)) })} />
+        <span className="tiny muted">{t('adminBadgePlateSizeHint')}</span>
         {sign ? (
           <span className="small muted">{t('adminBadgeSignRule', { sign: t(`adminBadgeSign_${rule.kind === 'roleSign' ? rule.sign : 'owner'}` as MessageKey) })}</span>
         ) : (

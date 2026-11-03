@@ -884,6 +884,8 @@ export const ru = {
   adminBadgeArtist: 'Кто нарисовал',
   adminBadgeArtistBad: 'Не сохранилось: игрока @{who} нет.',
   adminBadgeFinish: 'Покрытие',
+  adminBadgePlateSize: 'Размер на плашке',
+  adminBadgePlateSizeHint: 'Только в блоке значков в профиле. 1 - обычный, от 0.5 до 2.',
   adminBadgeFinish_gloss: 'Глянец',
   adminBadgeFinish_matte: 'Матовое',
   adminBadgeFinish_holo: 'Голография',
