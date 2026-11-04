@@ -12,6 +12,11 @@ const SKIP = '.dialog:has(.profile-close) > .dialog-body';
 const NS = 'http://www.w3.org/2000/svg';
 /** Gap between the stroke and the box's right edge, and the stroke's ends and the box's edges, px. */
 const EDGE = 3;
+/**
+ * A box that is the plate itself (a window's body, the chat's log) has its right edge on the drawn outline:
+ * the stroke stands in from it, in the padding, as in a list inside a card, not on the line.
+ */
+const edgeOf = (box: HTMLElement) => (box.matches('.dialog-body') ? 14 : box.matches('.chat-log') ? 8 : EDGE);
 const END = 6;
 const MIN_THUMB = 28;
 
@@ -67,7 +72,7 @@ function attach(box: HTMLElement): void {
     svg.style.display = '';
     const b = box.getBoundingClientRect();
     const h = host.getBoundingClientRect();
-    const x = b.right - h.left - EDGE - host.clientLeft;
+    const x = b.right - h.left - edgeOf(box) - host.clientLeft;
     const y = b.top - h.top - host.clientTop;
     const span = box.clientHeight - END * 2;
     const len = Math.max(MIN_THUMB, (span * box.clientHeight) / box.scrollHeight);

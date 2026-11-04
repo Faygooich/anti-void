@@ -703,6 +703,8 @@ html.sketchy {
   background: #fff;
   border: 1px solid var(--line-strong);
   border-radius: 20px;
+  /* The drawn scrollbar stands in the right padding: lines stop before it. */
+  padding-right: 18px;
   color: var(--ink);
 }
 .sketchy .chat-line {
