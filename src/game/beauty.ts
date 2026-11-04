@@ -180,13 +180,28 @@ void main() {
   gl_FragColor = vec4(s / 12.0, 1.0);
 }`;
 
-const RAYS_FRAGMENT = /* glsl */ `
-${DEPTH_GLSL}
-${LAMPS_GLSL}
+/** The room's own fog (as lightingChunk's avFog): how much of the world at p the fog has hidden. */
+const FOG_GLSL = /* glsl */ `
 uniform int avFogMode;
 uniform float avFogDensity;
 uniform vec3 avFogCenter;
 uniform float avFogNear;
+float fogHides(vec3 p) {
+  if (avFogMode == 0) return 0.0;
+  float d = max(0.0, distance(p, avFogCenter) - avFogNear);
+  if (avFogMode == 1) {
+    float span = mix(40.0, 1.5, avFogDensity);
+    return smoothstep(0.0, span, d) * min(1.0, avFogDensity * 4.0);
+  }
+  float k = avFogDensity * avFogDensity * 0.6 * d;
+  return 1.0 - exp(-k * k);
+}
+`;
+
+const RAYS_FRAGMENT = /* glsl */ `
+${DEPTH_GLSL}
+${LAMPS_GLSL}
+${FOG_GLSL}
 uniform vec3 camPos;
 uniform float reach;
 #ifdef REAL_SHADOWS
@@ -202,16 +217,6 @@ float rayShadow(samplerCubeShadow map, vec4 info, vec3 lampPos, vec3 p) {
   return texture(map, vec4(normalize(dd), dp));
 }
 #endif
-// The room's own fog (as lightingChunk's avFog): how much of the world at p the fog has hidden.
-float fogHides(vec3 p) {
-  float d = max(0.0, distance(p, avFogCenter) - avFogNear);
-  if (avFogMode == 1) {
-    float span = mix(40.0, 1.5, avFogDensity);
-    return smoothstep(0.0, span, d) * min(1.0, avFogDensity * 4.0);
-  }
-  float k = avFogDensity * avFogDensity * 0.6 * d;
-  return 1.0 - exp(-k * k);
-}
 varying vec2 vUv;
 void main() {
   if (avFogMode == 0 || avFogDensity <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
@@ -257,7 +262,8 @@ void main() {
 
 const COMPOSITE = /* glsl */ `
 ${SCENE_GLSL}
-uniform sampler2D tDepth;
+${DEPTH_GLSL}
+${FOG_GLSL}
 uniform sampler2D tAo;
 uniform sampler2D tBloom;
 uniform sampler2D tRays;
@@ -286,7 +292,9 @@ void main() {
   float alpha = texture2D(tScene, vUv).a;
   vec3 c = sceneLinear(vUv);
   #ifdef USE_AO
-  c *= mix(1.0, aoAt(vUv), aoStrength);
+  // Fog is drawn into the frame already: where it has hidden the world, the shade of the crevices goes with it.
+  float seen = texture2D(tDepth, vUv).x >= 1.0 ? 1.0 : 1.0 - fogHides(worldOf(viewAt(vUv)));
+  c *= mix(1.0, aoAt(vUv), aoStrength * seen);
   #endif
   #ifdef USE_BLOOM
   c += texture2D(tBloom, vUv).rgb * bloomStrength;
@@ -495,6 +503,12 @@ export class BeautyPass {
         {
           tScene: { value: null },
           tDepth: { value: null },
+          projInv: { value: new THREE.Matrix4() },
+          camWorld: { value: new THREE.Matrix4() },
+          avFogMode: ambienceUniforms.avFogMode,
+          avFogDensity: ambienceUniforms.avFogDensity,
+          avFogCenter: ambienceUniforms.avFogCenter,
+          avFogNear: ambienceUniforms.avFogNear,
           tAo: { value: null },
           tBloom: { value: null },
           tRays: { value: null },
@@ -508,7 +522,7 @@ export class BeautyPass {
       ),
     );
     comp.uniforms.tScene!.value = scene.texture;
-    comp.uniforms.tDepth!.value = depth;
+    setDepth(comp);
     comp.uniforms.tAo!.value = ao?.texture ?? null;
     comp.uniforms.tBloom!.value = bloom?.texture ?? null;
     comp.uniforms.tRays!.value = rays?.texture ?? null;
