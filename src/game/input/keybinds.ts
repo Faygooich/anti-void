@@ -25,6 +25,12 @@ export const KEY_ACTIONS = [
   'playerList',
   'hideUi',
   'switchMatia',
+  'screenshot',
+  'music',
+  'fullscreen',
+  'settings',
+  'graphics',
+  'editor',
   'flyDown',
 ] as const;
 
@@ -55,6 +61,13 @@ export const DEFAULT_BINDS: KeyBinds = {
   playerList: ['Tab', null],
   hideUi: ['F1', null],
   switchMatia: ['KeyM', null],
+  // F-keys, each opens (or closes) its window. F3 (find), F5 (reload), F10-F12 are the browser's, kept off.
+  screenshot: ['F2', null],
+  music: ['F4', null],
+  fullscreen: ['F8', null],
+  settings: ['F9', null],
+  graphics: ['F7', null],
+  editor: ['F6', null],
   flyDown: ['KeyQ', null],
 };
 
@@ -67,11 +80,18 @@ function loadBinds(): KeyBinds {
   const binds = structuredClone(DEFAULT_BINDS);
   try {
     const saved = JSON.parse(localStorage.getItem(BINDS_KEY) ?? '{}') as Record<string, unknown>;
+    const fresh: KeyAction[] = [];
     for (const action of KEY_ACTIONS) {
       const slots = saved[action];
-      if (!Array.isArray(slots) || slots.length !== 2) continue;
+      if (!Array.isArray(slots) || slots.length !== 2) {
+        fresh.push(action);
+        continue;
+      }
       binds[action] = slots.map((c) => (typeof c === 'string' && c && !RESERVED_CODES.includes(c) ? c : null)) as KeySlots;
     }
+    // An action added after the keys were saved takes its default only if the player hasn't put that key elsewhere.
+    const taken = new Set(KEY_ACTIONS.filter((a) => !fresh.includes(a)).flatMap((a) => binds[a]));
+    for (const action of fresh) binds[action] = binds[action].map((c) => (c && taken.has(c) ? null : c)) as KeySlots;
   } catch {
     /* broken or unavailable: the defaults */
   }

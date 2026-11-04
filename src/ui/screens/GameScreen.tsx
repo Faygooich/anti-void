@@ -95,6 +95,15 @@ function enterFullscreen(): void {
     .catch(() => undefined);
 }
 
+/** The full-screen key on a PC: in, and out again. */
+function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+  else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+}
+
+/** The window keys (Settings → Keys → Windows). */
+const WINDOW_KEYS = ['screenshot', 'music', 'fullscreen', 'settings', 'graphics', 'editor'] as const;
+
 /** The link to the server dropped and the room is being entered again; the world keeps running. */
 function ReconnectPill(props: { show: boolean }) {
   const { t } = useI18n();
@@ -221,6 +230,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const [codeOpen, setCodeOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsStart, setPrefsStart] = useState<'graphics' | undefined>(undefined);
   const binds = useStore(keybinds);
   /** The key written for an action in a hint ("E"), or "-" when it has none. */
   const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '-';
@@ -294,6 +304,59 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     setEditorStart(start);
     game.enterEditor();
   };
+
+  // The F-keys that open a window: screenshot, music, settings, graphics, the editor, full screen.
+  // Like the hide key they work over a text field too; with the interface hidden only the
+  // screenshot and full screen do (the rest would open over a bare world).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const action = WINDOW_KEYS.find((a) => isActionKey(e, a));
+      if (!action || (isTyping(e.target) && !/^F\d+$/.test(e.code))) return;
+      const inEditor = game.stores.editor.get().active;
+      if (uiHidden.get() && action !== 'screenshot' && action !== 'fullscreen') return;
+      e.preventDefault();
+      switch (action) {
+        case 'screenshot':
+          if (!inEditor) {
+            setMenu(false);
+            screenshotOpen.set(true);
+          }
+          break;
+        case 'music':
+          if (!inEditor) {
+            setMenu(false);
+            setMusicOpen((o) => !o);
+          }
+          break;
+        case 'fullscreen':
+          toggleFullscreen();
+          break;
+        case 'settings':
+          setMenu(false);
+          if (!prefsOpen) setPrefsStart(undefined);
+          setPrefsOpen(!prefsOpen);
+          break;
+        case 'graphics':
+          setMenu(false);
+          if (prefsOpen && prefsStart === 'graphics') setPrefsOpen(false);
+          else {
+            setPrefsStart('graphics');
+            setPrefsOpen(true);
+          }
+          break;
+        case 'editor':
+          if (!canEdit) break;
+          if (inEditor) game.exitEditor();
+          else openEditor(game.session.client.state.subspace.objects.length ? 'list' : 'choose');
+          break;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // openEditor only sets state and enters the editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, canEdit, prefsOpen, prefsStart]);
 
   const loadSubspace = async () => {
     setMenu(false);
@@ -500,14 +563,16 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                     )}
                     <Button variant="ghost" onClick={closeMenu(() => screenshotOpen.set(true))}>
                       {t('takeScreenshot')}
+                      {!touch && keyOf('screenshot') !== '-' && <span className="kbd menu-kbd">{keyOf('screenshot')}</span>}
                     </Button>
 
                     <Button variant="ghost" onClick={hideUi}>
                       {t('hideUi')}
                       {!touch && <span className="kbd menu-kbd">{keyOf('hideUi')}</span>}
                     </Button>
-                    <Button variant="ghost" onClick={closeMenu(() => setPrefsOpen(true))}>
+                    <Button variant="ghost" onClick={closeMenu(() => (setPrefsStart(undefined), setPrefsOpen(true)))}>
                       {t('settings')}
+                      {!touch && keyOf('settings') !== '-' && <span className="kbd menu-kbd">{keyOf('settings')}</span>}
                     </Button>
                     {/* A complaint about the room goes to the staff: on a server, from a guest. */}
                     {session.serverUrl && !isOwner && (
@@ -637,7 +702,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}
-      <PrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+      <PrefsDialog open={prefsOpen} startOn={prefsStart} onClose={() => setPrefsOpen(false)} />
       <SettingsDialog
         open={settingsOpen && isOwner}
         client={client}

@@ -10,6 +10,14 @@ describe('key binds', () => {
     expect(actionOf('Numpad3')).toBe('emote3');
   });
 
+  it('gives no key to two actions, and the F-keys to the windows', () => {
+    const codes = Object.values(DEFAULT_BINDS).flat().filter((c) => c !== null);
+    expect(new Set(codes).size).toBe(codes.length);
+    expect(actionOf('F1')).toBe('hideUi');
+    expect(actionOf('F2')).toBe('screenshot');
+    expect(actionOf('F9')).toBe('settings');
+  });
+
   it('moves a key from the action that had it, and says which one', () => {
     expect(setKeyBind('jump', 1, 'KeyE')).toBe('interact');
     expect(keybinds.get().jump).toEqual(['Space', 'KeyE']);

@@ -24,7 +24,7 @@ type PrefsPage = 'main' | 'keys' | 'graphics';
  * screen and from the game's «Меню». «Клавиши...» (not on a phone) and «Графика...» open as pages
  * in the same window, like tabs, with an arrow back; Esc on such a page goes back too.
  */
-export function PrefsDialog(props: { open: boolean; onClose(): void }) {
+export function PrefsDialog(props: { open: boolean; onClose(): void; /** The page it opens on (the graphics key opens «Графика...» straight away). */ startOn?: 'graphics' }) {
   const { t, lang, setLang } = useI18n();
   const touch = useStore(touchUI);
   const preload = useStore(preloadEnabled);
@@ -34,13 +34,14 @@ export function PrefsDialog(props: { open: boolean; onClose(): void }) {
   const [page, setPage] = useState<PrefsPage>('main');
   const [capturing, setCapturing] = useState(false);
   const back = useCallback(() => setPage('main'), []);
-  // Opened again: from its own page.
+  // Opened again: from its own page (or the one asked for).
   useEffect(() => {
-    if (!props.open) {
+    if (props.open) setPage(props.startOn ?? 'main');
+    else {
       setPage('main');
       setCapturing(false);
     }
-  }, [props.open]);
+  }, [props.open, props.startOn]);
   const streamer = useStore(streamerMode);
   const staff = useStore(useApp().backend)?.account.role;
   const [asking, setAsking] = useState(false);
