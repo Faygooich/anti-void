@@ -165,6 +165,18 @@ describe('logic: Матии an action works on', () => {
   });
 });
 
+describe('logic: a picture\'s caption', () => {
+  it('goes with the shown picture, and is left out when empty', () => {
+    const run = (caption?: string) => {
+      const o = thing('Ключ', [rule({ actions: [{ type: 'showImage', assetId: null, seconds: 1, ...(caption !== undefined ? { caption } : {}) }] })]);
+      return runLogic(world([o]), [{ objectId: o.id, trigger: 'interact', player: guest, depth: 0 }], clock()).fx[0];
+    };
+    expect(run('Старый ключ')).toMatchObject({ kind: 'image', caption: 'Старый ключ' });
+    expect(run('')).not.toHaveProperty('caption');
+    expect(run()).not.toHaveProperty('caption');
+  });
+});
+
 describe('logic: the rule format', () => {
   it('reads old zone triggers as zones', () => {
     const old = (type: string, radius: number) => ruleSchema.parse({ id: 'z', enabled: true, trigger: { type, radius }, conditions: [], actions: [], cooldown: 0 });

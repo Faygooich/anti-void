@@ -9,6 +9,7 @@ import { ambienceAssetIds, createAmbience, createGlow } from './ambience';
 import { nowIso } from '../utils/timing';
 import { characterAssetIds } from './character';
 import { lookAssetIds, newSign, windowLookAssetIds } from './look';
+import { fontRefAsset } from './profile';
 import { normalizeHandle } from './handle';
 
 export function createEmptySubspace(name: string): SubspaceData {
@@ -262,6 +263,10 @@ export function objectAssetIds(obj: SubspaceObject): string[] {
   for (const rule of obj.rules) {
     for (const a of [...rule.actions, ...(rule.else ?? [])]) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);
+      if (a.type === 'showImage' && a.captionFont) {
+        const font = fontRefAsset(a.captionFont);
+        if (font) ids.add(font);
+      }
       if (a.type === 'setParticles' && a.texture) ids.add(a.texture);
       if (a.type === 'giveItem' && a.image) ids.add(a.image);
       if (a.type === 'showMenu') for (const b of a.buttons) if (b.image) ids.add(b.image);

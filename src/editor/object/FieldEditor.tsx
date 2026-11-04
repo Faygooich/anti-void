@@ -21,6 +21,9 @@ import { inspectImage } from '../imageValidation';
 import { PIXEL_ART_MAX_SIDE } from '../../model/profile';
 import { Icon } from '../../ui/icons';
 import { evalNumber } from '../../utils/mathExpr';
+import { FontList } from '../../ui/looks/LookControls';
+import { FONT_GROUPS, fontStack, useFonts } from '../../ui/profile/fonts';
+import { useLookEditing } from '../useLookEditing';
 
 type VarKind = 'number' | 'text' | 'bool';
 
@@ -143,6 +146,26 @@ export function ColorField(props: { label: string; value: string | null; auto?: 
   );
 }
 
+/** A font as a profile picks it: a button showing the current one in itself, the full list under it. */
+function FontPickField(props: { label: string; value: string; assets: AssetStore; onChange(ref: string): void }) {
+  const { t } = useI18n();
+  const editing = useLookEditing(props.assets);
+  const [open, setOpen] = useState(false);
+  useFonts([props.value], props.assets);
+  const name = props.value === 'default' ? t('wlFontDefault') : props.value.startsWith('f:') ? t('profileFontOwn') : (FONT_GROUPS.flatMap((g) => g.fonts).find((f) => `p:${f.id}` === props.value)?.family ?? t('wlFontDefault'));
+  return (
+    <div className="field">
+      <span>{props.label}</span>
+      <div className="stack-sm">
+        <Button size="sm" aria-expanded={open} style={{ fontFamily: fontStack(props.value) ?? undefined }} onClick={() => setOpen(!open)}>
+          {name}
+        </Button>
+        {open && <FontList value={props.value} defaultLabel={t('wlFontDefault')} editing={editing} onChange={(ref) => props.onChange(ref)} />}
+      </div>
+    </div>
+  );
+}
+
 /**
  * Renders one declarative FieldSpec of a trigger/condition/action. Values are read and written
  * by key, so every registry entry gets an editor for free.
@@ -185,6 +208,8 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <VarValueField label={label} value={current as VarValue} onChange={set} />;
     case 'color':
       return <ColorField label={label} value={(current as string | null) ?? null} auto={spec.auto ? t(spec.auto) : undefined} onChange={set} />;
+    case 'font':
+      return <FontPickField label={label} value={String(current ?? 'default')} assets={props.assets} onChange={set} />;
     case 'signal':
       return <SignalField label={label} value={String(current ?? '')} onChange={set} />;
     case 'varName':

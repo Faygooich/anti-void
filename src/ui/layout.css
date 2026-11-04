@@ -608,6 +608,22 @@
   max-height: 80vh;
   border-radius: var(--radius);
 }
+.image-overlay-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* A line under the picture, so the thing can be looked over: plain ink on the paper. */
+.image-overlay-caption {
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .object-panel .scroll {
   overflow-x: hidden;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
+import { fontStack, useFonts } from '../profile/fonts';
 import { IS_PAGES } from '../../config/target';
 import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
@@ -111,8 +112,10 @@ function ReconnectPill(props: { show: boolean }) {
 
 /** Phones held upright see this over the subspace: the room is played in landscape. */
 /** A picture a rule shows over the whole screen; a click or Esc closes it. */
-function ImageOverlay(props: { url: string; size?: number; offsetX?: number; offsetY?: number; onClose(): void }) {
+function ImageOverlay(props: { url: string; size?: number; offsetX?: number; offsetY?: number; caption?: string; captionFont?: string; captionColor?: string; onClose(): void }) {
   const { t } = useI18n();
+  const app = useApp();
+  useFonts(props.captionFont ? [props.captionFont] : [], app.persistence.assets);
   const { onClose } = props;
   const box = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number; dx: number; dy: number } | null>(null);
@@ -139,12 +142,15 @@ function ImageOverlay(props: { url: string; size?: number; offsetX?: number; off
   }, [onClose]);
   return (
     <div ref={box} className="image-overlay float-in" role="button" tabIndex={-1} aria-label={t('close')} onClick={onClose}>
-      <img
-        src={props.url}
-        alt=""
-        onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-        style={fit ? { width: fit.w, height: fit.h, maxWidth: 'none', maxHeight: 'none', transform: `translate(${fit.dx}px, ${fit.dy}px)` } : { visibility: 'hidden' }}
-      />
+      <figure className="image-overlay-fig" style={fit ? { transform: `translate(${fit.dx}px, ${fit.dy}px)` } : { visibility: 'hidden' }}>
+        <img
+          src={props.url}
+          alt=""
+          onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={fit ? { width: fit.w, height: fit.h, maxWidth: 'none', maxHeight: 'none' } : undefined}
+        />
+        {props.caption && fit && <figcaption className="image-overlay-caption" style={{ maxWidth: Math.max(fit.w, 240), ...(props.captionFont && fontStack(props.captionFont) ? { fontFamily: fontStack(props.captionFont)! } : {}), ...(props.captionColor ? { color: props.captionColor } : {}) }}>{props.caption}</figcaption>}
+      </figure>
     </div>
   );
 }
@@ -423,7 +429,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           )
         )}
         {image && (
-          <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} onClose={() => game.stores.image.set(null)} />
+          <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} caption={image.caption} captionFont={image.captionFont} captionColor={image.captionColor} onClose={() => game.stores.image.set(null)} />
         )}
       </>
     );
@@ -627,7 +633,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {musicOpen && !editor.active && <MusicPanel game={game} assets={app.persistence.assets} onClose={() => setMusicOpen(false)} />}
 
       {image && (
-        <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} onClose={() => game.stores.image.set(null)} />
+        <ImageOverlay key={image.url} url={image.url} size={image.size} offsetX={image.offsetX} offsetY={image.offsetY} caption={image.caption} captionFont={image.captionFont} captionColor={image.captionColor} onClose={() => game.stores.image.set(null)} />
       )}
 
       {session.createManualInvite && <ManualHostDialog open={manual} session={session} onClose={() => setManual(false)} />}

@@ -50,6 +50,11 @@ export interface ShownImage {
   /** Percent of the window's width/height from the middle; missing = 0. */
   offsetX?: number;
   offsetY?: number;
+  /** A line under the picture; missing = none. */
+  caption?: string;
+  /** A font reference (as a profile's) and a colour for the caption; missing = the game's own. */
+  captionFont?: string;
+  captionColor?: string;
 }
 
 /** One line of the chat window: someone's message, or a quiet note from the game. */

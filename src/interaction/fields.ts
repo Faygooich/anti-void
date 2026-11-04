@@ -28,6 +28,8 @@ export type FieldSpec<T> = {
   | { kind: 'color'; auto?: MessageKey }
   /** A signal's name, typed or picked from the ones the room already uses. */
   | { kind: 'signal' }
+  /** A font as a profile's (the game's own, a ready-made one, or an uploaded file), stored as a reference; 'default' when unset. */
+  | { kind: 'font' }
   /** A variable's name, picked from the owner's list for the scope in field `scopeKey`. */
   | { kind: 'varName'; scopeKey: Extract<keyof T, string> }
   /** Another variable (scope and name). */

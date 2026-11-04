@@ -469,10 +469,14 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'size', label: 'field_imageSize', kind: 'number', min: 5, max: 500, step: 5 },
       { key: 'offsetX', label: 'field_imageOffsetX', kind: 'number', min: -100, max: 100, step: 1 },
       { key: 'offsetY', label: 'field_imageOffsetY', kind: 'number', min: -100, max: 100, step: 1 },
+      { key: 'caption', label: 'field_imageCaption', kind: 'text', multiline: true, maxLength: LIMITS.maxText },
+      { key: 'captionFont', label: 'field_imageCaptionFont', kind: 'font', visible: (a) => !!a.caption },
+      { key: 'captionColor', label: 'field_imageCaptionColor', kind: 'color', auto: 'color_default', visible: (a) => !!a.caption },
       secondsField,
     ],
     execute: (a, ctx) => {
-      ctx.fx.push({ kind: 'image', playerId: ctx.player.id, assetId: a.assetId, seconds: a.seconds, ...(a.size !== undefined ? { size: a.size } : {}), ...(a.offsetX ? { offsetX: a.offsetX } : {}), ...(a.offsetY ? { offsetY: a.offsetY } : {}) });
+      const caption = (a.caption ?? '').slice(0, LIMITS.maxText);
+      ctx.fx.push({ kind: 'image', playerId: ctx.player.id, assetId: a.assetId, seconds: a.seconds, ...(a.size !== undefined ? { size: a.size } : {}), ...(a.offsetX ? { offsetX: a.offsetX } : {}), ...(a.offsetY ? { offsetY: a.offsetY } : {}), ...(caption ? { caption, ...(a.captionFont && a.captionFont !== 'default' ? { captionFont: a.captionFont } : {}), ...(a.captionColor ? { captionColor: a.captionColor } : {}) } : {}) });
     },
   },
   setVar: {

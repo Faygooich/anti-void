@@ -6,6 +6,7 @@ import type { Vec2 } from '../types/character';
 import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 import { windowLookSchema, type WindowLook } from '../model/look';
+import { fontRefSchema } from '../model/profile';
 
 /**
  * A change to the Shared Subspace State. Only the room authority applies ops for real; everyone
@@ -69,7 +70,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
 export type Fx =
   /** A line over the object, or at the world point `at`. */
   | { kind: 'text'; objectId: string; text: string; seconds: number; at?: { x: number; y: number; z: number } }
-  | { kind: 'image'; playerId: string; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number }
+  | { kind: 'image'; playerId: string; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number; caption?: string; captionFont?: string; captionColor?: string }
   | { kind: 'sound'; objectId: string; assetId: AssetId | null; volume: number }
   | { kind: 'teleport'; playerId: string; x: number; z: number }
   | { kind: 'animOnce'; objectId: string }
@@ -113,7 +114,7 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
     seconds: z.number().min(0).max(120),
     at: z.object({ x: z.number().min(-200).max(200), y: z.number().min(-200).max(200), z: z.number().min(-200).max(200) }).optional(),
   }),
-  z.object({ kind: z.literal('image'), playerId: z.string().max(64), assetId: assetIdSchema.nullable(), seconds: z.number().min(0).max(120), size: z.number().min(1).max(1000).optional(), offsetX: z.number().min(-100).max(100).optional(), offsetY: z.number().min(-100).max(100).optional() }),
+  z.object({ kind: z.literal('image'), playerId: z.string().max(64), assetId: assetIdSchema.nullable(), seconds: z.number().min(0).max(120), size: z.number().min(1).max(1000).optional(), offsetX: z.number().min(-100).max(100).optional(), offsetY: z.number().min(-100).max(100).optional(), caption: z.string().max(500).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional() }),
   z.object({ kind: z.literal('sound'), objectId: z.string().max(64), assetId: assetIdSchema.nullable(), volume: z.number().min(0).max(1) }),
   z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }),
   z.object({ kind: z.literal('animOnce'), objectId: z.string().max(64) }),
