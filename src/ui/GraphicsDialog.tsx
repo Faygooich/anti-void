@@ -91,6 +91,14 @@ export function GraphicsPage(props: { onBack(): void }) {
         </div>
         {/* Needs a depth picture of the room every frame: on a PC only. */}
         {!touch && <Toggle label={t('graphicsSoftParticles')} checked={prefs.softParticles} onChange={(v) => setGraphicsPref('softParticles', v)} />}
+        {!touch && <Toggle label={t('graphicsSsao')} checked={prefs.ssao} onChange={(v) => setGraphicsPref('ssao', v)} />}
+        {!touch && <Toggle label={t('graphicsBloom')} checked={prefs.bloom} onChange={(v) => setGraphicsPref('bloom', v)} />}
+        {!touch && (
+          <div className="stack-sm">
+            <Toggle label={t('graphicsRays')} checked={prefs.rays} onChange={(v) => setGraphicsPref('rays', v)} />
+            <span className="tiny muted">{t('graphicsRaysHint')}</span>
+          </div>
+        )}
       </section>
       <hr className="divider" />
       <section className="stack-sm">

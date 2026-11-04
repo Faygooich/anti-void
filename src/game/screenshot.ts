@@ -11,6 +11,8 @@ export interface ShotOptions {
   labels: boolean;
   /** Leave every Матия (with their names and chat bubbles) out of the picture. */
   hideMatias: boolean;
+  /** «Размытие»: the background and the foreground out of focus round your Матия, 0..1. */
+  blur?: number;
 }
 
 export const SHOT_SCALES: readonly ShotScale[] = [1, 2, 4];
@@ -48,6 +50,8 @@ export interface GifOptions {
   seconds: number;
   labels: boolean;
   hideMatias: boolean;
+  /** «Размытие», as for a picture. */
+  blur?: number;
 }
 
 /** A GIF's size: the screen's shape at `height` px, or the screen's own pixels if that's less. */

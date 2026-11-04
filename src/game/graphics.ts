@@ -50,6 +50,12 @@ export interface GraphicsPrefs {
   shadows: ShadowMode;
   /** «Мягкие частицы»: snow, rain, dust... melt where they touch anything instead of being cut. PC only. */
   softParticles: boolean;
+  /** «Затенение в щелях»: darker where things stand close to walls, the floor and each other (SSAO). PC only. */
+  ssao: boolean;
+  /** «Свечение ламп»: a soft glow spills round lit lamps and the brightest spots by them (bloom). PC only. */
+  bloom: boolean;
+  /** «Лучи от ламп»: in a foggy or dusty room the lamps' light shows in the air, cut by shadows. PC only. */
+  rays: boolean;
 }
 
 export type TextureQuality = 'low' | 'medium' | 'high';
@@ -101,14 +107,14 @@ export function maxSharpness(touch = touchUI.get()): number {
 /** What each level sets, on a phone and on a PC. A PC's «Средне» is the look the game always had. */
 const PRESETS: Record<'touch' | 'desktop', Record<GraphicsLevel, GraphicsPrefs>> = {
   desktop: {
-    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false },
-    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: false, shadows: 'off', softParticles: false },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: true, shadows: 'real', softParticles: true },
+    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false, ssao: false, bloom: false, rays: false },
+    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: false, shadows: 'off', softParticles: false, ssao: false, bloom: false, rays: false },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: true, shadows: 'real', softParticles: true, ssao: true, bloom: true, rays: true },
   },
   touch: {
-    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: false, textures: 'low', corners: false, shadows: 'off', softParticles: false },
-    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: true, shadows: 'fast', softParticles: false },
+    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: false, textures: 'low', corners: false, shadows: 'off', softParticles: false, ssao: false, bloom: false, rays: false },
+    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false, ssao: false, bloom: false, rays: false },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: true, shadows: 'fast', softParticles: false, ssao: false, bloom: false, rays: false },
   },
 };
 
@@ -151,6 +157,9 @@ function cleanPrefs(raw: unknown, base: GraphicsPrefs): GraphicsPrefs {
     corners: bool(r.corners, base.corners),
     shadows: shadowModes().includes(r.shadows as ShadowMode) ? (r.shadows as ShadowMode) : base.shadows,
     softParticles: !touchUI.get() && bool(r.softParticles, base.softParticles),
+    ssao: !touchUI.get() && bool(r.ssao, base.ssao),
+    bloom: !touchUI.get() && bool(r.bloom, base.bloom),
+    rays: !touchUI.get() && bool(r.rays, base.rays),
   };
 }
 

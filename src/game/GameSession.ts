@@ -149,6 +149,7 @@ export class GameSession {
   private readonly fx: FxPlayer;
   private readonly raycaster = new THREE.Raycaster();
   private readonly tmp = new THREE.Vector3();
+  private readonly tmpUp = new THREE.Vector3();
   private readonly bufferSize = new THREE.Vector2();
   private readonly unsubs: (() => void)[] = [];
   private lastSent = '';
@@ -1536,7 +1537,7 @@ export class GameSession {
    */
   async screenshot(opts: ShotOptions): Promise<Blob> {
     const { width, height } = this.screenshotSize(opts.scale);
-    return canvasToBlob(this.captureFrame(width, height, opts.labels, opts.hideMatias), opts.format);
+    return canvasToBlob(this.captureFrame(width, height, opts.labels, opts.hideMatias, undefined, opts.blur ?? 0), opts.format);
   }
 
   /** The size a GIF of `height` comes out at on this screen. */
@@ -1589,7 +1590,7 @@ export class GameSession {
       };
     });
     const grab = () => {
-      const ctx = this.captureFrame(width, height, opts.labels, opts.hideMatias, canvas).getContext('2d');
+      const ctx = this.captureFrame(width, height, opts.labels, opts.hideMatias, canvas, opts.blur ?? 0).getContext('2d');
       if (!ctx) return;
       const data = ctx.getImageData(0, 0, width, height).data.buffer;
       post({ type: 'frame', data, at: elapsed * 1000 }, [data]);
@@ -1614,7 +1615,9 @@ export class GameSession {
    * Draws the current frame at `width`×`height` (+ names and bubbles) into a canvas. With
    * `hideMatias` every Матия — yours and everyone else's — stays out, with their names and chat.
    */
-  private captureFrame(width: number, height: number, labels: boolean, hideMatias: boolean, into?: HTMLCanvasElement): HTMLCanvasElement {
+  private captureFrame(width: number, height: number, labels: boolean, hideMatias: boolean, into?: HTMLCanvasElement, blur = 0): HTMLCanvasElement {
+    // «Размытие»: in focus where your Матия stands (her middle), measured from the eye.
+    const focus = this.avatar.root.getWorldPosition(this.tmp).add(this.tmpUp.set(0, 0.6, 0)).distanceTo(this.engine.camera.position);
     const selfShown = this.avatar.root.visible;
     const walkShown = this.walkMarker.visible;
     const markersShown = this.markers.group.visible;
@@ -1628,7 +1631,7 @@ export class GameSession {
     this.ambience.sizeParticlesFor(height, this.engine.camera);
     let canvas: HTMLCanvasElement;
     try {
-      canvas = this.engine.capture(width, height, into);
+      canvas = this.engine.capture(width, height, into, { amount: blur, focus });
     } finally {
       this.avatar.root.visible = selfShown;
       for (const [root, shown] of others) root.visible = shown;

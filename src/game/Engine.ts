@@ -3,6 +3,7 @@ import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
 import { Store } from '../utils/emitter';
 import { depthStencilTexture, softDepth } from './ambience/softParticles';
+import { BeautyPass, type BeautyOptions } from './beauty';
 import { autoQualityScale, COVERED_FPS, FROZEN_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS, textureLimits } from './graphics';
 
 export type Updater = (dt: number, time: number) => void;
@@ -179,6 +180,8 @@ void main() {
 
 /** Side of one screenshot tile, px: small enough for a phone's GPU memory, even multisampled. */
 const CAPTURE_TILE = 1024;
+/** Drawn round each tile when effects reach over its edges (glow, shade, blur), then cut away (px). */
+const CAPTURE_MARGIN = 96;
 
 /** The void's uniforms (VOID_GLSL) at rest; the depth texture is added by each pass. */
 const voidUniforms = () => ({
@@ -263,6 +266,8 @@ export class Engine {
   /** The target whose depth the next frame's particles may read, and the size it was drawn at. */
   private softFrom: THREE.WebGLRenderTarget | null = null;
   private readonly softSize = new THREE.Vector2();
+  /** «Затенение в щелях», «Свечение ламп», «Лучи от ламп» (and the screenshot's «Размытие»): made when first on. */
+  private beauty: BeautyPass | null = null;
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -439,10 +444,11 @@ export class Engine {
     if (shown !== this.vignetteShown.get()) this.vignetteShown.set(shown);
     const effects = rippling || block > 1 || this.wash > 0 || this.flash > 0.001 || this.voidFx.dark > 0.001 || this.voidFx.saturation < 0.999 || this.voidFx.warp > 0;
     const soft = this.canSoft && graphicsPref('softParticles');
+    const beauty = this.beautyNow();
     if (!effects) {
       // Flashes come in bursts: the pass waits a while before it is let go.
       if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
-      if (!graphicsPref('antialias') && !soft) {
+      if (!graphicsPref('antialias') && !soft && !beauty) {
         if (this.smooth) this.disposeSmooth();
         this.softDepthFrom(null);
         this.renderer.render(this.scene, this.camera);
@@ -450,13 +456,20 @@ export class Engine {
       }
       // «Сглаживание»: drawn multisampled, then copied to the screen as it is. «Мягкие частицы» need
       // the same target (with a depth picture) even without it.
-      if (this.smooth && !!this.smooth.target.depthTexture !== soft) this.disposeSmooth();
-      const pass = (this.smooth ??= this.createSmooth(soft));
+      // The effects of «Красота» read the frame's depth too.
+      const withDepth = soft || !!beauty;
+      if (this.smooth && !!this.smooth.target.depthTexture !== withDepth) this.disposeSmooth();
+      const pass = (this.smooth ??= this.createSmooth(withDepth));
       const size = this.renderer.getDrawingBufferSize(this.bufferSize);
       if (pass.target.width !== size.x || pass.target.height !== size.y) pass.target.setSize(size.x, size.y);
       this.softDepthFrom(soft ? pass.target : null);
       this.renderer.setRenderTarget(pass.target);
       this.renderer.render(this.scene, this.camera);
+      if (beauty) {
+        (this.beauty ??= new BeautyPass(this.renderer)).render(pass.target, this.camera, beauty, null, true, this.transparent);
+        this.renderer.setRenderTarget(null);
+        return;
+      }
       this.renderer.setRenderTarget(null);
       this.renderer.render(pass.scene, pass.camera);
       return;
@@ -480,6 +493,13 @@ export class Engine {
     (u.ripple!.value as THREE.Vector3).set(this.rippleAt.x, this.rippleAt.y, rippling ? ripple : -1);
     (u.flashColor!.value as THREE.Color).copy(this.flashColor);
     this.renderer.render(post.scene, post.camera);
+  }
+
+  /** The effects of «Красота» on now (null: none). The room's own picture only, never a see-through layer. */
+  private beautyNow(): BeautyOptions | null {
+    if (this.transparent) return null;
+    const o = { ssao: graphicsPref('ssao'), bloom: graphicsPref('bloom'), rays: graphicsPref('rays') };
+    return o.ssao || o.bloom || o.rays ? o : null;
   }
 
   /**
@@ -606,7 +626,7 @@ export class Engine {
    * huge GPU buffer. The room's vignette and flash are kept; the portal mosaic and wash are not.
    * `into` reuses a canvas (GIF frames).
    */
-  capture(width: number, height: number, into?: HTMLCanvasElement): HTMLCanvasElement {
+  capture(width: number, height: number, into?: HTMLCanvasElement, dof?: BeautyOptions['dof']): HTMLCanvasElement {
     const out = into ?? document.createElement('canvas');
     if (out.width !== width) out.width = width;
     if (out.height !== height) out.height = height;
@@ -614,6 +634,13 @@ export class Engine {
     const ctx = out.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('no 2d context');
     const tile = Math.min(CAPTURE_TILE, this.renderer.capabilities.maxTextureSize);
+    // «Красота» and «Размытие» reach over a tile's edge: each tile is drawn with a margin round it, then cut.
+    const live = this.beautyNow();
+    const effects: BeautyOptions | null = live || (dof && dof.amount > 0.001) ? { ssao: false, bloom: false, rays: false, ...live, dof } : null;
+    const margin = effects ? CAPTURE_MARGIN : 0;
+    const inner = tile - margin * 2;
+    const beautyOut = effects ? new THREE.WebGLRenderTarget(tile, tile, { generateMipmaps: false }) : null;
+    if (beautyOut) beautyOut.texture.colorSpace = THREE.SRGBColorSpace;
     const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false, stencilBuffer: true, depthTexture: depthStencilTexture(tile, tile) });
     sceneTarget.resolveStencilBuffer = false;
     sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
@@ -644,11 +671,14 @@ export class Engine {
     const pixels = new Uint8Array(tile * tile * 4);
     const u = material.uniforms;
     try {
-      for (let y = 0; y < height; y += tile) {
-        for (let x = 0; x < width; x += tile) {
-          const w = Math.min(tile, width - x);
-          const h = Math.min(tile, height - y);
-          this.camera.setViewOffset(width, height, x, y, w, h);
+      for (let y = 0; y < height; y += inner) {
+        for (let x = 0; x < width; x += inner) {
+          const cw = Math.min(inner, width - x);
+          const ch = Math.min(inner, height - y);
+          // The tile drawn: the piece kept plus the margin on every side.
+          const w = cw + margin * 2;
+          const h = ch + margin * 2;
+          this.camera.setViewOffset(width, height, x - margin, y - margin, w, h);
           sceneTarget.setSize(w, h);
           postTarget.setSize(w, h);
           this.softDepthFrom(null);
@@ -662,16 +692,21 @@ export class Engine {
             this.renderer.setRenderTarget(sceneTarget);
             this.renderer.render(this.scene, this.camera);
           }
-          (u.offset!.value as THREE.Vector2).set(x, height - y - h);
+          if (effects && beautyOut) {
+            beautyOut.setSize(w, h);
+            (this.beauty ??= new BeautyPass(this.renderer)).render(sceneTarget, this.camera, effects, beautyOut, false, false);
+            u.tScene!.value = beautyOut.texture;
+          }
+          (u.offset!.value as THREE.Vector2).set(x - margin, height - y - ch - margin);
           (u.size!.value as THREE.Vector2).set(w, h);
           this.applyVoid(u);
           this.renderer.setRenderTarget(postTarget);
           this.renderer.render(postScene, postCamera);
-          this.renderer.readRenderTargetPixels(postTarget, 0, 0, w, h, pixels);
+          this.renderer.readRenderTargetPixels(postTarget, margin, margin, cw, ch, pixels);
           // GL rows go bottom-up; the canvas wants them top-down.
-          const image = ctx.createImageData(w, h);
-          const row = w * 4;
-          for (let r = 0; r < h; r++) image.data.set(pixels.subarray((h - 1 - r) * row, (h - r) * row), r * row);
+          const image = ctx.createImageData(cw, ch);
+          const row = cw * 4;
+          for (let r = 0; r < ch; r++) image.data.set(pixels.subarray((ch - 1 - r) * row, (ch - r) * row), r * row);
           ctx.putImageData(image, x, y);
         }
       }
@@ -683,6 +718,7 @@ export class Engine {
       sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       postTarget.dispose();
+      beautyOut?.dispose();
       material.dispose();
       quad.geometry.dispose();
     }
@@ -714,6 +750,7 @@ export class Engine {
     if (this.fpsCount) roomFps.set(null);
     this.disposePost();
     this.disposeSmooth();
+    this.beauty?.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();

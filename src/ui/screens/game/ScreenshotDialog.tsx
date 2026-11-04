@@ -23,10 +23,12 @@ interface Settings {
   gifSeconds: number;
   labels: boolean;
   hideMatias: boolean;
+  /** «Размытие», 0..1. */
+  blur: number;
 }
 
 const SETTINGS_KEY = 'anti-void.screenshot';
-const DEFAULTS: Settings = { kind: 'photo', scale: 2, format: 'png', gifHeight: 480, gifSeconds: 4, labels: true, hideMatias: false };
+const DEFAULTS: Settings = { kind: 'photo', scale: 2, format: 'png', gifHeight: 480, gifSeconds: 4, labels: true, hideMatias: false, blur: 0 };
 
 function loadSettings(): Settings {
   try {
@@ -40,6 +42,7 @@ function loadSettings(): Settings {
       gifSeconds: Number.isFinite(seconds) ? Math.min(GIF_SECONDS.max, Math.max(GIF_SECONDS.min, Math.round(seconds))) : DEFAULTS.gifSeconds,
       labels: typeof s.labels === 'boolean' ? s.labels : DEFAULTS.labels,
       hideMatias: typeof s.hideMatias === 'boolean' ? s.hideMatias : DEFAULTS.hideMatias,
+      blur: typeof s.blur === 'number' && Number.isFinite(s.blur) ? Math.min(1, Math.max(0, s.blur)) : DEFAULTS.blur,
     };
   } catch {
     return DEFAULTS;
@@ -117,7 +120,7 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
     // A beat for "Taking…" to paint: a big picture holds the page for a moment.
     setTimeout(() => {
       game
-        .screenshot({ scale: settings.scale, format: settings.format, labels: settings.labels, hideMatias: settings.hideMatias })
+        .screenshot({ scale: settings.scale, format: settings.format, labels: settings.labels, hideMatias: settings.hideMatias, blur: settings.blur })
         .then((blob) => deliver(blob, settings.format === 'jpeg' ? 'jpg' : 'png'))
         .catch(fail);
     }, 50);
@@ -140,7 +143,7 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
     setPhase({ kind: 'recording', seconds: 0 });
     let shown = -1;
     try {
-      const rec = game.recordGif({ height: settings.gifHeight, seconds: settings.gifSeconds, labels: settings.labels, hideMatias: settings.hideMatias }, (s) => {
+      const rec = game.recordGif({ height: settings.gifHeight, seconds: settings.gifSeconds, labels: settings.labels, hideMatias: settings.hideMatias, blur: settings.blur }, (s) => {
         const tenth = Math.floor(s * 10);
         if (tenth === shown) return;
         shown = tenth;
@@ -254,6 +257,10 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
               </span>
               <Toggle label={t('shotLabels')} checked={settings.labels} onChange={(labels) => change({ labels })} />
               <Toggle label={t('shotHideMatias')} checked={settings.hideMatias} onChange={(hideMatias) => change({ hideMatias })} />
+              <div className="stack-sm">
+                <Slider label={t('shotBlur')} value={settings.blur} min={0} max={1} step={0.05} format={(v) => (v > 0 ? `${Math.round(v * 100)}%` : t('shotBlurOff'))} onChange={(blur) => change({ blur })} />
+                <span className="tiny muted">{t('shotBlurHint')}</span>
+              </div>
               {failed ? <span className="tiny muted">{t('shotFailed')}</span> : settings.kind === 'gif' && <span className="tiny muted">{t('gifRecordHint')}</span>}
               <div className="row-wrap">
                 {settings.kind === 'photo' ? (

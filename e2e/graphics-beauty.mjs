@@ -131,10 +131,11 @@ await game(() => window.__graphics.setGraphicsLevel('medium'));
 const mid = await game(() => window.__graphics.graphics.get().prefs);
 await game(() => window.__graphics.setGraphicsLevel('high'));
 const high = await game(() => window.__graphics.graphics.get().prefs);
-check(!mid.corners && !mid.lampShadow && !mid.softParticles && high.corners && high.lampShadow && high.softParticles, `medium ${mid.corners}/${mid.lampShadow}/${mid.softParticles}, high ${high.corners}/${high.lampShadow}/${high.softParticles}`);
+check(!mid.corners && mid.shadows === 'off' && !mid.softParticles && high.corners && high.shadows === 'real' && high.softParticles, `medium ${mid.corners}/${mid.shadows}/${mid.softParticles}, high ${high.corners}/${high.shadows}/${high.softParticles}`);
 
 log('== corner shading');
-await setPref(pc, 'lampShadow', false);
+for (const k of ['ssao', 'bloom', 'rays']) await setPref(pc, k, false);
+await setPref(pc, 'shadows', 'off');
 await setPref(pc, 'particles', 'off');
 await setPref(pc, 'corners', false);
 await sleep(600);
@@ -151,7 +152,7 @@ const shadowParts = () => game(() => window.__antiVoid.game.avatar.lampShadow?.p
 const offParts = await shadowParts();
 const shadowOff = await mean();
 await pc.screenshot({ path: `${OUT}/shadow-off.png` });
-await setPref(pc, 'lampShadow', true);
+await setPref(pc, 'shadows', 'fast');
 await sleep(600);
 const onParts = await shadowParts();
 const shadowOn = await mean();
@@ -206,7 +207,7 @@ await pc.evaluate(() => {
 });
 await sleep(600);
 await pc.screenshot({ path: `${OUT}/window.png` });
-check(await pc.evaluate(() => ['Затенение углов', 'Тени от ламп', 'Мягкие частицы'].every((t) => document.querySelector('.dialog').textContent.includes(t))), 'three rows under «Красота»');
+check(await pc.evaluate(() => ['Затенение углов', 'Тени', 'Мягкие частицы', 'Затенение в щелях', 'Свечение ламп', 'Лучи от ламп'].every((t) => document.querySelector('.dialog').textContent.includes(t))), 'all rows under «Красота»');
 
 check(errors.length === 0, `no errors (${errors.length})`);
 log(failures ? `FAILED (${failures})` : 'OK');
