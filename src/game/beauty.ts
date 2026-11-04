@@ -32,6 +32,8 @@ const LOOK = {
   raysStrength: 1,
   /** How much of the light one metre of the thickest air sends to the eye. */
   raysScatter: 0.06,
+  /** The most light the air adds in one channel. */
+  raysMax: 0.3,
   raysSteps: 24,
   raysReach: 24,
   /** Most out-of-focus blur, as a share of the picture's height. */
@@ -183,6 +185,8 @@ ${DEPTH_GLSL}
 ${LAMPS_GLSL}
 uniform int avFogMode;
 uniform float avFogDensity;
+uniform vec3 avFogCenter;
+uniform float avFogNear;
 uniform vec3 camPos;
 uniform float reach;
 #ifdef REAL_SHADOWS
@@ -198,6 +202,16 @@ float rayShadow(samplerCubeShadow map, vec4 info, vec3 lampPos, vec3 p) {
   return texture(map, vec4(normalize(dd), dp));
 }
 #endif
+// The room's own fog (as lightingChunk's avFog): how much of the world at p the fog has hidden.
+float fogHides(vec3 p) {
+  float d = max(0.0, distance(p, avFogCenter) - avFogNear);
+  if (avFogMode == 1) {
+    float span = mix(40.0, 1.5, avFogDensity);
+    return smoothstep(0.0, span, d) * min(1.0, avFogDensity * 4.0);
+  }
+  float k = avFogDensity * avFogDensity * 0.6 * d;
+  return 1.0 - exp(-k * k);
+}
 varying vec2 vUv;
 void main() {
   if (avFogMode == 0 || avFogDensity <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
@@ -222,14 +236,23 @@ void main() {
       else if (i == 2) v = rayShadow(avShadowMap2, avShadowInfo[2], avLampPos[2], p);
       else if (i == 3) v = rayShadow(avShadowMap3, avShadowInfo[3], avLampPos[3], p);
       #endif
-      // Denser near the lamp than its light on the walls: the beam is seen where it is strong.
-      sum += avLampColor[i] * (k * k * k * v);
+      // Denser near the lamp than its light on the walls: the beam is seen where it is strong. The fifth power keeps the far edge of a big lamp's ball out of the fog. A path
+      // through the lit ball adds about R/3 of this, so dividing by R keeps a wide lamp from washing the
+      // whole fog; the beam keeps the lamp's colour, and where the room's fog has already hidden the world
+      // the light is hidden too.
+      float k2 = k * k;
+      sum += avLampColor[i] * (k2 * k2 * k * v * (8.0 / max(avLampRadius[i], 2.0)) * (1.0 - fogHides(p)));
     }
     t += stepLen;
   }
   // Thicker fog, brighter air (as the room's fog itself thickens).
   float air = avFogMode == 1 ? min(1.0, avFogDensity * 4.0) : min(1.0, avFogDensity * 1.5);
-  gl_FragColor = vec4(sum * stepLen * air * ${LOOK.raysScatter.toFixed(3)}, 1.0);
+  // Soft ceiling: many lamps or thick fog never turn the air into a flat coloured wash.
+  vec3 glow = sum * stepLen * air * ${LOOK.raysScatter.toFixed(3)};
+  // The ceiling is on the brightest channel, so the lamp's hue stays as it is.
+  float peak = max(max(glow.r, glow.g), glow.b);
+  glow *= ${LOOK.raysMax.toFixed(2)} / (peak + ${LOOK.raysMax.toFixed(2)});
+  gl_FragColor = vec4(glow, 1.0);
 }`;
 
 const COMPOSITE = /* glsl */ `
@@ -448,6 +471,8 @@ export class BeautyPass {
             avLampRadius: ambienceUniforms.avLampRadius,
             avFogMode: ambienceUniforms.avFogMode,
             avFogDensity: ambienceUniforms.avFogDensity,
+            avFogCenter: ambienceUniforms.avFogCenter,
+            avFogNear: ambienceUniforms.avFogNear,
             ...(real ? { ...realShadowUniforms, avShadowBias: { value: 0.05 } } : {}),
           },
           real ? { REAL_SHADOWS: '' } : {},
