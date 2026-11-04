@@ -151,7 +151,7 @@ try {
     }
   }
   const opened = await page.evaluate(() => window.__opened);
-  check(opened.join() === 'https://t.me/cereteel,https://www.tiktok.com/@anti_void.ru/,https://boosty.to/fagooich', `the links open: ${opened.join()}`);
+  check(opened.join() === 'https://t.me/cereteel,https://www.tiktok.com/@anti_void.ru/,https://boosty.to/fagooich/donate', `the links open: ${opened.join()}`);
 
   log('«Поддержка»');
   await clickText('.link-btn', 'Контакты');

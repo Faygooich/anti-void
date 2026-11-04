@@ -316,7 +316,7 @@ function NickMenu(props: { username: string }) {
 }
 
 const TELEGRAM_URL = 'https://t.me/cereteel';
-const DONATE_URL = 'https://boosty.to/fagooich';
+const DONATE_URL = 'https://boosty.to/fagooich/donate';
 
 /** Where the author can be found: Telegram, TikTok and the donation page, each in a new tab. */
 const CONTACTS = [
