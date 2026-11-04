@@ -30,6 +30,7 @@ export class RemotePlayers {
     let a = this.avatars.get(info.id);
     if (!a) {
       const renderer = new SpriteCharacterRenderer(this.textures, character);
+      renderer.castLampShadow();
       this.scene.add(renderer.root);
       a = { info, renderer, character, buffer: new InterpolationBuffer(), lastEmote: null };
       this.avatars.set(info.id, a);

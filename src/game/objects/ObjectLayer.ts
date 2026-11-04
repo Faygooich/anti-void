@@ -151,6 +151,11 @@ export class ObjectLayer {
     }
   }
 
+  /** The pictures hung on a surface, with that surface (the camera's fader treats them as part of it). */
+  *hanging(): Iterable<{ mesh: THREE.Object3D; surface: SurfaceId }> {
+    for (const v of this.views.values()) if (v instanceof WallObjectView && v.data.visible) yield { mesh: v.mesh, surface: v.wallId };
+  }
+
   /** Every view in the scene, fading-out ones included — depth-sorted with the Матии each frame. */
   *drawables(): Iterable<AnyView> {
     yield* this.views.values();

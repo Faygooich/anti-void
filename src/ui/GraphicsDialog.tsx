@@ -1,4 +1,4 @@
-import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, homeMatiaLive, maxSharpness, PARTICLE_AMOUNTS, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setHomeMatiaLive, setShowFps, SHARPNESS, showFps, TEXTURE_QUALITIES, type GraphicsLevel } from '../game/graphics';
+import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, homeMatiaLive, maxSharpness, PARTICLE_AMOUNTS, resetRoomGraphics, roomGraphics, saveRoomGraphics, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setHomeMatiaLive, setShowFps, SHARPNESS, shadowModes, showFps, TEXTURE_QUALITIES, type GraphicsLevel } from '../game/graphics';
 import { touchUI } from '../game/input/touch';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
@@ -21,6 +21,7 @@ export function GraphicsPage(props: { onBack(): void }) {
   const fpsShown = useStore(showFps);
   const homeLive = useStore(homeMatiaLive);
   const motion = useStore(uiMotion);
+  const room = useStore(roomGraphics);
   const percent = (v: number) => `${Math.round(v * 100)}%`;
 
   return (
@@ -32,6 +33,21 @@ export function GraphicsPage(props: { onBack(): void }) {
         options={LEVEL_OPTIONS.map((l) => ({ value: l, label: t(`graphicsLevel_${l}`) }))}
         onChange={(l) => (l === 'custom' ? setGraphicsCustom() : setGraphicsLevel(l))}
       />
+      {room.handle && (
+        <div className="stack-sm">
+          <div className="row-wrap">
+            <Button size="sm" onClick={saveRoomGraphics}>
+              {t('graphicsRoomSave', { handle: `@${room.handle}` })}
+            </Button>
+            {room.own && (
+              <Button size="sm" variant="ghost" onClick={resetRoomGraphics}>
+                {t('graphicsRoomReset')}
+              </Button>
+            )}
+          </div>
+          <span className="tiny muted">{t(room.own ? 'graphicsRoomOwn' : 'graphicsRoomHint')}</span>
+        </div>
+      )}
       <hr className="divider" />
       <section className="stack-sm">
         <span className="h3">{t('graphicsSection_screen')}</span>
@@ -64,6 +80,17 @@ export function GraphicsPage(props: { onBack(): void }) {
           <Segmented value={prefs.textures} options={TEXTURE_QUALITIES.map((q) => ({ value: q, label: t(`graphicsTextures_${q}`) }))} onChange={(q) => setGraphicsPref('textures', q)} />
           <span className="tiny muted">{t('graphicsTexturesHint')}</span>
         </div>
+      </section>
+      <hr className="divider" />
+      <section className="stack-sm">
+        <span className="h3">{t('graphicsSection_beauty')}</span>
+        <Toggle label={t('graphicsCorners')} checked={prefs.corners} onChange={(v) => setGraphicsPref('corners', v)} />
+        <div className="stack-sm">
+          <span className="tiny muted">{t('graphicsShadows')}</span>
+          <Segmented value={prefs.shadows} options={shadowModes(touch).map((m) => ({ value: m, label: t(`graphicsShadows_${m}`) }))} onChange={(m) => setGraphicsPref('shadows', m)} />
+        </div>
+        {/* Needs a depth picture of the room every frame: on a PC only. */}
+        {!touch && <Toggle label={t('graphicsSoftParticles')} checked={prefs.softParticles} onChange={(v) => setGraphicsPref('softParticles', v)} />}
       </section>
       <hr className="divider" />
       <section className="stack-sm">

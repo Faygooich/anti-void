@@ -49,6 +49,7 @@ export class NpcObjectView extends ObjectView<NpcObject> {
     this.figure = new SpriteCharacterRenderer(textures, object.npc.character);
     // Its idle gags are rolled by the room's clock (below), the same on every screen.
     this.figure.setIdleGags(false);
+    this.figure.castLampShadow();
     this.group.add(this.figure.root);
     this.init();
   }

@@ -1,3 +1,4 @@
+import { castRealShadow, setShadowBias } from '../ambience/realShadows';
 import * as THREE from 'three';
 import { DEFAULT_SHADOW } from '../../model/subspace';
 import type { SpatialObject } from '../../types/subspace';
@@ -10,6 +11,9 @@ import { pathAt } from '../../model/path';
 const RISE_DISTANCE = 0.25;
 
 /** A flat sprite standing in the room, turning towards the camera (fully, yaw-only or not at all). */
+/** Bias of a fixed picture (m), as any surface. */
+const SURFACE_BIAS = 0.05;
+
 export class SpatialObjectView extends ObjectView<SpatialObject> {
   private readonly pivot = new THREE.Group();
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -29,6 +33,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.renderOrder = -0.5;
     this.group.add(this.shadow);
+    // «Реалистичный свет»: the picture casts; a billboard is turned to each lamp round its foot.
+    castRealShadow(this.mesh, () => (this.object.billboard === 'none' ? null : this.group));
     this.init();
   }
 
@@ -56,6 +62,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     const fixed = o.billboard === 'none';
     this.mesh.position.z = fixed ? this.layer * LAYER_GAP : this.stack * STACK_GAP;
     this.biasDepth(fixed);
+    // A billboard turns to the camera, the lamp sees it turned to itself: half its width in front of it is its own.
+    setShadowBias(this.mesh.material, fixed ? SURFACE_BIAS : Math.max(SURFACE_BIAS, w * 0.5));
   }
 
   protected frameUpdate(dt: number, camera: THREE.Camera): void {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { AmbienceParticles, ParticleKind, RoomDimensions } from '../../types/subspace';
 import { graphicsPref, PARTICLE_SHARE } from '../graphics';
 import { AMBIENCE_FRAGMENT_PARS, ambienceUniforms } from './lightingChunk';
+import { SOFT_PARTICLE_PARS, softDepth } from './softParticles';
 
 /** Most particles at full density: a lot less on phones. */
 export const PARTICLE_CAP = { desktop: 1500, touch: 500 } as const;
@@ -82,6 +83,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 ${AMBIENCE_FRAGMENT_PARS}
+${SOFT_PARTICLE_PARS}
 uniform vec3 uColor;
 uniform float uOpacity;
 uniform int uShape;
@@ -158,6 +160,8 @@ void main() {
 
   // A life: fade in, then pop.
   if (uLifeRate > 0.0) a *= smoothstep(0.0, 0.08, vLife) * (1.0 - smoothstep(0.96, 1.0, vLife));
+  // «Мягкие частицы»: melts into what is right behind it.
+  a *= avSoftFade();
   if (a < 0.01) discard;
   c = mix(c, avFogColor, avFog(vAvWorld) * (1.0 - 0.6 * uEmissive));
   gl_FragColor = vec4(c, a * uOpacity);
@@ -195,6 +199,7 @@ export class ParticleField {
       fragmentShader: FRAGMENT,
       uniforms: {
         ...ambienceUniforms,
+        ...softDepth,
         uTime: { value: 0 },
         uBoxMin: { value: new THREE.Vector3() },
         uBoxSize: { value: new THREE.Vector3(1, 1, 1) },

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { graphicsPref } from '../graphics';
+import { REAL_SHADOW_GLSL, REAL_SHADOW_LIGHT, realShadowsFor, realShadowsKey, realShadowUniforms, SURFACE_SHADOW_BIAS } from './realShadows';
 
 /** Lamps lighting the room at once; the nearest to the camera win. */
 export const MAX_LAMPS = 8;
@@ -136,9 +137,15 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
       return material.map?.wrapS === THREE.RepeatWrapping ? 1 : 0;
     },
   };
-  material.onBeforeCompile = (shader) => {
+  // «Реалистичный свет»: how far in front of itself this picture ignores shadow (see setShadowBias).
+  const shadowBias = { value: SURFACE_SHADOW_BIAS };
+  material.userData.avShadowBias = shadowBias;
+  material.customProgramCacheKey = () => realShadowsKey();
+  material.onBeforeCompile = (shader, renderer) => {
     extra?.(shader);
     Object.assign(shader.uniforms, ambienceUniforms, { avUnlit: unlit, avPx: px, avPxRepeat: pxRepeat });
+    const real = realShadowsFor(renderer);
+    if (real) Object.assign(shader.uniforms, realShadowUniforms, { avShadowBias: shadowBias });
     if (material.map) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n#ifdef USE_MAP\n${PIXEL_AA_PARS}\n#endif`)
@@ -148,10 +155,10 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
       .replace('#include <common>', `#include <common>\n${AMBIENCE_VERTEX_PARS}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvAvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${AMBIENCE_FRAGMENT_PARS}\nuniform float avUnlit;`)
+      .replace('#include <common>', `#include <common>\n${AMBIENCE_FRAGMENT_PARS}\nuniform float avUnlit;${real ? `\n${REAL_SHADOW_GLSL}\n${REAL_SHADOW_LIGHT}` : ''}`)
       .replace(
         '#include <opaque_fragment>',
-        'outgoingLight *= mix(avLight(vAvWorld), vec3(1.0), avUnlit);\noutgoingLight = mix(outgoingLight, avFogColor, avFog(vAvWorld));\n#include <opaque_fragment>',
+        `outgoingLight *= mix(${real ? 'avLightShadowed' : 'avLight'}(vAvWorld), vec3(1.0), avUnlit);\noutgoingLight = mix(outgoingLight, avFogColor, avFog(vAvWorld));\n#include <opaque_fragment>`,
       );
   };
   return material;

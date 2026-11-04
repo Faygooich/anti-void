@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
 import { Store } from '../utils/emitter';
+import { depthStencilTexture, softDepth } from './ambience/softParticles';
 import { autoQualityScale, COVERED_FPS, FROZEN_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS, textureLimits } from './graphics';
 
 export type Updater = (dt: number, time: number) => void;
@@ -257,6 +258,11 @@ export class Engine {
 
   /** `transparent`: the page shows through wherever nothing is drawn (a layer over the page). */
   private readonly transparent: boolean;
+  /** «Мягкие частицы» can work here (see the constructor). */
+  private readonly canSoft: boolean;
+  /** The target whose depth the next frame's particles may read, and the size it was drawn at. */
+  private softFrom: THREE.WebGLRenderTarget | null = null;
+  private readonly softSize = new THREE.Vector2();
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -266,7 +272,11 @@ export class Engine {
     this.fpsCount = opts.countFps ? { frames: 0, since: performance.now() } : null;
     // No antialias of the canvas itself: «Сглаживание» multisamples in the post pass instead, so it
     // can be turned on and off without making a new WebGL context.
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: !!opts.transparent, powerPreference: 'high-performance' });
+    // A stencil: «Тени от ламп» mark where a shadow is drawn so overlapping parts do not darken twice.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: !!opts.transparent, stencil: true, powerPreference: 'high-performance' });
+    // «Мягкие частицы» read the depth of a multisampled target while drawing into it; where the
+    // browser multisamples straight into the texture that would be a feedback loop, so not there.
+    this.canSoft = !this.transparent && !this.renderer.extensions.has('WEBGL_multisampled_render_to_texture');
     // Матии that dive into the floor are clipped at floor level (see SpriteCharacterRenderer).
     this.renderer.localClippingEnabled = true;
     this.renderer.setPixelRatio(this.pixelRatio());
@@ -428,18 +438,23 @@ export class Engine {
     const shown = Math.round(Math.min(1, Math.max(0, this.vignette)) * 200) / 200;
     if (shown !== this.vignetteShown.get()) this.vignetteShown.set(shown);
     const effects = rippling || block > 1 || this.wash > 0 || this.flash > 0.001 || this.voidFx.dark > 0.001 || this.voidFx.saturation < 0.999 || this.voidFx.warp > 0;
+    const soft = this.canSoft && graphicsPref('softParticles');
     if (!effects) {
       // Flashes come in bursts: the pass waits a while before it is let go.
       if (this.post && now - this.postUsedAt > RENDER.postKeepMs) this.disposePost();
-      if (!graphicsPref('antialias')) {
+      if (!graphicsPref('antialias') && !soft) {
         if (this.smooth) this.disposeSmooth();
+        this.softDepthFrom(null);
         this.renderer.render(this.scene, this.camera);
         return;
       }
-      // «Сглаживание»: drawn multisampled, then copied to the screen as it is.
-      const pass = (this.smooth ??= this.createSmooth());
+      // «Сглаживание»: drawn multisampled, then copied to the screen as it is. «Мягкие частицы» need
+      // the same target (with a depth picture) even without it.
+      if (this.smooth && !!this.smooth.target.depthTexture !== soft) this.disposeSmooth();
+      const pass = (this.smooth ??= this.createSmooth(soft));
       const size = this.renderer.getDrawingBufferSize(this.bufferSize);
       if (pass.target.width !== size.x || pass.target.height !== size.y) pass.target.setSize(size.x, size.y);
+      this.softDepthFrom(soft ? pass.target : null);
       this.renderer.setRenderTarget(pass.target);
       this.renderer.render(this.scene, this.camera);
       this.renderer.setRenderTarget(null);
@@ -450,6 +465,7 @@ export class Engine {
     const post = (this.post ??= this.createPost());
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
     if (post.target.width !== size.x || post.target.height !== size.y) post.target.setSize(size.x, size.y);
+    this.softDepthFrom(soft ? post.target : null);
     this.renderer.setRenderTarget(post.target);
     this.renderer.render(this.scene, this.camera);
     this.renderer.setRenderTarget(null);
@@ -466,10 +482,31 @@ export class Engine {
     this.renderer.render(post.scene, post.camera);
   }
 
+  /**
+   * «Мягкие частицы»: the particles of the frame about to be drawn into `target` read the depth it
+   * was left with by the frame before, when that frame was drawn there at this size (else hard, once).
+   * null: hard particles (drawn straight to the screen, no depth to read).
+   */
+  private softDepthFrom(target: THREE.WebGLRenderTarget | null): void {
+    const u = softDepth;
+    const ready = !!target?.depthTexture && this.softFrom === target && this.softSize.x === target.width && this.softSize.y === target.height;
+    u.avSoftOn.value = ready ? 1 : 0;
+    if (target) {
+      u.avSoftDepth.value = target.depthTexture;
+      u.avSoftSize.value.set(target.width, target.height);
+      u.avSoftNear.value = this.camera.near;
+      u.avSoftFar.value = this.camera.far;
+      this.softSize.set(target.width, target.height);
+    }
+    this.softFrom = target;
+  }
+
   private createPost(): MosaicPass {
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
     // Multisampled: a vignette may keep this pass on for a whole visit, and edges must stay smooth.
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4, depthTexture: new THREE.DepthTexture(size.x, size.y) });
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4, stencilBuffer: true, depthTexture: depthStencilTexture(size.x, size.y) });
+    // The stencil is only for drawing (lamp shadows); copying it out is slow on some systems.
+    target.resolveStencilBuffer = false;
     // sRGB storage keeps the 8-bit picture free of banding; sampling decodes it back to linear.
     target.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
@@ -501,6 +538,7 @@ export class Engine {
     const post = this.post;
     if (!post) return;
     this.post = null;
+    if (this.softFrom === post.target) this.softFrom = null;
     post.target.depthTexture?.dispose();
     post.target.dispose();
     post.material.dispose();
@@ -513,9 +551,10 @@ export class Engine {
    * into plain 8-bit storage and blended there, as on the screen, not blended in linear light as in an
    * sRGB target. three.js does just that for an XR target (shader encodes, storage RGBA8), hence the flag.
    */
-  private createSmooth(): SmoothPass {
+  private createSmooth(withDepth: boolean): SmoothPass {
     const size = this.renderer.getDrawingBufferSize(this.bufferSize);
-    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, samples: 4, stencilBuffer: true, depthTexture: withDepth ? depthStencilTexture(size.x, size.y) : null });
+    target.resolveStencilBuffer = false;
     target.texture.colorSpace = THREE.SRGBColorSpace;
     target.texture.internalFormat = 'RGBA8';
     (target as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true;
@@ -535,6 +574,8 @@ export class Engine {
     const pass = this.smooth;
     if (!pass) return;
     this.smooth = null;
+    if (this.softFrom === pass.target) this.softFrom = null;
+    pass.target.depthTexture?.dispose();
     pass.target.dispose();
     pass.material.dispose();
     pass.scene.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose());
@@ -573,8 +614,11 @@ export class Engine {
     const ctx = out.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('no 2d context');
     const tile = Math.min(CAPTURE_TILE, this.renderer.capabilities.maxTextureSize);
-    const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false, depthTexture: new THREE.DepthTexture(tile, tile) });
+    const sceneTarget = new THREE.WebGLRenderTarget(tile, tile, { samples: 4, generateMipmaps: false, stencilBuffer: true, depthTexture: depthStencilTexture(tile, tile) });
+    sceneTarget.resolveStencilBuffer = false;
     sceneTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    // «Мягкие частицы»: each tile is drawn twice, the second time with the first one's depth.
+    const soft = this.canSoft && graphicsPref('softParticles');
     const postTarget = new THREE.WebGLRenderTarget(tile, tile, { generateMipmaps: false });
     postTarget.texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.ShaderMaterial({
@@ -607,8 +651,17 @@ export class Engine {
           this.camera.setViewOffset(width, height, x, y, w, h);
           sceneTarget.setSize(w, h);
           postTarget.setSize(w, h);
+          this.softDepthFrom(null);
           this.renderer.setRenderTarget(sceneTarget);
           this.renderer.render(this.scene, this.camera);
+          if (soft) {
+            // The same tile again, its particles reading the depth the first drawing left.
+            this.softFrom = sceneTarget;
+            this.softSize.set(sceneTarget.width, sceneTarget.height);
+            this.softDepthFrom(sceneTarget);
+            this.renderer.setRenderTarget(sceneTarget);
+            this.renderer.render(this.scene, this.camera);
+          }
           (u.offset!.value as THREE.Vector2).set(x, height - y - h);
           (u.size!.value as THREE.Vector2).set(w, h);
           this.applyVoid(u);
@@ -625,6 +678,8 @@ export class Engine {
     } finally {
       this.camera.clearViewOffset();
       this.renderer.setRenderTarget(null);
+      // The live picture's depth is not the tile's: the next frame's particles start hard.
+      this.softDepthFrom(null);
       sceneTarget.depthTexture?.dispose();
       sceneTarget.dispose();
       postTarget.dispose();

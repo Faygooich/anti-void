@@ -19,6 +19,8 @@ import { IsoCameraController } from './camera/IsoCameraController';
 import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
 import { Engine } from './Engine';
+import { enterRoomGraphics, leaveRoomGraphics } from './graphics';
+import { RealShadows } from './ambience/realShadows';
 import { AmbienceView } from './ambience/AmbienceView';
 import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
@@ -133,6 +135,8 @@ export class GameSession {
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
+  /** «Реалистичный свет»: the lamps' depth cubes (idle unless the setting is on). */
+  private readonly realShadows: RealShadows;
   private readonly objects: ObjectLayer;
   private readonly cameraCtl: IsoCameraController;
   private readonly fader: OcclusionFader;
@@ -235,9 +239,10 @@ export class GameSession {
     this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, systemReducedMotion, assets);
     this.markers = new CoordMarkers(state.subspace.room);
     this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group, this.markers.group);
+    this.realShadows = new RealShadows(this.engine.renderer, this.engine.scene);
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
-    this.fader = new OcclusionFader(this.roomView, this.engine.camera);
+    this.fader = new OcclusionFader(this.roomView, this.engine.camera, () => this.objects.hanging());
     // Lowerspace has no room: nothing of one is drawn, and she comes down where her subspace leads.
     this.roomView.group.visible = !this.lower;
     if (this.lower) {
@@ -259,6 +264,7 @@ export class GameSession {
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
     if (carryFirstPerson) this.cameraCtl.setFirstPerson(true, true);
     this.avatar = new SpriteCharacterRenderer(this.textures, character);
+    this.avatar.castLampShadow();
     this.engine.scene.add(this.avatar.root);
     this.remotes = new RemotePlayers(this.engine.scene, this.textures);
 
@@ -341,7 +347,14 @@ export class GameSession {
   private wireNetwork(): void {
     const client = this.session.client;
     const state = client.state;
+    // Graphics saved on this device for this subspace («Сохранить для @...»).
+    const roomGraphicsIn = () => {
+      const handle = client.room.get().handle;
+      if (handle) enterRoomGraphics(handle);
+    };
+    roomGraphicsIn();
     this.unsubs.push(
+      client.room.subscribe(roomGraphicsIn),
       client.events.on('ready', ({ players }) => {
         for (const p of players) this.remotes.upsert(p.info, p.character, p.state);
         this.refreshPlayers();
@@ -1025,6 +1038,7 @@ export class GameSession {
       // The void's darkening is as the eye sees it; the HUD's threshold counts in light.
       extraDark: 1 - Math.pow(1 - this.oob.dark, 2.2),
     });
+    this.realShadows.update(this.ambience.shadowLamps);
     this.engine.vignette = frame.vignette;
     this.engine.flash = frame.flash;
     this.engine.flashColor.copy(frame.flashColor);
@@ -2030,6 +2044,8 @@ export class GameSession {
     this.avatar.dispose();
     this.roomView.dispose();
     this.ambience.dispose();
+    this.realShadows.dispose();
+    leaveRoomGraphics();
     this.sky.dispose();
     this.markers.dispose();
     this.walkMarker.geometry.dispose();

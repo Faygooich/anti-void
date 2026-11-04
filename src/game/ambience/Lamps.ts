@@ -3,6 +3,7 @@ import type { ToggleMode } from '../../types/interaction';
 import type { GlowFlicker, ObjectGlow, SubspaceObject } from '../../types/subspace';
 import { graphicsPref } from '../graphics';
 import { ambienceUniforms, MAX_LAMPS, setUnlit } from './lightingChunk';
+import { SHADOW_LAMPS, type ShadowLamp } from './realShadows';
 
 /** Halo picture: a soft round glow, white (each halo tints it). */
 function haloTexture(): THREE.Texture {
@@ -44,6 +45,9 @@ export function flicker(kind: GlowFlicker, t: number, seed: number): number {
   }
 }
 
+/** Added to the rank of a lamp whose light is out of view: any lamp in view comes before it. */
+const OUT_OF_VIEW = 1e6;
+
 function seedOf(id: string): number {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
@@ -73,6 +77,11 @@ export class Lamps {
   private readonly texture = haloTexture();
   private readonly pos = new THREE.Vector3();
   private readonly color = new THREE.Color();
+  private readonly frustum = new THREE.Frustum();
+  /** The lamps casting real shadows this frame, in slots 0.. of the shader's lamps (RealShadows reads it). */
+  readonly shadowLamps: ShadowLamp[] = [];
+  private readonly viewProj = new THREE.Matrix4();
+  private readonly sphere = new THREE.Sphere();
   private time = 0;
 
   /** The glow in effect for this player (the room's, or what they switched for themselves). */
@@ -102,10 +111,12 @@ export class Lamps {
     centre: (id: string, target: THREE.Vector3) => boolean,
     mesh: (id: string) => THREE.Mesh | undefined,
     darkness: number,
+    focus: THREE.Vector3 | null = null,
   ): void {
     this.time += dt;
     const lit: { id: string; glow: ObjectGlow; pos: THREE.Vector3; d: number; k: number }[] = [];
     const seen = new Set<string>();
+    this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const o of objects) {
       const glow = this.glowOf(o);
       const m = mesh(o.id);
@@ -113,16 +124,36 @@ export class Lamps {
       if (m) setUnlit(m.material as THREE.Material, on && glow!.unlit);
       if (!on || !centre(o.id, this.pos)) continue;
       const k = flicker(glow!.flicker, this.time, seedOf(o.id));
-      lit.push({ id: o.id, glow: glow!, pos: this.pos.clone(), d: this.pos.distanceToSquared(camera.position), k });
+      // Which lamps light what is seen: those whose pool of light is in view come first, nearest
+      // first by the edge of their pool (a big lamp lighting the whole room is "here" from anywhere),
+      // so a cluster of small lamps by the camera never pushes the room's main light out of the slots.
+      const reach = Math.max(0, this.pos.distanceTo(camera.position) - glow!.radius);
+      const inView = this.frustum.intersectsSphere(this.sphere.set(this.pos, glow!.radius));
+      lit.push({ id: o.id, glow: glow!, pos: this.pos.clone(), d: (inView ? 0 : OUT_OF_VIEW) + reach, k });
       seen.add(o.id);
     }
     lit.sort((a, b) => a.d - b.d);
 
     const u = ambienceUniforms;
-    const count = Math.min(MAX_LAMPS, lit.length);
+    // A lamp of no strength (a picture that only glows itself) lights nothing: it takes no slot.
+    const lighting = lit.filter((l) => l.glow.intensity > 0);
+    const count = Math.min(MAX_LAMPS, lighting.length);
+    // «Реалистичный свет»: of the lamps lighting the view, those nearest the Матия (by the edge of
+    // their light) cast, and the shader finds them in the first slots.
+    this.shadowLamps.length = 0;
+    if (focus && graphicsPref('shadows') === 'real') {
+      const slots = lighting.slice(0, count);
+      const casting = slots
+        .map((l) => ({ l, d: l.pos.distanceTo(focus) - l.glow.radius }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, SHADOW_LAMPS)
+        .map((x) => x.l);
+      lighting.splice(0, count, ...casting, ...slots.filter((l) => !casting.includes(l)));
+      for (const l of casting) this.shadowLamps.push({ id: l.id, pos: l.pos, radius: l.glow.radius });
+    }
     u.avLampCount.value = count;
     for (let i = 0; i < count; i++) {
-      const l = lit[i]!;
+      const l = lighting[i]!;
       u.avLampPos.value[i]!.copy(l.pos);
       u.avLampColor.value[i]!.set(l.glow.color).multiplyScalar(l.glow.intensity * l.k);
       u.avLampRadius.value[i] = l.glow.radius;

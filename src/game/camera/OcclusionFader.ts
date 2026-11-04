@@ -17,10 +17,18 @@ export class OcclusionFader {
   private dir = new THREE.Vector3();
   private point = new THREE.Vector3();
   private readonly meshes: THREE.Object3D[] = [];
+  /** Which surface a mesh in the way stands for: its own, or the one a thing hangs on. */
+  private readonly surfaceOf = new Map<THREE.Object3D, SurfaceId>();
 
+  /**
+   * `hanging`: the things hung on a surface. One in the way steps aside with its surface (a bush
+   * scaled up past the top of its wall would otherwise stand right in front of the camera, and in a
+   * dark room fill the whole screen with black).
+   */
   constructor(
     private readonly room: RoomView,
     private readonly camera: THREE.Camera,
+    private readonly hanging: () => Iterable<{ mesh: THREE.Object3D; surface: SurfaceId }> = () => [],
   ) {}
 
   /** `inHead`: looking out of the Матия's eyes — nothing steps aside then. */
@@ -34,9 +42,19 @@ export class OcclusionFader {
   private blocking(targets: readonly THREE.Vector3[], heightScale: number): Set<SurfaceId> {
     const blocking = new Set<SurfaceId>();
     const origin = this.camera.position;
-    // Surfaces taken away are never in the way.
+    // Surfaces taken away are never in the way, nor what hangs on them.
     this.meshes.length = 0;
-    for (const s of this.room.surfaces.values()) if (!this.room.isRemoved(s.id)) this.meshes.push(s.mesh);
+    this.surfaceOf.clear();
+    for (const s of this.room.surfaces.values()) {
+      if (this.room.isRemoved(s.id)) continue;
+      this.meshes.push(s.mesh);
+      this.surfaceOf.set(s.mesh, s.id);
+    }
+    for (const { mesh, surface } of this.hanging()) {
+      if (surface === 'floor' || this.room.isRemoved(surface)) continue;
+      this.meshes.push(mesh);
+      this.surfaceOf.set(mesh, surface);
+    }
     for (const target of targets) {
       for (const h of OCCLUSION.samples) {
         this.point.set(target.x, target.y + h * heightScale, target.z);
@@ -47,7 +65,7 @@ export class OcclusionFader {
         this.raycaster.set(origin, this.dir);
         this.raycaster.far = dist - 0.05;
         for (const hit of this.raycaster.intersectObjects(this.meshes, false)) {
-          const id = hit.object.userData.surfaceId as SurfaceId | undefined;
+          const id = this.surfaceOf.get(hit.object);
           // The floor never blocks: the camera is always above it.
           if (id && id !== 'floor') blocking.add(id);
         }

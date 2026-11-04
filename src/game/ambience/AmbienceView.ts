@@ -5,6 +5,7 @@ import { loadImageCanvas } from '../room/imageCanvas';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../../types/subspace';
 import { AmbienceMixer, type PersonalAmbience } from './AmbienceMixer';
 import { Lamps } from './Lamps';
+import type { ShadowLamp } from './realShadows';
 import { ambienceUniforms } from './lightingChunk';
 import { ParticleField } from './ParticleField';
 import { ScreenFx } from './ScreenFx';
@@ -69,6 +70,11 @@ export class AmbienceView {
   readonly group = new THREE.Group();
   private readonly mixer: AmbienceMixer;
   private readonly lamps = new Lamps();
+
+  /** The lamps casting «Реалистичный свет» shadows this frame. */
+  get shadowLamps(): readonly ShadowLamp[] {
+    return this.lamps.shadowLamps;
+  }
   private readonly screen: ScreenFx;
   private fields: ParticleField[] = [];
   private time = 0;
@@ -198,7 +204,7 @@ export class AmbienceView {
     u.avFogNear.value = mix.fogNear;
     u.avFogDensity.value = mix.fogDensity;
 
-    this.lamps.update(dt, scene.objects, scene.camera, scene.centre, scene.mesh, darkness);
+    this.lamps.update(dt, scene.objects, scene.camera, scene.centre, scene.mesh, darkness, scene.focus);
 
     const pixelScale = particlePixelScale(scene.viewHeight, scene.camera);
     for (const f of this.fields) {

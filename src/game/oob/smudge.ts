@@ -78,8 +78,10 @@ export function withSmudge<M extends THREE.MeshBasicMaterial>(material: M): M {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n${SMUDGE_PARS}`).replace('#include <map_fragment>', SMUDGE_MAP);
   };
-  // Its own program: the plain sprites built from the same code must not share it.
-  material.customProgramCacheKey = () => 'av-smudge';
+  // Its own program: the plain sprites built from the same code must not share it (and the lighting's
+  // own variants, «Реалистичный свет», stay part of the key).
+  const key = material.customProgramCacheKey.bind(material);
+  material.customProgramCacheKey = () => `${key()}-smudge`;
   return material;
 }
 

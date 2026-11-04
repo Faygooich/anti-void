@@ -40,6 +40,16 @@ export interface GraphicsPrefs {
   animSky: boolean;
   /** «Качество текстур»: how big a picture may be on the GPU; from the next room. */
   textures: TextureQuality;
+  /** «Затенение углов»: a soft shade where walls meet the floor, the ceiling and each other. */
+  corners: boolean;
+  /**
+   * «Тени»: `off` only the soft blot under every Матия, as always; `fast` a Матия near a lamp also
+   * lays her silhouette on the floor (and on what lies on it); `real` («Реалистичный свет», PC only)
+   * the lamps nearest her cast real, blurred shadows of everyone and everything onto the whole room.
+   */
+  shadows: ShadowMode;
+  /** «Мягкие частицы»: snow, rain, dust... melt where they touch anything instead of being cut. PC only. */
+  softParticles: boolean;
 }
 
 export type TextureQuality = 'low' | 'medium' | 'high';
@@ -59,6 +69,15 @@ export const TEXTURE_LIMITS: Record<TextureQuality, { picture: number; atlas: nu
 
 export function textureLimits(): (typeof TEXTURE_LIMITS)[TextureQuality] {
   return TEXTURE_LIMITS[graphicsPref('textures')];
+}
+
+export type ShadowMode = 'off' | 'fast' | 'real';
+
+export const SHADOW_MODES: readonly ShadowMode[] = ['off', 'fast', 'real'];
+
+/** «Реалистичный свет» needs a cube of depth pictures per lamp, every frame: not on a phone. */
+export function shadowModes(touch = touchUI.get()): readonly ShadowMode[] {
+  return touch ? SHADOW_MODES.filter((m) => m !== 'real') : SHADOW_MODES;
 }
 
 export type ParticleAmount = 'all' | 'less' | 'min' | 'off';
@@ -82,14 +101,14 @@ export function maxSharpness(touch = touchUI.get()): number {
 /** What each level sets, on a phone and on a PC. A PC's «Средне» is the look the game always had. */
 const PRESETS: Record<'touch' | 'desktop', Record<GraphicsLevel, GraphicsPrefs>> = {
   desktop: {
-    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
-    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high' },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high' },
+    low: { fps: '30', sharpness: 0.75, antialias: false, autoQuality: false, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false },
+    medium: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: false, shadows: 'off', softParticles: false },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: false, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'high', corners: true, shadows: 'real', softParticles: true },
   },
   touch: {
-    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: false, textures: 'low' },
-    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
-    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium' },
+    low: { fps: '30', sharpness: 0.5, antialias: false, autoQuality: true, particles: 'min', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: false, textures: 'low', corners: false, shadows: 'off', softParticles: false },
+    medium: { fps: '60', sharpness: 0.75, antialias: false, autoQuality: true, particles: 'less', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: false, shadows: 'off', softParticles: false },
+    high: { fps: '60', sharpness: 1, antialias: true, autoQuality: true, particles: 'all', flashes: true, halos: true, animSheets: true, animGifs: true, animSky: true, textures: 'medium', corners: true, shadows: 'fast', softParticles: false },
   },
 };
 
@@ -129,6 +148,9 @@ function cleanPrefs(raw: unknown, base: GraphicsPrefs): GraphicsPrefs {
     animGifs: bool(r.animGifs, base.animGifs),
     animSky: bool(r.animSky, base.animSky),
     textures: TEXTURE_QUALITIES.includes(r.textures as TextureQuality) ? (r.textures as TextureQuality) : base.textures,
+    corners: bool(r.corners, base.corners),
+    shadows: shadowModes().includes(r.shadows as ShadowMode) ? (r.shadows as ShadowMode) : base.shadows,
+    softParticles: !touchUI.get() && bool(r.softParticles, base.softParticles),
   };
 }
 
@@ -144,16 +166,23 @@ export function clampSharpness(v: number): number {
  */
 export const autoQualityScale = new Store<number>(1);
 
+/** A stored state back: a level by name, «Своё» with its choices checked. */
+function decode(raw: unknown): GraphicsState {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as { level?: unknown; prefs?: unknown };
+  // A level is stored by name only, so a later change to what it sets reaches everyone on it.
+  if (GRAPHICS_LEVELS.includes(v.level as GraphicsLevel)) return { level: v.level as GraphicsLevel, prefs: presetOf(v.level as GraphicsLevel) };
+  return { level: 'custom', prefs: cleanPrefs(v.prefs, presetOf(DEFAULT_LEVEL)) };
+}
+
+function encode(state: GraphicsState): unknown {
+  return state.level === 'custom' ? state : { level: state.level };
+}
+
 function load(): GraphicsState {
   const base = presetOf(DEFAULT_LEVEL);
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved) {
-      const v = JSON.parse(saved) as { level?: unknown; prefs?: unknown };
-      // A level is stored by name only, so a later change to what it sets reaches everyone on it.
-      if (GRAPHICS_LEVELS.includes(v.level as GraphicsLevel)) return { level: v.level as GraphicsLevel, prefs: presetOf(v.level as GraphicsLevel) };
-      return { level: 'custom', prefs: cleanPrefs(v.prefs, base) };
-    }
+    if (saved) return decode(JSON.parse(saved));
     // Moving in from the old frame-rate choice: 60 was the default, anything else was the player's own.
     const old = localStorage.getItem(OLD_FPS_KEY);
     if (old && old !== '60' && FRAME_RATE_CAPS.includes(old as FrameRateCap)) return { level: 'custom', prefs: { ...base, fps: old as FrameRateCap } };
@@ -165,14 +194,94 @@ function load(): GraphicsState {
 
 export const graphics = new Store<GraphicsState>(load());
 
+/** The player's own settings for every room (the ones in effect where no subspace has its own). */
+let general = graphics.get();
+/** The general ones as they were when the player came into this room: the tuning done here before «Сохранить для» was for the room. */
+let generalOnEntry = general;
+
+/**
+ * Graphics saved for a subspace («Сохранить для @...»), kept on this device only, by handle. In
+ * such a room they replace the general ones; changes made there last until the player leaves,
+ * unless saved again.
+ */
+const ROOMS_KEY = 'anti-void.graphics.rooms';
+
+/** The room the player is in (`handle`, null outside) and whether it has graphics of its own. */
+export const roomGraphics = new Store<{ handle: string | null; own: boolean }>({ handle: null, own: false });
+
+function readRooms(): Record<string, unknown> {
+  try {
+    const v = JSON.parse(localStorage.getItem(ROOMS_KEY) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeRooms(rooms: Record<string, unknown>): void {
+  try {
+    if (Object.keys(rooms).length) localStorage.setItem(ROOMS_KEY, JSON.stringify(rooms));
+    else localStorage.removeItem(ROOMS_KEY);
+  } catch {
+    /* private mode: kept until the tab closes (only in this room's state) */
+  }
+}
+
 function save(state: GraphicsState): void {
   graphics.set(state);
+  // In a room with its own graphics a change is for now only: the general ones stay as they were.
+  if (!roomGraphics.get().own) saveGeneral(state);
+}
+
+function saveGeneral(state: GraphicsState): void {
+  general = state;
   try {
-    localStorage.setItem(KEY, JSON.stringify(state.level === 'custom' ? state : { level: state.level }));
+    localStorage.setItem(KEY, JSON.stringify(encode(state)));
     localStorage.removeItem(OLD_FPS_KEY);
   } catch {
     /* private mode: the choice lasts until the tab closes */
   }
+}
+
+/** The player came into a subspace: its own graphics, if saved here, take over. */
+export function enterRoomGraphics(handle: string): void {
+  const cur = roomGraphics.get();
+  if (cur.handle === handle) return;
+  const saved = readRooms()[handle];
+  if (saved !== undefined) graphics.set(decode(saved));
+  else if (cur.own) graphics.set(general);
+  generalOnEntry = general;
+  roomGraphics.set({ handle, own: saved !== undefined });
+}
+
+/** The player left the room: the general graphics again. */
+export function leaveRoomGraphics(): void {
+  if (roomGraphics.get().own) graphics.set(general);
+  roomGraphics.set({ handle: null, own: false });
+}
+
+/**
+ * «Сохранить для @...»: the graphics as they are now become this subspace's own; the general ones
+ * are as they were when the player came in.
+ */
+export function saveRoomGraphics(): void {
+  const { handle } = roomGraphics.get();
+  if (!handle) return;
+  writeRooms({ ...readRooms(), [handle]: encode(graphics.get()) });
+  // What was tuned here before saving was for this room: the general ones go back to how they were.
+  if (!roomGraphics.get().own && general !== generalOnEntry) saveGeneral(generalOnEntry);
+  roomGraphics.set({ handle, own: true });
+}
+
+/** «Сбросить»: the subspace forgets its own graphics, the general ones are back. */
+export function resetRoomGraphics(): void {
+  const { handle } = roomGraphics.get();
+  if (!handle) return;
+  const rooms = readRooms();
+  delete rooms[handle];
+  writeRooms(rooms);
+  graphics.set(general);
+  roomGraphics.set({ handle, own: false });
 }
 
 /** Picks a level: every choice is set from it. */
@@ -283,7 +392,7 @@ export const roomFps = new Store<number | null>(null);
 
 // e2e/graphics*.mjs reach this very module (a dev import from the page could be a second copy).
 try {
-  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps, screenCovered, setHomeMatiaLive };
+  if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __graphics?: unknown }).__graphics = { graphics, autoQualityScale, setGraphicsLevel, setGraphicsPref, showFps, setShowFps, roomFps, screenCovered, setHomeMatiaLive, roomGraphics };
 } catch {
   /* not in a browser */
 }

@@ -6,6 +6,9 @@ import type { Activity, AnimationProfile, BodyPartId, CharacterData, EmoteId, Fr
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
+import { LampShadow } from '../ambience/lampShadow';
+import { castRealShadow, setShadowBias } from '../ambience/realShadows';
+import { graphicsPref } from '../graphics';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import type { HeldItem } from '../../types/interaction';
 import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
@@ -118,6 +121,10 @@ const TIP_UP = new THREE.Vector3(0, 1, 0);
 const TIP_FACE = new THREE.Quaternion();
 const TIP_Q = new THREE.Quaternion();
 const TIP_EULER = new THREE.Euler();
+/** «Реалистичный свет»: how far in front of herself a Матия ignores shadow (m): about her height, so her head never shadows her arm. */
+const MATIA_SHADOW_BIAS = 0.9;
+/** How much of the blot under her stays when lamps cast real shadows too. */
+const BLOT_WITH_SHADOWS = 0.55;
 const ZERO2 = new THREE.Vector2();
 
 /**
@@ -131,6 +138,8 @@ export class SpriteCharacterRenderer {
   private readonly billboard = new THREE.Group();
   private readonly lift = new THREE.Group();
   private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** «Тени от ламп»: only figures in a room cast one (castLampShadow). */
+  private lampShadow: LampShadow | null = null;
   private readonly nodes = {} as Record<BodyPartId, PartNode>;
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
@@ -175,7 +184,8 @@ export class SpriteCharacterRenderer {
     );
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.012;
-    this.shadow.renderOrder = -1000;
+    // Right after the floor (a see-through surface at -1, see RoomView): before it, the floor hid it.
+    this.shadow.renderOrder = -0.95;
 
     this.root.add(this.shadow, this.scaleGroup, this.fx.group);
     this.scaleGroup.add(this.billboard);
@@ -244,6 +254,29 @@ export class SpriteCharacterRenderer {
     const rad = Math.PI / 180;
     const face = TIP_FACE.setFromAxisAngle(TIP_UP, cameraYaw);
     this.scaleGroup.quaternion.copy(face).multiply(TIP_Q.setFromEuler(TIP_EULER.set(x * rad, 0, z * rad, 'YXZ'))).multiply(face.invert());
+  }
+
+  /**
+   * «Тени от ламп»: from now on this figure lays its silhouette on the floor away from the lamp
+   * lighting it most (when the setting is on). Figures in a room only: the home screen and the
+   * editors have no lamps.
+   */
+  castLampShadow(): void {
+    if (this.lampShadow) return;
+    const top = new THREE.Vector3();
+    this.lampShadow = new LampShadow(
+      this.root,
+      this.billboard,
+      BONE_ORDER.map((id) => this.nodes[id].mesh),
+      () => Math.max(this.nodes.head.joint.getWorldPosition(top).y + this.height * 0.45, this.root.getWorldPosition(top).y + this.labelHeight),
+    );
+    // «Реалистичный свет»: every part casts, its card turned to each lamp round her feet; her own
+    // parts never darken each other (they lie in one card, a shadow there would only be noise).
+    for (const id of BONE_ORDER) {
+      const mesh = this.nodes[id].mesh;
+      castRealShadow(mesh, this.root);
+      setShadowBias(mesh.material, MATIA_SHADOW_BIAS);
+    }
   }
 
   /** The admin's /size: the whole figure, shadow and effects included, `k` times bigger. */
@@ -629,6 +662,7 @@ export class SpriteCharacterRenderer {
       m.depthWrite = opacity >= 1;
     }
     this.shadow.visible = opacity >= 1;
+    if (this.lampShadow) this.lampShadow.solid = opacity >= 1;
   }
 
   /** A point in world space, in torso space (the space poses and the rig are in). */
@@ -772,7 +806,9 @@ export class SpriteCharacterRenderer {
     this.fx.update(dt);
     this.redraw?.update(dt);
     const fade = Math.max(0, 1 - input.lift / 2);
-    this.shadow.material.opacity = RENDER.contactShadowOpacity * fade;
+    // With real shadows («Тени» fast or real) the blot under her stays, fainter.
+    this.shadow.material.opacity = RENDER.contactShadowOpacity * fade * (graphicsPref('shadows') === 'off' ? 1 : BLOT_WITH_SHADOWS);
+    this.lampShadow?.update();
   }
 
   private applyPose(pose: Pose, lift: number): void {
@@ -886,6 +922,7 @@ export class SpriteCharacterRenderer {
     this.particleImages.clear();
     this.shadow.geometry.dispose();
     this.shadow.material.dispose();
+    this.lampShadow?.dispose();
     this.root.removeFromParent();
   }
 }

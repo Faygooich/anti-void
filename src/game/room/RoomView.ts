@@ -8,6 +8,7 @@ import { SURFACE_IDS, WALL_IDS } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { fadeSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
+import { setShadowRoom } from '../ambience/lampShadow';
 import { graphicsPref, textureLimits } from '../graphics';
 import { decodeGifAsync, frameAt, isGif } from '../rendering/gif';
 import { WindowHoles, type WindowShape } from './windowHoles';
@@ -50,6 +51,36 @@ function cutWindows(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace('#include <alphamap_fragment>', WINDOW_CUT);
 }
 
+/** The six planes a seam can meet, in the order of `avSeam`: walls west, east, north, south, then floor and ceiling. */
+const SEAM_ORDER: readonly SurfaceId[] = ['west', 'east', 'north', 'south', 'floor', 'ceiling'];
+
+/** «Затенение углов»: how dark a seam gets right at it, and how far (m) the shade reaches. */
+const CORNER_SHADE = { strength: 0.3, reach: 0.55 } as const;
+
+/**
+ * «Затенение углов»: a soft shade on a surface where it meets another (the room's box: walls at
+ * ±half width and depth, floor at 0, ceiling at the height), darker still in a corner where two meet.
+ * Measured in the world, so it needs nothing but the room's size; a taken-away surface leaves no seam.
+ */
+const CORNER_SHADE_GLSL = /* glsl */ `
+if (avCorner > 0.0) {
+  vec3 q = vAvWorld;
+  float dd[6];
+  dd[0] = q.x + avRoomBox.x;
+  dd[1] = avRoomBox.x - q.x;
+  dd[2] = q.z + avRoomBox.z;
+  dd[3] = avRoomBox.z - q.z;
+  dd[4] = q.y;
+  dd[5] = avRoomBox.y - q.y;
+  float shade = 1.0;
+  for (int i = 0; i < 6; i++) {
+    float f = 1.0 - smoothstep(0.0, ${CORNER_SHADE.reach.toFixed(2)}, max(dd[i], 0.0));
+    shade *= 1.0 - avCorner * avSeam[i] * f * f;
+  }
+  outgoingLight *= shade;
+}
+#include <opaque_fragment>`;
+
 /**
  * The box: floor, ceiling and four walls — nothing else. Each surface is its own mesh with its
  * own material so the camera can fade exactly the ones in the way. Near-white by default; the
@@ -71,6 +102,10 @@ export class RoomView {
   private windows: WindowShape[] = [];
   private readonly holeKeys = new Map<SurfaceId, string>();
   private clock = 0;
+  /** Half width, height, half depth: where the seams are («Затенение углов»). */
+  private readonly roomBox = { value: new THREE.Vector3() };
+  /** Per surface: which of the other planes it has a seam with (SEAM_ORDER), 0 for itself and for taken-away ones. */
+  private readonly seams = new Map<SurfaceId, { value: number[] }>();
 
   constructor(
     dims: RoomDimensions,
@@ -90,7 +125,15 @@ export class RoomView {
     const ids: SurfaceId[] = ['floor', 'ceiling', ...WALL_IDS];
     for (const id of ids) {
       const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, transparent: true });
-      withAmbience(material, cutWindows);
+      const seam = { value: [0, 0, 0, 0, 0, 0] };
+      this.seams.set(id, seam);
+      withAmbience(material, (shader) => {
+        cutWindows(shader);
+        Object.assign(shader.uniforms, { avRoomBox: this.roomBox, avSeam: seam, avCorner: CORNER_ON });
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform vec3 avRoomBox;\nuniform float avSeam[6];\nuniform float avCorner;')
+          .replace('#include <opaque_fragment>', CORNER_SHADE_GLSL);
+      });
       const mesh = new THREE.Mesh(tintedPlane(id), material);
       mesh.name = `surface:${id}`;
       mesh.userData.surfaceId = id;
@@ -141,6 +184,8 @@ export class RoomView {
 
   private layout(): void {
     const { width, depth, height } = this.dims;
+    this.roomBox.value.set(width / 2, height, depth / 2);
+    setShadowRoom(width, depth);
     const floor = this.surfaces.get('floor')!.mesh;
     floor.scale.set(width, depth, 1);
     floor.rotation.set(-Math.PI / 2, 0, 0);
@@ -157,6 +202,7 @@ export class RoomView {
   /** Colours and pictures of every surface, with the tiles sized to the current room. */
   private paint(): void {
     const used = new Set<string>();
+    for (const [id, seam] of this.seams) seam.value = SEAM_ORDER.map((other) => (other === id || this.isRemoved(other) ? 0 : 1));
     for (const s of this.surfaces.values()) {
       const look = surfaceLook(this.looks, s.id);
       const m = s.mesh.material;
@@ -329,6 +375,13 @@ export class RoomView {
     for (const src of this.loaded.values()) for (const f of src.frames) f.dispose();
   }
 }
+
+/** Read at every draw, so the switch works at once. */
+const CORNER_ON = {
+  get value() {
+    return graphicsPref('corners') ? CORNER_SHADE.strength : 0;
+  },
+};
 
 /**
  * Size of one frame on the GPU: no bigger than a still picture, and all frames of an animation
