@@ -4,7 +4,6 @@ import { fontStack, useFonts } from '../profile/fonts';
 import { IS_PAGES } from '../../config/target';
 import type { Arrival } from '../../app/AppController';
 import { MAX_IMAGE_BYTES } from '../../config/character';
-import { HUD } from '../../config/player';
 import { createObjectFromImage, ObjectEditorPanel } from '../../editor/object/ObjectEditorPanel';
 import { logicLogOpen, LogicLogPanel } from '../../editor/object/LogicLogPanel';
 import { LiveVarsPanel, VarDefsDialog } from '../../editor/object/VarsUI';
@@ -212,7 +211,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const image = useStore(game.stores.image);
   const roomDark = useStore(roomIsDark);
   const editor = useStore(game.stores.editor);
-  const activity = useStore(game.stores.activity);
   const room = useStore(client.room);
   const role = useStore(client.role);
   const signaling = useStore(session.signaling);
@@ -236,7 +234,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const keyOf = (action: KeyAction) => primaryLabel(action, lang, binds) ?? '-';
   const [musicOpen, setMusicOpen] = useState(false);
   const [editorStart, setEditorStart] = useState<'choose' | 'list'>('choose');
-  const [idle, setIdle] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const menuPresence = usePresence(menu);
   const [emotesOpen, setEmotesOpen] = useState(false);
@@ -251,12 +248,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   // The Матия put on in this game (the list under «Ваша Матия» changes her without a new session).
   const character = useStore(app.character) ?? props.character;
   const emotes = resolveProfile(character).emotes;
-
-  useEffect(() => {
-    setIdle(false);
-    const timer = setTimeout(() => setIdle(true), HUD.idleFadeMs);
-    return () => clearTimeout(timer);
-  }, [activity]);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowControls(false), CONTROLS_HINT_MS);
@@ -418,7 +409,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     fn();
   };
 
-  const quiet = idle && !menu && !emotesOpen && !editor.active && !musicOpen;
   const status = session.kind === 'server' ? 'online' : signaling;
 
   const emoteControl = (
@@ -505,9 +495,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && editor.active && mapOn && <SignalMap game={game} />}
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
-      {/* Outside the HUD: the HUD fades when idle, the list never does. */}
       {!editor.active && <PlayerTabList game={game} />}
-      <div className="hud" data-idle={quiet} data-dark={roomDark || undefined} style={{ ['--hud-idle-opacity' as string]: String(HUD.idleOpacity) }}>
+      <div className="hud" data-dark={roomDark || undefined}>
         <div className="hud-tl float-in">
           <MatiaSwitch fallback={character} />
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />

@@ -30,6 +30,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Пофиксил комнаты с кучей ламп, которые с некоторых ракурсов становились полностью чёрными. А ещё игра теперь меньше жрёт батарею, пока открыто какое-нибудь окно.',
         'Несколько выбранных объектов или группу теперь можно крутить по трём осям и менять им размер сразу все вместе, как одну вещь. Вокруг общего центра, ручки те же, что у «Трансформации». Коллайдеры и зоны едут с ними, закреплённые остаются на месте, а откат одним Ctrl+Z.',
         'Ещё в чате теперь такая же нарисованная полоса прокрутки, как в остальных окнах, а не серая системная.',
+        'Убрал полупрозрачность интерфейса при бездействии, это был остаток от самых первых версий. Теперь кнопки и подписи по углам не бледнеют.',
       ],
     },
     en: {
@@ -43,6 +44,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Fixed rooms with lots of lamps going completely black from some angles. Also the game now eats less battery while some window is open.',
         'Several picked objects, or a group, can now be turned on all three axes and resized all together, like one thing. It goes about their common centre, with the same handles as the «Transform» tool. Colliders and zones go with them, locked ones stay put, and one Ctrl+Z takes it all back.',
         'Also the chat now has the same hand-drawn scrollbar as the rest of the windows, instead of the grey system one.',
+        'Removed the interface going see-through when you stand idle, it was a leftover from the very first versions. The buttons and labels in the corners no longer fade.',
       ],
     },
   },

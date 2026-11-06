@@ -11,9 +11,3 @@ export const MOVEMENT = {
   radius: 0.35,
   interactRadius: 1.8,
 } as const;
-
-export const HUD = {
-  idleFadeMs: 4000,
-  // Quiet, but the corners still show (0.28 left the grey hints about 1.5:1 on the paper).
-  idleOpacity: 0.35,
-} as const;

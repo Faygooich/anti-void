@@ -212,10 +212,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  transition: opacity 900ms var(--ease-soft);
-}
-.hud[data-idle='true'] {
-  opacity: var(--hud-idle-opacity, 0.35);
 }
 .hud > * {
   pointer-events: auto;
