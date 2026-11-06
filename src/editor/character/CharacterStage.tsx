@@ -17,6 +17,13 @@ export type StageDemo = 'idle' | 'walk' | 'run';
 /** Seconds between turns while demonstrating a walk, so the paper-flip turn is visible too. */
 const TURN_EVERY = 3.2;
 
+/** How far the editor's stage zooms in on the Матия (1: the whole room, as ever). */
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 6;
+/** The zoom has reached the Матия's middle by this much; below it the view slides there. */
+const ZOOM_TO_CENTER = 2.5;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+
 /**
  * A small live 3D preview: the same SpriteCharacterRenderer as in the game, on the page
  * background, walking in place when asked. Updates in real time as the character changes.
@@ -35,6 +42,8 @@ export function CharacterStage(props: {
   scaleMarks?: boolean;
   /** Mark where this part turns (the editor's selected part). */
   pivotOf?: BodyPartId;
+  /** The wheel and a two-finger pinch bring the camera closer to the Матия (the editor). */
+  zoomable?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
@@ -46,6 +55,9 @@ export function CharacterStage(props: {
   demoRef.current = props.demo;
   const initial = useRef(props.character);
   const marksOn = !!props.scaleMarks;
+  const zoomRef = useRef(1);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const zoomable = !!props.zoomable;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -58,6 +70,10 @@ export function CharacterStage(props: {
     const marks = marksOn ? new ScaleMarks() : null;
     if (marks) engine.scene.add(marks.root);
     const focus = new Spring(1, cameraSpring);
+    const zoom = new Spring(zoomRef.current, cameraSpring);
+    const base = new THREE.Vector3();
+    const baseLook = new THREE.Vector3();
+    const look = new THREE.Vector3();
     const at = new THREE.Vector3();
     let facing: 1 | -1 = 1;
     let turnClock = 0;
@@ -90,12 +106,20 @@ export function CharacterStage(props: {
       const h = focus.update(dt);
       if (marks) {
         const f = ScaleMarks.frame(h);
-        engine.camera.position.set(0, f.y, f.back);
-        engine.camera.lookAt(0, f.lookY, 0);
-        return;
+        base.set(0, f.y, f.back);
+        baseLook.set(0, f.lookY, 0);
+      } else {
+        base.set(0, h * 0.62, h * 2.9 + 1.2);
+        baseLook.set(0, h * 0.5, 0);
       }
-      engine.camera.position.set(0, h * 0.62, h * 2.9 + 1.2);
-      engine.camera.lookAt(0, h * 0.5, 0);
+      // Zooming in slides the view onto the Матия's middle and brings the camera closer along
+      // the same line of sight.
+      zoom.target = zoomRef.current;
+      const z = zoom.update(dt);
+      const slide = Math.min(1, Math.max(0, (z - 1) / (ZOOM_TO_CENTER - 1)));
+      look.set(0, baseLook.y + (h * 0.5 - baseLook.y) * slide, 0);
+      engine.camera.position.copy(look).addScaledVector(base.sub(baseLook), 1 / z);
+      engine.camera.lookAt(look);
     });
     engine.start();
     return () => {
@@ -106,6 +130,51 @@ export function CharacterStage(props: {
       rendererRef.current = null;
     };
   }, [props.assets, marksOn]);
+
+  // The wheel and a pinch zoom; the zoom is kept while parts and steps change.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !zoomable) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+      zoomRef.current = clampZoom(zoomRef.current * Math.exp((-e.deltaY * unit) / 400));
+    };
+    const fingers = new Map<number, { x: number; y: number }>();
+    let from: { dist: number; zoom: number } | null = null;
+    const span = () => {
+      const [a, b] = [...fingers.values()];
+      return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 1;
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.size === 2) from = { dist: Math.max(1, span()), zoom: zoomRef.current };
+    };
+    const onMove = (e: PointerEvent) => {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      f.x = e.clientX;
+      f.y = e.clientY;
+      if (fingers.size === 2 && from) zoomRef.current = clampZoom(from.zoom * (span() / from.dist));
+    };
+    const onUp = (e: PointerEvent) => {
+      fingers.delete(e.pointerId);
+      from = null;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+    };
+  }, [zoomable]);
 
   useEffect(() => {
     rendererRef.current?.setCharacter(props.character);
@@ -120,7 +189,7 @@ export function CharacterStage(props: {
   }, [props.redraw]);
 
   return (
-    <div className={props.className} style={{ position: 'relative' }}>
+    <div ref={wrapRef} className={props.className} style={{ position: 'relative', touchAction: zoomable ? 'none' : undefined }}>
       <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
       {props.pivotOf && <div ref={dotRef} className="part-pivot-ring" aria-hidden />}
       {props.showDirection && (
