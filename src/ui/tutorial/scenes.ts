@@ -50,6 +50,9 @@ export interface SceneKit {
 
 /** The first element matching `selector` whose text includes `text`. */
 export const byText = (selector: string, text: string) => () => [...document.querySelectorAll(selector)].find((e) => e.textContent?.includes(text)) ?? null;
+/** «Играть» of the subspace menu: on the chosen card, or on the bar under the grid on a phone. */
+const playButton = () =>
+  [...document.querySelectorAll<HTMLElement>('.sub-card[aria-pressed="true"] .sub-play, .subs-phone-bar > .btn-primary')].find((b) => b.offsetParent) ?? document.querySelector('.subs-grid');
 
 /**
  * 1. The entrance. The light goes out, a spotlight comes on over an empty floor, Церетэл comes out
@@ -236,16 +239,15 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
   k.fenceTo('.home .stack > .btn-primary');
   await k.until(() => app.screen.get().name === 'worlds');
   // «Публичные», any room, «Играть». Not «Создать новый» (that is later) or the owners' @links.
-  const pub = byText('.world-bar .segmented button', t('tab_public'));
+  const pub = byText('.subs-tabs .subs-tab', t('tab_public'));
   await k.until(() => !!pub());
   k.point(pub);
-  k.fenceTo('.world-bar .segmented, .world-list, .world-actions', '.world-actions > .btn:not(:first-child), .world-row .at-link');
-  await g.ctrl.goTo(document.querySelector('.worlds .h2'), 0.9, 'poof');
+  k.fenceTo('.subs-tabs, .subs-grid, .subs-phone-bar', '.sub-new, .sub-more, .at-link');
+  await g.ctrl.goTo(document.querySelector('.subs .h2'), 0.9, 'poof');
   const inRoom = () => app.screen.get().name === 'game';
   const said = k.sayUntil('social1', inRoom);
-  await k.until(() => pub()?.getAttribute('aria-pressed') === 'true' || pub()?.getAttribute('aria-checked') === 'true' || !!document.querySelector('.world-row[aria-pressed="true"]') || inRoom());
-  const play = byText('.world-actions .btn', t('play'));
-  k.point(() => (document.querySelector('.world-row[aria-pressed="true"]') ? play() : document.querySelector('.world-list')));
+  await k.until(() => pub()?.getAttribute('aria-pressed') === 'true' || inRoom());
+  k.point(playButton);
   await said;
   await k.until(() => inRoom() && !!document.querySelector('.chat'));
   k.point(null);
@@ -398,19 +400,19 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
   await g.ctrl.goTo(surf(), 0.86, 'poof');
   await k.until(() => app.screen.get().name === 'worlds');
   // «Мои»: a new one, or one of theirs.
-  await k.until(() => !document.querySelector('.world-list > .small.muted'));
+  await k.until(() => !document.querySelector('.subs-loading'));
   await k.wait(300);
-  const own = [...document.querySelectorAll('.world-row')].filter((r) => (r as HTMLElement).offsetParent).length;
-  const create = () => document.querySelector('.world-actions > .btn:nth-child(2)');
+  const own = (app.subspaces.get()?.mine.length ?? 0) > 0;
+  const create = () => document.querySelector('.sub-new');
   const inRoom = () => app.screen.get().name === 'game' && !!app.game;
-  await g.ctrl.goTo(document.querySelector('.worlds .h2'), 0.9, 'poof');
+  await g.ctrl.goTo(document.querySelector('.subs .h2'), 0.9, 'poof');
   if (own) {
-    k.point(() => (document.querySelector('.world-row[aria-pressed="true"]') ? byText('.world-actions .btn', t('play'))() : document.querySelector('.world-list')));
-    k.fenceTo('.world-list, .world-actions, [role="dialog"]', '.world-row .at-link');
+    k.point(playButton);
+    k.fenceTo('.subs-tabs, .subs-grid, .subs-phone-bar, [role="dialog"]', '.sub-more, .at-link');
     await k.sayUntil('world2b', inRoom);
   } else {
     k.point(create);
-    k.fenceTo('.world-actions > .btn:nth-child(2), [role="dialog"]');
+    k.fenceTo('.sub-new, [role="dialog"]', '.sub-new .btn');
     await k.sayUntil('world2', inRoom);
   }
   await k.until(inRoom);

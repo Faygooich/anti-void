@@ -164,9 +164,21 @@ const ru = {
   windowLook: { title: 'Вид окон', text: 'Как выглядят меню и вопросы, которые показывают правила: как профиль, как комната или свой вид.' },
 
   // ── the rest of the game ──
-  subspaceTabs: {
+  subspacesMenu: {
     title: 'Сабспейсы',
-    text: '«Мои» - сабспейсы, которые ты создал. «Общие» - где тебя сделали редактором или командой. «Открытые» - чужие, куда может зайти любой.',
+    text: 'Все комнаты, куда можно пойти. Нажми на карточку, чтобы её выбрать, и «Играть», чтобы войти. Можно и два раза по карточке, или Enter. «Всего» и «Онлайн» под заголовком считают весь сайт. «Недавние» - последние комнаты, куда ты заходил отсюда.',
+  },
+  subspaceFind: {
+    title: 'Поиск',
+    text: 'Ищет по названию, @id и нику хозяина, сразу во всех вкладках. Если ввести @id, которого нет в списках, появится «Войти в @...»: так попадают в комнаты, открытые только по @id. «/» ставит сюда курсор, Enter заходит в выбранную комнату, Esc стирает.',
+  },
+  subspaceTabs: {
+    title: 'Вкладки',
+    text: '«Все» - все списки сразу. «Мои» - сабспейсы, которые ты создал. «Доступные мне» - где ты соредактор или в белом списке. «Публичные» - чужие, куда может зайти любой.',
+  },
+  subspaceView: {
+    title: 'Карточки',
+    text: 'Сетка - сколько карточек в ряд: 4 крупных, 5 средних или 6 мелких. На карточке глаз - сколько разных гостей заходило, кубик - сколько в комнате объектов, зелёная точка - сколько человек там сейчас. Справа - ценность: столько гостей оставили рисунок в гостевой книге. «По ценности», «По посещениям» и «Сейчас играют» ставят первыми комнаты, где этих чисел больше.',
   },
   myMatias: { title: 'Мои Матии', text: 'Твои персонажи. Выбираешь, кем пойти, а в игре можно сменить через «Ваша Матия» или M. Матию можно поменять, скачать файлом или удалить.' },
   matiaParts: { title: 'Части тела', text: 'Матия собрана из частей: голова, тело, руки, ноги. Каждой можно поставить свою картинку, размер и сдвиг.' },
@@ -363,7 +375,19 @@ const en: Record<HelpId, HelpEntry> = {
   varsWindow: { title: 'Variables', text: 'Every variable of the room: per player (each has their own), in the subspace (one for all) and on objects.' },
   achievements: { title: 'Achievements', text: 'This room\'s achievements. The step «Give an achievement» puts one in the player\'s profile, and the chat tells everyone.' },
   windowLook: { title: 'Look of windows', text: 'How the menus and questions the rules show look: like the profile, like the room, or a look of their own.' },
-  subspaceTabs: { title: 'Subspaces', text: '«Mine» are the subspaces you made. «Shared» are those where you were made an editor or crew. «Open» are subspaces of other people that anyone can enter.' },
+  subspacesMenu: {
+    title: 'Subspaces',
+    text: 'Every room you can go to. Press a card to choose it and «Play» to go in. A double press on the card or Enter works too. «Total» and «Online» under the title count the whole site. «Recent» are the last rooms you entered from here.',
+  },
+  subspaceFind: {
+    title: 'Search',
+    text: "Looks through the name, the @id and the owner's nick, in all tabs at once. An @id that is in no list gives «Enter @...»: that is how you get into rooms open by @id only. «/» puts the cursor here, Enter goes into the chosen room, Esc clears.",
+  },
+  subspaceTabs: { title: 'Tabs', text: '«All» is every list at once. «Mine» are the subspaces you made. «Shared with me» are those where you are a co-editor or on the whitelist. «Public» are subspaces of other people that anyone can enter.' },
+  subspaceView: {
+    title: 'Cards',
+    text: 'The grid is how many cards a row holds: 4 big, 5 medium or 6 small. On a card the eye is how many different guests came, the cube how many objects the room has, the green dot how many people are there now. On the right is the worth: how many guests left a drawing in the guestbook. The orders put first the rooms where these numbers are bigger.',
+  },
   myMatias: { title: 'My Matias', text: 'Your characters. You choose who to go as, and in a game you can change her through «Your Matia» or M. A Matia can be changed, downloaded as a file or deleted.' },
   matiaParts: { title: 'Body parts', text: 'A Matia is made of parts: head, body, arms, legs. Each can have its own picture, size and offset.' },
   partOffset: { title: 'Offset', text: 'Moves the picture of the part relative to its joint. Handy when the drawing sits a little crooked.' },

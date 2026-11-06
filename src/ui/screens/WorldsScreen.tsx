@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useApp } from '../../app/App';
 import type { SubspaceSummary } from '../../backend/types';
+import { ServerBackend } from '../../backend/ServerBackend';
 import { HEAVY_ROOM_BYTES, roomWeightMb } from '../../config/heavyRoom';
 import { IS_PAGES } from '../../config/target';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -9,24 +10,75 @@ import { sortSubspaces, type SubspaceSort } from '../../model/ranking';
 import { pickFile } from '../../utils/download';
 import { DropOverlay, useWindowFileDrop } from '../dnd';
 import { useStore } from '../hooks';
-import { Button, Note, Segmented } from '../primitives/controls';
+import { Button, Note } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { UserLink } from '../profile/UserLink';
 import { Icon } from '../icons';
 import { EmptyDoodle } from '../sketch/EmptyDoodle';
+import { penStroke } from '../sketch/handDrawn';
+import { usePresence } from '../motion/usePresence';
 
 type Tab = 'mine' | 'shared' | 'public';
-const TABS: readonly Tab[] = ['mine', 'shared', 'public'];
+/** «Все» is the three lists at once: the search looks through all of them. */
+type Filter = 'all' | Tab;
+const FILTERS: readonly Filter[] = ['all', 'mine', 'shared', 'public'];
 const REFRESH_MS = 15_000;
 /** No order by name or date on purpose. Nobody else plays in the browser-only build, so no "playing now" there. */
 const SORTS: readonly SubspaceSort[] = IS_PAGES ? ['value', 'visits'] : ['value', 'visits', 'online'];
+/** «Всего» and «Онлайн» under the title count the whole site (/api/info), not only what the lists show. */
+type SiteCount = { subspaces: number; online: number | null };
+async function fetchSiteCount(url: string): Promise<SiteCount | null> {
+  try {
+    const res = await fetch(`${url}/api/info`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    const info = (await res.json()) as { subspaces?: unknown; online?: unknown };
+    if (typeof info.subspaces !== 'number') return null;
+    return { subspaces: info.subspaces, online: typeof info.online === 'number' ? info.online : null };
+  } catch {
+    return null;
+  }
+}
+
+/** «Недавние»: the last @ids entered from this menu, kept in this browser only. */
+const RECENT_KEY = 'anti-void.recentSubspaces';
+const RECENT_MAX = 3;
 
 function when(iso: string, lang: 'ru' | 'en'): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+function loadRecent(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function saveRecent(list: string[]): void {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    // A private window: the menu works without it.
+  }
+}
+
+/** The part of a text that matches the search, marked. */
+function highlight(text: string, q: string): ReactNode {
+  if (!q) return text;
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
 }
 
 /** Name + @id form for a new (or imported) subspace, with a live availability check. */
@@ -120,164 +172,516 @@ function CreateDialog(props: { open: boolean; initialName: string; importing: bo
   );
 }
 
+/** A small menu under its button: it closes on a click away from it and on Escape. */
+function usePopup<T extends HTMLElement>() {
+  const [open, setOpen] = useState(false);
+  const presence = usePresence(open);
+  const root = useRef<T>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    addEventListener('pointerdown', away);
+    addEventListener('keydown', esc);
+    return () => {
+      removeEventListener('pointerdown', away);
+      removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  const run = (f: () => void) => () => {
+    setOpen(false);
+    f();
+  };
+  return { open, setOpen, presence, root, run };
+}
+
+/** A choice of a few: a drawn button with a drawn list, like «⋯», not the browser's own dropdown (the order, the grid). */
+function PickMenu<T extends string | number>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; button: ReactNode; className?: string; onChange(v: T): void }) {
+  const { open, setOpen, presence, root, run } = usePopup<HTMLDivElement>();
+  return (
+    <div ref={root} className={`subs-pick ${props.className ?? ''}`}>
+      <Button size="sm" className="subs-pick-btn" aria-label={props.label} title={props.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {props.button}
+        <Icon name="chevron" size={12} className="subs-pick-chev" />
+      </Button>
+      {presence.mounted && (
+        <div className={`card menu-pop sub-more-pop sub-more-down subs-pick-pop ${presence.className}`} role="menu" aria-label={props.label}>
+          {props.options.map((o) => (
+            <Button key={o.value} size="sm" variant="ghost" role="menuitemradio" aria-checked={o.value === props.value} onClick={run(() => props.onChange(o.value))}>
+              {o.label}
+              {o.value === props.value && <Icon name="check" size={13} className="subs-pick-check" />}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How many cards a row holds on a computer: 4 (big) to 6 (small); kept in this browser. A phone always has 2. */
+const COLS_KEY = 'anti-void.subspaceCols';
+const COLS = [4, 5, 6] as const;
+type Cols = (typeof COLS)[number];
+function loadCols(): Cols {
+  try {
+    const n = Number(localStorage.getItem(COLS_KEY));
+    return (COLS as readonly number[]).includes(n) ? (n as Cols) : 4;
+  } catch {
+    return 4;
+  }
+}
+/** The grid button's picture: four little cards, two over two; the number beside it says how many in a row. */
+function ColsGlyph() {
+  return (
+    <svg className="subs-cols-glyph" width={15} height={15} viewBox="0 0 16 16" aria-hidden>
+      {[
+        [1.5, 1.5],
+        [9, 1.5],
+        [1.5, 9],
+        [9, 9],
+      ].map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width={5.5} height={5.5} rx={1.6} />
+      ))}
+    </svg>
+  );
+}
+function saveCols(n: Cols): void {
+  try {
+    localStorage.setItem(COLS_KEY, String(n));
+  } catch {
+    // A private window: the grid stays as it is for this visit.
+  }
+}
+
+/** «⋯» of a subspace: import, export and delete, in a small menu over the card. */
+function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean; onImport(): void; onExport(): void; onDelete(): void }) {
+  const { t } = useI18n();
+  const { open, setOpen, presence, root, run } = usePopup<HTMLSpanElement>();
+  const c = props.current;
+  return (
+    <span ref={root} className="sub-more" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <Button size={props.big ? 'big' : 'sm'} className="btn-icon" aria-label={t('moreActions')} title={t('moreActions')} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="more" size={16} />
+      </Button>
+      {presence.mounted && (
+        <div className={`card menu-pop sub-more-pop ${props.up ? '' : 'sub-more-down'} ${presence.className}`} role="menu">
+          <Button size="sm" variant="ghost" role="menuitem" onClick={run(props.onImport)}>
+            {t('importSubspace')}
+          </Button>
+          <Button size="sm" variant="ghost" role="menuitem" disabled={c.role === 'guest'} onClick={run(props.onExport)}>
+            {t('exportSubspace')}
+          </Button>
+          <Button size="sm" variant="ghost" role="menuitem" className="btn-quiet-danger" disabled={c.role !== 'owner'} onClick={run(props.onDelete)}>
+            {t('deleteSubspace')}
+          </Button>
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** A card that is a control (it holds buttons, so it can't be a <button>): Enter and Space press it. */
+const pressKeys = (press: () => void) => (e: KeyboardEvent) => {
+  if (e.target !== e.currentTarget) return;
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    press();
+  }
+};
+
 /**
- * "Сабспейсы": your permanent subspaces as a list, like worlds in a game launcher — pick one and
- * play, create, import, export, delete. On a server also the ones shared with you and public ones.
+ * "Сабспейсы": every subspace you can go to, as a grid of covers. A search over all lists on top
+ * (name, @id or owner; an @id that is in no list becomes «Войти в @…»), the lists as tabs with «Все»
+ * first, «Создать новый» as the first card. Everything about a subspace is on its card; the chosen one
+ * gets «Играть» and «⋯» in its bottom row. On a phone «Играть» is on a bar under the grid.
  */
 export function WorldsScreen() {
   const app = useApp();
   const { t, lang } = useI18n();
   const lists = useStore(app.subspaces);
+  const backend = useStore(app.backend);
+  const [site, setSite] = useState<SiteCount | null>(null);
   const storedSort = useStore(app.subspaceSort);
   const sort = SORTS.includes(storedSort) ? storedSort : 'value';
   const pendingImport = useStore(app.pendingImport);
-  const [tab, setTab] = useState<Tab>('mine');
+  const [filter, setFilter] = useState<Filter>(IS_PAGES ? 'mine' : 'all');
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<SubspaceSummary | null>(null);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [cols, setCols] = useState<Cols>(loadCols);
+  const search = useRef<HTMLInputElement>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  /** A card chosen from «Недавние»: scrolled into view once it is drawn. */
+  const reveal = useRef<string | null>(null);
 
+  const q = query.trim().replace(/^@+/, '').toLowerCase();
+  // «Все» is the three lists without repeats (your public room is in «Мои» and in «Публичные»).
+  const all = useMemo(() => {
+    const seen = new Map<string, SubspaceSummary>();
+    for (const k of ['mine', 'shared', 'public'] as const) for (const s of lists?.[k] ?? []) if (!seen.has(s.id)) seen.set(s.id, s);
+    return [...seen.values()];
+  }, [lists]);
+  const counts = { all: all.length, mine: lists?.mine.length ?? 0, shared: lists?.shared.length ?? 0, public: lists?.public.length ?? 0 };
   // Sorted here too, so a new order shows at once; the server's answer then brings the best public ones.
-  const sorted = useMemo(() => {
-    const by = (k: Tab) => sortSubspaces(lists?.[k] ?? [], sort);
-    return { mine: by('mine'), shared: by('shared'), public: by('public') };
-  }, [lists, sort]);
-  const rows = sorted[tab];
+  const rows = useMemo(() => {
+    const pool = filter === 'all' ? all : (lists?.[filter] ?? []);
+    const hit = (s: SubspaceSummary) => !q || [s.name, s.handle, s.owner].some((x) => x.toLowerCase().includes(q));
+    return sortSubspaces(pool, sort).filter(hit);
+  }, [all, lists, filter, sort, q]);
+  /** An @id typed in full that no list has: it may still be open to whoever knows it («Войти по @id»). */
+  const goHandle = q && normalizeHandle(q) === q && !all.some((s) => s.handle === q) ? q : null;
+  const online = all.reduce((n, s) => n + s.online, 0);
+  /** «Мои» with nothing in it: no «Создать новый» card there, a button under the drawing instead. */
+  const emptyMine = !!lists && filter === 'mine' && !q && rows.length === 0;
+
   // Keep who's online and who's home fresh while the list is open — not in a hidden tab, which
   // catches up once it is shown again.
   useEffect(() => {
+    const url = backend instanceof ServerBackend ? backend.url : null;
+    const count = () => url && void fetchSiteCount(url).then((c) => c && setSite(c));
+    count();
     const timer = setInterval(() => {
-      if (!document.hidden) void app.refreshSubspaces();
+      if (!document.hidden) {
+        void app.refreshSubspaces();
+        count();
+      }
     }, REFRESH_MS);
     const onVisible = () => {
-      if (!document.hidden) void app.refreshSubspaces();
+      if (!document.hidden) {
+        void app.refreshSubspaces();
+        count();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [app]);
-  const current = rows.find((r) => r.id === selected) ?? null;
-  const empty = !!lists && rows.length === 0;
+  }, [app, backend]);
+  const current = rows.find((r) => r.id === selected) ?? rows[0] ?? null;
   useEffect(() => {
-    if (!current && rows[0]) setSelected(rows[0].id);
-  }, [rows, current]);
+    if (current && current.id !== selected) setSelected(current.id);
+  }, [current, selected]);
+  useEffect(() => {
+    const id = reveal.current;
+    if (!id || !grid.current) return;
+    reveal.current = null;
+    const card = grid.current.querySelector<HTMLElement>(`[data-sub="${CSS.escape(id)}"]`);
+    if (!card) return;
+    const g = grid.current.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    if (c.top < g.top || c.bottom > g.bottom) grid.current.scrollTo({ top: grid.current.scrollTop + c.top - g.top - 8, behavior: 'smooth' });
+  });
+  // «/» puts the cursor into the search, as on many sites (not while typing somewhere else).
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      search.current?.focus();
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
 
-  const play = (s: SubspaceSummary) => app.requestEnter(s.id, null, s.handle ? `@${s.handle}` : s.name);
+  const remember = (handle: string) => {
+    const next = [handle, ...recent.filter((h) => h !== handle)].slice(0, RECENT_MAX);
+    setRecent(next);
+    saveRecent(next);
+  };
+  const play = (s: SubspaceSummary) => {
+    if (s.handle) remember(s.handle);
+    app.requestEnter(s.id, null, s.handle ? `@${s.handle}` : s.name);
+  };
+  const go = (handle: string) => {
+    remember(handle);
+    app.requestEnter(`@${handle}`, null, `@${handle}`);
+  };
+  const pickRecent = (handle: string) => {
+    const s = all.find((r) => r.handle === handle);
+    if (!s) return go(handle);
+    setQuery('');
+    if (filter !== 'all' && !(lists?.[filter] ?? []).some((r) => r.id === s.id)) setFilter('all');
+    setSelected(s.id);
+    reveal.current = s.id;
+  };
   const importFile = async () => {
     const file = await pickFile('.subspace,application/zip');
     if (file) await app.pickImport(file);
   };
   const dropping = useWindowFileDrop({ kinds: ['subspace'], onFiles: ([f]) => void app.pickImport(f!), onReject: () => app.notify('dropWrongKind', undefined, 'error') });
   const accessLabel = (s: SubspaceSummary) => `${t(`access_${s.access}` as MessageKey)}${s.hasPassword ? ` · ${t('withPassword')}` : ''}`;
+  // «⋯» is for your own rooms only: in someone else's there is nothing of yours to export or delete.
+  const more = (s: SubspaceSummary, up: boolean, big = false) =>
+    s.role === 'owner' && (
+    <MoreMenu current={s} up={up} big={big} onImport={() => void importFile()} onExport={() => void app.exportSubspace(s)} onDelete={() => setDeleting(s)} />
+  );
+  const tabUnderline = useMemo(() => penStroke([[2, 3], [98, 3.4]], 'subs-tab'), []);
 
   return (
-    <div className="screen">
+    <div className="screen subs-screen">
       <DropOverlay active={dropping} hint={t('dropWorld')} />
-      <div className="card stack worlds float-in" style={{ width: 'min(680px, 100%)' }}>
-        <div className="row">
+      <div className="card worlds subs float-in">
+        <div className="subs-top">
           <Button size="sm" variant="ghost" onClick={() => app.home()}>
             {t('back')}
           </Button>
-          <h2 className="h2 grow">{t('subspacesTitle')}</h2>
+          <div className="subs-title">
+            <span className="subs-title-row">
+              <h2 className="h2">{t('subspacesTitle')}</h2>
+              <InfoTip id="subspacesMenu" />
+            </span>
+            {lists && (
+              <span className="tiny muted">
+                {IS_PAGES ? t('subspacesSummaryLocal', { count: all.length }) : t('subspacesSummary', { count: site?.subspaces ?? all.length, online: site?.online ?? online })}
+              </span>
+            )}
+          </div>
+          <label className="subs-search">
+            <span aria-hidden>@</span>
+            <input
+              ref={search}
+              value={query}
+              placeholder={t('subspaceSearch')}
+              aria-label={t('subspaceSearch')}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation();
+                  setQuery('');
+                } else if (e.key === 'Enter') {
+                  if (current) play(current);
+                  else if (goHandle) go(goHandle);
+                }
+              }}
+            />
+            {query ? (
+              <button type="button" className="subs-clear" aria-label={t('clearSearch')} title={t('clearSearch')} onClick={() => (setQuery(''), search.current?.focus())}>
+                <Icon name="close" size={12} />
+              </button>
+            ) : (
+              <kbd aria-hidden>/</kbd>
+            )}
+          </label>
+          <InfoTip id="subspaceFind" className="subs-find-tip" />
           <Button size="sm" variant="ghost" onClick={() => void app.refreshSubspaces()}>
             {t('refresh')}
           </Button>
         </div>
-        <div className="row world-bar">
+
+        <div className="subs-bar">
           {!IS_PAGES && (
-            <Segmented<Tab>
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'mine', label: t('tab_mine') },
-                { value: 'shared', label: t('tab_shared') },
-                { value: 'public', label: t('tab_public') },
-              ]}
-            />
+            <div className="subs-tabs" role="group" aria-label={t('subspacesTitle')}>
+              {FILTERS.map((f) => (
+                <button key={f} type="button" className="subs-tab" aria-pressed={f === filter} onClick={() => setFilter(f)}>
+                  {t(`tab_${f}` as MessageKey)} <span className="n">{counts[f]}</span>
+                  {f === filter && (
+                    <svg className="subs-tab-line" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden>
+                      <path d={tabUnderline} />
+                    </svg>
+                  )}
+                </button>
+              ))}
+            </div>
           )}
           {!IS_PAGES && <InfoTip id="subspaceTabs" />}
-          <select className="input world-sort" value={sort} aria-label={t('sortBy')} title={t('sortBy')} onChange={(e) => app.setSubspaceSort(e.target.value as SubspaceSort)}>
-            {SORTS.map((v) => (
-              <option key={v} value={v}>
-                {t(`sort_${v}` as MessageKey)}
-              </option>
-            ))}
-          </select>
+          {recent.length > 0 && !q && (
+            <span className="subs-recent">
+              {t('recentSubspaces')}
+              {recent.map((h) => (
+                <button key={h} type="button" className="chip" onClick={() => pickRecent(h)}>
+                  @{h}
+                </button>
+              ))}
+            </span>
+          )}
+          <PickMenu
+            className="subs-cols"
+            label={t('subspaceGrid')}
+            value={cols}
+            options={COLS.map((n) => ({ value: n, label: t(`subspaceGrid_${n}` as MessageKey) }))}
+            button={
+              <>
+                <ColsGlyph /> {cols}
+              </>
+            }
+            onChange={(n) => (setCols(n), saveCols(n))}
+          />
+          <PickMenu
+            className="subs-sort"
+            label={t('sortBy')}
+            value={sort}
+            options={SORTS.map((v) => ({ value: v, label: t(`sort_${v}` as MessageKey) }))}
+            button={t(`sort_${sort}` as MessageKey)}
+            onChange={(v) => app.setSubspaceSort(v)}
+          />
+          <InfoTip id="subspaceView" />
         </div>
 
-        <div className="world-list scroll">
-          {!lists && <span className="small muted">{t('loading')}</span>}
-          {empty && <EmptyDoodle kind="room">{t(`empty_${tab}` as MessageKey)}</EmptyDoodle>}
-          {/* All three lists stay built, the other two hidden: building a list's rows (and their drawn
-              outlines) anew on every switch stalled the tabs' plate on its way over. */}
-          {TABS.map((list) => (
-            <div key={list} style={{ display: list === tab ? 'contents' : 'none' }}>
-              {sorted[list].map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="world-row"
-                  aria-pressed={s.id === selected}
-                  onClick={() => setSelected(s.id)}
-                  onDoubleClick={() => play(s)}
+        <div ref={grid} className="subs-grid scroll" data-cols={cols} style={{ ['--subs-cols' as string]: cols }}>
+          {!lists && <span className="small muted subs-loading">{t('loading')}</span>}
+          {lists && filter !== 'shared' && !emptyMine && (
+            <div className="sub-card sub-new" role="button" tabIndex={0} onClick={() => setCreating(true)} onKeyDown={pressKeys(() => setCreating(true))}>
+              <span className="sub-name">{t('createNewSubspace')}</span>
+              <span className="sub-cover sub-cover-new">
+                <Icon name="plus" size={30} />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void importFile();
+                  }}
                 >
-                  <WorldIcon name={s.name} cover={s.cover ?? null} />
-                  <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
-                    <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
-                      <strong className="ellipsis" style={{ fontWeight: 600 }}>
-                        {s.name}
-                      </strong>
-                      <span className="mono tiny muted">@{s.handle}</span>
-                      {s.owner && list !== 'mine' && <UserLink username={s.owner} nested />}
-                    </span>
-                    <span className="tiny muted">
-                      {[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
-                    </span>
+                  {t('importSubspace')}
+                </Button>
+              </span>
+            </div>
+          )}
+          {goHandle && (
+            <div className="sub-card sub-new sub-go" role="button" tabIndex={0} onClick={() => go(goHandle)} onKeyDown={pressKeys(() => go(goHandle))}>
+              <span className="sub-name">{t('enterHandleCard', { handle: goHandle })}</span>
+              <span className="sub-cover sub-cover-new">
+                <Icon name="right" size={30} />
+              </span>
+              <span className="sub-meta sub-hint">{t('enterHandleHint')}</span>
+            </div>
+          )}
+          {rows.map((s) => {
+            const on = s.id === current?.id;
+            const stats = (
+              <span className="sub-stats">
+                <span title={t('visitsCount', { count: s.visits })}>
+                  <Icon name="eye" size={13} /> {s.visits}
+                </span>
+                <span title={t('objectsCount', { count: s.objectCount })}>
+                  <Icon name="cube" size={13} /> {s.objectCount}
+                </span>
+              </span>
+            );
+            return (
+              <div
+                key={s.id}
+                data-sub={s.id}
+                className="sub-card"
+                role="button"
+                tabIndex={0}
+                aria-pressed={on}
+                onClick={() => setSelected(s.id)}
+                onDoubleClick={() => play(s)}
+                onKeyDown={pressKeys(() => (on ? play(s) : setSelected(s.id)))}
+              >
+                <span className="sub-name ellipsis">{highlight(s.name, q)}</span>
+                <span className="sub-cover">
+                  <Cover name={s.name} cover={s.cover ?? null} />
+                  <span className="sub-tags">
+                    {s.online > 0 && (
+                      <span className="chip tiny online-mark" title={t('onlineNowHint', { count: s.online })} aria-label={t('onlineNow', { count: s.online })}>
+                        <span className="dot" data-status="online" /> {s.online}
+                      </span>
+                    )}
+                    {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
+                      <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
+                        {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
+                      </span>
+                    )}
+                    {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
+                    {s.role === 'owner' && filter !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
+                    {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+                    {on && <span className="chip tiny sub-tag-stats">{stats}</span>}
                   </span>
-                  {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
-                    <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
-                      {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
-                    </span>
+                </span>
+                <span className="sub-meta ellipsis">
+                  <span className="mono">@{highlight(s.handle, q)}</span>
+                  {s.owner && (
+                    <>
+                      {' · '}
+                      <UserLink username={s.owner} nested />
+                    </>
                   )}
-                  {s.online > 0 && (
-                    <span className="chip tiny online-mark" title={t('onlineNowHint', { count: s.online })} aria-label={t('onlineNow', { count: s.online })}>
-                      <span className="dot" data-status="online" /> {s.online}
-                    </span>
+                </span>
+                <span className="sub-meta ellipsis">
+                  {accessLabel(s)} · {when(s.modifiedAt, lang)}
+                </span>
+                <span className="sub-foot">
+                  {on ? (
+                    <>
+                      <span className="sub-play-row">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="sub-play"
+                          aria-label={t('play')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            play(s);
+                          }}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                        >
+                          <Icon name="play" size={12} /> <span className="sub-play-label">{t('play')}</span>
+                        </Button>
+                        {more(s, true)}
+                      </span>
+                      <span className="sub-phone-stats">{stats}</span>
+                    </>
+                  ) : (
+                    stats
                   )}
-                  {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
-                  {s.role === 'owner' && list !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
-                  {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+                  <span className="grow" />
                   {/* «Ценность» is always the rightmost mark. */}
                   <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
                     <Icon name="drawing" size={13} /> {s.drawings}
                   </span>
-                </button>
-              ))}
+                </span>
+              </div>
+            );
+          })}
+          {/* No rooms of your own yet: the drawing, a line and the two ways to get one, instead of a card. */}
+          {emptyMine && (
+            <div className="subs-empty">
+              <EmptyDoodle kind="room">{t('empty_mine')}</EmptyDoodle>
+              <span className="subs-empty-actions">
+                <Button variant="primary" onClick={() => setCreating(true)}>
+                  <Icon name="plus" size={14} /> {t('createNewSubspace')}
+                </Button>
+                <Button variant="ghost" onClick={() => void importFile()}>
+                  {t('importSubspace')}
+                </Button>
+              </span>
             </div>
-          ))}
+          )}
+          {lists && rows.length === 0 && !goHandle && !emptyMine && (q ? <span className="small muted subs-none">{t('subspaceSearchEmpty')}</span> : <EmptyDoodle kind="room">{t(`empty_${filter}` as MessageKey)}</EmptyDoodle>)}
         </div>
 
-        {/* With nothing to play, the next step is to make one: «Создать новый» takes the ink. */}
-        <div className="world-actions">
-          <Button variant={empty ? undefined : 'primary'} size="big" disabled={!current} onClick={() => current && play(current)}>
-            {t('play')}
-          </Button>
-          <Button variant={empty ? 'primary' : undefined} size="big" onClick={() => setCreating(true)}>
-            {t('createNewSubspace')}
-          </Button>
+        {/* A phone: the cards are small, «Играть» is a bar under them. */}
+        {(current || goHandle) && (
+        <div className="subs-phone-bar">
+          {current ? (
+            <>
+              <span className="subs-phone-name">
+                <strong className="ellipsis">{current.name}</strong>
+                <span className="tiny muted ellipsis">
+                  @{current.handle} · {t('visitsCount', { count: current.visits })}
+                </span>
+              </span>
+              <Button variant="primary" size="big" onClick={() => play(current)}>
+                {t('play')}
+              </Button>
+              {more(current, true, true)}
+            </>
+          ) : goHandle ? (
+            <Button variant="primary" size="big" onClick={() => go(goHandle)}>
+              {t('enterHandleCard', { handle: goHandle })}
+            </Button>
+          ) : null}
         </div>
-        <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <Button size="sm" variant="ghost" onClick={() => void importFile()}>
-            {t('importSubspace')}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={!current || current.role === 'guest'} onClick={() => current && void app.exportSubspace(current)}>
-            {t('exportSubspace')}
-          </Button>
-          <Button size="sm" variant="ghost" className="btn-quiet-danger" disabled={!current || current.role !== 'owner'} onClick={() => setDeleting(current)}>
-            {t('deleteSubspace')}
-          </Button>
-        </div>
+        )}
       </div>
 
       <CreateDialog
@@ -317,6 +721,13 @@ export function WorldsScreen() {
       </Dialog>
     </div>
   );
+}
+
+/** A subspace's cover on its card, or the first letter of its name on lavender. */
+function Cover(props: { name: string; cover: string | null }) {
+  const app = useApp();
+  const url = useAssetUrl(app.persistence.assets, props.cover);
+  return url ? <img className="sub-cover-img" src={url} alt="" draggable={false} /> : <span className="sub-cover-letter">{props.name.slice(0, 1).toUpperCase()}</span>;
 }
 
 /** A subspace's cover in the list, or the first letter of its name. */

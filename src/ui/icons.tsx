@@ -5,6 +5,16 @@
  */
 const PATHS = {
   close: <path d="M4 4l8 8M12 4l-8 8" />,
+  plus: <path d="M8 3v10M3 8h10" />,
+  more: (
+    <>
+      <circle cx="3.5" cy="8" r=".55" />
+      <circle cx="8" cy="8" r=".55" />
+      <circle cx="12.5" cy="8" r=".55" />
+    </>
+  ),
+  // Objects in a room: a box (the subspace cards' count).
+  cube: <path d="M8 2.4l5.2 2.6v6L8 13.6 2.8 11V5zM2.8 5L8 7.6 13.2 5M8 7.6v6" />,
   // The pencil's box is (4..12.5, 3.5..12): moved a quarter unit so its middle is the middle of the grid, as it sits in round signs.
   edit: (
     <g transform="translate(-.25 .25)">

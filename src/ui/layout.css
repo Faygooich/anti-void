@@ -2084,6 +2084,521 @@ textarea.input.input-compact.ach-desc {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+
+/* ── «Сабспейсы»: a grid of covers, everything about a subspace on its card ── */
+/* A tenth smaller than the screen allows, so the room around it still shows. */
+.card.subs {
+  width: min(1072px, 100%);
+  height: min(calc((100dvh - 48px) / 1.1), 890px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px 14px;
+}
+.subs-top {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+.subs-title {
+  display: grid;
+  line-height: 1.15;
+}
+.subs-title .h2 {
+  font-size: 24px;
+}
+.subs-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.subs-title .tiny {
+  font-variant-numeric: tabular-nums;
+}
+.subs-search {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  /* The [/] and the cross stand clear of the round end, as far in as the @ on the left. */
+  padding: 0 14px 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  transition: border-color var(--dur-soft) var(--ease-soft);
+}
+.subs-search:focus-within {
+  border-color: var(--ink);
+}
+.subs-search > span {
+  color: var(--muted);
+  font-size: var(--text-lg);
+}
+.subs-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: 8px 0;
+  color: inherit;
+}
+.subs-search input::placeholder {
+  color: var(--ink-off);
+}
+.subs-search kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  padding: 0 5px;
+  line-height: 1.5;
+}
+.subs-clear {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.subs-clear:hover {
+  background: var(--surface-sunk);
+  color: var(--ink);
+}
+.subs-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+}
+/* The lists as words with their count; the chosen one is underlined by hand. */
+.subs-tabs {
+  display: flex;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+}
+.subs-tab {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 3px 6px 6px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.subs-tab .n {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.subs-tab:hover,
+.subs-tab[aria-pressed='true'] {
+  color: var(--ink);
+}
+.subs-tab[aria-pressed='true'] {
+  font-weight: 500;
+}
+.subs-tab-line {
+  position: absolute;
+  left: 4px;
+  bottom: 0;
+  width: calc(100% - 8px);
+  height: 6px;
+  overflow: visible;
+}
+.subs-tab-line path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.subs-recent {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.subs-recent .chip {
+  padding: 2px 10px;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+/* The order: a drawn button and a drawn list under it (SortMenu), over the cards. */
+.subs-bar {
+  position: relative;
+  z-index: 3;
+}
+.subs-pick {
+  position: relative;
+}
+/* The grid and the order stand at the right end of the line, the grid first. */
+.subs-cols {
+  margin-left: auto;
+}
+.subs-recent ~ .subs-cols {
+  margin-left: 0;
+}
+.subs-pick-btn {
+  gap: 6px;
+  padding-inline: 14px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.subs-cols-glyph {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.subs-pick-chev {
+  transform: rotate(90deg);
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.subs-pick-btn[aria-expanded='true'] .subs-pick-chev {
+  transform: rotate(-90deg);
+}
+.menu-pop.sub-more-pop.subs-pick-pop {
+  left: auto;
+  right: 0;
+  width: 200px;
+}
+.subs-pick-check {
+  margin-left: auto;
+}
+/* Nothing but the drawing in the grid (an empty «Мои» or «Доступные мне»): it stands in the middle. */
+.subs-grid:not(:has(> .sub-card)) {
+  align-content: center;
+}
+/* «Мои» with nothing: the drawing, its line and the buttons, in the middle of the grid. */
+.subs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 40px 16px;
+}
+.subs-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+/* Room on the right for the drawn scrollbar (inkScroll.ts), as in the lists of a window. */
+.subs-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* --subs-cols cards in a row (4 to 6, the grid button), fewer when the window is too narrow for them. */
+  grid-template-columns: repeat(auto-fill, minmax(max(150px, calc((100% - (var(--subs-cols, 4) - 1) * 12px) / var(--subs-cols, 4))), 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 4px 16px 4px 4px;
+  margin: 0 -14px 0 -4px;
+}
+/* Smaller cards: a smaller name, and at 6 in a row «Играть» is its triangle only. */
+@media (min-width: 641px) {
+  .subs-grid[data-cols='5'] .sub-name,
+  .subs-grid[data-cols='6'] .sub-name {
+    font-size: 18px;
+  }
+  .subs-grid[data-cols='6'] .sub-card {
+    padding: 8px;
+  }
+  /* A lower cover: the letter steps down from under the chips on it. */
+  .subs-grid[data-cols='5'] .sub-cover-letter {
+    padding-top: 16px;
+    font-size: 24px;
+  }
+  .subs-grid[data-cols='6'] .sub-cover-letter {
+    padding-top: 26px;
+    font-size: 22px;
+  }
+  .subs-grid[data-cols='6'] .sub-play {
+    width: 34px;
+    padding: 0;
+  }
+  .subs-grid[data-cols='6'] .sub-play-label {
+    display: none;
+  }
+}
+.subs-grid > :not(.sub-card) {
+  grid-column: 1 / -1;
+}
+.subs-loading,
+.subs-none {
+  padding: 24px;
+  text-align: center;
+}
+.sub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px;
+  text-align: left;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface-solid);
+  cursor: pointer;
+}
+.sub-card[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+/* Its «⋯» menu reaches over the next card: the card with the open menu is lifted above the others. */
+.sub-card:has(.sub-more-pop),
+.subs-phone-bar:has(.sub-more-pop) {
+  z-index: 5;
+}
+.sub-card mark {
+  background: var(--accent-soft);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+/* The name, the lines and the counts all start at the cover's left edge. */
+.sub-name {
+  font-family: var(--font-heading);
+  font-size: var(--heading-sm);
+  line-height: 1.2;
+  padding: 0 0 4px;
+}
+.sub-cover {
+  position: relative;
+  flex: none;
+  display: block;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--accent-soft);
+}
+.sub-cover-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sub-cover-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-heading);
+  font-size: 28px;
+  color: var(--accent-ink);
+}
+/* «в игре», «ваш» and the like sit on the cover, so the bottom row is free for «Играть». */
+.sub-tags {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sub-tags .chip {
+  background: var(--surface-solid);
+}
+.sub-meta {
+  padding: 0;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.sub-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding-top: 6px;
+}
+.sub-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.sub-stats > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sub-stats .icon {
+  color: var(--muted);
+}
+.sub-play-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sub-play {
+  gap: 6px;
+  padding-inline: 11px 14px;
+}
+.sub-phone-stats {
+  display: none;
+}
+/* «Создать новый» (and «Войти в @…»): the plus fills the card's height, no gap under it; the card's own
+   dashed line is its only frame. */
+.sub-new .sub-hint {
+  white-space: normal;
+}
+.sub-cover-new {
+  flex: 1 1 auto;
+  aspect-ratio: auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: visible;
+  background: transparent;
+  color: var(--ink-soft);
+}
+.sub-cover-new .btn {
+  font-size: var(--text-xs);
+}
+.sub-more {
+  position: relative;
+  display: inline-flex;
+}
+.sub-more > .btn {
+  width: 30px;
+  padding: 0;
+}
+.sub-more > .btn-big {
+  width: 56px;
+}
+.menu-pop.sub-more-pop {
+  left: 0;
+  right: auto;
+  width: 210px;
+  z-index: 6;
+  background: var(--surface-solid);
+}
+.menu-pop.sub-more-pop.sub-more-down {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+.sub-more-pop .btn {
+  justify-content: flex-start;
+}
+.subs-phone-bar {
+  display: none;
+}
+@media (max-width: 640px) {
+  /* A phone always has two cards in a row: no grid button; the order takes the line's end. The search
+     has a line of its own there, its «i» would be alone on the next: the placeholder says enough. */
+  .subs-cols,
+  .subs-find-tip {
+    display: none;
+  }
+  .subs-sort {
+    margin-left: auto;
+  }
+  .subs-recent ~ .subs-cols + .subs-sort {
+    margin-left: 0;
+  }
+  .subs-screen {
+    padding: 0;
+  }
+  .card.subs {
+    width: 100%;
+    height: 100dvh;
+    padding: 16px 14px 12px;
+    border-radius: 0;
+  }
+  .subs-top .subs-search {
+    order: 5;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .subs-title .tiny,
+  .subs-recent {
+    display: none;
+  }
+  .subs-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 2px 14px 2px 2px;
+    margin: 0 -12px 0 0;
+  }
+  .sub-card {
+    padding: 8px;
+  }
+  .sub-name {
+    font-size: var(--text-md);
+  }
+  .sub-card .sub-meta,
+  .sub-tag-stats,
+  .sub-play-row {
+    display: none;
+  }
+  .sub-phone-stats {
+    display: inline-flex;
+  }
+  .sub-foot {
+    min-height: 30px;
+    padding-top: 4px;
+  }
+  .sub-cover-new {
+    min-height: 90px;
+    gap: 2px;
+  }
+  .sub-cover-new > .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .subs-phone-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: 22px;
+    background: var(--surface-solid);
+  }
+  .subs-phone-name {
+    display: grid;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .subs-phone-name strong {
+    font-family: var(--font-heading);
+    font-weight: 400;
+    font-size: var(--heading-sm);
+  }
+  .subs-phone-bar > .btn-primary {
+    flex: 1;
+  }
+  .subs-phone-bar .menu-pop.sub-more-pop {
+    left: auto;
+    right: 0;
+  }
+}
 .ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;

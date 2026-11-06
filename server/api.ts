@@ -214,7 +214,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── info ──
     if (parts[0] === 'info' && method === 'GET') {
       const stats = db.stats();
-      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, ...stats });
+      // online: accounts inside any subspace now (the subspace menu shows it next to the count of all subspaces).
+      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, online: rooms.playersOnline, ...stats });
     }
 
     // ── auth ──

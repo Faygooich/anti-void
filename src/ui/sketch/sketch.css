@@ -152,10 +152,10 @@ html.sketchy {
 }
 
 /* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
-.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
+.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .sub-card, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
   --sk-stroke: var(--sk-stroke-hover);
 }
-.sketchy :is(.part-pill, .profile-card, .world-row, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
@@ -682,7 +682,7 @@ html.sketchy {
 
 /* ── pills, rows and lists ────────────────────────────────────── */
 /* The chosen one is lavender: its text goes back to ink (the old one was light on ink). */
-.sketchy :is(.part-pill, .profile-card, .world-row, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
   color: var(--ink);
 }
 .sketchy .card-plain {
@@ -693,6 +693,50 @@ html.sketchy {
 }
 .sketchy .world-row {
   --sk-r: 18px;
+}
+/* «Сабспейсы»: a card per subspace. «Создать новый» is sketched, not inked: its line is pencil dashes,
+   the same as a button that cannot be pressed yet. */
+.sketchy .sub-card {
+  --sk-r: 16px;
+  /* Its own line: on a phone the window round it has none, and the cards would lose theirs with it. */
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .sub-new {
+  --sk-fill: var(--surface-solid);
+}
+.sketchy .sub-new[data-sk='1']::after {
+  -webkit-mask-image: var(--sk-dash-mask);
+  mask-image: var(--sk-dash-mask);
+}
+.sketchy .sub-tags .chip {
+  --sk-fill: var(--surface-solid);
+}
+.sketchy .subs-phone-bar {
+  --sk-r: 22px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+/* The «⋯» menu is paper of its own, not the lavender of the chosen card it opens from. */
+.sketchy .sub-more-pop {
+  --sk-r: 16px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+/* The search is drawn like the cards under it; the pen goes darker while you type. */
+.sketchy .subs-search {
+  --sk-r: 22px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .subs-search:focus-within {
+  --sk-stroke: var(--ink);
+}
+@media (max-width: 640px) {
+  .sketchy .card.subs {
+    --sk-r: 0px;
+    --sk-stroke: transparent;
+  }
 }
 .sketchy .profile-card {
   --sk-r: 18px;
