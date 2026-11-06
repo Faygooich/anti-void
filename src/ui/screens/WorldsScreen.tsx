@@ -235,22 +235,23 @@ export function WorldsScreen() {
                       {[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}
                     </span>
                   </span>
-                  <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
-                    <Icon name="drawing" size={13} /> {s.drawings}
-                  </span>
                   {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
                     <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
                       {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
                     </span>
                   )}
                   {s.online > 0 && (
-                    <span className="chip tiny" title={t('onlineNowHint', { count: s.online })}>
-                      <span className="dot" data-status="online" /> {t('onlineNow', { count: s.online })}
+                    <span className="chip tiny online-mark" title={t('onlineNowHint', { count: s.online })} aria-label={t('onlineNow', { count: s.online })}>
+                      <span className="dot" data-status="online" /> {s.online}
                     </span>
                   )}
                   {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
                   {s.role === 'owner' && list !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
                   {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+                  {/* «Ценность» is always the rightmost mark. */}
+                  <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
+                    <Icon name="drawing" size={13} /> {s.drawings}
+                  </span>
                 </button>
               ))}
             </div>
