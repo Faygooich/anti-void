@@ -1,0 +1,85 @@
+/* The staff's Ctrl+K console. Bare on purpose: none of the paper-and-ink of the game's windows. */
+.admin-console {
+  position: fixed;
+  left: 50%;
+  top: 8vh;
+  transform: translateX(-50%);
+  z-index: 10000;
+  width: min(860px, calc(100vw - 16px));
+  height: min(460px, 70vh);
+  display: flex;
+  flex-direction: column;
+  background: #0c0c0c;
+  color: #c8c8c8;
+  border: 1px solid #444;
+  font: 13px/1.4 ui-monospace, Consolas, 'Cascadia Mono', Menlo, monospace;
+  pointer-events: auto;
+  /* Pulled by the bottom right corner; the size is kept (see AdminConsole). */
+  resize: both;
+  overflow: hidden;
+  min-width: 360px;
+  min-height: 180px;
+  max-width: 100vw;
+  max-height: 100vh;
+}
+.admin-console-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 2px 10px;
+  background: #1c1c1c;
+  color: #888;
+  font-size: 11px;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.admin-console-bar .grow {
+  flex: 1;
+}
+.admin-console-bar button {
+  all: unset;
+  cursor: pointer;
+  padding: 0 6px;
+  color: #aaa;
+  font-size: 15px;
+}
+.admin-console-bar button:hover {
+  color: #fff;
+}
+.admin-console-out {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.admin-console-out .t-cmd {
+  color: #fff;
+}
+.admin-console-out .t-ok {
+  color: #7fd17f;
+}
+.admin-console-out .t-err {
+  color: #f07070;
+}
+.admin-console-out .t-dim {
+  color: #808080;
+}
+.admin-console-in {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid #333;
+}
+.admin-console-in input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  color: #fff;
+  caret-color: #fff;
+}
+.admin-console-in input::placeholder {
+  color: #555;
+}

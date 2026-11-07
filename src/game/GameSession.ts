@@ -39,7 +39,7 @@ import { Cubelets } from './lowerspace/Cubelets';
 import { LowerSound } from './lowerspace/LowerSound';
 import type { LowerStay } from '../network/RoomClient';
 import { BONE_ORDER } from '../model/skeleton';
-import { ADMIN_COMMANDS, parseCommand, type AdminCommand, type AdminMode } from './admin/commands';
+import { parseCommand, type AdminMode } from './admin/commands';
 import { GameStores, type AdminNote, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
 import type { KeyAction } from './input/keybinds';
@@ -130,8 +130,6 @@ export class GameSession {
   readonly cereteel: CereteelResident;
   /** His visits going on now (a click on him catches him). */
   private readonly dropIns = new Set<DropIn>();
-  /** The admin's /badge: a badge given or taken through the admin's REST API (set by the game screen); false: nothing changed. */
-  badgeApi: ((id: string, username: string, on: boolean) => Promise<boolean>) | null = null;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
@@ -1922,9 +1920,65 @@ export class GameSession {
   sendChat(text: string): void {
     const t = text.trim();
     if (this.hushCommands && t.startsWith('/')) return;
-    const command = this.admin ? parseCommand(t) : null;
-    if (command) this.command(command);
+    // The admin's commands live in the Ctrl+K console now; a "/" line here only points there.
+    if (this.admin && parseCommand(t)) this.note('adminMoved');
     else if (t) this.session.client.sendChat(t);
+  }
+
+  /** Whether the admin's in-room powers work here (the site admin, not in the streamer mode). */
+  get adminPowers(): boolean {
+    return this.admin;
+  }
+
+  /** The Ctrl+K console's in-room commands. Each returns false when the powers are off here. */
+  adminToggleMode(mode: AdminMode): boolean | null {
+    if (!this.admin) return null;
+    const on = !this.hasMode(mode);
+    const modes = this.stores.adminModes.get().filter((m) => m !== mode);
+    this.setModes(on ? [...modes, mode] : modes);
+    return on;
+  }
+
+  adminModesNow(): readonly AdminMode[] {
+    return this.stores.adminModes.get();
+  }
+
+  adminSize(scale: number): boolean {
+    if (!this.admin) return false;
+    this.setSize(scale);
+    return true;
+  }
+
+  /** Invisible / visible again; the new state, null without the powers. */
+  adminToggleHidden(): boolean | null {
+    if (!this.admin) return null;
+    const on = !this.session.client.hidden.get();
+    this.session.client.setHidden(on);
+    return on;
+  }
+
+  adminSay(text: string, all: boolean): boolean {
+    if (!this.admin) return false;
+    this.session.client.announce(text, all);
+    return true;
+  }
+
+  adminSummon(): boolean {
+    if (!this.admin) return false;
+    this.session.client.summonCereteel();
+    return true;
+  }
+
+  /** Where the local Матия stands (the console's `pos`, tooling). */
+  selfPosition(): { x: number; y: number; z: number } {
+    return { x: this.player.x, y: this.player.y, z: this.player.z };
+  }
+
+  /** /goto and /pull: the server answers in the chat (who goes where, or why not). */
+  adminTravel(kind: 'goto' | 'pull', username: string): boolean {
+    if (!this.admin) return false;
+    this.session.client.adminTravel(kind, username);
+    return true;
   }
 
   /** Whether this Матия belongs to the site admin (the account says so; the server checks again). */
@@ -1960,46 +2014,6 @@ export class GameSession {
 
   private note(kind: AdminNote, text = ''): void {
     this.system(kind, text);
-  }
-
-  private command(c: AdminCommand): void {
-    switch (c.kind) {
-      case 'help':
-        for (const name of ADMIN_COMMANDS) if (name !== 'help') this.note('adminHelp', name);
-        return;
-      case 'mode': {
-        const on = !this.hasMode(c.mode);
-        const modes = this.stores.adminModes.get().filter((m) => m !== c.mode);
-        this.setModes(on ? [...modes, c.mode] : modes);
-        this.note(on ? 'adminOn' : 'adminOff', c.mode);
-        return;
-      }
-      case 'usage':
-        return this.note('adminUsage', c.name);
-      case 'unknown':
-        return this.note('adminUnknown', c.name);
-      case 'hide':
-        return this.session.client.setHidden(!this.session.client.hidden.get());
-      case 'size':
-        this.setSize(c.scale);
-        return this.note('adminSize', String(c.scale));
-      case 'say':
-        return this.session.client.announce(c.text, c.all);
-      case 'summon':
-        return this.session.client.summonCereteel();
-      case 'badge': {
-        const what = `${c.id} · @${c.username}`;
-        if (!this.badgeApi) return this.note('badgeErr', what);
-        void this.badgeApi(c.id, c.username, c.on).then(
-          (changed) => this.note(changed ? (c.on ? 'badgeGiven' : 'badgeTaken') : 'badgeSame', what),
-          () => this.note('badgeErr', what),
-        );
-        return;
-      }
-      case 'goto':
-      case 'pull':
-        return this.session.client.adminTravel(c.kind, c.username);
-    }
   }
 
   setSelfUsername(username: string): void {

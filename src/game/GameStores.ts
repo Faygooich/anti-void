@@ -92,7 +92,8 @@ export type AdminNote =
   | 'badgeGiven'
   | 'badgeTaken'
   | 'badgeSame'
-  | 'badgeErr';
+  | 'badgeErr'
+  | 'adminMoved';
 
 const MUTES_KEY = 'anti-void.chatMutes';
 

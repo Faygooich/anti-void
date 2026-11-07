@@ -26,6 +26,7 @@ import { TutorialStage } from '../ui/tutorial/TutorialStage';
 import { HeavyRoomDialog } from '../ui/screens/game/HeavyRoomDialog';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 import { EnterLoading } from '../ui/screens/EnterLoading';
+import { AdminConsole } from '../ui/admin/AdminConsole';
 
 const ControllerCtx = createContext<AppController | null>(null);
 
@@ -130,6 +131,7 @@ export function App() {
             <RoomPeekDialog />
             <TutorialStage />
             <EnterLoading />
+            <AdminConsole />
             {/* ?guide: the tutorial's guide over any screen, with a test panel (local build only). */}
             {import.meta.env.DEV && new URLSearchParams(location.search).has('guide') && <GuideDemo />}
           </ControllerCtx.Provider>
