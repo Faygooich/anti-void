@@ -52,7 +52,7 @@ export interface SceneKit {
 export const byText = (selector: string, text: string) => () => [...document.querySelectorAll(selector)].find((e) => e.textContent?.includes(text)) ?? null;
 /** «Играть» of the subspace menu: on the chosen card, or on the bar under the grid on a phone. */
 const playButton = () =>
-  [...document.querySelectorAll<HTMLElement>('.sub-card[aria-pressed="true"] .sub-play, .subs-phone-bar > .btn-primary')].find((b) => b.offsetParent) ?? document.querySelector('.subs-grid');
+  [...document.querySelectorAll<HTMLElement>('.subs-grid [aria-pressed="true"] .sub-play, .subs-phone-bar > .btn-primary')].find((b) => b.offsetParent) ?? document.querySelector('.subs-grid');
 
 /**
  * 1. The entrance. The light goes out, a spotlight comes on over an empty floor, Церетэл comes out
@@ -242,7 +242,8 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
   const pub = byText('.subs-tabs .subs-tab', t('tab_public'));
   await k.until(() => !!pub());
   k.point(pub);
-  k.fenceTo('.subs-tabs, .subs-grid, .subs-phone-bar', '.sub-new, .sub-more, .at-link');
+  // Cards or «Список» rows alike; «Создать новый» is a card, a row or the buttons of an empty «Мои».
+  k.fenceTo('.subs-tabs, .subs-grid, .subs-phone-bar', '.sub-new, .subs-empty .btn, .sub-more, .at-link');
   await g.ctrl.goTo(document.querySelector('.subs .h2'), 0.9, 'poof');
   const inRoom = () => app.screen.get().name === 'game';
   const said = k.sayUntil('social1', inRoom);
@@ -407,7 +408,11 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
   const inRoom = () => app.screen.get().name === 'game' && !!app.game;
   await g.ctrl.goTo(document.querySelector('.subs .h2'), 0.9, 'poof');
   if (own) {
-    k.point(playButton);
+    // The menu opens on «Все», where the first room is most likely someone else's: «Мои» first, then
+    // «Играть» of the chosen one of theirs (or «Создать новый», there too).
+    const mine = byText('.subs-tabs .subs-tab', t('tab_mine'));
+    const onMine = () => !mine() || mine()?.getAttribute('aria-pressed') === 'true';
+    k.point(() => (onMine() ? playButton() : mine()));
     k.fenceTo('.subs-tabs, .subs-grid, .subs-phone-bar, [role="dialog"]', '.sub-more, .at-link');
     await k.sayUntil('world2b', inRoom);
   } else {

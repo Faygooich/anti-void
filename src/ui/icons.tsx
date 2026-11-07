@@ -86,6 +86,13 @@ const PATHS = {
       <path d="M9.5 4.5l2 2" />
     </>
   ),
+  // A magnifier: the search of «Мои Матии».
+  search: (
+    <>
+      <circle cx="7" cy="7" r="4.4" />
+      <path d="m10.3 10.3 3.4 3.4" />
+    </>
+  ),
   eye: (
     <>
       <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" />

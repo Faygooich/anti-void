@@ -43,6 +43,13 @@ export interface HomeMatiaOptions {
   newsTarget?: () => DOMRect | null;
   /** A guest was clicked: make it the active Матия. */
   onChoose?: (id: string) => void;
+  /**
+   * «В рамке»: the showcase of «Мои Матии». The same Матия to poke, stroke, stretch, pick up and throw,
+   * but inside the box (its floor, its walls): no outings, no guests, no sitting, sleeping or leaving,
+   * no drop from the top; another Матия is redrawn in place instead of walking in. Left alone she goes
+   * round DEMO, now and then one of her gestures while she stands.
+   */
+  boxed?: boolean;
 }
 
 type Gait = LeaveHow | ComeHow;
@@ -53,7 +60,9 @@ type Step =
   | { kind: 'call'; fn: () => void }
   | { kind: 'fade'; what: 'sink' | 'thin'; to: 0 | 1; s: number }
   | { kind: 'jump'; to: THREE.Vector3; land: Landing }
-  | { kind: 'glide'; to: THREE.Vector3; land: Landing; speed?: number };
+  | { kind: 'glide'; to: THREE.Vector3; land: Landing; speed?: number }
+  /** «В рамке»: walking (or running) on the spot for `s` seconds, turning round every TURN_EVERY. */
+  | { kind: 'onSpot'; s: number; how: 'walk' | 'run' };
 type Mode = 'ground' | 'jump' | 'carried' | 'fly' | 'float' | 'hang';
 
 const ZONES: Record<BodyPartId, Zone> = {
@@ -84,6 +93,15 @@ const HIGH_FIVE_S = 1.5;
 const HIGH_FIVE_PX = 44;
 const UNWATCHED_S = 120;
 const LOOP_FOR = 4.5;
+/**
+ * «В рамке», by herself: she stands, walks on the spot, stands, runs on the spot, and round again —
+ * as the preview of «Мои Матии» did before the showcase: in place, turning round (the paper flip)
+ * every TURN_EVERY seconds.
+ */
+const DEMO = ['stand', 'walk', 'stand', 'run'] as const;
+const TURN_EVERY = 3.2;
+/** How long each part of DEMO goes on, seconds (four turns of walking, two of running). */
+const ON_SPOT = { walk: TURN_EVERY * 4, run: TURN_EVERY * 2 };
 /** Gravity of a thrown Матия, m/s². */
 const GRAVITY = 20;
 /** Landing faster than this (m/s) knocks it flat. */
@@ -166,7 +184,8 @@ export class HomeMatiaController {
   private timeScale = 1;
   private freezeUntil = 0;
   private twitchUntil = 0;
-  private walk: { dir: 1 | -1; speed: number; how: Gait } | null = null;
+  /** `still`: the legs walk, she stays where she is (on the spot). */
+  private walk: { dir: 1 | -1; speed: number; how: Gait; still?: boolean } | null = null;
   private jump: { from: THREE.Vector3; to: THREE.Vector3; t: number; T: number; arc: number } | null = null;
 
   // ── pulling, carrying ──
@@ -241,7 +260,7 @@ export class HomeMatiaController {
   ) {
     this.clockMul = Math.max(0.1, opts.clock ?? 1);
     this.reduced = !!opts.reducedMotion;
-    this.view = new HomeView(canvas, home);
+    this.view = new HomeView(canvas, home, !!opts.boxed);
     this.textures = new TextureCache(assets, this.view.engine.maxAnisotropy);
     this.renderer = this.makeRenderer(character);
     this.base = resolveProfile(character);
@@ -255,7 +274,8 @@ export class HomeMatiaController {
     this.listen();
     this.greetOnStart();
     // «Живая Матия на главной» off: she stands still, drawn twice a second.
-    const freeze = () => (this.view.engine.frozen = !homeMatiaLive.get());
+    // (Not «в рамке»: the showcase is the menu itself, not the home screen.)
+    const freeze = () => (this.view.engine.frozen = !opts.boxed && !homeMatiaLive.get());
     freeze();
     this.disposers.push(homeMatiaLive.subscribe(freeze));
     this.view.engine.start();
@@ -272,6 +292,23 @@ export class HomeMatiaController {
   /** The active Матия changed: an edit updates it in place; another Матия takes over with a walk. */
   setCharacter(character: CharacterData): void {
     const old = this.renderer;
+    if (this.opts.boxed) {
+      // The showcase: whoever is chosen is drawn into the same place («Перерисовка»), no walking in.
+      const another = character.id !== old.data.id;
+      if (!another) {
+        old.setCharacter(character);
+        this.adoptTemper(character);
+        return;
+      }
+      this.resetHost();
+      this.carry = null;
+      this.pos.copy(this.view.homePoint());
+      if (this.reduced) old.setCharacter(character);
+      else old.redrawInto(character);
+      this.adoptTemper(character);
+      this.demo = { i: -1, until: this.time + 0.8 };
+      return;
+    }
     if (character.id === old.data.id || this.time < 2.5) {
       old.setCharacter(character);
       this.adoptTemper(character);
@@ -392,6 +429,17 @@ export class HomeMatiaController {
     if (this.held) {
       // Only standing at home, breathing: no outings, no moods, no guests, nothing to chase.
       this.pos.copy(this.view.homePoint());
+    } else if (this.opts.boxed) {
+      // In the box: what the hands do to her, her moods and emotes; nothing that takes her away.
+      if (this.sulk && this.time > this.sulk.until) this.makeUp();
+      this.updateDemo();
+      this.updateQueue(dt);
+      this.updateSteps(dt);
+      this.updateHighFive(dt);
+      this.updateMood();
+      this.updateFades(dt);
+      this.updateLying();
+      this.updateBody(dt);
     } else {
       this.updateUnwatched();
       this.updateLadder(cdt);
@@ -467,8 +515,8 @@ export class HomeMatiaController {
         const st = this.stretch;
         if (st?.active && this.body.stretch.follow > 0) {
           const want = st.bodyX + this.body.stretch.follow * (st.target.x - st.grabX);
-          const lo = this.on.kind === 'home' ? -Infinity : s.x0;
-          const hi = this.on.kind === 'home' ? Infinity : s.x1;
+          const lo = this.on.kind === 'home' && !this.opts.boxed ? -Infinity : s.x0;
+          const hi = this.on.kind === 'home' && !this.opts.boxed ? Infinity : s.x1;
           const to = Math.min(hi, Math.max(lo, want));
           const d = to - this.pos.x;
           if (this.body.stretch.walks && Math.abs(d) > 0.05) {
@@ -482,7 +530,7 @@ export class HomeMatiaController {
         }
         if (this.walk && !this.steps.length && !st?.active) this.walk = null;
         if (this.walk) {
-          this.pos.x += this.walk.dir * this.walk.speed * dt;
+          if (!this.walk.still) this.pos.x += this.walk.dir * this.walk.speed * dt;
           this.facing = this.walk.how === 'backward' ? ((-this.walk.dir) as 1 | -1) : this.walk.dir;
         }
         break;
@@ -503,6 +551,7 @@ export class HomeMatiaController {
         const w = this.view.toWorld(this.pointer.x, this.pointer.y);
         c.offset.multiplyScalar(Math.max(0, 1 - dt * 3));
         this.pos.copy(w.sub(c.offset));
+        if (this.opts.boxed) this.keepInBox();
         c.history.push({ t: this.time, p: this.pos.clone() });
         while (c.history.length > 2 && c.history[0]!.t < this.time - 0.12) c.history.shift();
         const vx = c.history.length > 1 ? (this.pos.x - c.history[0]!.p.x) / Math.max(0.016, this.time - c.history[0]!.t) : 0;
@@ -571,17 +620,62 @@ export class HomeMatiaController {
       this.vel.x *= -0.55;
       this.kicks.body.impulse(Math.sign(this.vel.x) * 2);
     }
-    const top = this.view.toWorld(0, 0).y - this.renderer.height;
+    const top = this.view.topY - this.renderer.height;
     if (this.pos.y > top && this.vel.y > 0) {
       this.pos.y = top;
       this.vel.y *= -0.4;
     }
     if (this.vel.y > 0) return;
+    // In the box nothing is under the floor: let go under it, she is on it.
+    const floor = this.opts.boxed ? this.surfaces()[0] : null;
+    if (floor && this.pos.y <= floor.y) return this.landOn(floor, -this.vel.y);
     let land: Surface | null = null;
     for (const s of this.surfaces()) {
       if (prevY >= s.y - 1e-3 && this.pos.y <= s.y && this.pos.x >= s.x0 && this.pos.x <= s.x1 && (!land || s.y > land.y)) land = s;
     }
     if (land) this.landOn(land, -this.vel.y);
+  }
+
+  /** Where she is in DEMO, and when the next part may begin. */
+  private demo = { i: -1, until: 0 };
+
+  /** «В рамке», left alone: stands, walks, stands, runs; a gesture of hers now and then while standing. */
+  private updateDemo(): void {
+    if (this.press !== null || this.mode !== 'ground' || this.lying !== null || this.stretch !== null || this.sulk !== null) {
+      // Hands on her: she stops; once let go, she carries on a moment later.
+      if (this.press && this.steps.length) {
+        this.steps = [];
+        this.walk = null;
+      }
+      this.demo.until = Math.max(this.demo.until, this.time + 1.2);
+      return;
+    }
+    if (this.steps.length || this.playing || this.time < this.demo.until) return;
+    this.demo.i = (this.demo.i + 1) % DEMO.length;
+    const phase = DEMO[this.demo.i]!;
+    if (phase === 'stand' || this.reduced) {
+      this.demo.until = this.time + 2.4 + Math.random() * 1.4;
+      if (!this.reduced && Math.random() < 0.6) {
+        this.later(0.5 + Math.random() * 0.8, () => {
+          if (!this.steps.length && this.mode === 'ground' && !this.press && !this.playing) this.play([this.gesture()], false);
+        });
+      }
+      return;
+    }
+    this.run([{ kind: 'onSpot', s: ON_SPOT[phase], how: phase }]);
+  }
+
+  /** One of her little gestures (the temperament's idle gags, or its emotes). */
+  private gesture(): EmoteId {
+    const pool = this.base.idleGags?.length ? this.base.idleGags : this.base.emotes;
+    return pool[Math.floor(Math.random() * pool.length)] ?? 'wave';
+  }
+
+  /** «В рамке»: carried, she stays between the walls, under the top and on or over the floor. */
+  private keepInBox(): void {
+    const wall = this.view.halfWidth - this.renderer.height * 0.25;
+    this.pos.x = Math.max(-wall, Math.min(wall, this.pos.x));
+    this.pos.y = Math.max(this.view.homePoint().y, Math.min(this.view.topY - this.renderer.height, this.pos.y));
   }
 
   private landOn(s: Surface, impact: number): void {
@@ -647,6 +741,18 @@ export class HomeMatiaController {
         this.fadeSpeed[s.what] = 1 / s.s;
         if ((s.what === 'sink' ? this.sink : this.thin) === s.to) done();
         break;
+      case 'onSpot': {
+        if (this.mode !== 'ground' || this.stepT >= s.s) {
+          done();
+          break;
+        }
+        const w = MOVEMENT.walkSpeed * this.base.walkSpeed;
+        const dir = (this.walk?.still ? this.walk.dir : this.facing) as 1 | -1;
+        // Turned round each TURN_EVERY seconds (the renderer draws the paper flip).
+        const turn = Math.floor((this.stepT + dt) / TURN_EVERY) > Math.floor(this.stepT / TURN_EVERY);
+        this.walk = { dir: turn ? ((-dir) as 1 | -1) : dir, speed: s.how === 'run' ? w * MOVEMENT.runMultiplier : w, how: s.how, still: true };
+        break;
+      }
       case 'move': {
         if (this.mode !== 'ground') {
           done();
@@ -1453,7 +1559,7 @@ export class HomeMatiaController {
     if (a.ring) this.renderer.spawnFx({ kind: 'ring' });
     if (a.calm) this.calmUntil = this.time + a.calm;
     if (a.wobble && !this.reduced) this.wobbleUntil = this.time + a.wobble;
-    const run = !this.reduced && (a.lap || a.flee) && this.atHome();
+    const run = !this.reduced && !this.opts.boxed && (a.lap || a.flee) && this.atHome();
     if (run) {
       this.stopAll();
       if (a.lap) this.lap();
@@ -1700,7 +1806,7 @@ export class HomeMatiaController {
   }
 
   startPrivate(): void {
-    if (this.privately || this.away !== 'no' || this.reduced || !this.atHome()) return;
+    if (this.opts.boxed || this.privately || this.away !== 'no' || this.reduced || !this.atHome()) return;
     const doing = this.temper.idle.caught.doing;
     this.stage = 'awake';
     this.idleFor = 0;
@@ -1742,6 +1848,7 @@ export class HomeMatiaController {
   // ─── Greeting, news, mood ──────────────────────────────────────────────────────────────────
 
   private greetOnStart(): void {
+    if (this.opts.boxed) return; // she starts her round (DEMO) instead of a greeting
     const days = this.opts.daysAway;
     if (days !== null && days !== undefined && days >= 3 && !this.reduced) {
       this.pendingGreet = true;

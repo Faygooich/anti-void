@@ -40,7 +40,7 @@ export const SURFACES = [
   '.draw-zoom',
   '.draw-away',
   '.info-tip',
-  '.matia-preview',
+  '.mats-pv',
   '.toggle .track',
   '.toggle .knob',
 ].join(',');

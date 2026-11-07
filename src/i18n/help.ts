@@ -178,9 +178,9 @@ const ru = {
   },
   subspaceView: {
     title: 'Карточки',
-    text: 'Сетка - сколько карточек в ряд: 4 крупных, 5 средних или 6 мелких. На карточке глаз - сколько разных гостей заходило, кубик - сколько в комнате объектов, зелёная точка - сколько человек там сейчас. Справа - ценность: столько гостей оставили рисунок в гостевой книге. «По ценности», «По посещениям» и «Сейчас играют» ставят первыми комнаты, где этих чисел больше.',
+    text: 'Вид: «Мелкие» - 6 карточек в ряд, «Средние» - 5, «Крупные» - 4, «Список» - как меню выглядело раньше. На карточке глаз - сколько разных гостей заходило, кубик - сколько в комнате объектов, зелёная точка - сколько человек там сейчас. Справа - ценность: столько гостей оставили рисунок в гостевой книге. «По ценности», «По посещениям» и «Сейчас играют» ставят первыми комнаты, где этих чисел больше.',
   },
-  myMatias: { title: 'Мои Матии', text: 'Твои персонажи. Выбираешь, кем пойти, а в игре можно сменить через «Ваша Матия» или M. Матию можно поменять, скачать файлом или удалить.' },
+  myMatias: { title: 'Мои Матии', text: 'Твои персонажи. Выбираешь, кем пойти, а в игре можно сменить через «Ваша Матия» или M. Матию можно поменять, скачать файлом или удалить.\nВыбранная живёт справа: стоит, ходит, бегает, а ещё её можно тыкать, гладить, тянуть за руки и бросать, как на главной. В «Ручной расстановке» карточки перетаскиваются, а на телефоне их тянут за точки.' },
   matiaParts: { title: 'Части тела', text: 'Матия собрана из частей: голова, тело, руки, ноги. Каждой можно поставить свою картинку, размер и сдвиг.' },
   partOffset: { title: 'Сдвиг', text: 'Сдвигает картинку части относительно сустава. Удобно, если рисунок встал чуть криво.' },
   matiaProportions: { title: 'Пропорции', text: 'Длина рук и ног, ширина плеч, рост. Анимации подстраиваются сами.' },
@@ -386,9 +386,9 @@ const en: Record<HelpId, HelpEntry> = {
   subspaceTabs: { title: 'Tabs', text: '«All» is every list at once. «Mine» are the subspaces you made. «Shared with me» are those where you are a co-editor or on the whitelist. «Public» are subspaces of other people that anyone can enter.' },
   subspaceView: {
     title: 'Cards',
-    text: 'The grid is how many cards a row holds: 4 big, 5 medium or 6 small. On a card the eye is how many different guests came, the cube how many objects the room has, the green dot how many people are there now. On the right is the worth: how many guests left a drawing in the guestbook. The orders put first the rooms where these numbers are bigger.',
+    text: 'The view: «Small» is 6 cards in a row, «Medium» 5, «Big» 4, «List» the way the menu looked before. On a card the eye is how many different guests came, the cube how many objects the room has, the green dot how many people are there now. On the right is the worth: how many guests left a drawing in the guestbook. The orders put first the rooms where these numbers are bigger.',
   },
-  myMatias: { title: 'My Matias', text: 'Your characters. You choose who to go as, and in a game you can change her through «Your Matia» or M. A Matia can be changed, downloaded as a file or deleted.' },
+  myMatias: { title: 'My Matias', text: 'Your characters. You choose who to go as, and in a game you can change her through «Your Matia» or M. A Matia can be changed, downloaded as a file or deleted.\nThe chosen one lives on the right: she stands, walks and runs, and you can poke her, stroke her, pull her arms and throw her, as on the home screen. In «Arrange by hand» the cards can be dragged; on a phone, by the dots.' },
   matiaParts: { title: 'Body parts', text: 'A Matia is made of parts: head, body, arms, legs. Each can have its own picture, size and offset.' },
   partOffset: { title: 'Offset', text: 'Moves the picture of the part relative to its joint. Handy when the drawing sits a little crooked.' },
   matiaProportions: { title: 'Proportions', text: 'Arm and leg length, shoulder width, height. Animations adjust by themselves.' },

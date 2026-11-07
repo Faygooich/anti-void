@@ -40,3 +40,16 @@ html.hm-grabbing * {
   border-radius: 7px;
   font-size: var(--text-sm);
 }
+
+/* «Мои Матии»'s showcase: the same live Матия, drawn on a canvas of the box itself (HomeMatiaController «в рамке»). */
+.showcase-matia {
+  position: relative;
+  overflow: hidden;
+}
+.showcase-matia canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

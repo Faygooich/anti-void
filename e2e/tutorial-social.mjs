@@ -5,13 +5,21 @@
 // save, and his kiss sticker lands on it for real (once).
 // Needs a FRESH local server and the dev server pointed at it (see e2e/tutorial-intro.mjs).
 //   BASE=http://127.0.0.1:5221/ node e2e/tutorial-social.mjs          HEADED=1 to watch
+// VIEW=4|5|6|list sets the subspace menu's view first; OWN=1 gives the player a room of their own
+// (stage 6 then goes «Мои» → «Играть»); PHONE=1 (VW=390 VH=844 for the narrow layout with its bar).
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 
 const BASE = process.env.BASE ?? 'http://127.0.0.1:5221/';
 // PHONE=1: a phone's screen and the touch interface (taps instead of / and Tab, the arrow back for Ctrl+Z).
 const PHONE = process.env.PHONE === '1';
-const OUT = process.env.OUT ?? (PHONE ? 'e2e/out/tutorial-phone' : 'e2e/out/tutorial-social');
+// VIEW=4|5|6|list: the view of the subspace menu (cards in a row, or «Список»), as the player left it.
+const VIEW = process.env.VIEW ?? '4';
+// OWN=1: the player already has a room of their own, so stage 6 sends them to «Мои» and «Играть».
+const OWN = process.env.OWN === '1';
+const OUT = process.env.OUT ?? `${PHONE ? 'e2e/out/tutorial-phone' : 'e2e/out/tutorial-social'}${VIEW === '4' ? '' : `-${VIEW}`}${OWN ? '-own' : ''}`;
+/** «Играть» of the chosen room: on its card or row, on a narrow screen on the bar under the grid (markPlay finds the shown one). */
+const PLAY = '[data-e2e-play]';
 mkdirSync(OUT, { recursive: true });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -108,6 +116,11 @@ const press = async (sel) => {
   if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   await sleep(300);
 };
+const markPlay = () =>
+  app(() => {
+    for (const x of document.querySelectorAll('[data-e2e-play]')) x.removeAttribute('data-e2e-play');
+    [...document.querySelectorAll('.subs-grid [aria-pressed="true"] .sub-play, .subs-phone-bar > .btn-primary')].find((b) => b.offsetParent)?.setAttribute('data-e2e-play', '');
+  });
 const pressText = async (sel, text) => {
   const r = await app((s, t) => {
     const e = [...document.querySelectorAll(s)].find((x) => x.textContent.includes(t));
@@ -122,6 +135,8 @@ const pressText = async (sel, text) => {
 
 try {
   await page.goto(`${BASE}?e2e=1`);
+  await page.waitForFunction(() => document.readyState !== 'loading');
+  await app((v) => localStorage.setItem('anti-void.subspaceCols', v), VIEW);
   // The dev server's own module: the same store the game reads.
   if (PHONE) await page.waitForFunction(() => window.__antiVoid, { timeout: 120000 }).then(() => app(async () => (await import('/src/game/input/touch.ts')).touchUI.set(true)));
   await waitScreen('auth');
@@ -151,6 +166,24 @@ try {
   await signIn(nick);
   await giveMatia('Моя');
   await waitScreen('home');
+  if (OWN) {
+    await app((h) => window.__antiVoid.createSubspace('Мой угол', h, null), `mine${n}`);
+    await waitScreen('game');
+    await sleep(2000);
+    await app(() => window.__antiVoid.leaveGame());
+    await waitScreen('worlds');
+    await app(() => window.__antiVoid.home());
+    await waitScreen('home');
+    // The first room earns «Свой сабспейс»: its scene is marked as played now, so it does not cover
+    // the tutorial's steps later.
+    const seen = await app(async () => {
+      const b = window.__antiVoid.backend.get();
+      const { badges = [] } = await b.takeNotices();
+      for (const x of badges) await b.badgeSeen(x.id);
+      return badges.length;
+    });
+    log('badges marked as seen:', seen);
+  }
   await sleep(800);
   await listen();
   await app(() => [...document.querySelectorAll('.tut-invite button')].find((b) => b.textContent.trim() === 'Да')?.click());
@@ -163,17 +196,22 @@ try {
   await waitScreen('worlds');
   check(await hurryTo('Тут можно заглянуть', 20000), '«Тут можно заглянуть в чужие миры.»');
   await shot('2-worlds', 500);
-  await press('.world-actions > .btn:nth-child(2)');
+  check(await app((v) => document.querySelector('.subs-grid')?.dataset.cols === v, VIEW), `the menu is in the «${VIEW}» view`);
+  await press('.subs-grid > .sub-new');
   check(await app(() => !document.querySelector('[role="dialog"]')), '«Создать новый» does nothing in this step');
-  await pressText('.world-bar .segmented button', 'Публичные');
+  await pressText('.subs-tabs .subs-tab', 'Публичные');
   await sleep(500);
-  const row = await app((h) => [...document.querySelectorAll('.world-row')].findIndex((r) => r.textContent.includes(`@${h}`) && r.offsetParent), `son${n}`);
-  check(row >= 0, 'the host\'s room is in «Публичные»');
-  await app((h) => [...document.querySelectorAll('.world-row')].find((r) => r.textContent.includes(`@${h}`) && r.offsetParent)?.setAttribute('data-e2e', ''), `son${n}`);
-  await press('.world-row[data-e2e]');
-  check(await waitLoop('.world-actions > .btn:first-child', 8000), 'a room picked: the loop on «Играть»');
+  const marked = await app((h) => {
+    const r = [...document.querySelectorAll('.subs-grid > [data-sub]')].find((x) => x.textContent.includes(`@${h}`) && x.offsetParent);
+    r?.setAttribute('data-e2e', '');
+    return !!r;
+  }, `son${n}`);
+  check(marked, 'the host\'s room is in «Публичные»');
+  await press('.subs-grid > [data-e2e]');
+  await markPlay();
+  check(await waitLoop(PLAY, 8000), 'a room picked: the loop on «Играть»');
   await shot('3-picked', 300);
-  await press('.world-actions > .btn:first-child');
+  await press(PLAY);
   await waitScreen('game');
   check(true, 'in the room');
 
@@ -273,18 +311,34 @@ try {
   check(await waitLoop('.home .stack > .btn-primary'), 'then on «Сёрфинг Сабспейсов»');
   await press('.home .stack > .btn-primary');
   await waitScreen('worlds');
-  check(await hurryTo('Создайте сабспейс', 20000), 'no subspaces yet: «Создайте сабспейс...»');
-  check(await waitLoop('.world-actions > .btn:nth-child(2)', 8000), 'the loop on «Создать новый»');
-  await shot('11-create', 300);
-  await press('.world-row');
-  await press('.world-actions > .btn:nth-child(2)');
-  await page.waitForFunction(() => document.querySelector('[role="dialog"] input'), { timeout: 5000 });
-  await press('[role="dialog"] input');
-  await page.keyboard.type(`Мой сон ${n}`);
-  await sleep(600);
-  await pressText('[role="dialog"] .btn', 'Создать и войти');
-  await waitScreen('game');
-  check(true, 'created and in');
+  if (OWN) {
+    // Rooms of their own already: «Мои» first (the menu opens on «Все»), then «Играть» of one of theirs.
+    check(await hurryTo('О, у вас уже есть', 20000), 'rooms of their own: «О, у вас уже есть что показать?...»');
+    check(await waitLoop('.subs-tab[aria-pressed="false"]:nth-child(2)', 8000), 'the loop on «Мои»');
+    await shot('11-mine', 300);
+    await pressText('.subs-tabs .subs-tab', 'Мои');
+    await sleep(500);
+    check(await app((h) => !!document.querySelector('.subs-grid [aria-pressed="true"]')?.textContent.includes(`@${h}`), `mine${n}`), 'in «Мои» their own room is the chosen one');
+    await markPlay();
+    check(await waitLoop(PLAY, 8000), 'then the loop on its «Играть»');
+    await shot('11b-play', 300);
+    await press(PLAY);
+    await waitScreen('game');
+    check(true, 'in their own room');
+  } else {
+    check(await hurryTo('Создайте сабспейс', 20000), 'no subspaces yet: «Создайте сабспейс...»');
+    check(await waitLoop('.subs-grid > .sub-new', 8000), 'the loop on «Создать новый»');
+    await shot('11-create', 300);
+    await press('.subs-grid > [data-sub]');
+    await press('.subs-grid > .sub-new');
+    await page.waitForFunction(() => document.querySelector('[role="dialog"] input'), { timeout: 5000 });
+    await press('[role="dialog"] input');
+    await page.keyboard.type(`Мой сон ${n}`);
+    await sleep(600);
+    await pressText('[role="dialog"] .btn', 'Создать и войти');
+    await waitScreen('game');
+    check(true, 'created and in');
+  }
   check(await hurryTo('Пусто!', 30000), '«Пусто! Но это поправимо...»');
   await shot('12-empty', 300);
   check(await waitLoop('.hud .btn-primary', 8000), 'the loop on «Редактор»');

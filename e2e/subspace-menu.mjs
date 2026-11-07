@@ -148,7 +148,7 @@ await sleep(400);
 await page.evaluate(() => document.querySelectorAll('.subs-pick-pop [role="menuitemradio"]')[0].click());
 await sleep(900);
 
-// The grid: 4, 5 or 6 cards in a row, kept for the next visit.
+// The view: «Мелкие» (6 in a row), «Средние» (5), «Крупные» (4), «Список»; kept for the next visit.
 const colsNow = () => page.evaluate(() => getComputedStyle(document.querySelector('.subs-grid')).gridTemplateColumns.split(' ').length);
 const pickCols = async (i) => {
   await page.click('.subs-cols .subs-pick-btn');
@@ -156,14 +156,45 @@ const pickCols = async (i) => {
   await page.evaluate((k) => document.querySelectorAll('.subs-pick-pop [role="menuitemradio"]')[k].click(), i);
   await sleep(900);
 };
-check((await colsNow()) === 4, 'grid: 4 in a row at first');
+check((await colsNow()) === 4, 'grid: 4 in a row at first («Крупные»)');
 await pickCols(1);
-check((await colsNow()) === 5, 'grid: 5 in a row');
-await pickCols(2);
-check((await colsNow()) === 6, 'grid: 6 in a row');
+check((await colsNow()) === 5, 'grid: «Средние» is 5 in a row');
+await pickCols(0);
+check((await colsNow()) === 6, 'grid: «Мелкие» is 6 in a row');
 await shot('pc-6');
 check(await page.evaluate(() => localStorage.getItem('anti-void.subspaceCols') === '6'), 'grid kept in the browser');
-await pickCols(0);
+// «Список»: the rows from before the cards, one column, «Играть» on the chosen row.
+await pickCols(3);
+const list = await page.evaluate(() => ({
+  cols: getComputedStyle(document.querySelector('.subs-grid')).gridTemplateColumns.split(' ').length,
+  rows: document.querySelectorAll('.subs-grid > .sub-row:not(.sub-new)').length,
+  cards: document.querySelectorAll('.subs-grid > .sub-card').length,
+  create: !!document.querySelector('.subs-grid > .sub-row.sub-new'),
+  play: !!document.querySelector('.sub-row[aria-pressed="true"] .sub-play'),
+  oneLine: (() => {
+    const top = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top);
+    const r = [...document.querySelectorAll('.subs-tab')].map((b) => Math.round(b.getBoundingClientRect().top));
+    return new Set(r).size === 1 && Math.abs(top('.subs-tabs') - top('.subs-sort')) < 12;
+  })(),
+  recent: !!document.querySelector('.subs-recent'),
+}));
+check(list.oneLine && !list.recent, '«Список»: tabs, view and order on one line, no «Недавние»');
+log(JSON.stringify(list));
+check(list.cols === 1 && list.rows > 0 && list.cards === 0 && list.create && list.play, '«Список»: rows, «Создать новый» first, «Играть» on the chosen one');
+await shot('pc-list');
+await page.evaluate(() => [...document.querySelectorAll('.subs-tab')].find((b) => b.textContent.startsWith('Мои'))?.click());
+await sleep(400);
+await page.evaluate(() => document.querySelectorAll('.sub-row:not(.sub-new)')[3]?.click());
+await sleep(300);
+await page.click('.sub-row[aria-pressed="true"] .sub-more .btn');
+await sleep(800);
+check(await page.$eval('.sub-row .sub-more-pop', (p) => p.querySelectorAll('.btn').length === 3), '«Список»: «⋯» on your own row');
+await shot('pc-list-more');
+await page.keyboard.press('Escape');
+await sleep(400);
+await page.evaluate(() => [...document.querySelectorAll('.subs-tab')].find((b) => b.textContent.startsWith('Публичные'))?.click());
+await sleep(400);
+await pickCols(2);
 
 // «Играть» enters; the room is then in «Недавние».
 const handle = await page.evaluate(() => document.querySelector('.sub-card[aria-pressed="true"] .sub-meta .mono')?.textContent.slice(1));

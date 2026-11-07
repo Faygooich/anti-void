@@ -139,16 +139,10 @@ html.sketchy {
 .sketchy .shot-preview {
   --sk-r: 16px;
 }
-/* The «Мои Матии» stage is a canvas: cut it to the plate's own shape (the mask is inherited from the
-   host), so its corners are drawn like every other window's and the line shows round its edge. */
-.sketchy .matia-preview {
+/* The showcase of «Мои Матии»: a plate like a window's; the live Матия on it is drawn see-through. */
+.sketchy .mats-pv {
   --sk-r: 22px;
-}
-.sketchy .matia-preview canvas {
-  -webkit-mask-image: var(--sk-fill-mask);
-  mask-image: var(--sk-fill-mask);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
+  --sk-fill: var(--surface-solid);
 }
 
 /* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
@@ -720,6 +714,11 @@ html.sketchy {
 /* The «⋯» menu is paper of its own, not the lavender of the chosen card it opens from. */
 .sketchy .sub-more-pop {
   --sk-r: 16px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+/* A row of «Список»: its own paper and line, not the see-through ones of the window on a phone. */
+.sketchy .sub-row {
   --sk-fill: var(--surface-solid);
   --sk-stroke: var(--line-strong);
 }

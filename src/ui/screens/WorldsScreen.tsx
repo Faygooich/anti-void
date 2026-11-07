@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import type { SubspaceSummary } from '../../backend/types';
 import { ServerBackend } from '../../backend/ServerBackend';
@@ -18,7 +18,7 @@ import { UserLink } from '../profile/UserLink';
 import { Icon } from '../icons';
 import { EmptyDoodle } from '../sketch/EmptyDoodle';
 import { penStroke } from '../sketch/handDrawn';
-import { usePresence } from '../motion/usePresence';
+import { bringIn, ColsGlyph, highlight, PickMenu, pressKeys, usePopup } from './menuKit';
 
 type Tab = 'mine' | 'shared' | 'public';
 /** «Все» is the three lists at once: the search looks through all of them. */
@@ -65,20 +65,6 @@ function saveRecent(list: string[]): void {
   } catch {
     // A private window: the menu works without it.
   }
-}
-
-/** The part of a text that matches the search, marked. */
-function highlight(text: string, q: string): ReactNode {
-  if (!q) return text;
-  const i = text.toLowerCase().indexOf(q);
-  if (i < 0) return text;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark>{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  );
 }
 
 /** Name + @id form for a new (or imported) subspace, with a live availability check. */
@@ -172,78 +158,23 @@ function CreateDialog(props: { open: boolean; initialName: string; importing: bo
   );
 }
 
-/** A small menu under its button: it closes on a click away from it and on Escape. */
-function usePopup<T extends HTMLElement>() {
-  const [open, setOpen] = useState(false);
-  const presence = usePresence(open);
-  const root = useRef<T>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    addEventListener('pointerdown', away);
-    addEventListener('keydown', esc);
-    return () => {
-      removeEventListener('pointerdown', away);
-      removeEventListener('keydown', esc);
-    };
-  }, [open]);
-  const run = (f: () => void) => () => {
-    setOpen(false);
-    f();
-  };
-  return { open, setOpen, presence, root, run };
-}
-
-/** A choice of a few: a drawn button with a drawn list, like «⋯», not the browser's own dropdown (the order, the grid). */
-function PickMenu<T extends string | number>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; button: ReactNode; className?: string; onChange(v: T): void }) {
-  const { open, setOpen, presence, root, run } = usePopup<HTMLDivElement>();
-  return (
-    <div ref={root} className={`subs-pick ${props.className ?? ''}`}>
-      <Button size="sm" className="subs-pick-btn" aria-label={props.label} title={props.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {props.button}
-        <Icon name="chevron" size={12} className="subs-pick-chev" />
-      </Button>
-      {presence.mounted && (
-        <div className={`card menu-pop sub-more-pop sub-more-down subs-pick-pop ${presence.className}`} role="menu" aria-label={props.label}>
-          {props.options.map((o) => (
-            <Button key={o.value} size="sm" variant="ghost" role="menuitemradio" aria-checked={o.value === props.value} onClick={run(() => props.onChange(o.value))}>
-              {o.label}
-              {o.value === props.value && <Icon name="check" size={13} className="subs-pick-check" />}
-            </Button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** How many cards a row holds on a computer: 4 (big) to 6 (small); kept in this browser. A phone always has 2. */
+/**
+ * How the rooms are shown, kept in this browser: 4 (big) to 6 (small) cards in a row on a computer (a
+ * phone always has 2), or «Список», the rows the menu had before the cards.
+ */
 const COLS_KEY = 'anti-void.subspaceCols';
-const COLS = [4, 5, 6] as const;
+/** In the order of the list: «Мелкие», «Средние», «Крупные», «Список». */
+const COLS = [6, 5, 4, 'list'] as const;
 type Cols = (typeof COLS)[number];
 function loadCols(): Cols {
   try {
-    const n = Number(localStorage.getItem(COLS_KEY));
-    return (COLS as readonly number[]).includes(n) ? (n as Cols) : 4;
+    const v = localStorage.getItem(COLS_KEY);
+    if (v === 'list') return 'list';
+    const n = Number(v);
+    return (COLS as readonly unknown[]).includes(n) ? (n as Cols) : 4;
   } catch {
     return 4;
   }
-}
-/** The grid button's picture: four little cards, two over two; the number beside it says how many in a row. */
-function ColsGlyph() {
-  return (
-    <svg className="subs-cols-glyph" width={15} height={15} viewBox="0 0 16 16" aria-hidden>
-      {[
-        [1.5, 1.5],
-        [9, 1.5],
-        [1.5, 9],
-        [9, 9],
-      ].map(([x, y]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width={5.5} height={5.5} rx={1.6} />
-      ))}
-    </svg>
-  );
 }
 function saveCols(n: Cols): void {
   try {
@@ -280,15 +211,6 @@ function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean
   );
 }
 
-/** A card that is a control (it holds buttons, so it can't be a <button>): Enter and Space press it. */
-const pressKeys = (press: () => void) => (e: KeyboardEvent) => {
-  if (e.target !== e.currentTarget) return;
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    press();
-  }
-};
-
 /**
  * "Сабспейсы": every subspace you can go to, as a grid of covers. A search over all lists on top
  * (name, @id or owner; an @id that is in no list becomes «Войти в @…»), the lists as tabs with «Все»
@@ -311,6 +233,7 @@ export function WorldsScreen() {
   const [deleting, setDeleting] = useState<SubspaceSummary | null>(null);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [cols, setCols] = useState<Cols>(loadCols);
+  const asList = cols === 'list';
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   /** A card chosen from «Недавние»: scrolled into view once it is drawn. */
@@ -425,7 +348,7 @@ export function WorldsScreen() {
   return (
     <div className="screen subs-screen">
       <DropOverlay active={dropping} hint={t('dropWorld')} />
-      <div className="card worlds subs float-in">
+      <div className={`card worlds subs float-in${asList ? ' subs-as-list' : ''}`}>
         <div className="subs-top">
           <Button size="sm" variant="ghost" onClick={() => app.home()}>
             {t('back')}
@@ -491,7 +414,8 @@ export function WorldsScreen() {
             </div>
           )}
           {!IS_PAGES && <InfoTip id="subspaceTabs" />}
-          {recent.length > 0 && !q && (
+          {/* Not in the narrow «Список»: the tabs, the view and the order keep one line there. */}
+          {recent.length > 0 && !q && !asList && (
             <span className="subs-recent">
               {t('recentSubspaces')}
               {recent.map((h) => (
@@ -508,7 +432,7 @@ export function WorldsScreen() {
             options={COLS.map((n) => ({ value: n, label: t(`subspaceGrid_${n}` as MessageKey) }))}
             button={
               <>
-                <ColsGlyph /> {cols}
+                <ColsGlyph list={asList} /> {t(`subspaceGrid_${cols}` as MessageKey)}
               </>
             }
             onChange={(n) => (setCols(n), saveCols(n))}
@@ -524,9 +448,38 @@ export function WorldsScreen() {
           <InfoTip id="subspaceView" />
         </div>
 
-        <div ref={grid} className="subs-grid scroll" data-cols={cols} style={{ ['--subs-cols' as string]: cols }}>
+        <div ref={grid} className="subs-grid scroll" data-cols={cols} style={asList ? undefined : { ['--subs-cols' as string]: cols }}>
           {!lists && <span className="small muted subs-loading">{t('loading')}</span>}
-          {lists && filter !== 'shared' && !emptyMine && (
+          {lists && filter !== 'shared' && !emptyMine && asList && (
+            <div className="world-row sub-row sub-new" role="button" tabIndex={0} onClick={() => setCreating(true)} onKeyDown={pressKeys(() => setCreating(true))}>
+              <span className="world-icon sub-row-sign">
+                <Icon name="plus" size={18} />
+              </span>
+              <strong className="grow">{t('createNewSubspace')}</strong>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void importFile();
+                }}
+              >
+                {t('importSubspace')}
+              </Button>
+            </div>
+          )}
+          {goHandle && asList && (
+            <div className="world-row sub-row sub-new sub-go" role="button" tabIndex={0} onClick={() => go(goHandle)} onKeyDown={pressKeys(() => go(goHandle))}>
+              <span className="world-icon sub-row-sign">
+                <Icon name="right" size={18} />
+              </span>
+              <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
+                <strong>{t('enterHandleCard', { handle: goHandle })}</strong>
+                <span className="tiny muted">{t('enterHandleHint')}</span>
+              </span>
+            </div>
+          )}
+          {lists && filter !== 'shared' && !emptyMine && !asList && (
             <div className="sub-card sub-new" role="button" tabIndex={0} onClick={() => setCreating(true)} onKeyDown={pressKeys(() => setCreating(true))}>
               <span className="sub-name">{t('createNewSubspace')}</span>
               <span className="sub-cover sub-cover-new">
@@ -544,7 +497,7 @@ export function WorldsScreen() {
               </span>
             </div>
           )}
-          {goHandle && (
+          {goHandle && !asList && (
             <div className="sub-card sub-new sub-go" role="button" tabIndex={0} onClick={() => go(goHandle)} onKeyDown={pressKeys(() => go(goHandle))}>
               <span className="sub-name">{t('enterHandleCard', { handle: goHandle })}</span>
               <span className="sub-cover sub-cover-new">
@@ -553,7 +506,7 @@ export function WorldsScreen() {
               <span className="sub-meta sub-hint">{t('enterHandleHint')}</span>
             </div>
           )}
-          {rows.map((s) => {
+          {rows.map((s, i) => {
             const on = s.id === current?.id;
             const stats = (
               <span className="sub-stats">
@@ -565,6 +518,84 @@ export function WorldsScreen() {
                 </span>
               </span>
             );
+            const playBtn = (
+              <Button
+                variant="primary"
+                size="sm"
+                className="sub-play"
+                aria-label={t('play')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  play(s);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                <Icon name="play" size={12} /> <span className="sub-play-label">{t('play')}</span>
+              </Button>
+            );
+            const worth = (
+              // «Ценность» is always the rightmost mark.
+              <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
+                <Icon name="drawing" size={13} /> {s.drawings}
+              </span>
+            );
+            const marks = (
+              <>
+                {s.online > 0 && (
+                  <span className="chip tiny online-mark" title={t('onlineNowHint', { count: s.online })} aria-label={t('onlineNow', { count: s.online })}>
+                    <span className="dot" data-status="online" /> {s.online}
+                  </span>
+                )}
+                {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
+                  <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
+                    {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
+                  </span>
+                )}
+                {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
+                {s.role === 'owner' && filter !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
+                {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+              </>
+            );
+            // «Список»: the row the menu had before the cards; the chosen one gets «Играть» and «⋯» at its end.
+            if (asList)
+              return (
+                <div
+                  key={s.id}
+                  data-sub={s.id}
+                  className="world-row sub-row"
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={on}
+                  onClick={(e) => {
+                  setSelected(s.id);
+                  bringIn(e.currentTarget);
+                }}
+                  onDoubleClick={() => play(s)}
+                  onKeyDown={pressKeys(() => (on ? play(s) : setSelected(s.id)))}
+                >
+                  <WorldIcon name={s.name} cover={s.cover ?? null} />
+                  <span className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
+                    <span className="row" style={{ gap: '0 8px', flexWrap: 'wrap' }}>
+                      <strong className="ellipsis" style={{ fontWeight: 600 }}>
+                        {highlight(s.name, q)}
+                      </strong>
+                      <span className="mono tiny muted">@{highlight(s.handle, q)}</span>
+                      {s.owner && filter !== 'mine' && <UserLink username={s.owner} nested />}
+                    </span>
+                    <span className="tiny muted">{[t('visitsCount', { count: s.visits }), t('objectsCount', { count: s.objectCount }), accessLabel(s), when(s.modifiedAt, lang)].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  {/* «Играть» first, then the marks («в игре» and the rest), the worth last. */}
+                  {on && (
+                    <span className="sub-play-row">
+                      {playBtn}
+                      {/* Up over the rows above, but not from the first rows (nothing above them in the scroll). */}
+                      {more(s, i >= 2)}
+                    </span>
+                  )}
+                  {marks}
+                  {worth}
+                </div>
+              );
             return (
               <div
                 key={s.id}
@@ -573,7 +604,10 @@ export function WorldsScreen() {
                 role="button"
                 tabIndex={0}
                 aria-pressed={on}
-                onClick={() => setSelected(s.id)}
+                onClick={(e) => {
+                  setSelected(s.id);
+                  bringIn(e.currentTarget);
+                }}
                 onDoubleClick={() => play(s)}
                 onKeyDown={pressKeys(() => (on ? play(s) : setSelected(s.id)))}
               >
@@ -581,19 +615,7 @@ export function WorldsScreen() {
                 <span className="sub-cover">
                   <Cover name={s.name} cover={s.cover ?? null} />
                   <span className="sub-tags">
-                    {s.online > 0 && (
-                      <span className="chip tiny online-mark" title={t('onlineNowHint', { count: s.online })} aria-label={t('onlineNow', { count: s.online })}>
-                        <span className="dot" data-status="online" /> {s.online}
-                      </span>
-                    )}
-                    {s.weight != null && s.weight >= HEAVY_ROOM_BYTES && (
-                      <span className="chip tiny" title={t('heavyRoomTagHint', { mb: roomWeightMb(s.weight) })}>
-                        {t('heavyRoomTag', { mb: roomWeightMb(s.weight) })}
-                      </span>
-                    )}
-                    {s.role === 'editor' && <span className="chip tiny">{t('role_editor')}</span>}
-                    {s.role === 'owner' && filter !== 'mine' && <span className="chip tiny">{t('yours')}</span>}
-                    {!IS_PAGES && !s.openWhenAway && !s.ownerOnline && s.role === 'guest' && <span className="chip tiny muted">{t('ownerAwayChip')}</span>}
+                    {marks}
                     {on && <span className="chip tiny sub-tag-stats">{stats}</span>}
                   </span>
                 </span>
@@ -613,19 +635,7 @@ export function WorldsScreen() {
                   {on ? (
                     <>
                       <span className="sub-play-row">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className="sub-play"
-                          aria-label={t('play')}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            play(s);
-                          }}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                        >
-                          <Icon name="play" size={12} /> <span className="sub-play-label">{t('play')}</span>
-                        </Button>
+                        {playBtn}
                         {more(s, true)}
                       </span>
                       <span className="sub-phone-stats">{stats}</span>
@@ -634,10 +644,7 @@ export function WorldsScreen() {
                     stats
                   )}
                   <span className="grow" />
-                  {/* «Ценность» is always the rightmost mark. */}
-                  <span className="chip tiny world-worth" title={t('drawingsCount', { count: s.drawings })} aria-label={t('drawingsCount', { count: s.drawings })} data-zero={s.drawings === 0 || undefined}>
-                    <Icon name="drawing" size={13} /> {s.drawings}
-                  </span>
+                  {worth}
                 </span>
               </div>
             );
