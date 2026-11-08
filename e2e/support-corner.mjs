@@ -1,5 +1,5 @@
-// The game's Telegram and the donation page in the home screen's bottom-right corner: signed links on a PC,
-// icons only on a phone. Screenshots in e2e/out/support-corner; fails on a page error, a missing link or a
+// The game's Telegram and the donation page: a signed line right under the home screen's links row, on a PC
+// and on a phone alike. Screenshots in e2e/out/support-corner; fails on a page error, a missing link or a
 // wrong href.
 // Uses the Pages edition: npx vite --mode pages --port 5197 --host 127.0.0.1
 //   BASE=http://127.0.0.1:5197/ node e2e/support-corner.mjs          HEADED=1 to watch
@@ -32,7 +32,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 
 const corner = () =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.support-corner a')].map((a) => {
+    [...document.querySelectorAll('.support-line a')].map((a) => {
       const r = a.getBoundingClientRect();
       return { href: a.href, label: a.getAttribute('aria-label'), text: a.innerText.trim(), x: r.right, y: r.bottom, w: r.width, h: r.height };
     }),
@@ -45,26 +45,25 @@ for (const [name, url, viewport] of [
 ]) {
   await page.setViewport(viewport);
   await page.goto(url, { waitUntil: 'load' });
-  await page.waitForSelector('.support-corner a', { timeout: 30000 });
+  await page.waitForSelector('.support-line a', { timeout: 30000 });
   await sleep(2500);
   const links = await corner();
   log(name, JSON.stringify(links));
   if (links.length !== 2) fail(`${name}: ${links.length} links`);
   if (!links.some((l) => l.href.startsWith('https://t.me/'))) fail(`${name}: no Telegram link`);
   if (!links.some((l) => l.href.startsWith('https://boosty.to/'))) fail(`${name}: no donation link`);
-  for (const l of links) if (l.x > viewport.width - 8 || l.y > viewport.height - 8) fail(`${name}: ${l.label} off the corner`);
-  if (name === 'phone') {
-    if (links.some((l) => l.text)) fail('phone: labels shown');
-    if (links.some((l) => l.w < 40 || l.h < 40)) fail('phone: tap target under 40 px');
-  } else if (links.some((l) => !l.text)) fail(`${name}: label missing`);
+  for (const l of links) if (l.x > viewport.width - 8) fail(`${name}: ${l.label} off the screen`);
+  const row = await page.evaluate(() => document.querySelector('.home .row-wrap')?.getBoundingClientRect().bottom ?? 0);
+  if (links.some((l) => l.y - l.h < row - 1 || l.y - l.h > row + 12)) fail(`${name}: not right under the links row`);
+  if (links.some((l) => !l.text)) fail(`${name}: label missing`);
   await page.screenshot({ path: `${OUT}/${name}.png` });
   if (name === 'pc') {
-    await page.hover('.support-corner a:last-child');
+    await page.hover('.support-line a:last-child');
     await sleep(500);
-    await page.screenshot({ path: `${OUT}/pc-hover.png`, clip: { x: viewport.width - 260, y: viewport.height - 110, width: 260, height: 110 } });
+    await page.screenshot({ path: `${OUT}/pc-hover.png`, clip: { x: viewport.width / 2 - 200, y: links[0].y - 70, width: 400, height: 100 } });
     await page.mouse.move(10, 10);
     await sleep(400);
-    await page.screenshot({ path: `${OUT}/pc-corner.png`, clip: { x: viewport.width - 260, y: viewport.height - 110, width: 260, height: 110 } });
+    await page.screenshot({ path: `${OUT}/pc-corner.png`, clip: { x: viewport.width / 2 - 200, y: links[0].y - 70, width: 400, height: 100 } });
   }
 }
 

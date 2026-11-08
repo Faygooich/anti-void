@@ -198,26 +198,30 @@ export function HomeScreen() {
           </Button>
         </div>
 
-        <div className="row-wrap" style={{ justifyContent: 'center' }}>
-          <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
-            {t('settings')}
-          </button>
-          <span className="muted">-</span>
-          <ContactsMenu signedIn={!IS_PAGES && !!backend} />
-          {!IS_PAGES && backend && (
-            <>
-              <span className="muted">-</span>
-              <NickMenu username={backend.account.username} />
-              {backend.account.role !== 'user' && !streamer && (
-                <>
-                  <span className="muted">-</span>
-                  <button type="button" className="link-btn" onClick={() => app.openAdmin()}>
-                    {t('admin')}
-                  </button>
-                </>
-              )}
-            </>
-          )}
+        {/* The links and, right under them, the game's Telegram and the donation page: one group. */}
+        <div className="home-links">
+          <div className="row-wrap" style={{ justifyContent: 'center' }}>
+            <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
+              {t('settings')}
+            </button>
+            <span className="muted">-</span>
+            <ContactsMenu signedIn={!IS_PAGES && !!backend} />
+            {!IS_PAGES && backend && (
+              <>
+                <span className="muted">-</span>
+                <NickMenu username={backend.account.username} />
+                {backend.account.role !== 'user' && !streamer && (
+                  <>
+                    <span className="muted">-</span>
+                    <button type="button" className="link-btn" onClick={() => app.openAdmin()}>
+                      {t('admin')}
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+          <SupportLine />
         </div>
         {!IS_PAGES && <GuestbookPreview />}
         {IS_PAGES && <span className="tiny muted" style={{ maxWidth: 380, textAlign: 'center' }}>{t('pagesNote')}</span>}
@@ -228,8 +232,6 @@ export function HomeScreen() {
           {t('whatsNew')}
         </Button>
       )}
-      {/* Before the card: on a phone a long card may reach the bottom, and then it covers the corner, not the other way round. */}
-      <SupportCorner />
       <WhatsNew open={newsOpen} onClose={closeNews} />
       {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
 
@@ -325,15 +327,15 @@ const CONTACTS = [
   { label: 'contactsDonate', url: DONATE_URL },
 ] as const;
 
-/** The game's Telegram and the donation page, signed in the bottom-right corner like a note at the foot of a page; on a phone only the icons. */
-function SupportCorner() {
+/** The game's Telegram and the donation page: a second line under the links row, in the same small text, with their icons. */
+function SupportLine() {
   const { t } = useI18n();
   const links = [
     { label: t('homeTelegram'), url: TELEGRAM_URL, icon: 'plane' },
     { label: t('homeDonate'), url: DONATE_URL, icon: 'heart' },
   ] as const;
   return (
-    <nav className="support-corner float-in" aria-label={t('contacts')}>
+    <nav className="support-line" aria-label={t('contacts')}>
       {links.map((l) => (
         <a key={l.url} className="support-link" href={l.url} target="_blank" rel="noopener noreferrer" aria-label={l.label} title={l.label}>
           <Icon name={l.icon} className={`support-icon support-${l.icon}`} />

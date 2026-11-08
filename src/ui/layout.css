@@ -3476,24 +3476,27 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   right: max(10px, env(safe-area-inset-right));
 }
 
-/* The game's Telegram and the donation page in the bottom-right corner: a quiet signature, ink on hover. */
-.support-corner {
-  position: fixed;
-  right: 16px;
-  bottom: 14px;
-  z-index: var(--z-sheet);
+/* The game's Telegram and the donation page: a second line right under the links row, same small text, ink on hover. */
+.support-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.home-links {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  align-items: center;
+  gap: 4px;
 }
-/* On a PC the "What's new" card above ends short of the corner, so a long update never covers it. */
+.support-line .support-link + .support-link::before {
+  content: '-';
+  margin: 0 12px 0 8px;
+  color: var(--muted);
+}
+/* On a PC the "What's new" card keeps a margin to the bottom edge. */
 html:not(.touch) .whats-new {
-  max-height: calc(100vh - 84px);
-}
-/* On a phone the column keeps clear of the corner's icons. */
-.touch .home {
-  padding-bottom: 44px;
+  max-height: calc(100vh - 32px);
 }
 .support-link {
   display: inline-flex;
@@ -3517,21 +3520,8 @@ html:not(.touch) .whats-new {
 .support-link:hover .support-heart {
   transform: scale(1.15);
 }
-.touch .support-corner {
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  flex-direction: row;
-  gap: 4px;
-}
 .touch .support-link {
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  font-size: var(--text-md);
-}
-.touch .support-label {
-  display: none;
+  padding: 6px 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .support-icon {
