@@ -277,7 +277,7 @@ export type PromptView =
    * `talk`: a line of an NPC's dialogue: typed out letter by letter, the card stays between lines;
    * a button with no words says «Дальше» (`more: 'next'`) or «Пока» (`'end'`).
    */
-  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook; talk?: true; more?: 'next' | 'end'; image?: string }
+  | { id: string; kind: 'menu'; title: string; text: string; buttons: { label: string; price: string; image: string | null }[]; look?: WindowLook; talk?: true; more?: 'next' | 'end'; image?: string; imageSize?: number; imageOffsetX?: number; imageOffsetY?: number }
   | { id: string; kind: 'ask'; text: string; look?: WindowLook; image?: string };
 
 export interface ChunkHeader {
@@ -304,6 +304,9 @@ const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
     talk: z.literal(true).optional(),
     more: z.enum(['next', 'end']).optional(),
     image: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+    imageSize: z.number().min(1).max(1000).optional(),
+    imageOffsetX: z.number().min(-100).max(100).optional(),
+    imageOffsetY: z.number().min(-100).max(100).optional(),
   }),
   z.object({ id: z.string().min(1).max(40), kind: z.literal('ask'), text: z.string().max(LIMITS.maxText), look: windowLookSchema.optional(), image: z.string().regex(/^[0-9a-f]{64}$/).optional() }),
 ]);

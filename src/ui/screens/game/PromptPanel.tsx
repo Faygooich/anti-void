@@ -18,9 +18,37 @@ function ButtonImage(props: { assets: AssetStore; id: string | null }) {
 }
 
 /** The step's (or the line's) picture standing over the card, as in a visual novel: it goes with the card. */
-function PromptPicture(props: { assets: AssetStore; id: string }) {
+function PromptPicture(props: { assets: AssetStore; id: string; fit: PictureFit }) {
   const url = useAssetUrl(props.assets, props.id);
-  return url ? <img className="prompt-picture float-in" src={url} alt="" draggable={false} /> : null;
+  const { size, offsetX, offsetY } = props.fit;
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const [view, setView] = useState({ w: window.innerWidth, h: window.innerHeight });
+  useEffect(() => {
+    if (size === undefined) return;
+    const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [size]);
+  if (!url) return null;
+  const style: CSSProperties = {};
+  // `size` percent of the picture's own size, never past the window; without it the picture fits the card's space.
+  if (size !== undefined && natural) {
+    const k = Math.min(size / 100, (view.w * 0.9) / natural.w, (view.h * 0.9) / natural.h);
+    Object.assign(style, { width: Math.max(1, Math.round(natural.w * k)), height: Math.max(1, Math.round(natural.h * k)), maxWidth: 'none', maxHeight: 'none' });
+  } else if (size !== undefined) style.visibility = 'hidden';
+  // The offset is a percent of the window from where the picture stands.
+  if (offsetX || offsetY) style.translate = `${Math.round(((offsetX ?? 0) * view.w) / 100)}px ${Math.round(((offsetY ?? 0) * view.h) / 100)}px`;
+  return <img className="prompt-picture float-in" src={url} alt="" draggable={false} style={style} onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />;
+}
+
+/** How a menu's picture is sized and moved (`size` unset: it fits the space over the card). */
+interface PictureFit {
+  size?: number;
+  offsetX?: number;
+  offsetY?: number;
+}
+function fitOf(prompt: PromptView): PictureFit {
+  return prompt.kind === 'menu' ? { size: prompt.imageSize, offsetX: prompt.imageOffsetX, offsetY: prompt.imageOffsetY } : {};
 }
 
 /** The player's own Матия's face (as in the guestbook, without the tile), for the pointer at the chosen line. */
@@ -83,7 +111,7 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
   const face = usePortrait(props.character, props.assets);
   // An answer may open another window with the same picture: it stays put a moment instead of blinking.
   // `room`: the closed card's height, kept empty under it so the picture does not drop meanwhile.
-  const [held, setHeld] = useState<{ image: string; room: number } | null>(null);
+  const [held, setHeld] = useState<{ image: string; fit: PictureFit; room: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (prompt) return setHeld(null);
@@ -95,7 +123,7 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
   if (!prompt && !picture) return null;
   return (
     <div className="prompt-wrap" ref={wrap}>
-      {picture && <PromptPicture key={picture} assets={props.assets} id={picture} />}
+      {picture && <PromptPicture key={picture} assets={props.assets} id={picture} fit={prompt ? fitOf(prompt) : (held?.fit ?? {})} />}
       {!prompt && held && <div style={{ height: held.room }} />}
       {prompt && (
         <PromptCard
@@ -108,7 +136,7 @@ export function PromptPanel(props: { client: RoomClient; assets: AssetStore; cha
             // Esc closes it with the window; a button or a typed answer keeps it for what comes next.
             if (prompt.image && (answer.choice !== undefined || answer.text !== undefined)) {
               const card = wrap.current?.querySelector<HTMLElement>('.prompt-card');
-              setHeld({ image: prompt.image, room: card?.offsetHeight ?? 0 });
+              setHeld({ image: prompt.image, fit: fitOf(prompt), room: card?.offsetHeight ?? 0 });
             }
             props.client.answerPrompt(prompt.id, answer);
           }}

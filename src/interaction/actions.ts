@@ -505,6 +505,9 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'title', label: 'field_menuTitle', kind: 'text', maxLength: LIMITS.maxMenuTitle },
       { key: 'text', label: 'field_text', kind: 'text', multiline: true, maxLength: 500 },
       { key: 'image', label: 'field_promptImage', kind: 'asset', accept: 'image' },
+      { key: 'imageSize', label: 'field_imageSize', kind: 'number', min: 5, max: 500, step: 5, visible: (a) => !!a.image },
+      { key: 'imageOffsetX', label: 'field_imageOffsetX', kind: 'number', min: -100, max: 100, step: 1, visible: (a) => !!a.image },
+      { key: 'imageOffsetY', label: 'field_imageOffsetY', kind: 'number', min: -100, max: 100, step: 1, visible: (a) => !!a.image },
       { key: 'speaker', label: 'field_speaker', kind: 'boolean' },
       { key: 'buttons', label: 'field_menuButtons', kind: 'menuButtons' },
       { key: 'look', label: 'field_windowLook', kind: 'windowLook' },
@@ -521,7 +524,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         text: a.text.slice(0, LIMITS.maxText),
         buttons: a.buttons.map((b) => ({ ...b, label: b.label.slice(0, LIMITS.maxMenuLabel), price: b.price.slice(0, LIMITS.maxMenuPrice) })),
         ...(a.look ? { look: a.look } : {}),
-        ...(a.image ? { image: a.image } : {}),
+        ...(a.image ? { image: a.image, ...(a.imageSize ? { imageSize: a.imageSize } : {}), ...(a.imageOffsetX ? { imageOffsetX: a.imageOffsetX } : {}), ...(a.imageOffsetY ? { imageOffsetY: a.imageOffsetY } : {}) } : {}),
       });
     },
   },

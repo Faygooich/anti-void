@@ -204,7 +204,7 @@ type ActionBody =
   /** A menu at the bottom of the screen; each button signals the object that showed it. */
   /** `speaker`: a line of an NPC: the text shows over this object too, and the box carries its name. */
   /** `image`: a picture over the window, as in a visual novel: it comes and goes with the window. */
-  | { type: 'showMenu'; title: string; text: string; buttons: MenuButton[]; speaker?: boolean; look?: WindowLook; image?: AssetId | null }
+  | { type: 'showMenu'; title: string; text: string; buttons: MenuButton[]; speaker?: boolean; look?: WindowLook; image?: AssetId | null; imageSize?: number; imageOffsetX?: number; imageOffsetY?: number }
   /** Asks the player to type something: the answer goes into a variable, then `signal` goes to this object. */
   | { type: 'askPlayer'; text: string; scope: VarScope; name: string; signal: string; look?: WindowLook; image?: AssetId | null }
   | { type: 'openGuestbook' }

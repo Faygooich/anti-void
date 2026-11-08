@@ -2022,9 +2022,10 @@ export class RoomAuthority {
     // The step's own look, else the room's; none: the interface's own card.
     const look = prompt.look ?? this.state.subspace.windowLook;
     const image = prompt.image ? { image: prompt.image } : {};
+    const fit = prompt.kind === 'menu' && prompt.image ? { ...(prompt.imageSize ? { imageSize: prompt.imageSize } : {}), ...(prompt.imageOffsetX ? { imageOffsetX: prompt.imageOffsetX } : {}), ...(prompt.imageOffsetY ? { imageOffsetY: prompt.imageOffsetY } : {}) } : {};
     const view: PromptView =
       prompt.kind === 'menu'
-        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })), ...(look ? { look } : {}), ...image }
+        ? { id, kind: 'menu', title: prompt.title, text: prompt.text, buttons: prompt.buttons.map((b) => ({ label: b.label, price: b.price, image: b.image })), ...(look ? { look } : {}), ...image, ...fit }
         : { id, kind: 'ask', text: prompt.text, ...(look ? { look } : {}), ...image };
     this.send(session, { type: 'PROMPT', prompt: view });
   }
