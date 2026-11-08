@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
 import { useApp } from '../../app/App';
@@ -25,6 +25,16 @@ type Center = { cx: number; cy: number; rot: number; scale: number };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
+/** How wide the profile's page is in the full window: there a sticker is its real size. */
+const STICKER_FULL_PAGE = 856;
+/** Never smaller than this share of it: below the narrowest phone a sticker would be a dot. */
+const STICKER_FIT_MIN = 0.35;
+/**
+ * A sticker's size follows the page's width, as its place does (a share of its block): on a phone
+ * it covers as much of the block as on a computer. What is saved stays in full-window units.
+ */
+const StickerFit = createContext(1);
+
 /**
  * The stickers over the profile: each sits on its block (or the head) at its share of that
  * block's size, so it rides with the block. A layer over the whole card that clicks go through,
@@ -47,12 +57,14 @@ export function StickerLayer(props: {
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const [boxes, setBoxes] = useState<Record<string, Box>>({});
+  const [fit, setFit] = useState(1);
 
   // Where the blocks are now, in the card's own coordinates.
   const measure = () => {
     const card = layer.current?.parentElement;
     if (!card) return;
     const c = card.getBoundingClientRect();
+    setFit(c.width ? clamp(c.width / STICKER_FULL_PAGE, STICKER_FIT_MIN, 1) : 1);
     const next: Record<string, Box> = {};
     for (const el of card.querySelectorAll<HTMLElement>('[data-anchor]')) {
       const r = el.getBoundingClientRect();
@@ -91,6 +103,7 @@ export function StickerLayer(props: {
 
   const shown = pinned ?? hover;
   return (
+    <StickerFit.Provider value={fit}>
     <div ref={layer} className="pf-sticker-layer">
       {props.arrange &&
         props.arrange.stickers.map((s) => {
@@ -139,6 +152,7 @@ export function StickerLayer(props: {
         })}
       {props.placing && <Placing to={props.placing} layer={layer} boxes={boxes} busy={props.busy} onPlace={props.onPlace} onCancel={props.onCancelPlacing} />}
     </div>
+    </StickerFit.Provider>
   );
 }
 
@@ -195,7 +209,7 @@ function useFitted(src: string | null, cssWidth: number): string | null {
 }
 
 function StickerPicture(props: { src: string | null; style: StickerStyle; rot: number; scale: number }) {
-  const width = STICKER_BASE_WIDTH * props.scale;
+  const width = STICKER_BASE_WIDTH * props.scale * useContext(StickerFit);
   const src = useFitted(props.src, width);
   return (
     <span className="pf-sticker-pic" data-style={props.style} style={{ width, transform: `rotate(${props.rot}deg)` }}>
@@ -221,6 +235,7 @@ function StickerView(props: {
 }) {
   const { t, lang } = useI18n();
   const s = props.sticker;
+  const halfSize = (STICKER_BASE_WIDTH * s.place.scale * useContext(StickerFit)) / 2;
   const src = useAssetUrl(props.assets, s.drawing);
   const when = new Date(s.createdAt).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   return (
@@ -234,7 +249,7 @@ function StickerView(props: {
           role="tooltip"
           // Below the sticker, or above it when the profile ends too soon.
           style={{
-            ...(props.roomBelow > (STICKER_BASE_WIDTH * s.place.scale) / 2 + 130 ? { top: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 } : { bottom: (STICKER_BASE_WIDTH * s.place.scale) / 2 + 12 }),
+            ...(props.roomBelow > halfSize + 130 ? { top: halfSize + 12 } : { bottom: halfSize + 12 }),
             transform: `translateX(calc(-50% + ${props.shift}px))`,
           }}
         >
@@ -297,6 +312,7 @@ function Movable(props: { layer: React.RefObject<HTMLDivElement | null>; c: Cent
     const r = props.layer.current!.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
   };
+  const fit = useContext(StickerFit);
   const follow = (e: React.PointerEvent, next: (p: { x: number; y: number; w: number; h: number }) => Center) => {
     e.preventDefault();
     e.stopPropagation();
@@ -329,7 +345,7 @@ function Movable(props: { layer: React.RefObject<HTMLDivElement | null>; c: Cent
       scale: clamp((c.scale * Math.hypot(p.x - c.cx, p.y - c.cy)) / d0, 0.5, 1.6),
     }));
   };
-  const half = (STICKER_BASE_WIDTH * c.scale) / 2;
+  const half = (STICKER_BASE_WIDTH * c.scale * fit) / 2;
   // The handle on the lower right corner, turned with the sticker.
   const k = (c.rot * Math.PI) / 180;
   const corner = { x: half * (Math.cos(k) - Math.sin(k)), y: half * (Math.sin(k) + Math.cos(k)) };
@@ -345,8 +361,8 @@ function Movable(props: { layer: React.RefObject<HTMLDivElement | null>; c: Cent
  * Where a card under a sticker goes: under it, or over it near the bottom of the profile; moved
  * sideways to stay inside the profile near its edges.
  */
-function barSide(layer: React.RefObject<HTMLDivElement | null>, c: Center, barHeight: number, barWidth = 260): React.CSSProperties {
-  const half = (STICKER_BASE_WIDTH * c.scale) / 2;
+function barSide(layer: React.RefObject<HTMLDivElement | null>, c: Center, fit: number, barHeight: number, barWidth = 260): React.CSSProperties {
+  const half = (STICKER_BASE_WIDTH * c.scale * fit) / 2;
   const w = layer.current?.offsetWidth ?? 0;
   const edge = barWidth / 2 + 8;
   const shift = Math.max(0, edge - c.cx) - Math.max(0, c.cx - (w - edge));
@@ -362,6 +378,7 @@ function Placing(props: { to: StickerToPlace; layer: React.RefObject<HTMLDivElem
   const { t } = useI18n();
   const [src, setSrc] = useState<string | null>(null);
   const [c, setC] = useState<Center | null>(null);
+  const fit = useContext(StickerFit);
   useEffect(() => {
     const url = URL.createObjectURL(props.to.blob);
     setSrc(url);
@@ -395,7 +412,7 @@ function Placing(props: { to: StickerToPlace; layer: React.RefObject<HTMLDivElem
   return (
     <div className="pf-sticker pf-sticker-placing" style={{ left: c.cx, top: c.cy }}>
       <Movable layer={props.layer} c={c} src={src} style={props.to.style} onMove={setC} />
-      <div className="pf-sticker-card card pf-sticker-place-bar" style={barSide(props.layer, c, 90)}>
+      <div className="pf-sticker-card card pf-sticker-place-bar" style={barSide(props.layer, c, fit, 90)}>
         <span className="tiny muted">{t('stickerPlaceHint')}</span>
         <div className="row" style={{ gap: 6 }}>
           <Button size="sm" variant="primary" disabled={props.busy} onClick={() => props.onPlace(placeAt(props.boxes, c))}>
@@ -432,6 +449,7 @@ function Arranged(props: {
   // While the pointer holds it, it follows the pointer; let go, it takes its new place.
   const [moving, setMoving] = useState<Center | null>(null);
   const c = moving ?? props.at;
+  const fit = useContext(StickerFit);
   return (
     <div className="pf-sticker pf-sticker-arranged" data-sticker={s.id} data-open={props.selected || undefined} style={{ left: c.cx, top: c.cy }}>
       <Movable
@@ -447,12 +465,12 @@ function Arranged(props: {
         }}
       />
       {s.pinned && (
-        <span className="pf-sticker-pin" title={t('stickerPinned')} style={{ top: -(STICKER_BASE_WIDTH * c.scale) / 2 - 10 }}>
+        <span className="pf-sticker-pin" title={t('stickerPinned')} style={{ top: -(STICKER_BASE_WIDTH * c.scale * fit) / 2 - 10 }}>
           <Icon name="pin" />
         </span>
       )}
       {props.selected && !moving && (
-        <div className="pf-sticker-card card pf-sticker-arrange-bar" style={barSide(props.layer, c, 40, 240)}>
+        <div className="pf-sticker-card card pf-sticker-arrange-bar" style={barSide(props.layer, c, fit, 40, 240)}>
           <div className="row" style={{ gap: 4 }}>
             <Button size="sm" variant="ghost" onClick={() => props.onChange({ ...s, pinned: !s.pinned })}>
               {t(s.pinned ? 'stickerUnpin' : 'stickerPin')}

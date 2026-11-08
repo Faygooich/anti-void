@@ -802,14 +802,6 @@ html.sketchy {
   padding: 18px;
 }
 
-/* The profile is a page of its own and the whole screen on a phone: no frame there. */
-@media (max-width: 760px) {
-  .sketchy .dialog:has(.profile-close) {
-    --sk-r: 0px;
-    --sk-stroke: transparent;
-  }
-}
-
 /* ── sliders: a straight grey track, and the ink part of it winds like a pen's (a short wave, tiled) ── */
 html.sketchy {
   /* One smooth wave per 40px (a sine through quadratic curves), so the tiles join without a kink. */

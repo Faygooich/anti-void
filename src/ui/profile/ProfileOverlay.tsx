@@ -38,6 +38,20 @@ import { guideSticker } from '../../tutorial/startTutorial';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
+/** As in profile-phone.css: the profile is a page of its own and laid out for a finger. */
+const PHONE_QUERY = '(max-width: 760px)';
+function usePhone(): boolean {
+  const [phone, setPhone] = useState(() => matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const m = matchMedia(PHONE_QUERY);
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return phone;
+}
+
 /** Editing in place: the draft and how to change it. */
 interface Editing extends LookEditing {
   onChange(p: ProfileData): void;
@@ -283,7 +297,7 @@ export function ProfileOverlay() {
 }
 
 /** What popover of the page is open: the avatar's, a text's fonts, a block's pickers. */
-type Pop = 'avatar' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | `block-settings:${string}` | null;
+type Pop = 'avatar' | 'more' | 'add-block' | `font:${ProfileFontField}` | `font:${ProfileFontField}:${string}` | `room-add:${string}` | `room-cover:${string}` | `matia-add:${string}` | `block-settings:${string}` | null;
 
 const BAR_TABS = ['background', 'colors', 'panels', 'stickers'] as const;
 type BarTab = (typeof BAR_TABS)[number];
@@ -341,6 +355,13 @@ function ProfilePage(props: {
   const [pop, setPop] = useState<Pop>(null);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const [avatarAnchor, setAvatarAnchor] = useState<HTMLElement | null>(null);
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const phone = usePhone();
+  const canReport = !props.own && !!me;
+  const report = () => openReport({ ref: { kind: 'matia', username: view.username }, name: view.username });
+  // On a phone the owner's sticker button and these two rarer ones wait behind «...».
+  const stickerInMore = phone && props.own && canSticker;
+  const hasMore = phone && (stickerInMore || canReport || view.stickers.length > 0);
   const panelUrl = useAssetUrl(props.assets, profile.panels.image.asset);
   const bgUrl = useAssetUrl(props.assets, profile.background.kind === 'image' ? profile.background.asset : null);
   useProfileFonts(profile, props.assets);
@@ -400,7 +421,7 @@ function ProfilePage(props: {
                 <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
               </FontRow>
             ) : (
-              <span className="pf-caption tiny pf-muted">{t('profileSince', { date: since })}</span>
+              <span className="pf-caption tiny pf-muted pf-since">{t('profileSince', { date: since })}</span>
             )}
             {editing ? (
               <FontRow field="buttons" pop={pop} setPop={setPop} profile={profile} editing={editing}>
@@ -435,21 +456,49 @@ function ProfilePage(props: {
                     {t('profileEdit')}
                   </Button>
                 )}
-                {canSticker && (
+                {canSticker && !stickerInMore && (
                   <Button size="sm" disabled={!!placing} onClick={() => setComposing(true)}>
                     {t('profileStickerAdd')}
                   </Button>
                 )}
                 {/* A complaint about their Матия (the pictures it is drawn from) goes to the staff. */}
-                {!props.own && me && (
-                  <Button size="sm" variant="ghost" onClick={() => openReport({ ref: { kind: 'matia', username: view.username }, name: view.username })}>
+                {canReport && !phone && (
+                  <Button size="sm" variant="ghost" onClick={report}>
                     <Icon name="flag" /> {t('reportFlag')}
                   </Button>
                 )}
-                {view.stickers.length > 0 && (
+                {view.stickers.length > 0 && !phone && (
                   <Button size="sm" variant="ghost" onClick={() => setStickersHidden(!stickersHidden)}>
                     {t(stickersHidden ? 'profileStickersShow' : 'profileStickersHide', { n: view.stickers.length })}
                   </Button>
+                )}
+                {hasMore && (
+                  <span className="pf-more" ref={setMoreAnchor}>
+                    <Button size="sm" variant="ghost" aria-label={t('moreActions')} aria-expanded={pop === 'more'} onClick={() => setPop(pop === 'more' ? null : 'more')}>
+                      ...
+                    </Button>
+                  </span>
+                )}
+                {hasMore && pop === 'more' && (
+                  <Popover onClose={() => setPop(null)} className="pf-pop-more" anchor={moreAnchor}>
+                    <div className="stack-sm">
+                      {stickerInMore && (
+                        <button type="button" className="pf-block-kind" disabled={!!placing} onClick={() => (setPop(null), setComposing(true))}>
+                          <strong>{t('profileStickerAdd')}</strong>
+                        </button>
+                      )}
+                      {view.stickers.length > 0 && (
+                        <button type="button" className="pf-block-kind" onClick={() => (setPop(null), setStickersHidden(!stickersHidden))}>
+                          <strong>{t(stickersHidden ? 'profileStickersShow' : 'profileStickersHide', { n: view.stickers.length })}</strong>
+                        </button>
+                      )}
+                      {canReport && (
+                        <button type="button" className="pf-block-kind" onClick={() => (setPop(null), report())}>
+                          <strong>{t('reportFlag')}</strong>
+                        </button>
+                      )}
+                    </div>
+                  </Popover>
                 )}
               </div>
             )}
@@ -559,7 +608,7 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
     const away = (e: PointerEvent) => {
       const el = e.target as HTMLElement;
       // Its own opener toggles it; a click inside keeps it.
-      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab, .pf-sticker')) return;
+      if (root.current?.contains(el) || el.closest('.pf-avatar, .pf-font-chip, .pf-bar-tab, .pf-sticker, .pf-more')) return;
       // A window opened from it (a guide) is its own: clicks there leave it open.
       if (el.closest('.dialog-backdrop') !== root.current?.closest('.dialog-backdrop')) return;
       close.current();
@@ -583,10 +632,22 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
   // It fits between its top and the save bar (or the window's bottom): the window scrolls to
   // show it, and what doesn't fit scrolls inside it.
   const anchored = !!props.anchor && !!layer;
+  const { t } = useI18n();
   useLayoutEffect(() => {
     const pop = root.current;
     const win = pop?.closest('.dialog-body');
     if (!pop || !win) return;
+    // On a phone it is a sheet over the bottom bar, whatever opened it (profile-phone.css places it).
+    if (matchMedia(PHONE_QUERY).matches) {
+      const sheet = () => {
+        const bar = win.querySelector('.pf-savebar')?.getBoundingClientRect().top ?? innerHeight;
+        pop.style.maxHeight = `${Math.round(Math.min(innerHeight * 0.62, bar - 16))}px`;
+        if (anchored) pop.style.bottom = `${Math.round(innerHeight - bar + 8)}px`;
+      };
+      sheet();
+      addEventListener('resize', sheet);
+      return () => removeEventListener('resize', sheet);
+    }
     /**
      * Next to its anchor: below it, or above when below there is too little room before the save
      * bar (a «+ Блок» at the very bottom); never under the bar, and what doesn't fit scrolls inside.
@@ -640,6 +701,9 @@ function Popover(props: { onClose(): void; className: string; anchor?: HTMLEleme
   }, [anchored, layer, props.anchor, props.align]);
   const node = (
     <div ref={root} className={`card pf-pop ${props.className}`} data-anchored={anchored || undefined} role="dialog" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="pf-pop-close" aria-label={t('close')} onClick={props.onClose}>
+        <Icon name="close" />
+      </button>
       <div className="sk-scroll pf-pop-body">{props.children}</div>
     </div>
   );
