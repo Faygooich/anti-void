@@ -261,8 +261,9 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
               {t('badgeGot', { date: date(card.gotAt) })} · {owners(card.owners)}
             </span>
             {card.data.artist && (
-              // The artist's profile opens in place of the card.
-              <span className="bcard-meta" onClickCapture={() => setCard(null)}>
+              // The artist's profile opens in place of the card. The card closes only after the click has reached the link
+              // (closing in the capture phase removed the link from the page before its own onClick ran).
+              <span className="bcard-meta" onClickCapture={() => setTimeout(() => setCard(null), 0)}>
                 {t('badgeArtistBy')} <AtLink name={card.data.artist} user />
               </span>
             )}
