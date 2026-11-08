@@ -250,7 +250,7 @@ export class RoomAuthority {
   /** Where NPCs may walk, for the room as it was when built; null once a standing thing changed. */
   private nav: NavGrid | null = null;
   /** Each player's talk with an NPC: which dialogue and line, the answers shown (by id), the card's look. */
-  private readonly talks = new Map<string, { npcId: string; dialogue: string; line: string; answers: string[]; look?: WindowLook }>();
+  private readonly talks = new Map<string, { npcId: string; dialogue: string; line: string; answers: string[]; look?: WindowLook; anchorId?: string }>();
   /** What each NPC's logic heard since its last step (clicks, E, signals). */
   private readonly npcHeard = new Map<string, BrainEvent[]>();
   /** When each waiting NPC last tried to walk around whoever is in its way, ms. */
@@ -2063,17 +2063,23 @@ export class RoomAuthority {
   // ── NPCs' dialogues ─────────────────────────────────────────
 
   /** An NPC starts one of its dialogues with the player, from its first line. */
-  private startTalk(playerId: string, npcId: string, dialogueId: string, look?: WindowLook): void {
-    const npc = this.state.getObject(npcId);
+  private startTalk(playerId: string, fromId: string, dialogueId: string, look?: WindowLook): void {
+    // A rule of an ordinary object starts it too: the NPC that owns the dialogue speaks.
+    const from = this.state.getObject(fromId);
+    const npc = from?.kind === 'npc' && from.npc.brain.dialogues.some((d) => d.id === dialogueId)
+      ? from
+      : this.state.subspace.objects.find((n) => n.kind === 'npc' && n.npc.brain.dialogues.some((d) => d.id === dialogueId));
+    const npcId = npc?.id ?? fromId;
     const dialogue = npc?.kind === 'npc' ? npc.npc.brain.dialogues.find((d) => d.id === dialogueId) : undefined;
     if (!npc || !dialogue) return;
     // Talking with someone else already: that talk is over.
     if (this.talks.has(playerId)) this.endTalk(playerId, false);
-    this.sayLine(playerId, npcId, dialogueId, dialogue.start, look);
+    // Started by an ordinary object's rule: the walk-away distance counts from that object, not from the NPC.
+    this.sayLine(playerId, npcId, dialogueId, dialogue.start, look, npcId === fromId ? undefined : fromId);
   }
 
   /** The NPC says a line to the player: the card with the answers that pass, a bubble for the room. */
-  private sayLine(playerId: string, npcId: string, dialogueId: string, lineId: string, look?: WindowLook): void {
+  private sayLine(playerId: string, npcId: string, dialogueId: string, lineId: string, look?: WindowLook, anchorId?: string): void {
     const session = this.players.get(playerId);
     const npc = this.state.getObject(npcId);
     const dialogue = npc?.kind === 'npc' ? npc.npc.brain.dialogues.find((d) => d.id === dialogueId) : undefined;
@@ -2087,7 +2093,7 @@ export class RoomAuthority {
     const id = `q${(++this.promptSeq).toString(36)}`;
     const prompt: Prompt = { kind: 'dialogue', playerId, objectId: npcId, depth: 0, dialogue: dialogueId, ...(look ? { look } : {}) };
     this.prompts.set(playerId, { id, prompt });
-    this.talks.set(playerId, { npcId, dialogue: dialogueId, line: lineId, answers: shown.map((a) => a.id), ...(look ? { look } : {}) });
+    this.talks.set(playerId, { npcId, dialogue: dialogueId, line: lineId, answers: shown.map((a) => a.id), ...(look ? { look } : {}), ...(anchorId ? { anchorId } : {}) });
     const buttons = shown.length
       ? shown.map((a) => ({ label: textFor(world, npcId, a.text, player, clock).slice(0, LIMITS.maxNpcAnswer), price: '', image: null }))
       : [{ label: textFor(world, npcId, line.button, player, clock), price: '', image: null }];
@@ -2119,7 +2125,7 @@ export class RoomAuthority {
     } else next = line.next;
     // Its steps may have opened another window (a menu): then the talk is already over.
     if (this.talks.get(info.id) !== talk) return;
-    if (next) this.sayLine(info.id, npc.id, talk.dialogue, next, talk.look);
+    if (next) this.sayLine(info.id, npc.id, talk.dialogue, next, talk.look, talk.anchorId);
     else this.endTalk(info.id, true);
   }
 
@@ -2176,7 +2182,8 @@ export class RoomAuthority {
         this.endTalk(playerId, true);
         continue;
       }
-      const p = objectFloorPosition(npc, this.state.subspace.room, this.now());
+      const from = (t.anchorId ? this.state.getObject(t.anchorId) : undefined) ?? npc;
+      const p = objectFloorPosition(from, this.state.subspace.room, this.now());
       if (Math.hypot(s.state.position.x - p.x, s.state.position.z - p.z) > TALK_REACH) this.endTalk(playerId, true);
     }
   }

@@ -314,7 +314,9 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [{ key: 'dialogue', label: 'field_dialogue', kind: 'dialogue' }],
     execute: (a, ctx) => {
       const o = ctx.object;
-      if (o.kind !== 'npc' || !ctx.player.id || !o.npc.brain.dialogues.some((d) => d.id === a.dialogue)) return;
+      if (!ctx.player.id || !a.dialogue) return;
+      // Not an NPC's rule: the room finds the NPC that owns the dialogue and it speaks (nothing if there is none).
+      if (o.kind === 'npc' && !o.npc.brain.dialogues.some((d) => d.id === a.dialogue)) return;
       ctx.prompts.push({ kind: 'dialogue', playerId: ctx.player.id, objectId: o.id, depth: 0, dialogue: a.dialogue });
     },
   },
