@@ -42,14 +42,6 @@
 }
 
 /* ── room code ────────────────────────────────────────────── */
-.room-code {
-  font-size: clamp(30px, 6vw, 42px);
-  font-weight: 300;
-  letter-spacing: 0.14em;
-  font-variant-numeric: tabular-nums;
-  user-select: all;
-}
-
 /* ── editor ───────────────────────────────────────────────── */
 .editor-layout {
   position: fixed;
@@ -4510,4 +4502,61 @@ html.calm *::after {
     -1px 1px 0 var(--bg),
     1px 1px 0 var(--bg),
     0 0 3px var(--bg);
+}
+
+/* ── «Войти по @id» and «@id сабспейса»: small windows of the «Сабспейсы» family ── */
+.card.idw {
+  width: min(480px, 100%);
+  padding: 20px 22px;
+}
+.idw {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.idw .subs-top {
+  flex-wrap: nowrap;
+}
+.idw .subs-title {
+  min-width: 0;
+}
+/* Here the line under the title says what to type: it stays on a phone too. */
+.idw .subs-title .tiny {
+  display: block;
+}
+.idw-field {
+  flex: none;
+}
+/* The look of a card's cover, the @id instead of the picture. */
+.idw-plate {
+  display: grid;
+  place-items: center;
+  min-height: 112px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--font-heading);
+  font-size: 32px;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.idw-plate[data-long] {
+  font-size: 23px;
+}
+.idw-actions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+/* Three buttons don't fit a phone in a row: «Копировать» takes its own line. */
+@media (max-width: 640px) {
+  .idw-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .idw-actions > :first-child {
+    grid-column: 1 / -1;
+  }
 }

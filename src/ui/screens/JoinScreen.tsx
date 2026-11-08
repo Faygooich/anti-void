@@ -56,11 +56,12 @@ function ManualJoin() {
   );
 }
 
-/** Enter someone's subspace by its @id (and its password, if it has one). */
+/** Enter someone's subspace by its @id (and its password, if it has one). The window of «Сабспейсы», one field wide. */
 export function JoinScreen(props: { prefill: string; needPassword: boolean; error: MessageKey | null }) {
   const app = useApp();
   const { t } = useI18n();
-  const [handle, setHandle] = useState(props.prefill);
+  // The @ is drawn in front of the field, so the text itself never has one.
+  const [handle, setHandle] = useState(props.prefill.replace(/^@+/, ''));
   const [password, setPassword] = useState('');
   const [error, setError] = useState<MessageKey | null>(props.error);
   const submit = () => setError(app.requestEnter(handle, props.needPassword ? password : null));
@@ -69,45 +70,50 @@ export function JoinScreen(props: { prefill: string; needPassword: boolean; erro
   };
   return (
     <div className="screen">
-      <div className="card stack-lg stagger" style={{ width: 'min(440px, 100%)' }}>
-        <div className="stack-sm center">
-          <h2 className="h2">{t('joinTitle')}</h2>
-          <span className="muted small">{IS_PAGES ? t('joinTextPages') : t('joinText')}</span>
+      <div className="card idw float-in">
+        <div className="subs-top">
+          <Button size="sm" variant="ghost" onClick={() => app.home()}>
+            {t('back')}
+          </Button>
+          <div className="subs-title">
+            <h2 className="h2">{t('joinTitle')}</h2>
+            <span className="tiny muted">{IS_PAGES ? t('joinTextPages') : t('joinText')}</span>
+          </div>
         </div>
-        <div className="stack">
+        <label className="subs-search idw-field">
+          <span aria-hidden>@</span>
           <input
-            className="input input-code"
+            className="idw-input"
             value={handle}
             autoFocus={!props.needPassword}
             maxLength={40}
-            placeholder={t('handlePlaceholder')}
+            placeholder={t('handlePlaceholder').replace(/^@/, '')}
             aria-label={t('handlePlaceholder')}
+            autoComplete="off"
+            spellCheck={false}
             onChange={(e) => {
-              setHandle(e.target.value);
+              setHandle(e.target.value.replace(/^@+/, ''));
               setError(null);
             }}
             onKeyDown={onKey}
           />
-          {props.needPassword && (
-            <label className="field">
-              <span>{t('roomPassword')}</span>
-              <input className="input" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKey} />
-            </label>
-          )}
-          {error && <Note tone="error">{t(error, { handle })}</Note>}
-          {!error && props.needPassword && <Note tone="calm">{t('join_passwordRequired')}</Note>}
-          <Button variant="primary" size="big" disabled={!handle.trim() || (props.needPassword && !password)} onClick={submit}>
-            {t('connect')}
-          </Button>
-        </div>
+        </label>
+        {props.needPassword && (
+          <label className="field">
+            <span>{t('roomPassword')}</span>
+            <input className="input" type="password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKey} />
+          </label>
+        )}
+        {error && <Note tone="error">{t(error, { handle: `@${handle}` })}</Note>}
+        {!error && props.needPassword && <Note tone="calm">{t('join_passwordRequired')}</Note>}
+        <Button variant="primary" size="big" disabled={!handle.trim() || (props.needPassword && !password)} onClick={submit}>
+          {t('connect')}
+        </Button>
         {IS_PAGES && (
           <Section title={t('withoutServer')}>
             <ManualJoin />
           </Section>
         )}
-        <button type="button" className="link-btn" style={{ alignSelf: 'center' }} onClick={() => app.home()}>
-          {t('back')}
-        </button>
       </div>
     </div>
   );

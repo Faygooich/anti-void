@@ -292,6 +292,13 @@ const PATHS = {
       <path d="M7.6 4.9l1-1a2.3 2.3 0 013.3 3.3l-1 1M8.4 11.1l-1 1a2.3 2.3 0 01-3.3-3.3l1-1" />
     </>
   ),
+  // An arrow leaving a box.
+  share: (
+    <>
+      <path d="M8 10V2.5M5.2 5L8 2.3 10.8 5" />
+      <path d="M4.5 7.5H4A1.5 1.5 0 002.5 9v3A1.5 1.5 0 004 13.5h8a1.5 1.5 0 001.5-1.5V9A1.5 1.5 0 0012 7.5h-.5" />
+    </>
+  ),
   // The transform tool: a cross of arrows, the way the handles stand on an object.
   transform: (
     <>

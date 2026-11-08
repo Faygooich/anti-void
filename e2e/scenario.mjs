@@ -332,7 +332,7 @@ async function serverScenario() {
   await register(guest, guestName);
   await installDownloadHook(guest);
   await clickText(guest, 'Войти по @id');
-  await guest.type('input.input-code', '@komnata_oblachka');
+  await guest.type('input.idw-input', '@komnata_oblachka');
   await clickText(guest, 'Подключиться');
   await waitText(guest, 'Сначала - Матия');
   await quickMatia(guest, 'Гость');
@@ -407,7 +407,7 @@ async function serverScenario() {
   await clickText(guest, 'Назад').catch(() => undefined);
   await waitScreen(guest, 'home').catch(() => undefined);
   await clickText(guest, 'Войти по @id');
-  await guest.type('input.input-code', '@oblachko_home');
+  await guest.type('input.idw-input', '@oblachko_home');
   await clickText(guest, 'Подключиться');
   await guest.waitForFunction(() => window.__antiVoid.screen.get().error === 'join_banned', { timeout: 20000 });
   check(true, 'banned guest cannot come back');

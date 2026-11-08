@@ -725,13 +725,10 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         )}
       </Dialog>
-      <Dialog open={codeOpen} onClose={() => setCodeOpen(false)} label={t('roomHandle')}>
+      <Dialog open={codeOpen} onClose={() => setCodeOpen(false)} label={t('roomHandle')} width={480}>
         <div className="stack">
-          <RoomHandleCard handle={room.handle} serverUrl={session.serverUrl} />
+          <RoomHandleCard handle={room.handle} serverUrl={session.serverUrl} onClose={() => setCodeOpen(false)} />
           {session.kind === 'p2p' && signaling === 'offline' && <span className="small muted">{t('signalingOffline')}</span>}
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <Button onClick={() => setCodeOpen(false)}>{t('close')}</Button>
-          </div>
         </div>
       </Dialog>
     </TokenHints>

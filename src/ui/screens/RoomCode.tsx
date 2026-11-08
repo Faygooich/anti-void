@@ -3,6 +3,7 @@ import { shareLink } from '../../app/links';
 import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
 import { copyText } from '../hooks';
+import { Icon } from '../icons';
 import { Button } from '../primitives/controls';
 
 /** Link that opens the game straight into a subspace (and on this server, if any). */
@@ -24,8 +25,8 @@ function useCopied(): [boolean, (text: string) => void] {
   ];
 }
 
-/** The subspace @id shown large, with copy, share and link buttons. */
-export function RoomHandleCard(props: { handle: string; serverUrl: string | null }) {
+/** The subspace @id on a plate like a card's cover, with copy, share and link buttons. */
+export function RoomHandleCard(props: { handle: string; serverUrl: string | null; onClose(): void }) {
   const { t } = useI18n();
   const [copied, copy] = useCopied();
   const [linkCopied, copyLink] = useCopied();
@@ -44,18 +45,27 @@ export function RoomHandleCard(props: { handle: string; serverUrl: string | null
     copyLink(`${text}\n${link}`);
   };
   return (
-    <div className="stack center">
-      <span className="h3">{t('roomHandle')}</span>
-      <div className="room-code">{at}</div>
-      <div className="row-wrap" style={{ justifyContent: 'center' }}>
-        <Button size="sm" onClick={() => copy(at)}>
-          {copied ? t('copied') : t('copy')}
+    <div className="idw">
+      <div className="subs-top">
+        <Button size="sm" variant="ghost" onClick={props.onClose}>
+          {t('close')}
+        </Button>
+        <div className="subs-title">
+          <h2 className="h2">{t('roomHandle')}</h2>
+        </div>
+      </div>
+      <div className="idw-plate" data-long={at.length > 18 || undefined}>
+        {at}
+      </div>
+      <div className="idw-actions">
+        <Button size="sm" variant="primary" onClick={() => copy(at)}>
+          <Icon name={copied ? 'check' : 'copy'} size={13} /> {copied ? t('copied') : t('copy')}
         </Button>
         <Button size="sm" onClick={() => void share()}>
-          {t('share')}
+          <Icon name="share" size={13} /> {t('share')}
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => copyLink(link)}>
-          {linkCopied ? t('copied') : t('copyLink')}
+        <Button size="sm" onClick={() => copyLink(link)}>
+          <Icon name={linkCopied ? 'check' : 'link'} size={13} /> {linkCopied ? t('copied') : t('copyLink')}
         </Button>
       </div>
       <span className="tiny muted">{IS_PAGES ? t('roomHandleHintPages') : t('roomHandleHint')}</span>
