@@ -9,7 +9,6 @@ import type { ShadowLamp } from './realShadows';
 import { ambienceUniforms } from './lightingChunk';
 import { ParticleField } from './ParticleField';
 import { ScreenFx } from './ScreenFx';
-import { Store } from '../../utils/emitter';
 
 /** A new kind of particle never pops in faster than this, seconds. */
 const MIN_PARTICLE_FADE = 0.8;
@@ -52,15 +51,6 @@ function particlePixelScale(viewHeight: number, camera: THREE.PerspectiveCamera)
 function luminance(c: THREE.Color): number {
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 }
-
-/**
- * Whether the room is too dark for the HUD's bare words in ink: they turn paper-coloured then
- * (GameScreen sets data-dark on the HUD). Two thresholds, so a light that hovers near one does not
- * make the words blink. The HUD sits in the corners, where the vignette darkens most.
- */
-export const roomIsDark = new Store(false);
-const DARK_BELOW = 0.2;
-const LIGHT_ABOVE = 0.26;
 
 /**
  * The room's air: fog, how light it is, lamps, what floats about, and one-off screen effects.
@@ -194,8 +184,6 @@ export class AmbienceView {
     this.ambient.copy(mix.tint).multiplyScalar(mix.brightness).lerp(WHITE, fx.boost);
     u.avAmbient.value.copy(this.ambient);
     const darkness = 1 - Math.min(1, luminance(this.ambient));
-    const corner = luminance(this.ambient) * (1 - 0.6 * mix.vignette) * (1 - scene.extraDark);
-    if (roomIsDark.get() ? corner > LIGHT_ABOVE : corner < DARK_BELOW) roomIsDark.set(!roomIsDark.get());
     this.frame.skyDim.copy(WHITE).lerp(this.ambient, mix.sky);
 
     u.avFogMode.value = mix.fogDensity > 0.001 ? mix.fogMode : 0;
@@ -249,7 +237,6 @@ export class AmbienceView {
 
   dispose(): void {
     this.disposed = true;
-    roomIsDark.set(false);
     this.unsubscribe();
     for (const t of this.maps.values()) t?.dispose();
     this.maps.clear();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
+import { sampleHudTone } from './hudTone';
 import { Store } from '../utils/emitter';
 import { depthStencilTexture, softDepth } from './ambience/softParticles';
 import { BeautyPass, type BeautyOptions } from './beauty';
@@ -405,6 +406,7 @@ export class Engine {
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
       this.draw();
+      if (!this.transparent) sampleHudTone(this.renderer.domElement, this.vignette);
       this.tuneAuto(now);
       this.countFps(now);
     };

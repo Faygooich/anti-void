@@ -54,7 +54,6 @@ import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
 import { openReport } from '../report/reportStore';
 import { PencilLoop } from '../sketch/PencilLoop';
-import { roomIsDark } from '../../game/ambience/AmbienceView';
 import { streamerMode } from '../../app/streamerMode';
 
 /** How long the controls hint stays after entering, ms. */
@@ -209,7 +208,6 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const client = session.client;
   const hint = useStore(game.stores.interactHint);
   const image = useStore(game.stores.image);
-  const roomDark = useStore(roomIsDark);
   const editor = useStore(game.stores.editor);
   const room = useStore(client.room);
   const role = useStore(client.role);
@@ -496,7 +494,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
       {!editor.active && <PlayerTabList game={game} />}
-      <div className="hud" data-dark={roomDark || undefined}>
+      <div className="hud">
         <div className="hud-tl float-in">
           <MatiaSwitch fallback={character} />
           <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />

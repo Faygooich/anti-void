@@ -763,20 +763,20 @@ html.sketchy {
   background: transparent;
 }
 
-/* A dark room (AmbienceView's roomIsDark): the HUD's bare words, the ones with no plate under them,
-   turn paper-coloured; words on plates and chips keep their ink, the menus' items too (they sit on a card). */
-.sketchy .hud[data-dark] :is(.hud-tl > .tiny, .hud-tr > .tiny, .hud-br .btn-ghost:not(.menu-pop *)),
-.sketchy:has(.hud[data-dark]) .chat-open {
+/* The contrast test (game/hudTone.ts): a bare word of the HUD, the ones with no plate under them, looks at
+   the picture behind it and gets data-tone="dark" when ink would not read there; it turns paper-coloured.
+   Words on plates and chips keep their ink, the menus' items too (they sit on a card). */
+.sketchy [data-tone='dark'] {
   color: var(--bg);
 }
-.sketchy .hud[data-dark] :is(.hud-tl > .muted, .hud-tr > .muted),
-.sketchy:has(.hud[data-dark]) .chat-open {
+.sketchy .tiny.muted[data-tone='dark'],
+.sketchy .chat-open[data-tone='dark'] {
   opacity: 0.85;
 }
-.sketchy .hud[data-dark] .pencil-loop path {
+.sketchy [data-tone='dark'] .pencil-loop path {
   stroke: var(--bg);
 }
-.sketchy:has(.hud[data-dark]) .chat-open .kbd {
+.sketchy .chat-open[data-tone='dark'] .kbd {
   border-color: currentColor;
 }
 .sketchy .gb-entry {
