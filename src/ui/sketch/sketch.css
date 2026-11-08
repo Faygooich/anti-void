@@ -769,7 +769,13 @@ html.sketchy {
 .sketchy [data-tone='dark'] {
   color: var(--bg);
 }
-.sketchy .tiny.muted[data-tone='dark'],
+/* The name line and «В сабспейсе» are plainly black or white, not the muted grey. */
+.sketchy :is(.hud-tl, .hud-tr) > .tiny {
+  color: var(--ink);
+}
+.sketchy :is(.hud-tl, .hud-tr) > .tiny[data-tone='dark'] {
+  color: var(--bg);
+}
 .sketchy .chat-open[data-tone='dark'] {
   opacity: 0.85;
 }

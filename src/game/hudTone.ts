@@ -53,6 +53,10 @@ export function sampleHudTone(canvas: HTMLCanvasElement, vignette: number): void
   } catch {
     return;
   }
+  // Words that stand together (the buttons at the bottom right) change colour only at once, by the mean
+  // of what is under all of them; every other word decides for itself.
+  const groups = new Map<string, { els: HTMLElement[]; sum: number }>();
+  let alone = 0;
   for (const el of els) {
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
@@ -69,8 +73,17 @@ export function sampleHudTone(canvas: HTMLCanvasElement, vignette: number): void
     const ex = (r.left + r.width / 2 - cr.left - cr.width / 2) / cr.height;
     const ey = (r.top + r.height / 2 - cr.top - cr.height / 2) / cr.height;
     y *= Math.pow(vignetteKeep(vignette, Math.hypot(ex, ey)), 2.2);
-    const dark = el.dataset.tone === 'dark';
-    if (dark ? y > TO_INK_ABOVE : y < TO_PAPER_BELOW) {
+    const key = el.closest('.hud-br') ? 'br' : `alone${alone++}`;
+    const g = groups.get(key) ?? { els: [], sum: 0 };
+    g.els.push(el);
+    g.sum += y;
+    groups.set(key, g);
+  }
+  for (const g of groups.values()) {
+    const y = g.sum / g.els.length;
+    const dark = g.els[0]!.dataset.tone === 'dark';
+    if (dark ? y <= TO_INK_ABOVE : y >= TO_PAPER_BELOW) continue;
+    for (const el of g.els) {
       if (dark) delete el.dataset.tone;
       else el.dataset.tone = 'dark';
     }
