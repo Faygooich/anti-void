@@ -601,6 +601,10 @@ html.sketchy {
 .sketchy .home > .row-wrap > .muted {
   font-size: var(--text-xs);
 }
+/* The links group sits as far under «войти по id» as the guestbook card under the support line (13.9 + 3px of the link's padding; the link row has 2px). */
+.sketchy .home > .home-links {
+  margin-top: 14.9px;
+}
 .sketchy .home > .tiny {
   margin-top: 16px;
 }
