@@ -110,6 +110,7 @@ export const ru = {
   fitToImage: 'Подогнать размер под картинку',
   imageUnreadable: 'Не получилось прочитать картинку. Подойдут PNG, WebP, JPEG или GIF.',
   fileTooBig: 'Файл слишком большой: максимум {mb} МБ.',
+  storageFull: 'Не хватает места: занято {used} из {limit} МБ. Убери старые файлы и попробуй снова.',
   tooManyFrames: 'Слишком много кадров: не больше {max}.',
   imageTooLarge: 'Картинка слишком большая: не больше {max} px по стороне.',
   proportions: 'Пропорции',

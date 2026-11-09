@@ -121,6 +121,8 @@ export const PLAY_HISTORY_MS = 30 * 24 * 3600_000;
 /** Leaving and coming back to the same subspace within this long continues the same stay (a dropped connection). */
 const PLAY_REJOIN_MS = 2 * 60_000;
 const WEEK_MS = 7 * 24 * 3600_000;
+/** The WAL file is cut back to this after a checkpoint, so one burst of writes doesn't hold disk forever. */
+const WAL_LIMIT_BYTES = 16 * 1024 * 1024;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -561,7 +563,10 @@ export class AppDatabase {
   ) {
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
     this.db = new Database(file);
-    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
+    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA journal_size_limit = ${WAL_LIMIT_BYTES}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;`);
+    this.db.exec('PRAGMA auto_vacuum = INCREMENTAL');
+    // A database made before this setting takes it only through one VACUUM, once.
+    if ((this.db.prepare('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum !== 2) this.db.exec('VACUUM');
     this.db.exec(SCHEMA);
     for (const [table, column, definition] of ADDED_COLUMNS) {
       const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
@@ -1294,6 +1299,11 @@ export class AppDatabase {
   }
 
   /** Deletes every session unused for SESSION_TTL_MS; returns how many. */
+  /** Gives the pages freed by deletes back to the disk; the daily cleanups end with it. */
+  compact(): void {
+    this.db.exec('PRAGMA incremental_vacuum');
+  }
+
   pruneSessions(nowMs = Date.now()): number {
     // last_seen is an ISO string in UTC, so string order is time order.
     const cutoff = new Date(nowMs - SESSION_TTL_MS).toISOString();
@@ -1862,6 +1872,41 @@ export class AppDatabase {
 
   // ── asset references (for the orphan asset GC) ──────────────
   /** Every subspace's stored world JSON, banned owners' included. */
+  /** Every asset id in this account's rooms, Матии and profile: what its storage limit counts. */
+  userAssetIds(userId: string): Set<string> {
+    const rows = [
+      ...(this.stmt("SELECT data || coalesce(cover, '') AS t FROM subspaces WHERE owner_id = ?").all(userId) as { t: string }[]),
+      ...(this.stmt('SELECT data AS t FROM matias WHERE user_id = ?').all(userId) as { t: string }[]),
+      ...(this.stmt('SELECT data AS t FROM profiles WHERE user_id = ?').all(userId) as { t: string }[]),
+    ];
+    return new Set(rows.flatMap((r) => r.t.match(/[0-9a-f]{64}/g) ?? []));
+  }
+
+  /** Every text cell that holds something like an asset id, in every table but logins and `meta` (for the migrations). */
+  assetTextCells(): { table: string; column: string; rowid: number; text: string; subspaceId: string | null }[] {
+    const out: { table: string; column: string; rowid: number; text: string; subspaceId: string | null }[] = [];
+    const tables = this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('meta', 'users', 'sessions')").all() as { name: string }[];
+    for (const { name } of tables) {
+      for (const row of this.db.prepare(`SELECT rowid AS _rowid, * FROM "${name}"`).all() as Record<string, unknown>[]) {
+        for (const [column, text] of Object.entries(row)) {
+          if (typeof text !== 'string' || !/[0-9a-f]{64}/.test(text)) continue;
+          out.push({ table: name, column, rowid: Number(row._rowid), text, subspaceId: name === 'subspaces' ? String(row.id) : null });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The other half of assetTextCells: names come from sqlite_master, never from outside. */
+  setTextCell(table: string, column: string, rowid: number, text: string): void {
+    this.db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE rowid = ?`).run(text, rowid);
+  }
+
+  /** Replaces a room's stored JSON and nothing else: for the migrations, the room is not edited by anybody. */
+  setSubspaceJson(id: string, data: string): void {
+    this.stmt('UPDATE subspaces SET data = ? WHERE id = ?').run(data, id);
+  }
+
   subspaceDataRows(): { id: string; data: string }[] {
     return this.stmt('SELECT id, data FROM subspaces').all() as { id: string; data: string }[];
   }

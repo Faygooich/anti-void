@@ -1,3 +1,7 @@
+import { MAX_GIF_BYTES } from '../config/character';
+import { isGif } from '../game/rendering/gif';
+import { pngToLosslessWebp } from './losslessPng';
+import { shrinkGif } from './shrinkMedia';
 import type { AssetRepository } from '../network/assetTransfer';
 import type { AssetKind, SpriteAsset } from '../types/assets';
 import { Emitter } from '../utils/emitter';
@@ -172,9 +176,13 @@ export class AssetStore implements AssetRepository {
     await this.save({ meta: { id, kind, mime, size: bytes.length, ...size, name: id.slice(0, 8) }, blob });
   }
 
-  /** Imports a user file: hashes it, stores it, returns its metadata. */
-  async importFile(file: Blob, name: string, kind: AssetKind): Promise<SpriteAsset> {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  /** Imports a user file: hashes it, stores it, returns its metadata. `keepBytes`: the id must be the file's own hash. */
+  async importFile(source: Blob, name: string, kind: AssetKind, keepBytes = false): Promise<SpriteAsset> {
+    const original = new Uint8Array(await source.arrayBuffer());
+    const webp = kind === 'image' && !keepBytes ? await pngToLosslessWebp(original) : null;
+    const smallGif = kind === 'image' && !keepBytes && isGif(original) && original.length > MAX_GIF_BYTES ? await shrinkGif(original) : null;
+    const bytes = webp ?? smallGif ?? original;
+    const file = webp ? new Blob([bytes.slice()], { type: 'image/webp' }) : smallGif ? new Blob([bytes.slice()], { type: 'image/gif' }) : source;
     const id = await sha256Hex(bytes);
     const existing = await this.getMeta(id);
     if (existing) {

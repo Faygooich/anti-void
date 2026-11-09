@@ -16,9 +16,9 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    id: '26w45a',
-    version: '26w45a',
-    date: '2026-11-03',
+    id: '26w46a',
+    version: '26w46a',
+    date: '2026-11-09',
     ru: {
       title: 'Графика и редактор',
       paragraphs: [
@@ -35,6 +35,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Переделал меню «Сабспейсы»: теперь это сетка карточек с обложками, всё про комнату видно прямо на карточке, а «Играть» появляется у выбранной. Сверху поиск сразу по всем спискам (по названию, @id или нику хозяина), вкладка «Все» и «Недавние». Можно выбрать мелкие, средние или крупные карточки, а можно старый вид списком, а «Всего» и «Онлайн» под заголовком теперь считают весь сайт.',
         'Ещё переделал «Мои Матии» в таком же стиле: Матии стоят на карточках во весь рост, а справа витрина, где выбранная живёт прямо как на главной. Её можно тыкать, гладить, тянуть за руки и бросать об стенки, а сама она стоит, ходит и бегает на месте. Есть поиск по имени и характеру, размер карточек и сортировка, в том числе «Ручная расстановка», где карточки можно перетаскивать.',
         'В списке сабспейсов «в игре» теперь просто зелёная точка с числом, а «ценность» всегда стоит правее всех меток.',
+        'Ужал хранение файлов: вся музыка теперь в Opus, а PNG в WebP, прозрачность на месте. И появились лимиты: 300 МБ файлов на аккаунт, GIF до 5 МБ и трек до 16 МБ, а что тяжелее, игра ужмёт сама при загрузке.',
       ],
     },
     en: {
@@ -53,6 +54,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         "I redid the «Subspaces» menu: it is now a grid of cards with covers, everything about a room is right on its card, and «Play» shows up on the chosen one. On top there is a search through all the lists at once (by name, @id or the owner's nick), an «All» tab and «Recent». You can pick small, medium or big cards, or the old list, and «Total» and «Online» under the title now count the whole site.",
         'I also redid «My Matias» the same way: the Matias stand on cards at full height, and on the right there is a showcase where the chosen one lives just like on the home screen. You can poke her, stroke her, pull her arms and throw her at the walls, and on her own she stands, walks and runs on the spot. There is a search by name and temperament, card size and sorting, including «Arrange by hand», where you drag the cards around.',
         'In the subspace list «in game» is now just a green dot with a number, and the worth mark always sits to the right of all the others.',
+        'I squeezed how files are stored: all music is now Opus and PNGs are WebP, transparency included. There are limits now too: 300 MB of files per account, 5 MB for a GIF and 16 MB for a track, and the game shrinks anything heavier on upload.',
       ],
     },
   },

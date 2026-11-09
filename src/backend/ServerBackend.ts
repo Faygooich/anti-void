@@ -1,3 +1,4 @@
+import type { UploadRefusal } from '../network/protocol';
 import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
 import type { LadderStep, PunishmentMark } from '../model/ladder';
 import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
@@ -237,6 +238,7 @@ export class ServerBackend implements Backend {
     if (!r.ok) {
       const err = new BackendError(errorCode(r.status, r.body.error));
       const b = r.body as { kind?: unknown; reason?: unknown; until?: unknown };
+      if (err.code === 'storageFull' || err.code === 'fileTooBig') err.refusal = r.body as unknown as UploadRefusal;
       if (err.code === 'sanctioned') err.info = { kind: String(b.kind ?? ''), reason: String(b.reason ?? ''), until: Number(b.until ?? 0) };
       throw err;
     }
@@ -633,7 +635,7 @@ export class ServerBackend implements Backend {
 }
 
 function errorCode(status: number, error: string | undefined): BackendErrorCode {
-  const known: BackendErrorCode[] = ['handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'sanctioned', 'unauthorized'];
+  const known: BackendErrorCode[] = ['storageFull', 'fileTooBig', 'handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'sanctioned', 'unauthorized'];
   if (error && (known as string[]).includes(error)) return error as BackendErrorCode;
   if (status === 401) return 'unauthorized';
   return 'server';

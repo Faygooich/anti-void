@@ -1,3 +1,4 @@
+import type { UploadRefusal } from './protocol';
 import { queueAwards } from '../ui/badges/awards';
 import { NET, PROTOCOL_VERSION } from '../config/net';
 import type { Fx } from '../core/ops';
@@ -41,6 +42,7 @@ export interface RoomClientEvents extends Record<string, unknown> {
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
   error: ErrorCode;
+  uploadRefused: UploadRefusal;
   closed: undefined;
   assets: { pending: number };
   ping: number;
@@ -483,6 +485,9 @@ export class RoomClient {
         break;
       case 'ERROR':
         this.events.emit('error', msg.code);
+        break;
+      case 'UPLOAD_REFUSED':
+        this.events.emit('uploadRefused', msg.refusal);
         break;
       case 'PONG': {
         const rtt = performance.now() - msg.t;

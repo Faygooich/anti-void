@@ -1,3 +1,4 @@
+import type { UploadRefusal } from '../network/protocol';
 import type { StaffPerm } from '../model/staffPerms';
 import type { SubspaceSort } from '../model/ranking';
 import type { RoomSchemeAnswer } from '../model/roomScheme';
@@ -54,6 +55,8 @@ export interface Account {
 }
 
 export type BackendErrorCode =
+  | 'storageFull'
+  | 'fileTooBig'
   | 'unreachable'
   | 'unauthorized'
   | 'handleTaken'
@@ -68,6 +71,8 @@ export type BackendErrorCode =
 export class BackendError extends Error {
   /** For `sanctioned`: what the staff has shut, why and until when. */
   info: { kind: string; reason: string; until: number } | null = null;
+  /** For `storageFull` and `fileTooBig`: the numbers for the message. */
+  refusal: UploadRefusal | null = null;
   constructor(readonly code: BackendErrorCode) {
     super(code);
   }

@@ -756,6 +756,7 @@ export function GameScreen(props: { session: NetworkSession; character: Characte
     const canvas = canvasRef.current;
     if (!canvas) return;
     const g = new GameSession(canvas, props.session, props.character, app.persistence.assets, arrivalRef.current);
+    props.session.client.events.on('uploadRefused', (r) => app.notifyRefusal(r));
     g.setSelfUsername(app.backend.get()?.account.username ?? '');
     const syncAdmin = () => g.setAdmin(app.backend.get()?.account.role === 'admin', streamerMode.get());
     syncAdmin();

@@ -94,7 +94,7 @@ try {
   writeFileSync(path.join(dir, 'package-lock.json'), PACKAGE_LOCK);
   unlinkSync(path.join(dir, 'node_modules')); // only the link, the working copy's modules stay
   // The worktree has an index of its own: nothing here touches the shared working copy's.
-  git(['-C', dir, 'add', '--force', 'dist', 'dist-server/server.mjs', 'amvera.yml', 'package.json', 'package-lock.json']);
+  git(['-C', dir, 'add', '--force', 'dist', 'dist-server/server.mjs', 'dist-server/musicCompress.worker.mjs', 'dist-server/imageCompress.worker.mjs', 'dist-server/codecs', 'amvera.yml', 'package.json', 'package-lock.json']);
   const tree = git(['-C', dir, 'write-tree']);
 
   const parents = ['-p', source];

@@ -18,6 +18,15 @@ export const MAX_IMAGE_SIDE = 8192;
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 /** Largest asset of any kind (background music is the big one). */
 export const MAX_ASSET_BYTES = 24 * 1024 * 1024;
+/** What the server keeps of a GIF and of a track; a bigger upload is shrunk to fit on the way. */
+export const MAX_GIF_BYTES = 5 * 1024 * 1024;
+export const MAX_MUSIC_BYTES = 16 * 1024 * 1024;
+/** The Opus bitrate of a track: the bigger the file, the lower. */
+export function musicKbps(bytes: number): 96 | 80 | 64 {
+  return bytes <= 5 * 1024 * 1024 ? 96 : bytes <= 10 * 1024 * 1024 ? 80 : 64;
+}
+/** All the files of one account together (the staff has no limit). */
+export const STORAGE_QUOTA_BYTES = 300 * 1024 * 1024;
 
 export const DEFAULT_PART_SIZES: Record<BodyPartId, { w: number; h: number }> = {
   head: { w: 256, h: 240 },

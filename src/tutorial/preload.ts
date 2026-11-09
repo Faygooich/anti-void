@@ -37,7 +37,7 @@ export async function preloadTutorial(assets: AssetStore, progress: (p: number) 
 async function loadKiss(assets: AssetStore): Promise<string | null> {
   try {
     const blob = await (await fetch(kissUrl)).blob();
-    return (await assets.importFile(blob, 'kiss.png', 'image')).id;
+    return (await assets.importFile(blob, 'kiss.png', 'image', true)).id;
   } catch {
     return null;
   }

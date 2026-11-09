@@ -1,3 +1,4 @@
+import type { UploadRefusal } from '../network/protocol';
 import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
@@ -443,12 +444,21 @@ export class AppController {
       void this.logout();
       return;
     }
+    if (err instanceof BackendError && err.refusal) {
+      this.notifyRefusal(err.refusal);
+      return;
+    }
     // The staff shut this thing: say what, until when and why.
     if (err instanceof BackendError && err.info) {
       this.notify(`sanctioned_${err.info.kind}` as MessageKey, { until: new Date(err.info.until).toLocaleString(), reason: err.info.reason }, 'error');
       return;
     }
     this.notify(`backend_${code}` as MessageKey, undefined, 'error');
+  }
+
+  notifyRefusal(r: UploadRefusal): void {
+    if (r.code === 'storageFull') this.notify('storageFull', { used: r.used, limit: r.limit }, 'error');
+    else this.notify('fileTooBig', { mb: r.mb }, 'error');
   }
 
   // ── navigation ──────────────────────────────────────────────

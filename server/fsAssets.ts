@@ -18,8 +18,9 @@ export class FsAssetRepository implements AssetRepository {
   }
 
   /**
-   * Also refreshes the file's mtime: whoever asks is usually about to reference it (an upload
-   * skipped because the server has it already), so the orphan GC's grace period starts again.
+   * Also refreshes the mtime of its `.mime`: whoever asks is usually about to reference it (an
+   * upload skipped because the server has it already), so the orphan GC's grace period starts
+   * again. Never the asset's own mtime: a differential backup would take it for a new file.
    */
   async has(id: string): Promise<boolean> {
     try {
@@ -28,7 +29,7 @@ export class FsAssetRepository implements AssetRepository {
       return false;
     }
     const t = new Date();
-    await utimes(this.file(id), t, t).catch(() => undefined);
+    await utimes(this.file(id) + '.mime', t, t).catch(() => undefined);
     return true;
   }
 

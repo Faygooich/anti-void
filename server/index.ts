@@ -22,12 +22,16 @@ import { SERVER } from './config';
 import { AppDatabase } from './db';
 import { errorPage, pickLang } from './errorPages';
 import { FsAssetRepository } from './fsAssets';
+import { startImageMigration } from './imageMigration';
+import { startMusicMigration } from './musicMigration';
 import { RoomRegistry } from './rooms';
 import { wsLink } from './wsLink';
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
@@ -221,6 +225,8 @@ http.listen(SERVER.port, SERVER.host, () => {
   if (backup) startDailyBackup(db, SERVER.dataDir, backup);
   else console.log('  backup:  off (set BACKUP_TELEGRAM_TOKEN and BACKUP_TELEGRAM_CHAT)');
   startAssetGc(db, () => rooms.liveSubspaces(), assets.dir);
+  startMusicMigration(db, assets, () => new Set(rooms.liveSubspaces().map((s) => s.id)));
+  startImageMigration(db, assets, () => new Set(rooms.liveSubspaces().map((s) => s.id)));
   startCereteelVisits(() => rooms.visitRooms());
 });
 
@@ -262,6 +268,13 @@ const pruneAudit = () => {
 };
 pruneAudit();
 setInterval(pruneAudit, DAY_MS).unref();
+setInterval(() => {
+  try {
+    db.compact();
+  } catch (err) {
+    console.error('Database compact failed:', err);
+  }
+}, DAY_MS).unref();
 
 const shutdown = () => {
   rooms.endAllStays();

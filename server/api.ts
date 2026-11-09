@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
+import { uploadProblem } from './assetQuota';
 import { HEAVY_ROOM_BYTES } from '../src/config/heavyRoom';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
@@ -396,13 +397,15 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return streamFile(asset.file, res);
       }
       if (method === 'PUT') {
-        requireUser(req);
+        const user = requireUser(req);
         if (await assets.has(id)) return send(res, 200, { ok: true });
         const bytes = await readBody(req, MAX_ASSET_BYTES);
         if (createHash('sha256').update(bytes).digest('hex') !== id) throw new HttpError(400, 'checksum');
         const mime = String(req.headers['content-type'] ?? 'application/octet-stream').split(';')[0]!;
         if (!/^(image|audio)\//.test(mime) && !/^font\/(ttf|otf|woff2?)$/.test(mime)) throw new HttpError(415, 'unsupported');
         if (mime.startsWith('font/') && bytes.length > MAX_FONT_BYTES) throw new HttpError(413, 'tooLarge');
+        const problem = await uploadProblem(db, assets, user, mime, bytes.length);
+        if (problem) throw new HttpError(413, problem.code, problem);
         await assets.put(id, mime, new Uint8Array(bytes));
         return send(res, 200, { ok: true });
       }

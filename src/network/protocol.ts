@@ -40,6 +40,9 @@ export interface BoardRow {
   value: VarValue;
 }
 
+/** Why the server wouldn't keep an upload. */
+export type UploadRefusal = { code: 'fileTooBig'; mb: number } | { code: 'storageFull'; used: number; limit: number };
+
 export type ErrorCode =
   | 'roomNotFound'
   | 'roomFull'
@@ -241,6 +244,7 @@ export type ServerMessage =
   | { type: 'ASSET_REQUEST'; ids: string[] }
   | { type: 'ASSET_MISSING'; id: string }
   | { type: 'ERROR'; code: ErrorCode }
+  | { type: 'UPLOAD_REFUSED'; refusal: UploadRefusal }
   | { type: 'PONG'; t: number; now: number }
   /** Everyone's connection: player id → round trip, ms (the Tab list shows it as bars). */
   | { type: 'PLAYERS_PING'; pings: Record<string, number> }
@@ -531,6 +535,10 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ASSET_REQUEST'), ids: z.array(assetId).max(256) }),
   z.object({ type: z.literal('ASSET_MISSING'), id: assetId }),
   z.object({ type: z.literal('ERROR'), code: errorCode }),
+  z.object({
+    type: z.literal('UPLOAD_REFUSED'),
+    refusal: z.union([z.object({ code: z.literal('fileTooBig'), mb: z.number() }), z.object({ code: z.literal('storageFull'), used: z.number(), limit: z.number() })]),
+  }),
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),
   z.object({ type: z.literal('ADMIN_STATE'), hidden: z.boolean() }),

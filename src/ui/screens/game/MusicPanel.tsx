@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MAX_ASSET_BYTES } from '../../../config/character';
+import { shrinkMusic } from '../../../storage/shrinkMedia';
 import { currentTrack } from '../../../core/music';
 import type { GameSession } from '../../../game/GameSession';
 import { useI18n, type MessageKey } from '../../../i18n';
@@ -42,7 +43,8 @@ export async function addAudioTracks(game: GameSession, assets: AssetStore, file
   const fit = files.filter((f) => f.size <= MAX_ASSET_BYTES);
   const added: MusicTrack[] = [];
   for (const file of fit) {
-    const meta = await assets.importFile(file, file.name, 'audio');
+    const small = await shrinkMusic(file);
+    const meta = await assets.importFile(small ?? file, (small ?? file).name, 'audio');
     added.push({ id: newId('t_'), name: fileName(file.name), source: { kind: 'asset', assetId: meta.id } });
   }
   if (added.length) {

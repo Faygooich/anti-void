@@ -103,6 +103,7 @@ export const en: Record<MessageKey, string> = {
   fitToImage: 'Fit size to the image',
   imageUnreadable: 'Couldn’t read the image. PNG, WebP, JPEG or GIF will do.',
   fileTooBig: 'The file is too large: {mb} MB at most.',
+  storageFull: 'Out of space: {used} of {limit} MB used. Remove some old files and try again.',
   tooManyFrames: 'Too many frames: {max} at most.',
   imageTooLarge: 'The image is too large: {max} px per side at most.',
   proportions: 'Proportions',

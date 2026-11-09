@@ -59,6 +59,9 @@ function precompress(): Plugin {
 export default defineConfig(({ command, mode }) => ({
   base: command === 'build' ? base : '/',
   plugins: [react(), precompress()],
+  // Their .wasm files are found relative to the module, which pre-bundling would move.
+  optimizeDeps: { exclude: ['@jsquash/png', '@jsquash/webp', 'libav.js'] },
+  worker: { format: 'es' },
   server:
     mode === 'pages'
       ? {}

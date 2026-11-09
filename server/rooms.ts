@@ -1,4 +1,5 @@
 import { LOWERSPACE } from '../src/config/lowerspace';
+import { uploadProblem } from './assetQuota';
 import { normalizeHandle } from '../src/model/handle';
 import { drawnByOwner } from '../src/model/lowerspace';
 import { RoomAuthority } from '../src/network/authority/RoomAuthority';
@@ -107,6 +108,10 @@ export class RoomRegistry {
           return m ? { until: m.until, reason: m.reason } : null;
         },
         restricted: (userId, kind) => !!this.db.sanctionActive(userId, kind),
+        uploadProblem: async (userId, mime, size) => {
+          const user = this.db.user(userId);
+          return user ? uploadProblem(this.db, this.assets, user, mime, size) : null;
+        },
         claimHandle: async (handle) => !this.db.handleTaken(handle, id) && this.db.renameHandle(id, handle),
         onAccessChanged: (access, room) => this.db.saveAccess(id, room.name, access),
         onMemberSeen: (m) => this.db.recordVisit(id, m.id),

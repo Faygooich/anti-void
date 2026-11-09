@@ -1,3 +1,4 @@
+import type { UploadRefusal } from '../protocol';
 import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes } from '../../core/music';
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
@@ -133,6 +134,8 @@ export interface AuthorityHooks {
   staffMute?(userId: string): { until: number; reason: string } | null;
   /** Whether the staff has shut this thing for the account right now. */
   restricted?(userId: string, kind: 'guestbook' | 'drawings' | 'public'): boolean;
+  /** Why this account may not keep a file this big, if so (server only). */
+  uploadProblem?(userId: string, mime: string, size: number): Promise<UploadRefusal | null>;
   /** The admin's /goto and /pull: find a player in any running subspace (without it, only here). */
   findPlayer?(username: string): FoundPlayer | null;
   /** /pull: let them into the admin's subspace once, and send them there. */
@@ -1774,6 +1777,12 @@ export class RoomAuthority {
     }
     const waiters = this.assetWaiters.get(result.id);
     this.assetWaiters.delete(result.id);
+    const refusal = session.info ? await this.hooks.uploadProblem?.(session.info.id, result.mime, result.bytes.length) : null;
+    if (refusal) {
+      this.send(session, { type: 'UPLOAD_REFUSED', refusal });
+      for (const w of waiters ?? []) if (this.sessions.has(w)) this.send(w, { type: 'ASSET_MISSING', id: result.id });
+      return;
+    }
     try {
       await this.assets.put(result.id, result.mime, result.bytes);
     } catch (err) {

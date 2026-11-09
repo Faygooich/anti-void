@@ -68,8 +68,8 @@ export async function sweepAssets(dir: string, referenced: ReadonlySet<string>, 
   for (const id of orphans) {
     const file = path.join(dir, id);
     const [main, mime] = await Promise.all([stat(file).catch(() => null), stat(file + '.mime').catch(() => null)]);
-    // The asset's own mtime decides (FsAssetRepository.has() refreshes it); a lone .mime goes by its own.
-    const touched = (main ?? mime)?.mtimeMs ?? now;
+    // The later of the two: FsAssetRepository.has() refreshes the .mime, a fresh upload writes both.
+    const touched = Math.max(main?.mtimeMs ?? 0, mime?.mtimeMs ?? 0) || now;
     if (now - touched < graceMs) continue;
     for (const [f, st] of [[file, main], [file + '.mime', mime]] as const) {
       if (!st?.isFile()) continue;
