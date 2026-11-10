@@ -90,7 +90,7 @@ export function MatiaSwitch(props: { fallback: CharacterData }) {
           {current.name}
         </strong>
         <span className="muted">
-          <Icon name="chevron" />
+          <Icon name="chevron" size={12} className="subs-pick-chev" />
         </span>
       </button>
       {presence.mounted && (

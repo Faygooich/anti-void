@@ -2,6 +2,7 @@ import { createContext, useContext, useId, useLayoutEffect, useRef, useState, ty
 import { Icon } from '../icons';
 import type { HelpRef } from '../../i18n/help';
 import { InfoTip } from './InfoTip';
+import { Dropdown } from './Dropdown';
 import { prefersReducedMotion } from '../motion/spring';
 import { evalNumber } from '../../utils/mathExpr';
 
@@ -257,18 +258,13 @@ export function Toggle(props: { label: ReactNode; checked: boolean; onChange(v: 
   );
 }
 
+/** A choice of a few or many: the drawn field and paper list of «Мои сабспейсы» (see Dropdown), not the browser's own <select>. */
 export function Select<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void; help?: HelpRef }) {
   const id = useId();
   return (
     <label className="field" htmlFor={id}>
       <Label text={props.label} help={props.help} />
-      <select id={id} className="input" aria-label={props.help ? props.label : undefined} value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
-        {props.options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      <Dropdown<T> id={id} aria-label={props.help ? props.label : undefined} value={props.value} options={props.options} onChange={props.onChange} />
     </label>
   );
 }

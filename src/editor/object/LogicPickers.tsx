@@ -11,6 +11,7 @@ import type { ActionType, MatiaTarget, ObjectTarget } from '../../types/interact
 import type { SubspaceObject } from '../../types/subspace';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
+import { usePresence } from '../../ui/motion/usePresence';
 import { Button, NumberField, Select } from '../../ui/primitives/controls';
 import { useCoordMarkers } from './useCoordMarkers';
 
@@ -230,6 +231,7 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const presence = usePresence(open);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -258,8 +260,8 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
         <span className="grow">{t(ACTIONS[props.value].label)}</span>
         <Icon name="chevron" />
       </button>
-      {open && (
-        <div className="action-picker-menu card float-in">
+      {presence.mounted && (
+        <div className={`action-picker-menu card ${presence.className}`}>
           <input
             className="input"
             autoFocus

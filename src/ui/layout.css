@@ -297,10 +297,6 @@
 .menu-pop .slider > .slider-value {
   width: 44px;
 }
-.menu-pop select.input {
-  font-size: var(--text-sm);
-  padding-right: 6px;
-}
 /* The HUD's menus open over the chat's line. */
 .hud-br {
   z-index: 3;
@@ -1854,10 +1850,15 @@ textarea.input.input-compact.ach-desc {
 .action-picker-btn .icon {
   transform: rotate(90deg);
   flex: none;
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.action-picker-btn[aria-expanded='true'] .icon {
+  transform: rotate(-90deg);
 }
 .action-picker-menu {
   position: absolute;
   z-index: 5;
+  background: var(--surface-solid);
   top: calc(100% + 4px);
   left: 0;
   right: 0;
@@ -2528,6 +2529,45 @@ textarea.input.input-compact.ach-desc {
 }
 .sub-more-pop .btn {
   justify-content: flex-start;
+}
+/* A choice in a form (Dropdown): the field is a button with a chevron that turns over while the list
+   is open; the list is the same paper as «Мои сабспейсы», drawn over everything (fixed, in the body),
+   its place and height set by the component. */
+.dd-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dd-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd-chev {
+  flex: none;
+  transform: rotate(90deg);
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.dd-btn[aria-expanded='true'] .dd-chev {
+  transform: rotate(-90deg);
+}
+.menu-pop .dd-btn {
+  font-size: var(--text-sm);
+  padding-right: 6px;
+}
+.menu-pop.sub-more-pop.dd-pop {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  z-index: var(--z-dropdown);
 }
 .subs-phone-bar {
   display: none;
@@ -4178,7 +4218,7 @@ html:not(.touch) .whats-new {
   border-radius: 8px;
   --sk-r: 8px;
 }
-select.input.input-compact {
+.dd-btn.input-compact {
   padding-right: 4px;
 }
 .var-def {
@@ -4210,7 +4250,7 @@ select.input.input-compact {
   width: 190px;
   flex: none;
 }
-.var-value select {
+.var-value .dd-btn {
   width: 78px;
   flex: none;
 }
@@ -4441,11 +4481,18 @@ select.input.input-compact {
   border-radius: 6px;
   font-size: var(--text-xs);
 }
-.matia-switch-pop {
+/* The list opens like the ones of «Мои сабспейсы»: the chevron turns over, the paper is solid and a little lower. */
+.hud-your-matia[aria-expanded='true'] .subs-pick-chev {
+  transform: rotate(-90deg);
+}
+.menu-pop.matia-switch-pop {
   left: 0;
   right: auto;
   width: 240px;
   max-width: calc(100vw - 24px);
+  top: calc(100% + 8px);
+  z-index: 6;
+  background: var(--surface-solid);
 }
 .world-row.matia-switch-row {
   gap: 10px;

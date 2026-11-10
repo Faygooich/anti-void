@@ -125,8 +125,10 @@ try {
     buttons[buttons.length - 1].click();
     return new Promise((r) =>
       setTimeout(() => {
-        const sel = [...last.querySelectorAll('.rule-field')].find((f) => f.textContent.includes('Какой'))?.querySelector('select');
-        r(sel ? [...sel.options].map((o) => o.textContent) : []);
+        // The choice is a drawn Dropdown: open it and read the rows of its list.
+        const field = [...last.querySelectorAll('.rule-field')].find((f) => f.textContent.includes('Какой'))?.querySelector('.dd-btn');
+        field?.click();
+        setTimeout(() => r([...document.querySelectorAll('.dd-pop [role="option"]')].map((o) => o.textContent)), 300);
       }, 600),
     );
   });

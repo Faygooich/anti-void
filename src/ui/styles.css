@@ -50,6 +50,7 @@
   --z-drawing-pop: 48;
   --z-toast: 50;
   --z-top: 60; /* a dialog over the drawing editor, «turn the phone» */
+  --z-dropdown: 65; /* the list of a choice in a form (Dropdown), over every window */
   --z-help: 70; /* a help card «i», over whatever it explains */
   --z-drop: 1000; /* a file dragged over the window */
   --font: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;

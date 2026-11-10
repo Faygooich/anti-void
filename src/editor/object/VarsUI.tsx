@@ -13,6 +13,7 @@ import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Dialog } from '../../ui/primitives/Dialog';
 import { Button, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
+import { Dropdown } from '../../ui/primitives/Dropdown';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { evalNumber } from '../../utils/mathExpr';
@@ -243,20 +244,20 @@ function CompactValue(props: { value: VarValue; onChange(v: VarValue): void }) {
   };
   return (
     <div className="var-value">
-      <select
-        className="input input-compact"
+      <Dropdown<ValueKind>
+        className="input-compact"
         aria-label={t('varInitial')}
         value={kind}
-        onChange={(e) => {
-          const to = e.target.value as ValueKind;
+        options={[
+          { value: 'number', label: t('varType_number') },
+          { value: 'text', label: t('varType_text') },
+          { value: 'bool', label: t('varType_bool') },
+        ]}
+        onChange={(to) => {
           setDraft(null);
           props.onChange(to === 'bool' ? !!props.value : to === 'number' ? Number(props.value) || 0 : String(props.value));
         }}
-      >
-        <option value="number">{t('varType_number')}</option>
-        <option value="text">{t('varType_text')}</option>
-        <option value="bool">{t('varType_bool')}</option>
-      </select>
+      />
       {kind === 'bool' ? (
         <Toggle label="" checked={props.value === true} onChange={props.onChange} />
       ) : (

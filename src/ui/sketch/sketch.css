@@ -716,7 +716,7 @@ html.sketchy {
   --sk-stroke: var(--line-strong);
 }
 /* The «⋯» menu is paper of its own, not the lavender of the chosen card it opens from. */
-.sketchy .sub-more-pop {
+.sketchy :is(.sub-more-pop, .matia-switch-pop, .action-picker-menu) {
   --sk-r: 16px;
   --sk-fill: var(--surface-solid);
   --sk-stroke: var(--line-strong);
