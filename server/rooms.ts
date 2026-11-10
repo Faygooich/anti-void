@@ -4,6 +4,7 @@ import { normalizeHandle } from '../src/model/handle';
 import { drawnByOwner } from '../src/model/lowerspace';
 import { RoomAuthority } from '../src/network/authority/RoomAuthority';
 import type { Link } from '../src/network/link';
+import type { Announcement } from '../src/network/protocol';
 import type { RoomMember } from '../src/types/room';
 import type { SubspaceData } from '../src/types/subspace';
 import { debounce, type Debounced } from '../src/utils/timing';
@@ -122,10 +123,7 @@ export class RoomRegistry {
           this.scheduleUnload(id, n);
         },
         log: (m) => console.log(`[@${authority.info.handle}] ${m}`),
-        announceAll: (a) => {
-          for (const live of this.rooms.values()) live.authority.announce(a);
-          this.lower.announce(a);
-        },
+        announceAll: (a) => this.announceAll(a),
         findPlayer: (username) => {
           for (const live of this.rooms.values()) {
             const found = live.authority.locate(username);
@@ -233,6 +231,12 @@ export class RoomRegistry {
   notifyUser(userId: string): void {
     for (const live of this.rooms.values()) live.authority.notifyPlayer(userId);
     this.lower.notifyPlayer(userId);
+  }
+
+  /** An admin's announcement in every running subspace and in the Lowerspace (the console's sayall, a room's /sayall, a deploy's warning). */
+  announceAll(announcement: Announcement): void {
+    for (const live of this.rooms.values()) live.authority.announce(announcement);
+    this.lower.announce(announcement);
   }
 
   /** Staff sent an account out of every subspace it is in; returns how many. */

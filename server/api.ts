@@ -741,6 +741,17 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const all = db.stats();
         return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, liveRooms: rooms.liveRooms, reports: db.reportCounts(), ...db.weekStats() });
       }
+      // The Консось's sayall from anywhere (the main menu too) and the deploy's warning: a banner in
+      // every running subspace and the Lowerspace. Admin only, like /sayall inside a room.
+      if (parts[1] === 'announce' && !parts[2] && method === 'POST') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        const body = await readJson(req, z.object({ text: z.string() }));
+        const text = body.text.replace(/\s+/g, ' ').trim().slice(0, LIMITS.maxChat);
+        if (!text) throw new HttpError(400, 'invalid');
+        console.log(`[admin] @${staff.username} announced everywhere: ${text}`);
+        rooms.announceAll({ id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text, from: { name: staff.username, username: staff.username }, all: true });
+        return send(res, 200, { ok: true });
+      }
       if (parts[1] === 'reports' && !parts[2] && method === 'GET') {
         const group = url.searchParams.get('group');
         if (!REPORT_GROUPS.some((g) => g === group)) throw new HttpError(400, 'invalid');

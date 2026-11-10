@@ -594,6 +594,11 @@ export class ServerBackend implements Backend {
     return this.api<AdminStats>('/admin/stats');
   }
 
+  /** The admin's banner in every subspace, from anywhere (the Консось's sayall). */
+  async adminAnnounce(text: string): Promise<void> {
+    await this.accountCall('/admin/announce', { text });
+  }
+
   async adminKick(userId: string): Promise<void> {
     await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/kick`, {});
   }

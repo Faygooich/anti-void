@@ -1594,7 +1594,7 @@ export const en: Record<MessageKey, string> = {
   announceAll: 'Announcement for everyone',
   chatSystem_adminUsage: 'It goes like this: {desc}',
   chatSystem_adminUnknown: 'There is no /{who}. All commands: /help',
-  chatSystem_adminMoved: 'Admin commands live in the console now: Ctrl+K.',
+  chatSystem_adminMoved: 'Admin commands live in the Console now: Ctrl+K or ~.',
   chatSystem_adminGoto: 'Going to {who}...',
   chatSystem_adminPulled: '{who} is on the way to you.',
   chatSystem_adminErr_notFound: '{who} is not playing anywhere right now.',

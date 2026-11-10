@@ -1611,7 +1611,7 @@ export const ru = {
   announceAll: 'Объявление для всех',
   chatSystem_adminUsage: 'Пишется так: {desc}',
   chatSystem_adminUnknown: 'Команды /{who} нет. Все команды: /help',
-  chatSystem_adminMoved: 'Админские команды теперь в консоли: Ctrl+K.',
+  chatSystem_adminMoved: 'Админские команды теперь в Консоси: Ctrl+K или ~.',
   chatSystem_adminGoto: 'Идём к {who}...',
   chatSystem_adminPulled: '{who} идёт к вам.',
   chatSystem_adminErr_notFound: '{who} сейчас нигде не играет.',

@@ -13,7 +13,7 @@ import { PROTOCOL_VERSION } from '../../config/net';
 import './adminConsole.css';
 
 /**
- * The staff's console: Ctrl+K anywhere opens a floating black window with a command line over
+ * The staff's console, «Консось»: Ctrl+K or the tilde key anywhere opens a floating black window with a command line over
  * whatever screen is up. Deliberately bare: monospace text, no paper, no drawn outlines. Every
  * command goes through the same REST calls as the «Админка» screen, so the server decides what
  * a moderator may do. Players never see it: the key does nothing without a staff account.
@@ -166,6 +166,7 @@ function docs(ru: boolean, up: string, down: string): { group: string; items: Re
         go: { use: L('go @сабспейс', 'go @subspace'), text: L('Войти в сабспейс по @id, откуда угодно.', 'Enter a subspace by @id, from anywhere.') },
         goto: { use: L('goto @ник', 'goto @nick'), text: L('К игроку: в комнате админ попадает к нему в любой сабспейс, даже закрытый (ответ сервера придёт в чат).\nВне комнаты: вход в сабспейс, где он сейчас.', 'To a player: in a room the admin gets to them in any subspace, even a hidden one (the server answers in the chat).\nOutside a room: enter the subspace they are in.') },
         pull: { use: L('pull @ник', 'pull @nick'), text: L('Перенести игрока к себе, в свой сабспейс. Только админ, только в комнате. Модераторов и админов не переносит.', 'Bring the player to your subspace. Admin only, in a room only. Moderators and admins are not moved.') },
+        sayall: { use: L('sayall текст', 'sayall text'), text: L('Объявление во всех сабспейсах сразу: крупная плашка сверху у каждого игрока. Работает откуда угодно, и из главного меню. Только админ.\nПример: sayall Через пять минут перезагрузка', 'An announcement in every subspace at once: a big banner on top for every player. Works from anywhere, the main menu too. Admin only.\nExample: sayall Restart in five minutes') },
         del: { use: L('del @сабспейс', 'del @subspace'), text: L('Удалить сабспейс навсегда. Первый раз покажет, что удаляется, и попросит повторить ту же команду.', 'Delete a subspace forever. The first time it shows what goes and asks to repeat the same command.') },
       },
     },
@@ -180,7 +181,6 @@ function docs(ru: boolean, up: string, down: string): { group: string; items: Re
         size: { use: 'size [0.3-4]', text: L('Размер своей Матии, от 0.3 до 4. Без числа: обычный.\nПример: size 2', 'Your Matia\'s size, 0.3 to 4. No number: normal.\nExample: size 2') },
         modes: { use: 'modes', text: L('Что из fly, noclip, moon, tp, hide сейчас включено и какой размер.', 'Which of fly, noclip, moon, tp, hide are on and the size.') },
         say: { use: L('say текст', 'say text'), text: L('Объявление всем в этом сабспейсе: крупная плашка сверху.', 'An announcement to this subspace: a big banner on top.') },
-        sayall: { use: L('sayall текст', 'sayall text'), text: L('Объявление во всех сабспейсах сразу.', 'An announcement in every subspace at once.') },
         summon: { use: 'summon', text: L('Позвать Церетэла в этот сабспейс.', 'Call Cereteel into this subspace.') },
       },
     },
@@ -266,11 +266,22 @@ export function AdminConsole() {
     setLines(linesNow.current);
   }, []);
 
-  // Ctrl+K (Cmd+K on a Mac) toggles it for the staff; for everyone else the key is left alone.
+  // Ctrl+K (Cmd+K on a Mac) or the tilde key (the one under Esc, «Ё» on a Russian layout) toggles
+  // it for the staff; for everyone else the keys are left alone.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyK') return;
+      const ctrlK = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK';
+      const tilde = !e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Backquote';
+      if (!ctrlK && !tilde) return;
       if (!app.adminApi()) return;
+      if (tilde) {
+        // The tilde never steals a letter from a text field; in the console's own line it closes
+        // it only while the line is empty (a command may contain a backtick).
+        const el = e.target as HTMLElement | null;
+        const typing = !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+        if (typing && !(el === input.current && !(el as HTMLInputElement).value)) return;
+        if (e.repeat) return;
+      }
       e.preventDefault();
       e.stopPropagation();
       setOpen((o) => !o);
@@ -281,7 +292,7 @@ export function AdminConsole() {
 
   useEffect(() => {
     if (!open) return;
-    if (lines.length === 0) print(tr('Консоль админки. help - список команд, Esc или Ctrl+K - закрыть.', 'Admin console. help lists the commands, Esc or Ctrl+K closes it.'), 'dim');
+    if (lines.length === 0) print(tr('Консось. help - список команд, Esc, Ctrl+K или ~ - закрыть.', 'Console. help lists the commands, Esc, Ctrl+K or ~ closes it.'), 'dim');
     requestAnimationFrame(() => input.current?.focus());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -563,11 +574,18 @@ export function AdminConsole() {
         const on = g.adminModesNow();
         return print(ADMIN_MODES.map((m) => `${on.includes(m) ? '+' : '-'}${m}`).join(' '));
       }
-      case 'say':
+      case 'say': {
+        if (!rest(0)) throw new Error(tr('нужен текст', 'text is needed'));
+        room().adminSay(rest(0), false);
+        return ok(tr('объявлено здесь', 'announced here'));
+      }
+      // Through the server, not through a room: it works from the main menu too (the server
+      // refuses anyone but an admin).
       case 'sayall': {
         if (!rest(0)) throw new Error(tr('нужен текст', 'text is needed'));
-        room().adminSay(rest(0), cmd === 'sayall');
-        return ok(cmd === 'sayall' ? tr('объявлено во всех сабспейсах', 'announced in every subspace') : tr('объявлено здесь', 'announced here'));
+        if (a.account.role !== 'admin') throw new Error(tr('только для админа', 'admin only'));
+        await a.adminAnnounce(rest(0));
+        return ok(tr('объявлено во всех сабспейсах', 'announced in every subspace'));
       }
       case 'summon':
         room().adminSummon();
@@ -864,11 +882,11 @@ export function AdminConsole() {
 
   if (!open || !api) return null;
   return (
-    <div ref={box} className="admin-console" role="dialog" aria-label={tr('Консоль админки', 'Admin console')} style={{ ...(pos ? { left: pos.x, top: pos.y, transform: 'none' } : {}), ...(size ? { width: size.w, height: size.h } : {}) }} onKeyDown={(e) => e.stopPropagation()} onPointerDown={() => input.current?.focus({ preventScroll: true })}>
+    <div ref={box} className="admin-console" role="dialog" aria-label={tr('Консось', 'Console')} style={{ ...(pos ? { left: pos.x, top: pos.y, transform: 'none' } : {}), ...(size ? { width: size.w, height: size.h } : {}) }} onKeyDown={(e) => e.stopPropagation()} onPointerDown={() => input.current?.focus({ preventScroll: true })}>
       <div className="admin-console-bar" onPointerDown={onDragStart}>
         <span>@{api.account.username} · {api.account.role}{busy ? ' · …' : ''}</span>
         <span className="grow" />
-        <span>Ctrl+K</span>
+        <span>Ctrl+K · ~</span>
         <button type="button" aria-label={t('close')} onClick={() => setOpen(false)}>
           ×
         </button>
