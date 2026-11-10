@@ -19,7 +19,7 @@ import { IsoCameraController } from './camera/IsoCameraController';
 import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
 import { Engine } from './Engine';
-import { enterRoomGraphics, leaveRoomGraphics } from './graphics';
+import { enterRoomGraphics, leaveRoomGraphics, setRoomShadeBan } from './graphics';
 import { RealShadows } from './ambience/realShadows';
 import { AmbienceView } from './ambience/AmbienceView';
 import { PARTICLE_CAP } from './ambience/ParticleField';
@@ -352,6 +352,7 @@ export class GameSession {
       if (handle) enterRoomGraphics(handle);
     };
     roomGraphicsIn();
+    setRoomShadeBan(state.subspace.ambience.shadeBan);
     this.unsubs.push(
       client.room.subscribe(roomGraphicsIn),
       client.events.on('ready', ({ players }) => {
@@ -459,6 +460,7 @@ export class GameSession {
         this.sky.set(state.subspace.surfaces.sky);
         this.ambience.setSkyColor(this.sky.color);
         this.ambience.setRoom(state.subspace.ambience, 0);
+        setRoomShadeBan(state.subspace.ambience.shadeBan);
         this.refreshNpcNames();
       }),
       state.events.on('op', ({ op }) => {
@@ -471,7 +473,10 @@ export class GameSession {
           this.sky.set(op.surfaces.sky);
           this.ambience.setSkyColor(this.sky.color);
         }
-        if (op.op === 'ambienceSet') this.ambience.setRoom(op.ambience, op.fade);
+        if (op.op === 'ambienceSet') {
+          this.ambience.setRoom(op.ambience, op.fade);
+          setRoomShadeBan(op.ambience.shadeBan);
+        }
         if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') {
           this.roomView.setWindows(windowShapes(state.subspace.objects));
           this.refreshSelection();

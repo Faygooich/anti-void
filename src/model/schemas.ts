@@ -708,6 +708,7 @@ export const ambienceSchema: z.ZodType<RoomAmbience> = z.object({
   fog: fogSchema.default(createFog),
   light: lightSchema.default(createLight),
   particles: particlesSchema.default(createParticles),
+  shadeBan: z.object({ corners: z.boolean(), ssao: z.boolean() }).optional(),
 });
 
 export const varDefSchema: z.ZodType<VarDef> = z.object({

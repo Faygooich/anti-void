@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, FogMode, ParticleKind, RoomAmbience } from '../../types/subspace';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, FogMode, ParticleKind, RoomAmbience, RoomShadeBan } from '../../types/subspace';
 import { PARTICLE_KINDS } from '../../types/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
 import { Section, Segmented, Select, Slider, Toggle } from '../../ui/primitives/controls';
@@ -45,6 +45,25 @@ function LightEditor(props: { light: AmbienceLight; onChange(light: AmbienceLigh
       <ColorField label={t('field_tint')} value={light.tint} onChange={(tint) => onChange({ ...light, tint: tint ?? '#ffffff' })} />
       <Slider label={t('field_vignette')} value={light.vignette} min={0} max={1} step={0.01} format={percent} onChange={(vignette) => onChange({ ...light, vignette })} />
       <Toggle label={t('ambienceSkyDims')} checked={light.sky} onChange={(sky) => onChange({ ...light, sky })} />
+    </div>
+  );
+}
+
+/** Both boxes empty is the room as it always was: the field is left out, not kept as two falses. */
+function withShadeBan(a: RoomAmbience, ban: RoomShadeBan): RoomAmbience {
+  const { shadeBan: _old, ...rest } = a;
+  return ban.corners || ban.ssao ? { ...rest, shadeBan: ban } : rest;
+}
+
+/** What the player may not turn on in «Настройки графики» here: for rooms where dark seams spoil the picture (pixel art). */
+function ShadeBanEditor(props: { ban: RoomShadeBan | undefined; onChange(ban: RoomShadeBan): void }) {
+  const { t } = useI18n();
+  const ban = props.ban ?? { corners: false, ssao: false };
+  return (
+    <div className="stack-sm">
+      <Toggle label={t('ambienceBanCorners')} checked={ban.corners} onChange={(corners) => props.onChange({ ...ban, corners })} />
+      <Toggle label={t('ambienceBanSsao')} checked={ban.ssao} onChange={(ssao) => props.onChange({ ...ban, ssao })} />
+      <span className="tiny muted">{t('ambienceBanHint')}</span>
     </div>
   );
 }
@@ -116,6 +135,7 @@ export function RoomAmbienceForm(props: { game: GameSession; assets: AssetStore 
     <div className="stack-sm">
       <Section title={t('ambience_light')} help="ambienceLight" defaultOpen>
         <LightEditor light={draft.light} onChange={(light) => set({ ...draft, light })} />
+        <ShadeBanEditor ban={draft.shadeBan} onChange={(shadeBan) => set(withShadeBan(draft, shadeBan))} />
       </Section>
       <Section title={t('ambience_fog')} help="ambienceFog">
         <FogEditor fog={draft.fog} onChange={(fog) => set({ ...draft, fog })} />

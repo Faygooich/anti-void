@@ -1,4 +1,5 @@
 import { Store } from '../utils/emitter';
+import type { RoomShadeBan } from '../types/subspace';
 import { touchUI } from './input/touch';
 
 /**
@@ -267,6 +268,7 @@ export function enterRoomGraphics(handle: string): void {
 export function leaveRoomGraphics(): void {
   if (roomGraphics.get().own) graphics.set(general);
   roomGraphics.set({ handle: null, own: false });
+  setRoomShadeBan(undefined);
 }
 
 /**
@@ -318,8 +320,22 @@ export function setGraphicsPref<K extends keyof GraphicsPrefs>(key: K, value: Gr
   save({ level, prefs });
 }
 
+/**
+ * What the room the player is in does not let them turn on (its author's choice, in «Комната» of
+ * the editor). The player's own choice is kept as it is and comes back in other rooms.
+ */
+export const roomShadeBan = new Store<RoomShadeBan>({ corners: false, ssao: false });
+
+/** The room's ban changed (a room entered, the author ticked a box). Same value: nothing is told. */
+export function setRoomShadeBan(ban: RoomShadeBan | undefined): void {
+  const next = { corners: ban?.corners ?? false, ssao: ban?.ssao ?? false };
+  const cur = roomShadeBan.get();
+  if (cur.corners !== next.corners || cur.ssao !== next.ssao) roomShadeBan.set(next);
+}
+
 /** The prefs as a store of their own fields would be read: `graphicsPref('fps')`. */
 export function graphicsPref<K extends keyof GraphicsPrefs>(key: K): GraphicsPrefs[K] {
+  if ((key === 'corners' || key === 'ssao') && roomShadeBan.get()[key as 'corners' | 'ssao']) return false as GraphicsPrefs[K];
   return graphics.get().prefs[key];
 }
 

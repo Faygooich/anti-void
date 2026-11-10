@@ -432,11 +432,24 @@ export interface AmbienceParticles {
   size: number;
 }
 
+/**
+ * Effects of «Настройки графики» the room's author switches off for everyone here (pixel-art rooms
+ * look wrong with them). Absent: nothing is forbidden.
+ */
+export interface RoomShadeBan {
+  /** «Затенение углов»: the dark seams where walls and floor meet. */
+  corners: boolean;
+  /** «Затенение в щелях»: the dark where things stand close to walls, the floor and each other. */
+  ssao: boolean;
+}
+
 /** The air of the room: fog, how light it is, what floats in it. */
 export interface RoomAmbience {
   fog: AmbienceFog;
   light: AmbienceLight;
   particles: AmbienceParticles;
+  /** What the player may not turn on in «Настройки графики» here. Absent in older rooms: nothing. */
+  shadeBan?: RoomShadeBan;
 }
 
 export interface SubspaceData {

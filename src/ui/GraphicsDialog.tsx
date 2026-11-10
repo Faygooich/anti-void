@@ -1,4 +1,4 @@
-import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, homeMatiaLive, maxSharpness, PARTICLE_AMOUNTS, resetRoomGraphics, roomGraphics, saveRoomGraphics, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setHomeMatiaLive, setShowFps, SHARPNESS, shadowModes, showFps, TEXTURE_QUALITIES, type GraphicsLevel } from '../game/graphics';
+import { autoQualityScale, FRAME_RATE_CAPS, graphics, GRAPHICS_LEVELS, homeMatiaLive, maxSharpness, PARTICLE_AMOUNTS, resetRoomGraphics, roomGraphics, roomShadeBan, saveRoomGraphics, setGraphicsCustom, setGraphicsLevel, setGraphicsPref, setHomeMatiaLive, setShowFps, SHARPNESS, shadowModes, showFps, TEXTURE_QUALITIES, type GraphicsLevel } from '../game/graphics';
 import { touchUI } from '../game/input/touch';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
@@ -22,6 +22,7 @@ export function GraphicsPage(props: { onBack(): void }) {
   const homeLive = useStore(homeMatiaLive);
   const motion = useStore(uiMotion);
   const room = useStore(roomGraphics);
+  const ban = useStore(roomShadeBan);
   const percent = (v: number) => `${Math.round(v * 100)}%`;
 
   return (
@@ -84,14 +85,22 @@ export function GraphicsPage(props: { onBack(): void }) {
       <hr className="divider" />
       <section className="stack-sm">
         <span className="h3">{t('graphicsSection_beauty')}</span>
-        <Toggle label={t('graphicsCorners')} checked={prefs.corners} onChange={(v) => setGraphicsPref('corners', v)} />
+        <div className="stack-sm">
+          <Toggle label={t('graphicsCorners')} checked={prefs.corners && !ban.corners} disabled={ban.corners} onChange={(v) => setGraphicsPref('corners', v)} />
+          {ban.corners && <span className="tiny muted">{t('graphicsBanned')}</span>}
+        </div>
         <div className="stack-sm">
           <span className="tiny muted">{t('graphicsShadows')}</span>
           <Segmented value={prefs.shadows} options={shadowModes(touch).map((m) => ({ value: m, label: t(`graphicsShadows_${m}`) }))} onChange={(m) => setGraphicsPref('shadows', m)} />
         </div>
         {/* Needs a depth picture of the room every frame: on a PC only. */}
         {!touch && <Toggle label={t('graphicsSoftParticles')} checked={prefs.softParticles} onChange={(v) => setGraphicsPref('softParticles', v)} />}
-        {!touch && <Toggle label={t('graphicsSsao')} checked={prefs.ssao} onChange={(v) => setGraphicsPref('ssao', v)} />}
+        {!touch && (
+          <div className="stack-sm">
+            <Toggle label={t('graphicsSsao')} checked={prefs.ssao && !ban.ssao} disabled={ban.ssao} onChange={(v) => setGraphicsPref('ssao', v)} />
+            {ban.ssao && <span className="tiny muted">{t('graphicsBanned')}</span>}
+          </div>
+        )}
         {!touch && <Toggle label={t('graphicsBloom')} checked={prefs.bloom} onChange={(v) => setGraphicsPref('bloom', v)} />}
         {!touch && (
           <div className="stack-sm">
