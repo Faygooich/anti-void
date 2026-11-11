@@ -95,6 +95,11 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     };
   }
 
+  // A coordinate that is a sum in braces has no place to show until the step runs.
+  if ((a as { x?: unknown; y?: unknown; z?: unknown }) && [(a as { x?: unknown }).x, (a as { y?: unknown }).y, (a as { z?: unknown }).z].some((v) => typeof v === 'string')) {
+    marker = null;
+    height = null;
+  }
   useCoordMarkers(game, marker ? [marker] : null);
   useHeightHandle(height);
   if (a.type === 'goToSubspace' && (!a.customArrival || a.toMenu)) return null;

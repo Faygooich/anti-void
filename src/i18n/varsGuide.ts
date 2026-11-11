@@ -58,6 +58,8 @@ export const GUIDE: Record<Lang, { title: string; tabs: Record<GuideTab, string>
           rows: [
             ['{player.nick}', 'ник игрока, @masha'],
             ['{player.name}', 'имя его Матии'],
+            ['{player.pos.x}', 'где стоит игрок, по оси X. Есть ещё {player.pos.y} (высота) и {player.pos.z}'],
+            ['{object.pos.x}', 'где стоит этот объект, по оси X. Так же y и z'],
             ['{player.coins}', 'переменная игрока coins'],
             ['{room.score}', 'переменная сабспейса score'],
             ['{object.open}', 'переменная этого объекта open'],
@@ -70,6 +72,21 @@ export const GUIDE: Record<Lang, { title: string; tabs: Record<GuideTab, string>
         { kind: 'p', text: 'Имена одни и те же на любом языке игры: сначала чьё (player, room, object), потом что.' },
         { kind: 'p', text: 'Каждый игрок видит своё: у Маши в {player.coins} её монетки, у Пети - его.' },
         { kind: 'p', text: 'Если в имени ошибка, под полем появится красная строка, а в игре текст останется как написан, со скобками.' },
+        { kind: 'h', text: 'Счёт и Random' },
+        { kind: 'p', text: 'Внутри {…} можно считать: + - * / % ^ и скобки. Дробная часть пишется точкой.' },
+        {
+          kind: 'rows',
+          rows: [
+            ['{room.coins * 2}', 'монетки сабспейса, умноженные на 2'],
+            ['{player.pos.x + 1.5}', 'на полтора метра правее игрока'],
+            ['{Random(0, 10)}', 'случайное целое от 0 до 10, оба края входят'],
+            ['{Round(room.score / 3)}', 'счёт, поделённый на 3 и округлённый'],
+          ],
+        },
+        { kind: 'p', text: 'Есть ещё Floor, Ceil, Abs, Sqrt, Min и Max. Random выпадает заново каждый раз, когда текст заполняется.' },
+        { kind: 'h', text: 'В числовых полях и в точках NPC' },
+        { kind: 'p', text: 'То же работает вместо числа в числовых полях шагов: в «Подождать» можно поставить {Random(1, 5)} секунд. И в точках NPC: X и Z могут быть {…}.' },
+        { kind: 'example', title: 'Пример: погоня', lines: ['Состояние NPC «Погоня»', 'Занятие: идёт к точке, бегом', 'X: {player.pos.x}', 'Z: {player.pos.z}', 'NPC бежит за тем, кто его запустил, куда бы тот ни пошёл'] },
         { kind: 'example', title: 'Пример: табличка', lines: ['Текст таблички: Выручка: {room.takings}', 'В игре: Выручка: 12', 'Правило прибавило - табличка показывает уже 15'] },
       ],
       huds: [
@@ -139,6 +156,8 @@ export const GUIDE: Record<Lang, { title: string; tabs: Record<GuideTab, string>
           rows: [
             ['{player.nick}', 'the player’s nick, @masha'],
             ['{player.name}', 'their Matia’s name'],
+            ['{player.pos.x}', 'where the player stands, on the X axis. There are also {player.pos.y} (height) and {player.pos.z}'],
+            ['{object.pos.x}', 'where this object stands, on the X axis. Likewise y and z'],
             ['{player.coins}', 'the player variable coins'],
             ['{room.score}', 'the subspace variable score'],
             ['{object.open}', 'this object’s variable open'],
@@ -151,6 +170,21 @@ export const GUIDE: Record<Lang, { title: string; tabs: Record<GuideTab, string>
         { kind: 'p', text: 'The names are the same in any language of the game: whose first (player, room, object), then what.' },
         { kind: 'p', text: 'Each player sees their own: Masha’s {player.coins} are her coins, Petya’s are his.' },
         { kind: 'p', text: 'If a name has a typo, a red line shows under the field, and in the game the text stays as written, braces and all.' },
+        { kind: 'h', text: 'Sums and Random' },
+        { kind: 'p', text: 'Inside {…} you can count: + - * / % ^ and brackets. Decimals are written with a point.' },
+        {
+          kind: 'rows',
+          rows: [
+            ['{room.coins * 2}', 'the subspace’s coins, times 2'],
+            ['{player.pos.x + 1.5}', 'a metre and a half to the right of the player'],
+            ['{Random(0, 10)}', 'a random whole number from 0 to 10, both ends in'],
+            ['{Round(room.score / 3)}', 'the score divided by 3 and rounded'],
+          ],
+        },
+        { kind: 'p', text: 'There are also Floor, Ceil, Abs, Sqrt, Min and Max. Random rolls anew every time a text is filled in.' },
+        { kind: 'h', text: 'In number fields and NPC points' },
+        { kind: 'p', text: 'The same works in place of a number in the number fields of steps: “Wait” can take {Random(1, 5)} seconds. And in NPC points: X and Z can be {…}.' },
+        { kind: 'example', title: 'Example: a chase', lines: ['NPC state “Chase”', 'Activity: goes to a point, running', 'X: {player.pos.x}', 'Z: {player.pos.z}', 'The NPC runs after whoever set it going, wherever they go'] },
         { kind: 'example', title: 'Example: a sign', lines: ['The sign says: Takings: {room.takings}', 'In the game: Takings: 12', 'A rule adds some - the sign already shows 15'] },
       ],
       huds: [

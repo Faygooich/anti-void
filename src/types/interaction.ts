@@ -61,6 +61,15 @@ export interface FloorPoint {
   z: number;
 }
 
+/** A number, or a sum in braces that comes out a number when it is used: `{Random(1, 5)}`, `{player.pos.x} + 1`. */
+export type Expr = number | string;
+
+/** A point on the floor whose coordinates may be sums: where a player stands now (`{player.pos.x}`), a variable. */
+export interface ExprPoint {
+  x: Expr;
+  z: Expr;
+}
+
 export type TriggerType = InteractionTrigger['type'];
 
 /** Which objects an action works on. Without one: the rule's own object. */

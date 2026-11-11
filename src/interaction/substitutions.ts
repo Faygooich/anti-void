@@ -1,16 +1,20 @@
 import type { VarScope } from '../types/interaction';
+import { exprNames, isCompound, parseExpr } from './expr';
 
 /**
  * The `{…}` a text can hold, one technical system in every language: where the value comes from,
  * a dot, what it is. `{player.nick}`, `{player.name}`, `{player.coins}` (a player's variable),
  * `{room.score}` (the subspace's), `{object.open}` (the object's own), `{time}`, `{time.hours}`,
- * `{time.minutes}`, `{date}` (Moscow). Anything else stays as written.
+ * `{time.minutes}`, `{date}` (Moscow), `{player.pos.x}` (where the player stands: x, y, z; the
+ * object's own: `{object.pos.x}`). Beyond these a `{…}` may be a sum (src/interaction/expr.ts):
+ * `{room.coins * 2}`, `{Random(0, 10)}`. Anything else stays as written.
  */
 export type Token =
   | { kind: 'nick' }
   | { kind: 'matia' }
   | { kind: 'time'; part: 'time' | 'hours' | 'minutes' }
   | { kind: 'date' }
+  | { kind: 'pos'; who: 'player' | 'object'; axis: 'x' | 'y' | 'z' }
   | { kind: 'var'; scope: VarScope; name: string };
 
 /** The word a variable's scope is written with. */
@@ -18,7 +22,7 @@ export const SCOPE_WORD: Record<VarScope, string> = { player: 'player', subspace
 const WORD_SCOPE: Record<string, VarScope> = { player: 'player', room: 'subspace', object: 'local' };
 
 /** What the editor offers on «{» besides the variables, in the order it shows them. */
-export const BUILTINS = ['player.nick', 'player.name', 'time', 'time.hours', 'time.minutes', 'date'] as const;
+export const BUILTINS = ['player.nick', 'player.name', 'player.pos.x', 'player.pos.y', 'player.pos.z', 'object.pos.x', 'object.pos.y', 'object.pos.z', 'time', 'time.hours', 'time.minutes', 'date'] as const;
 export type Builtin = (typeof BUILTINS)[number];
 
 /** Player variables can't be called these: `{player.nick}` and `{player.name}` are taken. */
@@ -40,8 +44,13 @@ export function parseToken(raw: string): Token | null {
   if (s === 'date') return { kind: 'date' };
   if (s === 'player.nick') return { kind: 'nick' };
   if (s === 'player.name') return { kind: 'matia' };
+  const pos = /^(player|object)\.pos\.([xyz])$/.exec(s);
+  if (pos) return { kind: 'pos', who: pos[1] as 'player' | 'object', axis: pos[2] as 'x' | 'y' | 'z' };
   const dot = s.indexOf('.');
   if (dot < 0) return null;
+  // `room.coins * 2` is a sum, not a variable with an odd name.
+  const sum = parseExpr(s);
+  if (sum && isCompound(sum)) return null;
   const scope = WORD_SCOPE[s.slice(0, dot)];
   const name = s.slice(dot + 1);
   return scope && name ? { kind: 'var', scope, name } : null;
@@ -62,13 +71,47 @@ export function scanTokens(text: string): { start: number; end: number; token: T
   return out;
 }
 
-/** Each `{…}` this system knows, replaced by `value(token)`; one it can't fill (undefined) stays as written. */
-export function replaceTokens(text: string, value: (t: Token) => string | undefined): string {
+/**
+ * Each `{…}` this system knows, replaced by `value(token)`; a sum (`{room.coins * 2}`) by
+ * `sum(its text)`. One that can't be filled (undefined) stays as written.
+ */
+export function replaceTokens(text: string, value: (t: Token) => string | undefined, sum?: (source: string) => string | undefined): string {
   if (!text.includes('{')) return text;
   return text.replace(TOKEN_RE, (whole, raw: string) => {
     const token = parseToken(raw);
-    return (token && value(token)) ?? whole;
+    if (token) return value(token) ?? whole;
+    if (!sum) return whole;
+    const ast = parseExpr(raw);
+    return (ast && isCompound(ast) ? sum(raw) : undefined) ?? whole;
   });
+}
+
+/** The sum a `{…}` holds, when it is one (not a lone name or number, and not a token of its own). */
+export function parseSum(raw: string): ReturnType<typeof parseExpr> {
+  if (parseToken(raw)) return null;
+  const ast = parseExpr(raw);
+  return ast && isCompound(ast) ? ast : null;
+}
+
+/** The variables the sums of a text read (`{room.coins * 2}` reads room.coins), where they stand. */
+export function sumVars(text: string): { scope: VarScope; name: string }[] {
+  const out: { scope: VarScope; name: string }[] = [];
+  for (const m of text.matchAll(TOKEN_RE)) {
+    const ast = parseSum(m[1]!);
+    if (!ast) continue;
+    for (const n of exprNames(ast)) {
+      const token = parseToken(n);
+      if (token?.kind === 'var') out.push({ scope: token.scope, name: token.name });
+    }
+  }
+  return out;
+}
+
+/** `raw` (the inside of a `{…}`) with the name `from` read as `to`; the same text when it holds no such name. */
+export function renameInSum(raw: string, from: string, to: string): string {
+  if (!parseSum(raw)) return raw;
+  // A name with a bracket after it is a function: left alone.
+  return raw.replace(/[\p{L}_][\p{L}\p{N}_]*(?:\.[\p{L}\p{N}_]+)*/gu, (name, offset: number, whole: string) => (name === from && !/^\s*\(/.test(whole.slice(offset + name.length)) ? to : name));
 }
 
 /**

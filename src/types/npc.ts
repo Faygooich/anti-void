@@ -1,4 +1,4 @@
-import type { CompareOp, FloorPoint, InteractionAction, InteractionCondition, VarValue } from './interaction';
+import type { CompareOp, ExprPoint, InteractionAction, InteractionCondition, VarValue } from './interaction';
 
 /**
  * An NPC's own logic: what it is busy with (states, each with an activity) and the arrows that
@@ -9,7 +9,7 @@ import type { CompareOp, FloorPoint, InteractionAction, InteractionCondition, Va
 export type NpcGait = 'walk' | 'run';
 
 /** A patrol's stop: how long it stands there (a random time between the two) and what it plays. */
-export interface NpcStop extends FloorPoint {
+export interface NpcStop extends ExprPoint {
   pauseMin: number;
   pauseMax: number;
   /** An emote played on arriving; null: none. */
@@ -20,15 +20,15 @@ export type NpcActivity =
   /** Stands where it is. */
   | { kind: 'stand' }
   /** Strolls about a circle, resting a random while between strolls. */
-  | { kind: 'wander'; center: FloorPoint; radius: number; pauseMin: number; pauseMax: number; gait: NpcGait }
+  | { kind: 'wander'; center: ExprPoint; radius: number; pauseMin: number; pauseMax: number; gait: NpcGait }
   /** Walks its stops in order, round and round or there and back. */
   | { kind: 'patrol'; stops: NpcStop[]; mode: 'loop' | 'pingpong'; gait: NpcGait }
   /** Keeps `distance` from the player who set it going (stops when they leave). */
   | { kind: 'follow'; distance: number; gait: NpcGait }
   /** Sits or lies: where it is, or on an object (walking up to it first). */
   | { kind: 'sit'; pose: 'sit' | 'lie'; objectId: string | null; gait: NpcGait }
-  /** Walks to one point and stays there («Дошёл» fires). */
-  | { kind: 'goTo'; point: FloorPoint; gait: NpcGait };
+  /** Walks to one point and stays there («Дошёл» fires). A point made of sums (the player's place) is followed as it moves. */
+  | { kind: 'goTo'; point: ExprPoint; gait: NpcGait };
 
 export type NpcActivityKind = NpcActivity['kind'];
 
@@ -119,8 +119,10 @@ export interface NpcLive {
   state: string;
   /** When it came into the state, authority ms. */
   since: number;
-  /** The player who set the state going (whom «follow» follows). */
+  /** The player who set the state going (whom «follow» follows, whose place `{player.pos.x}` is). */
   by?: string;
+  /** Where a walk to a point made of sums is heading now (it goes again when the point moves). */
+  goal?: { x: number; z: number };
   /** walk: on its way somewhere; rest: standing between walks (until `until`); done: arrived, nothing more to do. */
   phase: 'walk' | 'rest' | 'done';
   until?: number;

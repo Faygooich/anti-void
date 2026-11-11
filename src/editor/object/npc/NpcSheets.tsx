@@ -6,11 +6,11 @@ import { EMOTE_NAMES } from '../../../model/emotes';
 import { LIMITS } from '../../../model/schemas';
 import type { AssetStore } from '../../../storage/AssetStore';
 import { EMOTE_IDS } from '../../../types/character';
-import type { CompareOp } from '../../../types/interaction';
+import type { CompareOp, ExprPoint } from '../../../types/interaction';
 import type { NpcActivity, NpcBrain, NpcGait, NpcState, NpcTransition, NpcWhen } from '../../../types/npc';
 import type { NpcObject } from '../../../types/subspace';
 import { useStore } from '../../../ui/hooks';
-import { Button, NumberField, Segmented, Select, Slider, TextField, Toggle } from '../../../ui/primitives/controls';
+import { Button, ExprNumberField, NumberField, Segmented, Select, Slider, TextField, Toggle } from '../../../ui/primitives/controls';
 import { VarValueField } from '../FieldEditor';
 import { ObjectRefField, signalNames, SuggestField, useRoomObjects } from '../LogicPickers';
 import { StepsEditor } from '../RuleBuilder';
@@ -49,6 +49,21 @@ function GaitField(props: { value: NpcGait; onChange(v: NpcGait): void }) {
           { value: 'run', label: t('npcGait_run') },
         ]}
       />
+    </div>
+  );
+}
+
+/** Whether both coordinates of a point are plain numbers (a point with a sum in it has no fixed place to show). */
+const fixed = <P extends ExprPoint>(p: P): p is P & { x: number; z: number } => typeof p.x === 'number' && typeof p.z === 'number';
+
+/** The two coordinates of a point: numbers, or sums in braces (`{player.pos.x}`) the NPC works out as it walks. */
+function PointFields(props: { point: ExprPoint; onChange(p: ExprPoint): void }) {
+  const { t } = useI18n();
+  const { point } = props;
+  return (
+    <div className="grid-2">
+      <ExprNumberField label={t('field_x')} value={point.x} min={-LIMITS.worldCoord} max={LIMITS.worldCoord} step={0.1} wide onChange={(x) => props.onChange({ ...point, x })} />
+      <ExprNumberField label={t('field_z')} value={point.z} min={-LIMITS.worldCoord} max={LIMITS.worldCoord} step={0.1} wide onChange={(z) => props.onChange({ ...point, z })} />
     </div>
   );
 }
@@ -131,6 +146,7 @@ function StopsField(props: { a: Extract<NpcActivity, { kind: 'patrol' }>; set(a:
                 {t('npcDelete')}
               </Button>
             </div>
+            <PointFields point={s} onChange={(p) => setStop(i, { x: p.x, z: p.z })} />
             <PauseRange label={t('npcPauseAt')} min={s.pauseMin} max={s.pauseMax} onChange={(pauseMin, pauseMax) => setStop(i, { pauseMin, pauseMax })} />
             <EmotePick label={t('npcLineEmote')} value={s.emote} onChange={(emote) => setStop(i, { emote })} />
           </div>
@@ -145,7 +161,7 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
   const { t } = useI18n();
   const { a, set, game } = props;
   const markers: CoordMarker[] = [];
-  if (a.kind === 'wander')
+  if (a.kind === 'wander' && fixed(a.center))
     markers.push({
       kind: 'zone',
       x: a.center.x,
@@ -157,7 +173,7 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
       label: t('npcAct_wander'),
       tone: 'matia',
     });
-  if (a.kind === 'goTo')
+  if (a.kind === 'goTo' && fixed(a.point))
     markers.push({
       kind: 'floor',
       x: a.point.x,
@@ -166,14 +182,16 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
       tone: 'matia',
     });
   if (a.kind === 'patrol') {
-    if (a.stops.length > 1)
+    const placed = a.stops.filter(fixed);
+    if (placed.length > 1 && placed.length === a.stops.length)
       markers.push({
         kind: 'path',
-        points: a.mode === 'loop' ? [...a.stops, a.stops[0]!] : a.stops,
+        points: a.mode === 'loop' ? [...placed, placed[0]!] : placed,
         label: '',
         tone: 'matia',
       });
     a.stops.forEach((s, i) =>
+      fixed(s) &&
       markers.push({
         kind: 'floor',
         x: s.x,
@@ -194,6 +212,7 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
             <span className="field-label">{t('npcCenter')}</span>
             <PickButton game={game} what="floor" tone="matia" label={t('npcCenterPick')} onPick={(p) => p.kind === 'floor' && set({ ...a, center: { x: round(p.x), z: round(p.z) } })} />
           </div>
+          <PointFields point={a.center} onChange={(center) => set({ ...a, center })} />
           <Slider label={t('npcRadius')} value={a.radius} min={0.5} max={15} step={0.5} format={m} onChange={(radius) => set({ ...a, radius })} />
           <PauseRange label={t('npcPause')} min={a.pauseMin} max={a.pauseMax} onChange={(pauseMin, pauseMax) => set({ ...a, pauseMin, pauseMax })} />
           <GaitField value={a.gait} onChange={(gait) => set({ ...a, gait })} />
@@ -260,6 +279,8 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
             <span className="field-label">{t('npcPoint')}</span>
             <PickButton game={game} what="floor" tone="matia" label={t('npcPointPick')} onPick={(p) => p.kind === 'floor' && set({ ...a, point: { x: round(p.x), z: round(p.z) } })} />
           </div>
+          <PointFields point={a.point} onChange={(point) => set({ ...a, point })} />
+          <span className="tiny muted">{t('npcPointExpr')}</span>
           <GaitField value={a.gait} onChange={(gait) => set({ ...a, gait })} />
         </>
       );

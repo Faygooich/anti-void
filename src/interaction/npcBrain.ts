@@ -4,10 +4,10 @@ import { buildNavGrid, planWalk, standable, type NavGrid } from '../model/navgri
 import { pathDuration } from '../model/path';
 import { resolveProfile } from '../model/profiles';
 import { LIMITS } from '../model/schemas';
-import type { InteractionAction, VarValue } from '../types/interaction';
+import type { Expr, ExprPoint, InteractionAction, VarDef, VarValue } from '../types/interaction';
 import type { NpcGait, NpcLive, NpcState, NpcTransition, NpcWhen } from '../types/npc';
 import type { NpcObject, RoomDimensions, SubspaceObject } from '../types/subspace';
-import { compareValues, moscowTime, objectFloorPosition } from './context';
+import { compareValues, defKey, moscowTime, numberOf, objectFloorPosition, type NumberSource } from './context';
 
 /**
  * An NPC's own logic, one step at a time: which arrow takes it on now, and what its activity does
@@ -30,8 +30,11 @@ export interface BrainWorld {
   room: RoomDimensions;
   objects: readonly SubspaceObject[];
   vars: Readonly<Record<string, VarValue>>;
-  /** Players in the room (not hidden): who comes near, whom to follow. */
-  players: readonly { id: string; x: number; z: number }[];
+  /** Players in the room (not hidden): who comes near, whom to follow, whose place `{player.pos.x}` is (`y`: height of the feet). */
+  players: readonly { id: string; x: number; z: number; y?: number }[];
+  /** A player's own variables, for `{player.coins}` in a point; the owner's list for a variable not set yet. */
+  playerVars?(id: string): Readonly<Record<string, VarValue>>;
+  defs?: ReadonlyMap<string, VarDef>;
   /** Where NPCs may walk (built once per change of the room). */
   nav(): NavGrid;
   random?: () => number;
@@ -60,6 +63,34 @@ export function npcListens(o: SubspaceObject, type: 'click' | 'interact'): boole
 const walking = (o: NpcObject, now: number) => !!o.path && (o.path.loop || o.path.pausedAt !== undefined || now < o.path.start + pathDuration(o.path));
 
 const between = (min: number, max: number, random: () => number) => min + (Math.max(min, max) - min) * random();
+
+/** How far a point made of sums must move before a walk to it is planned again, metres. */
+const GOAL_MOVE = 0.3;
+/** How often, at most, a walk to a moving point is planned again, ms. */
+const GOAL_EVERY = 500;
+
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+/** Whether a point has a sum in it (so it may move). */
+export const isMoving = (p: ExprPoint): boolean => typeof p.x === 'string' || typeof p.z === 'string';
+
+/** What the numbers of a point's sums read for this NPC: its own place, the player it is about, the room's variables. */
+function pointSource(o: NpcObject, w: BrainWorld, here: { x: number; z: number }, who: { id: string; x: number; z: number; y?: number } | undefined, random: () => number): NumberSource {
+  return {
+    variable: (scope, name) => {
+      if (scope === 'subspace') return Object.hasOwn(w.vars, name) ? w.vars[name] : w.defs?.get(defKey(scope, name))?.initial;
+      if (scope === 'local') return Object.hasOwn(o.localVars, name) ? o.localVars[name] : w.defs?.get(defKey(scope, name))?.initial;
+      if (!who) return undefined;
+      const mine = w.playerVars?.(who.id) ?? {};
+      return Object.hasOwn(mine, name) ? mine[name] : w.defs?.get(defKey(scope, name))?.initial;
+    },
+    pos: (side, axis) => (side === 'object' ? { x: here.x, y: o.position.y, z: here.z }[axis] : who ? { x: who.x, y: who.y ?? 0, z: who.z }[axis] : undefined),
+    clock: w.now,
+    random,
+  };
+}
+
+const coordinate = (v: Expr, source: NumberSource): number | null => (typeof v === 'number' ? v : numberOf(v, source));
+const inWorld = (v: number) => Math.min(LIMITS.worldCoord, Math.max(-LIMITS.worldCoord, v));
 
 export function stepNpc(npc: NpcObject, w: BrainWorld, events: readonly BrainEvent[]): BrainStep {
   const random = w.random ?? Math.random;
@@ -117,6 +148,20 @@ export function stepNpc(npc: NpcObject, w: BrainWorld, events: readonly BrainEve
   }
   live = o.npc.live!;
 
+  // Whose place `{player.pos.x}` is: whoever set this state going, else the nearest player.
+  const whoPlayer = () => {
+    const p = here();
+    return (live!.by ? w.players.find((pl) => pl.id === live!.by) : undefined) ?? [...w.players].sort((a, b) => dist(a, p) - dist(b, p))[0];
+  };
+  /** A point as a place on the floor: its sums worked out now; null when one has no answer (nobody to read, an unknown name). */
+  const resolve = (pt: ExprPoint): { x: number; z: number } | null => {
+    if (!isMoving(pt)) return { x: pt.x as number, z: pt.z as number };
+    const source = pointSource(o, w, here(), whoPlayer(), random);
+    const x = coordinate(pt.x, source);
+    const z = coordinate(pt.z, source);
+    return x === null || z === null ? null : { x: round2(inWorld(x)), z: round2(inWorld(z)) };
+  };
+
   const walkTo = (to: { x: number; z: number }, gait: NpcGait) => {
     const plan = planWalk(w.nav(), here(), [to], false, LIMITS.maxPathPoints);
     const next: NpcObject = { ...o, path: { points: plan.points, start: w.now, speed: gaitSpeed(o, gait), loop: false, lead: plan.lead } };
@@ -129,15 +174,24 @@ export function stepNpc(npc: NpcObject, w: BrainWorld, events: readonly BrainEve
   switch (a.kind) {
     case 'stand':
       break;
-    case 'goTo':
-      if (live.phase === 'rest') {
-        walkTo(a.point, a.gait);
-        set({ ...live, phase: 'walk' });
+    case 'goTo': {
+      const chase = isMoving(a.point);
+      if (live.phase === 'rest' || (chase && (live.until === undefined || w.now >= live.until))) {
+        const to = resolve(a.point);
+        if (!to) {
+          // Nothing to read yet (nobody in the room): it waits and looks again.
+          if (live.phase === 'rest') set({ ...live, until: w.now + GOAL_EVERY });
+        } else if (live.phase === 'rest' || !live.goal || dist(to, live.goal) > GOAL_MOVE) {
+          walkTo(to, a.gait);
+          set({ ...live, phase: 'walk', goal: to, ...(chase ? { until: w.now + GOAL_EVERY } : {}) });
+        } else if (live.phase === 'walk' && still) set({ ...live, phase: 'done' });
       } else if (live.phase === 'walk' && still) set({ ...live, phase: 'done' });
       break;
+    }
     case 'wander':
       if (live.phase === 'rest' && (live.until === undefined || w.now >= live.until)) {
-        const to = pickInCircle(w.nav(), a.center, a.radius, random);
+        const center = resolve(a.center);
+        const to = center ? pickInCircle(w.nav(), center, a.radius, random) : null;
         if (to) {
           walkTo(to, a.gait);
           set({ ...live, phase: 'walk' });
@@ -149,8 +203,11 @@ export function stepNpc(npc: NpcObject, w: BrainWorld, events: readonly BrainEve
       if (!n) break;
       const step = Math.min(live.step ?? 0, n - 1);
       if (live.phase === 'rest' && (live.until === undefined || w.now >= live.until)) {
-        walkTo(a.stops[step]!, a.gait);
-        set({ ...live, step, phase: 'walk' });
+        const to = resolve(a.stops[step]!);
+        if (to) {
+          walkTo(to, a.gait);
+          set({ ...live, step, phase: 'walk' });
+        } else set({ ...live, until: w.now + GOAL_EVERY });
       } else if (live.phase === 'walk' && still) {
         const stop = a.stops[step]!;
         if (stop.emote) fx.push({ kind: 'npcEmote', objectId: o.id, emote: stop.emote });

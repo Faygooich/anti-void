@@ -14,7 +14,7 @@ import { WindowLookField } from './WindowLookUI';
 import type { WindowLook } from '../../model/look';
 import { DropZone } from '../../ui/dnd';
 import { DrawButton } from '../../ui/drawing/DrawDialog';
-import { Button, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
+import { Button, ExprNumberField, NumberField, Segmented, Select, TextField, Toggle } from '../../ui/primitives/controls';
 import { pickFile } from '../../utils/download';
 import { useAssetUrl } from '../useAssetUrl';
 import { inspectImage } from '../imageValidation';
@@ -170,7 +170,7 @@ function FontPickField(props: { label: string; value: string; assets: AssetStore
  * Renders one declarative FieldSpec of a trigger/condition/action. Values are read and written
  * by key, so every registry entry gets an editor for free.
  */
-export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value: T; onChange(next: T): void; assets: AssetStore }) {
+export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value: T; onChange(next: T): void; assets: AssetStore; /** A number may be a sum in braces (a step's, not a condition's or trigger's). */ expr?: boolean }) {
   const { t } = useI18n();
   const { spec, value } = props;
   const current = (value as Record<string, unknown>)[spec.key];
@@ -180,6 +180,8 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
     case 'text':
       return <TextField label={label} value={String(current ?? '')} maxLength={spec.maxLength} multiline={spec.multiline} onChange={set} />;
     case 'number':
+      // A step's number may be a sum in braces kept as typed (the engine works it out when the step runs).
+      if (props.expr) return <ExprNumberField label={label} value={typeof current === 'string' ? current : Number(current ?? 0)} min={spec.min} max={spec.max} step={spec.step} wide onChange={set} />;
       return <NumberField label={label} value={Number(current ?? 0)} min={spec.min} max={spec.max} step={spec.step} wide onChange={set} />;
     case 'select':
       return (

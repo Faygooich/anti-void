@@ -47,14 +47,14 @@ function wide<T extends object>(spec: FieldSpec<T>): boolean {
 }
 
 
-function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onChange(v: T): void; assets: AssetStore }) {
+function Fields<T extends object>(props: { specs: FieldSpec<T>[]; value: T; onChange(v: T): void; assets: AssetStore; expr?: boolean }) {
   const specs = props.specs.filter((spec) => shown(spec, props.value));
   if (!specs.length) return null;
   return (
     <div className="rule-fields">
       {specs.map((spec) => (
         <div key={`${spec.key}:${spec.label}`} className="rule-field" data-wide={wide(spec) || undefined}>
-          <FieldEditor spec={spec} value={props.value} onChange={props.onChange} assets={props.assets} />
+          <FieldEditor spec={spec} value={props.value} onChange={props.onChange} assets={props.assets} expr={props.expr} />
         </div>
       ))}
     </div>
@@ -292,7 +292,7 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
               />
             )}
             {addressing === 'matia' && <WhoField value={a.who} onChange={(who) => setAction(i, { ...a, who })} />}
-            <Fields specs={fieldsOf<InteractionAction>(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={props.assets} />
+            <Fields specs={fieldsOf<InteractionAction>(ACTIONS[a.type].fields)} value={a} onChange={(v) => setAction(i, v)} assets={props.assets} expr />
             {isPointAction(a) && <ActionPoint action={a} onChange={(v) => setAction(i, v)} game={props.game} obj={props.obj} />}
           </StepRow>
         );

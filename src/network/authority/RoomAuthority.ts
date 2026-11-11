@@ -1125,8 +1125,9 @@ export class RoomAuthority {
   private brains(now: number): void {
     const objects = this.state.subspace.objects;
     if (!objects.some((o) => o.kind === 'npc')) return;
-    const players = [...this.players.values()].filter((s) => s.state && s.info && !s.hidden).map((s) => ({ id: s.info!.id, x: s.state!.position.x, z: s.state!.position.z }));
-    const world: BrainWorld = { now, room: this.state.subspace.room, objects, vars: this.state.subspace.variables, players, nav: () => this.navGrid() };
+    const players = [...this.players.values()].filter((s) => s.state && s.info && !s.hidden).map((s) => ({ id: s.info!.id, x: s.state!.position.x, y: s.state!.position.y, z: s.state!.position.z }));
+    const defs = new Map((this.state.subspace.varDefs ?? []).map((d) => [defKey(d.scope, d.name), d]));
+    const world: BrainWorld = { now, room: this.state.subspace.room, objects, vars: this.state.subspace.variables, players, playerVars: (id) => this.world().playerVars!(id), defs, nav: () => this.navGrid() };
     for (const o of objects) {
       if (o.kind !== 'npc' || !o.enabled) continue;
       const heard = this.npcHeard.get(o.id) ?? [];

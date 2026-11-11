@@ -1682,6 +1682,36 @@ describe('life in the room', () => {
     authority.close();
   });
 
+  it('an NPC whose point is where the player stands chases them as they move', async () => {
+    let t = 1_000_000;
+    const s = createEmptySubspace('Хоррор');
+    const mob = createNpcObject(createDefaultCharacter('Моб'), 0, 0);
+    mob.id = 'o_mob';
+    const chase = createNpcState('Погоня', { kind: 'goTo', point: { x: '{player.pos.x}', z: '{player.pos.z}' } as never, gait: 'run' });
+    mob.npc.brain = { states: [chase], start: chase.id, transitions: [], dialogues: [] };
+    s.objects.push(mob);
+    const { authority } = room(undefined, {}, { now: () => t, subspace: s });
+    const guest = rawPeer(authority, known[1]!);
+    guest.hello();
+    await tick(80);
+    const goal = () => (authority.state.getObject('o_mob') as NpcObject).path?.points.at(-1);
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: 4, y: 0, z: 3 } } });
+    await tick(30);
+    t += 100;
+    await tick(150);
+    expect(goal()).toMatchObject({ x: 4, z: 3 });
+    // The player runs to the other side: after half a second it turns after them.
+    guest.send({ type: 'PLAYER_MOVE', s: { ...idle, position: { x: -4, y: 0, z: -3 } } });
+    await tick(30);
+    t += 700;
+    await tick(150);
+    expect(goal()).toMatchObject({ x: -4, z: -3 });
+    t += 20_000;
+    await tick(150);
+    expect((authority.state.getObject('o_mob') as NpcObject).position).toMatchObject({ x: -4, z: -3 });
+    authority.close();
+  });
+
   it("an NPC's own logic: E sends it to a point, «Дошёл» sits it down, and the room keeps what it is doing", async () => {
     let t = 1_000_000;
     const s = createEmptySubspace('Кафе');

@@ -5,7 +5,7 @@ import type { Fx, WorldOp } from '../core/ops';
 import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
 import { LIMITS } from '../model/schemas';
-import { ACTION_ADDRESSING, ACTIONS } from './actions';
+import { ACTION_ADDRESSING, ACTIONS, resolveNumbers } from './actions';
 import { CONDITIONS } from './conditions';
 import { defKey, reachDistance, type ActionContext, type ConditionContext, type InteractionPlayer, type Prompt, type Spawn } from './context';
 
@@ -149,9 +149,14 @@ function evaluate(c: InteractionCondition, ctx: ConditionContext): boolean {
   return handler.evaluate(fillDeep(c, (s) => fillText(s, ctx)), ctx) !== !!c.not;
 }
 
+/** A step with its {…} filled in and the sums of its number fields worked out, for the bound object and player. */
+function settle<A extends InteractionAction>(a: A, ctx: ConditionContext): A {
+  return resolveNumbers(fillDeep(a, (s) => fillText(s, ctx)));
+}
+
 function execute(a: InteractionAction, ctx: ActionContext): void {
   const handler = ACTIONS[a.type] as { execute(a: InteractionAction, ctx: ActionContext): void };
-  const filled = fillDeep(a, (s) => fillText(s, ctx));
+  const filled = settle(a, ctx);
   // An indicator's words are filled in on each screen, live; here they go as written.
   handler.execute(a.type === 'showHud' && filled.type === 'showHud' ? { ...filled, label: a.label } : filled, ctx);
 }
@@ -332,7 +337,15 @@ class Run {
   /** Runs `actions` in order up to the first `wait`; whatever follows it goes to `paused`. */
   chain(ruleId: string, key: string, homeId: string, actions: InteractionAction[], player: InteractionPlayer, depth: number): void {
     for (let i = 0; i < actions.length; i++) {
-      const action = actions[i]!;
+      let action = actions[i]!;
+      // The steps that steer the run itself read their numbers here, before anything binds them.
+      if (action.type === 'repeat' || action.type === 'oneOf' || action.type === 'wait') {
+        const home = this.obj(homeId);
+        if (home) {
+          this.bind(home, player);
+          action = settle(action, this.ctx);
+        }
+      }
       if (action.type === 'repeat') {
         // The steps after it, `times` times in a row: one plain list, so a pause among them works as anywhere.
         const rest = actions.slice(i + 1);

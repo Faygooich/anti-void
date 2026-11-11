@@ -7,7 +7,9 @@ import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subs
 import { isFlatSurface, objectFrame, surfacePoint } from '../model/walls';
 import { ZONE_BODY } from './triggers';
 import { pathAt, walkClock } from '../model/path';
-import { replaceTokens } from './substitutions';
+import { evalAst, formatNumber, parseExpr, type ExprEnv } from './expr';
+import { evalNumber } from '../utils/mathExpr';
+import { parseToken, replaceTokens } from './substitutions';
 
 /** Who triggered the interaction, as the authority knows them. */
 export interface InteractionPlayer {
@@ -53,6 +55,8 @@ export interface ConditionContext {
   readonly distance: number;
   /** Authority clock, ms since epoch (for {time}). */
   readonly clock: number;
+  /** The dice of `{Random(a, b)}` (tests set their own). */
+  readonly random?: () => number;
 }
 
 /** Actions mutate working copies; the engine turns the differences into versioned ops. */
@@ -184,8 +188,14 @@ const pad = (n: number) => String(n).padStart(2, '0');
  * (variables), `{time}`, `{time.hours}`, `{time.minutes}`, `{date}` (Moscow). Unknown ones stay as written.
  */
 export function fillText(text: string, ctx: ConditionContext): string {
+  if (!text.includes('{')) return text;
+  const source = numbersOf(ctx);
   return replaceTokens(text, (t) => {
     switch (t.kind) {
+      case 'pos': {
+        const v = source.pos(t.who, t.axis);
+        return v === undefined ? undefined : formatNumber(Math.round(v * 100) / 100);
+      }
       case 'nick':
         return ctx.player.username ? `@${ctx.player.username}` : ctx.player.name;
       case 'matia':
@@ -203,7 +213,106 @@ export function fillText(text: string, ctx: ConditionContext): string {
         return v === undefined ? undefined : String(v);
       }
     }
-  });
+  }, (src) => fillSum(src, source));
+}
+
+/** Where the numbers of a sum come from: variables, where the player and the object stand, the clock, the dice. */
+export interface NumberSource {
+  variable(scope: VarScope, name: string): VarValue | undefined;
+  pos(who: 'player' | 'object', axis: 'x' | 'y' | 'z'): number | undefined;
+  clock: number;
+  random?: () => number;
+}
+
+/** A variable as a number: a number is itself, "3" is 3, yes is 1; any other words have none. */
+function variableNumber(v: VarValue | undefined): number | undefined {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'boolean') return Number(v);
+  if (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
+  return undefined;
+}
+
+/** The `ExprEnv` over a source: `room.coins`, `player.pos.x`, `time.hours` are numbers there; nothing else is. */
+export function numberEnv(source: NumberSource): ExprEnv {
+  return {
+    random: source.random ?? Math.random,
+    ident(name) {
+      const t = parseToken(name);
+      if (!t) return undefined;
+      switch (t.kind) {
+        case 'pos':
+          return source.pos(t.who, t.axis);
+        case 'time': {
+          if (t.part === 'time') return undefined;
+          const { hours, minutes } = moscowTime(source.clock);
+          return t.part === 'hours' ? hours : minutes;
+        }
+        case 'var':
+          return variableNumber(source.variable(t.scope, t.name));
+        default:
+          return undefined;
+      }
+    },
+  };
+}
+
+/**
+ * Words of numbers and `{…}` worked out to one number (`{player.pos.x} + 1`, `{room.gate} * 2`), for
+ * what has no rule around it (an NPC's point): null when a name has no answer or it isn't a sum.
+ */
+export function numberOf(text: string, source: NumberSource): number | null {
+  const filled = replaceTokens(
+    text,
+    (t) => {
+      switch (t.kind) {
+        case 'pos': {
+          const v = source.pos(t.who, t.axis);
+          return v === undefined ? undefined : String(v);
+        }
+        case 'time': {
+          if (t.part === 'time') return undefined;
+          const { hours, minutes } = moscowTime(source.clock);
+          return String(t.part === 'hours' ? hours : minutes);
+        }
+        case 'var': {
+          const v = variableNumber(source.variable(t.scope, t.name));
+          return v === undefined ? undefined : String(v);
+        }
+        default:
+          return undefined;
+      }
+    },
+    (src) => fillSum(src, source),
+  );
+  // Anything still in braces had no answer.
+  return filled.includes('{') ? null : evalNumber(filled);
+}
+
+/** A sum (the inside of a `{…}`) worked out: a number, or null when it can't be. */
+export function evalSum(src: string, source: NumberSource): number | null {
+  const ast = parseExpr(src);
+  return ast ? evalAst(ast, numberEnv(source)) : null;
+}
+
+const fillSum = (src: string, source: NumberSource): string | undefined => {
+  const v = evalSum(src, source);
+  return v === null ? undefined : formatNumber(v);
+};
+
+/** What a rule's sums read at its object, for its player: their variables, where they stand. */
+function numbersOf(ctx: ConditionContext): NumberSource {
+  const object = (): { x?: number; y?: number; z?: number } => {
+    const room = (ctx as Partial<ActionContext>).room;
+    if (room && ctx.object.kind) return objectWorldPoint(ctx.object, room, ctx.clock);
+    return ctx.object.kind && ctx.object.kind !== 'wall' ? ctx.object.position : {};
+  };
+  return {
+    variable: (scope, name) => readVar(ctx, scope, name),
+    // Nobody (the room's own clock set it off): no place to read.
+    pos: (who, axis) => (who === 'player' ? (ctx.player.id === '' ? undefined : ctx.player.position[axis]) : object()[axis]),
+    clock: ctx.clock,
+    ...(ctx.random ? { random: ctx.random } : {}),
+  };
 }
 
 export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValue | undefined): boolean {

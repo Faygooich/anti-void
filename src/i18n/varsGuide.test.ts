@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseToken } from '../interaction/substitutions';
+import { parseSum, parseToken } from '../interaction/substitutions';
 import { GUIDE, type GuideBlock } from './varsGuide';
 
 const words = (b: GuideBlock): string[] => (b.kind === 'p' || b.kind === 'h' ? [b.text] : b.kind === 'list' ? b.items : b.kind === 'rows' ? b.rows.flat() : [b.title, ...b.lines]);
@@ -17,7 +17,7 @@ describe('the variables guide', () => {
 
   it('every {…} it shows is one the game fills in', () => {
     for (const text of [...all('ru'), ...all('en')]) {
-      for (const m of text.matchAll(/\{([^{}…]+)\}/g)) expect(parseToken(m[1]!), m[0]).not.toBeNull();
+      for (const m of text.matchAll(/\{([^{}…]+)\}/g)) expect(parseToken(m[1]!) ?? parseSum(m[1]!), m[0]).not.toBeNull();
     }
   });
 });

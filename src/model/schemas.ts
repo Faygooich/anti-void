@@ -74,6 +74,8 @@ export const LIMITS = {
   maxAnswer: 100,
   maxVars: 200,
   maxText: 500,
+  /** A sum in braces kept in a number field (`{Random(1, 5)}`). */
+  maxSum: 120,
   maxVarName: 40,
   worldCoord: 100,
   /** A player's position: out in the void past a room's walls a Матия may wander this far (the way to Lowerspace). */
@@ -97,6 +99,8 @@ function defaultMusic(): SubspaceMusic {
 }
 
 const finite = (min: number, max: number) => z.number().min(min).max(max);
+/** A number a rule's step or an NPC's point may also hold as a sum in braces: `{Random(1, 5)}`, `{player.pos.x} + 1` (see resolveNumbers). */
+const ex = <T extends z.ZodType<number>>(n: T) => z.union([n, z.string().max(LIMITS.maxSum).includes('{')]);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
 export const vec2 = z.object({ x: coord, y: coord });
 /** A room's size and floor plan (see `RoomDimensions`, `model/roomShape.ts`). */
@@ -293,9 +297,9 @@ function migrateAction(raw: unknown): unknown {
 }
 
 const menuButton = z.object({ label: z.string().max(LIMITS.maxMenuLabel), price: z.string().max(LIMITS.maxMenuPrice), image: assetId.nullable(), signal: signalName });
-const seconds = finite(0.2, 120);
-const unitRange = finite(0, 1);
-const fade = finite(0, 60);
+const seconds = ex(finite(0.2, 120));
+const unitRange = ex(finite(0, 1));
+const fade = ex(finite(0, 60));
 const audience = z.enum(['all', 'self']);
 
 const objectTarget: z.ZodType<ObjectTarget> = z.discriminatedUnion('kind', [
@@ -321,22 +325,22 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
     vars: z.boolean().optional(),
     atPoint: z.boolean().optional(),
     relative: z.boolean().optional(),
-    x: coord.optional(),
-    y: coord.optional(),
-    z: coord.optional(),
+    x: ex(coord).optional(),
+    y: ex(coord).optional(),
+    z: ex(coord).optional(),
     ...addressed,
   }),
   z.object({ type: z.literal('playAnimation'), mode: z.enum(['play', 'stop', 'toggle', 'once']), ...addressed }),
-  z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: z.number().int().min(1).max(MAX_SHEET_FRAMES), ...addressed }),
+  z.object({ type: z.literal('setSprite'), assetId: assetId.nullable(), frameCount: ex(z.number().int().min(1).max(MAX_SHEET_FRAMES)), ...addressed }),
   z.object({ type: z.literal('setVisibility'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('setCollision'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('setEnabled'), mode: toggleMode, ...addressed }),
-  z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord, seconds: finite(0, 600).optional(), ease: ease.optional(), ...addressed }),
-  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), tiltX: finite(-3600, 3600).optional(), tiltZ: finite(-3600, 3600).optional(), turnCollider: z.boolean().optional(), seconds: finite(0, 600), ease, ...addressed }),
-  z.object({ type: z.literal('resizeObject'), multiply: z.boolean(), scale: finite(0.05, 20), seconds: finite(0, 600), ease, ...addressed }),
-  z.object({ type: z.literal('fadeObject'), opacity: finite(0, 1), seconds: finite(0, 600), ease, ...addressed }),
-  z.object({ type: z.literal('walkRoute'), points: z.array(floorPoint).max(LIMITS.maxRoutePoints), loop: z.boolean(), speed: finite(0.1, 20), ...addressed }),
-  z.object({ type: z.literal('walkTo'), relative: z.boolean(), x: coord, z: coord, speed: finite(0.1, 20), ...addressed }),
+  z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: ex(coord), y: ex(coord), z: ex(coord), seconds: ex(finite(0, 600)).optional(), ease: ease.optional(), ...addressed }),
+  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: ex(finite(-3600, 3600)), tiltX: ex(finite(-3600, 3600)).optional(), tiltZ: ex(finite(-3600, 3600)).optional(), turnCollider: z.boolean().optional(), seconds: ex(finite(0, 600)), ease, ...addressed }),
+  z.object({ type: z.literal('resizeObject'), multiply: z.boolean(), scale: ex(finite(0.05, 20)), seconds: ex(finite(0, 600)), ease, ...addressed }),
+  z.object({ type: z.literal('fadeObject'), opacity: ex(finite(0, 1)), seconds: ex(finite(0, 600)), ease, ...addressed }),
+  z.object({ type: z.literal('walkRoute'), points: z.array(floorPoint).max(LIMITS.maxRoutePoints), loop: z.boolean(), speed: ex(finite(0.1, 20)), ...addressed }),
+  z.object({ type: z.literal('walkTo'), relative: z.boolean(), x: ex(coord), z: ex(coord), speed: ex(finite(0.1, 20)), ...addressed }),
   z.object({ type: z.literal('stopWalking'), ...addressed }),
   z.object({ type: z.literal('npcEmote'), emote: z.string().max(40), ...addressed }),
   z.object({ type: z.literal('startDialogue'), dialogue: z.string().max(64), ...addressed }),
@@ -347,47 +351,47 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
     facing: z.number().int().min(-1).max(1),
     atPoint: z.boolean().optional(),
     relative: z.boolean().optional(),
-    x: coord.optional(),
-    y: coord.optional(),
-    z: coord.optional(),
+    x: ex(coord).optional(),
+    y: ex(coord).optional(),
+    z: ex(coord).optional(),
     layer: z.enum(['over', 'auto']).optional(),
     ...addressed,
   }),
-  z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: finite(0, 600), ...addressed }),
-  z.object({ type: z.literal('freezePlayer'), seconds: finite(0.1, 60), ...addressed }),
+  z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: ex(finite(0, 600)), ...addressed }),
+  z.object({ type: z.literal('freezePlayer'), seconds: ex(finite(0.1, 60)), ...addressed }),
   z.object({ type: z.literal('lookAt'), ...addressed }),
-  z.object({ type: z.literal('moveMatia'), x: coord, z: coord, relative: z.boolean().optional(), ...addressed }),
-  z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: finite(0, 1), ...addressed }),
-  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, size: finite(1, 1000).optional(), offsetX: finite(-100, 100).optional(), offsetY: finite(-100, 100).optional(), caption: z.string().max(LIMITS.maxText).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase()).nullable().optional(), ...addressed }),
-  z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: finite(-1e9, 1e9).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
-  z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), look: windowLookSchema.optional(), image: assetId.nullable().optional(), imageSize: finite(1, 1000).optional(), imageOffsetX: finite(-100, 100).optional(), imageOffsetY: finite(-100, 100).optional(), ...addressed }),
+  z.object({ type: z.literal('moveMatia'), x: ex(coord), z: ex(coord), relative: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: ex(finite(0, 1)), ...addressed }),
+  z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, size: ex(finite(1, 1000)).optional(), offsetX: ex(finite(-100, 100)).optional(), offsetY: ex(finite(-100, 100)).optional(), caption: z.string().max(LIMITS.maxText).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase()).nullable().optional(), ...addressed }),
+  z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: ex(finite(-1e9, 1e9)).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
+  z.object({ type: z.literal('showMenu'), title: z.string().max(LIMITS.maxMenuTitle), text: z.string().max(LIMITS.maxText), buttons: z.array(menuButton).min(1).max(LIMITS.maxMenuButtons), speaker: z.boolean().optional(), look: windowLookSchema.optional(), image: assetId.nullable().optional(), imageSize: ex(finite(1, 1000)).optional(), imageOffsetX: ex(finite(-100, 100)).optional(), imageOffsetY: ex(finite(-100, 100)).optional(), ...addressed }),
   z.object({ type: z.literal('askPlayer'), text: z.string().max(LIMITS.maxText), scope: varScope, name: varName, signal: signalName, look: windowLookSchema.optional(), image: assetId.nullable().optional(), ...addressed }),
   z.object({ type: z.literal('openGuestbook'), ...addressed }),
-  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: coord, z: coord, toMenu: z.boolean().optional(), ...addressed }),
-  z.object({ type: z.literal('wait'), seconds: finite(0.1, 120), ...addressed }),
-  z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: finite(0, 100), fade, audience, ...addressed }),
+  z.object({ type: z.literal('goToSubspace'), handle: z.string().max(40), customArrival: z.boolean(), x: ex(coord), z: ex(coord), toMenu: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('wait'), seconds: ex(finite(0.1, 120)), ...addressed }),
+  z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: ex(finite(0, 100)), fade, audience, ...addressed }),
   z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience, ...addressed }),
   z.object({
     type: z.literal('setParticles'),
     kind: z.enum(PARTICLE_KINDS),
     density: unitRange,
     color: hexColor.nullable(),
-    speed: finite(0.1, 3),
-    wind: finite(-1, 1),
+    speed: ex(finite(0.1, 3)),
+    wind: ex(finite(-1, 1)),
     texture: assetId.nullable().default(null),
-    size: finite(0.2, 5).default(1),
+    size: ex(finite(0.2, 5)).default(1),
     fade,
     audience,
     ...addressed,
   }),
   z.object({ type: z.literal('resetAmbience'), fade, ...addressed }),
   z.object({ type: z.literal('setGlow'), mode: toggleMode, color: hexColor.nullable(), audience, ...addressed }),
-  z.object({ type: z.literal('flash'), color: hexColor, seconds: finite(0.05, 10), strength: unitRange, audience, ...addressed }),
-  z.object({ type: z.literal('lightning'), strikes: z.number().int().min(1).max(5), audience, ...addressed }),
-  z.object({ type: z.literal('shake'), strength: unitRange, seconds: finite(0.05, 10), audience, ...addressed }),
+  z.object({ type: z.literal('flash'), color: hexColor, seconds: ex(finite(0.05, 10)), strength: unitRange, audience, ...addressed }),
+  z.object({ type: z.literal('lightning'), strikes: ex(z.number().int().min(1).max(5)), audience, ...addressed }),
+  z.object({ type: z.literal('shake'), strength: unitRange, seconds: ex(finite(0.05, 10)), audience, ...addressed }),
   z.object({ type: z.literal('sendSignal'), name: signalName, ...addressed }),
-  z.object({ type: z.literal('repeat'), times: z.number().int().min(1).max(LIMITS.maxRepeat), ...addressed }),
-  z.object({ type: z.literal('oneOf'), count: z.number().int().min(1).max(LIMITS.maxActions), ...addressed }),
+  z.object({ type: z.literal('repeat'), times: ex(z.number().int().min(1).max(LIMITS.maxRepeat)), ...addressed }),
+  z.object({ type: z.literal('oneOf'), count: ex(z.number().int().min(1).max(LIMITS.maxActions)), ...addressed }),
   z.object({ type: z.literal('cancelWaits'), ...addressed }),
   z.object({ type: z.literal('giveAchievement'), achievement: z.string().max(64), ...addressed }),
   z.object({
@@ -395,7 +399,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
     key: z.string().max(LIMITS.maxHudKey),
     label: z.string().max(LIMITS.maxHudLabel),
     mode: z.enum(['variable', 'text', 'countdown', 'progress']),
-    seconds: finite(0, 3600),
+    seconds: ex(finite(0, 3600)),
     audience,
     var: varRef.optional(),
     ...addressed,
@@ -404,7 +408,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('setLoopSound'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('giveItem'), name: z.string().max(LIMITS.maxItemName), image: assetId.nullable(), droppable: z.boolean(), slot: z.enum(['hand', 'head']).optional(), pixelArt: z.boolean().optional(), stack: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('takeItem'), item: z.string().max(LIMITS.maxItemName), ...addressed }),
-  z.object({ type: z.literal('spawnCopy'), template: z.string().max(64), relative: z.boolean(), x: coord, y: coord, z: coord, minutes: finite(0.1, 1440), ...addressed }),
+  z.object({ type: z.literal('spawnCopy'), template: z.string().max(64), relative: z.boolean(), x: ex(coord), y: ex(coord), z: ex(coord), minutes: ex(finite(0.1, 1440)), ...addressed }),
   z.object({ type: z.literal('deleteCopy'), ...addressed }),
 ])) as unknown as z.ZodType<InteractionAction>;
 
@@ -515,18 +519,19 @@ export const spatialObjectSchema: z.ZodType<SpatialObject> = z.object({ ...stand
 
 const gait = z.enum(['walk', 'run']);
 const pause = finite(0, 600);
+const exprPoint = z.object({ x: ex(coord), z: ex(coord) });
 const npcActivitySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stand') }),
-  z.object({ kind: z.literal('wander'), center: floorPoint, radius: finite(0.5, 30), pauseMin: pause, pauseMax: pause, gait }),
+  z.object({ kind: z.literal('wander'), center: exprPoint, radius: finite(0.5, 30), pauseMin: pause, pauseMax: pause, gait }),
   z.object({
     kind: z.literal('patrol'),
-    stops: z.array(z.object({ x: coord, z: coord, pauseMin: pause, pauseMax: pause, emote: z.string().max(40).nullable() })).max(LIMITS.maxNpcStops),
+    stops: z.array(z.object({ x: ex(coord), z: ex(coord), pauseMin: pause, pauseMax: pause, emote: z.string().max(40).nullable() })).max(LIMITS.maxNpcStops),
     mode: z.enum(['loop', 'pingpong']),
     gait,
   }),
   z.object({ kind: z.literal('follow'), distance: finite(0.5, 10), gait }),
   z.object({ kind: z.literal('sit'), pose: z.enum(['sit', 'lie']), objectId: id.nullable(), gait }),
-  z.object({ kind: z.literal('goTo'), point: floorPoint, gait }),
+  z.object({ kind: z.literal('goTo'), point: exprPoint, gait }),
 ]);
 const npcWhenSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('playerNear'), radius: finite(0.3, 30) }),
@@ -593,6 +598,7 @@ const npcLiveSchema: z.ZodType<NpcLive> = z.object({
   state: id,
   since: z.number().min(0),
   by: z.string().max(64).optional(),
+  goal: z.object({ x: coord, z: coord }).optional(),
   phase: z.enum(['walk', 'rest', 'done']),
   until: z.number().min(0).optional(),
   step: z.number().int().min(0).max(LIMITS.maxNpcStops).optional(),

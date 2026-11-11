@@ -28,7 +28,8 @@ const quote = (text: string) => {
   return one.length > MAX_QUOTE ? `${one.slice(0, MAX_QUOTE - 1)}…` : one;
 };
 
-const num = (v: number) => String(Math.round(v * 100) / 100);
+/** A step's number in a sentence; a sum in braces is shown as written. */
+const num = (v: number | string) => (typeof v === 'string' ? v : String(Math.round(v * 100) / 100));
 
 function boolWord(v: VarValue, w: SentenceWords): string {
   return typeof v === 'boolean' ? w.t(v ? 's_yes' : 's_no') : valueText(v);
@@ -149,9 +150,10 @@ export function actionPhrase(a: InteractionAction, w: SentenceWords): string {
       case 'turnObject':
         return t(a.relative ? 's_turnBy' : 's_turnTo', { d: num(a.degrees) });
       case 'resizeObject':
+        if (typeof a.scale === 'string') return t(a.multiply ? 's_grow' : 's_sizeTo', { k: a.scale });
         return a.multiply ? t(a.scale >= 1 ? 's_grow' : 's_shrink', { k: num(a.scale >= 1 ? a.scale : 1 / a.scale) }) : t('s_sizeTo', { k: num(a.scale) });
       case 'fadeObject':
-        return t('s_fade', { p: num(a.opacity * 100) });
+        return t('s_fade', { p: typeof a.opacity === 'string' ? a.opacity : num(a.opacity * 100) });
       case 'walkRoute':
         return t(a.loop ? 's_walkLoop' : 's_walkRoute', { n: a.points.length });
       case 'npcEmote':

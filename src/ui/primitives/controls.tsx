@@ -113,6 +113,57 @@ export function NumberField(props: { label: string; value: number; onChange(v: n
   );
 }
 
+/**
+ * A number that may also be a sum in braces: `{Random(1, 5)}`, `{player.pos.x} + 1`. Typed plain, it
+ * is the number (sums like `1.5+2` are worked out, clamped); with a «{» in it, it is kept as the
+ * words typed, for the game to work out when it is used (and the «{» list opens under it).
+ */
+export function ExprNumberField(props: { label: string; value: number | string; onChange(v: number | string): void; min: number; max: number; step: number; wide?: boolean; help?: HelpRef }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const id = useId();
+  const check = useContext(FieldCheckContext);
+  const typed = typeof props.value === 'string';
+  const shown = draft ?? (typed ? (props.value as string) : String(round(props.value as number, props.step)));
+  const issues = check && shown.includes('{') ? check(shown) : [];
+  const commit = (text: string) => {
+    if (text.includes('{')) {
+      if (text.trim() !== props.value) props.onChange(text.trim().slice(0, 120));
+    } else {
+      const n = evalNumber(text);
+      if (n !== null) props.onChange(Math.min(props.max, Math.max(props.min, n)));
+    }
+    setDraft(null);
+  };
+  return (
+    <label className="field" htmlFor={id}>
+      <Label text={props.label} help={props.help} />
+      <input
+        id={id}
+        className={props.wide ? 'input' : 'input input-num'}
+        aria-label={props.help ? props.label : undefined}
+        data-expr=""
+        maxLength={120}
+        value={shown}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
+          if (!typed && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault();
+            const next = (props.value as number) + (e.key === 'ArrowUp' ? props.step : -props.step);
+            props.onChange(Math.min(props.max, Math.max(props.min, round(next, props.step))));
+          }
+        }}
+      />
+      {issues.map((issue) => (
+        <small key={issue} className="tiny field-issue">
+          {issue}
+        </small>
+      ))}
+    </label>
+  );
+}
+
 /** Values are kept to thousandths at least (coordinates in millimetres), finer if the step is. */
 const PRECISION = 0.001;
 

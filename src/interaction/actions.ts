@@ -11,6 +11,7 @@ import { LIMITS } from '../model/schemas';
 import { applyVarOp, fillText, fromStack, hasAchievement, heldBy, itemStack, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
 import { varToken } from './substitutions';
+import { evalNumber } from '../utils/mathExpr';
 import { newId } from '../utils/random';
 
 const asNum = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
@@ -977,3 +978,24 @@ export const ACTION_ADDRESSING: Record<ActionType, 'object' | 'matia' | 'none'> 
   lightning: 'none',
   shake: 'none',
 };
+
+/**
+ * A step with the sums of its number fields worked out. A number field may hold `{…}` (stored as the
+ * text: `{Random(1, 5)}`, `{player.pos.x} + 1`); the engine fills the braces in first (fillDeep),
+ * then this turns what is left into a number, kept within the field's own range (a whole number
+ * where the field counts in ones). Words that are no sum make it the least the field may hold.
+ */
+export function resolveNumbers<A extends InteractionAction>(a: A): A {
+  const fields = (ACTIONS[a.type] as { fields: readonly FieldSpec<Record<string, unknown>>[] }).fields;
+  let out: Record<string, unknown> | null = null;
+  for (const f of fields) {
+    if (f.kind !== 'number') continue;
+    const v = (a as unknown as Record<string, unknown>)[f.key];
+    if (typeof v !== 'string') continue;
+    let n = evalNumber(v) ?? 0;
+    if (f.step === 1 && Number.isInteger(f.min)) n = Math.round(n);
+    out ??= { ...a };
+    out[f.key] = Math.min(f.max, Math.max(f.min, n));
+  }
+  return (out ?? a) as A;
+}

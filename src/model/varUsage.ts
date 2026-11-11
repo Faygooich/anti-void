@@ -1,5 +1,5 @@
 import { defKey } from '../interaction/context';
-import { scanTokens, SCOPE_WORD } from '../interaction/substitutions';
+import { renameInSum, scanTokens, SCOPE_WORD, sumVars } from '../interaction/substitutions';
 import type { VarDef, VarScope, VarValue } from '../types/interaction';
 import type { Achievement, SubspaceData, SubspaceObject } from '../types/subspace';
 
@@ -38,6 +38,8 @@ export function collectVars(s: Readonly<SubspaceData>): Map<string, VarUse> {
   };
   const words = (text: string, objectId: string | null, what: VarPlace['what'], ruleId?: string) => {
     for (const { token } of scanTokens(text)) if (token.kind === 'var') add(token.scope, token.name, { objectId, what, ...(ruleId ? { ruleId } : {}) });
+    // The sums read variables too: {room.coins * 2}.
+    for (const v of sumVars(text)) add(v.scope, v.name, { objectId, what, ...(ruleId ? { ruleId } : {}) });
   };
   // Any record with a `scope` and a `name` is a variable (a step, a condition, a trigger, a step's
   // "from"); any string may hold {…}.
@@ -77,7 +79,14 @@ export interface VarRename {
  */
 export function renameVar(s: Readonly<SubspaceData>, scope: VarScope, from: string, to: string): VarRename {
   const word = SCOPE_WORD[scope];
-  const words = (text: string) => (text.includes('{') ? text.replace(/\{([^{}]+)\}/g, (whole, raw: string) => (raw.trim() === `${word}.${from}` ? `{${word}.${to}}` : whole)) : text);
+  const words = (text: string) =>
+    text.includes('{')
+      ? text.replace(/\{([^{}]+)\}/g, (whole, raw: string) => {
+          if (raw.trim() === `${word}.${from}`) return `{${word}.${to}}`;
+          const sum = renameInSum(raw, `${word}.${from}`, `${word}.${to}`);
+          return sum === raw ? whole : `{${sum}}`;
+        })
+      : text;
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') return words(v);
     if (Array.isArray(v)) return v.map(walk);

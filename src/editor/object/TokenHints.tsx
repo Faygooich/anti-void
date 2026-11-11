@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import { fillText } from '../../interaction/context';
-import { BUILTINS, parseToken, SCOPE_WORD, type Builtin } from '../../interaction/substitutions';
+import { exprNames } from '../../interaction/expr';
+import { BUILTINS, parseSum, parseToken, SCOPE_WORD, type Builtin } from '../../interaction/substitutions';
 import { collectVars } from '../../model/varUsage';
 import type { VarValue } from '../../types/interaction';
 import type { SubspaceData } from '../../types/subspace';
@@ -22,6 +23,12 @@ interface Hint {
 const BUILTIN_DESC: Record<Builtin, MessageKey> = {
   'player.nick': 'tokDesc_nick',
   'player.name': 'tokDesc_name',
+  'player.pos.x': 'tokDesc_posx',
+  'player.pos.y': 'tokDesc_posy',
+  'player.pos.z': 'tokDesc_posz',
+  'object.pos.x': 'tokDesc_oposx',
+  'object.pos.y': 'tokDesc_oposy',
+  'object.pos.z': 'tokDesc_oposz',
   time: 'tokDesc_time',
   'time.hours': 'tokDesc_hours',
   'time.minutes': 'tokDesc_minutes',
@@ -65,7 +72,7 @@ function useHints(game: GameSession, on: boolean) {
       });
     const list: Hint[] = BUILTINS.map((b) => ({
       token: b,
-      group: b.startsWith('player') ? 'player' : 'time',
+      group: b.startsWith('player') ? 'player' : b.startsWith('object') ? 'local' : 'time',
       description: t(BUILTIN_DESC[b]),
       value: now(`{${b}}`),
     }));
@@ -87,7 +94,14 @@ function useHints(game: GameSession, on: boolean) {
       const out: string[] = [];
       for (const m of text.matchAll(/\{([^{}]*)\}/g)) {
         const token = parseToken(m[1]!);
-        if (!token) out.push(t('tokNoToken', { token: m[0] }));
+        const sum = token ? null : parseSum(m[1]!);
+        if (sum) {
+          // A sum: every name in it must be a number the game knows.
+          for (const name of exprNames(sum)) {
+            const part = parseToken(name);
+            if (part?.kind === 'var' ? !known.has(`${part.scope}:${part.name}`) : part?.kind !== 'pos' && !(part?.kind === 'time' && part.part !== 'time')) out.push(part?.kind === 'var' ? t('tokNoVar', { token: `{${name}}` }) : t('tokNoNumber', { token: `{${name}}` }));
+          }
+        } else if (!token) out.push(t('tokNoToken', { token: m[0] }));
         else if (token.kind === 'var' && !known.has(`${token.scope}:${token.name}`)) out.push(t('tokNoVar', { token: m[0] }));
       }
       return [...new Set(out)];
@@ -103,18 +117,26 @@ function isWordField(el: Element | null): el is Field {
   if (el instanceof HTMLTextAreaElement) return !el.closest('[data-no-tokens]');
   if (!(el instanceof HTMLInputElement)) return false;
   if (el.type !== 'text' && el.type !== 'search' && el.type !== '') return false;
-  if (el.inputMode === 'decimal' || el.inputMode === 'numeric') return false;
+  // A number field that may hold a sum (a step's, an NPC's point) is a word field too.
+  if (el.dataset.expr === undefined && (el.inputMode === 'decimal' || el.inputMode === 'numeric')) return false;
   return !el.closest('.chat-input, [data-no-tokens]') && !el.classList.contains('chat-input');
 }
 
-/** The «{» being typed before the caret: where it starts and what follows it so far. */
-function openToken(el: Field): { start: number; query: string } | null {
+/**
+ * The «{» being typed before the caret: where it starts and what follows it so far. In a sum
+ * (`{room.coins + pl`) it is the name being typed (`inner`): only that is put in, without braces.
+ */
+function openToken(el: Field): { start: number; query: string; inner: boolean } | null {
   const caret = el.selectionStart ?? el.value.length;
   const before = el.value.slice(0, caret);
-  const start = before.lastIndexOf('{');
-  if (start < 0) return null;
-  const query = before.slice(start + 1);
-  return /^[\p{L}\p{N}_.]*$/u.test(query) ? { start, query } : null;
+  const brace = before.lastIndexOf('{');
+  if (brace < 0) return null;
+  const inside = before.slice(brace + 1);
+  if (inside.includes('}')) return null;
+  const query = /[\p{L}\p{N}_.]*$/u.exec(inside)![0];
+  if (query.length === inside.length) return { start: brace, query, inner: false };
+  // Inside a sum, after a sign or a bracket: a name starts with a letter, never a digit.
+  return /^[\d.]/.test(query) ? null : { start: caret - query.length, query, inner: true };
 }
 
 /** Sets a field's value the way typing would, so React hears of it. */
@@ -137,6 +159,7 @@ export function TokenHints(props: { game: GameSession; on: boolean; children: Re
     el: Field;
     start: number;
     query: string;
+    inner: boolean;
   } | null>(null);
   const [index, setIndex] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -163,11 +186,11 @@ export function TokenHints(props: { game: GameSession; on: boolean; children: Re
   const insert = useCallback(
     (h: Hint) => {
       if (!open) return;
-      const { el, start } = open;
+      const { el, start, inner } = open;
       const caret = el.selectionStart ?? el.value.length;
-      // An existing «}» right after the caret is the token's own end.
-      const rest = el.value.slice(caret).replace(/^[\p{L}\p{N}_.]*\}/u, '');
-      const text = `{${h.token}}`;
+      // An existing «}» right after the caret is the token's own end (in a sum, the rest of the name is).
+      const rest = el.value.slice(caret).replace(inner ? /^[\p{L}\p{N}_.]*/u : /^[\p{L}\p{N}_.]*\}/u, '');
+      const text = inner ? h.token : `{${h.token}}`;
       const value = el.value.slice(0, start) + text + rest;
       if (el.maxLength > 0 && value.length > el.maxLength) return;
       typeInto(el, value, start + text.length);
@@ -227,6 +250,7 @@ export function TokenHints(props: { game: GameSession; on: boolean; children: Re
       {props.children}
       {open &&
         box &&
+        !(open.inner && shown.length === 0) &&
         createPortal(
           <div
             ref={listRef}
