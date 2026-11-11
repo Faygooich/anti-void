@@ -207,6 +207,11 @@ export abstract class ObjectView<T extends SubspaceObject> {
     this.squash.impulse(-1.4);
   }
 
+  /** The turn shown this frame while a rule's glide is still turning the object, else null. */
+  turningNow(): number | null {
+    return this.glideRun && this.glideRun.from.rotation !== this.object.rotation ? this.shown.rotation : null;
+  }
+
   /** The glide this frame: 0..1 eased (1 once over or without one). */
   private glideK(): number {
     const run = this.glideRun;

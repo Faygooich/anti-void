@@ -7,6 +7,7 @@ import { createSpatialObject } from '../model/subspace';
 import type { InteractionRule } from '../types/interaction';
 import type { SpatialObject, SubspaceObject } from '../types/subspace';
 import { runLogic } from './engine';
+import { objectColliders } from '../game/objects/colliders';
 
 const room = { width: 12, depth: 12, height: 4.5 };
 const guest = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
@@ -67,6 +68,14 @@ describe('glides', () => {
     expect(r).toMatchObject({ rotation: 90, scale: 2, opacity: 0.25, glide: { seconds: 2, ease: 'out', at: 7000 } });
     r.rules = [rule({ actions: [{ type: 'moveObject', relative: true, x: 1, y: 0, z: 0 }] })];
     expect(after(fire(r))!.glide).toBeUndefined();
+  });
+
+  it('a turn rule leaves the collider turned (or standing, unticked)', () => {
+    const o = thing([rule({ actions: [{ type: 'turnObject', relative: true, degrees: 90, seconds: 0, ease: 'smooth' }] })]);
+    o.collision = { enabled: true, width: 2, depth: 0.5 };
+    const r = after(fire(o, 1))!;
+    const [box] = objectColliders(r as SpatialObject);
+    expect(box!.maxZ - box!.minZ).toBeCloseTo(2);
   });
 
   it('eases: even, soft, with a bounce that overshoots and settles', () => {

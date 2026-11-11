@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { WorldOp } from '../../core/ops';
-import type { SubspaceObject, SurfaceId } from '../../types/subspace';
+import type { SpatialObject, SubspaceObject, SurfaceId } from '../../types/subspace';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb } from '../room/collision';
@@ -243,11 +243,26 @@ export class ObjectLayer {
    */
   colliders(): readonly Aabb[] {
     const objects = this.state.subspace.objects;
-    if (this.colliderCache?.objects === objects) return this.colliderCache.boxes;
-    const out: Aabb[] = [];
-    for (const o of objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
-    this.colliderCache = { objects, boxes: out };
-    return out;
+    let boxes: readonly Aabb[];
+    if (this.colliderCache?.objects === objects) boxes = this.colliderCache.boxes;
+    else {
+      const out: Aabb[] = [];
+      for (const o of objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
+      this.colliderCache = { objects, boxes: out };
+      boxes = out;
+    }
+    // An object a rule is turning: its solids follow the turn as the picture shows it, frame by frame.
+    let turning: Map<string, Aabb[]> | null = null;
+    for (const v of this.views.values()) {
+      const shown = v instanceof SpatialObjectView ? v.turningNow() : null;
+      if (shown === null) continue;
+      const o = v.data as SpatialObject;
+      const turned = o.collision.yaw === undefined || o.collision.yaw === o.rotation;
+      (turning ??= new Map()).set(o.id, objectColliders({ ...o, rotation: shown, collision: turned ? { ...o.collision, ...(o.collision.yaw === undefined ? {} : { yaw: shown }) } : o.collision }));
+    }
+    if (!turning) return boxes;
+    const t = turning;
+    return [...boxes.filter((b) => !t.has(b.id!)), ...[...t.values()].flat()];
   }
 
   /** The middle of an object's picture in world space (where a lamp shines from). */
