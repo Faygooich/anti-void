@@ -565,7 +565,7 @@ export const ru = {
   tabRoom: 'Комната',
   roomTabLook: 'Вид',
   roomTabAir: 'Атмосфера',
-  roomTabSize: 'Размер',
+  roomTabSize: 'Планировка',
   roomSizeCaption: '{cols} × {rows} клеток - {w} × {d} м',
   roomSizeOnePiece: 'Комната должна быть одним куском',
   roomHeight: 'Высота',

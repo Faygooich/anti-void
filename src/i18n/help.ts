@@ -139,7 +139,7 @@ const ru = {
   variables: { text: 'Числа, текст или да/нет, которые этот объект помнит. Правила меняют их и проверяют в условиях.' },
   // ── the room ──
   spawn: { text: '' },
-  roomSize: { title: 'Размер', text: 'Закрасьте клетки, из которых состоит комната. Одна клетка - 6 × 6 м, обычная комната - 2 × 2. Протяните от клетки до клетки, чтобы закрасить прямоугольник, или начните с закрашенной, чтобы стереть. Комната меняется по кнопке «Применить».' },
+  roomSize: { title: 'Планировка', text: 'Закрасьте клетки, из которых состоит комната. Одна клетка - 6 × 6 м, обычная комната - 2 × 2. Протяните от клетки до клетки, чтобы закрасить прямоугольник, или начните с закрашенной, чтобы стереть. Комната меняется по кнопке «Применить».' },
   surfaceFloor: { text: 'Цвет или картинка пола. Картинка повторяется плиткой, сколько раз - решаешь ты.' },
   surfaceWalls: { text: 'Цвет или картинка стен. Можно убрать стены совсем или дать каждой свою картинку.' },
   surfaceCeiling: { text: 'Потолок. Если его убрать, сверху будет небо.' },
@@ -356,7 +356,7 @@ const en: Record<HelpId, HelpEntry> = {
   hitbox: { text: 'What counts as the object for clicks (and finger taps on a phone). «Auto» takes the picture\'s shape; rectangles can be set by hand.\nWhile the collider is automatic, it depends on the hitbox. A manual collider no longer does.' },
   variables: { text: 'Numbers, text or yes/no this object remembers. Rules change them and check them in conditions.' },
   spawn: { text: '' },
-  roomSize: { title: 'Size', text: 'Fill in the cells the room is made of. One cell is 6 × 6 m, the usual room is 2 × 2. Drag from cell to cell to fill a rectangle, or start on a filled cell to clear one. The room changes when you press «Apply».' },
+  roomSize: { title: 'Layout', text: 'Fill in the cells the room is made of. One cell is 6 × 6 m, the usual room is 2 × 2. Drag from cell to cell to fill a rectangle, or start on a filled cell to clear one. The room changes when you press «Apply».' },
   surfaceFloor: { text: 'The floor\'s colour or picture. A picture repeats as tiles, as many times as you choose.' },
   surfaceWalls: { text: 'The walls\' colour or picture. Walls can be taken away, or each given its own picture.' },
   surfaceCeiling: { text: 'The ceiling. Take it away and the sky is overhead.' },

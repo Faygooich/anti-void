@@ -552,7 +552,7 @@ export const en: Record<MessageKey, string> = {
   tabRoom: 'Room',
   roomTabLook: 'Look',
   roomTabAir: 'Atmosphere',
-  roomTabSize: 'Size',
+  roomTabSize: 'Layout',
   roomSizeCaption: '{cols} × {rows} cells - {w} × {d} m',
   roomSizeOnePiece: 'The room must be one piece',
   roomHeight: 'Height',
