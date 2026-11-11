@@ -192,7 +192,7 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
         />
       );
     case 'boolean':
-      return <Toggle label={label} checked={Boolean(current)} onChange={set} />;
+      return <Toggle label={label} checked={current === undefined ? Boolean(spec.on) : Boolean(current)} onChange={set} />;
     case 'asset':
       return (
         <AssetField

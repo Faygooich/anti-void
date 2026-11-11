@@ -719,6 +719,7 @@ export const ru = {
   field_scope: 'Где',
   field_state: 'Состояние',
   field_relative: 'Относительно',
+  field_turnCollider: 'Крутить коллайдер',
   field_volume: 'Громкость',
   field_frameCount: 'Кадров',
   field_asset: 'Файл',

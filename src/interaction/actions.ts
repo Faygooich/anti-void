@@ -214,7 +214,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     type: 'turnObject',
     label: 'action_turnObject',
     create: () => ({ type: 'turnObject', relative: true, degrees: 90, seconds: 1, ease: 'smooth' }),
-    fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltX', label: 'rotationX', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltZ', label: 'rotationZ', kind: 'number', min: -3600, max: 3600, step: 5 }, secondsGlide, easeField],
+    fields: [{ key: 'relative', label: 'field_relative', kind: 'boolean' }, { key: 'degrees', label: 'field_degrees', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltX', label: 'rotationX', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'tiltZ', label: 'rotationZ', kind: 'number', min: -3600, max: 3600, step: 5 }, { key: 'turnCollider', label: 'field_turnCollider', kind: 'boolean', on: true }, secondsGlide, easeField],
     execute: (a, ctx) => {
       glide(ctx, a.seconds, a.ease);
       const o = ctx.object;
@@ -228,9 +228,17 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
           o.tilt = { x: keepX ? o.tilt.x : fold(a.relative ? o.tilt.x + tx : tx), z: keepZ ? o.tilt.z : fold(a.relative ? o.tilt.z + tz : tz) };
         }
       }
-      const turned = a.relative ? ctx.object.rotation + a.degrees : a.degrees;
+      const before = ctx.object.rotation;
+      const turned = a.relative ? before + a.degrees : a.degrees;
       // Turn after turn a relative rule adds up; folded back by whole turns long before the schema's limit.
       ctx.object.rotation = Math.abs(turned) > LIMITS.maxRotation / 10 ? turned % 360 : turned;
+      if (o.kind === 'spatial') {
+        // The collider turns with the object (the default); unticked, it stays as it stood.
+        const fixed = o.billboard === 'none';
+        if (a.turnCollider === false) o.collision = { ...o.collision, yaw: o.collision.yaw ?? (fixed ? before : 0) };
+        else if (fixed) delete o.collision.yaw;
+        else o.collision = { ...o.collision, yaw: o.rotation };
+      }
     },
   },
   resizeObject: {

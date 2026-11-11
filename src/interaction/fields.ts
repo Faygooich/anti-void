@@ -20,7 +20,7 @@ export type FieldSpec<T> = {
   | { kind: 'text'; multiline?: boolean; maxLength: number }
   | { kind: 'number'; min: number; max: number; step: number }
   | { kind: 'select'; options: readonly SelectOption[] }
-  | { kind: 'boolean' }
+  | { kind: 'boolean'; /** What a missing value means (an older rule): on. */ on?: boolean }
   /** `pixelKey`: a switch of the same step set on upload when the picture is small enough to be pixel art. */
   | { kind: 'asset'; accept: 'image' | 'audio'; pixelKey?: Extract<keyof T, string> }
   | { kind: 'varValue' }

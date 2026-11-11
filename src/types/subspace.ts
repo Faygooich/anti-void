@@ -260,7 +260,8 @@ export interface SpatialObject extends SubspaceObjectBase {
    */
   tilt: { x: number; z: number };
   /** `shapes` set: a hand-made collider that stands instead of the automatic one (width and depth then do nothing). */
-  collision: { enabled: boolean; width: number; depth: number; shapes?: ColliderShape[] };
+  /** `yaw` (degrees): the collider's own turn, set by a «Повернуть объект» rule; absent = it follows the picture as before. */
+  collision: { enabled: boolean; width: number; depth: number; yaw?: number; shapes?: ColliderShape[] };
   /** The soft spot under it on the floor. Absent in older rooms = the default one. */
   shadow?: ObjectShadow;
 }

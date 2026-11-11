@@ -705,6 +705,7 @@ export const en: Record<MessageKey, string> = {
   field_scope: 'Where',
   field_state: 'State',
   field_relative: 'Relative',
+  field_turnCollider: 'Turn the collider',
   field_volume: 'Volume',
   field_frameCount: 'Frames',
   field_asset: 'File',

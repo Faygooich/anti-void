@@ -332,7 +332,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('setCollision'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('setEnabled'), mode: toggleMode, ...addressed }),
   z.object({ type: z.literal('moveObject'), relative: z.boolean(), x: coord, y: coord, z: coord, seconds: finite(0, 600).optional(), ease: ease.optional(), ...addressed }),
-  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), tiltX: finite(-3600, 3600).optional(), tiltZ: finite(-3600, 3600).optional(), seconds: finite(0, 600), ease, ...addressed }),
+  z.object({ type: z.literal('turnObject'), relative: z.boolean(), degrees: finite(-3600, 3600), tiltX: finite(-3600, 3600).optional(), tiltZ: finite(-3600, 3600).optional(), turnCollider: z.boolean().optional(), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('resizeObject'), multiply: z.boolean(), scale: finite(0.05, 20), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('fadeObject'), opacity: finite(0, 1), seconds: finite(0, 600), ease, ...addressed }),
   z.object({ type: z.literal('walkRoute'), points: z.array(floorPoint).max(LIMITS.maxRoutePoints), loop: z.boolean(), speed: finite(0.1, 20), ...addressed }),
@@ -505,7 +505,7 @@ const standingFields = {
   anchor: z.object({ x: finite(-1, 2), y: finite(-1, 2) }),
   billboard: z.enum(['full', 'yaw', 'none']),
   tilt: z.object({ x: finite(-3600, 3600), z: finite(-3600, 3600) }).default({ x: 0, z: 0 }),
-  collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50), shapes: z.array(colliderShapeSchema).max(LIMITS.maxColliderShapes).optional() }),
+  collision: z.object({ enabled: z.boolean(), width: finite(0, 50), depth: finite(0, 50), yaw: finite(-3600, 3600).optional(), shapes: z.array(colliderShapeSchema).max(LIMITS.maxColliderShapes).optional() }),
   shadow: z
     .object({ on: z.boolean(), opacity: finite(0, 1), width: finite(0, 10), depth: finite(0, 10), x: finite(-20, 20), z: finite(-20, 20) })
     .optional(),

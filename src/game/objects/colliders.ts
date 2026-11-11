@@ -23,14 +23,14 @@ export function objectColliders(o: SpatialObject): Aabb[] {
     // The box sits under the picture's middle, which is off the position when the anchor is not
     // centred across (only a fixed sprite has a known across; a turning one stays centred).
     const along = o.billboard === 'none' ? (0.5 - o.anchor.x) * w : 0;
-    const a = (o.rotation * Math.PI) / 180;
+    const a = yawOf(o);
     const cx = o.position.x + along * Math.cos(a);
     const cz = o.position.z - along * Math.sin(a);
-    // A fixed sprite's box turns with it; one that turns to the camera stays square to the room.
-    return [slab(cx, cz, hw, hd, o.billboard === 'none' ? a : 0, bottom, bottom + h, o.id)];
+    // A fixed sprite's box turns with it; one that turns to the camera stays square to the room (unless a rule turned it).
+    return [slab(cx, cz, hw, hd, a, bottom, bottom + h, o.id)];
   }
   // Sprites that turn to the camera are treated as lying along x; fixed ones use their rotation.
-  const angle = o.billboard === 'none' ? (o.rotation * Math.PI) / 180 : 0;
+  const angle = yawOf(o);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const out: Aabb[] = [];
@@ -71,7 +71,7 @@ function slab(cx: number, cz: number, hx: number, hz: number, angle: number, min
  */
 function tiltedColliders(o: SpatialObject, w: number, h: number, depth: number): Aabb[] {
   const rad = Math.PI / 180;
-  const [sy, cy] = [Math.sin(o.rotation * rad), Math.cos(o.rotation * rad)];
+  const [sy, cy] = [Math.sin(yawDeg(o) * rad), Math.cos(yawDeg(o) * rad)];
   const [sx, cx] = [Math.sin(o.tilt.x * rad), Math.cos(o.tilt.x * rad)];
   const [sz, cz] = [Math.sin(o.tilt.z * rad), Math.cos(o.tilt.z * rad)];
   // Euler order YXZ, as the view turns the sprite: z first, then x, then y.
@@ -111,7 +111,8 @@ function tiltedColliders(o: SpatialObject, w: number, h: number, depth: number):
 const RAD = Math.PI / 180;
 
 /** The turn a standing sprite's solids follow: a fixed one turns with its picture, one facing the camera stays square. */
-const yawOf = (o: SpatialObject) => (o.billboard === 'none' ? o.rotation * RAD : 0);
+const yawDeg = (o: SpatialObject) => o.collision.yaw ?? (o.billboard === 'none' ? o.rotation : 0);
+const yawOf = (o: SpatialObject) => yawDeg(o) * RAD;
 
 /**
  * The frame shapes are set in: where its origin stands in the room, how it is turned about the

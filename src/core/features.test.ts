@@ -333,4 +333,16 @@ describe('hand-made colliders', () => {
     o.collision.shapes = [];
     expect(objectColliders(o)).toEqual([]);
   });
+
+  it('a collider turned by a rule (yaw) follows even a camera-facing sprite', () => {
+    const o = spatial(0);
+    o.billboard = 'yaw';
+    o.collision = { enabled: true, width: 2, depth: 1 };
+    o.hitbox = { mode: 'sprite', rects: [] };
+    const [square] = objectColliders(o);
+    o.collision = { ...o.collision, yaw: 90 };
+    const [turned] = objectColliders(o);
+    expect(turned!.maxX - turned!.minX).toBeCloseTo(square!.maxZ - square!.minZ);
+    expect(turned!.maxZ - turned!.minZ).toBeCloseTo(square!.maxX - square!.minX);
+  });
 });
