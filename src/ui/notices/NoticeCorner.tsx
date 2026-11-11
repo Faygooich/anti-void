@@ -191,6 +191,11 @@ export function NoticeCorner(props: { accountId: string }) {
               {push === 'denied' && <span className="tiny muted">{t('noticesPushDenied')}</span>}
             </div>
           )}
+          {push === 'ios' && (
+            <div className="notice-push">
+              <span className="small muted">{t('noticesPushIos')}</span>
+            </div>
+          )}
         </div>
       )}
     </span>

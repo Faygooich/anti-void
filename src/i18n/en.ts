@@ -1348,6 +1348,7 @@ export const en: Record<MessageKey, string> = {
   noticesEmpty: 'Nothing yet',
   noticesPush: 'Send notifications to this device',
   noticesPushDenied: 'Notifications for the site are blocked in the browser settings.',
+  noticesPushIos: 'Notifications on iPhone: Share → Add to Home Screen.',
   noticesFor: 'For',
   noticesForAll: 'Everyone',
   noticesForPlayed: 'By time played',

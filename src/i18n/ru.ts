@@ -1365,6 +1365,7 @@ export const ru = {
   noticesEmpty: 'Пока ничего нет',
   noticesPush: 'Присылать уведомления на устройство',
   noticesPushDenied: 'Уведомления для сайта запрещены в настройках браузера.',
+  noticesPushIos: 'Уведомления на iPhone: Поделиться → На экран Домой.',
   noticesFor: 'Кому',
   noticesForAll: 'Всем',
   noticesForPlayed: 'По наигранному времени',
