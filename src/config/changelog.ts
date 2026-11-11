@@ -47,7 +47,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'I redid the «Subspaces» menu: it is now a grid of cards with covers + a search through all the lists at once, and there is a «Recent» tab. You can pick small, medium or big cards, or bring back the old list view.',
         'I also redid the «My Matias» menu in the same style.',
         "Subspaces can now be BIG. The editor's «Room» tab now has «Look», «Atmosphere» and «Layout». «Layout» is a 12×12 grid: fill in cells and the room is made of them. One cell is 6 by 6 metres, the usual room stays 2×2, and the biggest comes out 72 by 72 metres.",
-        'There you can also set the room's height, from 3 to 20 metres.',
+        "There you can also set the room's height, from 3 to 20 metres.",
         'If you take the ceiling away, you can now jump through it and stand above it.',
       ],
     },
