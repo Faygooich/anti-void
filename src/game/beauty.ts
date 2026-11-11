@@ -86,7 +86,10 @@ void main() {
   vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l;
   vec3 dy = abs(t.z - p.z) < abs(p.z - b.z) ? t - p : p - b;
   vec3 n = normalize(cross(dx, dy));
-  float a = ign(gl_FragCoord.xy) * 6.2831853;
+  // The kernel turned one of 16 ways, by the pixel's place in a 4×4 tile: AO_BLUR's 4×4 window holds
+  // each turn once, so their average is smooth (a turn by noise left a grain no blur could take off).
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.0);
+  float a = (cell.x * 4.0 + cell.y + 0.5) * (6.2831853 / 16.0);
   vec3 rnd = vec3(cos(a), sin(a), 0.0);
   vec3 tg = normalize(rnd - n * dot(rnd, n));
   mat3 tbn = mat3(tg, cross(n, tg), n);
@@ -99,11 +102,42 @@ void main() {
     float sd = texture2D(tDepth, suv).x;
     if (sd >= 1.0) continue;
     float sz = viewAt(suv).z;
-    float range = smoothstep(0.0, 1.0, radius / abs(p.z - sz));
+    // Only what is close: a flat picture a metre in front of a wall leaves no dark outline on it
+    // (the depth picture knows nothing of how thick things are behind their faces).
+    float range = 1.0 - smoothstep(radius * 0.5, radius, abs(p.z - sz));
     occ += (sz >= s.z + 0.02 ? 1.0 : 0.0) * range;
   }
-  float ao = 1.0 - occ / float(${AO_SAMPLES});
-  gl_FragColor = vec4(vec3(ao * ao), 1.0);
+  gl_FragColor = vec4(vec3(1.0 - occ / float(${AO_SAMPLES})), 1.0);
+}`;
+
+/** Lengths in the eye's space (m) closer than this count as one surface for the blur and the upscale. */
+const SAME_SURFACE_GLSL = /* glsl */ `
+float sameSurface(float z, float z0) {
+  return max(0.0, 1.0 - abs(z - z0) / (0.04 * abs(z0) + 0.03));
+}
+`;
+
+/** The half-size shade averaged over a 4×4 window of the same surface (see AO_FRAGMENT's tile). */
+const AO_BLUR = /* glsl */ `
+${DEPTH_GLSL}
+${SAME_SURFACE_GLSL}
+uniform sampler2D tAo;
+uniform vec2 texel;
+varying vec2 vUv;
+void main() {
+  if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0); return; }
+  float z0 = viewAt(vUv).z;
+  float s = 0.0;
+  float w = 0.0;
+  for (int y = -2; y < 2; y++) {
+    for (int x = -2; x < 2; x++) {
+      vec2 uv = vUv + vec2(float(x), float(y)) * texel;
+      float k = texture2D(tDepth, uv).x >= 1.0 ? 0.0 : sameSurface(viewAt(uv).z, z0);
+      s += texture2D(tAo, uv).r * k;
+      w += k;
+    }
+  }
+  gl_FragColor = vec4(vec3(w > 0.0 ? s / w : 1.0), 1.0);
 }`;
 
 const LAMPS_GLSL = /* glsl */ `
@@ -272,21 +306,38 @@ uniform float aoStrength;
 uniform float bloomStrength;
 uniform float raysStrength;
 uniform float keepAlpha;
+${SAME_SURFACE_GLSL}
 varying vec2 vUv;
-// The half-size shade, softened over its neighbours of about the same depth.
+// One of the four half-size texels round this pixel, weighed by how near it is and whether it lies on the same surface.
+void aoTap(vec2 cell, vec2 f, float z0, inout float s, inout float w, inout float best, inout float nearest) {
+  vec2 uv = (cell + 0.5) * aoTexel;
+  float z = viewAt(uv).z;
+  float a = texture2D(tAo, uv).r;
+  float dz = abs(z - z0);
+  float k = f.x * f.y * sameSurface(z, z0);
+  s += a * k;
+  w += k;
+  if (dz < best) { best = dz; nearest = a; }
+}
+// The half-size shade at full size: blended only between texels of this pixel's own surface, so the
+// unshaded edge of a thing never leaks a light rim onto the wall behind it; none of them on it (a
+// thin thing a texel wide), the one nearest in depth.
 float aoAt(vec2 uv) {
-  float d0 = texture2D(tDepth, uv).x;
+  if (texture2D(tDepth, uv).x >= 1.0) return 1.0;
+  float z0 = viewAt(uv).z;
+  vec2 pos = uv / aoTexel - 0.5;
+  vec2 base = floor(pos);
+  vec2 f = pos - base;
   float s = 0.0;
   float w = 0.0;
-  for (int y = -1; y <= 1; y++) {
-    for (int x = -1; x <= 1; x++) {
-      vec2 o = vec2(float(x), float(y)) * aoTexel;
-      float k = 1.0 / (1.0 + abs(texture2D(tDepth, uv + o * 0.5).x - d0) * 4000.0);
-      s += texture2D(tAo, uv + o).r * k;
-      w += k;
-    }
-  }
-  return s / w;
+  float best = 1e9;
+  float nearest = 1.0;
+  aoTap(base, vec2(1.0 - f.x, 1.0 - f.y), z0, s, w, best, nearest);
+  aoTap(base + vec2(1.0, 0.0), vec2(f.x, 1.0 - f.y), z0, s, w, best, nearest);
+  aoTap(base + vec2(0.0, 1.0), vec2(1.0 - f.x, f.y), z0, s, w, best, nearest);
+  aoTap(base + vec2(1.0, 1.0), vec2(f.x, f.y), z0, s, w, best, nearest);
+  float ao = w > 0.001 ? s / w : nearest;
+  return ao * ao;
 }
 void main() {
   float alpha = texture2D(tScene, vUv).a;
@@ -304,6 +355,8 @@ void main() {
   #endif
   gl_FragColor = vec4(c, mix(1.0, alpha, keepAlpha));
   #include <colorspace_fragment>
+  // Half a step of 8-bit noise: a soft shade on a plain white wall shows no bands.
+  gl_FragColor.rgb += (ign(gl_FragCoord.xy) - 0.5) / 255.0;
 }`;
 
 /** Out of focus by depth: a disc of taps whose size grows with the distance from the focus. */
@@ -432,9 +485,15 @@ export class BeautyPass {
       const m = this.material('ao', () => this.shader(AO_FRAGMENT, { ...depthUniforms(), proj: { value: new THREE.Matrix4() }, texel: { value: new THREE.Vector2() }, kernel: { value: aoKernel() }, radius: { value: LOOK.aoRadius } }));
       setDepth(m);
       (m.uniforms.proj!.value as THREE.Matrix4).copy(camera.projectionMatrix);
-      (m.uniforms.texel!.value as THREE.Vector2).set(1 / hw, 1 / hh);
-      ao = this.target('ao', hw, hh);
-      this.run(m, ao);
+      const raw = this.target('ao', hw, hh);
+      (m.uniforms.texel!.value as THREE.Vector2).set(1 / raw.width, 1 / raw.height);
+      this.run(m, raw);
+      const blur = this.material('aoBlur', () => this.shader(AO_BLUR, { ...depthUniforms(), tAo: { value: null }, texel: { value: new THREE.Vector2() } }));
+      setDepth(blur);
+      blur.uniforms.tAo!.value = raw.texture;
+      (blur.uniforms.texel!.value as THREE.Vector2).set(1 / raw.width, 1 / raw.height);
+      ao = this.target('aoBlur', hw, hh);
+      this.run(blur, ao);
     }
 
     let bloom: THREE.WebGLRenderTarget | null = null;
@@ -526,7 +585,7 @@ export class BeautyPass {
     comp.uniforms.tAo!.value = ao?.texture ?? null;
     comp.uniforms.tBloom!.value = bloom?.texture ?? null;
     comp.uniforms.tRays!.value = rays?.texture ?? null;
-    (comp.uniforms.aoTexel!.value as THREE.Vector2).set(1 / hw, 1 / hh);
+    if (ao) (comp.uniforms.aoTexel!.value as THREE.Vector2).set(1 / ao.width, 1 / ao.height);
     comp.uniforms.keepAlpha!.value = keepAlpha ? 1 : 0;
 
     const dof = opts.dof && opts.dof.amount > 0.001 ? opts.dof : null;

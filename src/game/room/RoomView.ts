@@ -250,7 +250,8 @@ export class RoomView {
 
   private addSurface(id: SurfaceId, part: number, geometry: THREE.BufferGeometry): Surface {
     const key = surfaceKey(id, part);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, transparent: true });
+    // Dithered: the soft shade of «Затенение углов» on a plain white wall would show 8-bit bands.
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, transparent: true, dithering: true });
     const shade: ShadeUniforms = {
       avShadeMode: { value: ShadeMode.Box },
       avBoxMin: { value: new THREE.Vector3() },

@@ -86,21 +86,22 @@ export function GraphicsPage(props: { onBack(): void }) {
       <section className="stack-sm">
         <span className="h3">{t('graphicsSection_beauty')}</span>
         <div className="stack-sm">
-          <Toggle label={t('graphicsCorners')} checked={prefs.corners && !ban.corners} disabled={ban.corners} onChange={(v) => setGraphicsPref('corners', v)} />
-          {ban.corners && <span className="tiny muted">{t('graphicsBanned')}</span>}
-        </div>
-        <div className="stack-sm">
           <span className="tiny muted">{t('graphicsShadows')}</span>
           <Segmented value={prefs.shadows} options={shadowModes(touch).map((m) => ({ value: m, label: t(`graphicsShadows_${m}`) }))} onChange={(m) => setGraphicsPref('shadows', m)} />
         </div>
-        {/* Needs a depth picture of the room every frame: on a PC only. */}
-        {!touch && <Toggle label={t('graphicsSoftParticles')} checked={prefs.softParticles} onChange={(v) => setGraphicsPref('softParticles', v)} />}
+        {/* The two shadings side by side, under «Тени»; the crevices need a depth picture every frame: on a PC only. */}
+        <div className="stack-sm">
+          <Toggle label={t('graphicsCorners')} checked={prefs.corners && !ban.corners} disabled={ban.corners} onChange={(v) => setGraphicsPref('corners', v)} />
+          {ban.corners && <span className="tiny muted">{t('graphicsBanned')}</span>}
+        </div>
         {!touch && (
           <div className="stack-sm">
             <Toggle label={t('graphicsSsao')} checked={prefs.ssao && !ban.ssao} disabled={ban.ssao} onChange={(v) => setGraphicsPref('ssao', v)} />
             {ban.ssao && <span className="tiny muted">{t('graphicsBanned')}</span>}
           </div>
         )}
+        {/* Needs a depth picture of the room every frame: on a PC only. */}
+        {!touch && <Toggle label={t('graphicsSoftParticles')} checked={prefs.softParticles} onChange={(v) => setGraphicsPref('softParticles', v)} />}
         {!touch && <Toggle label={t('graphicsBloom')} checked={prefs.bloom} onChange={(v) => setGraphicsPref('bloom', v)} />}
         {!touch && (
           <div className="stack-sm">
