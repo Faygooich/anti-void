@@ -20,6 +20,7 @@ import type { SubspaceData } from '../types/subspace';
 import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../model/reports';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
+import { pushForget } from '../notices/push';
 
 export interface ServerUser {
   id: string;
@@ -657,6 +658,19 @@ export class ServerBackend implements Backend {
     return (await this.api<{ notices: Notice[] }>('/notifications')).notices;
   }
 
+  /** The server's VAPID key for the pushes of these notifications (src/notices/push.ts). */
+  async pushKey(): Promise<string> {
+    return (await this.api<{ key: string }>('/push/key')).key;
+  }
+
+  async pushSubscribe(sub: PushSubscriptionJSON): Promise<void> {
+    await this.api('/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+  }
+
+  async pushUnsubscribe(endpoint: string): Promise<void> {
+    await this.api('/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) });
+  }
+
   async adminBan(userId: string, reason: string, minutes: number | null, ip: boolean): Promise<void> {
     await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/ban`, { reason, minutes, ip });
   }
@@ -687,6 +701,7 @@ export class ServerBackend implements Backend {
   }
 
   async logout(): Promise<void> {
+    await pushForget(this, this.account.id).catch(() => undefined);
     await this.api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     this.assets.remote = null;
     this.assets.remoteHas = null;

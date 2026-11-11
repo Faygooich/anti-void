@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { useApp } from '../../app/App';
 import { ServerBackend } from '../../backend/ServerBackend';
@@ -8,6 +8,8 @@ import { NoticeText } from './NoticeText';
 import { usePresence } from '../motion/usePresence';
 import { CornerPill } from '../tutorial/CornerPill';
 import { NoticeIcon } from './NoticeIcon';
+import { NOTICES_OPEN_MESSAGE, pushOff, pushOn, pushState, type PushState } from '../../notices/push';
+import { Toggle } from '../primitives/controls';
 import './notices.css';
 
 /** «9+» past nine. */
@@ -16,7 +18,8 @@ const countLabel = (n: number) => (n > 9 ? '9+' : String(n));
 /**
  * The admin's notifications on the home screen: a circle «#?!» in the top-left corner (right of the
  * tutorial's cap while that is there) with a black dot of the unread count; it opens the list.
- * No notifications - no circle.
+ * The circle is there even with nothing in it: the list's last row turns this device's pushes of
+ * the same notifications on or off.
  */
 export function NoticeCorner(props: { accountId: string }) {
   const app = useApp();
@@ -64,13 +67,59 @@ export function NoticeCorner(props: { accountId: string }) {
   const live = useMemo(() => all.filter((n) => n.expiresAt > now && !(n.dismissOnRead && read.has(n.id) && !fresh.has(n.id))), [all, now, read, fresh]);
   const unread = live.filter((n) => !read.has(n.id)).length;
 
-  const show = () => {
+  const show = useCallback(() => {
     const ids = live.filter((n) => !read.has(n.id)).map((n) => n.id);
     setFresh(new Set(ids));
     markNoticesRead(props.accountId, ids);
     setRead(readNotices(props.accountId));
     setOpen(true);
+  }, [live, read, props.accountId]);
+
+  // Pushes on this device: the row under the list.
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void pushState(props.accountId).then((s) => alive && setPush(s));
+    return () => {
+      alive = false;
+    };
+  }, [props.accountId, open]);
+  const turnPush = async (on: boolean) => {
+    const b = app.backend.get();
+    if (!(b instanceof ServerBackend) || pushBusy) return;
+    setPushBusy(true);
+    try {
+      setPush(await (on ? pushOn(b, props.accountId) : pushOff(b, props.accountId)));
+    } catch (e) {
+      console.warn('[push]', e);
+      setPush(await pushState(props.accountId));
+    } finally {
+      setPushBusy(false);
+    }
   };
+
+  // A click on a push: the list opens (once the notifications are here).
+  const wantOpen = useRef(new URLSearchParams(location.search).get('notices') === 'open');
+  useEffect(() => {
+    if (wantOpen.current) {
+      const u = new URL(location.href);
+      u.searchParams.delete('notices');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    }
+    if (!('serviceWorker' in navigator)) return;
+    const on = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === NOTICES_OPEN_MESSAGE) wantOpen.current = true;
+      setNow(Date.now());
+    };
+    navigator.serviceWorker.addEventListener('message', on);
+    return () => navigator.serviceWorker.removeEventListener('message', on);
+  }, []);
+  useEffect(() => {
+    if (!wantOpen.current || !all.length) return;
+    wantOpen.current = false;
+    if (!open) show();
+  }, [all, now, open, show]);
   const close = () => {
     setOpen(false);
     setFresh(new Set());
@@ -100,25 +149,22 @@ export function NoticeCorner(props: { accountId: string }) {
 
   const date = (ms: number) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
 
-  if (!live.length && !presence.mounted) return null;
   return (
     <span ref={anchor} className="notice-anchor">
-      {live.length > 0 && (
-        <CornerPill
-          className="notice-circle float-in"
-          icon={<NoticeIcon width={22} />}
-          label={t('notices')}
-          pressed={open}
-          onClick={() => (open ? close() : show())}
-          badge={
-            unread > 0 && (
-              <span className="notice-count" aria-label={String(unread)}>
-                {countLabel(unread)}
-              </span>
-            )
-          }
-        />
-      )}
+      <CornerPill
+        className="notice-circle float-in"
+        icon={<NoticeIcon width={22} />}
+        label={t('notices')}
+        pressed={open}
+        onClick={() => (open ? close() : show())}
+        badge={
+          unread > 0 && (
+            <span className="notice-count" aria-label={String(unread)}>
+              {countLabel(unread)}
+            </span>
+          )
+        }
+      />
       {presence.mounted && (
         <div className={`card menu-pop notice-pop ${presence.className}`} role="dialog" aria-label={t('notices')}>
           <div className="notice-list scroll">
@@ -133,7 +179,14 @@ export function NoticeCorner(props: { accountId: string }) {
                 </div>
               </div>
             ))}
+            {live.length === 0 && <span className="notice-empty small muted">{t('noticesEmpty')}</span>}
           </div>
+          {(push === 'on' || push === 'off' || push === 'denied') && (
+            <div className="notice-push">
+              <Toggle label={t('noticesPush')} checked={push === 'on'} disabled={pushBusy || push === 'denied'} onChange={(v) => void turnPush(v)} />
+              {push === 'denied' && <span className="tiny muted">{t('noticesPushDenied')}</span>}
+            </div>
+          )}
         </div>
       )}
     </span>

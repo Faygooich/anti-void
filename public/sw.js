@@ -46,3 +46,39 @@ self.addEventListener('fetch', (event) => {
     ),
   );
 });
+
+// ── The admin's notifications as pushes («Присылать уведомления на устройство», server/push.ts) ──
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'Анти-пустота', {
+      body: data.body || '',
+      icon: '/favicon.png',
+      tag: data.id || undefined,
+      data: { id: data.id || null },
+    }),
+  );
+});
+
+// A click opens the site with the list of notifications open; a tab of the game already open is
+// brought up instead (and opens the list only if it is on the home screen, a room is not left).
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      if (win) {
+        await win.focus().catch(() => undefined);
+        win.postMessage({ type: 'anti-void:notices-open' });
+        return;
+      }
+      await self.clients.openWindow('/?notices=open');
+    })(),
+  );
+});

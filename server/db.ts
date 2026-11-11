@@ -351,6 +351,14 @@ CREATE TABLE IF NOT EXISTS admin_posts (
   expires_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS admin_posts_live ON admin_posts(expires_ms);
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
 CREATE TABLE IF NOT EXISTS tutorial_done (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   done_ms INTEGER NOT NULL
@@ -1834,6 +1842,34 @@ export class AppDatabase {
   }
 
   /** The live ones this player is among. */
+  // ── the same notifications as web pushes (server/push.ts) ──
+  /** The VAPID key pair, made by `make` the first time and kept from then on. */
+  vapidKeys(make: () => { publicKey: string; privateKey: string }): { publicKey: string; privateKey: string } {
+    const row = this.stmt("SELECT value FROM meta WHERE key = 'vapid'").get() as { value: string } | undefined;
+    if (row) return JSON.parse(row.value) as { publicKey: string; privateKey: string };
+    const keys = make();
+    this.stmt("INSERT INTO meta(key, value) VALUES ('vapid', ?)").run(JSON.stringify(keys));
+    return keys;
+  }
+
+  /** This device now gets this account's pushes (a device another account had moves over); the oldest past `max` leave. */
+  addPushSub(userId: string, sub: { endpoint: string; keys: { p256dh: string; auth: string } }, max: number): void {
+    this.tx(() => {
+      this.stmt('INSERT OR REPLACE INTO push_subs(endpoint, user_id, p256dh, auth, created_ms) VALUES (?, ?, ?, ?, ?)').run(sub.endpoint, userId, sub.keys.p256dh, sub.keys.auth, Date.now());
+      this.stmt('DELETE FROM push_subs WHERE user_id = ? AND endpoint NOT IN (SELECT endpoint FROM push_subs WHERE user_id = ? ORDER BY created_ms DESC LIMIT ?)').run(userId, userId, max);
+    });
+  }
+
+  /** Gone: by the player (only their own) or by the push service (`userId` left out). */
+  dropPushSub(endpoint: string, userId?: string): void {
+    if (userId) this.stmt('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?').run(endpoint, userId);
+    else this.stmt('DELETE FROM push_subs WHERE endpoint = ?').run(endpoint);
+  }
+
+  pushSubs(): { endpoint: string; userId: string; p256dh: string; auth: string }[] {
+    return this.stmt('SELECT endpoint, user_id AS userId, p256dh, auth FROM push_subs').all() as { endpoint: string; userId: string; p256dh: string; auth: string }[];
+  }
+
   noticesFor(userId: string): Notice[] {
     const rows = this.liveNoticeRows();
     if (!rows.length) return [];

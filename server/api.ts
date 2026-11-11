@@ -34,6 +34,7 @@ import type { Sociology } from './sociology';
 import { activityReport, roomsReport, socialReport, topsReport } from './sociologyReport';
 import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
+import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
 
 class HttpError extends Error {
   constructor(
@@ -130,6 +131,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   const authLimiter = new RateLimiter(20, 60_000);
   const hintLimiter = new RateLimiter(30, 60_000);
   const signupNotify = signupNotifySettingsFromEnv();
+  let pushes: NoticePush | null = null;
+  const push = () => (pushes ??= new NoticePush(db));
 
   const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
 
@@ -544,6 +547,19 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     }
 
     // ── the admin's timed notifications for this player (the «#?!» circle on the home screen) ──
+    // ── the same notifications as pushes on this device («Присылать уведомления на устройство») ──
+    if (parts[0] === 'push' && parts[1] === 'key' && !parts[2] && method === 'GET') return send(res, 200, { key: push().publicKey });
+    if (parts[0] === 'push' && parts[1] === 'subscribe' && !parts[2] && method === 'POST') {
+      const user = requireUser(req);
+      db.addPushSub(user.id, await readJson(req, pushSubscriptionSchema, 4096), PUSH_DEVICES_MAX);
+      return send(res, 200, { ok: true });
+    }
+    if (parts[0] === 'push' && parts[1] === 'unsubscribe' && !parts[2] && method === 'POST') {
+      const user = requireUser(req);
+      db.dropPushSub((await readJson(req, z.object({ endpoint: z.string().max(1000) }), 4096)).endpoint, user.id);
+      return send(res, 200, { ok: true });
+    }
+
     if (parts[0] === 'notifications' && !parts[1] && method === 'GET') {
       const user = requireUser(req);
       return send(res, 200, { notices: db.noticesFor(user.id) });
@@ -819,6 +835,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           }
           const id = db.postNotice(staff.id, { text, audience: body.audience, minHours: body.audience === 'played' ? (body.minHours ?? 0) : null, targetId, hours: body.hours, dismissOnRead: body.dismissOnRead });
           console.log(`[admin] @${staff.username} posted notification ${id} (${body.audience}, ${body.hours} h): ${text.replace(/\n/g, ' / ')}`);
+          void push()
+            .send({ id, text, expiresAt: Date.now() + Math.round(body.hours * 3_600_000) })
+            .catch((e: unknown) => console.warn('[push]', (e as Error).message));
           return send(res, 200, { id });
         }
         if (parts[2] && !parts[3] && method === 'DELETE') {
