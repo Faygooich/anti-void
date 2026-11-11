@@ -114,3 +114,27 @@ a.notice-url {
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+/* Each line of a notice is a paragraph; a new one starts a little lower than a wrapped line. */
+.notice-par {
+  display: block;
+}
+
+.notice-par + .notice-par {
+  margin-top: 0.4em;
+}
+
+.notice-bold {
+  font-weight: 700;
+}
+
+.notice-format {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.notice-format .btn {
+  min-width: 32px;
+  font-weight: 700;
+}

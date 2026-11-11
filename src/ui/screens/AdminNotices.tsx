@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { NOTICE_LIMITS, type NoticeAdminView, type NoticeAudience } from '../../model/notices';
-import { NoticeText } from '../notices/NoticeText';
+import { NoticeText, toggleBold } from '../notices/NoticeText';
 import { Button, Note, NumberField, Select, Toggle } from '../primitives/controls';
 import { leftText } from '../timeLeft';
 import '../notices/notices.css';
@@ -27,6 +27,19 @@ export function AdminNotices() {
   const [live, setLive] = useState<NoticeAdminView[]>([]);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  const bold = () => {
+    const el = area.current;
+    if (!el) return;
+    const next = toggleBold(text, el.selectionStart, el.selectionEnd);
+    if (next.text.length > NOTICE_LIMITS.text) return;
+    setText(next.text);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(next.from, next.to);
+    });
+  };
 
   const load = useCallback(async () => {
     const api = app.adminApi();
@@ -63,8 +76,24 @@ export function AdminNotices() {
   return (
     <div className="stack">
       <div className="stack-sm">
-        <span className="h3">{t('noticesNew')}</span>
-        <textarea className="input" rows={4} maxLength={NOTICE_LIMITS.text} value={text} placeholder={t('noticesTextHint')} aria-label={t('noticesText')} onChange={(e) => setText(e.target.value)} />
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <span className="h3">{t('noticesNew')}</span>
+          <div className="notice-format">
+            <Button size="sm" variant="ghost" title={t('noticesBold')} aria-label={t('noticesBold')} onMouseDown={(e) => e.preventDefault()} onClick={bold}>
+              {t('noticesBoldLetter')}
+            </Button>
+          </div>
+        </div>
+        <textarea
+          ref={area}
+          className="input"
+          rows={4}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.code === 'KeyB') {
+              e.preventDefault();
+              bold();
+            }
+          }} maxLength={NOTICE_LIMITS.text} value={text} placeholder={t('noticesTextHint')} aria-label={t('noticesText')} onChange={(e) => setText(e.target.value)} />
         <span className="tiny muted">{t('noticesLinksHint')}</span>
       </div>
       <div className="row-wrap" style={{ alignItems: 'flex-end' }}>

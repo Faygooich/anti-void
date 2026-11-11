@@ -46,7 +46,7 @@ export function demoNotices(): Notice[] | null {
   const day = 86_400_000;
   return [
     { id: 'demo-4', text: 'Новости игры теперь в t.me/antivoid_game, а поддержать нас можно на https://boosty.to/antivoid.', createdAt: now - 600_000, expiresAt: now + day, dismissOnRead: false },
-    { id: 'demo-3', text: 'Завтра в 18:00 сервер перезапустится на пару минут, сохраните комнаты.', createdAt: now - 3_600_000, expiresAt: now + day, dismissOnRead: false },
+    { id: 'demo-3', text: '**Завтра в 18:00** сервер перезапустится на пару минут.\nСохраните комнаты, чтобы ничего не потерять. Подробности в **t.me/antivoid_game**.', createdAt: now - 3_600_000, expiresAt: now + day, dismissOnRead: false },
     { id: 'demo-2', text: 'В @subtale открылся @subtalegrillbys, заходите посмотреть.', createdAt: now - day, expiresAt: now + 6 * day, dismissOnRead: false },
     { id: 'demo-1', text: 'Спасибо, что прошли туториал! Если что-то непонятно, пишите в «Поддержку».', createdAt: now - 2 * day, expiresAt: now + 5 * day, dismissOnRead: true },
   ];
