@@ -17,6 +17,7 @@ import { PrefsDialog } from '../PrefsDialog';
 import { openReport } from '../report/reportStore';
 import { Icon } from '../icons';
 import { TutorialCorner } from '../tutorial/TutorialCorner';
+import { NoticeCorner } from '../notices/NoticeCorner';
 import { tutorialRun } from '../../tutorial/startTutorial';
 import { homeMatiaLive } from '../../game/graphics';
 
@@ -233,7 +234,12 @@ export function HomeScreen() {
         </Button>
       )}
       <WhatsNew open={newsOpen} onClose={closeNews} />
-      {!IS_PAGES && backend && <TutorialCorner key={backend.account.id} accountId={backend.account.id} />}
+      {!IS_PAGES && backend && (
+        <div className="home-corners">
+          <TutorialCorner key={backend.account.id} accountId={backend.account.id} />
+          <NoticeCorner key={`n-${backend.account.id}`} accountId={backend.account.id} />
+        </div>
+      )}
 
       {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial || !homeLive} />}
 

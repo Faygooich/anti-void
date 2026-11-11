@@ -11,11 +11,12 @@ import { AdminReports, type ReportPerson } from './AdminReports';
 import { AdminStaff } from './AdminStaff';
 import { AdminLog } from './AdminLog';
 import { AdminBadges } from './AdminBadges';
+import { AdminNotices } from './AdminNotices';
 import { PunishDialog } from './PunishDialog';
 import { leftText } from '../timeLeft';
 import type { StaffPerm } from '../../model/staffPerms';
 
-type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log' | 'badges';
+type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log' | 'badges' | 'notices';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 
 /** While the admin screen is open, who plays where is refreshed this often. */
@@ -192,7 +193,7 @@ export function AdminScreen() {
     ...(can('usersView') ? (['users', 'subspaces'] as const) : []),
     ...(can('supportView') ? (['support'] as const) : []),
     ...(can('reportsView') ? (['complaints'] as const) : []),
-    ...(isAdmin ? (['staff', 'log', 'badges'] as const) : []),
+    ...(isAdmin ? (['staff', 'log', 'badges', 'notices'] as const) : []),
   ];
   // A tab the staff member may not open is never shown, whatever was picked before.
   const tab: Tab = tabs.includes(chosen) ? chosen : (tabs[0] ?? 'users');
@@ -256,6 +257,7 @@ export function AdminScreen() {
                 : v === 'complaints' ? waiting(t('adminComplaints'), stats?.reports.complaints)
                 : v === 'staff' ? t('adminStaff')
                 : v === 'badges' ? t('adminBadges')
+                : v === 'notices' ? t('notices')
                 : t('adminLog'),
             }))}
           />
@@ -278,6 +280,7 @@ export function AdminScreen() {
         {tab === 'staff' && <AdminStaff />}
         {tab === 'log' && <AdminLog />}
         {tab === 'badges' && <AdminBadges />}
+        {tab === 'notices' && <AdminNotices />}
 
         {(tab === 'support' || tab === 'complaints') && (
           <AdminReports key={tab} group={tab} onBan={setBanning} onDeleteSubspace={setDeleting} onChanged={() => void load()} />

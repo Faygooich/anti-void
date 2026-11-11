@@ -1,0 +1,141 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useI18n } from '../../i18n';
+import { useApp } from '../../app/App';
+import { ServerBackend } from '../../backend/ServerBackend';
+import { demoNotices, markNoticesRead, notices, readNotices } from '../../notices/notices';
+import { useStore } from '../hooks';
+import { NoticeText } from './NoticeText';
+import { usePresence } from '../motion/usePresence';
+import { CornerPill } from '../tutorial/CornerPill';
+import { NoticeIcon } from './NoticeIcon';
+import './notices.css';
+
+/** «9+» past nine. */
+const countLabel = (n: number) => (n > 9 ? '9+' : String(n));
+
+/**
+ * The admin's notifications on the home screen: a circle «#?!» in the top-left corner (right of the
+ * tutorial's cap while that is there) with a black dot of the unread count; it opens the list.
+ * No notifications - no circle.
+ */
+export function NoticeCorner(props: { accountId: string }) {
+  const app = useApp();
+  const { t, lang } = useI18n();
+  const all = useStore(notices);
+  const [read, setRead] = useState(() => readNotices(props.accountId));
+  const [open, setOpen] = useState(false);
+  // What was new when the window opened: those keep their dot (and stay, if read-once) until it closes.
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [now, setNow] = useState(Date.now);
+
+  // From the server on the home screen, again every two minutes and when the tab comes back.
+  useEffect(() => {
+    const demo = demoNotices();
+    if (demo) {
+      notices.set(demo);
+      setRead(readNotices(props.accountId));
+      return;
+    }
+    let live = true;
+    const load = () => {
+      const b = app.backend.get();
+      if (b instanceof ServerBackend && b.account.id === props.accountId)
+        void b.notices().then(
+          (list) => live && notices.set(list),
+          () => undefined,
+        );
+    };
+    load();
+    const id = setInterval(load, 120_000);
+    const back = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      live = false;
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [app, props.accountId]);
+  // Expired ones leave on their own, a minute at most after their time.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const live = useMemo(() => all.filter((n) => n.expiresAt > now && !(n.dismissOnRead && read.has(n.id) && !fresh.has(n.id))), [all, now, read, fresh]);
+  const unread = live.filter((n) => !read.has(n.id)).length;
+
+  const show = () => {
+    const ids = live.filter((n) => !read.has(n.id)).map((n) => n.id);
+    setFresh(new Set(ids));
+    markNoticesRead(props.accountId, ids);
+    setRead(readNotices(props.accountId));
+    setOpen(true);
+  };
+  const close = () => {
+    setOpen(false);
+    setFresh(new Set());
+  };
+  const presence = usePresence(open);
+  const anchor = useRef<HTMLSpanElement>(null);
+
+  // A press anywhere else closes the list, so does Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!anchor.current?.contains(e.target as Node)) close();
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('pointerdown', away, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+
+  const date = (ms: number) => new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ms);
+
+  if (!live.length && !presence.mounted) return null;
+  return (
+    <span ref={anchor} className="notice-anchor">
+      {live.length > 0 && (
+        <CornerPill
+          className="notice-circle float-in"
+          icon={<NoticeIcon width={22} />}
+          label={t('notices')}
+          pressed={open}
+          onClick={() => (open ? close() : show())}
+          badge={
+            unread > 0 && (
+              <span className="notice-count" aria-label={String(unread)}>
+                {countLabel(unread)}
+              </span>
+            )
+          }
+        />
+      )}
+      {presence.mounted && (
+        <div className={`card menu-pop notice-pop ${presence.className}`} role="dialog" aria-label={t('notices')}>
+          <div className="notice-list scroll">
+            {live.map((n) => (
+              <div key={n.id} className="notice-row" data-new={fresh.has(n.id) || undefined}>
+                <span className="notice-dot" aria-hidden />
+                <div className="stack-sm grow" style={{ gap: 2, minWidth: 0 }}>
+                  <span className="notice-text">
+                    <NoticeText text={n.text} />
+                  </span>
+                  <span className="tiny muted">{date(n.createdAt)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </span>
+  );
+}

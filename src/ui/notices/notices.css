@@ -1,0 +1,116 @@
+/* ── the home screen's top-left corner: the tutorial's cap circle, then the notifications ── */
+/* One row, so the cap growing into its pill pushes «#?!» along instead of covering it. */
+.home-corners {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: var(--z-sheet);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  pointer-events: none;
+}
+.home-corners > * {
+  pointer-events: auto;
+}
+.home-corners .tut-corner {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+.touch .home-corners {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+}
+
+/* Room for the count over the pill's top-right end (the pill measures its words with this padding). */
+.notice-circle .tut-label {
+  padding-right: 4px;
+}
+
+/* While its list is open the circle stays a pill «Уведомления». */
+.notice-circle[aria-pressed='true'] {
+  --tut-stroke: var(--sk-stroke-hover);
+  width: var(--tut-open);
+  color: var(--ink);
+}
+.notice-circle[aria-pressed='true'] .tut-label {
+  opacity: 1;
+}
+
+/* The unread count: a black dot over the circle's bottom-right corner (like the chosen Матия's dot). */
+.notice-count {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface-solid);
+  color: var(--surface-solid);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+/* The admin tab's nick field, as tall as the lists beside it. */
+.input.notice-nick,
+.sketchy .input.notice-nick {
+  height: 35px;
+  min-height: 0;
+}
+
+/* A web address looks like an @name: ink with the pen wave, no browser underline. */
+a.notice-url {
+  text-decoration: none;
+}
+
+/* ── the list: the paper of the game's menus, dropping out of the circle ── */
+.notice-anchor {
+  position: relative;
+  display: block;
+}
+.menu-pop.notice-pop {
+  top: calc(100% + 8px);
+  right: auto;
+  bottom: auto;
+  left: 0;
+  width: min(340px, calc(100vw - 32px));
+  padding: 4px 14px;
+  background: var(--surface-solid);
+  transform-origin: top left;
+}
+.notice-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(60vh, 420px);
+}
+.notice-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 4px;
+}
+.notice-row + .notice-row {
+  border-top: 1px solid var(--line);
+}
+.notice-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
+}
+.notice-row[data-new] .notice-dot {
+  background: var(--ink);
+}
+.notice-text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

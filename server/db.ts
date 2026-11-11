@@ -19,6 +19,7 @@ import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } 
 import type { EarnedAchievement } from '../src/model/profile';
 import { cleanPerms, MODERATOR_PERMS, STAFF_PERMS, type StaffPerm } from '../src/model/staffPerms';
 import type { ActiveSanction, SanctionKind, StaffNotice } from '../src/model/sanctions';
+import type { Notice, NoticeAdminView, NoticeAudience } from '../src/model/notices';
 import { LADDER_DAYS, type PunishmentMark } from '../src/model/ladder';
 
 const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
@@ -335,6 +336,22 @@ CREATE TABLE IF NOT EXISTS user_badges (
   PRIMARY KEY (user_id, badge_id)
 );
 CREATE INDEX IF NOT EXISTS user_badges_badge ON user_badges(badge_id);
+CREATE TABLE IF NOT EXISTS admin_posts (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  min_hours REAL,
+  target_id TEXT,
+  dismiss_on_read INTEGER NOT NULL DEFAULT 0,
+  author_id TEXT NOT NULL,
+  created_ms INTEGER NOT NULL,
+  expires_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS admin_posts_live ON admin_posts(expires_ms);
+CREATE TABLE IF NOT EXISTS tutorial_done (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  done_ms INTEGER NOT NULL
+);
 `;
 
 /** How long the staff's action log keeps an entry. */
@@ -1496,10 +1513,81 @@ export class AppDatabase {
 
   /** Going through the tutorial: its badges, with their award scenes (they come with the next notices). */
   tutorialBadge(userId: string): void {
+    this.stmt('INSERT OR IGNORE INTO tutorial_done(user_id, done_ms) VALUES (?, ?)').run(userId, Date.now());
     for (const d of this.badgeDefs()) {
       if (d.archived || d.data.rule.kind !== 'event' || d.data.rule.event !== 'tutorial') continue;
       this.grantBadge(userId, d.id, 'event', false);
     }
+  }
+
+  // ── the admin's timed notifications on the home screen (src/model/notices.ts) ──
+  postNotice(authorId: string, p: { text: string; audience: NoticeAudience; minHours: number | null; targetId: string | null; hours: number; dismissOnRead: boolean }): string {
+    const id = newServerId('np_');
+    const at = Date.now();
+    this.stmt('INSERT INTO admin_posts(id, text, audience, min_hours, target_id, dismiss_on_read, author_id, created_ms, expires_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      id,
+      p.text,
+      p.audience,
+      p.minHours,
+      p.targetId,
+      p.dismissOnRead ? 1 : 0,
+      authorId,
+      at,
+      at + Math.round(p.hours * 3_600_000),
+    );
+    return id;
+  }
+
+  /** Taken down before its time: it simply ends now. */
+  endNotice(id: string): boolean {
+    return Number(this.stmt('UPDATE admin_posts SET expires_ms = ? WHERE id = ? AND expires_ms > ?').run(Date.now(), id, Date.now()).changes) > 0;
+  }
+
+  private liveNoticeRows() {
+    return this.stmt('SELECT * FROM admin_posts WHERE expires_ms > ? ORDER BY created_ms DESC').all(Date.now()) as {
+      id: string;
+      text: string;
+      audience: NoticeAudience;
+      min_hours: number | null;
+      target_id: string | null;
+      dismiss_on_read: number;
+      author_id: string;
+      created_ms: number;
+      expires_ms: number;
+    }[];
+  }
+
+  /** The live ones, for the admin's tab. */
+  liveNotices(): NoticeAdminView[] {
+    return this.liveNoticeRows().map((r) => ({
+      id: r.id,
+      text: r.text,
+      createdAt: r.created_ms,
+      expiresAt: r.expires_ms,
+      dismissOnRead: !!r.dismiss_on_read,
+      audience: r.audience,
+      minHours: r.min_hours,
+      target: r.target_id ? (this.user(r.target_id)?.username ?? null) : null,
+      author: this.user(r.author_id)?.username ?? '',
+    }));
+  }
+
+  /** The live ones this player is among. */
+  noticesFor(userId: string): Notice[] {
+    const rows = this.liveNoticeRows();
+    if (!rows.length) return [];
+    let played: number | null = null;
+    let tutorial: boolean | null = null;
+    const playedHours = () =>
+      (played ??= Number((this.stmt('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?').get(userId) as { n: number | null }).n ?? 0) / 3_600_000);
+    // Gone through: since this was kept, or earlier, by the tutorial's badge.
+    const passed = () =>
+      (tutorial ??=
+        !!this.stmt('SELECT 1 FROM tutorial_done WHERE user_id = ?').get(userId) ||
+        this.badgeDefs().some((d) => d.data.rule.kind === 'event' && d.data.rule.event === 'tutorial' && !!this.stmt('SELECT 1 FROM user_badges WHERE user_id = ? AND badge_id = ?').get(userId, d.id)));
+    return rows
+      .filter((r) => (r.audience === 'all' ? true : r.audience === 'user' ? r.target_id === userId : r.audience === 'played' ? playedHours() >= (r.min_hours ?? 0) : passed()))
+      .map((r) => ({ id: r.id, text: r.text, createdAt: r.created_ms, expiresAt: r.expires_ms, dismissOnRead: !!r.dismiss_on_read }));
   }
 
   /** Built-in badges added after a database got its first ones: each written once, so one the admin deleted stays deleted. */

@@ -11,6 +11,7 @@ import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
 import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
 import { BADGE_ID_RE, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
+import { NOTICE_LIMITS, noticePostSchema } from '../src/model/notices';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
@@ -531,6 +532,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       return send(res, 200, { ok: true });
     }
 
+    // ── the admin's timed notifications for this player (the «#?!» circle on the home screen) ──
+    if (parts[0] === 'notifications' && !parts[1] && method === 'GET') {
+      const user = requireUser(req);
+      return send(res, 200, { notices: db.noticesFor(user.id) });
+    }
+
     // ── anti-void.ru/@name: a player or a subspace ──
     if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
       const found = db.resolveName(decodeURIComponent(parts[1]));
@@ -751,6 +758,37 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         console.log(`[admin] @${staff.username} announced everywhere: ${text}`);
         rooms.announceAll({ id: `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text, from: { name: staff.username, username: staff.username }, all: true });
         return send(res, 200, { ok: true });
+      }
+      // The timed notifications on the home screen: posted, listed and taken down by the admin only.
+      if (parts[1] === 'notifications') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        if (!parts[2] && method === 'GET') return send(res, 200, { notices: db.liveNotices() });
+        if (!parts[2] && method === 'POST') {
+          const body = await readJson(req, noticePostSchema);
+          // Lines stay (the list keeps them), spaces in a line close up.
+          const text = body.text
+            .split('\n')
+            .map((l) => l.replace(/[^\S\n]+/g, ' ').trim())
+            .join('\n')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim()
+            .slice(0, NOTICE_LIMITS.text);
+          if (!text) throw new HttpError(400, 'invalid');
+          let targetId: string | null = null;
+          if (body.audience === 'user') {
+            const target = db.userByName((body.target ?? '').replace(/^@/, '').trim().toLowerCase());
+            if (!target) throw new HttpError(404, 'notFound');
+            targetId = target.id;
+          }
+          const id = db.postNotice(staff.id, { text, audience: body.audience, minHours: body.audience === 'played' ? (body.minHours ?? 0) : null, targetId, hours: body.hours, dismissOnRead: body.dismissOnRead });
+          console.log(`[admin] @${staff.username} posted notification ${id} (${body.audience}, ${body.hours} h): ${text.replace(/\n/g, ' / ')}`);
+          return send(res, 200, { id });
+        }
+        if (parts[2] && !parts[3] && method === 'DELETE') {
+          if (!db.endNotice(parts[2])) throw new HttpError(404, 'notFound');
+          console.log(`[admin] @${staff.username} took notification ${parts[2]} down`);
+          return send(res, 200, { ok: true });
+        }
       }
       if (parts[1] === 'reports' && !parts[2] && method === 'GET') {
         const group = url.searchParams.get('group');

@@ -32,7 +32,7 @@ function ringPaths(seed: string): { left: string; mid: string; right: string } {
  * A circle in a corner with a drawn icon that grows to the right into a pill with its words under
  * the pointer (the tutorial's «Туториал», «Выйти из туториала», the sound).
  */
-export const CornerPill = forwardRef<HTMLButtonElement, { icon: ReactNode; label: string; onClick(): void; className?: string; style?: CSSProperties; pressed?: boolean }>(function CornerPill(props, ref) {
+export const CornerPill = forwardRef<HTMLButtonElement, { icon: ReactNode; label: string; onClick(): void; className?: string; style?: CSSProperties; pressed?: boolean; badge?: ReactNode }>(function CornerPill(props, ref) {
   const label = useRef<HTMLSpanElement>(null);
   const ring = useMemo(() => ringPaths(props.label), [props.label]);
   // How wide the pill opens: the circle plus its words (measured, they change with the language).
@@ -59,6 +59,7 @@ export const CornerPill = forwardRef<HTMLButtonElement, { icon: ReactNode; label
           {props.label}
         </span>
       </span>
+      {props.badge}
     </button>
   );
 });

@@ -3,6 +3,7 @@ import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
 import type { LadderStep, PunishmentMark } from '../model/ladder';
 import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
 import type { StaffPerm } from '../model/staffPerms';
+import type { Notice, NoticeAdminView, NoticePost } from '../model/notices';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
 import type { RoomScheme, RoomSchemeAnswer } from '../model/roomScheme';
@@ -601,6 +602,24 @@ export class ServerBackend implements Backend {
 
   async adminKick(userId: string): Promise<void> {
     await this.accountCall(`/admin/users/${encodeURIComponent(userId)}/kick`, {});
+  }
+
+  /** The admin's timed notifications on the home screen («Уведомления» tab). */
+  async adminNotices(): Promise<NoticeAdminView[]> {
+    return (await this.api<{ notices: NoticeAdminView[] }>('/admin/notifications')).notices;
+  }
+
+  async adminPostNotice(post: NoticePost): Promise<void> {
+    await this.accountCall('/admin/notifications', post);
+  }
+
+  async adminEndNotice(id: string): Promise<void> {
+    await this.api(`/admin/notifications/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  /** This player's live notifications. */
+  async notices(): Promise<Notice[]> {
+    return (await this.api<{ notices: Notice[] }>('/notifications')).notices;
   }
 
   async adminBan(userId: string, reason: string, minutes: number | null, ip: boolean): Promise<void> {
