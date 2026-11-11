@@ -7,6 +7,7 @@ import { characterAssetIds } from '../model/character';
 import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../model/subspace';
 import type { WindowLook } from '../model/look';
 import { ambienceAssetIds } from '../model/ambience';
+import { adaptToRoom } from '../model/roomShape';
 import type { CharacterData, Vec2 } from '../types/character';
 import type { LogEntry } from '../interaction/engine';
 import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
@@ -148,6 +149,7 @@ export class RoomClient {
       setSurfaces: (surfaces) => this.send({ type: 'SURFACES', surfaces }),
       setSpawn: (spawn) => this.send({ type: 'SPAWN', spawn }),
       setAmbience: (ambience) => this.send({ type: 'AMBIENCE', ambience }),
+      updateRoom: (room) => this.send({ type: 'ROOM_UPDATE', name: this.state.subspace.name, room }),
     });
     link.onMessage = (data) => {
       if (typeof data === 'string') {
@@ -304,6 +306,24 @@ export class RoomClient {
 
   updateRoom(name: string, room: RoomDimensions): void {
     this.send({ type: 'ROOM_UPDATE', name, room });
+  }
+
+  /**
+   * The room's new size and floor plan («Размер» → «Применить», «Перевести на клетки»). The authority
+   * moves what stood on cells that are gone (and posters of walls that moved) by itself; the same
+   * moves are worked out here only to go into the step, so one Ctrl+Z puts back the plan and
+   * everything it moved. The room goes last in the step, so an undo puts it back first, and the
+   * things it moved land in it.
+   */
+  reshapeRoom(room: RoomDimensions): void {
+    const s = this.state.subspace;
+    const moved = adaptToRoom(s.objects, s.spawn, s.room, room);
+    this.history.together(() => {
+      for (const o of moved.objects) this.history.objectUpdated(o);
+      if (moved.spawn) this.history.spawnSet(moved.spawn);
+      this.history.roomSet(room);
+    });
+    this.send({ type: 'ROOM_UPDATE', name: s.name, room });
   }
 
   setSurfaces(surfaces: RoomSurfaces): void {

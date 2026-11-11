@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { graphicsPref } from '../graphics';
 import { ambienceUniforms } from './lightingChunk';
+import { ROOM_MASK_GLSL, roomMask } from '../room/roomMask';
 
 /**
  * «Тени» → «Быстрые» («Настройки графики»): a Матия near a lamp lays her own silhouette on the floor,
@@ -25,28 +26,22 @@ const SHADOW_ORDER = 9.9;
 /** Height of the shadow over the floor under her (m): above rugs and decals lying there. */
 const SHADOW_LIFT = 0.03;
 
-/** Half the room's width and depth: the shadow stops where the floor ends (RoomView sets it). */
-const room = { value: new THREE.Vector2(1e4, 1e4) };
-
-export function setShadowRoom(width: number, depth: number): void {
-  room.value.set(width / 2, depth / 2);
-}
-
 /**
  * The flattening leaves w ≠ 1, which three's own alpha test and clipping planes do not expect: the
  * part's picture is cut at half its alpha before the shadow's opacity, every pixel of the shadow is
  * one shade (the stencil keeps it so), and what falls past the walls is dropped by hand.
  */
 function shadowShader(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, own: { feet: THREE.IUniform; reach: THREE.IUniform }): void {
-  Object.assign(shader.uniforms, { avShadowRoom: room, avShadowFeet: own.feet, avShadowReach: own.reach });
+  // The shadow stops where the floor ends (the room's floor plan, see roomMask).
+  Object.assign(shader.uniforms, roomMask, { avShadowFeet: own.feet, avShadowReach: own.reach });
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', '#include <common>\nvarying vec3 vShadowWorld;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 avShadowAt = modelMatrix * vec4(transformed, 1.0);\nvShadowWorld = avShadowAt.xyz / avShadowAt.w;');
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vShadowWorld;\nuniform vec2 avShadowRoom;\nuniform vec3 avShadowFeet;\nuniform float avShadowReach;')
+    .replace('#include <common>', `#include <common>\nvarying vec3 vShadowWorld;\n${ROOM_MASK_GLSL}\nuniform vec3 avShadowFeet;\nuniform float avShadowReach;`)
     .replace(
       '#include <alphatest_fragment>',
-      `if (diffuseColor.a < 0.5 * opacity || abs(vShadowWorld.x) > avShadowRoom.x || abs(vShadowWorld.z) > avShadowRoom.y) discard;\ndiffuseColor.a = opacity * (1.0 - ${SHADOW.fadeFar.toFixed(2)} * smoothstep(0.0, avShadowReach, distance(vShadowWorld.xz, avShadowFeet.xz)));`,
+      `if (diffuseColor.a < 0.5 * opacity || !avOnFloor(vShadowWorld.xz)) discard;\ndiffuseColor.a = opacity * (1.0 - ${SHADOW.fadeFar.toFixed(2)} * smoothstep(0.0, avShadowReach, distance(vShadowWorld.xz, avShadowFeet.xz)));`,
     );
 }
 

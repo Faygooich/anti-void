@@ -4,6 +4,8 @@ import { LIMITS } from '../../model/schemas';
 import type { Activity, AnimationProfile, EmoteId } from '../../types/character';
 import type { MotionState, PlayerState } from '../../types/player';
 import type { RoomDimensions } from '../../types/subspace';
+import { WALL_IDS } from '../../types/subspace';
+import { inShape, partDistance, shapeOf } from '../../model/roomShape';
 import { damp } from '../../utils/timing';
 import type { Keyboard } from '../input/Keyboard';
 import { OOB_NO_RETURN } from '../../config/oob';
@@ -50,6 +52,8 @@ export class LocalPlayer {
   private squeeze = 0;
   /** Out in the void the way back closes (not on the Pages edition, where the void is as it always was). */
   voidWall = false;
+  /** The room's ceiling was taken away («Убрать потолок»): nothing stops a jump up there. */
+  ceilingOpen = false;
   /**
    * A snocube is carrying her through (Lowerspace): the way, a unit vector, and the way on the level
    * if the ground stops the fall. Nothing she presses counts until it lets go.
@@ -150,7 +154,7 @@ export class LocalPlayer {
     const { noclip, fly, moon } = this.mods;
     // Objects stop the body only where their heights overlap: jump over them, walk under them.
     // Through walls nothing stops it; it only stays where the network can still say where it is.
-    const inRoom = (x: number, z: number) => Math.abs(x) <= room.width / 2 && Math.abs(z) <= room.depth / 2;
+    const inRoom = (x: number, z: number) => inShape(room, x, z);
     const wasOut = !inRoom(this.x, this.z);
     const body = { y: this.y, height: bodyHeight };
     const free = { free: this.reach - 1 };
@@ -211,8 +215,9 @@ export class LocalPlayer {
       this.y = ground.y;
       this.vy = 0;
     }
-    // The ceiling stops a jump.
-    const ceiling = noclip ? LIMITS.worldCoord - 1 : Math.max(0, room.height - bodyHeight);
+    // The ceiling stops a jump — unless it was taken away: then there is only the sky (the walls still
+    // hold her at any height, see moveWithCollision).
+    const ceiling = noclip || this.ceilingOpen ? LIMITS.worldCoord - 1 : Math.max(0, room.height - bodyHeight);
     if (this.y > ceiling) {
       this.y = ceiling;
       this.vy = Math.min(0, this.vy);
@@ -336,17 +341,23 @@ const SQUEEZE_SECONDS = 1;
 /** The squeeze only reaches a wall this close to the body. */
 const SQUEEZE_REACH = 2;
 
-/** Where the nearest wall would put the body just outside the room, or null when no wall is near. */
+/** Where the nearest wall (any stretch of it) would put the body just outside the room, or null when no wall is near. */
 function squeezeOut(x: number, z: number, room: RoomDimensions): { x: number; z: number } | null {
   const gap = MOVEMENT.radius + 0.1;
-  const sides = [
-    { d: room.width / 2 - x, x: room.width / 2 + gap, z },
-    { d: x + room.width / 2, x: -room.width / 2 - gap, z },
-    { d: room.depth / 2 - z, x, z: room.depth / 2 + gap },
-    { d: z + room.depth / 2, x, z: -room.depth / 2 - gap },
-  ];
-  const best = sides.reduce((a, b) => (b.d < a.d ? b : a));
-  return best.d <= SQUEEZE_REACH ? { x: best.x, z: best.z } : null;
+  const shape = shapeOf(room);
+  let best: { d: number; x: number; z: number } | null = null;
+  for (const side of WALL_IDS) {
+    for (const p of shape.parts[side]) {
+      const d = partDistance(p, x, z);
+      if (best && d >= best.d) continue;
+      // Straight through the wall at the nearest point of it, a little past it.
+      const ns = side === 'north' || side === 'south';
+      const along = Math.min(p.to, Math.max(p.from, ns ? x : z));
+      const out = side === 'north' || side === 'west' ? p.line - gap : p.line + gap;
+      best = ns ? { d, x: along, z: out } : { d, x: out, z: along };
+    }
+  }
+  return best && best.d <= SQUEEZE_REACH ? { x: best.x, z: best.z } : null;
 }
 
 /** Admin flight speed, m/s (the run key makes it faster, as on foot). */

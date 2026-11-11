@@ -2,6 +2,7 @@ import { objectColliders } from '../game/objects/colliders';
 import { STEP_UP } from '../game/room/collision';
 import type { FloorPoint } from '../types/interaction';
 import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import { insideWithMargin, shapeOf } from './roomShape';
 
 /**
  * Where an NPC can walk: the room's floor in square cells, a cell free when a Матия standing on its
@@ -9,8 +10,10 @@ import type { RoomDimensions, SubspaceObject } from '../types/subspace';
  * and in tests; the authority builds it once per change of the room.
  */
 
-/** Cell side, metres. */
+/** Cell side, metres (in the usual room; a big one gets bigger cells, see `cellSide`). */
 export const NAV_CELL = 0.2;
+/** The most cells a grid may have: a 72 × 72 m room would otherwise be 130 000 cells to search. */
+const MAX_CELLS = 40_000;
 /** How far an NPC keeps from walls and things: about a Матия's half width. */
 export const NAV_RADIUS = 0.25;
 /** Things whose bottom is higher than this are walked under (a shelf, a hanging lamp). */
@@ -24,6 +27,8 @@ export interface NavDisc {
 }
 
 export interface NavGrid {
+  /** Cell side, metres. */
+  cell: number;
   cols: number;
   rows: number;
   /** World x, z of cell (0, 0)'s middle. */
@@ -35,25 +40,27 @@ export interface NavGrid {
 
 /** The cells a walking NPC must keep out of, for the room as it is now (and `discs` besides). */
 export function buildNavGrid(room: RoomDimensions, objects: readonly SubspaceObject[], discs: readonly NavDisc[] = []): NavGrid {
-  const cols = Math.max(1, Math.floor(room.width / NAV_CELL));
-  const rows = Math.max(1, Math.floor(room.depth / NAV_CELL));
-  const x0 = -room.width / 2 + (room.width - (cols - 1) * NAV_CELL) / 2;
-  const z0 = -room.depth / 2 + (room.depth - (rows - 1) * NAV_CELL) / 2;
+  const shape = shapeOf(room);
+  const { box } = shape;
+  const width = box.maxX - box.minX;
+  const depth = box.maxZ - box.minZ;
+  const cell = Math.max(NAV_CELL, Math.sqrt((width * depth) / MAX_CELLS));
+  const cols = Math.max(1, Math.floor(width / cell));
+  const rows = Math.max(1, Math.floor(depth / cell));
+  const x0 = box.minX + (width - (cols - 1) * cell) / 2;
+  const z0 = box.minZ + (depth - (rows - 1) * cell) / 2;
   const blocked = new Uint8Array(cols * rows);
-  const hw = room.width / 2 - NAV_RADIUS;
-  const hd = room.depth / 2 - NAV_RADIUS;
+  // Off the floor, or nearer to a wall (of any stretch, round any corner) than an NPC's half width.
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x = x0 + c * NAV_CELL;
-      const z = z0 + r * NAV_CELL;
-      if (Math.abs(x) > hw || Math.abs(z) > hd) blocked[r * cols + c] = 1;
+      if (!insideWithMargin(shape, x0 + c * cell, z0 + r * cell, NAV_RADIUS)) blocked[r * cols + c] = 1;
     }
   }
   const mark = (minX: number, maxX: number, minZ: number, maxZ: number) => {
-    const c0 = Math.max(0, Math.ceil((minX - x0) / NAV_CELL));
-    const c1 = Math.min(cols - 1, Math.floor((maxX - x0) / NAV_CELL));
-    const r0 = Math.max(0, Math.ceil((minZ - z0) / NAV_CELL));
-    const r1 = Math.min(rows - 1, Math.floor((maxZ - z0) / NAV_CELL));
+    const c0 = Math.max(0, Math.ceil((minX - x0) / cell));
+    const c1 = Math.min(cols - 1, Math.floor((maxX - x0) / cell));
+    const r0 = Math.max(0, Math.ceil((minZ - z0) / cell));
+    const r1 = Math.min(rows - 1, Math.floor((maxZ - z0) / cell));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) blocked[r * cols + c] = 1;
   };
   for (const o of objects) {
@@ -66,23 +73,23 @@ export function buildNavGrid(room: RoomDimensions, objects: readonly SubspaceObj
   }
   for (const d of discs) {
     const reach = d.r + NAV_RADIUS;
-    const c0 = Math.max(0, Math.ceil((d.x - reach - x0) / NAV_CELL));
-    const c1 = Math.min(cols - 1, Math.floor((d.x + reach - x0) / NAV_CELL));
-    const r0 = Math.max(0, Math.ceil((d.z - reach - z0) / NAV_CELL));
-    const r1 = Math.min(rows - 1, Math.floor((d.z + reach - z0) / NAV_CELL));
+    const c0 = Math.max(0, Math.ceil((d.x - reach - x0) / cell));
+    const c1 = Math.min(cols - 1, Math.floor((d.x + reach - x0) / cell));
+    const r0 = Math.max(0, Math.ceil((d.z - reach - z0) / cell));
+    const r1 = Math.min(rows - 1, Math.floor((d.z + reach - z0) / cell));
     for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) if (Math.hypot(x0 + c * NAV_CELL - d.x, z0 + r * NAV_CELL - d.z) <= reach) blocked[r * cols + c] = 1;
+      for (let c = c0; c <= c1; c++) if (Math.hypot(x0 + c * cell - d.x, z0 + r * cell - d.z) <= reach) blocked[r * cols + c] = 1;
     }
   }
-  return { cols, rows, x0, z0, blocked };
+  return { cell, cols, rows, x0, z0, blocked };
 }
 
 const cellOf = (g: NavGrid, p: FloorPoint) => ({
-  c: Math.min(g.cols - 1, Math.max(0, Math.round((p.x - g.x0) / NAV_CELL))),
-  r: Math.min(g.rows - 1, Math.max(0, Math.round((p.z - g.z0) / NAV_CELL))),
+  c: Math.min(g.cols - 1, Math.max(0, Math.round((p.x - g.x0) / g.cell))),
+  r: Math.min(g.rows - 1, Math.max(0, Math.round((p.z - g.z0) / g.cell))),
 });
 const free = (g: NavGrid, c: number, r: number) => c >= 0 && r >= 0 && c < g.cols && r < g.rows && !g.blocked[r * g.cols + c];
-const middle = (g: NavGrid, i: number): FloorPoint => ({ x: g.x0 + (i % g.cols) * NAV_CELL, z: g.z0 + Math.floor(i / g.cols) * NAV_CELL });
+const middle = (g: NavGrid, i: number): FloorPoint => ({ x: g.x0 + (i % g.cols) * g.cell, z: g.z0 + Math.floor(i / g.cols) * g.cell });
 
 /** Whether a point is somewhere an NPC may stand. */
 export function standable(g: NavGrid, p: FloorPoint): boolean {
@@ -211,7 +218,7 @@ function search(g: NavGrid, start: number, goal: number): { cells: number[]; rea
 /** Whether a straight walk from a to b stays on free cells (checked every half cell). */
 export function clearLine(g: NavGrid, a: FloorPoint, b: FloorPoint): boolean {
   const len = Math.hypot(b.x - a.x, b.z - a.z);
-  const steps = Math.max(1, Math.ceil(len / (NAV_CELL / 2)));
+  const steps = Math.max(1, Math.ceil(len / (g.cell / 2)));
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
     const { c, r } = cellOf(g, { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });

@@ -7,10 +7,11 @@ import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
-import { isFlatSurface } from '../../model/walls';
+import { isFlatSurface, objectFrame, surfacePoint } from '../../model/walls';
+import { nearestInside, nearestPart, partCount, shapeOf, wallPart } from '../../model/roomShape';
 import { createSpatialObject, createWallObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BillboardMode, NpcObject, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallObject } from '../../types/subspace';
+import type { BillboardMode, NpcObject, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallId, WallObject } from '../../types/subspace';
 import type { CharacterData } from '../../types/character';
 import { MatiaAvatar } from '../../ui/MatiaAvatar';
 import { NPC_SCALE } from '../../model/transform';
@@ -48,11 +49,11 @@ export function applyPlacement(obj: SubspaceObject, p: Placement, standUp = fals
   if (obj.kind === 'npc') return p.kind === 'floor' ? { ...obj, position: { ...obj.position, x: p.x, z: p.z } } : obj;
   // A poster put on the floor lies there (a rug, a hatch); a standing object stands there.
   // `standUp` is the type switch: the poster becomes a standing object instead.
-  if (p.kind === 'floor' && obj.kind === 'wall' && !standUp) return { ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } };
+  if (p.kind === 'floor' && obj.kind === 'wall' && !standUp) return onPart({ ...obj, wallId: 'floor', local: { x: p.x, y: -p.z } }, 0);
   if (p.kind === 'wall') {
     const base: WallObject =
       obj.kind === 'wall' ? obj : { ...createWallObject(obj.name, p.wallId, 0, 0), ...pickCommon(obj), id: obj.id };
-    return { ...base, wallId: p.wallId, local: { x: p.x, y: p.y } };
+    return onPart({ ...base, wallId: p.wallId, local: { x: p.x, y: p.y } }, p.part ?? 0);
   }
   const base: SpatialObject = obj.kind === 'spatial' ? obj : { ...createSpatialObject(obj.name, 0, 0), ...pickCommon(obj), id: obj.id };
   return { ...base, position: { ...base.position, x: p.x, z: p.z } };
@@ -72,17 +73,48 @@ export function withLock(obj: SubspaceObject, on: boolean): SubspaceObject {
 
 const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
+/** The poster on `part` of its wall (the first part carries no mark, as in older rooms). */
+function onPart(o: WallObject, part: number): WallObject {
+  const next = { ...o };
+  if (part && !isFlatSurface(o.wallId)) next.part = part;
+  else delete next.part;
+  return next;
+}
+
+/**
+ * The poster moved to another surface. Between two walls it goes to the part of the new side
+ * nearest to where it hung, keeping its height and as much of its place along as fits.
+ */
+export function onSurface(obj: WallObject, wallId: SurfaceId, room: SubspaceData['room']): WallObject {
+  const flatNow = isFlatSurface(obj.wallId);
+  const flatNext = isFlatSurface(wallId);
+  // Between a wall and the floor or ceiling the coordinates mean different things: start from the middle.
+  if (flatNow !== flatNext) return onPart({ ...obj, wallId, local: { x: 0, y: flatNext ? 0 : Math.min(room.height - 1, 1.9) } }, 0);
+  if (flatNext) return onPart({ ...obj, wallId }, 0);
+  const at = surfacePoint(objectFrame(obj, room), obj.local.x, obj.local.y);
+  const part = nearestPart(room, wallId as WallId, at.x, at.z);
+  const half = (part.to - part.from) / 2;
+  return onPart({ ...obj, wallId, local: { x: within(obj.local.x, -half, half), y: obj.local.y } }, part.index);
+}
+
 /** An object let back under the room's bounds: whatever stood outside moves to the nearest place inside. */
 export function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): SubspaceObject {
   const back = { ...obj };
   delete back.unbounded;
   if (back.kind !== 'wall') {
     const { x, y, z } = back.position;
-    return { ...back, position: { x: within(x, -room.width / 2, room.width / 2), y: within(y, 0, room.height), z: within(z, -room.depth / 2, room.depth / 2) } };
+    const p = nearestInside(room, x, z);
+    return { ...back, position: { x: p.x, y: within(y, 0, room.height), z: p.z } };
   }
   const { x, y } = back.local;
-  const local = isFlatSurface(back.wallId) ? { x: within(x, -room.width / 2, room.width / 2), y: within(y, -room.depth / 2, room.depth / 2) } : { x: within(x, -30, 30), y: within(y, 0, room.height) };
-  return { ...back, local };
+  if (isFlatSurface(back.wallId)) {
+    // Floor: local y = -z; ceiling: local y = z (see `surfaceFrame`).
+    const sign = back.wallId === 'floor' ? -1 : 1;
+    const p = nearestInside(room, x, sign * y);
+    return { ...back, local: { x: p.x, y: sign * p.z } };
+  }
+  const half = objectFrame(back, room).length / 2;
+  return { ...back, local: { x: within(x, -half, half), y: within(y, 0, room.height) } };
 }
 
 /**
@@ -370,8 +402,8 @@ function NpcResident(props: { obj: NpcObject; set(o: SubspaceObject): void; game
           </div>
           {full && (
             <div className="grid-2">
-              <NumberField label="X" help="coords" value={obj.position.x} min={-room.width / 2} max={room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
-              <NumberField label="Z" value={obj.position.z} min={-room.depth / 2} max={room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
+              <NumberField label="X" help="coords" value={obj.position.x} min={shapeOf(room).box.minX} max={shapeOf(room).box.maxX} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
+              <NumberField label="Z" value={obj.position.z} min={shapeOf(room).box.minZ} max={shapeOf(room).box.maxZ} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
             </div>
           )}
         </fieldset>
@@ -403,6 +435,9 @@ export function ObjectTabs(props: {
   const staff = role === 'admin' || role === 'moderator';
   const free = staff && !!obj.unbounded;
   const W = LIMITS.worldCoord;
+  // The room's bounding box (its cells, or the plain rectangle), and a poster's own stretch of wall.
+  const box = shapeOf(room).box;
+  const partHalf = obj.kind === 'wall' && !isFlatSurface(obj.wallId) ? objectFrame(obj, room).length / 2 : 0;
   const placingHere = editor.placing && editor.pickId === null;
   const cutout = obj.kind === 'wall' && !!obj.cutout;
   // A locked object keeps its place, turn and size: those fields are greyed out.
@@ -521,20 +556,31 @@ export function ObjectTabs(props: {
                   help="wall"
                   value={obj.wallId}
                   options={SURFACE_IDS.map((w) => ({ value: w, label: t((isFlatSurface(w) ? `surface_${w}` : `wall_${w}`) as MessageKey) }))}
-                  onChange={(wallId) => {
-                    // Between a wall and the floor or ceiling the coordinates mean different things: start from the middle.
-                    const moved = isFlatSurface(wallId) !== isFlatSurface(obj.wallId);
-                    set({ ...obj, wallId, local: moved ? { x: 0, y: isFlatSurface(wallId) ? 0 : Math.min(room.height - 1, 1.9) } : obj.local });
-                  }}
+                  onChange={(wallId) => set(onSurface(obj, wallId, room))}
                 />
+                {!isFlatSurface(obj.wallId) && partCount(room, obj.wallId as WallId) > 1 && (
+                  <Select<string>
+                    label={t('wallPart')}
+                    help="wallPart"
+                    value={String(Math.min(obj.part ?? 0, partCount(room, obj.wallId as WallId) - 1))}
+                    options={Array.from({ length: partCount(room, obj.wallId as WallId) }, (_, i) => ({ value: String(i), label: t('wallPartOf', { n: i + 1, total: partCount(room, obj.wallId as WallId) }) }))}
+                    onChange={(v) => {
+                      const part = Number(v);
+                      const p = wallPart(room, obj.wallId as WallId, part);
+                      const h = (p.to - p.from) / 2;
+                      set(onPart({ ...obj, local: { ...obj.local, x: within(obj.local.x, -h, h) } }, part));
+                    }}
+                  />
+                )}
                 {isFlatSurface(obj.wallId) ? (
                   <div className="grid-2">
-                    <NumberField label={t('flatAcross')} help="wallCoords" value={obj.local.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
-                    <NumberField label={t('flatDeep')} value={obj.local.y} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
+                    <NumberField label={t('flatAcross')} help="wallCoords" value={obj.local.x} min={free ? -W : box.minX} max={free ? W : box.maxX} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                    {/* Floor: local y runs north (-z); ceiling: south (+z). */}
+                    <NumberField label={t('flatDeep')} value={obj.local.y} min={free ? -W : obj.wallId === 'floor' ? -box.maxZ : box.minZ} max={free ? W : obj.wallId === 'floor' ? -box.minZ : box.maxZ} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
                   </div>
                 ) : (
                   <div className="grid-2">
-                    <NumberField label={t('alongWall')} help="wallCoords" value={obj.local.x} min={free ? -W : -30} max={free ? W : 30} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
+                    <NumberField label={t('alongWall')} help="wallCoords" value={obj.local.x} min={free ? -W : -partHalf} max={free ? W : partHalf} step={0.05} onChange={(x) => set({ ...obj, local: { ...obj.local, x } })} />
                     <NumberField label={t('heightOnWall')} value={obj.local.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, local: { ...obj.local, y } })} />
                   </div>
                 )}
@@ -542,9 +588,9 @@ export function ObjectTabs(props: {
               </>
             ) : (
               <div className="grid-3">
-                <NumberField label="X" help="coords" value={obj.position.x} min={free ? -W : -room.width / 2} max={free ? W : room.width / 2} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
+                <NumberField label="X" help="coords" value={obj.position.x} min={free ? -W : box.minX} max={free ? W : box.maxX} step={0.05} onChange={(x) => set({ ...obj, position: { ...obj.position, x } })} />
                 <NumberField label="Y" value={obj.position.y} min={free ? -W : 0} max={free ? W : room.height} step={0.05} onChange={(y) => set({ ...obj, position: { ...obj.position, y } })} />
-                <NumberField label="Z" value={obj.position.z} min={free ? -W : -room.depth / 2} max={free ? W : room.depth / 2} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
+                <NumberField label="Z" value={obj.position.z} min={free ? -W : box.minZ} max={free ? W : box.maxZ} step={0.05} onChange={(z) => set({ ...obj, position: { ...obj.position, z } })} />
               </div>
             ))}
           {obj.kind === 'wall' ? (

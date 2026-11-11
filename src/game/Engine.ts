@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAMERA, RENDER } from '../config/render';
 import { frameInterval } from './frameRate';
+import { ROOM_MASK_GLSL, roomMask } from './room/roomMask';
 import { sampleHudTone } from './hudTone';
 import { Store } from '../utils/emitter';
 import { depthStencilTexture, softDepth } from './ambience/softParticles';
@@ -23,10 +24,12 @@ void main() {
 /**
  * Out in the void: a dense dark fog round the Матия. Each pixel is put back into the world from the depth
  * buffer; near her it is clear, further off the dark closes in (`voidFog`: clear radius and the depth of
- * the fade, metres), and the colour drains. What is inside the room's box (`voidRoom`: half width, height,
- * half depth) keeps its own light (`voidRoomLight` of it), like a lit place far off while it is dark here.
+ * the fade, metres), and the colour drains. What is inside the room (over its floor plan, see roomMask, and
+ * below `voidRoom.y`, its height) keeps its own light (`voidRoomLight` of it), like a lit place far off
+ * while it is dark here.
  */
 const VOID_GLSL = /* glsl */ `
+${ROOM_MASK_GLSL}
 uniform sampler2D tDepth;
 uniform mat4 voidProjInv;
 uniform mat4 voidCamWorld;
@@ -77,8 +80,11 @@ vec3 voidShade(vec3 color, vec2 uv, float depth) {
   if (depth < 1.0) {
     vec3 w = voidWorld(uv, depth);
     k = smoothstep(voidFog.x, voidFog.x + voidFog.y, distance(w, voidCentre));
-    vec3 a = abs(w - vec3(0.0, voidRoom.y * 0.5, 0.0)) - vec3(voidRoom.x, voidRoom.y * 0.5, voidRoom.z);
-    room = max(a.x, max(a.y, a.z)) <= 0.05 ? voidRoomLight : 0.0;
+    // Over the room's floor plan (its walls just inside, 5 cm either way), from the floor to the ceiling.
+    bool high = w.y >= -0.05 && w.y <= voidRoom.y + 0.05;
+    bool over = false;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) over = over || avOnFloor(w.xz + vec2(float(i), float(j)) * 0.05);
+    room = high && over ? voidRoomLight : 0.0;
   }
   color = mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, mix(saturation, 1.0, room));
   // As the eye sees it: 0.5 looks half as bright.
@@ -186,6 +192,7 @@ const CAPTURE_MARGIN = 96;
 
 /** The void's uniforms (VOID_GLSL) at rest; the depth texture is added by each pass. */
 const voidUniforms = () => ({
+  ...roomMask,
   darken: { value: 0 },
   saturation: { value: 1 },
   voidCentre: { value: new THREE.Vector3() },

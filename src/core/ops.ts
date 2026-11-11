@@ -3,7 +3,7 @@ import type { AssetId } from '../types/assets';
 import type { HudMode, ToggleMode, VarDef, VarValue } from '../types/interaction';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject, Achievement } from '../types/subspace';
 import type { Vec2 } from '../types/character';
-import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
+import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, roomDimensionsSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 import { windowLookSchema, type WindowLook } from '../model/look';
 import { fontRefSchema } from '../model/profile';
@@ -55,7 +55,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({
     op: z.literal('roomUpdate'),
     name: z.string().max(64),
-    room: z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) }),
+    room: roomDimensionsSchema,
   }),
   z.object({ op: z.literal('musicSet'), music: musicSchema }),
   z.object({ op: z.literal('surfacesSet'), surfaces: roomSurfacesSchema }),

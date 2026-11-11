@@ -12,7 +12,7 @@ import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
 import { badgeDataSchema, type BadgeView } from '../model/badges';
 import { windowLookSchema, type WindowLook } from '../model/look';
-import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
+import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomDimensionsSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
 import type { CharacterData, Vec2 } from '../types/character';
 import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
@@ -320,7 +320,7 @@ const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
 const lowerCoord = z.number().min(-LIMITS.lowerCoord).max(LIMITS.lowerCoord);
 const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects);
-const room = z.object({ width: z.number().min(2).max(60), depth: z.number().min(2).max(60), height: z.number().min(2).max(20) });
+const room = roomDimensionsSchema;
 const playerTrigger = z.enum(['click', 'interact', 'touch', 'zone', 'useItem']);
 /** The triggers a player may report; `signal` only ever comes from another rule. */
 export type PlayerTrigger = z.infer<typeof playerTrigger>;

@@ -14,7 +14,8 @@ export type MarkerTone = 'spawn' | 'object' | 'matia' | 'arrival' | 'ghost';
 export type CoordMarker =
   | { kind: 'floor'; x: number; z: number; label: string; tone: MarkerTone }
   | { kind: 'space'; x: number; y: number; z: number; label: string; tone: MarkerTone }
-  | { kind: 'surface'; surface: SurfaceId; x: number; y: number; label: string; tone: MarkerTone }
+  /** On a surface; `part`: the stretch of wall (0 or absent in a plain room, on the floor and ceiling). */
+  | { kind: 'surface'; surface: SurfaceId; part?: number; x: number; y: number; label: string; tone: MarkerTone }
   /** A route on the floor: a line through the points. */
   | { kind: 'path'; points: { x: number; z: number }[]; label: string; tone: MarkerTone }
   /** A rule's zone on the floor around (x, z): a circle of `radius`, or a `w` × `d` rectangle. */
@@ -147,7 +148,7 @@ class MarkerView {
     let normal: THREE.Vector3;
     let beamLen: number;
     if (m.kind === 'surface') {
-      const f = surfaceFrame(m.surface, room);
+      const f = surfaceFrame(m.surface, room, m.part ?? 0);
       const p = surfacePoint(f, m.x, m.y, 0.02);
       base = new THREE.Vector3(p.x, p.y, p.z);
       normal = new THREE.Vector3(f.normal.x, f.normal.y, f.normal.z);

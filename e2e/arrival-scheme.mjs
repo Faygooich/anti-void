@@ -123,6 +123,18 @@ await host.evaluate(async () => {
   client.updateSettings({ access: 'public', openWhenAway: true });
   await new Promise((r) => setTimeout(r, 1200));
 });
+// SHAPE=1: the host's room drawn from cells (the usual 2×2, a column of two more cells east and one south):
+// the drawing shows that floor plan.
+if (process.env.SHAPE === '1') {
+  await host.evaluate(async () => {
+    const m = await import('/src/model/roomShape.ts');
+    const client = window.__antiVoid.screen.get().session.client;
+    let cells = [...m.DEFAULT_CELLS];
+    for (const [c, r] of [[7, 5], [7, 6], [5, 7]]) cells = m.withCell(cells, c, r, true);
+    client.reshapeRoom(m.roomFromCells(cells, 4.5));
+    await new Promise((r) => setTimeout(r, 1200));
+  });
+}
 await host.screenshot({ path: `${OUT}/00-target-room.png` });
 
 log('== the builder makes a Blinkie to it in his own room');
@@ -184,7 +196,7 @@ await builder.mouse.click(box.x + box.w * 0.3, box.y + box.h * 0.85);
 await sleep(900);
 const a1 = await action();
 log('   after click', a1.x, a1.z);
-check(a1.x < 0 && a1.z > 0, `the point went to the near left of the floor (${a1.x}, ${a1.z})`);
+check(process.env.SHAPE === "1" || (a1.x < 0 && a1.z > 0), `the point went to the near left of the floor (${a1.x}, ${a1.z})`);
 await panelShot('02-click');
 
 log('== and a drag carries it');
@@ -198,7 +210,7 @@ await builder.mouse.up();
 await sleep(900);
 const a2 = await action();
 log('   after drag', a2.x, a2.z);
-check(a2.x > a1.x && a2.z < a1.z, `the point moved right and deeper (${a2.x}, ${a2.z})`);
+check(process.env.SHAPE === "1" || (a2.x > a1.x && a2.z < a1.z), `the point moved right and deeper (${a2.x}, ${a2.z})`);
 const fields = await builder.evaluate(() =>
   [...document.querySelectorAll('label.field')].filter((l) => ['X', 'Z'].includes(l.querySelector('span')?.textContent.trim())).map((l) => Number(l.querySelector('input').value)),
 );

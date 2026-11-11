@@ -5,6 +5,7 @@ import { editorColors } from '../../game/editor/editorColors';
 import { useI18n } from '../../i18n';
 import { normalizeHandle } from '../../model/handle';
 import { arrivalInRoom, type RoomScheme, type RoomSchemeAnswer } from '../../model/roomScheme';
+import { inShape, shapeOf } from '../../model/roomShape';
 import type { Vec3 } from '../../types/character';
 import { penStroke } from '../../ui/sketch/handDrawn';
 import { useStore } from '../../ui/hooks';
@@ -42,7 +43,11 @@ const cached = (handle: string) => {
  * slope towards it, and a spot on the floor is easy to tell back from a spot on the drawing.
  */
 function eye(room: RoomScheme['room']) {
-  return { y: room.height * 1.7, z: room.depth / 2 + Math.max(room.width, room.depth, room.height) };
+  // Over the middle of the room's bounding box (a room drawn from cells needn't sit round the origin).
+  const b = shapeOf(room).box;
+  const w = b.maxX - b.minX;
+  const d = b.maxZ - b.minZ;
+  return { x: (b.minX + b.maxX) / 2, y: room.height * 1.7, z: b.maxZ + Math.max(w, d, room.height) };
 }
 
 type Projection = { at(p: Vec3): [number, number]; floor(sx: number, sy: number): { x: number; z: number } | null };
@@ -52,10 +57,11 @@ function projection(room: RoomScheme['room']): Projection {
   const e = eye(room);
   const raw = (p: Vec3): [number, number] => {
     const k = 1 / Math.max(0.05, e.z - p.z);
-    return [p.x * k, (e.y - p.y) * k];
+    return [(p.x - e.x) * k, (e.y - p.y) * k];
   };
-  const { width: w, depth: d, height: h } = room;
-  const box = [raw({ x: -w / 2, y: 0, z: d / 2 }), raw({ x: w / 2, y: 0, z: d / 2 }), raw({ x: -w / 2, y: h, z: -d / 2 }), raw({ x: -w / 2, y: h, z: d / 2 })];
+  const h = room.height;
+  const b = shapeOf(room).box;
+  const box = [raw({ x: b.minX, y: 0, z: b.maxZ }), raw({ x: b.maxX, y: 0, z: b.maxZ }), raw({ x: b.minX, y: h, z: b.minZ }), raw({ x: b.minX, y: h, z: b.maxZ })];
   const minX = Math.min(...box.map((p) => p[0]));
   const maxX = Math.max(...box.map((p) => p[0]));
   const minY = Math.min(...box.map((p) => p[1]));
@@ -72,24 +78,38 @@ function projection(room: RoomScheme['room']): Projection {
       const y = (sy - oy) / scale;
       if (y <= 0) return null;
       const depth = e.y / y;
-      const p = { x: ((sx - ox) / scale) * depth, z: e.z - depth };
-      // Only the floor itself counts: a click on a wall is not a spot to land on.
-      return Math.abs(p.x) <= w / 2 && Math.abs(p.z) <= d / 2 ? p : null;
+      const p = { x: e.x + ((sx - ox) / scale) * depth, z: e.z - depth };
+      // Only the floor itself counts: a click on a wall (or a cut-out corner) is not a spot to land on.
+      return inShape(room, p.x, p.z) ? p : null;
     },
   };
 }
 
 const d2 = (pts: [number, number][]) => `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L')} Z`;
 
-/** The room's floor and the walls it has, as shaded paths. */
+/**
+ * The room's floor and the walls the eye sees from its room side, as shaded paths: the floor (every
+ * row of cells), then the walls far to near — the far ones (north) and the sides turned to the eye.
+ * The near walls (south) would hide the room, as in the game's own camera; they are left out.
+ */
 function planes(view: Projection, room: RoomScheme['room'], removed: Set<string>) {
-  const { width: w, depth: d, height: h } = room;
+  const h = room.height;
+  const shape = shapeOf(room);
+  const ex = eye(room).x;
   const P = (x: number, y: number, z: number) => view.at({ x, y, z });
-  const out = [{ d: d2([P(-w / 2, 0, d / 2), P(w / 2, 0, d / 2), P(w / 2, 0, -d / 2), P(-w / 2, 0, -d / 2)]), shade: SHADE.floor }];
-  if (!removed.has('north')) out.push({ d: d2([P(-w / 2, 0, -d / 2), P(w / 2, 0, -d / 2), P(w / 2, h, -d / 2), P(-w / 2, h, -d / 2)]), shade: SHADE.back });
-  if (!removed.has('west')) out.push({ d: d2([P(-w / 2, 0, d / 2), P(-w / 2, 0, -d / 2), P(-w / 2, h, -d / 2), P(-w / 2, h, d / 2)]), shade: SHADE.side });
-  if (!removed.has('east')) out.push({ d: d2([P(w / 2, 0, d / 2), P(w / 2, 0, -d / 2), P(w / 2, h, -d / 2), P(w / 2, h, d / 2)]), shade: SHADE.side });
-  return out;
+  const out = shape.rects.map((r) => ({ d: d2([P(r.minX, 0, r.maxZ), P(r.maxX, 0, r.maxZ), P(r.maxX, 0, r.minZ), P(r.minX, 0, r.minZ)]), shade: SHADE.floor }));
+  const walls: { z: number; d: string; shade: number }[] = [];
+  if (!removed.has('north')) for (const p of shape.parts.north) walls.push({ z: p.line, d: d2([P(p.from, 0, p.line), P(p.to, 0, p.line), P(p.to, h, p.line), P(p.from, h, p.line)]), shade: SHADE.back });
+  // A side wall shows its room side to an eye standing on that side of it.
+  for (const side of ['west', 'east'] as const) {
+    if (removed.has(side)) continue;
+    for (const p of shape.parts[side]) {
+      if (side === 'west' ? ex <= p.line : ex >= p.line) continue;
+      walls.push({ z: p.from, d: d2([P(p.line, 0, p.to), P(p.line, 0, p.from), P(p.line, h, p.from), P(p.line, h, p.to)]), shade: SHADE.side });
+    }
+  }
+  walls.sort((a, b) => a.z - b.z);
+  return [...out, ...walls.map(({ d, shade }) => ({ d, shade }))];
 }
 
 /** A ring on the floor around (x, z), `r` metres, never under `minPx` across. */
@@ -181,7 +201,8 @@ export function ArrivalScheme(props: { handle: string; x: number; z: number; onC
     })
     .sort((a, b) => a.z - b.z);
 
-  const size = Math.max(room.width, room.depth);
+  const box = shapeOf(room).box;
+  const size = Math.max(box.maxX - box.minX, box.maxZ - box.minZ);
   const at = arrivalInRoom(props, room);
   const dot = view.at({ x: at.x, y: 0, z: at.z });
   const spawn = arrivalInRoom({ x: scheme.spawn.x, z: scheme.spawn.y }, room);

@@ -5,6 +5,7 @@ import type { Vec2 } from '../../types/character';
 import { NumberField, Section } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
 import { PickButton, useCoordMarkers } from './useCoordMarkers';
+import { shapeOf } from '../../model/roomShape';
 
 /** Same pacing as the other room edits: typing streams, remote echoes of our own edits don't jump back. */
 const SEND_DEBOUNCE_MS = 90;
@@ -62,13 +63,14 @@ export function useSpawn(game: GameSession): SpawnEdit {
 export function SpawnSection(props: { game: GameSession; edit: SpawnEdit }) {
   const { t } = useI18n();
   const { spawn, set } = props.edit;
-  const room = props.game.session.client.state.subspace.room;
+  // The room's bounding box (a room drawn from cells needn't sit round the middle); the server keeps the spawn on the floor itself.
+  const box = shapeOf(props.game.session.client.state.subspace.room).box;
   return (
     <Section title={t('section_spawn')} help="spawn" defaultOpen>
       <PickButton game={props.game} what="floor" tone="spawn" label={t('setSpawn')} onPick={(p) => p.kind === 'floor' && set({ x: round(p.x), y: round(p.z) })} />
       <div className="grid-2">
-        <NumberField label="X" value={spawn.x} min={-room.width / 2} max={room.width / 2} step={0.1} onChange={(x) => set({ ...spawn, x })} />
-        <NumberField label="Z" value={spawn.y} min={-room.depth / 2} max={room.depth / 2} step={0.1} onChange={(y) => set({ ...spawn, y })} />
+        <NumberField label="X" value={spawn.x} min={box.minX} max={box.maxX} step={0.1} onChange={(x) => set({ ...spawn, x })} />
+        <NumberField label="Z" value={spawn.y} min={box.minZ} max={box.maxZ} step={0.1} onChange={(y) => set({ ...spawn, y })} />
       </div>
     </Section>
   );

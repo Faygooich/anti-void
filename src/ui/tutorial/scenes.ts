@@ -455,7 +455,7 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
   const pose = (o: SubspaceObject | undefined) => {
     if (!o) return '';
     const r = o as SubspaceObject & Record<string, unknown>;
-    return JSON.stringify([r.position, r.local, r.wallId, r.depthOffset, r.rotation, r.tilt, r.scale]);
+    return JSON.stringify([r.position, r.local, r.wallId, r.part, r.depthOffset, r.rotation, r.tilt, r.scale]);
   };
   const id = added()!.id;
   await k.wait(400);

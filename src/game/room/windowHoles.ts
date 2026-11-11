@@ -12,6 +12,8 @@ const OPAQUE = 250;
 /** One window as its surface sees it: surface-local centre and size in metres, turn and mirror. */
 export interface WindowShape {
   wallId: SurfaceId;
+  /** The part of its wall (0 on the floor, the ceiling and a plain room's walls). */
+  part: number;
   x: number;
   y: number;
   w: number;
@@ -33,6 +35,7 @@ export function windowShapes(objects: readonly SubspaceObject[]): WindowShape[] 
     if (o.kind !== 'wall' || !o.cutout || !o.visible) continue;
     out.push({
       wallId: o.wallId,
+      part: o.part ?? 0,
       x: o.local.x,
       y: o.local.y,
       w: o.size.w * o.scale,
@@ -111,18 +114,18 @@ export class WindowHoles {
   }
 
   /** Changes whenever what `paint` would draw changes: the windows, the room, masks arriving. */
-  key(wall: SurfaceId, dims: RoomDimensions, shapes: readonly WindowShape[]): string {
-    const mine = shapes.filter((s) => s.wallId === wall);
+  key(wall: SurfaceId, part: number, dims: RoomDimensions, shapes: readonly WindowShape[]): string {
+    const mine = shapes.filter((s) => s.wallId === wall && s.part === part);
     if (!mine.length) return '';
     const ready = mine.map((s) => (s.mask ? this.paints.has(maskKey(s)) : true));
     return JSON.stringify([dims, mine, ready]);
   }
 
-  /** The surface's hole mask, or null when it has no windows. */
-  paint(wall: SurfaceId, dims: RoomDimensions, shapes: readonly WindowShape[]): THREE.Texture | null {
-    const mine = shapes.filter((s) => s.wallId === wall);
+  /** The hole mask of a surface (a wall's part), or null when it has no windows. */
+  paint(wall: SurfaceId, part: number, dims: RoomDimensions, shapes: readonly WindowShape[]): THREE.Texture | null {
+    const mine = shapes.filter((s) => s.wallId === wall && s.part === part);
     if (!mine.length) return null;
-    const { length, height, bottom } = surfaceFrame(wall, dims);
+    const { length, height, bottom } = surfaceFrame(wall, dims, part);
     const ppm = Math.min(HOLES.pxPerMetre, HOLES.maxSide / Math.max(length, height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(length * ppm));

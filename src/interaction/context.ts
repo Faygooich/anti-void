@@ -4,7 +4,7 @@ import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
-import { isFlatSurface, surfaceFrame, surfacePoint } from '../model/walls';
+import { isFlatSurface, objectFrame, surfacePoint } from '../model/walls';
 import { ZONE_BODY } from './triggers';
 import { pathAt, walkClock } from '../model/path';
 import { replaceTokens } from './substitutions';
@@ -232,7 +232,7 @@ export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions, n
     const p = pathAt(object.path, now);
     return { x: p.x, y: object.position.y, z: p.z };
   }
-  return surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
+  return surfacePoint(objectFrame(object, room), object.local.x, object.local.y);
 }
 
 /**
@@ -278,6 +278,6 @@ export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions
     const p = pathAt(object.path, now);
     return { x: p.x, z: p.z };
   }
-  const p = surfacePoint(surfaceFrame(object.wallId, room), object.local.x, object.local.y);
+  const p = surfacePoint(objectFrame(object, room), object.local.x, object.local.y);
   return { x: p.x, z: p.z };
 }

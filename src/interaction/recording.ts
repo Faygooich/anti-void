@@ -30,7 +30,7 @@ export function recordedSteps(ruleObject: string, before: readonly SubspaceObjec
       const p = is.position;
       const q = was.position;
       if (!near(p.x, q.x) || !near(p.y, q.y) || !near(p.z, q.z)) push({ type: 'moveObject', relative: false, x: round2(p.x), y: round2(p.y), z: round2(p.z), seconds: RECORDED_GLIDE, ease: 'smooth' });
-    } else if (was.kind === 'wall' && is.kind === 'wall' && was.wallId === is.wallId) {
+    } else if (was.kind === 'wall' && is.kind === 'wall' && was.wallId === is.wallId && (was.part ?? 0) === (is.part ?? 0)) {
       if (!near(was.local.x, is.local.x) || !near(was.local.y, is.local.y)) push({ type: 'moveObject', relative: false, x: round2(is.local.x), y: round2(is.local.y), z: 0, seconds: RECORDED_GLIDE, ease: 'smooth' });
     }
     if (!near(was.rotation, is.rotation)) push({ type: 'turnObject', relative: false, degrees: round2(is.rotation), seconds: RECORDED_GLIDE, ease: 'smooth' });

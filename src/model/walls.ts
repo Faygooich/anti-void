@@ -1,5 +1,6 @@
 import type { Vec3 } from '../types/character';
 import type { RoomDimensions, SurfaceId, WallId } from '../types/subspace';
+import { shapeOf, wallPart, type WallPart } from './roomShape';
 
 /**
  * Wall coordinate frames, as seen from inside the room looking at the wall:
@@ -14,18 +15,23 @@ export interface WallFrame {
   length: number;
 }
 
-export function wallFrame(wall: WallId, room: RoomDimensions): WallFrame {
-  const hw = room.width / 2;
-  const hd = room.depth / 2;
-  switch (wall) {
+export function wallFrame(wall: WallId, room: RoomDimensions, part = 0): WallFrame {
+  return partFrame(wallPart(room, wall, part));
+}
+
+/** The frame of one stretch of wall (a whole wall in a rectangular room). */
+export function partFrame(p: WallPart): WallFrame {
+  const mid = (p.from + p.to) / 2;
+  const length = p.to - p.from;
+  switch (p.side) {
     case 'north':
-      return { origin: { x: 0, y: 0, z: -hd }, right: { x: 1, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, length: room.width };
+      return { origin: { x: mid, y: 0, z: p.line }, right: { x: 1, y: 0, z: 0 }, normal: { x: 0, y: 0, z: 1 }, length };
     case 'south':
-      return { origin: { x: 0, y: 0, z: hd }, right: { x: -1, y: 0, z: 0 }, normal: { x: 0, y: 0, z: -1 }, length: room.width };
+      return { origin: { x: mid, y: 0, z: p.line }, right: { x: -1, y: 0, z: 0 }, normal: { x: 0, y: 0, z: -1 }, length };
     case 'east':
-      return { origin: { x: hw, y: 0, z: 0 }, right: { x: 0, y: 0, z: 1 }, normal: { x: -1, y: 0, z: 0 }, length: room.depth };
+      return { origin: { x: p.line, y: 0, z: mid }, right: { x: 0, y: 0, z: 1 }, normal: { x: -1, y: 0, z: 0 }, length };
     case 'west':
-      return { origin: { x: -hw, y: 0, z: 0 }, right: { x: 0, y: 0, z: -1 }, normal: { x: 1, y: 0, z: 0 }, length: room.depth };
+      return { origin: { x: p.line, y: 0, z: mid }, right: { x: 0, y: 0, z: -1 }, normal: { x: 1, y: 0, z: 0 }, length };
   }
 }
 
@@ -60,15 +66,23 @@ export interface SurfaceFrame {
   bottom: number;
 }
 
-export function surfaceFrame(id: SurfaceId, room: RoomDimensions): SurfaceFrame {
-  if (id === 'floor') {
-    return { origin: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 }, normal: { x: 0, y: 1, z: 0 }, length: room.width, height: room.depth, bottom: -room.depth / 2 };
+export function surfaceFrame(id: SurfaceId, room: RoomDimensions, part = 0): SurfaceFrame {
+  if (id === 'floor' || id === 'ceiling') {
+    // The flat surfaces keep the world's origin as their (0, 0) whatever the floor plan, so a rug
+    // never moves when cells come and go; their span is the bounding box made even round it.
+    const b = shapeOf(room).box;
+    const length = 2 * Math.max(Math.abs(b.minX), Math.abs(b.maxX));
+    const height = 2 * Math.max(Math.abs(b.minZ), Math.abs(b.maxZ));
+    if (id === 'floor') return { origin: { x: 0, y: 0, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 }, normal: { x: 0, y: 1, z: 0 }, length, height, bottom: -height / 2 };
+    return { origin: { x: 0, y: room.height, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, normal: { x: 0, y: -1, z: 0 }, length, height, bottom: -height / 2 };
   }
-  if (id === 'ceiling') {
-    return { origin: { x: 0, y: room.height, z: 0 }, right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 }, normal: { x: 0, y: -1, z: 0 }, length: room.width, height: room.depth, bottom: -room.depth / 2 };
-  }
-  const f = wallFrame(id, room);
+  const f = wallFrame(id, room, part);
   return { ...f, up: { x: 0, y: 1, z: 0 }, height: room.height, bottom: 0 };
+}
+
+/** The frame of the surface a poster hangs on: its wall's part, or the floor/ceiling. */
+export function objectFrame(o: { wallId: SurfaceId; part?: number }, room: RoomDimensions): SurfaceFrame {
+  return surfaceFrame(o.wallId, room, o.part ?? 0);
 }
 
 export function isFlatSurface(id: SurfaceId): id is 'floor' | 'ceiling' {

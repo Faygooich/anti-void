@@ -35,6 +35,8 @@ export class IsoCameraController {
    * selected object — so the room can be worked on without it drifting.
    */
   locked = false;
+  /** Editor only: how far the camera may pull back to see the whole room (a big room needs more than the game's limit). */
+  editorReach: number = CAMERA.maxDistance;
   private yaw = new Spring(CAMERA.defaultYaw, cameraSpring);
   private pitch = new Spring(CAMERA.defaultPitch, cameraSpring);
   private distance = new Spring(CAMERA.defaultDistance, cameraSpring);
@@ -111,8 +113,13 @@ export class IsoCameraController {
     this.fx.target = focus.x;
     this.fy.target = CAMERA.focusHeight * 0.8;
     this.fz.target = focus.z;
-    this.distance.target = clamp(this.userDistance * CAMERA.editorDistanceBoost, CAMERA.minDistance, CAMERA.maxDistance);
+    this.distance.target = clamp(this.userDistance * CAMERA.editorDistanceBoost, CAMERA.minDistance, this.maxDistance);
     this.pitch.target = clamp(this.pitch.target + 0.08, CAMERA.minPitch, CAMERA.maxPitch);
+  }
+
+  /** The farthest the camera may be now: the game's limit, further in the editor of a big room. */
+  private get maxDistance(): number {
+    return this.mode === 'editor' ? Math.max(CAMERA.maxDistance, this.editorReach) : CAMERA.maxDistance;
   }
 
   /** Frozen by the editor's lock: input and glides leave it alone. */
@@ -213,7 +220,7 @@ export class IsoCameraController {
   zoom(steps: number): void {
     if (this.frozen || this.overscrolled(steps)) return;
     const next = this.distance.target * Math.pow(CAMERA.zoomStep, steps);
-    this.distance.target = clamp(next, CAMERA.minDistance, CAMERA.maxDistance);
+    this.distance.target = clamp(next, CAMERA.minDistance, this.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
   }
 
@@ -221,7 +228,7 @@ export class IsoCameraController {
   zoomScale(scale: number): void {
     if (this.frozen) return;
     if (scale > 0 && this.overscrolled(Math.log(scale) / Math.log(CAMERA.zoomStep))) return;
-    this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, CAMERA.maxDistance);
+    this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, this.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
   }
 

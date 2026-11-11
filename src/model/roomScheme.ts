@@ -1,6 +1,7 @@
 import type { Vec2, Vec3 } from '../types/character';
 import type { RemovableSurface, RoomDimensions, SubspaceData } from '../types/subspace';
-import { surfaceFrame, surfacePoint } from './walls';
+import { objectFrame, surfacePoint } from './walls';
+import { nearestInside } from './roomShape';
 
 /**
  * Another subspace drawn light, for the editor's look at where a Blinkie lands: the room's box,
@@ -37,7 +38,7 @@ export function roomScheme(data: SubspaceData): RoomScheme {
     if (o.kind === 'wall') {
       // The ceiling and the near wall are not drawn, nor what hangs on them.
       if (o.wallId === 'ceiling' || o.wallId === 'south') continue;
-      const f = surfaceFrame(o.wallId, data.room);
+      const f = objectFrame(o, data.room);
       const c = Math.cos(o.rotation * DEG);
       const s = Math.sin(o.rotation * DEG);
       const at = (dx: number, dy: number) => surfacePoint(f, o.local.x + dx * c - dy * s, o.local.y + dx * s + dy * c, o.depthOffset);
@@ -52,9 +53,7 @@ export function roomScheme(data: SubspaceData): RoomScheme {
   return { room: { ...data.room }, spawn: { ...data.spawn }, removed: [...data.surfaces.removed], objects };
 }
 
-/** Where a custom arrival puts a Матия in that room: the point, kept inside its walls. */
+/** Where a custom arrival puts a Матия in that room: the point, kept on its floor (the nearest floor if that cell is gone). */
 export function arrivalInRoom(p: { x: number; z: number }, room: RoomDimensions): { x: number; z: number } {
-  const hw = room.width / 2;
-  const hd = room.depth / 2;
-  return { x: Math.max(-hw, Math.min(hw, p.x)), z: Math.max(-hd, Math.min(hd, p.z)) };
+  return nearestInside(room, p.x, p.z);
 }

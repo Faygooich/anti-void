@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n';
 import { groupAnchor, groupsOf } from '../../model/groups';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { manyAxis, movable, moveMembers, scaleMembers, selectionCenter, sized, sizeAxes, SNAP, turnAxes, turnMembers, turned, turnOf, type ManyTurn, type MoveAxis, type SizeAxis, type TransformMode, type TurnAxis } from '../../model/transform';
-import { surfaceFrame } from '../../model/walls';
+import { objectFrame } from '../../model/walls';
 import type { SubspaceObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
 import type { EditorMode } from './editorMode';
@@ -76,7 +76,7 @@ function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSes
   const o = t.members[0]!;
   if (mode === 'move') {
     if (!t.group && o.kind === 'wall') {
-      const f = surfaceFrame(o.wallId, game.session.client.state.subspace.room);
+      const f = objectFrame(o, game.session.client.state.subspace.room);
       const right = new THREE.Vector3(f.right.x, f.right.y, f.right.z);
       const up = new THREE.Vector3(f.up.x, f.up.y, f.up.z);
       return [
@@ -93,7 +93,7 @@ function handlesFor(mode: TransformMode, t: Target, full: boolean, game: GameSes
   }
   if (mode === 'rotate') {
     return turnAxes(o).map((turn): Handle => {
-      const tone: Tone = turn === 'yaw' || turn === 'tiltY' ? 'y' : turn === 'tiltX' ? 'x' : turn === 'tiltZ' ? 'z' : o.kind === 'wall' ? mainAxis(surfaceFrame(o.wallId, game.session.client.state.subspace.room).normal) : 'ink';
+      const tone: Tone = turn === 'yaw' || turn === 'tiltY' ? 'y' : turn === 'tiltX' ? 'x' : turn === 'tiltZ' ? 'z' : o.kind === 'wall' ? mainAxis(objectFrame(o, game.session.client.state.subspace.room).normal) : 'ink';
       return { id: `r-${turn}`, kind: 'ring', turn, tone };
     });
   }
@@ -396,7 +396,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
     if (handle.kind === 'axis') d.t0 = alongAxis(origin, handle.dir, m0.x, m0.y) ?? 0;
     if (handle.kind === 'free') {
       const first = start[0]!;
-      const normal = !tg.group && first.kind === 'wall' ? surfaceFrame(first.wallId, room).normal : { x: 0, y: 1, z: 0 };
+      const normal = !tg.group && first.kind === 'wall' ? objectFrame(first, room).normal : { x: 0, y: 1, z: 0 };
       d.plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(normal.x, normal.y, normal.z), origin);
       d.p0 = ray(m0.x, m0.y).intersectPlane(d.plane, new THREE.Vector3());
     }
@@ -442,7 +442,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
       const wall = first.kind === 'wall' && !targetOf(game)?.group;
       const axes: MoveAxis[] = wall
         ? (() => {
-            const f = surfaceFrame(first.wallId, room);
+            const f = objectFrame(first, room);
             return [mainAxis(f.right), mainAxis(f.up)];
           })()
         : ['x', 'z'];

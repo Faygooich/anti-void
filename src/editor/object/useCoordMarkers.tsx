@@ -31,6 +31,8 @@ export function PickButton(props: {
   what: PickWhat;
   /** For `what: 'surface'`: the one surface that counts. */
   surface?: SurfaceId;
+  /** With `surface` a wall: only spots on this stretch of it (a room drawn from cells may have several on one side). */
+  part?: number;
   tone: MarkerTone;
   label?: string;
   onPick(p: Placement): void;
@@ -51,7 +53,7 @@ export function PickButton(props: {
   const accept = (p: Placement): boolean => {
     if (props.what === 'any') return true;
     if (props.what === 'floor' || props.what === 'space') return p.kind === 'floor';
-    return props.surface === 'floor' ? p.kind === 'floor' : p.kind === 'wall' && p.wallId === props.surface;
+    return props.surface === 'floor' ? p.kind === 'floor' : p.kind === 'wall' && p.wallId === props.surface && (p.part ?? 0) === (props.part ?? 0);
   };
 
   const arm = () =>

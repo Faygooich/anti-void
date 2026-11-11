@@ -12,7 +12,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createNpcObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject, npcCount } from '../../model/subspace';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { SubspaceObject } from '../../types/subspace';
+import type { SubspaceObject, WallObject } from '../../types/subspace';
 import { groupsOf } from '../../model/groups';
 import { GroupForm, GroupRows, isPicked, MemberNote, MultiPanel, pickFromList, useGroupKeys } from './GroupPanel';
 import { Icon } from '../../ui/icons';
@@ -29,6 +29,7 @@ import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { LAMP_SPRITE, lampSprite } from './lampSprite';
 import { RoomAmbienceForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
+import { RoomSizePanel } from './RoomSizePanel';
 import { LogicWindow, logicWindowOpen, openLogic } from './LogicWindow';
 import { npcLogicTab, NpcLogicWindow } from './npc/NpcLogicWindow';
 import { NpcSimpleActivity } from './npc/NpcSheets';
@@ -46,6 +47,11 @@ import { HeightHandle } from './HeightHandle';
 import { TransformGizmo } from './TransformGizmo';
 import { setTransformMode, setTransformOn, transformTool } from './transformTool';
 import type { TransformMode } from '../../model/transform';
+
+/** A new poster on the stretch of wall the spot is on (a room drawn from cells may have several on one side). */
+function withPart(o: WallObject, part: number | undefined): WallObject {
+  return part ? { ...o, part } : o;
+}
 
 export type { ObjectUpdate } from './ObjectTabs';
 
@@ -75,7 +81,7 @@ export async function createObjectFromImage(game: GameSession, assets: AssetStor
   const animated = await isAnimatedGif(assets, meta.id);
   const p = at ?? game.suggestPlacement('spatial');
   const name = file.name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40) || meta.id.slice(0, 8);
-  const base: SubspaceObject = p.kind === 'wall' ? createWallObject(name, p.wallId, p.x, p.y) : createSpatialObject(name, p.x, p.z);
+  const base: SubspaceObject = p.kind === 'wall' ? withPart(createWallObject(name, p.wallId, p.x, p.y), p.part) : createSpatialObject(name, p.x, p.z);
   const sprite = { ...base.sprite, assetId: meta.id, frameWidth: info.width, frameHeight: info.height, frameCount: 1 };
   const size = { w: Number(((base.size.h * info.width) / info.height).toFixed(3)), h: base.size.h };
   const rects = await computeAutoRects(assets, sprite);
@@ -107,6 +113,11 @@ const kindIcon = (kind: SubspaceObject['kind']) => (kind === 'wall' ? 'kindWall'
 
 const TAB_LABEL: Record<ObjectTab, MessageKey> = { look: 'tabLook', place: 'tabPlace', behavior: 'tabBehavior', more: 'tabMore', npc: 'tabNpc' };
 
+/** «Комната»'s own tabs: how it looks (spawn, surfaces), its atmosphere, its size and floor plan. */
+type RoomTab = 'look' | 'air' | 'size';
+/** The one last open, kept while the page lives (the editor opens again where it was left). */
+let lastRoomTab: RoomTab = 'look';
+
 /**
  * Object editor mode: the camera has pulled back, Матия stays in the world. One panel on the
  * right with three views: the room's objects (or the room itself), a new object's kind, and the
@@ -133,6 +144,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const [npcPicking, setNpcPicking] = useState(false);
   const matias = useStore(useApp().matias);
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
+  const [roomTab, setRoomTab] = useState<RoomTab>(lastRoomTab);
   const [objTab, setObjTab] = useState<ObjectTab>('look');
   const [draft, setDraft] = useState<SubspaceObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
@@ -250,8 +262,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         ? createLampObject(t('lampObject'), p.x, p.z, { assetId: lamp, ...LAMP_SPRITE })
         : p.kind === 'wall'
         ? kind === 'window'
-          ? createWindowObject(t('windowObject'), p.wallId, p.x, p.y)
-          : createWallObject(t('newPoster'), p.wallId, p.x, p.y)
+          ? withPart(createWindowObject(t('windowObject'), p.wallId, p.x, p.y), p.part)
+          : withPart(createWallObject(t('newPoster'), p.wallId, p.x, p.y), p.part)
         : kind === 'guestbook'
           ? createGuestbookObject(t('guestbookObject'), p.x, p.z)
           : kind === 'blinkie'
@@ -654,14 +666,33 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             />
           </div>
           {view === 'room' ? (
-            <div className="stack scroll grow-scroll">
-              <SpawnSection game={game} edit={spawn} />
-              <hr className="divider" />
-              <RoomSurfacesForm game={game} assets={props.assets} />
-              <hr className="divider" />
-              <span className="h3">{t('section_ambience')}</span>
-              <RoomAmbienceForm game={game} assets={props.assets} />
-            </div>
+            <>
+              <div className="editor-tabs-row">
+                <Segmented<RoomTab>
+                  value={roomTab}
+                  onChange={(v) => {
+                    lastRoomTab = v;
+                    setRoomTab(v);
+                  }}
+                  options={[
+                    { value: 'look', label: t('roomTabLook') },
+                    { value: 'air', label: t('roomTabAir') },
+                    { value: 'size', label: t('roomTabSize') },
+                  ]}
+                />
+              </div>
+              <div className="stack scroll grow-scroll" key={roomTab}>
+                {roomTab === 'look' && (
+                  <>
+                    <SpawnSection game={game} edit={spawn} />
+                    <hr className="divider" />
+                    <RoomSurfacesForm game={game} assets={props.assets} />
+                  </>
+                )}
+                {roomTab === 'air' && <RoomAmbienceForm game={game} assets={props.assets} />}
+                {roomTab === 'size' && <RoomSizePanel game={game} />}
+              </div>
+            </>
           ) : (
             <div className="stack scroll grow-scroll">
               <div className="row-wrap">

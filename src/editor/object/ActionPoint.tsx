@@ -86,10 +86,10 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
     // A poster moves over its own surface: x along it, y up it (towards the far wall on the floor).
     const from = obj.local;
     const to = a.relative ? { x: from.x + a.x, y: from.y + a.y } : { x: a.x, y: a.y };
-    marker = { kind: 'surface', surface: obj.wallId, ...to, label: t('action_moveObject'), tone: 'object' };
+    marker = { kind: 'surface', surface: obj.wallId, part: obj.part ?? 0, ...to, label: t('action_moveObject'), tone: 'object' };
     what = 'surface';
     pick = (p) => {
-      const local = p.kind === 'floor' ? { x: p.x, y: -p.z } : p.wallId === obj.wallId ? { x: p.x, y: p.y } : null;
+      const local = p.kind === 'floor' ? { x: p.x, y: -p.z } : p.wallId === obj.wallId && (p.part ?? 0) === (obj.part ?? 0) ? { x: p.x, y: p.y } : null;
       if (!local) return null;
       return { ...a, x: round(a.relative ? local.x - from.x : local.x), y: round(a.relative ? local.y - from.y : local.y) };
     };
@@ -104,6 +104,7 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
         game={game}
         what={what}
         surface={obj.kind === 'wall' ? obj.wallId : undefined}
+        part={obj.kind === 'wall' ? (obj.part ?? 0) : undefined}
         tone={marker?.tone ?? 'ghost'}
         onPick={(p) => {
           const next = pick(p);

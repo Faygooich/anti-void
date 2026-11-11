@@ -16,7 +16,7 @@ function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
   // Generous reach: the full diagonal, whatever the anchor or rotation.
   const reach = Math.hypot(a.size.w, a.size.h) * a.scale + Math.hypot(b.size.w, b.size.h) * b.scale;
   if (a.kind === 'wall' && b.kind === 'wall') {
-    return a.wallId === b.wallId && Math.hypot(a.local.x - b.local.x, a.local.y - b.local.y) < reach / 2;
+    return a.wallId === b.wallId && (a.part ?? 0) === (b.part ?? 0) && Math.hypot(a.local.x - b.local.x, a.local.y - b.local.y) < reach / 2;
   }
   if (a.kind !== 'wall' && b.kind !== 'wall') {
     return Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z) < reach;
@@ -142,8 +142,8 @@ export class ObjectLayer {
   private removing = new Set<AnyView>();
 
   /** `wallOpacity` tells how visible each surface is: posters fade together with their surface. */
-  update(dt: number, camera: THREE.Camera, wallOpacity: (wall: SurfaceId) => number): void {
-    const fadeOf = (v: AnyView) => (v instanceof WallObjectView ? wallOpacity(v.wallId) : 1);
+  update(dt: number, camera: THREE.Camera, wallOpacity: (wall: SurfaceId, part: number) => number): void {
+    const fadeOf = (v: AnyView) => (v instanceof WallObjectView ? wallOpacity(v.wallId, v.part) : 1);
     for (const v of this.views.values()) v.update(dt, camera, fadeOf(v));
     for (const v of this.removing) {
       v.update(dt, camera, fadeOf(v));
@@ -152,8 +152,8 @@ export class ObjectLayer {
   }
 
   /** The pictures hung on a surface, with that surface (the camera's fader treats them as part of it). */
-  *hanging(): Iterable<{ mesh: THREE.Object3D; surface: SurfaceId }> {
-    for (const v of this.views.values()) if (v instanceof WallObjectView && v.data.visible) yield { mesh: v.mesh, surface: v.wallId };
+  *hanging(): Iterable<{ mesh: THREE.Object3D; surface: SurfaceId; part: number }> {
+    for (const v of this.views.values()) if (v instanceof WallObjectView && v.data.visible) yield { mesh: v.mesh, surface: v.wallId, part: v.part };
   }
 
   /** Every view in the scene, fading-out ones included — depth-sorted with the Матии each frame. */

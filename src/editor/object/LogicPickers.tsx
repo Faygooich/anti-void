@@ -55,7 +55,7 @@ export function tagNames(objects: readonly SubspaceObject[]): string[] {
 
 /** A ring where an object is: on the floor under a standing one, on its surface for a poster. */
 export function objectMarker(o: SubspaceObject, label: string, tone: CoordMarker['tone'] = 'object'): CoordMarker {
-  if (o.kind === 'wall') return { kind: 'surface', surface: o.wallId, x: o.local.x, y: o.local.y, label, tone };
+  if (o.kind === 'wall') return { kind: 'surface', surface: o.wallId, part: o.part ?? 0, x: o.local.x, y: o.local.y, label, tone };
   return o.position.y > 0.05 ? { kind: 'space', x: o.position.x, y: o.position.y, z: o.position.z, label, tone } : { kind: 'floor', x: o.position.x, z: o.position.z, label, tone };
 }
 

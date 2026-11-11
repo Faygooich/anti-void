@@ -207,8 +207,14 @@ export interface WallObject extends SubspaceObjectBase {
   /** The surface it is on (despite the name, the floor and the ceiling too). */
   wallId: SurfaceId;
   /**
+   * Which part of its wall, counted from the left as seen from inside (a room drawn from cells may
+   * have several stretches of wall facing the same way). Absent = the first; the floor and the
+   * ceiling have none.
+   */
+  part?: number;
+  /**
    * Position of the object's centre on its surface, metres (see `surfaceFrame`). On a wall: x from
-   * the wall's centre, y from the floor. On the floor or ceiling: x to the right, y towards the far
+   * the centre of its part, y from the floor. On the floor or ceiling: x to the right, y towards the far
    * (north) wall, both from the room's centre.
    */
   local: Vec2;
@@ -309,6 +315,12 @@ export interface RoomDimensions {
   width: number;
   depth: number;
   height: number;
+  /**
+   * The floor plan on the 12×12 grid of 6 m cells (see `model/roomShape.ts`): 12 rows from north to
+   * south, bit c = column c from the west. `width`/`depth` are then its bounding box. Absent in older
+   * rooms: a 12 × 12 one is the four middle cells, any other is its own rectangle round the origin.
+   */
+  cells?: number[];
 }
 
 /** A background track: an uploaded file (content-addressed asset) or a direct audio URL. */

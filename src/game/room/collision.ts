@@ -1,3 +1,4 @@
+import { shapeOf, type RoomShape } from '../../model/roomShape';
 import type { RoomDimensions } from '../../types/subspace';
 
 /**
@@ -142,17 +143,22 @@ export function moveWithCollision(
 ): MoveResult {
   const touched = new Set<string>();
   const free = opts.free;
-  const hw = free === undefined ? room.width / 2 - radius : free;
-  const hd = free === undefined ? room.depth / 2 - radius : free;
-  const solid = boxes.filter((b) => blocks(b, body));
+  const box = shapeOf(room).box;
+  const loX = free === undefined ? box.minX + radius : -free;
+  const hiX = free === undefined ? box.maxX - radius : free;
+  const loZ = free === undefined ? box.minZ + radius : -free;
+  const hiZ = free === undefined ? box.maxZ - radius : free;
+  // Walls inside the bounding box (a room drawn from cells that is no rectangle) count as walls too:
+  // pushed out of first in each round, so a solid still wins over them as over the outer walls.
+  const solid = [...(free === undefined ? innerWalls(room) : []), ...boxes.filter((b) => blocks(b, body))];
 
   const steps = Math.min(32, Math.max(1, Math.ceil(Math.hypot(dx, dz) / (radius * 0.5))));
   let px = x;
   let pz = z;
   let pushed = false;
   for (let i = 0; i < steps; i++) {
-    px = Math.min(hw, Math.max(-hw, px + dx / steps));
-    pz = Math.min(hd, Math.max(-hd, pz + dz / steps));
+    px = Math.min(hiX, Math.max(loX, px + dx / steps));
+    pz = Math.min(hiZ, Math.max(loZ, pz + dz / steps));
     for (let round = 0; round < 6; round++) {
       pushed = false;
       for (const b of solid) {
@@ -166,8 +172,33 @@ export function moveWithCollision(
       if (!pushed) break;
     }
   }
-  const held = Math.abs(px) > hw + 1e-4 || Math.abs(pz) > hd + 1e-4;
+  const held = px < loX - 1e-4 || px > hiX + 1e-4 || pz < loZ - 1e-4 || pz > hiZ + 1e-4;
   return { x: px, z: pz, touched: [...touched], stuck: pushed || (held && free === undefined) };
+}
+
+/** How thick the walls inside a room's bounding box are as solids, metres (always less than a cell). */
+const INNER_WALL = 2;
+const innerCache = new WeakMap<RoomShape, Aabb[]>();
+
+/**
+ * The walls of a room drawn from cells that stand inside its bounding box — the sides of a cut-out
+ * corner, of a hole — as endless solids just outside each stretch (the box's own sides are the
+ * clamp, as in any room). Endless both ways: no jumping over them, ceiling or not. Each stretch is
+ * one solid however many cells long, so nothing catches on the seams between cells.
+ */
+export function innerWalls(room: RoomDimensions): Aabb[] {
+  const shape = shapeOf(room);
+  let out = innerCache.get(shape);
+  if (out) return out;
+  out = [];
+  const { box } = shape;
+  const t = INNER_WALL;
+  for (const p of shape.parts.north) if (p.line > box.minZ) out.push({ minX: p.from, maxX: p.to, minZ: p.line - t, maxZ: p.line });
+  for (const p of shape.parts.south) if (p.line < box.maxZ) out.push({ minX: p.from, maxX: p.to, minZ: p.line, maxZ: p.line + t });
+  for (const p of shape.parts.west) if (p.line > box.minX) out.push({ minX: p.line - t, maxX: p.line, minZ: p.from, maxZ: p.to });
+  for (const p of shape.parts.east) if (p.line < box.maxX) out.push({ minX: p.line, maxX: p.line + t, minZ: p.from, maxZ: p.to });
+  innerCache.set(shape, out);
+  return out;
 }
 
 /**

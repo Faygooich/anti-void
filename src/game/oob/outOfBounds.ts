@@ -1,4 +1,5 @@
 import { OOB } from '../../config/oob';
+import { distanceToShape, shapeOf } from '../../model/roomShape';
 import type { RoomDimensions } from '../../types/subspace';
 
 /** What being out in the void does to the picture and the sound, all derived from where the Матия stands. */
@@ -24,11 +25,19 @@ export interface OobLevel {
 
 export const NO_OOB: OobLevel = { distance: 0, dark: 0, fogClear: 0, fogSoft: 1, roomLight: 1, saturation: 1, music: 1, warp: 0, frenzy: 0 };
 
-/** Distance from a point to the room's rectangle on the floor: 0 inside it, to the nearest edge or corner outside. */
+/**
+ * Distance from a point to the room's floor: 0 anywhere on it (every cell of a room drawn from cells
+ * is the room, however far from the old 12 × 12 m), to the nearest edge or corner outside — a
+ * cut-out corner of an L is outside like any other void.
+ */
 export function distanceOutside(x: number, z: number, room: RoomDimensions): number {
-  const dx = Math.max(Math.abs(x) - room.width / 2, 0);
-  const dz = Math.max(Math.abs(z) - room.depth / 2, 0);
-  return Math.hypot(dx, dz);
+  return distanceToShape(room, x, z);
+}
+
+/** Distance to the room's bounding rectangle (0 inside it). */
+function distanceToBox(x: number, z: number, room: RoomDimensions): number {
+  const b = shapeOf(room).box;
+  return Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minZ - z, 0, z - b.maxZ));
 }
 
 /** The value of a table of [distance, value] rows at `d`. */
@@ -62,18 +71,21 @@ export function oobLevel(x: number, z: number, room: RoomDimensions): OobLevel {
 }
 
 /**
- * The nearest point at least `r` metres from the room's rectangle, or null when (x, z) already is: what keeps
- * a Матия behind the invisible wall past the point of no return. The wall runs at `r` along each side and
- * rounds each corner.
+ * The nearest point at least `r` metres from the room's bounding rectangle, or null when (x, z) already is:
+ * what keeps a Матия behind the invisible wall past the point of no return. The wall runs at `r` along each
+ * side and rounds each corner (that far out the cut-out corners of a room's plan make no difference).
  */
 export function keepOut(x: number, z: number, room: RoomDimensions, r: number): { x: number; z: number } | null {
-  if (distanceOutside(x, z, room) >= r) return null;
-  const hw = room.width / 2;
-  const hd = room.depth / 2;
-  const ax = Math.abs(x);
-  const az = Math.abs(z);
-  const sx = x < 0 ? -1 : 1;
-  const sz = z < 0 ? -1 : 1;
+  if (distanceToBox(x, z, room) >= r) return null;
+  const b = shapeOf(room).box;
+  const cx = (b.minX + b.maxX) / 2;
+  const cz = (b.minZ + b.maxZ) / 2;
+  const hw = (b.maxX - b.minX) / 2;
+  const hd = (b.maxZ - b.minZ) / 2;
+  const ax = Math.abs(x - cx);
+  const az = Math.abs(z - cz);
+  const sx = x - cx < 0 ? -1 : 1;
+  const sz = z - cz < 0 ? -1 : 1;
   const options: { x: number; z: number }[] = [];
   if (ax <= hw) options.push({ x: ax, z: hd + r });
   if (az <= hd) options.push({ x: hw + r, z: az });
@@ -84,5 +96,5 @@ export function keepOut(x: number, z: number, room: RoomDimensions, r: number): 
     options.push({ x: hw + (dx / len) * r, z: hd + (dz / len) * r });
   }
   const best = options.reduce((a, b) => (Math.hypot(b.x - ax, b.z - az) < Math.hypot(a.x - ax, a.z - az) ? b : a));
-  return { x: best.x * sx, z: best.z * sz };
+  return { x: cx + best.x * sx, z: cz + best.z * sz };
 }

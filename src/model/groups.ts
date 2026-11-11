@@ -1,9 +1,10 @@
 import type { Vec3 } from '../types/character';
-import type { ObjectGroup, RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { ObjectGroup, RoomDimensions, SubspaceObject, WallId } from '../types/subspace';
 import { newId } from '../utils/random';
 import { LIMITS } from './schemas';
 import { duplicateObject } from './subspace';
-import { isFlatSurface, surfaceFrame, surfaceLocal, surfacePoint } from './walls';
+import { HALF, partCount, shapeOf } from './roomShape';
+import { isFlatSurface, objectFrame, surfaceLocal, surfacePoint } from './walls';
 
 /** A group as the editor shows it: its mark and its members, in the room's object order. */
 export interface GroupInfo extends ObjectGroup {
@@ -56,7 +57,7 @@ export function ungrouped(o: SubspaceObject): SubspaceObject {
 /** Where an object stands in the world: a standing one's foot, a poster's middle. */
 export function worldPointOf(o: SubspaceObject, room: RoomDimensions): Vec3 {
   if (o.kind !== 'wall') return { ...o.position };
-  return surfacePoint(surfaceFrame(o.wallId, room), o.local.x, o.local.y);
+  return surfacePoint(objectFrame(o, room), o.local.x, o.local.y);
 }
 
 /** The group's spot for the X/Y/Z fields: the middle of its members' spread, at its lowest point. */
@@ -77,18 +78,24 @@ function coordLimits(o: SubspaceObject, room: RoomDimensions): { coef: Record<Ax
   const W = LIMITS.worldCoord;
   const free = !!o.unbounded;
   const lim = (min: number, max: number) => (free ? { min: -W, max: W } : { min, max });
+  const b = shapeOf(room).box;
   if (o.kind !== 'wall') {
     return [
-      { coef: { x: 1, y: 0, z: 0 }, cur: o.position.x, ...lim(-room.width / 2, room.width / 2) },
+      { coef: { x: 1, y: 0, z: 0 }, cur: o.position.x, ...lim(b.minX, b.maxX) },
       { coef: { x: 0, y: 1, z: 0 }, cur: o.position.y, ...lim(0, room.height) },
-      { coef: { x: 0, y: 0, z: 1 }, cur: o.position.z, ...lim(-room.depth / 2, room.depth / 2) },
+      { coef: { x: 0, y: 0, z: 1 }, cur: o.position.z, ...lim(b.minZ, b.maxZ) },
     ];
   }
-  const f = surfaceFrame(o.wallId, room);
+  const f = objectFrame(o, room);
   const flat = isFlatSurface(o.wallId);
+  // Floor: local y runs north (-z); ceiling: south (+z) — see `surfaceFrame`.
+  const flatY = o.wallId === 'floor' ? lim(-b.maxZ, -b.minZ) : lim(b.minZ, b.maxZ);
+  // Along a wall the length is not checked, as before — except on a side with several parts, where
+  // past its own part a poster would hang in the air.
+  const along = flat ? lim(b.minX, b.maxX) : partCount(room, o.wallId as WallId) > 1 ? lim(-f.length / 2, f.length / 2) : lim(-HALF, HALF);
   return [
-    { coef: f.right, cur: o.local.x, ...(flat ? lim(-room.width / 2, room.width / 2) : lim(-30, 30)) },
-    { coef: f.up, cur: o.local.y, ...(flat ? lim(-room.depth / 2, room.depth / 2) : lim(0, room.height)) },
+    { coef: f.right, cur: o.local.x, ...along },
+    { coef: f.up, cur: o.local.y, ...(flat ? flatY : lim(0, room.height)) },
   ];
 }
 
@@ -127,7 +134,7 @@ export function shiftMembers(members: readonly SubspaceObject[], shift: Vec3, ro
   const d = clampShift(members, shift, room);
   return members.map((o) => {
     if (o.kind !== 'wall') return { ...o, position: { x: tidy(o.position.x + d.x), y: tidy(o.position.y + d.y), z: tidy(o.position.z + d.z) } };
-    const f = surfaceFrame(o.wallId, room);
+    const f = objectFrame(o, room);
     const p = surfacePoint(f, o.local.x, o.local.y);
     const l = surfaceLocal(f, { x: p.x + d.x, y: p.y + d.y, z: p.z + d.z });
     return { ...o, local: { x: tidy(l.x), y: tidy(l.y) } };

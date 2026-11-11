@@ -5,11 +5,11 @@ export const ROOM_DEFAULTS = {
   height: 4.5,
 } as const;
 
+/** What the editor's «Размер» lets a room's height be (the grid itself is in `model/roomShape.ts`). */
 export const ROOM_LIMITS = {
-  minSize: 6,
-  maxSize: 30,
   minHeight: 3,
-  maxHeight: 10,
+  maxHeight: 20,
+  heightStep: 0.5,
 } as const;
 
 /** Floor, wall and ceiling pictures. Tiling is free for the GPU; only the picture's size costs. */
@@ -71,6 +71,13 @@ export const CAMERA = {
   minDistance: 6,
   maxDistance: 28,
   editorDistanceBoost: 1.35,
+  /**
+   * In the editor the camera may pull back this many times the room's size — its longer side and its
+   * height together, hypot(side, height) — never less than `maxDistance`, up to `editorMaxDistance`.
+   * GameSession.fitEditorCamera pushes the far plane out as far as that needs.
+   */
+  editorReachPerMetre: 3,
+  editorMaxDistance: 260,
   /** Follow target height above Матия's feet. */
   focusHeight: 1,
   dragYawSpeed: 0.006,
@@ -103,4 +110,6 @@ export const OCCLUSION = {
   fadedOpacity: 0.08,
   /** Vertical sample points on Матия (relative to feet) that must stay visible. */
   samples: [0.15, 0.9, 1.7],
+  /** Across the figure, metres from its middle to the camera's right (scaled with her height): rays to her sides as well. */
+  sides: [-0.3, 0, 0.3],
 } as const;

@@ -792,6 +792,58 @@
 .editor-tabs-row .segmented > button {
   flex: 1;
 }
+/* «Комната» → «Размер»: the 12 × 12 grid of cells, drawn with the pen; the room's cells are ink. */
+.room-size-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.room-size-grid {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  align-self: center;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+.room-size-line {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 0.8;
+}
+.room-size-frame {
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.room-size-cell {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
+}
+/* Being added by a drag: a grey wash of the same ink. */
+.room-size-cell.adding {
+  fill-opacity: 0.22;
+  stroke-opacity: 0.35;
+}
+/* Being taken away: pale ink, crossed out. */
+.room-size-cell.erasing {
+  fill-opacity: 0.25;
+  stroke-opacity: 0.4;
+}
+.room-size-cross {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.room-size-warn {
+  color: var(--error-ink);
+}
 .editor-view-foot {
   padding-top: 8px;
   border-top: 1px solid var(--line);

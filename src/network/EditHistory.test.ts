@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SharedSubspaceState } from '../core/SharedSubspaceState';
 import { createEmptySubspace, createSpatialObject } from '../model/subspace';
-import type { SubspaceObject } from '../types/subspace';
+import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import { adaptToRoom, DEFAULT_CELLS, roomFromCells, withCell } from '../model/roomShape';
 import { EditHistory } from './EditHistory';
 
 /** A room whose authority answers at once: the replica is what was sent. */
@@ -14,6 +15,13 @@ function room() {
     setSurfaces: () => {},
     setSpawn: (spawn: { x: number; y: number }) => state.commit({ op: 'spawnSet', spawn }),
     setAmbience: () => {},
+    // As the authority does: the room, then what it moved.
+    updateRoom: (r: RoomDimensions) => {
+      const moved = adaptToRoom(state.subspace.objects, state.subspace.spawn, state.subspace.room, r);
+      state.commit({ op: 'roomUpdate', name: state.subspace.name, room: r });
+      for (const object of moved.objects) state.commit({ op: 'objectUpdate', object });
+      if (moved.spawn) state.commit({ op: 'spawnSet', spawn: moved.spawn });
+    },
   };
   const history = new EditHistory(state, sender);
   // The client's senders: record, then send.
@@ -21,6 +29,17 @@ function room() {
     create: (o: SubspaceObject) => (history.objectCreated(o), sender.createObject(o)),
     update: (o: SubspaceObject) => (history.objectUpdated(o), sender.updateObject(o)),
     remove: (id: string) => (history.objectDeleted(id), sender.deleteObject(id)),
+    // RoomClient.reshapeRoom: the moves go into the step before the room.
+    reshape: (r: RoomDimensions) => {
+      const s = state.subspace;
+      const moved = adaptToRoom(s.objects, s.spawn, s.room, r);
+      history.together(() => {
+        for (const o of moved.objects) history.objectUpdated(o);
+        if (moved.spawn) history.spawnSet(moved.spawn);
+        history.roomSet(r);
+      });
+      sender.updateRoom(r);
+    },
   };
   return { state, history, client };
 }
@@ -126,5 +145,30 @@ describe('EditHistory', () => {
     expect(back?.exists).toBe(true);
     history.redo();
     expect(state.subspace.objects).toHaveLength(0);
+  });
+});
+
+describe('undoing a new floor plan', () => {
+  it('puts back the plan and everything it moved in one step, and redoes it', () => {
+    const { state, history, client } = room();
+    // Grown east by a column of two cells (x 6..12), a chair stands out there.
+    let big = [...DEFAULT_CELLS];
+    big = withCell(withCell(big, 7, 5, true), 7, 6, true);
+    client.reshape(roomFromCells(big, 4.5));
+    const chair = createSpatialObject('chair', 10, 2);
+    client.create(chair);
+    client.update(moved(chair, 9));
+    // Back to the usual room: the chair comes in.
+    client.reshape(roomFromCells(DEFAULT_CELLS, 3));
+    expect(state.subspace.room.width).toBe(12);
+    expect(state.subspace.room.height).toBe(3);
+    expect(xOf(state, chair.id)).toBeCloseTo(6 - 0.4);
+    history.undo();
+    expect(state.subspace.room.width).toBe(18);
+    expect(state.subspace.room.height).toBe(4.5);
+    expect(xOf(state, chair.id)).toBe(9);
+    history.redo();
+    expect(state.subspace.room.width).toBe(12);
+    expect(xOf(state, chair.id)).toBeCloseTo(6 - 0.4);
   });
 });

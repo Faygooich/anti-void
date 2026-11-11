@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { surfaceFrame, surfacePoint } from '../../model/walls';
+import { objectFrame, surfacePoint } from '../../model/walls';
 import type { RoomDimensions, WallObject } from '../../types/subspace';
 import type { TextureCache } from '../rendering/TextureCache';
 import { LAYER_GAP, ObjectView } from './ObjectView';
@@ -20,6 +20,11 @@ export class WallObjectView extends ObjectView<WallObject> {
   ) {
     super(textures, object);
     this.init();
+    // A poster is there only on the room's side of its surface: from behind (out past the wall, or
+    // from above a ceiling) it is not drawn at all, nor through a faded wall mirrored.
+    this.mesh.traverse((m) => {
+      if (m instanceof THREE.Mesh && m.geometry === this.mesh.geometry) (m.material as THREE.Material).side = THREE.FrontSide;
+    });
   }
 
   setRoom(room: RoomDimensions): void {
@@ -31,20 +36,25 @@ export class WallObjectView extends ObjectView<WallObject> {
     return this.object.wallId;
   }
 
+  /** The part of its wall it hangs on (0 on the floor and the ceiling). */
+  get part(): number {
+    return this.object.part ?? 0;
+  }
+
   /** The quad hangs from its pivot, so turning it turns around that point. */
   protected anchor(): { x: number; y: number } {
     return this.object.pivot ?? CENTRE;
   }
 
   protected placementKey(o: WallObject): string {
-    return `${o.wallId}|${o.local.x}|${o.local.y}|${o.depthOffset}`;
+    return `${o.wallId}|${o.part ?? 0}|${o.local.x}|${o.local.y}|${o.depthOffset}`;
   }
 
   protected layout(): void {
     const o = this.object;
     const pv = this.anchor();
     this.setAnchor(pv.x, pv.y);
-    const f = surfaceFrame(o.wallId, this.room);
+    const f = objectFrame(o, this.room);
     // On the surface (plus the chosen offset): the depth bias keeps it from z-fighting with the
     // surface, and a hair per poster under it keeps overlaps in order.
     const p = surfacePoint(f, o.local.x, o.local.y, o.depthOffset + this.layer * LAYER_GAP);
@@ -59,7 +69,7 @@ export class WallObjectView extends ObjectView<WallObject> {
   }
 
   protected frameUpdate(dt: number, _camera: THREE.Camera): void {
-    const n = surfaceFrame(this.object.wallId, this.room).normal;
+    const n = objectFrame(this.object, this.room).normal;
     // While appearing, the poster drifts in along the surface normal and settles on it.
     const drift = (1 - Math.min(1, this.appear.value)) * FLOAT_IN_DISTANCE;
     // Leaning out of the surface around the pivot (the wall's own horizontal and vertical), then the turn in the picture's plane.

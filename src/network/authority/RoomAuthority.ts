@@ -13,6 +13,7 @@ import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, typ
 import { chatMatches, inZone } from '../../interaction/triggers';
 import { pathAt, pathDuration } from '../../model/path';
 import { buildNavGrid, type NavGrid } from '../../model/navgrid';
+import { adaptToRoom, checkedRoom, nearestInside, randomInside, shapeOf } from '../../model/roomShape';
 import { stepNpc, type BrainEvent, type BrainWorld } from '../../interaction/npcBrain';
 import { blockedAhead, BLOCKER_RADIUS, NPC_PATIENCE, paused, rerouted, resumed, stillClear } from '../../model/npcTraffic';
 import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
@@ -598,9 +599,8 @@ export class RoomAuthority {
       case 'SPAWN': {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         // Never outside the room: nobody should come in through a wall.
-        const { width, depth } = this.state.subspace.room;
-        const clamp = (v: number, half: number) => Math.min(half, Math.max(-half, v));
-        this.commit({ op: 'spawnSet', spawn: { x: clamp(msg.spawn.x, width / 2), y: clamp(msg.spawn.y, depth / 2) } });
+        const p = nearestInside(this.state.subspace.room, msg.spawn.x, msg.spawn.y);
+        this.commit({ op: 'spawnSet', spawn: { x: p.x, y: p.z } });
         break;
       }
       case 'AMBIENCE':
@@ -997,13 +997,13 @@ export class RoomAuthority {
    * room, a step in from the walls, at a random height.
    */
   cereteelVisit(): void {
-    const { width, depth } = this.state.subspace.room;
-    const at = (size: number) => (Math.random() - 0.5) * Math.max(0, size - 1);
+    // Anywhere on the floor (every cell of a room drawn from cells, by its area), half a metre in from the walls.
+    const at = randomInside(this.state.subspace.room, 0.5);
     this.hooks.log?.('Церетэл drops in');
     const id = Math.random().toString(36).slice(2, 12);
     // He is in the room about 8 s (cereteelDropIn); a click a little after still counts.
     this.visit = { id, until: Date.now() + CERETEEL_CATCH_MS, caught: new Set() };
-    this.broadcast({ type: 'CERETEEL_VISIT', id, x: at(width), z: at(depth), lift: Math.random() });
+    this.broadcast({ type: 'CERETEEL_VISIT', id, x: at.x, z: at.z, lift: Math.random() });
   }
 
   /** Someone inside by @username (for /goto and /pull). */
@@ -1459,7 +1459,8 @@ export class RoomAuthority {
     const dt = Math.min(0.25, Math.max(0, (now - (this.lastTick || now)) / 1000));
     this.lastTick = now;
     if (dt <= 0) return;
-    const { width, depth } = this.state.subspace.room;
+    const room = this.state.subspace.room;
+    const box = shapeOf(room).box;
     const bodies = [...this.players.values()].filter((s) => s.state && !s.hidden).map((s) => s.state!);
     for (const o of this.state.subspace.objects) {
       if (o.kind !== 'spatial' || !o.push || o.path) continue;
@@ -1492,16 +1493,20 @@ export class RoomAuthority {
       }
       let x = o.position.x + v.vx * dt;
       let z = o.position.z + v.vz * dt;
-      const hw = width / 2 - r;
-      const hd = depth / 2 - r;
-      if (Math.abs(x) > hw) {
-        x = Math.sign(x) * hw;
+      if (x < box.minX + r || x > box.maxX - r) {
+        x = Math.min(box.maxX - r, Math.max(box.minX + r, x));
         v.vx = -v.vx * PUSH_BOUNCE;
       }
-      if (Math.abs(z) > hd) {
-        z = Math.sign(z) * hd;
+      if (z < box.minZ + r || z > box.maxZ - r) {
+        z = Math.min(box.maxZ - r, Math.max(box.minZ + r, z));
         v.vz = -v.vz * PUSH_BOUNCE;
       }
+      // The walls of a cut-out corner or a hole bounce it back too.
+      const inside = nearestInside(room, x, z, r);
+      if (inside.x !== x) v.vx = -v.vx * PUSH_BOUNCE;
+      if (inside.z !== z) v.vz = -v.vz * PUSH_BOUNCE;
+      x = inside.x;
+      z = inside.z;
       if (!heavy) {
         const f = Math.exp(-PUSH_FRICTION * dt);
         v.vx *= f;
@@ -1684,9 +1689,18 @@ export class RoomAuthority {
       case 'OBJECT_MOVE':
         op = { op: 'objectMove', id: msg.id, index: msg.index };
         break;
-      case 'ROOM_UPDATE':
-        op = { op: 'roomUpdate', name: msg.name, room: msg.room };
-        break;
+      case 'ROOM_UPDATE': {
+        // A floor plan must be one piece; its width and depth are worked out from the cells, whatever was sent.
+        const room = checkedRoom(msg.room);
+        if (!room) return this.error(session, 'invalid');
+        const s = this.state.subspace;
+        // What stood on cells that are gone moves to the nearest floor that stays, posters follow their side.
+        const moved = adaptToRoom(s.objects, s.spawn, s.room, room);
+        this.commit({ op: 'roomUpdate', name: msg.name, room });
+        for (const object of moved.objects) this.commit({ op: 'objectUpdate', object });
+        if (moved.spawn) this.commit({ op: 'spawnSet', spawn: moved.spawn });
+        return;
+      }
     }
     this.commit(op);
   }

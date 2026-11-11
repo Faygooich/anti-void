@@ -3,7 +3,8 @@ import type { RoomDimensions, SubspaceObject } from '../types/subspace';
 import * as THREE from 'three';
 import type { InteractionRule } from '../types/interaction';
 import { groupAnchor, shiftMembers, worldPointOf } from './groups';
-import { surfaceFrame, surfaceLocal } from './walls';
+import { objectFrame, surfaceLocal } from './walls';
+import { nearestInside } from './roomShape';
 
 /**
  * The «Трансформация» tool's arithmetic: an object (or a group's members) moved, turned or resized
@@ -130,13 +131,15 @@ const RAD = Math.PI / 180;
 /** A spot kept inside the room, as the object's form keeps it (an object let out of the room goes anywhere). */
 function keptIn(o: SubspaceObject, p: Vec3, room: RoomDimensions): Vec3 {
   if (o.unbounded) return p;
-  return { x: tidy(within(p.x, -room.width / 2, room.width / 2)), y: tidy(within(p.y, 0, room.height)), z: tidy(within(p.z, -room.depth / 2, room.depth / 2)) };
+  // On the floor plan: a room drawn from cells keeps it off its cut-out corners too.
+  const q = nearestInside(room, p.x, p.z);
+  return { x: tidy(q.x), y: tidy(within(p.y, 0, room.height)), z: tidy(q.z) };
 }
 
 /** A wall object stays on its surface: only the part of the new spot along the surface counts. */
 function slid(o: SubspaceObject, p: Vec3, room: RoomDimensions): SubspaceObject {
   if (o.kind !== 'wall') return { ...o, position: keptIn(o, p, room) };
-  const l = surfaceLocal(surfaceFrame(o.wallId, room), p);
+  const l = surfaceLocal(objectFrame(o, room), p);
   return { ...o, local: { x: tidy(l.x), y: tidy(l.y) } };
 }
 

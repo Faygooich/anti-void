@@ -1,6 +1,6 @@
 import type { SharedSubspaceState } from '../core/SharedSubspaceState';
 import type { Vec2 } from '../types/character';
-import type { RoomAmbience, RoomSurfaces, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 
 /** Edits of one thing closer together than this are one step (a slider drag, a typed word). */
@@ -14,7 +14,9 @@ type Step =
   | { kind: 'object'; id: string; before: SubspaceObject | null; after: SubspaceObject | null; at: number }
   | { kind: 'surfaces'; before: RoomSurfaces; after: RoomSurfaces; at: number }
   | { kind: 'spawn'; before: Vec2; after: Vec2; at: number }
-  | { kind: 'ambience'; before: RoomAmbience; after: RoomAmbience; at: number };
+  | { kind: 'ambience'; before: RoomAmbience; after: RoomAmbience; at: number }
+  /** The room's size and floor plan (its name goes along, as the message carries it). */
+  | { kind: 'room'; before: RoomDimensions; after: RoomDimensions; at: number };
 
 /** How a step reaches the authority again (the client's own senders, without recording). */
 export interface EditSender {
@@ -24,6 +26,7 @@ export interface EditSender {
   setSurfaces(s: RoomSurfaces): void;
   setSpawn(s: Vec2): void;
   setAmbience(a: RoomAmbience): void;
+  updateRoom(room: RoomDimensions): void;
 }
 
 export type Replayed = { objectId: string | null; exists: boolean };
@@ -81,6 +84,10 @@ export class EditHistory {
     this.push({ kind: 'ambience', before: clone(this.state.subspace.ambience), after: structuredClone(a), at: Date.now() });
   }
 
+  roomSet(r: RoomDimensions): void {
+    this.push({ kind: 'room', before: clone(this.state.subspace.room), after: structuredClone(r), at: Date.now() });
+  }
+
   /** Records everything `fn` edits as one step, so one Ctrl+Z takes it all back. */
   together(fn: () => void): void {
     if (this.batch) return fn();
@@ -125,6 +132,8 @@ export class EditHistory {
       this.replaying = false;
     }
     this.publish();
+    // A new floor plan and what it moved: the editor stays where it is (on «Размер»), no object is picked.
+    if (step.kind === 'many' && step.steps.some((s) => s.kind === 'room')) return { objectId: null, exists: false };
     const first = step.kind === 'many' ? step.steps.find((s) => s.kind === 'object') : step;
     return first?.kind === 'object' ? { objectId: first.id, exists: first[side] !== null } : { objectId: null, exists: false };
   }
@@ -152,6 +161,8 @@ export class EditHistory {
         return this.sender.setSpawn(step[side]);
       case 'ambience':
         return this.sender.setAmbience(step[side]);
+      case 'room':
+        return this.sender.updateRoom(step[side]);
     }
   }
 

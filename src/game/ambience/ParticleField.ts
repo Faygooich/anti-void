@@ -3,6 +3,8 @@ import type { AmbienceParticles, ParticleKind, RoomDimensions } from '../../type
 import { graphicsPref, PARTICLE_SHARE } from '../graphics';
 import { AMBIENCE_FRAGMENT_PARS, ambienceUniforms } from './lightingChunk';
 import { SOFT_PARTICLE_PARS, softDepth } from './softParticles';
+import { shapeOf } from '../../model/roomShape';
+import { ROOM_MASK_GLSL, roomMask } from '../room/roomMask';
 
 /** Most particles at full density: a lot less on phones. */
 export const PARTICLE_CAP = { desktop: 1500, touch: 500 } as const;
@@ -50,6 +52,7 @@ export function particleColor(p: AmbienceParticles): string {
 }
 
 const VERTEX = /* glsl */ `
+${ROOM_MASK_GLSL}
 uniform float uTime;
 uniform vec3 uBoxMin;
 uniform vec3 uBoxSize;
@@ -76,6 +79,12 @@ void main() {
   // A particle with a life (a bubble) grows a touch just before it pops.
   vLife = uLifeRate > 0.0 ? fract(uTime * uLifeRate * (0.7 + 0.6 * seed.y) + seed.z) : 0.5;
   float grow = 1.0 + 0.18 * smoothstep(0.9, 1.0, vLife);
+  // Over the cut-out corners of a room drawn from cells there is no room: nothing floats there.
+  if (!avOnFloor(p.xz)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
   vec4 mv = viewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   gl_PointSize = uSize * (0.55 + 0.9 * seed.x) * grow * uScale / max(0.1, -mv.z);
@@ -200,6 +209,7 @@ export class ParticleField {
       uniforms: {
         ...ambienceUniforms,
         ...softDepth,
+        ...roomMask,
         uTime: { value: 0 },
         uBoxMin: { value: new THREE.Vector3() },
         uBoxSize: { value: new THREE.Vector3(1, 1, 1) },
@@ -263,11 +273,13 @@ export class ParticleField {
     const ceiling = KINDS[this.kind].ceiling;
     const floor = ceiling === null ? 0 : 0.15;
     const top = ceiling === null ? room.height : Math.min(room.height, ceiling);
-    (u.uBoxMin!.value as THREE.Vector3).set(-room.width / 2, floor, -room.depth / 2);
-    (u.uBoxSize!.value as THREE.Vector3).set(room.width, top - floor, room.depth);
+    const box = shapeOf(room).box;
+    (u.uBoxMin!.value as THREE.Vector3).set(box.minX, floor, box.minZ);
+    (u.uBoxSize!.value as THREE.Vector3).set(box.maxX - box.minX, top - floor, box.maxZ - box.minZ);
     u.uScale!.value = pixelScale;
     u.uOpacity!.value = this.opacity;
-    const volume = room.width * (top - floor) * room.depth;
+    // The whole box: those over cut-out corners are drawn too, only hidden, so the room keeps its thickness of them.
+    const volume = (box.maxX - box.minX) * (top - floor) * (box.maxZ - box.minZ);
     // «Частицы» in «Настройки графики» draws only a share of them.
     const n = Math.round(this.density * KINDS[this.kind].amount * Math.min(this.capacity, volume * PER_M3) * PARTICLE_SHARE[graphicsPref('particles')]);
     this.points.geometry.setDrawRange(0, n);

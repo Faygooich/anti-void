@@ -23,6 +23,7 @@ import { createAmbience, createFog, createLight, createParticles } from './ambie
 import { signSchema, windowLookSchema } from './look';
 import { fontRefSchema } from './profile';
 import { defaultPart } from './character';
+import { CELL, FULL_ROW, GRID } from './roomShape';
 import { migrateText } from '../interaction/substitutions';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
@@ -98,6 +99,13 @@ function defaultMusic(): SubspaceMusic {
 const finite = (min: number, max: number) => z.number().min(min).max(max);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
 export const vec2 = z.object({ x: coord, y: coord });
+/** A room's size and floor plan (see `RoomDimensions`, `model/roomShape.ts`). */
+export const roomDimensionsSchema = z.object({
+  width: finite(2, GRID * CELL),
+  depth: finite(2, GRID * CELL),
+  height: finite(2, 20),
+  cells: z.array(z.number().int().min(0).max(FULL_ROW)).length(GRID).optional(),
+});
 const vec3 = z.object({ x: coord, y: coord, z: coord });
 const lowerCoord = finite(-LIMITS.lowerCoord, LIMITS.lowerCoord);
 const playerPosition = z.object({ x: lowerCoord, y: lowerCoord, z: lowerCoord });
@@ -483,6 +491,7 @@ export const wallObjectSchema: z.ZodType<WallObject> = z.object({
   ...objectBase,
   kind: z.literal('wall'),
   wallId: z.enum(SURFACE_IDS),
+  part: z.number().int().min(0).max(GRID * GRID).optional(),
   local: vec2,
   depthOffset: finite(0, 5),
   cutout: z.object({ mask: assetId.nullable(), invert: z.boolean() }).optional(),
@@ -809,7 +818,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess(migrateSubst
   name: name,
   createdAt: iso,
   modifiedAt: iso,
-  room: z.object({ width: finite(2, 60), depth: finite(2, 60), height: finite(2, 20) }),
+  room: roomDimensionsSchema,
   objects: z.array(objectSchema).max(LIMITS.maxObjects),
   variables: varRecord,
   varDefs: z.array(varDefSchema).max(LIMITS.maxVars).optional(),
@@ -870,6 +879,10 @@ export function repairSubspace(raw: unknown): { subspace: SubspaceData; fixes: s
       if (path[0] === 'logic') {
         delete data.logic;
         fixes.push(`${where}: sleep dropped`);
+      } else if (path[0] === 'room' && path[1] === 'cells' && data.room && typeof data.room === 'object') {
+        // A broken floor plan: the room falls back to its rectangle (width × depth).
+        delete (data.room as Record<string, unknown>).cells;
+        fixes.push(`${where}: floor plan dropped`);
       } else if (parent && key !== undefined && (issue.code === 'too_big' || issue.code === 'too_small') && typeof bound === 'number') {
         if (typeof value === 'number') parent[key] = key === 'rotation' ? value % 360 : bound;
         else if (typeof value === 'string' && issue.code === 'too_big') parent[key] = value.slice(0, bound);

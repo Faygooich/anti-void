@@ -8,7 +8,8 @@ import { REDRAW } from '../config/character';
 import { normalizeHandle } from '../model/handle';
 import { groupAnchor, groupOf, groupsOf } from '../model/groups';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
-import { surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
+import { objectFrame, surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
+import { ADAPT_MARGIN, inShape, nearestInside, nearestPart, shapeOf } from '../model/roomShape';
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
 import { isEmoteId, type Activity, type CharacterData, type EmoteId } from '../types/character';
@@ -65,6 +66,7 @@ import { coversPoint, groundAt, type Aabb } from './room/collision';
 import { RoomView } from './room/RoomView';
 import { SkyView } from './room/SkyView';
 import { windowShapes } from './room/windowHoles';
+import { setRoomMask } from './room/roomMask';
 import { fxTarget, type Fx } from '../core/ops';
 import { systemReducedMotion } from '../ui/motion/spring';
 import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
@@ -83,7 +85,8 @@ const DRAW_SLOTS = { start: 1, span: 8 } as const;
  * poster lies there); `wall` is a spot on a wall or the ceiling, in that surface's local coordinates.
  */
 /** A floor spot may carry the height of the object top it was picked on (only for picks that ask for it). */
-export type Placement = { kind: 'floor'; x: number; z: number; y?: number } | { kind: 'wall'; wallId: SurfaceId; x: number; y: number };
+/** A spot picked in the room. On a wall: `part` is the stretch of wall (0 in a plain room), x/y on it. */
+export type Placement = { kind: 'floor'; x: number; z: number; y?: number } | { kind: 'wall'; wallId: SurfaceId; part?: number; x: number; y: number };
 
 const FX_EXPIRE_MS = 250;
 /** How often objects' looping sounds follow the Матия around, seconds. */
@@ -241,9 +244,12 @@ export class GameSession {
     this.realShadows = new RealShadows(this.engine.renderer, this.engine.scene);
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
+    this.fitEditorCamera(state.subspace.room);
     this.fader = new OcclusionFader(this.roomView, this.engine.camera, () => this.objects.hanging());
     // Lowerspace has no room: nothing of one is drawn, and she comes down where her subspace leads.
     this.roomView.group.visible = !this.lower;
+    // …and no floor plan cuts shadows or particles out there.
+    if (this.lower) setRoomMask(LOWER_DIMS);
     if (this.lower) {
       this.snocubes = new Snocubes(systemReducedMotion);
       this.engine.scene.add(this.snocubes.group);
@@ -456,6 +462,7 @@ export class GameSession {
         this.roomView.setSurfaces(state.subspace.surfaces);
         this.roomView.resize(state.subspace.room);
         this.markers.setRoom(state.subspace.room);
+        this.fitEditorCamera(state.subspace.room);
         this.roomView.setWindows(windowShapes(state.subspace.objects));
         this.sky.set(state.subspace.surfaces.sky);
         this.ambience.setSkyColor(this.sky.color);
@@ -465,8 +472,15 @@ export class GameSession {
       }),
       state.events.on('op', ({ op }) => {
         if (op.op === 'roomUpdate') {
+          // Her cell was taken away under her: she steps onto the nearest floor that stays, not into the void.
+          const p = this.player;
+          if (!this.lower && inShape(this.roomView.dimensions, p.x, p.z) && !inShape(op.room, p.x, p.z)) {
+            const to = nearestInside(op.room, p.x, p.z, ADAPT_MARGIN);
+            p.teleport(to.x, to.z);
+          }
           this.roomView.resize(op.room);
           this.markers.setRoom(op.room);
+          this.fitEditorCamera(op.room);
         }
         if (op.op === 'surfacesSet') {
           this.roomView.setSurfaces(op.surfaces);
@@ -682,11 +696,18 @@ export class GameSession {
     let found: { placement: Placement; distance: number } | null = null;
     for (const hit of this.raycaster.intersectObjects(surfaces, false)) {
       const id = hit.object.userData.surfaceId as SurfaceId;
+      const part = (hit.object.userData.part as number | undefined) ?? 0;
       const room = this.roomView.dimensions;
       // Skip surfaces the camera has faded out — the user is looking through them — and those taken away.
-      if (this.roomView.surfaces.get(id)!.opacity.target < 0.5 || this.roomView.isRemoved(id)) continue;
+      if ((this.roomView.surfaceOf(id, part)?.opacity.target ?? 1) < 0.5 || this.roomView.isRemoved(id)) continue;
+      const frame = surfaceFrame(id, room, part);
+      // Only the room's side of a surface takes things: a wall clicked from behind (from outside, a
+      // ceiling from above) lets the click through to what faces the camera.
+      const dir = this.raycaster.ray.direction;
+      if (dir.x * frame.normal.x + dir.y * frame.normal.y + dir.z * frame.normal.z > 0) continue;
+      const local = surfaceLocal(frame, hit.point);
       found = {
-        placement: id === 'floor' ? { kind: 'floor', x: hit.point.x, z: hit.point.z } : { kind: 'wall', wallId: id, ...surfaceLocal(surfaceFrame(id, room), hit.point) },
+        placement: id === 'floor' ? { kind: 'floor', x: hit.point.x, z: hit.point.z } : part ? { kind: 'wall', wallId: id, part, ...local } : { kind: 'wall', wallId: id, ...local },
         distance: hit.distance,
       };
       break;
@@ -736,13 +757,7 @@ export class GameSession {
     const base = arrival ?? { x: subspace.spawn.x, z: subspace.spawn.y };
     const angle = Math.random() * Math.PI * 2;
     const spread = (arrival ? ARRIVAL_SPREAD : SPAWN_SPREAD) * (0.4 + 0.6 * Math.random());
-    const r = MOVEMENT.radius;
-    const hw = subspace.room.width / 2 - r;
-    const hd = subspace.room.depth / 2 - r;
-    return {
-      x: Math.max(-hw, Math.min(hw, base.x + Math.cos(angle) * spread)),
-      z: Math.max(-hd, Math.min(hd, base.z + Math.sin(angle) * spread)),
-    };
+    return nearestInside(subspace.room, base.x + Math.cos(angle) * spread, base.z + Math.sin(angle) * spread, MOVEMENT.radius);
   }
 
   /** A Blinkie that leads into the room you're already in: reappear there, camera and all. */
@@ -843,9 +858,8 @@ export class GameSession {
 
   /** Moves the local Матия (interaction "move Матия", or tooling). */
   teleport(x: number, z: number): void {
-    const room = this.session.client.state.subspace.room;
-    const r = MOVEMENT.radius;
-    this.player.teleport(Math.max(-room.width / 2 + r, Math.min(room.width / 2 - r, x)), Math.max(-room.depth / 2 + r, Math.min(room.depth / 2 - r, z)));
+    const p = nearestInside(this.session.client.state.subspace.room, x, z, MOVEMENT.radius);
+    this.player.teleport(p.x, p.z);
   }
 
   /** A rule did something to this player's Матия: sat it down, played an emote, froze it, turned the camera. */
@@ -936,6 +950,7 @@ export class GameSession {
     this.updateTouchMove(dt, cam.viewYaw);
     const colliders = this.objects.colliders();
     this.snocubeCarry(cam.viewYaw);
+    this.player.ceilingOpen = !this.lower && this.roomView.isRemoved('ceiling');
     this.player.update(dt, this.keys, cam.viewYaw, profile, room, colliders, this.avatar.height);
     // Out in the void it grows dark, grey and quiet, whatever the room's own light and music say.
     this.oob = this.lower ? this.lowerEnd() : IS_PAGES ? NO_OOB : oobLevel(this.player.x, this.player.z, room);
@@ -986,13 +1001,14 @@ export class GameSession {
     if (this.lower) this.lowerLag(dt);
     if (this.pictureHeld) this.engine.hold = true;
     this.markers.update(this.stores.editor.get().active && !this.markersHidden);
-    this.objects.update(dt, this.engine.camera, (wall) => this.roomView.surfaces.get(wall)!.mesh.material.opacity);
+    this.objects.update(dt, this.engine.camera, (wall, part) => this.roomView.opacityOf(wall, part));
     this.orderDrawing();
 
     // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
     const targets = inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
-    if (cam.mode === 'editor') targets.push(cam.focus.clone().setY(0));
-    this.fader.update(targets, this.avatar.height / 1.7, inHead);
+    // The editor's focus counts too, but only through surfaces seen from behind (see OcclusionFader).
+    const focus = !inHead && cam.mode === 'editor' ? cam.focus.clone().setY(0) : null;
+    this.fader.update(targets, this.avatar.height / 1.7, inHead, focus);
     this.roomView.update(dt);
     this.updateAmbience(dt);
     this.loopClock += dt;
@@ -1389,6 +1405,7 @@ export class GameSession {
     v.soft = o.fogSoft;
     v.roomLight = o.roomLight;
     v.centre.set(this.player.x, this.player.y + this.avatar.height / 2, this.player.z);
+    // Only the height counts there now: the floor plan comes from roomMask.
     v.room.set(room.width / 2, room.height, room.depth / 2);
     // A figure far off has just gone: the camera blinks, the whole picture black for a moment.
     if (this.shades?.blinking) {
@@ -1781,7 +1798,7 @@ export class GameSession {
     if (obj) {
       if (obj.kind !== 'wall') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);
       else {
-        const f = surfaceFrame(obj.wallId, this.session.client.state.subspace.room);
+        const f = objectFrame(obj, this.session.client.state.subspace.room);
         const p = surfacePoint(f, obj.local.x, obj.local.y);
         // Towards the room's middle from a wall; right at the spot on the floor or ceiling.
         this.cameraCtl.lookAt(p.x - f.origin.x * 0.4, p.y * 0.6, p.z - f.origin.z * 0.4);
@@ -1876,6 +1893,22 @@ export class GameSession {
     this.markers.set(owner, list);
   }
 
+  /** In the editor the camera may pull back far enough to see the whole room, however big — or tall. */
+  private fitEditorCamera(room: RoomDimensions): void {
+    const b = shapeOf(room).box;
+    const side = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
+    // The longer side and the height together: a high hall wants the camera further off too.
+    const size = Math.hypot(side, room.height);
+    this.cameraCtl.editorReach = Math.min(CAMERA.editorMaxDistance, size * CAMERA.editorReachPerMetre);
+    // From that far the room's far corners must still be drawn: the far plane grows with the room
+    // (never below the usual, so the usual room's depth stays as precise as it was).
+    const far = Math.max(CAMERA.far, this.cameraCtl.editorReach + size + 20);
+    if (this.engine.camera.far !== far) {
+      this.engine.camera.far = far;
+      this.engine.camera.updateProjectionMatrix();
+    }
+  }
+
   /** A sensible spot for a new object: in front of the Матия, or on the wall facing the camera. */
   suggestPlacement(kind: 'wall' | 'spatial'): Placement {
     const room = this.session.client.state.subspace.room;
@@ -1886,9 +1919,8 @@ export class GameSession {
       const rz = -Math.sin(yaw);
       const fx = -Math.sin(yaw);
       const fz = -Math.cos(yaw);
-      const x = Math.max(-room.width / 2 + 1, Math.min(room.width / 2 - 1, this.player.x + rx * NEW_OBJECT_SIDE + fx * NEW_OBJECT_AHEAD));
-      const z = Math.max(-room.depth / 2 + 1, Math.min(room.depth / 2 - 1, this.player.z + rz * NEW_OBJECT_SIDE + fz * NEW_OBJECT_AHEAD));
-      return { kind: 'floor', x, z };
+      const p = nearestInside(room, this.player.x + rx * NEW_OBJECT_SIDE + fx * NEW_OBJECT_AHEAD, this.player.z + rz * NEW_OBJECT_SIDE + fz * NEW_OBJECT_AHEAD, 1);
+      return { kind: 'floor', x: p.x, z: p.z };
     }
     // The wall most directly facing the camera is the one the user can see best.
     const yaw = this.cameraCtl.viewYaw;
@@ -1903,7 +1935,10 @@ export class GameSession {
         best = w;
       }
     }
-    return { kind: 'wall', wallId: best, x: 0, y: Math.min(room.height - 1, 1.9) };
+    // Of that side, the stretch of wall nearest to her (a room drawn from cells may have several), in its middle.
+    const part = nearestPart(room, best, this.player.x, this.player.z).index;
+    const y = Math.min(room.height - 1, 1.9);
+    return part ? { kind: 'wall', wallId: best, part, x: 0, y } : { kind: 'wall', wallId: best, x: 0, y };
   }
 
   // ── chat ────────────────────────────────────────────────────
@@ -2094,7 +2129,7 @@ export interface PickOptions {
 /** The ghost marker for a spot under the cursor. */
 function placementMarker(p: Placement, tone: MarkerTone): CoordMarker {
   if (p.kind === 'floor' && p.y !== undefined) return { kind: 'space', x: p.x, y: p.y, z: p.z, label: '', tone };
-  return p.kind === 'floor' ? { kind: 'floor', x: p.x, z: p.z, label: '', tone } : { kind: 'surface', surface: p.wallId, x: p.x, y: p.y, label: '', tone };
+  return p.kind === 'floor' ? { kind: 'floor', x: p.x, z: p.z, label: '', tone } : { kind: 'surface', surface: p.wallId, part: p.part ?? 0, x: p.x, y: p.y, label: '', tone };
 }
 
 /** A leaderboard's rows as they are drawn on it: "1. Фейга (@faygooich)" and the value. */
