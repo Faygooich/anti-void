@@ -56,12 +56,18 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Анти-пустота', {
-      body: data.body || '',
-      icon: '/favicon.png',
-      tag: data.id || undefined,
-      data: { id: data.id || null },
-    }),
+    Promise.all([
+      self.registration.showNotification(data.title || 'Анти-пустота', {
+        body: data.body || '',
+        icon: '/favicon.png',
+        tag: data.id || undefined,
+        data: { id: data.id || null },
+      }),
+      // An open tab of the game takes the new one into its list at once.
+      self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .then((wins) => wins.forEach((w) => w.postMessage({ type: 'anti-void:notice-new', id: data.id || null }))),
+    ]),
   );
 });
 

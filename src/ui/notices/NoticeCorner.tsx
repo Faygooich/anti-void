@@ -8,7 +8,7 @@ import { NoticeText } from './NoticeText';
 import { usePresence } from '../motion/usePresence';
 import { CornerPill } from '../tutorial/CornerPill';
 import { NoticeIcon } from './NoticeIcon';
-import { NOTICES_OPEN_MESSAGE, pushOff, pushOn, pushState, type PushState } from '../../notices/push';
+import { NOTICE_NEW_MESSAGE, NOTICES_OPEN_MESSAGE, pushOff, pushOn, pushState, pushStateNow, type PushState } from '../../notices/push';
 import { Toggle } from '../primitives/controls';
 import './notices.css';
 
@@ -52,10 +52,14 @@ export function NoticeCorner(props: { accountId: string }) {
     const id = setInterval(load, 120_000);
     const back = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', back);
+    // A push came to this device: the list is out of date.
+    const came = (e: MessageEvent) => (e.data as { type?: string } | null)?.type === NOTICE_NEW_MESSAGE && load();
+    navigator.serviceWorker?.addEventListener('message', came);
     return () => {
       live = false;
       clearInterval(id);
       document.removeEventListener('visibilitychange', back);
+      navigator.serviceWorker?.removeEventListener('message', came);
     };
   }, [app, props.accountId]);
   // Expired ones leave on their own, a minute at most after their time.
@@ -76,7 +80,7 @@ export function NoticeCorner(props: { accountId: string }) {
   }, [live, read, props.accountId]);
 
   // Pushes on this device: the row under the list.
-  const [push, setPush] = useState<PushState | null>(null);
+  const [push, setPush] = useState<PushState>(() => pushStateNow(props.accountId));
   const [pushBusy, setPushBusy] = useState(false);
   useEffect(() => {
     let alive = true;

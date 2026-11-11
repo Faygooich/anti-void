@@ -13,6 +13,8 @@ export type PushState = 'unsupported' | 'ios' | 'denied' | 'off' | 'on';
 const NOTE = (accountId: string) => `anti-void.push.${accountId}`;
 /** The message a click on a push sends to an open tab (public/sw.js). */
 export const NOTICES_OPEN_MESSAGE = 'anti-void:notices-open';
+/** The message a push that came sends to every open tab (public/sw.js): load the list again. */
+export const NOTICE_NEW_MESSAGE = 'anti-void:notice-new';
 
 const note = {
   get(accountId: string): string | null {
@@ -49,6 +51,13 @@ async function worker(): Promise<ServiceWorkerRegistration> {
 async function current(): Promise<PushSubscription | null> {
   const reg = await navigator.serviceWorker.getRegistration('/');
   return (await reg?.pushManager.getSubscription()) ?? null;
+}
+
+/** What can be told at once, without asking the browser for its subscription (pushState says for sure). */
+export function pushStateNow(accountId: string): PushState {
+  if (!supported()) return isIos() && !isStandalone() ? 'ios' : 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  return Notification.permission === 'granted' && note.get(accountId) ? 'on' : 'off';
 }
 
 export async function pushState(accountId: string): Promise<PushState> {
