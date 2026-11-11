@@ -123,8 +123,8 @@ function docs(ru: boolean, up: string, down: string): { group: string; items: Re
       group: L('смотреть', 'look'),
       items: {
         stats: { use: 'stats', text: L('Цифры сайта: кто играет, сколько комнат открыто, активные и новые за неделю, сколько ждёт жалоб и поддержки.', 'Site numbers: who plays, open rooms, active and new this week, waiting complaints and support notes.') },
-        who: { use: L('who [ник]', 'who [nick]'), text: L('Игроки, найденные по части ника (без ника: первые по списку).\n● значит сейчас в сабспейсе. Дальше роль, где он, время за неделю, бан и наказания с остатком срока.\nПример: who kot', 'Players found by part of the nick (no nick: the first of the list).\n● means in a subspace now. Then the role, where, time this week, a ban and sanctions with the time left.\nExample: who kot') },
-        online: { use: 'online', text: L('Только те, кто сейчас в сабспейсах, в том же виде, что и who.', 'Only those in subspaces right now, shown as by who.') },
+        who: { use: L('who [ник]', 'who [nick]'), text: L('Игроки, найденные по части ника (без ника: первые по списку).\n● значит сейчас онлайн: в сабспейсе или на сайте. Дальше роль, где он (или когда был), время за неделю, бан и наказания с остатком срока.\nПример: who kot', 'Players found by part of the nick (no nick: the first of the list).\n● means online now: in a subspace or on the site. Then the role, where, time this week, a ban and sanctions with the time left.\nExample: who kot') },
+        online: { use: 'online', text: L('Только те, кто сейчас онлайн (в сабспейсах или на сайте), в том же виде, что и who.', 'Only those online now (in subspaces or on the site), shown as by who.') },
         subs: { use: L('subs [запрос]', 'subs [query]'), text: L('Сабспейсы по названию, @id или нику владельца.\n●N значит внутри N игроков. Дальше @id, название, владелец, доступ (+pw: с паролем), число объектов и кто внутри.\nПример: subs кот', 'Subspaces by name, @id or owner nick.\n●N means N players inside. Then @id, name, owner, access (+pw: with a password), objects and who is inside.\nExample: subs cat') },
         hist: { use: L('hist @ник', 'hist @nick'), text: L('Где и когда игрок был за последние 30 дней, по дням: время входа и выхода, сколько пробыл, где.\nЗакрытые сабспейсы видны по имени только админу.\nПример: hist @kotokrot', 'Where and when the player was over the last 30 days, by day: in and out, how long, where.\nHidden subspaces are named for the admin only.\nExample: hist @kotokrot') },
         undo: { use: 'undo N', text: L('Отменить запись N из последнего log. Отменяются только записи с пометкой [undo].', 'Undo entry N of the last log. Only entries marked [undo] can be undone.') },
@@ -422,23 +422,24 @@ export function AdminConsole() {
         return;
       case 'stats': {
         const s = await a.adminStats();
-        print(tr(`сейчас играют: ${s.playersOnline} · комнат: ${s.liveRooms} · играли за неделю: ${s.activeUsers} · новых за неделю: ${s.newUsers}\nвсего: ${s.users} игроков, ${s.subspaces} сабспейсов · ждут: жалоб ${s.reports.complaints}, поддержки ${s.reports.support}`, `playing: ${s.playersOnline} · rooms: ${s.liveRooms} · active this week: ${s.activeUsers} · new this week: ${s.newUsers}\ntotal: ${s.users} players, ${s.subspaces} subspaces · waiting: complaints ${s.reports.complaints}, support ${s.reports.support}`));
+        print(tr(`сейчас играют: ${s.playersOnline} · на сайте: ${s.siteOnline} · комнат: ${s.liveRooms} · играли за неделю: ${s.activeUsers} · новых за неделю: ${s.newUsers}\nвсего: ${s.users} игроков, ${s.subspaces} сабспейсов · ждут: жалоб ${s.reports.complaints}, поддержки ${s.reports.support}`, `playing: ${s.playersOnline} · on the site: ${s.siteOnline} · rooms: ${s.liveRooms} · active this week: ${s.activeUsers} · new this week: ${s.newUsers}\ntotal: ${s.users} players, ${s.subspaces} subspaces · waiting: complaints ${s.reports.complaints}, support ${s.reports.support}`));
         return;
       }
       case 'who':
       case 'online': {
         const { users } = await a.adminUsers(cmd === 'who' ? rest(0).replace(/^@+/, '') : '');
-        const list = cmd === 'online' ? users.filter((u) => u.playingIn.length > 0) : users;
+        const list = cmd === 'online' ? users.filter((u) => u.playingIn.length > 0 || u.onSite) : users;
         for (const u of users) nicks.current.add(u.username);
         if (!list.length) return print(tr('никого', 'nobody'), 'dim');
         const placeOf = (p: (typeof list)[number]['playingIn'][number]) => (p.lower ? 'Lowerspace' : p.deleted ? tr('удалённом', 'deleted') : p.hidden ? tr('закрытом', 'hidden') : `@${p.handle}`);
         print(
           list
             .map((u) => {
-              const where = u.playingIn.length ? tr('в ', 'in ') + u.playingIn.map(placeOf).join(', ') : u.lastPlayedAt === null ? '-' : ago(u.lastPlayedAt);
+              const seen = Math.max(u.lastSiteAt ?? 0, u.lastPlayedAt ?? 0);
+              const where = u.playingIn.length ? tr('в ', 'in ') + u.playingIn.map(placeOf).join(', ') : u.onSite ? tr('на сайте', 'on the site') : seen ? ago(seen) : '-';
               const role = u.role === 'user' ? '' : t(`staff_${u.role}` as MessageKey);
               const marks = [u.ban ? `${tr('БАН', 'BAN')}${u.ban.until ? ` ${tr('до', 'till')} ${when(u.ban.until)}` : ''}: ${u.ban.reason}` : '', ...u.sanctions.map((s) => `${s.kind} ${dur(s.until - Date.now())}`)].filter(Boolean).join(' · ');
-              return `${u.playingIn.length ? '●' : ' '} ${pad('@' + u.username, 18)}${pad(role, 11)}${pad(where, 22)}${u.weekMs ? pad(tr('нед ', 'wk ') + dur(u.weekMs), 12) : pad('', 12)}${marks}`;
+              return `${u.playingIn.length || u.onSite ? '●' : ' '} ${pad('@' + u.username, 18)}${pad(role, 11)}${pad(where, 22)}${u.weekMs ? pad(tr('нед ', 'wk ') + dur(u.weekMs), 12) : pad('', 12)}${marks}`;
             })
             .join('\n'),
         );

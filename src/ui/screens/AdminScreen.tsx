@@ -12,11 +12,14 @@ import { AdminStaff } from './AdminStaff';
 import { AdminLog } from './AdminLog';
 import { AdminBadges } from './AdminBadges';
 import { AdminNotices } from './AdminNotices';
+import { AdminSociology } from './AdminSociology';
 import { PunishDialog } from './PunishDialog';
 import { leftText } from '../timeLeft';
 import type { StaffPerm } from '../../model/staffPerms';
 
-type Tab = 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log' | 'badges' | 'notices';
+type Tab = 'sociology' | 'users' | 'subspaces' | 'support' | 'complaints' | 'staff' | 'log' | 'badges' | 'notices';
+/** Which players the list shows: everyone, those here now (playing or on the site), those playing. */
+type Shown = 'all' | 'online' | 'playing';
 type T = (k: MessageKey, p?: Record<string, string | number>) => string;
 
 /** While the admin screen is open, who plays where is refreshed this often. */
@@ -41,6 +44,20 @@ function agoText(at: number, now: number, t: T): string {
   if (min < 60) return t('ago_min', { n: min });
   if (min < 24 * 60) return t('ago_hour', { n: Math.floor(min / 60) });
   return t('ago_day', { n: Math.floor(min / (24 * 60)) });
+}
+
+/**
+ * Someone not here now: when last on the site and when last in a subspace. Being in a subspace is
+ * being on the site too, so the site is never earlier; when both are about the same moment only
+ * the game is named (it says more).
+ */
+function lastSeenText(u: AdminUser, now: number, t: T): string {
+  const game = u.lastPlayedAt;
+  const site = Math.max(u.lastSiteAt ?? 0, game ?? 0) || null;
+  if (site === null) return t('adminNeverPlayed');
+  if (game === null) return t('adminLastSite', { ago: agoText(site, now, t) });
+  if (site - game < 2 * 60_000) return t('adminLastPlayed', { ago: agoText(game, now, t) });
+  return t('adminLastBoth', { site: agoText(site, now, t), game: agoText(game, now, t) });
 }
 
 const locale = (lang: 'ru' | 'en') => (lang === 'ru' ? 'ru-RU' : 'en-GB');
@@ -184,12 +201,13 @@ export function AdminScreen() {
   const [punishing, setPunishing] = useState<AdminUser | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; name: string; handle: string } | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
-  const [onlyPlaying, setOnlyPlaying] = useState(false);
+  const [show, setShow] = useState<Shown>('all');
   const [error, setError] = useState<MessageKey | null>(null);
   const isAdmin = backend?.account.role === 'admin';
   const can = (perm: StaffPerm) => isAdmin || (backend?.account.perms ?? []).includes(perm);
   const seesUsers = can('usersView');
   const tabs: Tab[] = [
+    ...(isAdmin ? (['sociology'] as const) : []),
     ...(can('usersView') ? (['users', 'subspaces'] as const) : []),
     ...(can('supportView') ? (['support'] as const) : []),
     ...(can('reportsView') ? (['complaints'] as const) : []),
@@ -222,7 +240,10 @@ export function AdminScreen() {
     return () => clearInterval(timer);
   }, [load]);
   const now = Date.now();
-  const shownUsers = onlyPlaying ? users.filter((u) => u.playingIn.length > 0) : users;
+  const shownUsers =
+    show === 'playing' ? users.filter((u) => u.playingIn.length > 0)
+    : show === 'online' ? users.filter((u) => u.playingIn.length > 0 || u.onSite)
+    : users;
 
   const act = async (fn: () => Promise<void>) => {
     setError(null);
@@ -236,7 +257,7 @@ export function AdminScreen() {
 
   return (
     <div className="screen">
-      <div className="card stack worlds float-in" style={{ width: 'min(760px, 100%)' }}>
+      <div className="card stack worlds float-in" style={{ width: tab === 'sociology' ? 'min(1100px, 100%)' : 'min(760px, 100%)' }}>
         <div className="row">
           <h2 className="h2 grow">{t('admin')}</h2>
 
@@ -251,7 +272,8 @@ export function AdminScreen() {
             options={tabs.map((v) => ({
               value: v,
               label:
-                v === 'users' ? t('adminUsers')
+                v === 'sociology' ? t('soc_tab')
+                : v === 'users' ? t('adminUsers')
                 : v === 'subspaces' ? t('adminSubspaces')
                 : v === 'support' ? waiting(t('adminSupport'), stats?.reports.support)
                 : v === 'complaints' ? waiting(t('adminComplaints'), stats?.reports.complaints)
@@ -268,15 +290,29 @@ export function AdminScreen() {
             <span className="chip tiny" title={t('adminPlayersOnlineHint')}>
               {stats.playersOnline > 0 && <span className="dot" data-status="online" />} {t('adminPlayersOnline', { count: stats.playersOnline })}
             </span>
+            <span className="chip tiny" title={t('adminSiteOnlineHint')}>
+              {stats.siteOnline > 0 && <span className="dot" data-status="online" />} {t('adminSiteOnline', { count: stats.siteOnline })}
+            </span>
             <span className="chip tiny">{t('adminStatRooms', { count: stats.liveRooms })}</span>
             <span className="chip tiny">{t('adminStatActive', { count: stats.activeUsers })}</span>
             <span className="chip tiny">{t('adminStatNew', { count: stats.newUsers })}</span>
             <span className="chip tiny muted">{t('adminStatTotal', { users: stats.users, subspaces: stats.subspaces })}</span>
           </div>
         )}
-        {tab === 'users' && <Toggle label={t('adminOnlyPlaying')} checked={onlyPlaying} onChange={setOnlyPlaying} />}
+        {tab === 'users' && (
+          <Segmented<Shown>
+            value={show}
+            onChange={setShow}
+            options={[
+              { value: 'all', label: t('adminFilterAll') },
+              { value: 'online', label: t('adminFilterOnline') },
+              { value: 'playing', label: t('adminFilterPlaying') },
+            ]}
+          />
+        )}
         {error && <Note tone="error">{t(error)}</Note>}
         {tabs.length === 0 && <span className="small muted">{t('adminLogCantSee')}</span>}
+        {tab === 'sociology' && <AdminSociology />}
         {tab === 'staff' && <AdminStaff />}
         {tab === 'log' && <AdminLog />}
         {tab === 'badges' && <AdminBadges />}
@@ -307,8 +343,13 @@ export function AdminScreen() {
                         <span className="dot" data-status="online" />
                         <span><MentionText text={t('adminPlayingIn', { place: u.playingIn.map((p) => placeText(p, t)).join(', ') })} /></span>
                       </>
+                    ) : u.onSite ? (
+                      <>
+                        <span className="dot" data-status="online" />
+                        <span>{t('adminOnSite')}</span>
+                      </>
                     ) : (
-                      <span className="muted">{u.lastPlayedAt === null ? t('adminNeverPlayed') : t('adminLastPlayed', { ago: agoText(u.lastPlayedAt, now, t) })}</span>
+                      <span className="muted">{lastSeenText(u, now, t)}</span>
                     )}
                     {u.weekMs > 0 && <span className="muted">· {t('adminWeek', { time: durationText(u.weekMs, t) })}</span>}
                   </span>

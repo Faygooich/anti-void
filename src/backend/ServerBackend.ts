@@ -3,6 +3,7 @@ import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
 import type { LadderStep, PunishmentMark } from '../model/ladder';
 import type { ActiveSanction, ResetKind, SanctionKind, StaffNotice } from '../model/sanctions';
 import type { StaffPerm } from '../model/staffPerms';
+import type { ActivityReport, RoomsReport, SocialReport, SociologyPeriod, TopsReport } from '../model/sociology';
 import type { Notice, NoticeAdminView, NoticePost } from '../model/notices';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
@@ -91,10 +92,14 @@ export interface AdminUser {
   subspaces: number;
   /** When the account was last inside a subspace (ms), null if never since the history began. */
   lastPlayedAt: number | null;
+  /** When the account last had the site open on screen (ms), null if never since that was recorded. */
+  lastSiteAt: number | null;
   /** Time inside subspaces over the last 7 days, ms. */
   weekMs: number;
   /** Subspaces the account is inside right now. */
   playingIn: AdminPlace[];
+  /** Has the site open on screen now but is in no subspace («На сайте»). */
+  onSite: boolean;
   /** What the staff has shut for this player right now. */
   sanctions: ActiveSanction[];
 }
@@ -120,6 +125,8 @@ export interface AdminStats {
   users: number;
   subspaces: number;
   playersOnline: number;
+  /** On the site with the tab on screen but in no subspace. */
+  siteOnline: number;
   liveRooms: number;
   newUsers: number;
   activeUsers: number;
@@ -593,6 +600,34 @@ export class ServerBackend implements Backend {
 
   async adminStats(): Promise<AdminStats> {
     return this.api<AdminStats>('/admin/stats');
+  }
+
+  /**
+   * "I'm on the site" (the admin's «На сайте»), or `away` when the tab hides or closes. The away
+   * call is a keepalive fetch, so it still goes out while the page unloads.
+   */
+  sayHere(away = false): void {
+    void fetch(`${this.url}/api/me/here${away ? '?away=1' : ''}`, { method: 'POST', headers: { Authorization: `Bearer ${this.token}` }, keepalive: true, cache: 'no-store' }).catch(() => {});
+  }
+
+  /** «Социология» → «Активность» for the day/week holding `day` (null: today), or all the time. Admin only. */
+  async adminActivity(period: SociologyPeriod, day: string | null): Promise<ActivityReport> {
+    return this.api<ActivityReport>(`/admin/sociology/activity?period=${period}${day ? `&day=${day}` : ''}`);
+  }
+
+  /** «Социология» → «Сабспейсы». Admin only. */
+  async adminRooms(period: SociologyPeriod, day: string | null): Promise<RoomsReport> {
+    return this.api<RoomsReport>(`/admin/sociology/rooms?period=${period}${day ? `&day=${day}` : ''}`);
+  }
+
+  /** «Социология» → «Общение и творчество». Admin only. */
+  async adminSocial(period: SociologyPeriod, day: string | null): Promise<SocialReport> {
+    return this.api<SocialReport>(`/admin/sociology/social?period=${period}${day ? `&day=${day}` : ''}`);
+  }
+
+  /** «Социология» → «Топы». Admin only. */
+  async adminTops(period: SociologyPeriod, day: string | null): Promise<TopsReport> {
+    return this.api<TopsReport>(`/admin/sociology/tops?period=${period}${day ? `&day=${day}` : ''}`);
   }
 
   /** The admin's banner in every subspace, from anywhere (the Консось's sayall). */

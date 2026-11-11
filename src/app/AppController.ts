@@ -4,6 +4,7 @@ import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
 import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import { startSiteBeat } from './siteBeat';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { HEAVY_ROOM_BYTES } from '../config/heavyRoom';
 import { IS_PAGES } from '../config/target';
@@ -140,6 +141,8 @@ export class AppController {
   /** The staff took the name away: the player must choose a new one before going on. */
   readonly mustRename = new Store(false);
   private noticeTimer: ReturnType<typeof setInterval> | null = null;
+  /** Stops telling the server the player is on the site (the admin's «На сайте»). */
+  private stopSiteBeat: (() => void) | null = null;
   readonly backend = new Store<Backend | null>(null);
   /** The Anti-void server in use (server build). */
   readonly serverUrl = new Store<string | null>(null);
@@ -372,6 +375,8 @@ export class AppController {
     this.noticeTimer = null;
     this.staffNotices.set([]);
     this.mustRename.set(false);
+    this.stopSiteBeat?.();
+    this.stopSiteBeat = null;
     await b?.logout();
     if (url) await this.persistence.kv.delete('meta', tokenKey(url));
     this.backend.set(null);
@@ -390,6 +395,8 @@ export class AppController {
     else this.screen.set({ name: 'home' });
     if (this.draft) this.dialog.set({ kind: 'draft' });
     if (backend instanceof ServerBackend) {
+      this.stopSiteBeat?.();
+      this.stopSiteBeat = startSiteBeat(backend);
       await this.checkNotices();
       if (this.noticeTimer) clearInterval(this.noticeTimer);
       this.noticeTimer = setInterval(() => void this.checkNotices(), NOTICE_POLL_MS);

@@ -28,7 +28,10 @@ import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
 import { clientIp } from './ip';
+import { SitePresence } from './presence';
 import type { RoomRegistry } from './rooms';
+import type { Sociology } from './sociology';
+import { activityReport, roomsReport, socialReport, topsReport } from './sociologyReport';
 import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 
@@ -123,7 +126,7 @@ export interface Api {
   userFromToken(token: string | null): User | null;
 }
 
-export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository): Api {
+export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository, presence: SitePresence = new SitePresence(db), sociology?: Sociology): Api {
   const authLimiter = new RateLimiter(20, 60_000);
   const hintLimiter = new RateLimiter(30, 60_000);
   const signupNotify = signupNotifySettingsFromEnv();
@@ -270,6 +273,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
       }
       throw new HttpError(404, 'notFound');
+    }
+
+    // ── on the site: the client's beat while its tab is on screen, ?away=1 when it hides ──
+    if (parts[0] === 'me' && parts[1] === 'here' && !parts[2] && method === 'POST') {
+      const user = requireUser(req);
+      if (url.searchParams.get('away') === '1') presence.away(user.id);
+      else presence.beat(user.id);
+      return send(res, 200, { ok: true });
     }
 
     // ── me ──
@@ -721,9 +732,21 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'users' && !parts[2] && method === 'GET') {
         need(staff, 'usersView');
         const where = rooms.whereIsEveryone();
-        const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => ({ ...u, playingIn: (where.get(u.id) ?? []).map(place), sanctions: db.sanctionsOf(u.id) }));
-        // Those playing now come first; the database already put the rest by last play.
-        users.sort((a, b) => Number(b.playingIn.length > 0) - Number(a.playingIn.length > 0));
+        const here = presence.here();
+        const users = db.listUsers(url.searchParams.get('q') ?? '').map((u) => {
+          const beat = presence.lastBeat(u.id) ?? null;
+          return {
+            ...u,
+            lastSiteAt: beat !== null && beat > (u.lastSiteAt ?? 0) ? beat : u.lastSiteAt,
+            playingIn: (where.get(u.id) ?? []).map(place),
+            // On the site but in no subspace («На сайте»); playing wins.
+            onSite: here.has(u.id) && !where.has(u.id),
+            sanctions: db.sanctionsOf(u.id),
+          };
+        });
+        // Those playing now come first, then those on the site; the database already put the rest by when last seen.
+        const rank = (u: (typeof users)[number]) => (u.playingIn.length > 0 ? 2 : u.onSite ? 1 : 0);
+        users.sort((a, b) => rank(b) - rank(a));
         return send(res, 200, { users, playersOnline: rooms.playersOnline });
       }
       if (parts[1] === 'users' && parts[2] && parts[3] === 'plays' && method === 'GET') {
@@ -744,9 +767,23 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           })),
         });
       }
+      // «Социология»: admin only. Today's numbers are brought up to date first.
+      if (parts[1] === 'sociology' && (parts[2] === 'activity' || parts[2] === 'rooms' || parts[2] === 'social' || parts[2] === 'tops') && !parts[3] && method === 'GET') {
+        if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+        const period = url.searchParams.get('period') ?? 'week';
+        if (period !== 'day' && period !== 'week' && period !== 'all') throw new HttpError(400, 'invalid');
+        const day = url.searchParams.get('day');
+        if (day !== null && !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'invalid');
+        sociology?.flush();
+        sociology?.roll();
+        const report = parts[2] === 'rooms' ? roomsReport : parts[2] === 'social' ? socialReport : parts[2] === 'tops' ? topsReport : activityReport;
+        return send(res, 200, report(db, period, day));
+      }
       if (parts[1] === 'stats' && method === 'GET') {
         const all = db.stats();
-        return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, liveRooms: rooms.liveRooms, reports: db.reportCounts(), ...db.weekStats() });
+        const where = rooms.whereIsEveryone();
+        const siteOnline = [...presence.here()].filter((id) => !where.has(id)).length;
+        return send(res, 200, { users: all.users, subspaces: all.subspaces, playersOnline: rooms.playersOnline, siteOnline, liveRooms: rooms.liveRooms, reports: db.reportCounts(), ...db.weekStats() });
       }
       // The Консось's sayall from anywhere (the main menu too) and the deploy's warning: a banner in
       // every running subspace and the Lowerspace. Admin only, like /sayall inside a room.

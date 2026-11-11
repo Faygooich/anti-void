@@ -24,7 +24,9 @@ import { errorPage, pickLang } from './errorPages';
 import { FsAssetRepository } from './fsAssets';
 import { startImageMigration } from './imageMigration';
 import { startMusicMigration } from './musicMigration';
+import { SitePresence } from './presence';
 import { RoomRegistry } from './rooms';
+import { SAMPLE_MS, Sociology } from './sociology';
 import { wsLink } from './wsLink';
 
 const MIME: Record<string, string> = {
@@ -55,7 +57,10 @@ const DAY_MS = 24 * 3600_000;
 const assets = new FsAssetRepository(path.join(SERVER.dataDir, 'assets'));
 const db = new AppDatabase(path.join(SERVER.dataDir, 'anti-void.db'), SERVER.admins);
 const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs, SERVER.lowerWalkMs);
-const api = createApi(db, rooms, assets);
+// «На сайте» and «Социология»: who has the site on screen, and the daily totals kept forever.
+const sociology = new Sociology(db, { playingIds: () => rooms.whereIsEveryone().keys(), hereIds: (now) => presence.here(now) });
+const presence = new SitePresence(db, (userId, ms, at) => sociology.addSite(userId, ms, at));
+const api = createApi(db, rooms, assets, presence, sociology);
 
 /** Encodings the request accepts ("br;q=0" means no). */
 function acceptedEncodings(req: IncomingMessage): Set<string> {
@@ -276,8 +281,26 @@ setInterval(() => {
   }
 }, DAY_MS).unref();
 
+// «Социология»: the days and hours the play history covers are filled in once; then who is online
+// is counted every 5 minutes (site time written with it) and today's game time rebuilt every 10.
+const sociologyStep = (what: string, fn: () => void) => {
+  try {
+    fn();
+  } catch (err) {
+    console.error(`Sociology ${what} failed:`, err);
+  }
+};
+sociologyStep('backfill', () => sociology.backfill());
+setInterval(() => sociologyStep('sample', () => {
+  sociology.sample();
+  sociology.flush();
+}), SAMPLE_MS).unref();
+setInterval(() => sociologyStep('roll', () => sociology.roll()), 2 * SAMPLE_MS).unref();
+
 const shutdown = () => {
+  sociologyStep('flush', () => sociology.flush());
   rooms.endAllStays();
+  sociologyStep('roll', () => sociology.roll());
   rooms.flushAll();
   db.close();
   process.exit(0);

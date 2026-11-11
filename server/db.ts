@@ -13,6 +13,7 @@ import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerCha
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
+import type { TopMetric } from '../src/model/sociology';
 import type { Achievement, SubspaceData } from '../src/types/subspace';
 import type { BoardEntry } from '../src/network/authority/RoomAuthority';
 import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
@@ -61,6 +62,8 @@ export interface AdminUserRow {
   subspaces: number;
   /** When the account was last inside a subspace (ms), or null if never since logging began. */
   lastPlayedAt: number | null;
+  /** When the account last had the site open (ms), or null if never since that was recorded. */
+  lastSiteAt: number | null;
   /** Time spent inside subspaces over the last 7 days, ms. */
   weekMs: number;
 }
@@ -352,6 +355,37 @@ CREATE TABLE IF NOT EXISTS tutorial_done (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   done_ms INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS stat_user_day (
+  day TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  game_ms INTEGER NOT NULL DEFAULT 0,
+  site_ms INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, user_id)
+);
+CREATE INDEX IF NOT EXISTS stat_user_day_user ON stat_user_day(user_id);
+CREATE TABLE IF NOT EXISTS stat_room_day (
+  day TEXT NOT NULL,
+  subspace_id TEXT NOT NULL,
+  game_ms INTEGER NOT NULL,
+  stays INTEGER NOT NULL,
+  visitors INTEGER NOT NULL,
+  PRIMARY KEY (day, subspace_id)
+);
+CREATE TABLE IF NOT EXISTS stat_room_guest_day (
+  day TEXT NOT NULL,
+  subspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (day, subspace_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS stat_online (
+  hour_ms INTEGER PRIMARY KEY,
+  samples INTEGER NOT NULL,
+  game_sum INTEGER NOT NULL,
+  game_max INTEGER NOT NULL,
+  all_sum INTEGER NOT NULL,
+  all_max INTEGER NOT NULL,
+  rebuilt INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 /** How long the staff's action log keeps an entry. */
@@ -391,6 +425,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['account_bans', 'appealed', 'INTEGER NOT NULL DEFAULT 0'],
   ['subspaces', 'cover', 'TEXT'],
   ['users', 'password_hint', 'TEXT'],
+  // When the account last had the site open and on screen (ms), for the admin's «был(а) на сайте».
+  ['users', 'seen_ms', 'INTEGER'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -999,22 +1035,29 @@ export class AppDatabase {
     return Number(this.stmt('DELETE FROM audit_log WHERE at_ms < ?').run(nowMs - AUDIT_KEEP_MS).changes);
   }
 
-  /** Accounts, the most recently playing first. */
+  /** The account had the site open at this moment (never moves back). */
+  setSeen(userId: string, ms: number): void {
+    this.stmt('UPDATE users SET seen_ms = MAX(COALESCE(seen_ms, 0), ?) WHERE id = ?').run(ms, userId);
+  }
+
+  /** Accounts, the most recently seen (in a subspace or on the site) first. */
   listUsers(query: string, limit = 200, nowMs = Date.now()): AdminUserRow[] {
     const weekAgo = nowMs - WEEK_MS;
     const rows = this
       .stmt(
-        `SELECT u.id, u.username, u.role, u.created_at, (SELECT COUNT(*) FROM subspaces s WHERE s.owner_id = u.id) AS n,
+        `SELECT * FROM (SELECT u.id, u.username, u.role, u.created_at, u.seen_ms, (SELECT COUNT(*) FROM subspaces s WHERE s.owner_id = u.id) AS n,
            (SELECT MAX(COALESCE(p.ended_ms, p.seen_ms)) FROM play_sessions p WHERE p.user_id = u.id) AS last_ms,
            (SELECT COALESCE(SUM(MIN(COALESCE(p.ended_ms, ?), ?) - MAX(p.started_ms, ?)), 0) FROM play_sessions p
               WHERE p.user_id = u.id AND COALESCE(p.ended_ms, ?) > ?) AS week_ms
-         FROM users u WHERE u.username LIKE ? ESCAPE '\\' ORDER BY last_ms IS NULL, last_ms DESC, u.created_at DESC LIMIT ?`,
+         FROM users u WHERE u.username LIKE ? ESCAPE '\\')
+         ORDER BY MAX(COALESCE(last_ms, 0), COALESCE(seen_ms, 0)) = 0, MAX(COALESCE(last_ms, 0), COALESCE(seen_ms, 0)) DESC, created_at DESC LIMIT ?`,
       )
       .all(nowMs, nowMs, weekAgo, nowMs, weekAgo, likePattern(query), limit) as {
       id: string;
       username: string;
       role: string;
       created_at: string;
+      seen_ms: number | null;
       n: number;
       last_ms: number | null;
       week_ms: number;
@@ -1027,6 +1070,7 @@ export class AppDatabase {
       ban: this.activeBan(r.id),
       subspaces: r.n,
       lastPlayedAt: r.last_ms,
+      lastSiteAt: r.seen_ms,
       weekMs: Math.max(0, r.week_ms),
     }));
   }
@@ -1089,6 +1133,223 @@ export class AppDatabase {
       startedAt: r.started_ms,
       endedAt: r.ended_ms,
     }));
+  }
+
+  // ── «Социология»: daily totals kept forever (server/sociology.ts) ──────────
+  /** Adds time with the site open on screen to accounts' days. */
+  statAddSite(rows: { day: string; userId: string; ms: number }[]): void {
+    this.tx(() => {
+      for (const r of rows)
+        this.stmt('INSERT INTO stat_user_day(day, user_id, site_ms) VALUES (?, ?, ?) ON CONFLICT(day, user_id) DO UPDATE SET site_ms = site_ms + excluded.site_ms').run(r.day, r.userId, r.ms);
+    });
+  }
+
+  /** One count of who is online into its hour: inside subspaces, and all here (playing or on the site). */
+  statSample(hourMs: number, game: number, all: number): void {
+    this.stmt(
+      `INSERT INTO stat_online(hour_ms, samples, game_sum, game_max, all_sum, all_max) VALUES (?, 1, ?, ?, ?, ?)
+       ON CONFLICT(hour_ms) DO UPDATE SET samples = samples + 1, game_sum = game_sum + excluded.game_sum, game_max = MAX(game_max, excluded.game_max),
+         all_sum = all_sum + excluded.all_sum, all_max = MAX(all_max, excluded.all_max), rebuilt = 0`,
+    ).run(hourMs, game, game, all, all);
+  }
+
+  /**
+   * Rebuilds one day's time inside subspaces from the play history: per account, and per subspace
+   * with its stays begun that day and different guests (the owner is no guest).
+   */
+  statRollDay(day: string, startMs: number, endMs: number, nowMs = Date.now()): void {
+    const overlap = 'MIN(COALESCE(p.ended_ms, ?), ?) - MAX(p.started_ms, ?)';
+    const within = 'p.started_ms < ? AND COALESCE(p.ended_ms, ?) > ?';
+    this.tx(() => {
+      this.stmt(
+        `INSERT INTO stat_user_day(day, user_id, game_ms)
+         SELECT ?, p.user_id, SUM(${overlap}) FROM play_sessions p WHERE ${within} GROUP BY p.user_id
+         ON CONFLICT(day, user_id) DO UPDATE SET game_ms = excluded.game_ms`,
+      ).run(day, nowMs, endMs, startMs, endMs, nowMs, startMs);
+      this.stmt(
+        `INSERT INTO stat_room_day(day, subspace_id, game_ms, stays, visitors)
+         SELECT ?, p.subspace_id, SUM(${overlap}),
+           SUM(CASE WHEN p.started_ms >= ? AND p.user_id <> s.owner_id THEN 1 ELSE 0 END),
+           COUNT(DISTINCT CASE WHEN p.user_id <> s.owner_id THEN p.user_id END)
+         FROM play_sessions p LEFT JOIN subspaces s ON s.id = p.subspace_id WHERE ${within} GROUP BY p.subspace_id
+         ON CONFLICT(day, subspace_id) DO UPDATE SET game_ms = excluded.game_ms, stays = excluded.stays, visitors = excluded.visitors`,
+      ).run(day, nowMs, endMs, startMs, startMs, endMs, nowMs, startMs);
+      // Who of the guests was in which subspace that day: different guests over any period.
+      this.stmt(
+        `INSERT OR IGNORE INTO stat_room_guest_day(day, subspace_id, user_id)
+         SELECT DISTINCT ?, p.subspace_id, p.user_id FROM play_sessions p JOIN subspaces s ON s.id = p.subspace_id
+         WHERE ${within} AND p.user_id <> s.owner_id`,
+      ).run(day, endMs, nowMs, startMs);
+    });
+  }
+
+  /** When the oldest stay the play history still keeps began, or null when it is empty. */
+  oldestPlayMs(): number | null {
+    return (this.stmt('SELECT MIN(started_ms) AS m FROM play_sessions').get() as { m: number | null }).m;
+  }
+
+  /** Stays touching [fromMs, toMs), the ones still going end now. */
+  playsBetween(fromMs: number, toMs: number, nowMs = Date.now()): { userId: string; startedMs: number; endedMs: number }[] {
+    const rows = this
+      .stmt('SELECT user_id, started_ms, COALESCE(ended_ms, ?) AS ended FROM play_sessions WHERE started_ms < ? AND COALESCE(ended_ms, ?) > ?')
+      .all(nowMs, toMs, nowMs, fromMs) as { user_id: string; started_ms: number; ended: number }[];
+    return rows.map((r) => ({ userId: r.user_id, startedMs: r.started_ms, endedMs: r.ended }));
+  }
+
+  /** The hours in [fromMs, toMs) that already have a count. */
+  statHoursIn(fromMs: number, toMs: number): Set<number> {
+    const rows = this.stmt('SELECT hour_ms FROM stat_online WHERE hour_ms >= ? AND hour_ms < ?').all(fromMs, toMs) as { hour_ms: number }[];
+    return new Set(rows.map((r) => r.hour_ms));
+  }
+
+  /** Accounts' days in [fromDay, toDay] with any time. */
+  statUserDays(fromDay: string, toDay: string): { day: string; userId: string; gameMs: number; siteMs: number }[] {
+    const rows = this.stmt('SELECT day, user_id, game_ms, site_ms FROM stat_user_day WHERE day >= ? AND day <= ? AND (game_ms > 0 OR site_ms > 0)').all(fromDay, toDay) as { day: string; user_id: string; game_ms: number; site_ms: number }[];
+    return rows.map((r) => ({ day: r.day, userId: r.user_id, gameMs: r.game_ms, siteMs: r.site_ms }));
+  }
+
+  /** The hourly counts in [fromMs, toMs). */
+  statOnlineHours(fromMs: number, toMs: number): { hourMs: number; samples: number; gameSum: number; gameMax: number; allSum: number; allMax: number; rebuilt: boolean }[] {
+    const rows = this.stmt('SELECT * FROM stat_online WHERE hour_ms >= ? AND hour_ms < ? ORDER BY hour_ms').all(fromMs, toMs) as {
+      hour_ms: number;
+      samples: number;
+      game_sum: number;
+      game_max: number;
+      all_sum: number;
+      all_max: number;
+      rebuilt: number;
+    }[];
+    return rows.map((r) => ({ hourMs: r.hour_ms, samples: r.samples, gameSum: r.game_sum, gameMax: r.game_max, allSum: r.all_sum, allMax: r.all_max, rebuilt: r.rebuilt === 1 }));
+  }
+
+  /**
+   * Every account with when it was made, whether it finished the tutorial, and whether it has
+   * ever been inside a subspace (by the daily totals or a first visit somewhere).
+   */
+  statAccounts(): { id: string; createdMs: number; tutorial: boolean; entered: boolean }[] {
+    const rows = this
+      .stmt(
+        `SELECT u.id, u.created_at, EXISTS(SELECT 1 FROM tutorial_done t WHERE t.user_id = u.id) AS tut,
+           (EXISTS(SELECT 1 FROM stat_user_day d WHERE d.user_id = u.id AND d.game_ms > 0) OR EXISTS(SELECT 1 FROM subspace_visits v WHERE v.user_id = u.id)) AS entered
+         FROM users u`,
+      )
+      .all() as { id: string; created_at: string; tut: number; entered: number }[];
+    return rows.map((r) => ({ id: r.id, createdMs: Date.parse(r.created_at), tutorial: r.tut === 1, entered: r.entered === 1 }));
+  }
+
+  /** Subspaces' days in [fromDay, toDay]: time inside and stays begun. */
+  statRoomDays(fromDay: string, toDay: string): { day: string; subspaceId: string; gameMs: number; stays: number }[] {
+    const rows = this.stmt('SELECT day, subspace_id, game_ms, stays FROM stat_room_day WHERE day >= ? AND day <= ?').all(fromDay, toDay) as { day: string; subspace_id: string; game_ms: number; stays: number }[];
+    return rows.map((r) => ({ day: r.day, subspaceId: r.subspace_id, gameMs: r.game_ms, stays: r.stays }));
+  }
+
+  /** Which guest was in which subspace on which day, in [fromDay, toDay]. */
+  statRoomGuests(fromDay: string, toDay: string): { day: string; subspaceId: string; userId: string }[] {
+    const rows = this.stmt('SELECT day, subspace_id, user_id FROM stat_room_guest_day WHERE day >= ? AND day <= ?').all(fromDay, toDay) as { day: string; subspace_id: string; user_id: string }[];
+    return rows.map((r) => ({ day: r.day, subspaceId: r.subspace_id, userId: r.user_id }));
+  }
+
+  /** Every subspace there is now: names, owner, access and when it was made. */
+  statSubspaces(): { id: string; handle: string; name: string; owner: string; access: AccessMode; hasPassword: boolean; createdMs: number }[] {
+    const rows = this
+      .stmt('SELECT s.id, s.handle, s.name, u.username AS owner, s.access, s.password IS NOT NULL AS pw, s.created_at FROM subspaces s JOIN users u ON u.id = s.owner_id')
+      .all() as { id: string; handle: string; name: string; owner: string; access: string; pw: number; created_at: string }[];
+    return rows.map((r) => ({ id: r.id, handle: r.handle, name: r.name, owner: r.owner, access: r.access as AccessMode, hasPassword: r.pw === 1, createdMs: Date.parse(r.created_at) }));
+  }
+
+  /**
+   * What players made and got in [fromMs, toMs): guestbook entries (with a drawing or not),
+   * stickers, achievements, badges (with the badge's names) and Матии (their temperament; any
+   * temperament of the player's own counts as one, "_custom").
+   */
+  statSocial(fromMs: number, toMs: number): {
+    entries: { ms: number; drawn: boolean }[];
+    stickers: number[];
+    achievements: number[];
+    badges: { ms: number; id: string }[];
+    badgeNames: Record<string, { ru: string; en: string }>;
+    matias: { ms: number; profile: string }[];
+  } {
+    const entries = (this.stmt('SELECT created_ms, drawing IS NOT NULL AS drawn FROM guestbook_entries WHERE created_ms >= ? AND created_ms < ?').all(fromMs, toMs) as { created_ms: number; drawn: number }[]).map((r) => ({ ms: r.created_ms, drawn: r.drawn === 1 }));
+    const stickers = (this.stmt('SELECT created_ms FROM profile_stickers WHERE created_ms >= ? AND created_ms < ?').all(fromMs, toMs) as { created_ms: number }[]).map((r) => r.created_ms);
+    const achievements = (this.stmt('SELECT earned_ms FROM player_achievements WHERE earned_ms >= ? AND earned_ms < ?').all(fromMs, toMs) as { earned_ms: number }[]).map((r) => r.earned_ms);
+    const badges = (this.stmt('SELECT got_ms, badge_id FROM user_badges WHERE got_ms >= ? AND got_ms < ?').all(fromMs, toMs) as { got_ms: number; badge_id: string }[]).map((r) => ({ ms: r.got_ms, id: r.badge_id }));
+    const badgeNames: Record<string, { ru: string; en: string }> = {};
+    for (const r of this.stmt('SELECT id, data FROM badge_defs').all() as { id: string; data: string }[]) {
+      try {
+        const name = (JSON.parse(r.data) as { name?: { ru?: string; en?: string } }).name;
+        badgeNames[r.id] = { ru: name?.ru || r.id, en: name?.en || name?.ru || r.id };
+      } catch {
+        badgeNames[r.id] = { ru: r.id, en: r.id };
+      }
+    }
+    const matias: { ms: number; profile: string }[] = [];
+    for (const r of this.stmt('SELECT created_at, data FROM matias').all() as { created_at: string; data: string }[]) {
+      const ms = Date.parse(r.created_at);
+      if (!(ms >= fromMs && ms < toMs)) continue;
+      try {
+        const c = JSON.parse(r.data) as { profileId?: string; customProfile?: { id?: string } | null };
+        matias.push({ ms, profile: c.customProfile && c.customProfile.id === c.profileId ? '_custom' : (c.profileId ?? 'calm') });
+      } catch {
+        // A Матия that does not read is left out.
+      }
+    }
+    return { entries, stickers, achievements, badges, badgeNames, matias };
+  }
+
+  /**
+   * The players' numbers for the tops of «Социология» over [fromDay, toDay] (fromMs..toMs the same
+   * days): time in game and on the site; subspaces made, objects now in them, different guests to
+   * them; entries in others' guestbooks, stickers on others' profiles, others' subspaces visited;
+   * achievements and badges got. Each is a list of (account, number), unsorted.
+   */
+  statTopCounts(fromDay: string, toDay: string, fromMs: number, toMs: number): Record<TopMetric, { userId: string; n: number }[]> {
+    const q = (sql: string, ...args: (string | number)[]) => (this.stmt(sql).all(...args) as { user_id: string; n: number }[]).map((r) => ({ userId: r.user_id, n: r.n }));
+    const fromIso = new Date(fromMs).toISOString();
+    const toIso = new Date(toMs).toISOString();
+    return {
+      game: q('SELECT user_id, SUM(game_ms) AS n FROM stat_user_day WHERE day >= ? AND day <= ? GROUP BY user_id', fromDay, toDay),
+      site: q('SELECT user_id, SUM(site_ms) AS n FROM stat_user_day WHERE day >= ? AND day <= ? GROUP BY user_id', fromDay, toDay),
+      subspaces: q('SELECT owner_id AS user_id, COUNT(*) AS n FROM subspaces WHERE created_at >= ? AND created_at < ? GROUP BY owner_id', fromIso, toIso),
+      objects: q('SELECT owner_id AS user_id, SUM(object_count) AS n FROM subspaces WHERE created_at >= ? AND created_at < ? GROUP BY owner_id', fromIso, toIso),
+      guests: q(
+        `SELECT s.owner_id AS user_id, COUNT(DISTINCT g.user_id) AS n FROM stat_room_guest_day g JOIN subspaces s ON s.id = g.subspace_id
+         WHERE g.day >= ? AND g.day <= ? GROUP BY s.owner_id`,
+        fromDay,
+        toDay,
+      ),
+      entries: q(
+        `SELECT g.author_id AS user_id, COUNT(*) AS n FROM guestbook_entries g LEFT JOIN subspaces s ON s.id = g.book_id
+         WHERE g.created_ms >= ? AND g.created_ms < ? AND (s.owner_id IS NULL OR s.owner_id <> g.author_id) GROUP BY g.author_id`,
+        fromMs,
+        toMs,
+      ),
+      stickers: q('SELECT author_id AS user_id, COUNT(*) AS n FROM profile_stickers WHERE created_ms >= ? AND created_ms < ? AND author_id <> owner_id GROUP BY author_id', fromMs, toMs),
+      visited: q('SELECT user_id, COUNT(DISTINCT subspace_id) AS n FROM stat_room_guest_day WHERE day >= ? AND day <= ? GROUP BY user_id', fromDay, toDay),
+      achievements: q('SELECT user_id, COUNT(*) AS n FROM player_achievements WHERE earned_ms >= ? AND earned_ms < ? GROUP BY user_id', fromMs, toMs),
+      badges: q('SELECT user_id, COUNT(*) AS n FROM user_badges WHERE got_ms >= ? AND got_ms < ? GROUP BY user_id', fromMs, toMs),
+    };
+  }
+
+  /** Account ids with names, and whether each is an admin (the stored role or ADMINS). */
+  statPeople(): Map<string, { username: string; admin: boolean }> {
+    const rows = this.stmt('SELECT id, username, role FROM users').all() as { id: string; username: string; role: string }[];
+    return new Map(rows.map((r) => [r.id, { username: r.username, admin: this.roleFor(r.username, r.role) === 'admin' }]));
+  }
+
+  /** The earliest day the daily totals have. */
+  statFirstDay(): string | null {
+    return (this.stmt('SELECT MIN(day) AS d FROM stat_user_day').get() as { d: string | null }).d;
+  }
+
+  /** Hours never sampled, counted from the play history (inside subspaces only: who was on the site is unknown). */
+  statPutRebuilt(rows: { hourMs: number; max: number; avg: number }[], samples: number): void {
+    this.tx(() => {
+      for (const r of rows) {
+        const sum = Math.round(r.avg * samples);
+        this.stmt('INSERT OR IGNORE INTO stat_online(hour_ms, samples, game_sum, game_max, all_sum, all_max, rebuilt) VALUES (?, ?, ?, ?, ?, ?, 1)').run(r.hourMs, samples, sum, r.max, sum, r.max);
+      }
+    });
   }
 
   listAllSubspaces(query: string, limit = 300): SubspaceRow[] {
