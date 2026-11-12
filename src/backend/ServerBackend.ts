@@ -369,6 +369,12 @@ export class ServerBackend implements Backend {
     return r.ok ? r.body.hint : null;
   }
 
+  /** Bytes this account's uploads take and its limit (null: no limit, the staff); null when unknown. */
+  async storageUsage(): Promise<{ used: number; limit: number | null } | null> {
+    const r = await call<{ used: number; limit: number | null }>(`${this.url}/api/me/storage`, { headers: { Authorization: `Bearer ${this.token}` } }).catch(() => null);
+    return r?.ok ? r.body : null;
+  }
+
   async setPasswordHint(hint: string): Promise<void> {
     const r = await call(`${this.url}/api/me/hint`, {
       method: 'PUT',

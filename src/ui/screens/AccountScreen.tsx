@@ -6,12 +6,52 @@ import { Button, Note, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { Dialog } from '../primitives/Dialog';
 import { PasswordMeter } from '../primitives/PasswordMeter';
+import { InkMeter } from '../primitives/InkMeter';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../../model/passwordStrength';
 import { ServerBackend } from '../../backend/ServerBackend';
 import { startTutorial } from '../../tutorial/startTutorial';
 import { CapIcon } from '../tutorial/CapIcon';
 
 type Result = { tone: 'calm' | 'error'; key: MessageKey } | null;
+
+const MB = 1024 * 1024;
+
+/** Megabytes for the memory meter: one decimal under 10 (in the reader's language), whole above. */
+function mb(bytes: number, lang: string): string {
+  const v = bytes / MB;
+  return v < 10 ? v.toLocaleString(lang, { maximumFractionDigits: 1 }) : String(Math.round(v));
+}
+
+/**
+ * «Память»: what the account's uploads take of its limit, as the password meter. The ink is green
+ * up to 70%, yellow to 90%, red beyond; the staff (no limit) gets only the number.
+ */
+function StorageMeter() {
+  const app = useApp();
+  const { t, lang } = useI18n();
+  const backend = useStore(app.backend);
+  const [usage, setUsage] = useState<{ used: number; limit: number | null } | null>(null);
+
+  useEffect(() => {
+    if (!(backend instanceof ServerBackend)) return;
+    let alive = true;
+    void backend.storageUsage().then((u) => alive && setUsage(u));
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  if (!usage) return null;
+  if (usage.limit === null) return <span className="muted">{t('storageNoLimit', { used: mb(usage.used, lang) })}</span>;
+  const share = usage.used / usage.limit;
+  return (
+    <InkMeter
+      fill={usage.used > 0 ? Math.max(0.03, share) : 0}
+      tone={share < 0.7 ? 'strong' : share < 0.9 ? 'medium' : 'weak'}
+      label={t('storageUsage', { used: mb(usage.used, lang), limit: String(Math.round(usage.limit / MB)) })}
+    />
+  );
+}
 
 function PasswordInput(props: { label: string; value: string; onChange(v: string): void; autoComplete: string }) {
   return (
@@ -95,6 +135,16 @@ export function AccountScreen() {
           @{backend?.account.username}
           {backend && backend.account.role !== 'user' && ` · ${t(`staff_${backend.account.role}` as MessageKey)}`}
         </span>
+
+        {backend instanceof ServerBackend && (
+          <>
+            <section className="stack">
+              <span className="h3">{t('storageTitle')}</span>
+              <StorageMeter />
+            </section>
+            <hr className="divider" />
+          </>
+        )}
 
         <section className="stack">
           <span className="h3">{t('changePassword')}</span>

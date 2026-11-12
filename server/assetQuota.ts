@@ -14,6 +14,13 @@ export function storageQuota(user: Pick<User, 'role'>): number {
   return user.role === 'user' ? STORAGE_QUOTA_BYTES : Infinity;
 }
 
+/** Bytes the account's rooms, Матии and profile reference: what its limit counts (Аккаунт shows it). */
+export async function storageUsed(db: Pick<AppDatabase, 'userAssetIds'>, assets: Pick<FsAssetRepository, 'locate'>, userId: string): Promise<number> {
+  let used = 0;
+  for (const id of db.userAssetIds(userId)) used += (await assets.locate(id))?.size ?? 0;
+  return used;
+}
+
 export async function uploadProblem(
   db: Pick<AppDatabase, 'userAssetIds'>,
   assets: Pick<FsAssetRepository, 'locate'>,
@@ -25,7 +32,6 @@ export async function uploadProblem(
   if (quota === Infinity) return null;
   if (mime === 'image/gif' && size > MAX_GIF_BYTES) return { code: 'fileTooBig', mb: MAX_GIF_BYTES / MB };
   if (mime.startsWith('audio/') && size > MAX_MUSIC_BYTES) return { code: 'fileTooBig', mb: MAX_MUSIC_BYTES / MB };
-  let used = 0;
-  for (const id of db.userAssetIds(user.id)) used += (await assets.locate(id))?.size ?? 0;
+  const used = await storageUsed(db, assets, user.id);
   return used + size > quota ? { code: 'storageFull', used: Math.ceil(used / MB), limit: quota / MB } : null;
 }

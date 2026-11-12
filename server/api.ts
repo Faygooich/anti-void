@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
 import { MAX_ASSET_BYTES } from '../src/config/character';
-import { uploadProblem } from './assetQuota';
+import { storageQuota, storageUsed, uploadProblem } from './assetQuota';
 import { HEAVY_ROOM_BYTES } from '../src/config/heavyRoom';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
@@ -342,6 +342,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         await db.setPassword(user.id, body.next);
         if (body.logoutOthers) db.deleteSessions(user.id, bearer(req));
         return send(res, 200, { ok: true });
+      }
+      if (method === 'GET' && parts[1] === 'storage') {
+        // Аккаунт's memory meter: bytes counted against the limit; no limit (staff) is null.
+        const limit = storageQuota(user);
+        return send(res, 200, { used: await storageUsed(db, assets, user.id), limit: limit === Infinity ? null : limit });
       }
       if (parts[1] === 'hint') {
         if (method === 'GET') return send(res, 200, { hint: db.passwordHint(user.username) });
