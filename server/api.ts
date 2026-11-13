@@ -770,6 +770,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         users.sort((a, b) => rank(b) - rank(a));
         return send(res, 200, { users, playersOnline: rooms.playersOnline });
       }
+      // A player's whole Matia collection, not only the ones on their profile stage: for the montage editor.
+      if (parts[1] === 'users' && parts[2] && parts[3] === 'matias' && !parts[4] && method === 'GET') {
+        need(staff, 'usersView');
+        const ref = decodeURIComponent(parts[2]);
+        const owner = db.user(ref) ?? db.userByName(ref.replace(/^@+/, '').toLowerCase());
+        if (!owner) throw new HttpError(404, 'notFound');
+        return send(res, 200, { username: owner.username, activeMatiaId: owner.activeMatiaId, matias: db.listMatias(owner.id).map((m) => m.character) });
+      }
       if (parts[1] === 'users' && parts[2] && parts[3] === 'plays' && method === 'GET') {
         need(staff, 'usersView');
         if (!db.user(parts[2])) throw new HttpError(404, 'notFound');
