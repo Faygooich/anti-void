@@ -2,7 +2,7 @@
 // its proxy answers every page with its own "503 Service Unavailable". Opening the site then shows
 // our "update loading" page instead (kept here from an earlier visit), which opens the game by
 // itself once the server is back. Nothing else is cached or changed.
-const CACHE = 'anti-void-updating-v1';
+const CACHE = 'anti-void-updating-v2';
 const PAGE = '/updating.html';
 
 self.addEventListener('install', (event) => {

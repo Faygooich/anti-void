@@ -23,10 +23,33 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 36px;border-radius:999px 990px 999px 984px/999px 996px 990px 999px;background:var(--ink);color:var(--bg);text-decoration:none;font-size:16px}
 .btn:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .note{margin:0;font-size:12.5px;color:var(--muted);min-height:1.5em}
+.note .btn{margin-top:6px;color:var(--bg)}
+/* The game while waiting: Block Blast with snocubes from Lowerspace. */
+.blast{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:14px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.scores{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.scores span{display:flex;align-items:baseline;gap:8px}
+.scores small{font-size:12px;letter-spacing:.14em;color:var(--muted)}
+.scores b{font-family:'Buccaneer Cyr','Trebuchet MS',sans-serif;font-weight:400;font-size:26px;line-height:1;min-width:2ch;text-align:left}
+.board-wrap{position:relative}
+.board-wrap canvas,#tray{display:block;touch-action:none}
+#tray{cursor:grab}
+#tray.dragging{cursor:grabbing}
+.again{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:0;font:inherit;font-size:16px;cursor:pointer;opacity:0;transition:opacity .35s ease}
+.again.shown{opacity:1}
+.again[hidden]{display:none}
+#fly{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:5}
 </style>
 </head>
 <body>
 <main class="card" id="card">
+  <div class="blast" id="blast">
+    <div class="scores" id="scores">
+      <span><small id="lScore">Счёт</small><b id="score">0</b></span>
+      <span><small id="lBest">Рекорд</small><b id="best">0</b></span>
+    </div>
+    <div class="board-wrap"><canvas id="board"></canvas><button type="button" class="btn again" id="again" hidden>Заново</button></div>
+    <canvas id="tray"></canvas>
+  </div>
   <p class="code" id="code">Обновление</p>
   <h1 id="title">Обновление загружается</h1>
   <p class="text" id="text">Прямо сейчас выкладываем новую версию Анти-пустоты. Обычно это минута-две - страница откроется сама.</p>
@@ -44,6 +67,10 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
         offlineText: 'Your device seems to be offline. As soon as the connection is back, the page will open by itself.',
         long: 'Taking longer than usual - still waiting.',
         back: 'Ready! Opening...',
+        open: 'Ready! Open the game',
+        score: 'Score',
+        best: 'Best',
+        again: 'Again',
         doc: 'Update loading · Anti-void',
       }
     : {
@@ -54,6 +81,10 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
         offlineText: 'Кажется, устройство не в сети. Как только связь вернётся, страница откроется сама.',
         long: 'Дольше обычного - но мы всё ещё ждём.',
         back: 'Готово! Открываем...',
+        open: 'Готово! Открыть игру',
+        score: 'Счёт',
+        best: 'Рекорд',
+        again: 'Заново',
         doc: 'Обновление загружается · Анти-пустота',
       };
   var $ = function (id) { return document.getElementById(id); };
@@ -67,6 +98,9 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
   }
   document.documentElement.lang = en ? 'en' : 'ru';
   document.title = T.doc;
+  $('lScore').textContent = T.score;
+  $('lBest').textContent = T.best;
+  $('again').textContent = T.again;
   paint();
   window.addEventListener('online', function () { paint(); check(); });
   window.addEventListener('offline', paint);
@@ -77,6 +111,18 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
       .then(function (r) {
         if (!r.ok || done) return;
         done = true;
+        // Someone in the middle of a game is not torn out of it: the game opens on a button.
+        if (window.blastPlayed && window.blastPlayed()) {
+          var note = $('note');
+          note.textContent = '';
+          var a = document.createElement('a');
+          a.className = 'btn';
+          a.href = location.href;
+          a.textContent = T.open;
+          a.addEventListener('click', function (e) { e.preventDefault(); location.reload(); });
+          note.appendChild(a);
+          return;
+        }
         $('note').textContent = T.back;
         setTimeout(function () { location.reload(); }, 450);
       })
@@ -84,6 +130,690 @@ h1{margin:0;font-family:'Buccaneer Cyr','Trebuchet MS',var(--font,sans-serif);fo
   }
   setInterval(function () { paint(); check(); }, 2500);
   setTimeout(check, 800);
+})();
+</script>
+<canvas id="fly" aria-hidden="true"></canvas>
+<script>
+/*
+ * Block Blast with snocubes, to pass the wait. An 8x8 board, three figures below it, dragged on
+ * (never turned); a full row or column burns away, several at once and clears in a row score more.
+ * The game ends when none of the three fits anywhere. Each cube is a snocube of Lowerspace in 2D:
+ * a window into a pixel sky of its own colours (src/game/lowerspace/spaceGenerator.ts SNOCUBE_THEMES),
+ * chalk round it boiling 7 times a second (snocubeShaders.ts), breathing a little (SNOCUBES.breath).
+ */
+(function () {
+  var N = 8;
+  /** Sky pixels across one cube. */
+  var PX = 12;
+  /** A sky tile, seamless, in sky pixels. */
+  var TEX = 96;
+  var BOIL_FPS = 7;
+  var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var BEST_KEY = 'anti-void-blast-best';
+
+  // ── the skies ──
+  var THEMES = [
+    { bg: ['#0b0909', '#151218', '#231321', '#2c182c'], fg: ['#433059', '#924e84', '#ca818b'], thr: 0.42, stars: 0.012 },
+    { bg: ['#201533', '#252446', '#203562', '#1e579c'], fg: ['#1e579c', '#0098db', '#0ce6f2', '#ffffff'], thr: 0.5, stars: 0.012 },
+    { bg: ['#040c06', '#112318', '#1e3a29', '#305d42'], fg: ['#4d8061', '#89a257', '#bedc7f', '#eeffcc'], thr: 0.44, stars: 0.01 },
+    { bg: ['#130208', '#1f0510', '#31051e', '#460e2b'], fg: ['#7c183c', '#d53c6a', '#ff8274', '#ffc524'], thr: 0.44, stars: 0.012 },
+    { bg: ['#020b0b', '#05201e', '#0a2f2c', '#0f4440'], fg: ['#1a7a6e', '#2aa58f', '#5fd4b6', '#b8f5e2'], thr: 0.46, stars: 0.011 },
+    { bg: ['#0d0803', '#1a1006', '#2a1a08', '#3d260c'], fg: ['#8f5a16', '#c98b22', '#f0c050', '#fff0b8'], thr: 0.47, stars: 0.009 },
+    { bg: ['#12060d', '#220b19', '#331127', '#471a37'], fg: ['#a63d78', '#db6aa3', '#f5a6c9', '#ffe3ef'], thr: 0.42, stars: 0.009 },
+    { bg: ['#120a08', '#22130e', '#331d15', '#47291d'], fg: ['#a85e3c', '#e08b5e', '#f7b98f', '#ffe6d1'], thr: 0.44, stars: 0.01 },
+    { bg: ['#060606', '#0e0e0e', '#161616', '#1f1f1f'], fg: ['#5c5c5c', '#8a8a8a', '#c4c4c4', '#f0f0f0'], thr: 0.5, stars: 0.02 },
+    { bg: ['#000000', '#030305', '#050508'], fg: null, thr: 1, stars: 0.035 },
+  ];
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+  function rng(seed) {
+    var s = (seed >>> 0) || 1;
+    return function () {
+      s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+  function hash(n) {
+    var x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+  function hex(c) {
+    var v = parseInt(c.slice(1), 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  /** Seamless value noise: a few octaves, each a whole number of lattice cells across the tile. */
+  function noiseField(r) {
+    var periods = [3, 6, 12, 24];
+    var weights = [0.5, 0.27, 0.15, 0.08];
+    var lats = periods.map(function (p) {
+      var a = [];
+      for (var i = 0; i < p * p; i++) a.push(r());
+      return a;
+    });
+    var out = new Float32Array(TEX * TEX);
+    var lo = 1, hi = 0;
+    for (var y = 0; y < TEX; y++) for (var x = 0; x < TEX; x++) {
+      var v = 0;
+      for (var k = 0; k < periods.length; k++) {
+        var p = periods[k], lat = lats[k];
+        var fx = (x / TEX) * p, fy = (y / TEX) * p;
+        var ix = Math.floor(fx), iy = Math.floor(fy);
+        var tx = fx - ix, ty = fy - iy;
+        tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+        var x0 = ix % p, x1 = (ix + 1) % p, y0 = iy % p, y1 = (iy + 1) % p;
+        var a = lat[y0 * p + x0], b = lat[y0 * p + x1], c = lat[y1 * p + x0], d = lat[y1 * p + x1];
+        v += weights[k] * ((a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty);
+      }
+      out[y * TEX + x] = v;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    for (var i = 0; i < out.length; i++) out[i] = Math.max(0, Math.min(1, (out[i] - lo) / Math.max(1e-6, hi - lo)));
+    return out;
+  }
+  function dithered(pal, v, x, y) {
+    var level = Math.max(0, Math.min(0.9999, v)) * (pal.length - 1);
+    var base = Math.floor(level);
+    return pal[Math.min(pal.length - 1, level - base > (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? base + 1 : base)];
+  }
+  /** A tile drawn twice by twice, so any window of it is a plain copy. */
+  function tiled(img) {
+    var c = document.createElement('canvas');
+    c.width = c.height = TEX * 2;
+    var g = c.getContext('2d');
+    var one = document.createElement('canvas');
+    one.width = one.height = TEX;
+    one.getContext('2d').putImageData(img, 0, 0);
+    for (var i = 0; i < 4; i++) g.drawImage(one, (i % 2) * TEX, Math.floor(i / 2) * TEX);
+    return c;
+  }
+  function star(data, x, y, a) {
+    var i = (((y + TEX) % TEX) * TEX + ((x + TEX) % TEX)) * 4;
+    data[i] = data[i + 1] = data[i + 2] = 255;
+    data[i + 3] = Math.max(data[i + 3], a);
+  }
+  /** The deep clouds (slow) and the near clouds with stars (quicker), as the generator's layers. */
+  function buildSky(t, idx) {
+    var r = rng(9173 + idx * 7919);
+    var deep = noiseField(r), near = noiseField(r);
+    var back = new ImageData(TEX, TEX), front = new ImageData(TEX, TEX);
+    var bg = t.bg.map(hex), fg = t.fg ? t.fg.map(hex) : null;
+    for (var y = 0; y < TEX; y++) for (var x = 0; x < TEX; x++) {
+      var i = (y * TEX + x) * 4;
+      var c = dithered(bg, Math.pow(deep[y * TEX + x], 1.25), x, y);
+      back.data[i] = c[0]; back.data[i + 1] = c[1]; back.data[i + 2] = c[2]; back.data[i + 3] = 255;
+      var v = near[y * TEX + x];
+      if (fg && v > t.thr) {
+        var f = dithered(fg, (v - t.thr) / (1 - t.thr), x, y);
+        front.data[i] = f[0]; front.data[i + 1] = f[1]; front.data[i + 2] = f[2]; front.data[i + 3] = 220;
+      }
+    }
+    var count = Math.round(TEX * TEX * t.stars);
+    for (var s = 0; s < count; s++) {
+      var sx = Math.floor(r() * TEX), sy = Math.floor(r() * TEX), kind = r();
+      if (kind < 0.7) star(front.data, sx, sy, r() < 0.5 ? 0xa8 : 0xff);
+      else if (kind < 0.94) {
+        star(front.data, sx, sy, 0xff);
+        star(front.data, sx - 1, sy, 0x80); star(front.data, sx + 1, sy, 0x80);
+        star(front.data, sx, sy - 1, 0x80); star(front.data, sx, sy + 1, 0x80);
+      } else {
+        star(front.data, sx, sy, 0xff);
+        for (var k = 1; k <= 2; k++) {
+          var a = k === 1 ? 0xa8 : 0x54;
+          star(front.data, sx - k, sy, a); star(front.data, sx + k, sy, a);
+          star(front.data, sx, sy - k, a); star(front.data, sx, sy + k, a);
+        }
+      }
+    }
+    return { back: tiled(back), front: tiled(front), base: t.bg[0] };
+  }
+  var SKIES = THEMES.map(buildSky);
+
+  // ── the figures (never turned in play, so every turn is its own figure) ──
+  function shape(rows, w) { return { rows: rows, weight: w }; }
+  var SHAPES = [
+    shape(['#'], 1),
+    shape(['##'], 1.5), shape(['#', '#'], 1.5),
+    shape(['###'], 1.6), shape(['#', '#', '#'], 1.6),
+    shape(['####'], 1.4), shape(['#', '#', '#', '#'], 1.4),
+    shape(['#####'], 1), shape(['#', '#', '#', '#', '#'], 1),
+    shape(['##', '##'], 2.6),
+    shape(['###', '###', '###'], 1.1),
+    shape(['###', '###'], 1.2), shape(['##', '##', '##'], 1.2),
+    shape(['##', '#.'], 0.8), shape(['##', '.#'], 0.8), shape(['#.', '##'], 0.8), shape(['.#', '##'], 0.8),
+    shape(['#.', '#.', '##'], 0.6), shape(['.#', '.#', '##'], 0.6), shape(['##', '#.', '#.'], 0.6), shape(['##', '.#', '.#'], 0.6),
+    shape(['###', '#..'], 0.6), shape(['###', '..#'], 0.6), shape(['#..', '###'], 0.6), shape(['..#', '###'], 0.6),
+    shape(['###', '#..', '#..'], 0.55), shape(['###', '..#', '..#'], 0.55), shape(['#..', '#..', '###'], 0.55), shape(['..#', '..#', '###'], 0.55),
+    shape(['###', '.#.'], 0.6), shape(['.#.', '###'], 0.6), shape(['#.', '##', '#.'], 0.6), shape(['.#', '##', '.#'], 0.6),
+    shape(['##.', '.##'], 0.5), shape(['.##', '##.'], 0.5), shape(['#.', '##', '.#'], 0.5), shape(['.#', '##', '#.'], 0.5),
+  ].map(function (s) {
+    var cells = [];
+    s.rows.forEach(function (row, y) {
+      for (var x = 0; x < row.length; x++) if (row[x] === '#') cells.push([x, y]);
+    });
+    return { cells: cells, w: s.rows[0].length, h: s.rows.length, weight: s.weight };
+  });
+  var totalWeight = SHAPES.reduce(function (a, s) { return a + s.weight; }, 0);
+  function randomShape() {
+    var x = Math.random() * totalWeight;
+    for (var i = 0; i < SHAPES.length; i++) {
+      x -= SHAPES[i].weight;
+      if (x <= 0) return SHAPES[i];
+    }
+    return SHAPES[0];
+  }
+
+  // ── the board ──
+  var grid; // N*N: null or { theme, seed, born }
+  var tray; // 3: null or { shape, theme, seed, born }
+  var score, shown, best, streak, misses, over, overAt, played = false;
+  try { best = Number(localStorage.getItem(BEST_KEY)) || 0; } catch (e) { best = 0; }
+  window.blastPlayed = function () { return played; };
+
+  function fits(cells, s, gx, gy) {
+    if (gx < 0 || gy < 0 || gx + s.w > N || gy + s.h > N) return false;
+    for (var i = 0; i < s.cells.length; i++) if (cells[(gy + s.cells[i][1]) * N + gx + s.cells[i][0]]) return false;
+    return true;
+  }
+  function fitsAnywhere(cells, s) {
+    for (var y = 0; y <= N - s.h; y++) for (var x = 0; x <= N - s.w; x++) if (fits(cells, s, x, y)) return true;
+    return false;
+  }
+  /** The rows and columns that are full. */
+  function fullLines(cells) {
+    var rows = [], cols = [];
+    for (var y = 0; y < N; y++) {
+      var full = true;
+      for (var x = 0; x < N; x++) if (!cells[y * N + x]) { full = false; break; }
+      if (full) rows.push(y);
+    }
+    for (var x2 = 0; x2 < N; x2++) {
+      var fullc = true;
+      for (var y2 = 0; y2 < N; y2++) if (!cells[y2 * N + x2]) { fullc = false; break; }
+      if (fullc) cols.push(x2);
+    }
+    return { rows: rows, cols: cols };
+  }
+  /** Can all three go on, in some order, each where it first fits? A friendly deal, as the original's. */
+  function canPlaceAll(shapes) {
+    var orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (var o = 0; o < orders.length; o++) {
+      var cells = grid.map(function (c) { return c ? 1 : 0; });
+      var ok = true;
+      for (var k = 0; k < 3 && ok; k++) {
+        var s = shapes[orders[o][k]], placed = false;
+        for (var y = 0; y <= N - s.h && !placed; y++) for (var x = 0; x <= N - s.w && !placed; x++) {
+          if (!fits(cells, s, x, y)) continue;
+          s.cells.forEach(function (c) { cells[(y + c[1]) * N + x + c[0]] = 1; });
+          var l = fullLines(cells);
+          l.rows.forEach(function (r) { for (var i = 0; i < N; i++) cells[r * N + i] = 0; });
+          l.cols.forEach(function (c) { for (var i = 0; i < N; i++) cells[i * N + c] = 0; });
+          placed = true;
+        }
+        if (!placed) ok = false;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+  function deal() {
+    var set = null, fallback = null;
+    for (var a = 0; a < 40 && !set; a++) {
+      var shapes = [randomShape(), randomShape(), randomShape()];
+      if (canPlaceAll(shapes)) set = shapes;
+      else if (!fallback && shapes.some(function (s) { return fitsAnywhere(grid, s); })) fallback = shapes;
+    }
+    set = set || fallback || [randomShape(), randomShape(), randomShape()];
+    var themes = [];
+    var now = performance.now();
+    tray = set.map(function (s, i) {
+      var t;
+      do t = Math.floor(Math.random() * THEMES.length); while (themes.indexOf(t) >= 0);
+      themes.push(t);
+      return { shape: s, theme: t, seed: Math.random() * 1000, born: now + i * 70 };
+    });
+  }
+  function reset() {
+    grid = [];
+    for (var i = 0; i < N * N; i++) grid.push(null);
+    score = 0; shown = 0; streak = 0; misses = 0; over = false;
+    dying = []; sparks = []; popups = [];
+    var again = document.getElementById('again');
+    again.classList.remove('shown');
+    again.hidden = true;
+    deal();
+    paintScores();
+  }
+  function checkOver() {
+    var left = tray.filter(Boolean);
+    if (left.length && !left.some(function (p) { return fitsAnywhere(grid, p.shape); })) {
+      over = true;
+      overAt = performance.now();
+      saveBest();
+      setTimeout(function () {
+        if (!over) return;
+        var again = document.getElementById('again');
+        again.hidden = false;
+        requestAnimationFrame(function () { again.classList.add('shown'); });
+      }, 900);
+    }
+  }
+  function saveBest() {
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
+  }
+
+  // ── layout ──
+  var boardEl = document.getElementById('board'), trayEl = document.getElementById('tray'), flyEl = document.getElementById('fly');
+  var bctx = boardEl.getContext('2d'), tctx = trayEl.getContext('2d'), fctx = flyEl.getContext('2d');
+  var S = 320, cell = 40, trayH = 120, dpr = 1;
+  /** Paper between the board's outline and its cubes. */
+  var PAD = 7;
+  function layout() {
+    dpr = Math.min(3, window.devicePixelRatio || 1);
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    S = Math.round(Math.max(232, Math.min(352, vw - 32, vh - 330)));
+    cell = (S - 2 * PAD) / N;
+    trayH = Math.round(cell * 0.5 * 5 + 24);
+    size(boardEl, bctx, S, S);
+    size(trayEl, tctx, S, trayH);
+    size(flyEl, fctx, vw, vh);
+    document.getElementById('scores').style.width = S + 'px';
+    gridLines = null;
+  }
+  function size(el, ctx, w, h) {
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+    el.width = Math.round(w * dpr);
+    el.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  // ── a snocube ──
+  var CHALK = '224,217,201';
+  /**
+   * One cube: its sky seen as through a window (anchored to the screen, so neighbours of one colour
+   * run on into each other), stars twinkling, and the chalk round it redrawn by a quick hand.
+   * x, y: the cube's centre on this canvas; sx, sy: the same on the screen; size: its side.
+   */
+  function cube(ctx, x, y, sx, sy, sizePx, theme, seed, t, alpha, breathe) {
+    if (alpha <= 0.01 || sizePx < 2) return;
+    var b = breathe ? 1 + (reduced ? 0.012 : 0.028) * Math.sin(Math.PI * 2 * (t / (3.4 + hash(seed) * 1.6) + hash(seed + 1))) : 1;
+    var side = sizePx * b;
+    var x0 = x - side / 2, y0 = y - side / 2;
+    var sky = SKIES[theme];
+    var pix = sizePx / PX;
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = sky.base;
+    ctx.fillRect(x0, y0, side, side);
+    // The deep clouds drift slower than the near ones and their stars.
+    var drift = reduced ? 0 : t;
+    var lx = sx - side / 2, ly = sy - side / 2;
+    var bx = mod(Math.floor(lx / pix + drift * 0.35), TEX), by = mod(Math.floor(ly / pix + drift * 0.2), TEX);
+    ctx.drawImage(sky.back, bx, by, PX, PX, x0, y0, side, side);
+    var fx = mod(Math.floor(lx / pix * 1.08 + drift * 0.9), TEX), fy = mod(Math.floor(ly / pix * 1.08 + drift * 0.5), TEX);
+    ctx.drawImage(sky.front, fx, fy, PX, PX, x0, y0, side, side);
+    // A star or two lights up and fades, each in its own time.
+    for (var k = 0; k < 2; k++) {
+      var period = 2.2 + hash(seed * 3 + k) * 2.6;
+      var phase = t / period + hash(seed + k * 7);
+      var slot = Math.floor(phase);
+      var glow = Math.sin(Math.PI * (phase - slot));
+      if (hash(seed + slot * 13 + k) < 0.45) continue;
+      var px = 2 + Math.floor(hash(seed + slot * 5 + k) * (PX - 4)), py = 2 + Math.floor(hash(seed + slot * 11 + k * 3) * (PX - 4));
+      var p = side / PX;
+      ctx.globalAlpha = alpha * glow;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(x0 + px * p, y0 + py * p, p, p);
+      ctx.globalAlpha = alpha * glow * 0.55;
+      ctx.fillRect(x0 + (px - 1) * p, y0 + py * p, p, p); ctx.fillRect(x0 + (px + 1) * p, y0 + py * p, p, p);
+      ctx.fillRect(x0 + px * p, y0 + (py - 1) * p, p, p); ctx.fillRect(x0 + px * p, y0 + (py + 1) * p, p, p);
+    }
+    chalk(ctx, x0, y0, side, seed, Math.floor(t * (reduced ? 3 : BOIL_FPS)), alpha);
+    ctx.globalAlpha = 1;
+  }
+  function mod(a, m) { return ((a % m) + m) % m; }
+  /** Four strokes past the corners, each in three bits of uneven pressure, now and then breaking up. */
+  function chalk(ctx, x0, y0, side, seed, frame, alpha) {
+    var lw = Math.max(1.2, Math.min(2.6, side * 0.055));
+    var j = Math.max(0.5, side * 0.022);
+    var corners = [[x0, y0], [x0 + side, y0], [x0 + side, y0 + side], [x0, y0 + side]];
+    ctx.lineCap = 'round';
+    for (var e = 0; e < 4; e++) {
+      var A = corners[e], B = corners[(e + 1) % 4];
+      var dx = B[0] - A[0], dy = B[1] - A[1];
+      var nx = -dy / side, ny = dx / side;
+      var o0 = 0.04 + 0.08 * hash(seed + e * 1.7), o1 = 0.04 + 0.08 * hash(seed + e * 2.3 + 5);
+      var pts = [];
+      for (var k = 0; k <= 3; k++) {
+        var tt = -o0 + (1 + o0 + o1) * (k / 3);
+        var key = seed * 0.37 + e * 13 + k * 1.7 + frame * 5.3;
+        var w = (hash(key) - 0.5) * 2 * j;
+        pts.push([A[0] + dx * tt + nx * w, A[1] + dy * tt + ny * w]);
+      }
+      for (var s = 0; s < 3; s++) {
+        var key2 = seed * 0.37 + e * 13 + s * 1.7 + frame * 5.3 + 11;
+        var ends = s === 1 ? 1 : 0.6;
+        ctx.lineWidth = lw * (0.55 + 0.9 * hash(key2)) * ends;
+        ctx.strokeStyle = 'rgba(' + CHALK + ',' + (hash(key2 + 3) < 0.12 ? 0.3 : 0.9) + ')';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(pts[s][0], pts[s][1]);
+        ctx.lineTo(pts[s + 1][0], pts[s + 1][1]);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ── the paper under it: an ink grid by hand ──
+  var gridLines = null;
+  function buildGridLines() {
+    var r = rng(4242);
+    var lines = [];
+    for (var i = 1; i < N; i++) {
+      var p = PAD + i * cell;
+      lines.push(wobbly(r, 3, p, S - 3, p, 0.7));
+      lines.push(wobbly(r, p, 3, p, S - 3, 0.7));
+    }
+    gridLines = { lines: lines, frame: frame(r) };
+  }
+  function wobbly(r, ax, ay, bx, by, amp) {
+    var pts = [], n = 8, ph = r() * 6.28, len = Math.hypot(bx - ax, by - ay);
+    var nx = -(by - ay) / len, ny = (bx - ax) / len;
+    for (var k = 0; k <= n; k++) {
+      var t = k / n, w = Math.sin(t * 5.1 + ph) * amp + (r() - 0.5) * amp * 0.6;
+      pts.push([ax + (bx - ax) * t + nx * w, ay + (by - ay) * t + ny * w]);
+    }
+    return pts;
+  }
+  /** The board's outline: a rounded square that wanders a little and misses its own start by a hair. */
+  function frame(r) {
+    var pts = [], n = 120, R = 14, m = 1.5, start = r() * 6.28;
+    var waves = [[3, 0.9, r() * 6.28], [7, 0.5, r() * 6.28], [13, 0.25, r() * 6.28]];
+    for (var k = 0; k <= n + 3; k++) {
+      var a = start + (k / n) * Math.PI * 2;
+      var cx = Math.cos(a), cy = Math.sin(a);
+      // A squircle-ish round rectangle by angle.
+      var px = S / 2 + Math.sign(cx) * Math.min(S / 2 - m, Math.abs(cx) * (S / 2 - m) / Math.max(Math.abs(cx), Math.abs(cy)));
+      var py = S / 2 + Math.sign(cy) * Math.min(S / 2 - m, Math.abs(cy) * (S / 2 - m) / Math.max(Math.abs(cx), Math.abs(cy)));
+      pts.push([px, py, cx, cy]);
+    }
+    // Round the corners: pull points near a corner in towards the centre along the diagonal.
+    var out = pts.map(function (p, k) {
+      var dxc = Math.abs(p[0] - S / 2) - (S / 2 - m - R), dyc = Math.abs(p[1] - S / 2) - (S / 2 - m - R);
+      var x = p[0], y = p[1];
+      if (dxc > 0 && dyc > 0) {
+        var ccx = S / 2 + Math.sign(p[0] - S / 2) * (S / 2 - m - R), ccy = S / 2 + Math.sign(p[1] - S / 2) * (S / 2 - m - R);
+        var ang = Math.atan2(p[1] - ccy, p[0] - ccx);
+        x = ccx + Math.cos(ang) * R; y = ccy + Math.sin(ang) * R;
+      }
+      var s = (k / n) * Math.PI * 2, w = 0;
+      waves.forEach(function (wv) { w += Math.sin(s * wv[0] + wv[2]) * wv[1]; });
+      var len = Math.hypot(x - S / 2, y - S / 2) || 1;
+      var extra = k > n ? (k - n) * 0.6 : 0;
+      return [x + ((x - S / 2) / len) * (w * 0.8 - extra), y + ((y - S / 2) / len) * (w * 0.8 - extra)];
+    });
+    return out;
+  }
+  function strokePts(ctx, pts) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (var i = 1; i < pts.length - 1; i++) {
+      var mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+    }
+    ctx.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    ctx.stroke();
+  }
+
+  // ── dragging ──
+  var drag = null; // { slot, piece, x, y, lift, t0, gx, gy, ok, from }
+  var returning = []; // pieces flying back to the tray
+  var dying = [], sparks = [], popups = [];
+  function slotCentre(i) {
+    var r = trayEl.getBoundingClientRect();
+    return [r.left + (S / 3) * (i + 0.5), r.top + trayH / 2];
+  }
+  function snap() {
+    var r = boardEl.getBoundingClientRect(), s = drag.piece.shape;
+    var cx = drag.x, cy = drag.y + drag.lift;
+    var gx = Math.round((cx - r.left - PAD) / cell - s.w / 2), gy = Math.round((cy - r.top - PAD) / cell - s.h / 2);
+    drag.gx = gx; drag.gy = gy;
+    drag.ok = !over && fits(grid, s, gx, gy);
+    drag.lines = null;
+    if (drag.ok) {
+      var cells = grid.map(function (c) { return c ? 1 : 0; });
+      s.cells.forEach(function (c) { cells[(gy + c[1]) * N + gx + c[0]] = 1; });
+      drag.lines = fullLines(cells);
+    }
+  }
+  trayEl.addEventListener('pointerdown', function (e) {
+    if (drag || over) return;
+    var r = trayEl.getBoundingClientRect();
+    var slot = Math.max(0, Math.min(2, Math.floor((e.clientX - r.left) / (S / 3))));
+    var piece = tray[slot];
+    if (!piece || returning.some(function (q) { return q.slot === slot; })) return;
+    e.preventDefault();
+    try { trayEl.setPointerCapture(e.pointerId); } catch (err) {}
+    var s = piece.shape;
+    var touch = e.pointerType !== 'mouse';
+    drag = { slot: slot, piece: piece, x: e.clientX, y: e.clientY, lift: touch ? -(s.h * cell) / 2 - cell * 1.1 : 0, t0: performance.now(), from: slotCentre(slot), id: e.pointerId };
+    trayEl.classList.add('dragging');
+    snap();
+  });
+  trayEl.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.x = e.clientX; drag.y = e.clientY;
+    snap();
+  });
+  function drop(e, cancel) {
+    if (!drag || e.pointerId !== drag.id) return;
+    trayEl.classList.remove('dragging');
+    var d = drag;
+    drag = null;
+    if (!cancel && d.ok) place(d);
+    else {
+      var s = d.piece.shape;
+      returning.push({ slot: d.slot, piece: d.piece, x: d.x, y: d.y + d.lift, t0: performance.now(), scale: 1 });
+    }
+  }
+  trayEl.addEventListener('pointerup', function (e) { drop(e, false); });
+  trayEl.addEventListener('pointercancel', function (e) { drop(e, true); });
+
+  function place(d) {
+    var s = d.piece.shape, now = performance.now();
+    played = true;
+    tray[d.slot] = null;
+    s.cells.forEach(function (c, i) {
+      grid[(d.gy + c[1]) * N + d.gx + c[0]] = { theme: d.piece.theme, seed: d.piece.seed + i * 17.3, born: now };
+    });
+    score += s.cells.length;
+    var l = fullLines(grid);
+    var count = l.rows.length + l.cols.length;
+    if (count) {
+      streak += 1;
+      misses = 0;
+      var gain = 10 * count * (count + 1) / 2 * streak;
+      // Every burnt cube goes in turn from where the figure fell, like a fuse.
+      var ox = d.gx + s.w / 2, oy = d.gy + s.h / 2, gone = {};
+      function burn(x, y) {
+        var k = y * N + x;
+        if (gone[k] || !grid[k]) return;
+        gone[k] = true;
+        dying.push({ x: x, y: y, c: grid[k], t0: now + Math.hypot(x + 0.5 - ox, y + 0.5 - oy) * 28 });
+      }
+      l.rows.forEach(function (y) { for (var x = 0; x < N; x++) burn(x, y); });
+      l.cols.forEach(function (x) { for (var y = 0; y < N; y++) burn(x, y); });
+      Object.keys(gone).forEach(function (k) { grid[k] = null; });
+      if (grid.every(function (c) { return !c; })) gain += 300;
+      score += gain;
+      popups.push({ text: '+' + gain + (streak > 1 ? '  ×' + streak : ''), x: ox, y: oy, t0: now });
+    } else if (++misses >= 3) streak = 0;
+    if (score > best) { best = score; saveBest(); }
+    if (tray.every(function (p) { return !p; })) deal();
+    checkOver();
+  }
+
+  function paintScores() {
+    document.getElementById('score').textContent = String(Math.round(shown));
+    document.getElementById('best').textContent = String(best);
+  }
+
+  // ── each frame ──
+  function render(now) {
+    var t = now / 1000;
+    if (!gridLines) buildGridLines();
+    var br = boardEl.getBoundingClientRect(), tr = trayEl.getBoundingClientRect();
+    if (shown < score) shown = Math.min(score, shown + Math.max(1, (score - shown) * 0.18));
+    else shown = score;
+    paintScores();
+
+    // The board.
+    bctx.clearRect(0, 0, S, S);
+    bctx.globalAlpha = 1;
+    bctx.strokeStyle = 'rgba(44,42,39,0.16)';
+    bctx.lineWidth = 1;
+    gridLines.lines.forEach(function (pts) { strokePts(bctx, pts); });
+    bctx.strokeStyle = 'rgba(44,42,39,0.9)';
+    bctx.lineWidth = 1.7;
+    strokePts(bctx, gridLines.frame);
+    var hot = {};
+    if (drag && drag.ok && drag.lines) {
+      drag.lines.rows.forEach(function (y) { for (var x = 0; x < N; x++) hot[y * N + x] = true; });
+      drag.lines.cols.forEach(function (x) { for (var y = 0; y < N; y++) hot[y * N + x] = true; });
+    }
+    var fade = over ? Math.max(0.32, 1 - (now - overAt) / 700 * 0.68) : 1;
+    var inner = cell * 0.9;
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var c = grid[y * N + x];
+      var cx = PAD + (x + 0.5) * cell, cy = PAD + (y + 0.5) * cell;
+      if (c) {
+        var pop = Math.min(1, (now - c.born) / 160);
+        var sz = inner * (0.82 + 0.18 * easeOut(pop));
+        // About to burn: it takes on the sky of the figure that fills the line.
+        var theme = hot[y * N + x] ? drag.piece.theme : c.theme;
+        cube(bctx, cx, cy, br.left + cx, br.top + cy, sz, theme, c.seed, t, fade, true);
+      } else if (hot[y * N + x] && drag) {
+        // nothing: the figure's own ghost fills it below
+      }
+    }
+    if (drag && drag.ok) {
+      drag.piece.shape.cells.forEach(function (c, i) {
+        var cx = PAD + (drag.gx + c[0] + 0.5) * cell, cy = PAD + (drag.gy + c[1] + 0.5) * cell;
+        cube(bctx, cx, cy, br.left + cx, br.top + cy, inner, drag.piece.theme, drag.piece.seed + i * 17.3, t, 0.42, false);
+      });
+    }
+
+    // The tray.
+    tctx.clearRect(0, 0, S, trayH);
+    var tc = cell * 0.5;
+    tray.forEach(function (p, i) {
+      if (!p || (drag && drag.slot === i) || returning.some(function (q) { return q.slot === i; })) return;
+      var s = p.shape;
+      var appear = easeOut(Math.max(0, Math.min(1, (now - p.born) / 240)));
+      if (appear <= 0) return;
+      var size = tc * (0.6 + 0.4 * appear);
+      var ccx = (S / 3) * (i + 0.5), ccy = trayH / 2;
+      var room = fitsAnywhere(grid, s);
+      var a = appear * (room ? 1 : 0.32) * (over ? fade : 1);
+      s.cells.forEach(function (c, k) {
+        var x = ccx + (c[0] - s.w / 2 + 0.5) * size, y = ccy + (c[1] - s.h / 2 + 0.5) * size;
+        cube(tctx, x, y, tr.left + x, tr.top + y, size * 0.9, p.theme, p.seed + k * 17.3, t, a, true);
+      });
+    });
+
+    // In the air: the figure in hand, the ones going back, burning cubes, sparks, points.
+    var vw = flyEl.width / dpr, vh = flyEl.height / dpr;
+    fctx.clearRect(0, 0, vw, vh);
+    if (drag) {
+      var lift = easeOut(Math.min(1, (now - drag.t0) / 130));
+      var sizeD = tc + (cell - tc) * lift;
+      var dx = drag.from[0] + (drag.x - drag.from[0]) * lift, dy = drag.from[1] + (drag.y + drag.lift - drag.from[1]) * lift;
+      drawFigure(fctx, drag.piece, dx, dy, sizeD, t, 1);
+    }
+    returning = returning.filter(function (q) {
+      var k = Math.min(1, (now - q.t0) / 200), e = easeOut(k);
+      var to = slotCentre(q.slot);
+      drawFigure(fctx, q.piece, q.x + (to[0] - q.x) * e, q.y + (to[1] - q.y) * e, cell + (tc - cell) * e, t, 1);
+      return k < 1;
+    });
+    dying = dying.filter(function (d) {
+      var k = (now - d.t0) / 320;
+      if (k < 0) {
+        var cx = br.left + PAD + (d.x + 0.5) * cell, cy = br.top + PAD + (d.y + 0.5) * cell;
+        cube(fctx, cx, cy, cx, cy, inner, d.c.theme, d.c.seed, t, 1, true);
+        return true;
+      }
+      if (!d.sparked) {
+        d.sparked = true;
+        var sky = THEMES[d.c.theme];
+        for (var i = 0; i < 7; i++) {
+          var ang = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 120;
+          sparks.push({
+            x: br.left + PAD + (d.x + 0.5) * cell, y: br.top + PAD + (d.y + 0.5) * cell,
+            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 30,
+            c: i < 3 || !sky.fg ? '#ffffff' : sky.fg[Math.floor(Math.random() * sky.fg.length)],
+            t0: now, life: 420 + Math.random() * 380, size: Math.max(2, Math.round(cell / PX)) * (Math.random() < 0.3 ? 2 : 1),
+          });
+        }
+      }
+      if (k >= 1) return false;
+      var cx2 = br.left + PAD + (d.x + 0.5) * cell, cy2 = br.top + PAD + (d.y + 0.5) * cell;
+      cube(fctx, cx2, cy2, cx2, cy2, inner * (1 + 0.25 * k), d.c.theme, d.c.seed, t, 1 - k, false);
+      return true;
+    });
+    var dt = 1 / 60;
+    sparks = sparks.filter(function (s) {
+      var k = (now - s.t0) / s.life;
+      if (k >= 1) return false;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      s.vx *= 0.94; s.vy *= 0.94;
+      fctx.globalAlpha = 1 - k;
+      fctx.fillStyle = s.c;
+      fctx.fillRect(Math.round(s.x), Math.round(s.y), s.size, s.size);
+      if (s.size > 2 && k < 0.5) {
+        fctx.globalAlpha = (1 - k) * 0.5;
+        fctx.fillRect(Math.round(s.x) - s.size, Math.round(s.y), s.size, s.size);
+        fctx.fillRect(Math.round(s.x) + s.size, Math.round(s.y), s.size, s.size);
+        fctx.fillRect(Math.round(s.x), Math.round(s.y) - s.size, s.size, s.size);
+        fctx.fillRect(Math.round(s.x), Math.round(s.y) + s.size, s.size, s.size);
+      }
+      return true;
+    });
+    fctx.globalAlpha = 1;
+    popups = popups.filter(function (p) {
+      var k = (now - p.t0) / 1100;
+      if (k >= 1) return false;
+      var x = br.left + PAD + p.x * cell, y = br.top + PAD + p.y * cell - 34 * easeOut(k);
+      fctx.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+      fctx.font = Math.round(cell * 0.72) + "px 'Buccaneer Cyr','Trebuchet MS',sans-serif";
+      fctx.textAlign = 'center';
+      fctx.textBaseline = 'middle';
+      fctx.lineWidth = 5;
+      fctx.lineJoin = 'round';
+      fctx.strokeStyle = '#f4f3f0';
+      fctx.strokeText(p.text, x, y);
+      fctx.fillStyle = '#2c2a27';
+      fctx.fillText(p.text, x, y);
+      return true;
+    });
+    fctx.globalAlpha = 1;
+    requestAnimationFrame(render);
+  }
+  function drawFigure(ctx, p, x, y, size, t, a) {
+    var s = p.shape;
+    s.cells.forEach(function (c, k) {
+      var cx = x + (c[0] - s.w / 2 + 0.5) * size, cy = y + (c[1] - s.h / 2 + 0.5) * size;
+      cube(ctx, cx, cy, cx, cy, size * 0.9, p.theme, p.seed + k * 17.3, t, a, false);
+    });
+  }
+  function easeOut(k) { return 1 - Math.pow(1 - k, 3); }
+
+  document.getElementById('again').addEventListener('click', reset);
+  window.addEventListener('resize', layout);
+  layout();
+  reset();
+  requestAnimationFrame(render);
 })();
 </script>
 </body>
