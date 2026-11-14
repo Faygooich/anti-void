@@ -10,7 +10,7 @@ import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
 import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
-import { BADGE_ID_RE, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
+import { BADGE_ID_RE, BADGE_NOTE_MAX, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
 import { NOTICE_LIMITS, noticePostSchema } from '../src/model/notices';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
@@ -907,18 +907,26 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         }
         if (parts[2] && parts[3] === 'owners' && method === 'GET') return send(res, 200, { owners: db.badgeOwners(parts[2]) });
         if (parts[2] && parts[3] === 'grant' && method === 'POST') {
-          const body = await readJson(req, z.object({ username: z.string().max(64), on: z.boolean() }));
+          const body = await readJson(req, z.object({ username: z.string().max(64), on: z.boolean(), note: z.string().max(BADGE_NOTE_MAX).optional() }));
           const badge = db.badgeDef(parts[2]);
           if (!badge || badge.data.rule.kind === 'roleSign') throw new HttpError(404, 'notFound');
           const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
           if (!who) throw new HttpError(404, 'notFound');
-          const changed = body.on ? db.grantBadge(who.id, badge.id, 'admin', false) : db.revokeBadge(who.id, badge.id);
+          const changed = body.on ? db.grantBadge(who.id, badge.id, 'admin', false, new Date(), (body.note ?? '').trim()) : db.revokeBadge(who.id, badge.id);
           if (changed) {
             db.auditAdd(staff, body.on ? 'badgeGive' : 'badgeTake', `@${who.username}`, badge.id);
             // The player's client asks for notices and plays the award scene.
             if (body.on) rooms.notifyUser(who.id);
           }
           return send(res, 200, { changed });
+        }
+        // A donation badge's thanks to one of its owners, changed after it was given.
+        if (parts[2] && parts[3] === 'note' && method === 'PUT') {
+          const body = await readJson(req, z.object({ username: z.string().max(64), note: z.string().max(BADGE_NOTE_MAX) }));
+          const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
+          if (!who || !db.setBadgeNote(who.id, parts[2], body.note.trim())) throw new HttpError(404, 'notFound');
+          db.auditAdd(staff, 'badgeThanks', `@${who.username}`, parts[2]);
+          return send(res, 200, { ok: true });
         }
       }
       // The moderators and what each may do (admin only).

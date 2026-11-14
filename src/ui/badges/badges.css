@@ -305,6 +305,17 @@
 .bcard-desc {
   color: var(--ink-soft);
 }
+/* a donation badge's own thanks, like a note written on the card by hand */
+.bcard-note,
+.baward-note {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1.5px dashed var(--line);
+  border-radius: 10px;
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .bcard-meta {
   font-size: var(--text-xs);
   color: var(--muted);
@@ -687,6 +698,20 @@
 }
 .abadges-names {
   gap: 4px 10px;
+}
+/* a donation badge's owner and their own thanks */
+.abadges-donor {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding-bottom: 10px;
+  border-bottom: 1.5px dashed var(--line);
+}
+.abadges-donor > .field {
+  width: 100%;
+}
+.abadges-donor-new {
+  border-bottom: 0;
 }
 @media (max-width: 640px) {
   .abadges-editor {

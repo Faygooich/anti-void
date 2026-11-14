@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { useI18n, type MessageKey } from '../../i18n';
 import { normalizeUsername } from '../../model/handle';
-import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_PLATE_SIZE, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
+import { BADGE_EVENTS, BADGE_FINISHES, BADGE_LIMITS, BADGE_NOTE_MAX, BADGE_PLATE_SIZE, BADGE_SCENES, BADGE_STATS, badgeDataSchema, badgeName, type BadgeData, type BadgeDef, type BadgeEvent, type BadgeRule } from '../../model/badges';
 import { pickFile } from '../../utils/download';
 import { previewAward } from '../badges/awards';
 import { Pin } from '../badges/Pin';
@@ -26,6 +26,7 @@ const OWNERS_SHOWN = 40;
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 
 const newId = () => 'b' + Date.now().toString(36).slice(-6);
+const isDonation = (b: BadgeDef) => b.data.rule.kind === 'donation';
 const same = (a: BadgeDef, b: BadgeDef | undefined) => !!b && a.archived === b.archived && JSON.stringify(a.data) === JSON.stringify(b.data);
 
 /**
@@ -44,6 +45,8 @@ export function AdminBadges() {
   const [drafts, setDrafts] = useState<Record<string, BadgeDef>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState<{ tone: 'calm' | 'error'; text: string } | null>(null);
+  /** «Значки» or «За донаты»: the donation badges (one look, each owner with their own thanks) apart from the rest. */
+  const [section, setSection] = useState<'badges' | 'donations'>('badges');
   const load = () =>
     void api?.adminBadges().then((r) => {
       setList(r.badges);
@@ -104,19 +107,30 @@ export function AdminBadges() {
     }
   };
   /** A new badge starts plain: a gloss pin with a star stand-in until its picture is uploaded. */
+  const donations = section === 'donations';
   const create = () => {
     const id = newId();
     const key = `new:${id}`;
-    setDrafts((d) => ({ ...d, [key]: { id, sort: list.length, archived: false, data: badgeDataSchema.parse({ name: { ru: t('adminBadgeNewName'), en: '' } }) } }));
+    setDrafts((d) => ({ ...d, [key]: { id, sort: list.length, archived: false, data: badgeDataSchema.parse({ name: { ru: t(donations ? 'adminBadgeNewDonationName' : 'adminBadgeNewName'), en: '' }, ...(donations ? { rule: { kind: 'donation' } } : {}) }) } }));
     pick(key);
   };
 
-  const groups: [MessageKey, BadgeDef[]][] = [
-    ['adminBadgeGroupBadges', list.filter((b) => !b.archived && b.data.rule.kind !== 'roleSign')],
-    ['adminBadgeGroupSigns', list.filter((b) => !b.archived && b.data.rule.kind === 'roleSign')],
-    ['adminBadgeGroupArchive', list.filter((b) => b.archived)],
-  ];
-  const newOnes = Object.entries(drafts).filter(([key]) => key.startsWith('new:'));
+  const groups: [MessageKey, BadgeDef[]][] = donations
+    ? [
+        ['adminBadgeGroupDonations', list.filter((b) => !b.archived && isDonation(b))],
+        ['adminBadgeGroupArchive', list.filter((b) => b.archived && isDonation(b))],
+      ]
+    : [
+        ['adminBadgeGroupBadges', list.filter((b) => !b.archived && b.data.rule.kind !== 'roleSign' && !isDonation(b))],
+        ['adminBadgeGroupSigns', list.filter((b) => !b.archived && b.data.rule.kind === 'roleSign')],
+        ['adminBadgeGroupArchive', list.filter((b) => b.archived && !isDonation(b))],
+      ];
+  const newOnes = Object.entries(drafts).filter(([key, b]) => key.startsWith('new:') && isDonation(b) === donations);
+  const switchTo = (s: 'badges' | 'donations') => {
+    setSection(s);
+    setPicked(null);
+    setNote(null);
+  };
   const tile = (key: string, b: BadgeDef) => {
     const shown = drafts[key] ?? b;
     const unsaved = !!drafts[key] && !same(drafts[key]!, saved(key));
@@ -134,6 +148,8 @@ export function AdminBadges() {
 
   return (
     <div className="stack abadges">
+      <Segmented value={section} onChange={switchTo} options={[{ value: 'badges', label: t('adminBadgeTabBadges') }, { value: 'donations', label: t('adminBadgeTabDonations') }]} className="segmented-fit" />
+      {donations && <span className="tiny muted">{t('adminBadgeDonationsHint')}</span>}
       {groups.map(([title, items], i) =>
         items.length || i === 0 ? (
           <section key={title} className="stack-sm">
@@ -146,7 +162,7 @@ export function AdminBadges() {
                   <span className="abadges-plus" aria-hidden>
                     +
                   </span>
-                  <span className="bshelf-name">{t('adminBadgeNew')}</span>
+                  <span className="bshelf-name">{t(donations ? 'adminBadgeNewDonation' : 'adminBadgeNew')}</span>
                 </button>
               )}
             </div>
@@ -193,10 +209,22 @@ function BadgeEditor(props: {
   const { edit, set } = props;
   const d = edit.data;
   const sign = d.rule.kind === 'roleSign';
+  const donation = d.rule.kind === 'donation';
   const [names, setNames] = useState<string[] | null>(null);
+  /** A donation badge's owners with their thanks: as saved, and as being edited. */
+  const [donors, setDonors] = useState<{ username: string; note: string }[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [thanks, setThanks] = useState('');
   const [nick, setNick] = useState('');
   const [given, setGiven] = useState<{ tone: 'calm' | 'error'; text: string } | null>(null);
-  const loadOwners = () => void api.adminBadgeOwners(edit.id).then((o) => setNames(o.map((x) => x.username)), () => setNames([]));
+  const loadOwners = () =>
+    void api.adminBadgeOwners(edit.id).then(
+      (o) => {
+        setNames(o.map((x) => x.username));
+        setDonors(o.map(({ username, note }) => ({ username, note })));
+      },
+      () => setNames([]),
+    );
   useEffect(() => {
     if (!props.isNew && !sign) loadOwners();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per badge (the editor is keyed by it)
@@ -204,15 +232,27 @@ function BadgeEditor(props: {
   const give = async (on: boolean) => {
     const who = nick.trim().replace(/^@+/, '');
     if (!who) return;
-    const changed = await api.adminGrantBadge(edit.id, who, on).catch(() => null);
+    const changed = await api.adminGrantBadge(edit.id, who, on, donation && on ? thanks : undefined).catch(() => null);
     setGiven(changed === null ? { tone: 'error', text: t('adminBadgeNoPlayer', { who }) } : { tone: 'calm', text: t(changed ? (on ? 'adminBadgeGiven' : 'adminBadgeTaken') : 'adminBadgeSame', { who }) });
     if (changed) {
+      if (on && donation) {
+        setThanks('');
+        setNick('');
+      }
       loadOwners();
       props.onGranted();
     }
   };
+  const saveNote = async (username: string) => {
+    const text = notes[username] ?? '';
+    const ok = await api.adminBadgeNote(edit.id, username, text).then(() => true, () => false);
+    setGiven(ok ? { tone: 'calm', text: t('adminBadgeThanksSaved', { who: username }) } : { tone: 'error', text: t('adminBadgeNoPlayer', { who: username }) });
+    if (!ok) return;
+    setDonors((list) => list.map((x) => (x.username === username ? { ...x, note: text.trim() } : x)));
+    setNotes(({ [username]: _, ...rest }) => rest);
+  };
   const rule = d.rule;
-  const ruleKind = rule.kind === 'roleSign' ? null : rule.kind;
+  const ruleKind = rule.kind === 'roleSign' || rule.kind === 'donation' ? null : rule.kind;
   const setRule = (r: BadgeRule) => set({ rule: r });
   const pickPicture = async () => {
     const f = await pickFile('image/*');
@@ -265,7 +305,9 @@ function BadgeEditor(props: {
         </div>
         <NumberField label={t('adminBadgePlateSize')} value={d.plateSize} min={BADGE_PLATE_SIZE.min} max={BADGE_PLATE_SIZE.max} step={0.1} onChange={(v) => set({ plateSize: Math.min(BADGE_PLATE_SIZE.max, Math.max(BADGE_PLATE_SIZE.min, Math.round(v * 10) / 10)) })} />
         <span className="tiny muted">{t('adminBadgePlateSizeHint')}</span>
-        {sign ? (
+        {donation ? (
+          <span className="small muted">{t('adminBadgeRuleHint_donation')}</span>
+        ) : sign ? (
           <span className="small muted">{t('adminBadgeSignRule', { sign: t(`adminBadgeSign_${rule.kind === 'roleSign' ? rule.sign : 'owner'}` as MessageKey) })}</span>
         ) : (
           <div className="abadges-rule">
@@ -302,7 +344,39 @@ function BadgeEditor(props: {
         </div>
         {props.note && <Note tone={props.note.tone}>{props.note.text}</Note>}
 
-        {!props.isNew && !sign && (
+        {!props.isNew && donation && (
+          <div className="stack-sm abadges-owners">
+            <strong className="small">{t('adminBadgeDonors', { n: props.owners })}</strong>
+            {donors.map((x) => {
+              const value = notes[x.username] ?? x.note;
+              return (
+                <div key={x.username} className="abadges-donor">
+                  <AtLink name={x.username} user />
+                  <TextField label={t('adminBadgeThanks')} value={value} maxLength={BADGE_NOTE_MAX} multiline onChange={(v) => setNotes((n) => ({ ...n, [x.username]: v }))} />
+                  {value.trim() !== x.note && (
+                    <Button size="sm" onClick={() => void saveNote(x.username)}>
+                      {t('adminBadgeSave')}
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+            <div className="abadges-donor abadges-donor-new">
+              <input className="input" value={nick} placeholder={t('adminBadgeNick')} aria-label={t('adminBadgeNick')} onChange={(e) => setNick(e.target.value)} />
+              <TextField label={t('adminBadgeThanks')} value={thanks} placeholder={t('adminBadgeThanksPlaceholder')} maxLength={BADGE_NOTE_MAX} multiline onChange={setThanks} />
+              <div className="row-wrap">
+                <Button size="sm" onClick={() => void give(true)}>
+                  {t('adminBadgeGive')}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => void give(false)}>
+                  {t('adminBadgeTake')}
+                </Button>
+              </div>
+            </div>
+            {given && <span className={`tiny ${given.tone === 'error' ? 'field-issue' : 'muted'}`}>{given.text}</span>}
+          </div>
+        )}
+        {!props.isNew && !sign && !donation && (
           <div className="stack-sm abadges-owners">
             <strong className="small">{t('adminBadgeOwners', { n: props.owners })}</strong>
             {names && names.length > 0 && (

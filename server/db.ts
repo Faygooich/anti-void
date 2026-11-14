@@ -435,6 +435,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'password_hint', 'TEXT'],
   // When the account last had the site open and on screen (ms), for the admin's «был(а) на сайте».
   ['users', 'seen_ms', 'INTEGER'],
+  // A donation badge's own thanks to the player who has it.
+  ['user_badges', 'note', "TEXT NOT NULL DEFAULT ''"],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -1655,9 +1657,14 @@ export class AppDatabase {
   }
 
   /** Gives a badge once; true when the player did not have it. `seen` = no award scene for it. */
-  grantBadge(userId: string, badgeId: string, source: 'auto' | 'admin' | 'event' | 'first', seen: boolean, at = new Date()): boolean {
-    const r = this.stmt('INSERT OR IGNORE INTO user_badges(user_id, badge_id, got_at, got_ms, source, seen) VALUES (?, ?, ?, ?, ?, ?)').run(userId, badgeId, at.toISOString(), at.getTime(), source, seen ? 1 : 0);
+  grantBadge(userId: string, badgeId: string, source: 'auto' | 'admin' | 'event' | 'first', seen: boolean, at = new Date(), note = ''): boolean {
+    const r = this.stmt('INSERT OR IGNORE INTO user_badges(user_id, badge_id, got_at, got_ms, source, seen, note) VALUES (?, ?, ?, ?, ?, ?, ?)').run(userId, badgeId, at.toISOString(), at.getTime(), source, seen ? 1 : 0, note);
     return Number(r.changes) > 0;
+  }
+
+  /** Changes the thanks on a badge the player has; false when they do not have it. */
+  setBadgeNote(userId: string, badgeId: string, note: string): boolean {
+    return Number(this.stmt('UPDATE user_badges SET note = ? WHERE user_id = ? AND badge_id = ?').run(note, userId, badgeId).changes) > 0;
   }
 
   revokeBadge(userId: string, badgeId: string): boolean {
@@ -1679,18 +1686,18 @@ export class AppDatabase {
   }
 
   /** Who has a badge, newest first. */
-  badgeOwners(badgeId: string): { username: string; gotAt: string }[] {
-    return this.stmt('SELECT u.username AS username, b.got_at AS gotAt FROM user_badges b JOIN users u ON u.id = b.user_id WHERE b.badge_id = ? ORDER BY b.got_ms DESC').all(badgeId) as { username: string; gotAt: string }[];
+  badgeOwners(badgeId: string): { username: string; gotAt: string; note: string }[] {
+    return this.stmt('SELECT u.username AS username, b.got_at AS gotAt, b.note AS note FROM user_badges b JOIN users u ON u.id = b.user_id WHERE b.badge_id = ? ORDER BY b.got_ms DESC').all(badgeId) as { username: string; gotAt: string; note: string }[];
   }
 
   /** A player's badges (not archived ones), newest first; `unseen`: only those still waiting for their award scene. */
   badgeViews(userId: string, unseen = false): BadgeView[] {
     const defs = new Map(this.badgeDefs().filter((d) => !d.archived && !isRoleSign(d.data)).map((d) => [d.id, d]));
     const counts = this.badgeOwnerCounts();
-    const rows = this.stmt(`SELECT badge_id AS id, got_at AS gotAt FROM user_badges WHERE user_id = ? ${unseen ? 'AND seen = 0' : ''} ORDER BY got_ms DESC`).all(userId) as { id: string; gotAt: string }[];
+    const rows = this.stmt(`SELECT badge_id AS id, got_at AS gotAt, note FROM user_badges WHERE user_id = ? ${unseen ? 'AND seen = 0' : ''} ORDER BY got_ms DESC`).all(userId) as { id: string; gotAt: string; note: string }[];
     return rows.flatMap((r) => {
       const d = defs.get(r.id);
-      return d ? [{ id: d.id, data: d.data, gotAt: r.gotAt, owners: counts.get(d.id) ?? 0 }] : [];
+      return d ? [{ id: d.id, data: d.data, gotAt: r.gotAt, owners: counts.get(d.id) ?? 0, ...(r.note ? { note: r.note } : {}) }] : [];
     });
   }
 

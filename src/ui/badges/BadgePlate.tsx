@@ -257,6 +257,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
             <Pin data={card.data} assets={assets} size={150} big />
             <b className="bcard-title">{badgeName(card.data, lang)}</b>
             {badgeDesc(card.data, lang) && <p className="bcard-desc">{badgeDesc(card.data, lang)}</p>}
+            {card.note && <p className="bcard-note">{card.note}</p>}
             <span className="bcard-meta">
               {t('badgeGot', { date: date(card.gotAt) })} · {owners(card.owners)}
             </span>

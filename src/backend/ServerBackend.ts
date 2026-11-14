@@ -513,13 +513,18 @@ export class ServerBackend implements Backend {
     await this.api('/admin/badges/order', { method: 'PUT', body: JSON.stringify({ ids }) });
   }
 
-  async adminBadgeOwners(id: string): Promise<{ username: string; gotAt: string }[]> {
-    return (await this.api<{ owners: { username: string; gotAt: string }[] }>(`/admin/badges/${encodeURIComponent(id)}/owners`)).owners;
+  async adminBadgeOwners(id: string): Promise<{ username: string; gotAt: string; note: string }[]> {
+    return (await this.api<{ owners: { username: string; gotAt: string; note: string }[] }>(`/admin/badges/${encodeURIComponent(id)}/owners`)).owners;
   }
 
-  /** Gives (on) or takes a badge from a player by @name; false when nothing changed. */
-  async adminGrantBadge(id: string, username: string, on: boolean): Promise<boolean> {
-    return (await this.api<{ changed: boolean }>(`/admin/badges/${encodeURIComponent(id)}/grant`, { method: 'POST', body: JSON.stringify({ username, on }) })).changed;
+  /** Gives (on) or takes a badge from a player by @name; false when nothing changed. `note`: a donation badge's thanks. */
+  async adminGrantBadge(id: string, username: string, on: boolean, note?: string): Promise<boolean> {
+    return (await this.api<{ changed: boolean }>(`/admin/badges/${encodeURIComponent(id)}/grant`, { method: 'POST', body: JSON.stringify({ username, on, note }) })).changed;
+  }
+
+  /** Changes the thanks on a donation badge a player already has. */
+  async adminBadgeNote(id: string, username: string, note: string): Promise<void> {
+    await this.api(`/admin/badges/${encodeURIComponent(id)}/note`, { method: 'PUT', body: JSON.stringify({ username, note }) });
   }
 
   /** After the staff took the name away: the new one (the server says if it is taken). */

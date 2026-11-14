@@ -90,6 +90,7 @@ export function AwardHost() {
         <div ref={text} style={{ opacity: 0, display: 'grid', gap: 8 }}>
           <div className="baward-title" style={{ opacity: 1 }}>{badgeName(badge.data, lang)}</div>
           <p className="baward-desc" style={{ opacity: 1 }}>{badgeDesc(badge.data, lang)}</p>
+          {badge.note && <p className="baward-note">{badge.note}</p>}
           {/* Plain words here: a tap anywhere hangs the badge, the link is on its card. */}
           {badge.data.artist && <span className="baward-artist">{t('badgeArtistBy')} @{badge.data.artist}</span>}
           {!isPreview(badge.id) && <span className="baward-tap">{t('badgeAwardTap')}</span>}

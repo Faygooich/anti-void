@@ -60,6 +60,8 @@ export const badgeRuleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('firstCreators'), n: z.number().int().min(1).max(100_000) }),
   /** Something done in the game: clicking a visiting Церетэл, staying in Lowerspace to the very end, going through the tutorial. */
   z.object({ kind: z.literal('event'), event: z.enum(BADGE_EVENTS) }),
+  /** For a donation: given by the admin in «За донаты», each one with its own thanks to the player. */
+  z.object({ kind: z.literal('donation') }),
   /** Not a badge to earn: the Tab list's sign for a rank or a role in the room. */
   z.object({ kind: z.literal('roleSign'), sign: z.enum(ROLE_SIGNS) }),
 ]);
@@ -124,7 +126,12 @@ export interface BadgeView {
   gotAt: string;
   /** How many players have it. */
   owners: number;
+  /** The admin's own thanks to this player (a donation badge), shown on its card to everyone. */
+  note?: string;
 }
+
+/** How long a donation badge's thanks can be. */
+export const BADGE_NOTE_MAX = 300;
 
 /** The pictures a badge uses (kept by the server's asset clean-up). */
 export const badgeAssetIds = (d: BadgeData): string[] => [d.image, d.thumb, d.rimImage, d.backImage].filter((a): a is string => !!a);
