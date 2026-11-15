@@ -38,6 +38,15 @@ import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
 
+/** A piece of the path as text; a broken escape (%E0) is a bad request, not a server error. */
+function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HttpError(400, 'invalid');
+  }
+}
+
 class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -494,7 +503,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     if (parts[0] === 'users' && parts[1] && parts[2] === 'profile' && method === 'GET') {
       requireUser(req);
-      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
+      const owner = db.userByName(decodePart(parts[1]).replace(/^@+/, '').toLowerCase());
       if (!owner) throw new HttpError(404, 'notFound');
       const viewer = requireUser(req);
       const profile = db.profile(owner.id);
@@ -529,7 +538,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── stickers on a profile ──
     if (parts[0] === 'users' && parts[1] && parts[2] === 'stickers') {
       const user = requireUser(req);
-      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
+      const owner = db.userByName(decodePart(parts[1]).replace(/^@+/, '').toLowerCase());
       if (!owner) throw new HttpError(404, 'notFound');
       const own = owner.id === user.id;
       if (method === 'POST' && !parts[3]) {
@@ -621,7 +630,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     // ── anti-void.ru/@name: a player or a subspace ──
     if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
-      const found = db.resolveName(decodeURIComponent(parts[1]));
+      const found = db.resolveName(decodePart(parts[1]));
       if (!found) throw new HttpError(404, 'notFound');
       if (found.kind === 'user') return send(res, 200, found);
       // A subspace's card for the "go in?" question. A closed one shows its name only to whoever may go in.
@@ -822,7 +831,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       // A player's whole Matia collection, not only the ones on their profile stage: for the montage editor.
       if (parts[1] === 'users' && parts[2] && parts[3] === 'matias' && !parts[4] && method === 'GET') {
         need(staff, 'usersView');
-        const ref = decodeURIComponent(parts[2]);
+        const ref = decodePart(parts[2]);
         const owner = db.user(ref) ?? db.userByName(ref.replace(/^@+/, '').toLowerCase());
         if (!owner) throw new HttpError(404, 'notFound');
         return send(res, 200, { username: owner.username, activeMatiaId: owner.activeMatiaId, matias: db.listMatias(owner.id).map((m) => m.character) });

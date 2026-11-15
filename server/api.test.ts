@@ -155,3 +155,37 @@ describe('Security #12: the API answers with the safety headers', () => {
     expect(r.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
   });
 });
+
+describe('Security #11: a push subscription points only at a push service', () => {
+  const keys = { p256dh: 'p'.repeat(40), auth: 'a'.repeat(16) };
+
+  it('an endpoint a player made up (inside the network, plain HTTP, an unknown host) is refused', async () => {
+    const s = await start();
+    const me = await s.account('player');
+    for (const endpoint of ['http://127.0.0.1:8080/api/admin/announce', 'https://169.254.169.254/latest/meta-data', 'https://evil.example/push', 'https://fcm.googleapis.com.evil.example/x', 'https://fcm.googleapis.com:8443/x']) {
+      const r = await s.call('POST', '/api/push/subscribe', { token: me.token, body: { endpoint, keys } });
+      expect(r.status, endpoint).toBe(400);
+    }
+    expect(s.db.pushSubs()).toEqual([]);
+  });
+
+  it('the browsers\' own services are taken', async () => {
+    const s = await start();
+    const me = await s.account('player');
+    for (const endpoint of ['https://fcm.googleapis.com/fcm/send/abc', 'https://updates.push.services.mozilla.com/wpush/v2/abc', 'https://wns2-par02p.notify.windows.com/w/?token=abc', 'https://web.push.apple.com/abc']) {
+      const r = await s.call('POST', '/api/push/subscribe', { token: me.token, body: { endpoint, keys } });
+      expect(r.status, endpoint).toBe(200);
+    }
+    expect(s.db.pushSubs().length).toBe(4);
+  });
+});
+
+describe('Security #13: a broken escape in the address is a bad request', () => {
+  it('answers 400, not 500', async () => {
+    const s = await start();
+    const me = await s.account('player');
+    expect((await s.call('GET', '/api/resolve/%E0%A4%A')).status).toBe(400);
+    expect((await s.call('GET', '/api/users/%E0%A4%A/profile', { token: me.token })).status).toBe(400);
+    expect((await s.call('GET', '/api/resolve/player')).status).toBe(200);
+  });
+});
