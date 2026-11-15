@@ -4697,7 +4697,7 @@ html.calm *::after {
 .pen-icon path {
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -4712,7 +4712,8 @@ html.calm *::after {
   color: var(--ink);
 }
 .login-name {
-  font-weight: 600;
+  font-family: var(--font-heading);
+  font-weight: normal;
 }
 .login-state {
   flex: 1;

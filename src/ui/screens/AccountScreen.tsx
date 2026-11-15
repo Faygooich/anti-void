@@ -132,7 +132,7 @@ export function AccountScreen() {
   const saveHint = async () => {
     const text = hint.trim().replace(/\s+/g, ' ');
     const error = await app.setPasswordHint(text);
-    setHintResult(error ? { tone: 'error', key: error } : { tone: 'calm', key: text ? 'passwordHintSaved' : 'passwordHintCleared' });
+    setHintResult(error ? { tone: 'error', key: error } : null);
     if (!error) {
       setSavedHint(text);
       setHint(text);
@@ -142,7 +142,7 @@ export function AccountScreen() {
   const changePassword = async () => {
     if (next !== repeat) return setPwResult({ tone: 'error', key: 'auth_mismatch' });
     const error = await app.changePassword(current, next, logoutOthers);
-    setPwResult(error ? { tone: 'error', key: error } : { tone: 'calm', key: 'passwordChanged' });
+    setPwResult(error ? { tone: 'error', key: error } : null);
     if (!error) {
       setCurrent('');
       setNext('');
@@ -152,13 +152,13 @@ export function AccountScreen() {
 
   const changeName = async () => {
     const error = await app.changeUsername(name, namePassword);
-    setNameResult(error ? { tone: 'error', key: error } : { tone: 'calm', key: 'usernameChanged' });
+    setNameResult(error ? { tone: 'error', key: error } : null);
     if (!error) setNamePassword('');
   };
 
   const saveAge = async (age: 14 | 18) => {
     const error = await app.setAge(age);
-    setAgeResult(error ? { tone: 'error', key: error } : { tone: 'calm', key: 'ageSaved' });
+    setAgeResult(error ? { tone: 'error', key: error } : null);
   };
 
   const deleteAccount = async () => {

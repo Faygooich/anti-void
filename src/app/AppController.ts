@@ -46,7 +46,7 @@ import { nowIso } from '../utils/timing';
 
 /** What Google's return says in `?login=` when it brings no sign-in code: a word for the player. */
 const LOGIN_WORDS: Record<string, MessageKey | null> = {
-  linked: 'loginLinked',
+  linked: null,
   taken: 'auth_loginTaken',
   notLinked: 'auth_notLinked',
   failed: 'auth_loginFailed',

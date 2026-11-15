@@ -117,13 +117,13 @@ export function OutsideLogin(props: { onResult(error: MessageKey | null): void }
             }
           >
             <ProviderIcon provider="telegram" />
-            {t('loginTelegram')}
+            <span className="login-name">{t('loginTelegram')}</span>
           </Button>
         )}
         {options.google && (
           <Button disabled={busy} data-login="google" onClick={() => void app.signInWithGoogle().then((e) => e && props.onResult(e))}>
             <ProviderIcon provider="google" />
-            {t('loginGoogle')}
+            <span className="login-name">{t('loginGoogle')}</span>
           </Button>
         )}
       </div>
@@ -157,7 +157,7 @@ export function LoginLinks() {
     void telegramPopup(options.telegram!, lang).then(async (data) => {
       if (!data) return;
       const e = await app.linkTelegram(password, data);
-      setResult(e ? { tone: 'error', key: e } : { tone: 'calm', key: 'loginLinked' });
+      setResult(e ? { tone: 'error', key: e } : null);
       if (!e) {
         setLinking(null);
         setPassword('');
@@ -167,7 +167,7 @@ export function LoginLinks() {
 
   const unlink = async (p: LoginProvider) => {
     const e = await app.unlinkLogin(p);
-    setResult(e ? { tone: 'error', key: e } : { tone: 'calm', key: 'loginUnlinked' });
+    setResult(e ? { tone: 'error', key: e } : null);
   };
 
   return (
