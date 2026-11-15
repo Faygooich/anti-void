@@ -433,3 +433,33 @@ describe('sanctions and notices', () => {
     db.close();
   });
 });
+
+describe('Security #5: the admin is an account, not whoever holds its name', () => {
+  it('a name in ADMINS that got free does not make its next holder an admin', async () => {
+    const db = new AppDatabase(':memory:', ['boss']);
+    const boss = (await db.createUser('boss', 'secret-pass'))!;
+    expect(db.user(boss.id)?.role).toBe('admin');
+    // The name gets free (the admin renamed the account).
+    expect(db.renameUser(boss.id, 'boss_old')).toBe(true);
+    const intruder = (await db.createUser('boss', 'secret-pass'))!;
+    expect(intruder.role).toBe('user');
+    expect(db.user(intruder.id)?.role).toBe('user');
+    expect(db.listUsers('boss').find((u) => u.id === intruder.id)?.role).toBe('user');
+    // Back under its name, the first account is the admin again; nobody else ever was.
+    expect(db.renameUser(intruder.id, 'someone')).toBe(true);
+    expect(db.renameUser(boss.id, 'boss')).toBe(true);
+    expect(db.user(boss.id)?.role).toBe('admin');
+    db.close();
+  });
+
+  it('an account renamed into a name in ADMINS is not an admin either', async () => {
+    const db = new AppDatabase(':memory:', ['boss']);
+    const boss = (await db.createUser('boss', 'secret-pass'))!;
+    expect(db.user(boss.id)?.role).toBe('admin');
+    const other = (await db.createUser('other', 'secret-pass'))!;
+    db.renameUser(boss.id, 'boss_old');
+    expect(db.renameUser(other.id, 'boss')).toBe(true);
+    expect(db.user(other.id)?.role).toBe('user');
+    db.close();
+  });
+});

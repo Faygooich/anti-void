@@ -363,6 +363,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       if (method === 'POST' && parts[1] === 'username') {
         if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        // The admin's rights hang on the name (ADMINS): renaming would drop them and free the name.
+        if (user.role === 'admin') throw new HttpError(403, 'forbidden');
         unlessShut(user.id, 'nick');
         const body = await readJson(req, z.object({ username: z.string().max(64), password: z.string().max(200) }));
         if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');

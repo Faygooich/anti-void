@@ -86,3 +86,17 @@ describe('Security #3: uploads stop before the disk is full', () => {
     expect(ok.status).toBe(200);
   });
 });
+
+describe('Security #5: the admin keeps the name the rights hang on', () => {
+  it('an admin cannot rename the account (the name would be free for anyone)', async () => {
+    const s = await start(['boss']);
+    const boss = await s.account('boss');
+    const r = await s.call('POST', '/api/me/username', { token: boss.token, body: { username: 'boss_new', password: 'Long-enough-pass-7' } });
+    expect(r.status).toBe(403);
+    expect(s.db.user(boss.id)?.username).toBe('boss');
+    // Everyone else renames as before.
+    const player = await s.account('player');
+    const ok = await s.call('POST', '/api/me/username', { token: player.token, body: { username: 'player_new', password: 'Long-enough-pass-7' } });
+    expect(ok.status).toBe(200);
+  });
+});

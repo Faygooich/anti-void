@@ -685,8 +685,18 @@ export class AppDatabase {
     return rows;
   }
 
-  private roleFor(username: string, stored: string | null | undefined): UserRole {
-    if (this.admins.includes(username)) return 'admin';
+  /**
+   * The admin is the account that first held a name of the ADMINS list, not whoever holds the
+   * name now: the first account seen under it is remembered (meta `admin:<name>`), and a later
+   * holder of a name that got free is an ordinary player.
+   */
+  private roleFor(username: string, stored: string | null | undefined, id: string): UserRole {
+    if (this.admins.includes(username)) {
+      const key = `admin:${username}`;
+      let bound = this.getMeta(key);
+      if (!bound) this.setMeta(key, (bound = id));
+      if (bound === id) return 'admin';
+    }
     return stored === 'moderator' ? 'moderator' : 'user';
   }
 
@@ -719,13 +729,15 @@ export class AppDatabase {
   // ── accounts ────────────────────────────────────────────────
   async createUser(username: string, password: string): Promise<User | null> {
     const hash = await hashPassword(password);
-    const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: this.roleFor(username, 'user') };
+    const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: 'user' };
     if (this.usernameTaken(username)) return null;
     try {
       this.stmt('INSERT INTO users(id, username, password, created_at) VALUES (?, ?, ?, ?)').run(user.id, username, hash, user.createdAt);
     } catch {
       return null; // username taken (UNIQUE)
     }
+    // Only once the account exists: the first holder of an ADMINS name is remembered as the admin.
+    user.role = this.roleFor(username, 'user', user.id);
     return user;
   }
 
@@ -743,7 +755,7 @@ export class AppDatabase {
     const r = this.stmt('SELECT id, username, active_matia, created_at, role FROM users WHERE id = ?').get(id) as
       | { id: string; username: string; active_matia: string | null; created_at: string; role: string }
       | undefined;
-    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role) } : null;
+    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id) } : null;
   }
 
   /**
@@ -1075,7 +1087,7 @@ export class AppDatabase {
     return rows.map((r) => ({
       id: r.id,
       username: r.username,
-      role: this.roleFor(r.username, r.role),
+      role: this.roleFor(r.username, r.role, r.id),
       createdAt: r.created_at,
       ban: this.activeBan(r.id),
       subspaces: r.n,
@@ -1344,7 +1356,7 @@ export class AppDatabase {
   /** Account ids with names, and whether each is an admin (the stored role or ADMINS). */
   statPeople(): Map<string, { username: string; admin: boolean }> {
     const rows = this.stmt('SELECT id, username, role FROM users').all() as { id: string; username: string; role: string }[];
-    return new Map(rows.map((r) => [r.id, { username: r.username, admin: this.roleFor(r.username, r.role) === 'admin' }]));
+    return new Map(rows.map((r) => [r.id, { username: r.username, admin: this.roleFor(r.username, r.role, r.id) === 'admin' }]));
   }
 
   /** The earliest day the daily totals have. */
