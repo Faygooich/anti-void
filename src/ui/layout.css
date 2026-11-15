@@ -4664,6 +4664,8 @@ html.calm *::after {
    one column of fields in it). The pages keep one height, so the window doesn't jump between tabs. */
 .card.acct {
   width: min(540px, 100%);
+  /* One height for every page (the tallest, «Пароль», fits): the centred window and its tabs stay put. */
+  min-height: min(680px, calc(100dvh - 48px));
 }
 .acct-who {
   margin-left: auto;
