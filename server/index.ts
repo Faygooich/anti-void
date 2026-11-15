@@ -14,7 +14,7 @@ import { APP_VERSION } from '../src/config/app';
 import { LOWERSPACE } from '../src/config/lowerspace';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
-import { createApi } from './api';
+import { createApi, limitKey } from './api';
 import { startAssetGc } from './assetGc';
 import { backupSettingsFromEnv, startDailyBackup } from './backup';
 import { startCereteelVisits } from './cereteelVisits';
@@ -27,6 +27,8 @@ import { startMusicMigration } from './musicMigration';
 import { SitePresence } from './presence';
 import { RoomRegistry } from './rooms';
 import { SAMPLE_MS, Sociology } from './sociology';
+import { clientIp } from './ip';
+import { ConnectionCounter, helloFrameOk } from './wsGuard';
 import { wsLink } from './wsLink';
 
 const MIME: Record<string, string> = {
@@ -175,7 +177,13 @@ const http = createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 8 * 1024 * 1024 });
 
-wss.on('connection', (socket) => {
+const connections = new ConnectionCounter();
+
+wss.on('connection', (socket, req) => {
+  // One address holds only so many connections: the rest are closed before anything is read from them.
+  const address = limitKey(clientIp(req, SERVER.trustProxy));
+  if (!connections.take(address)) return socket.close(1013, 'too many connections');
+  socket.once('close', () => connections.release(address));
   const link = wsLink(socket);
   // A refused HELLO ends the connection: the ERROR goes out first, then the close frame.
   const refuse = (msg: ServerMessage) => {
@@ -186,7 +194,8 @@ wss.on('connection', (socket) => {
   socket.once('close', () => clearTimeout(helloTimer));
   // Until HELLO says who this is and which room, the router owns the link.
   link.onMessage = (data) => {
-    if (typeof data !== 'string') return link.close();
+    // Nobody is known yet: a frame that can't be a HELLO is dropped unread.
+    if (!helloFrameOk(data)) return link.close();
     const msg = parseClientMessage(data);
     if (!msg || msg.type !== 'HELLO') return link.close();
     if (msg.proto !== PROTOCOL_VERSION) return refuse({ type: 'ERROR', code: 'version' });
