@@ -140,3 +140,59 @@ describe('Security #14: a complaint about a chat line can be checked', () => {
     authority.close();
   });
 });
+
+describe('18+ subspaces', () => {
+  const ADULT: RoomMember = { id: 'u_adult', username: 'adult', adult: true };
+  const settings = (p: ReturnType<typeof peer>) => p.received.flatMap((m) => (m.type === 'SETTINGS_RESULT' ? [m] : []));
+
+  it('lets in only those who said they are 18; the owner marks and unmarks it, and a younger guest inside is shown out', async () => {
+    const { authority } = room(defaultAccess(OWNER.id));
+    const owner = peer(authority, OWNER);
+    owner.hello();
+    const young = peer(authority, GUEST);
+    young.hello();
+    await tick(20);
+    expect(young.received.some((m) => m.type === 'ROOM_STATE')).toBe(true);
+
+    owner.send({ type: 'SETTINGS', patch: { adult: true } });
+    await tick(30);
+    expect(settings(owner).at(-1)?.ok).toBe(true);
+    expect(young.received.some((m) => m.type === 'KICKED' && m.reason === 'access')).toBe(true);
+
+    const again = peer(authority, GUEST);
+    again.hello();
+    const grown = peer(authority, ADULT);
+    grown.hello();
+    await tick(20);
+    expect(again.errors()).toEqual(['adultOnly']);
+    expect(grown.received.some((m) => m.type === 'ROOM_STATE')).toBe(true);
+
+    owner.send({ type: 'SETTINGS', patch: { adult: false } });
+    await tick(30);
+    const back = peer(authority, GUEST);
+    back.hello();
+    await tick(20);
+    expect(back.received.some((m) => m.type === 'ROOM_STATE')).toBe(true);
+    authority.close();
+  });
+
+  it("the staff's 18+ mark is not the owner's to take off", async () => {
+    const { authority } = room(defaultAccess(OWNER.id));
+    const owner = peer(authority, OWNER);
+    owner.hello();
+    const staff = peer(authority, { id: 'u_staff', username: 'staff', staff: true, rank: 'moderator' });
+    staff.hello();
+    await tick(20);
+    staff.send({ type: 'SETTINGS', patch: { adult: true } });
+    await tick(30);
+    expect(authority.accessRecord.adult && authority.accessRecord.adultByStaff).toBe(true);
+    owner.send({ type: 'SETTINGS', patch: { adult: false } });
+    await tick(30);
+    expect(settings(owner).at(-1)).toMatchObject({ ok: false, error: 'forbidden' });
+    expect(authority.accessRecord.adult).toBe(true);
+    staff.send({ type: 'SETTINGS', patch: { adult: false } });
+    await tick(30);
+    expect(authority.accessRecord.adult).toBe(false);
+    authority.close();
+  });
+});

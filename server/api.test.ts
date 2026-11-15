@@ -228,3 +228,36 @@ describe('«Удалить аккаунт»', () => {
     expect((await s.call('POST', '/api/me/delete', { token: boss.token, body: { password: 'Right-pass-2026' } })).status).toBe(403);
   });
 });
+
+describe('age and 18+', () => {
+  it('the age is the player\'s own word, said at registration or later', async () => {
+    const s = await start();
+    const reg = await s.call('POST', '/api/auth/register', { body: { username: 'newbie', password: 'Right-pass-2026', age: 18 } });
+    expect(reg.status).toBe(200);
+    expect((reg.body.user as { age?: number }).age).toBe(18);
+    const me = await s.account('silent');
+    expect(((await s.call('GET', '/api/me', { token: me.token })).body.user as { age?: number | null }).age).toBeNull();
+    expect((await s.call('PUT', '/api/me/age', { token: me.token, body: { age: 16 } })).status).toBe(400);
+    const set = await s.call('PUT', '/api/me/age', { token: me.token, body: { age: 14 } });
+    expect((set.body.user as { age?: number }).age).toBe(14);
+  });
+
+  it('an 18+ subspace is not listed for anyone under 18 or not signed in; its owner and adults see it', async () => {
+    const s = await start();
+    const owner = await s.account('owner');
+    const young = await s.account('young');
+    const grown = await s.account('grown');
+    s.db.setAge(grown.id, 18);
+    const made = await s.call('POST', '/api/subspaces', { token: owner.token, body: { name: 'Клуб', handle: 'night_club', subspace: null } });
+    const id = (made.body.subspace as { id: string }).id;
+    const stored = s.db.loadSubspace(id)!;
+    s.db.saveAccess(id, 'Клуб', { ...stored.accessRecord, access: 'public', adult: true });
+    const handles = async (token?: string) => (((await s.call('GET', token ? '/api/subspaces' : '/api/subspaces/public', { token })).body[token ? 'public' : 'subspaces'] ?? []) as { handle: string }[]).map((x) => x.handle);
+    expect(await handles()).toEqual([]);
+    expect(await handles(young.token)).toEqual([]);
+    expect(await handles(grown.token)).toEqual(['night_club']);
+    expect(await handles(owner.token)).toEqual(['night_club']);
+    expect(((await s.call('GET', '/api/resolve/night_club', { token: young.token })).body as { room: unknown }).room).toBeNull();
+    expect(((await s.call('GET', '/api/resolve/night_club', { token: grown.token })).body as { room: { adult?: boolean } | null }).room?.adult).toBe(true);
+  });
+});

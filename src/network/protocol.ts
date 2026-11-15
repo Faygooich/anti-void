@@ -57,6 +57,7 @@ export type ErrorCode =
   | 'wrongPassword'
   | 'handleTaken'
   | 'ownerAway'
+  | 'adultOnly'
   | 'muted'
   | 'chatOff'
   | 'tooFast'
@@ -349,6 +350,7 @@ const errorCode = z.enum([
   'wrongPassword',
   'handleTaken',
   'ownerAway',
+  'adultOnly',
   'muted',
   'chatOff',
   'tooFast',
@@ -448,6 +450,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
       openWhenAway: z.boolean().optional(),
       chatEnabled: z.boolean().optional(),
       guestbookEnabled: z.boolean().optional(),
+      adult: z.boolean().optional(),
     }),
   }),
   z.object({ type: z.literal('CHAT'), text: z.string().min(1).max(LIMITS.maxChat) }),
@@ -476,6 +479,8 @@ export const roomSettingsSchema: z.ZodType<RoomSettings> = z.object({
   mutes: z.array(member).max(5000),
   // Settings from a server before the staff list: nobody on it.
   crew: z.array(member).max(500).default([]),
+  adult: z.boolean().default(false),
+  adultByStaff: z.boolean().default(false),
 });
 
 export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnion('type', [

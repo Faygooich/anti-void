@@ -21,12 +21,16 @@ export interface AccessRecord {
   mutes: RoomMember[];
   /** The subspace's staff (a barista): rules can tell them apart ("игрок - сотрудник"). No editing rights. */
   crew: RoomMember[];
+  /** 18+: only those who said they are 18 or older come in (the owner and the site's staff always do). */
+  adult: boolean;
+  /** The site's staff put the 18+ mark: only they take it off. */
+  adultByStaff: boolean;
 }
 
 export type Admission = { ok: true; role: PlayerRole } | { ok: false; code: ErrorCode };
 
 export function defaultAccess(ownerId: string): AccessRecord {
-  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: true, whitelist: [], editors: [], bans: [], mutes: [], crew: [] };
+  return { ownerId, access: 'link', passwordHash: null, openWhenAway: true, chatEnabled: true, guestbookEnabled: true, whitelist: [], editors: [], bans: [], mutes: [], crew: [], adult: false, adultByStaff: false };
 }
 
 /** Rows saved before a field existed get its default. */
@@ -57,6 +61,8 @@ export async function admit(
   const role = roleOf(rec, member);
   if (role === 'owner' || role === 'admin') return { ok: true, role };
   if (has(rec.bans, member.id)) return { ok: false, code: 'banned' };
+  // 18+ comes before everything else that lets someone in: an editor under 18 stays out too.
+  if (rec.adult && !member.adult) return { ok: false, code: 'adultOnly' };
   if (role === 'editor') return { ok: true, role };
   if (!rec.openWhenAway && !ownerPresent) return { ok: false, code: 'ownerAway' };
   if (rec.access === 'private') return { ok: false, code: 'notAllowed' };
@@ -72,6 +78,7 @@ export async function admit(
 export function mayStay(rec: AccessRecord, member: RoomMember): boolean {
   if (member.id === rec.ownerId || member.staff) return true;
   if (has(rec.bans, member.id)) return false;
+  if (rec.adult && !member.adult) return false;
   if (has(rec.editors, member.id)) return true;
   if (rec.access === 'private') return false;
   if (rec.access === 'whitelist') return has(rec.whitelist, member.id);
@@ -96,6 +103,8 @@ export function toSettings(rec: AccessRecord, handle: string, name: string): Roo
     bans: rec.bans,
     mutes: rec.mutes,
     crew: rec.crew,
+    adult: rec.adult,
+    adultByStaff: rec.adultByStaff,
   };
 }
 

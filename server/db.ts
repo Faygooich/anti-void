@@ -47,6 +47,8 @@ export interface User {
   role: UserRole;
   /** When the account will be erased at its owner's wish (ms), or null. Signing in before then takes the wish back. */
   deleteAt?: number | null;
+  /** What the player said about their age: 14 («мне есть 14») or 18 («мне есть 18»); null until they have said. */
+  age?: 14 | 18 | null;
 }
 
 export interface AccountBan {
@@ -108,6 +110,8 @@ export interface SubspaceRow {
   modifiedAt: string;
   /** Its cover picture (an asset), or null: a snapshot of the room or a picture of the owner's. */
   cover: string | null;
+  /** 18+: shown and open only to accounts that said they are 18 or older. */
+  adult: boolean;
 }
 
 export interface StoredSubspace extends SubspaceRow {
@@ -455,6 +459,10 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'last_ip_at', 'INTEGER'],
   // The account's owner asked to delete it: erased at this time (ms) unless they sign in before.
   ['users', 'delete_at', 'INTEGER'],
+  // The player's own word about their age: 14 or 18 (null: not asked yet, treated as under 18).
+  ['users', 'age', 'INTEGER'],
+  // 18+ subspace: 0 no, 1 marked by its owner, 2 marked by the site's staff.
+  ['subspaces', 'adult', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -545,6 +553,7 @@ interface SubspaceDbRow {
   modified_at: string;
   data?: string;
   cover?: string | null;
+  adult?: number;
 }
 
 function toRow(r: SubspaceDbRow): SubspaceRow {
@@ -564,10 +573,11 @@ function toRow(r: SubspaceDbRow): SubspaceRow {
     createdAt: r.created_at,
     modifiedAt: r.modified_at,
     cover: r.cover ?? null,
+    adult: (r.adult ?? 0) !== 0,
   };
 }
 
-const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at, s.cover,
+const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at, s.cover, s.adult,
   (SELECT COUNT(DISTINCT g.author_id) FROM guestbook_entries g WHERE g.book_id = s.id AND g.drawing IS NOT NULL AND g.author_id <> s.owner_id) AS drawings,
   (SELECT COUNT(*) FROM subspace_visits v WHERE v.subspace_id = s.id AND v.user_id <> s.owner_id) AS visits`;
 /** Subspaces of an account under an active ban are hidden everywhere. */
@@ -770,10 +780,12 @@ export class AppDatabase {
   }
 
   user(id: string): User | null {
-    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at FROM users WHERE id = ?').get(id) as
-      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null }
+    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at, age FROM users WHERE id = ?').get(id) as
+      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null; age: number | null }
       | undefined;
-    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null } : null;
+    return r
+      ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null, age: r.age === 18 ? 18 : r.age === 14 ? 14 : null }
+      : null;
   }
 
   /**
@@ -786,6 +798,11 @@ export class AppDatabase {
     // An erased account's name is held for a while.
     if (this.stmt('SELECT 1 FROM reserved_names WHERE name = ? AND until_ms > ?').get(username, Date.now())) return true;
     return RESERVED_NAMES.has(username) || !!this.stmt('SELECT 1 FROM subspaces WHERE handle = ?').get(username);
+  }
+
+  /** The player's own word about their age: «мне есть 14» or «мне есть 18». */
+  setAge(userId: string, age: 14 | 18): void {
+    this.stmt('UPDATE users SET age = ? WHERE id = ?').run(age, userId);
   }
 
   // ── deleting an account at its owner's wish ─────────────────
@@ -2283,6 +2300,8 @@ export class AppDatabase {
         bans: list('ban'),
         crew: list('crew'),
         mutes: list('mute'),
+        adult: (r.adult ?? 0) !== 0,
+        adultByStaff: r.adult === 2,
       },
     };
   }
@@ -2296,8 +2315,8 @@ export class AppDatabase {
   saveAccess(id: string, name: string, access: AccessRecord): void {
     this.tx(() => {
       this
-        .stmt('UPDATE subspaces SET name = ?, access = ?, password = ?, open_when_away = ?, chat_enabled = ?, guestbook_enabled = ? WHERE id = ?')
-        .run(name, access.access, access.passwordHash, access.openWhenAway ? 1 : 0, access.chatEnabled ? 1 : 0, access.guestbookEnabled ? 1 : 0, id);
+        .stmt('UPDATE subspaces SET name = ?, access = ?, password = ?, open_when_away = ?, chat_enabled = ?, guestbook_enabled = ?, adult = ? WHERE id = ?')
+        .run(name, access.access, access.passwordHash, access.openWhenAway ? 1 : 0, access.chatEnabled ? 1 : 0, access.guestbookEnabled ? 1 : 0, access.adult ? (access.adultByStaff ? 2 : 1) : 0, id);
       this.stmt('DELETE FROM subspace_members WHERE subspace_id = ?').run(id);
       const ins = this.stmt('INSERT OR REPLACE INTO subspace_members(subspace_id, user_id, username, kind) VALUES (?, ?, ?, ?)');
       for (const m of access.editors) ins.run(id, m.id, m.username, 'editor');
@@ -2460,12 +2479,14 @@ export class AppDatabase {
    * (private, or a whitelist the viewer isn't on) are left out — unless the viewer owns, co-edits
    * or is on the list of it.
    */
-  showcaseRows(ids: readonly string[], viewerId: string): SubspaceRow[] {
+  showcaseRows(ids: readonly string[], viewerId: string, viewerAdult = false): SubspaceRow[] {
     const out: SubspaceRow[] = [];
     for (const id of ids) {
       const r = this.stmt(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.id = ? AND ${OWNER_NOT_BANNED}`).get(id, Date.now()) as SubspaceDbRow | undefined;
       if (!r) continue;
       const row = toRow(r);
+      // An 18+ subspace is shown only to those who are (and to its owner).
+      if (row.adult && !viewerAdult && row.ownerId !== viewerId) continue;
       if (row.access === 'private' || row.access === 'whitelist') {
         const member = this.stmt(`SELECT 1 FROM subspace_members WHERE subspace_id = ? AND user_id = ? AND kind IN ('editor', 'whitelist')`).get(id, viewerId);
         if (row.ownerId !== viewerId && !member) continue;

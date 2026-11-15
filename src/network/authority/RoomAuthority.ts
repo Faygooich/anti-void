@@ -948,6 +948,13 @@ export class RoomAuthority {
     if (patch.openWhenAway !== undefined) this.access.openWhenAway = patch.openWhenAway;
     if (patch.chatEnabled !== undefined) this.access.chatEnabled = patch.chatEnabled;
     if (patch.guestbookEnabled !== undefined) this.access.guestbookEnabled = patch.guestbookEnabled;
+    if (patch.adult !== undefined && patch.adult !== this.access.adult) {
+      const staff = !!session.member?.staff;
+      // The mark the site's staff put is theirs to take off.
+      if (!patch.adult && this.access.adultByStaff && !staff) return result('forbidden');
+      this.access.adult = patch.adult;
+      this.access.adultByStaff = patch.adult && staff;
+    }
     this.persistAccess();
     this.broadcast({ type: 'ROOM_INFO', room: this.room });
     this.refreshRoles();

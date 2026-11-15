@@ -204,7 +204,7 @@ wss.on('connection', (socket, req) => {
     const user = api.userFromToken(msg.token);
     if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
     // Staff status comes from the account, never from anything the client says.
-    const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role };
+    const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role, adult: user.age === 18 };
     // Lowerspace lets in only someone a room has just seen walk far enough out into the void.
     if (msg.room === LOWERSPACE.room) {
       if (!rooms.joinLower(link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });

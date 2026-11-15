@@ -141,7 +141,8 @@ export function limitKey(ip: string): string {
   return first.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
-const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
+const ageSchema = z.union([z.literal(14), z.literal(18)]);
+const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200), age: ageSchema.optional() });
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
@@ -183,6 +184,10 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   };
 
   const isStaff = (u: User) => u.role !== 'user';
+  /** The account said «мне есть 18». Nothing checks it: it is the player's own word. */
+  const isAdult = (u: User) => u.age === 18;
+  /** An 18+ subspace is listed only for those who are 18, for the staff and for its owner. */
+  const mayList = (viewer: User | null) => (r: SubspaceRow) => !r.adult || (!!viewer && (isAdult(viewer) || isStaff(viewer) || r.ownerId === viewer.id));
 
   const requireStaff = (req: IncomingMessage): User => {
     const user = requireUser(req);
@@ -223,6 +228,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     ownerOnline: rooms.ownerOnline(r.id),
     role,
     cover: r.cover,
+    adult: r.adult,
     /** Bytes a player downloads on entering (null until weighed). */
     weight: weights.peek(r),
   });
@@ -306,8 +312,10 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const user = await db.createUser(username, body.password);
         if (!user) throw new HttpError(409, 'usernameTaken');
         db.recordIp(user.id, ip);
+        // «Мне есть 14 / мне есть 18» of the registration form.
+        if (body.age) db.setAge(user.id, body.age);
         if (signupNotify) notifyNewSignup(signupNotify, user.username);
-        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
+        return send(res, 200, { token: db.createSession(user.id), user: withPerms(db.user(user.id) ?? user) });
       }
       if (parts[1] === 'login') {
         if (guessingStopped(username, ipKey)) throw new HttpError(429, 'tooFast');
@@ -346,6 +354,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           if (!db.applyStickerChanges(user.id, changes)) throw new HttpError(400, 'tooMany');
           return send(res, 200, { stickers: db.stickers(user.id) });
         }
+      }
+      // «Мне есть 14 / мне есть 18»: the player's own word, changed whenever they like.
+      if (method === 'PUT' && parts[1] === 'age' && !parts[2]) {
+        const body = await readJson(req, z.object({ age: ageSchema }));
+        db.setAge(user.id, body.age);
+        return send(res, 200, { user: withPerms(db.user(user.id)!) });
       }
       if (method === 'PUT' && parts[1] === 'profile') {
         const profile = await readJson(req, profileSchema, 64 * 1024);
@@ -523,7 +537,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const viewer = requireUser(req);
       const profile = db.profile(owner.id);
       const shown: ProfileView['rooms'] = {};
-      for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id)) {
+      for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id, isAdult(viewer) || isStaff(viewer))) {
         shown[r.id] = { id: r.id, handle: r.handle, name: r.name, owner: r.ownerName, cover: r.cover, visits: r.visits, drawings: r.drawings, online: rooms.online(r.id) };
       }
       const wanted = new Set(profileMatiaIds(profile));
@@ -655,7 +669,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const role = viewer?.id === row.ownerId ? 'owner' : viewer && db.memberKinds(row.id, viewer.id).includes('editor') ? 'editor' : 'guest';
       const open = row.access === 'public' || row.access === 'link';
       const insider = role !== 'guest' || (!!viewer && (isStaff(viewer) || db.memberKinds(row.id, viewer.id).includes('whitelist')));
-      return send(res, 200, { ...found, room: open || insider ? summary(row, role) : null });
+      return send(res, 200, { ...found, room: (open || insider) && mayList(viewer)(row) ? summary(row, role) : null });
     }
 
     // ── subspaces ──
@@ -665,14 +679,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { handle, available: !!handle && !db.handleTaken(handle) });
       }
       if (parts[1] === 'public' && method === 'GET') {
-        return send(res, 200, { subspaces: ranked(db.listPublic().map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
+        return send(res, 200, { subspaces: ranked(db.listPublic().filter(mayList(userFromToken(bearer(req)))).map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
       }
       const user = requireUser(req);
       // The pictures of the subspaces the current one leads to, for the game to fetch ahead: only
       // those this player could walk into without a password; music stays out (it is heavy).
       if (parts[1] === 'preload' && method === 'GET') {
         const handles = (url.searchParams.get('h') ?? '').split(',').map(normalizeHandle).filter((h): h is string => !!h).slice(0, PRELOAD_MAX);
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         const out: { handle: string; assets: string[] }[] = [];
         for (const handle of new Set(handles)) {
           const live = rooms.live(handle);
@@ -699,7 +713,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const rec = live?.accessRecord ?? stored?.accessRecord;
         if (!rec || !(live || stored)) return send(res, 200, { bytes: null });
         const id = live?.info.id ?? stored!.id;
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         if (!(await admit(rec, member, null, async () => false, rooms.ownerOnline(id))).ok) return send(res, 200, { bytes: null });
         return send(res, 200, { bytes: await weights.of(id, live?.state.subspace) });
       }
@@ -712,7 +726,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const rec = live?.accessRecord ?? stored?.accessRecord;
         const data = live?.state.subspace ?? stored?.subspace;
         if (!rec || !data) return send(res, 200, { scheme: null });
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         const ok = (await admit(rec, member, null, async () => false, rooms.ownerOnline(live?.info.id ?? stored!.id))).ok;
         return send(res, 200, ok ? { scheme: roomScheme(data) } : { scheme: null, closed: true });
       }
@@ -720,9 +734,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const sort = sortParam(url);
         return send(res, 200, {
           mine: ranked(db.listOwned(user.id).map((r) => summary(r, 'owner')), sort),
-          shared: ranked(db.listShared(user.id).map((r) => summary(r, r.role)), sort),
+          shared: ranked(db.listShared(user.id).filter(mayList(user)).map((r) => summary(r, r.role)), sort),
           // Your own public subspaces are listed too (as yours) — so you see what others see.
-          public: ranked(db.listPublic().map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')), sort, PUBLIC_LIST_SIZE),
+          public: ranked(db.listPublic().filter(mayList(user)).map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')), sort, PUBLIC_LIST_SIZE),
         });
       }
       if (!parts[1] && method === 'POST') {

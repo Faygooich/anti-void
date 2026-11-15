@@ -17,6 +17,8 @@ export interface RoomMember {
   staff?: boolean;
   /** Which staff: shown as a small sign in the Tab list. */
   rank?: 'admin' | 'moderator';
+  /** The account says it is 18 or older (its own word, kept by the server): 18+ subspaces let only such in. */
+  adult?: boolean;
 }
 
 /** Public identity of a room: stable id plus the @handle people type. */
@@ -43,6 +45,10 @@ export interface RoomSettings {
   mutes: RoomMember[];
   /** The subspace's staff, for rules ("игрок - сотрудник"). */
   crew: RoomMember[];
+  /** 18+: only accounts that said they are 18 or older get in, and nobody else sees it in the lists. */
+  adult: boolean;
+  /** The staff marked it 18+: the owner cannot take the mark off. */
+  adultByStaff: boolean;
 }
 
 /** A change to settings. `password: null` removes the password; lists hold usernames (or ids). */
@@ -57,6 +63,8 @@ export interface SettingsPatch {
   openWhenAway?: boolean;
   chatEnabled?: boolean;
   guestbookEnabled?: boolean;
+  /** Marks the subspace 18+ or takes the mark off. */
+  adult?: boolean;
 }
 
 export type ModerationAction = 'kick' | 'ban' | 'unban' | 'makeEditor' | 'removeEditor' | 'mute' | 'unmute';
