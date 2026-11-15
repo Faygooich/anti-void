@@ -57,6 +57,7 @@ export interface Account {
 export type BackendErrorCode =
   | 'storageFull'
   | 'fileTooBig'
+  | 'uploadLimit'
   | 'unreachable'
   | 'unauthorized'
   | 'handleTaken'

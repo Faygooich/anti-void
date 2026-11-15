@@ -69,3 +69,20 @@ describe('Security #1: uploaded files are never a page of the game', () => {
     }
   });
 });
+
+describe('Security #3: uploads stop before the disk is full', () => {
+  it('PUT /api/assets answers uploadLimit while the volume is nearly full, and takes the file once there is room', async () => {
+    const s = await start();
+    const me = await s.account('artist');
+    const bytes = text('a picture nobody references yet');
+    const id = sha256(bytes);
+    s.assets.freeBytes = async () => 1024;
+    const refused = await s.call('PUT', `/api/assets/${id}`, { token: me.token, body: bytes, headers: { 'Content-Type': 'image/png' } });
+    expect(refused.status).toBe(413);
+    expect(refused.body.error).toBe('uploadLimit');
+    expect(await s.assets.locate(id)).toBeNull();
+    s.assets.freeBytes = async () => 50 * 1024 * 1024 * 1024;
+    const ok = await s.call('PUT', `/api/assets/${id}`, { token: me.token, body: bytes, headers: { 'Content-Type': 'image/png' } });
+    expect(ok.status).toBe(200);
+  });
+});

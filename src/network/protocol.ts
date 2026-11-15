@@ -41,7 +41,7 @@ export interface BoardRow {
 }
 
 /** Why the server wouldn't keep an upload. */
-export type UploadRefusal = { code: 'fileTooBig'; mb: number } | { code: 'storageFull'; used: number; limit: number };
+export type UploadRefusal = { code: 'fileTooBig'; mb: number } | { code: 'storageFull'; used: number; limit: number } | { code: 'uploadLimit' };
 
 export type ErrorCode =
   | 'roomNotFound'
@@ -537,7 +537,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ERROR'), code: errorCode }),
   z.object({
     type: z.literal('UPLOAD_REFUSED'),
-    refusal: z.union([z.object({ code: z.literal('fileTooBig'), mb: z.number() }), z.object({ code: z.literal('storageFull'), used: z.number(), limit: z.number() })]),
+    refusal: z.union([z.object({ code: z.literal('fileTooBig'), mb: z.number() }), z.object({ code: z.literal('storageFull'), used: z.number(), limit: z.number() }), z.object({ code: z.literal('uploadLimit') })]),
   }),
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),

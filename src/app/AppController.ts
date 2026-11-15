@@ -465,6 +465,7 @@ export class AppController {
 
   notifyRefusal(r: UploadRefusal): void {
     if (r.code === 'storageFull') this.notify('storageFull', { used: r.used, limit: r.limit }, 'error');
+    else if (r.code === 'uploadLimit') this.notify('uploadLimit', undefined, 'error');
     else this.notify('fileTooBig', { mb: r.mb }, 'error');
   }
 
