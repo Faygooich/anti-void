@@ -83,6 +83,8 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
   banned: 'join_banned',
   notAllowed: 'join_notAllowed',
   ownerAway: 'join_ownerAway',
+  // Too many wrong passwords for a room: wait a little.
+  tooFast: 'auth_tooFast',
 };
 
 /** How often the open game asks the server for messages from the staff (a live one is pushed besides). */

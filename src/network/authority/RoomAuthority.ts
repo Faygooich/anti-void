@@ -114,6 +114,10 @@ function lastClockTime(now: number, hour: number, minute: number): number {
   return t;
 }
 
+/** Wrong passwords one account may give a room before it waits: this many per this long. */
+const PASSWORD_TRIES = 5;
+const PASSWORD_TRIES_MS = 5 * 60_000;
+
 /** How long a /pull pass lets its player in (the trip takes a second or two). */
 const PASS_MS = 30_000;
 
@@ -305,6 +309,8 @@ export class RoomAuthority {
   private readonly passes = new Map<string, number>();
   /** Guests' reports that the playing track ended. */
   private endedVotes: EndedVotes | null = null;
+  /** When each account lately gave this room a wrong password (authority clock), by member id. */
+  private readonly wrongPasswords = new Map<string, number[]>();
 
   constructor(opts: AuthorityOptions) {
     this.room = { ...opts.room };
@@ -736,10 +742,25 @@ export class RoomAuthority {
     const member: RoomMember = session.trusted ?? { id: `p_${(await sha256Hex(new TextEncoder().encode(msg.playerId))).slice(0, 24)}`, username: '' };
     if (!this.sessions.has(session)) return;
     const passed = this.takePass(member.id);
-    const admission = passed ? ({ ok: true, role: roleOf(this.access, member) } as const) : await admit(this.access, member, msg.password, (p, h) => this.hooks.verifyPassword(p, h), this.ownerPresent());
+    // Guessing the room's password: after a few wrong ones the account waits, and nothing more is checked for it.
+    const tried = (this.wrongPasswords.get(member.id) ?? []).filter((t) => this.now() - t < PASSWORD_TRIES_MS);
+    const guessing = (password: string, hash: string) => (tried.length >= PASSWORD_TRIES ? Promise.resolve(null) : this.hooks.verifyPassword(password, hash));
+    let waits = false;
+    const admission = passed
+      ? ({ ok: true, role: roleOf(this.access, member) } as const)
+      : await admit(this.access, member, msg.password, async (p, h) => {
+          const ok = await guessing(p, h);
+          waits = ok === null;
+          return ok === true;
+        }, this.ownerPresent());
     if (!this.sessions.has(session) || session.info) return;
     if (!admission.ok) {
-      this.error(session, admission.code);
+      if (admission.code === 'wrongPassword' && !waits) {
+        this.wrongPasswords.set(member.id, [...tried, this.now()]);
+        // The list never outgrows the accounts that tried lately.
+        if (this.wrongPasswords.size > 1000) for (const [id, list] of this.wrongPasswords) if (this.now() - list[list.length - 1]! >= PASSWORD_TRIES_MS) this.wrongPasswords.delete(id);
+      }
+      this.error(session, waits ? 'tooFast' : admission.code);
       return;
     }
     // The same person from another tab or device: the old one is told why it goes, so it leaves
