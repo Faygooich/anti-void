@@ -6,6 +6,13 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const COLOUR_CHUNKS = new Set(['iCCP', 'gAMA', 'cHRM']);
 
 /** Only plain 8-bit PNGs without colour management: everything else can't be carried over exactly. */
+/** The width and height a PNG's header declares (the picture is not decoded), or null when it is not a PNG. */
+export function pngDimensions(b: Uint8Array): { width: number; height: number } | null {
+  if (b.length < 24 || !PNG_SIGNATURE.every((v, i) => b[i] === v)) return null;
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { width: view.getUint32(16), height: view.getUint32(20) };
+}
+
 export function canRepack(b: Uint8Array, maxBytes = MAX_PNG_BYTES): boolean {
   if (b.length > maxBytes || b.length < 33 || !PNG_SIGNATURE.every((v, i) => b[i] === v)) return false;
   if (b[24] === 16) return false;
