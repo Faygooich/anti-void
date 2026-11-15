@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApp } from '../../app/App';
 import { ServerBackend } from '../../backend/ServerBackend';
 import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Button, Note } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { tutorialRun } from '../../tutorial/startTutorial';
+import { tutorialState } from '../../tutorial/tutorialState';
 import { AgePick } from './AccountScreen';
 
 /** Accounts that answered «Позже» in this tab: not asked again until the page is opened anew. */
@@ -13,8 +15,9 @@ const later = new Set<string>();
 /**
  * «Сколько тебе лет?» on the home screen, for an account made before the age was asked at
  * registration. «Позже» leaves it unsaid (the game then takes the player for under 18), and
- * «Аккаунт» → «Общее» changes it any time. A page opened by the e2e scripts (`?e2e`) is not asked,
- * unless it says `askAge` too: the question would stand over every scenario.
+ * «Аккаунт» → «Общее» changes it any time. It waits its turn: never over «Показать туториал?» or
+ * the tutorial itself. A page opened by the e2e scripts (`?e2e`) is not asked, unless it says
+ * `askAge` too: the question would stand over every scenario.
  */
 export function AgeAsk() {
   const app = useApp();
@@ -24,11 +27,20 @@ export function AgeAsk() {
   const [age, setAge] = useState<14 | 18 | null>(null);
   const [closed, setClosed] = useState(false);
   const [failed, setFailed] = useState(false);
+  // «Показать туториал?» is answered (in this browser) and no tutorial runs: looked at once a second, the answer lives outside React.
+  const accountId = backend?.account.id ?? '';
+  const [free, setFree] = useState(false);
+  useEffect(() => {
+    const look = () => setFree(!!accountId && tutorialState(accountId) !== null && !tutorialRun.get());
+    look();
+    const timer = setInterval(look, 1000);
+    return () => clearInterval(timer);
+  }, [accountId]);
   if (!(backend instanceof ServerBackend)) return null;
   const params = new URLSearchParams(location.search);
   if (params.has('e2e') && !params.has('askAge')) return null;
   const id = backend.account.id;
-  const open = backend.account.age == null && !closed && !later.has(id);
+  const open = free && backend.account.age == null && !closed && !later.has(id);
   const close = () => {
     later.add(id);
     setClosed(true);

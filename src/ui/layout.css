@@ -4671,6 +4671,7 @@ html.calm *::after {
 }
 .acct-pane {
   min-height: 320px;
+  margin-top: 6px;
 }
 /* «Мне есть 14 / мне есть 18»: the two halves share the line. */
 .age-pick {
