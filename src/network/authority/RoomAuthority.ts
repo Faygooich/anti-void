@@ -38,6 +38,8 @@ import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, role
 import { RateLimits, type RateKind } from './rateLimit';
 
 const KICK_CLOSE_DELAY_MS = 300;
+/** Files one peer may have waiting to be sent to it; what is asked past that is told to be missing (the client asks again later). */
+const ASSET_QUEUE_MAX = 4096;
 /** The most one peer's unfinished uploads may hold in memory here: a few of the biggest files at once. */
 const UPLOAD_BUFFER_BYTES = 4 * MAX_ASSET_BYTES;
 /** One guestbook entry per person per this long. */
@@ -223,6 +225,9 @@ interface Session {
   expectedUploads: Set<string>;
   /** Assets already streamed to this peer — never sent twice. */
   sentAssets: Set<string>;
+  /** Files are read and sent to a peer one after another: the tail of that line, and how many wait in it. */
+  serving: Promise<void>;
+  queued: number;
   receiver: AssetReceiver;
   /** The round trip this peer last measured (it says so in PING), ms. */
   rtt: number | null;
@@ -371,6 +376,8 @@ export class RoomAuthority {
       asGuest: false,
       expectedUploads: new Set(),
       sentAssets: new Set(),
+      serving: Promise.resolve(),
+      queued: 0,
       receiver: new AssetReceiver((id) => session.expectedUploads.has(id), UPLOAD_BUFFER_BYTES),
     };
     this.sessions.add(session);
@@ -722,7 +729,7 @@ export class RoomAuthority {
         break;
       case 'ASSET_REQUEST':
         if (!this.allow(session, 'assetRequest')) return;
-        for (const id of msg.ids) this.detach(this.serveAsset(session, id), 'asset download');
+        for (const id of msg.ids) this.queueAsset(session, id);
         break;
       case 'ASSET_MISSING':
         this.sourceGone(session, msg.id);
@@ -1781,6 +1788,21 @@ export class RoomAuthority {
     if (missing.length) this.send(session, { type: 'ASSET_REQUEST', ids: missing });
   }
 
+  /**
+   * Sends a file to a peer after the ones it asked for before: one file of a peer is in memory at a
+   * time, however many it asks for (each is read whole, and waits while the peer's buffer is full).
+   */
+  private queueAsset(session: Session, id: string): void {
+    if (session.queued >= ASSET_QUEUE_MAX) return this.send(session, { type: 'ASSET_MISSING', id });
+    session.queued += 1;
+    session.serving = session.serving
+      .then(() => (this.sessions.has(session) ? this.serveAsset(session, id) : undefined))
+      .catch((err: unknown) => this.hooks.log?.(`asset download failed: ${String(err)}`))
+      .finally(() => {
+        session.queued -= 1;
+      });
+  }
+
   private async serveAsset(session: Session, id: string): Promise<void> {
     if (session.sentAssets.has(id)) return;
     const asset = await this.assets.get(id);
@@ -1829,7 +1851,7 @@ export class RoomAuthority {
       for (const w of waiters ?? []) if (this.sessions.has(w)) this.send(w, { type: 'ASSET_MISSING', id: result.id });
       throw err;
     }
-    for (const w of waiters ?? []) if (this.sessions.has(w)) this.detach(this.serveAsset(w, result.id), 'asset download');
+    for (const w of waiters ?? []) if (this.sessions.has(w)) this.queueAsset(w, result.id);
   }
 
   private sourceGone(session: Session, id: string): void {

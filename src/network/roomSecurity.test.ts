@@ -90,3 +90,35 @@ describe('Security #7: guessing a room password', () => {
     authority.close();
   });
 });
+
+describe('Security #8: asking for many files at once', () => {
+  it('a peer is served one file at a time, so its requests never hold many files in memory', async () => {
+    let active = 0;
+    let most = 0;
+    const slow = new (class extends MemoryAssets {
+      override async get(id: string) {
+        active += 1;
+        most = Math.max(most, active);
+        await tick(5);
+        active -= 1;
+        return super.get(id);
+      }
+    })();
+    const ids: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      const id = i.toString(16).padStart(64, '0');
+      ids.push(id);
+      await slow.put(id, 'image/png', new Uint8Array(1000));
+    }
+    const { authority } = room(defaultAccess(OWNER.id), { assets: slow });
+    const guest = peer(authority, GUEST);
+    guest.hello();
+    await tick(20);
+    guest.send({ type: 'ASSET_REQUEST', ids });
+    await tick(600);
+    expect(most).toBe(1);
+    // Everything asked for still arrives.
+    expect(guest.chunks()).toBe(40);
+    authority.close();
+  });
+});
