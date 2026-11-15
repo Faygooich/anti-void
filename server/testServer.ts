@@ -56,7 +56,7 @@ export async function startTestServer(admins: readonly string[] = ['boss']): Pro
       const body = opts.body === undefined ? undefined : opts.body instanceof Uint8Array ? new Blob([opts.body.slice()]) : JSON.stringify(opts.body);
       const res = await fetch(url + route, { method, headers, body });
       const text = await res.text();
-      let json: Record<string, unknown> = {};
+      let json: Record<string, unknown>;
       try {
         json = JSON.parse(text) as Record<string, unknown>;
       } catch {
