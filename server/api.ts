@@ -24,6 +24,7 @@ import { nextStep } from '../src/model/ladder';
 import { isResetKind, isSanctionKind, RESET_KINDS, SANCTION_KINDS, SANCTION_MINUTES, type SanctionKind } from '../src/model/sanctions';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
+import { assetIsInert, storedAssetMime } from '../src/utils/mime';
 import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
@@ -409,10 +410,20 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!asset) throw new HttpError(404, 'notFound');
         // Content-addressed: the id is the content hash, so it is the ETag too.
         const etag = `"${id}"`;
-        const headers = { 'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag };
+        // An upload is somebody's bytes under a type they named: it is never a page of the game. The
+        // browser must not guess a type, a file opened by its address runs nothing and has no access
+        // to the site (sandbox), and anything but a plain picture, sound or font is a download.
+        const mime = storedAssetMime(asset.mime);
+        const headers: Record<string, string> = {
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          ETag: etag,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          ...(assetIsInert(mime) ? {} : { 'Content-Disposition': 'attachment' }),
+        };
         const match = req.headers['if-none-match'];
         if (match && match.split(',').some((t) => t.trim().replace(/^W\//, '') === etag || t.trim() === '*')) return void res.writeHead(304, headers).end();
-        res.writeHead(200, { ...headers, 'Content-Type': asset.mime || 'application/octet-stream', 'Content-Length': asset.size });
+        res.writeHead(200, { ...headers, 'Content-Type': mime, 'Content-Length': asset.size });
         if (method === 'HEAD') return void res.end();
         return streamFile(asset.file, res);
       }

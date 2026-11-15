@@ -56,3 +56,20 @@ export function uploadMime(kind: 'image' | 'audio' | 'font', type: string, name:
   if (kind === 'audio') return type.startsWith('audio/') ? type : (sniffAudioMime(bytes) ?? AUDIO_BY_EXT[ext(name)] ?? 'audio/mpeg');
   return type.startsWith('image/') ? type : (IMAGE_BY_EXT[ext(name)] ?? (type || 'application/octet-stream'));
 }
+
+/** Types a browser only ever shows or plays, never runs: safe to hand out from the game's own address. */
+const INERT_ASSET_MIME = /^(?:image\/(?:png|jpeg|webp|gif|avif|bmp|apng|x-icon|vnd\.microsoft\.icon)|audio\/[a-z0-9][a-z0-9.+-]*|font\/(?:ttf|otf|woff2?))$/;
+/** A vector picture can carry a script: kept as a picture, but never opened as a page (see `assetIsInert`). */
+const SVG_MIME = 'image/svg+xml';
+
+/** Whether a stored file of this type may open in place (a picture, a sound, a font and nothing else). */
+export const assetIsInert = (mime: string): boolean => INERT_ASSET_MIME.test(mime);
+
+/**
+ * The type an uploaded file is kept under. Whoever uploads names the type, so it is never trusted:
+ * a picture, a sound or a font keeps its own, anything else (a page, a script) is kept as plain bytes.
+ */
+export function storedAssetMime(mime: string): string {
+  const m = mime.split(';')[0]!.trim().toLowerCase();
+  return assetIsInert(m) || m === SVG_MIME ? m : 'application/octet-stream';
+}

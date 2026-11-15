@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AssetRepository } from '../src/network/assetTransfer';
 import { SHA256_HEX } from '../src/utils/hash';
+import { storedAssetMime } from '../src/utils/mime';
 
 /** Content-addressed asset store on disk: `<dir>/<sha256>` + `<sha256>.mime`. */
 export class FsAssetRepository implements AssetRepository {
@@ -53,8 +54,9 @@ export class FsAssetRepository implements AssetRepository {
     }
   }
 
+  /** The type is whatever the uploader said, so only a picture's, a sound's or a font's is kept (storedAssetMime). */
   async put(id: string, mime: string, bytes: Uint8Array): Promise<void> {
     await writeFile(this.file(id), bytes);
-    await writeFile(this.file(id) + '.mime', mime.replace(/[^\w/+.-]/g, ''));
+    await writeFile(this.file(id) + '.mime', storedAssetMime(mime).replace(/[^\w/+.-]/g, ''));
   }
 }
