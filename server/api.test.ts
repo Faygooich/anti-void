@@ -1,6 +1,11 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// Before the server's settings are read: the tests name their own client address (X-Forwarded-For), as behind Amvera's proxy.
+vi.hoisted(() => {
+  process.env.TRUST_PROXY = '1';
+});
 import { sha256, startTestServer, type TestServer } from './testServer';
 
 let server: TestServer | null = null;
@@ -98,5 +103,46 @@ describe('Security #5: the admin keeps the name the rights hang on', () => {
     const player = await s.account('player');
     const ok = await s.call('POST', '/api/me/username', { token: player.token, body: { username: 'player_new', password: 'Long-enough-pass-7' } });
     expect(ok.status).toBe(200);
+  });
+});
+
+describe('Security #6: guessing a password from many addresses', () => {
+  const from = (ip: string) => ({ 'X-Forwarded-For': ip });
+  const login = (s: TestServer, ip: string, password: string) => s.call('POST', '/api/auth/login', { body: { username: 'victim', password }, headers: from(ip) });
+
+  it('after 20 wrong passwords for one name, each address gets only a few more tries; the owner still gets in', async () => {
+    const s = await start();
+    await s.account('victim', 'Right-pass-2026');
+    // Twenty addresses, one guess each: the per-address limit never notices.
+    for (let i = 1; i <= 20; i++) expect((await login(s, `203.0.113.${i}`, `guess-${i}`)).status).toBe(401);
+    // One more address goes on guessing: three tries, then it waits.
+    for (let i = 0; i < 3; i++) expect((await login(s, '198.51.100.7', `more-${i}`)).status).toBe(401);
+    const stopped = await login(s, '198.51.100.7', 'more-4');
+    expect(stopped.status).toBe(429);
+    expect(stopped.body.error).toBe('tooFast');
+    // The owner, from an address of their own, is not locked out by someone else's guessing.
+    const owner = await login(s, '192.0.2.50', 'Right-pass-2026');
+    expect(owner.status).toBe(200);
+    expect(typeof owner.body.token).toBe('string');
+  });
+
+  it('addresses of one IPv6 /64 count as one', async () => {
+    const s = await start();
+    await s.account('victim', 'Right-pass-2026');
+    let last = 0;
+    for (let i = 1; i <= 21; i++) last = (await login(s, `2001:db8:1:2::${i.toString(16)}`, `guess-${i}`)).status;
+    // The 21st try of one network in a minute is over the per-address limit of 20.
+    expect(last).toBe(429);
+  });
+});
+
+describe('limitKey', () => {
+  it('keeps an IPv4 address and folds an IPv6 one to its /64', async () => {
+    const { limitKey } = await import('./api');
+    expect(limitKey('203.0.113.9')).toBe('203.0.113.9');
+    expect(limitKey('2001:db8:1:2::5')).toBe('2001:db8:1:2::/64');
+    expect(limitKey('2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:1:2::/64');
+    expect(limitKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(limitKey('::1')).toBe('0:0:0:0::/64');
   });
 });

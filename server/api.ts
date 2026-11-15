@@ -96,21 +96,39 @@ async function readJson<T>(req: IncomingMessage, schema: z.ZodType<T>, limit = 2
   return parsed.data;
 }
 
-/** Simple sliding-window limiter for login/registration, per client address. */
+/** Simple sliding-window limiter for login/registration, per client address (or any other key). */
 class RateLimiter {
   private hits = new Map<string, number[]>();
   constructor(
     private readonly max: number,
     private readonly windowMs: number,
   ) {}
+  /** Counts one more; false once the key is over its window's worth. */
   allow(key: string): boolean {
     const t = Date.now();
     const list = (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs);
     list.push(t);
     this.hits.set(key, list);
-    if (this.hits.size > 10_000) this.hits.clear();
+    // Too many keys: those whose window has passed go. Nobody's count is ever reset by someone else's flood.
+    if (this.hits.size > 10_000) {
+      for (const [k, v] of this.hits) if (t - v[v.length - 1]! >= this.windowMs) this.hits.delete(k);
+    }
     return list.length <= this.max;
   }
+  /** Without counting: whether the key has used its window up. */
+  full(key: string): boolean {
+    const t = Date.now();
+    return (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs).length >= this.max;
+  }
+}
+
+/** What an address counts as for the limits: itself, or its /64 for IPv6 (one subscriber has all of those). */
+export function limitKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail = ''] = ip.toLowerCase().split('::');
+  const first = head.split(':').filter(Boolean);
+  if (ip.includes('::')) while (first.length + tail.split(':').filter(Boolean).length < 8) first.push('0');
+  return first.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
 }
 
 const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
@@ -131,6 +149,12 @@ export interface Api {
 export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository, presence: SitePresence = new SitePresence(db), sociology?: Sociology): Api {
   const authLimiter = new RateLimiter(20, 60_000);
   const hintLimiter = new RateLimiter(30, 60_000);
+  // Guessing one account's password from many addresses: after this many wrong passwords for a
+  // name, each address gets only a few tries at that name per window. The owner (one address,
+  // the right password) still gets in, so nobody can lock an account by guessing at it.
+  const nameFails = new RateLimiter(20, 10 * 60_000);
+  const guessLimiter = new RateLimiter(3, 10 * 60_000);
+  const guessingStopped = (username: string, ip: string) => nameFails.full(username) && !guessLimiter.allow(`${username}|${ip}`);
   const signupNotify = signupNotifySettingsFromEnv();
   let pushes: NoticePush | null = null;
   const push = () => (pushes ??= new NoticePush(db));
@@ -219,6 +243,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
     const method = req.method ?? 'GET';
     const ip = clientIp(req, SERVER.trustProxy);
+    // The limits count an IPv6 subscriber as one address; bans and the account keep the address as it is.
+    const ipKey = limitKey(ip);
 
     // ── info ──
     if (parts[0] === 'info' && method === 'GET') {
@@ -231,7 +257,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'auth') {
       // The hint a player left for themselves, shown on the login screen once their name is typed.
       if (parts[1] === 'hint' && method === 'GET') {
-        if (!hintLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!hintLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
         const username = normalizeUsername(url.searchParams.get('username') ?? '');
         return send(res, 200, { hint: username ? db.passwordHint(username) : null });
       }
@@ -241,12 +267,17 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (token) db.deleteSession(token);
         return send(res, 200, { ok: true });
       }
-      if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+      if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
       // A banned player's one appeal per ban: it lands in «Поддержка» marked as such.
       if (parts[1] === 'appeal') {
         const appeal = await readJson(req, credentials.extend({ text: z.string().trim().min(1).max(REPORT_TEXT_MAX) }));
-        const who = await db.checkLogin(normalizeUsername(appeal.username) ?? '', appeal.password);
-        if (!who) throw new HttpError(401, 'badLogin');
+        const appealName = normalizeUsername(appeal.username) ?? '';
+        if (guessingStopped(appealName, ipKey)) throw new HttpError(429, 'tooFast');
+        const who = await db.checkLogin(appealName, appeal.password);
+        if (!who) {
+          nameFails.allow(appealName);
+          throw new HttpError(401, 'badLogin');
+        }
         const ban = db.activeBan(who.id);
         if (!ban) throw new HttpError(400, 'invalid');
         if (db.banAppealed(who.id)) throw new HttpError(409, 'appealUsed');
@@ -269,8 +300,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
       }
       if (parts[1] === 'login') {
+        if (guessingStopped(username, ipKey)) throw new HttpError(429, 'tooFast');
         const user = await db.checkLogin(username, body.password);
-        if (!user) throw new HttpError(401, 'badLogin');
+        if (!user) {
+          nameFails.allow(username);
+          throw new HttpError(401, 'badLogin');
+        }
         const ban = db.activeBan(user.id);
         if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
         db.recordIp(user.id, ip);
@@ -336,7 +371,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { user: withPerms(db.user(user.id)!) });
       }
       if (method === 'POST' && parts[1] === 'password') {
-        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));
         if (!(await db.checkPassword(user.id, body.current))) throw new HttpError(403, 'badPassword');
         if (passwordLevel(body.next, user.username) === 'weak') throw new HttpError(400, 'weakPassword');
@@ -352,7 +387,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'hint') {
         if (method === 'GET') return send(res, 200, { hint: db.passwordHint(user.username) });
         if (method === 'PUT') {
-          if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+          if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
           const body = await readJson(req, z.object({ hint: z.string().max(PASSWORD_HINT_MAX * 2) }));
           const hint = body.hint.trim().replace(/\s+/g, ' ');
           if ([...hint].length > PASSWORD_HINT_MAX) throw new HttpError(400, 'invalid');
@@ -362,7 +397,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         }
       }
       if (method === 'POST' && parts[1] === 'username') {
-        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
         // The admin's rights hang on the name (ADMINS): renaming would drop them and free the name.
         if (user.role === 'admin') throw new HttpError(403, 'forbidden');
         unlessShut(user.id, 'nick');
