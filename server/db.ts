@@ -45,6 +45,8 @@ export interface User {
   createdAt: string;
   activeMatiaId: string | null;
   role: UserRole;
+  /** When the account will be erased at its owner's wish (ms), or null. Signing in before then takes the wish back. */
+  deleteAt?: number | null;
 }
 
 export interface AccountBan {
@@ -120,6 +122,12 @@ const SCHEMA_VERSION = 2;
 export const SESSION_TTL_MS = 90 * 24 * 3600_000;
 /** last_seen is written at most this often, so active sessions don't cost a write per request. */
 const SESSION_TOUCH_MS = 3600_000;
+/** An account its owner asked to delete is erased this long after (signing in before then keeps it). */
+export const DELETE_AFTER_MS = 30 * 24 * 3600_000;
+/** Nobody can take an erased account's name for this long: no impostor right after someone left. */
+export const NAME_HELD_MS = 90 * 24 * 3600_000;
+/** Who an erased account's guestbook entries and stickers belong to from then on. */
+export const DELETED_AUTHOR = 'deleted';
 /** An account's last address is kept this long after its last sign-in (the author's choice, 2026-11-15). */
 export const IP_KEEP_MS = 90 * 24 * 3600_000;
 /** Play history is kept this long. */
@@ -361,6 +369,10 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS reserved_names (
+  name TEXT PRIMARY KEY,
+  until_ms INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tutorial_done (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   done_ms INTEGER NOT NULL
@@ -441,6 +453,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['user_badges', 'note', "TEXT NOT NULL DEFAULT ''"],
   // When last_ip was written (ms): an address is kept IP_KEEP_MS after the account's last sign-in, then forgotten.
   ['users', 'last_ip_at', 'INTEGER'],
+  // The account's owner asked to delete it: erased at this time (ms) unless they sign in before.
+  ['users', 'delete_at', 'INTEGER'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -756,10 +770,10 @@ export class AppDatabase {
   }
 
   user(id: string): User | null {
-    const r = this.stmt('SELECT id, username, active_matia, created_at, role FROM users WHERE id = ?').get(id) as
-      | { id: string; username: string; active_matia: string | null; created_at: string; role: string }
+    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at FROM users WHERE id = ?').get(id) as
+      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null }
       | undefined;
-    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id) } : null;
+    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null } : null;
   }
 
   /**
@@ -769,7 +783,78 @@ export class AppDatabase {
   usernameTaken(username: string, exceptUserId: string | null = null): boolean {
     const u = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
     if (u) return u.id !== exceptUserId;
+    // An erased account's name is held for a while.
+    if (this.stmt('SELECT 1 FROM reserved_names WHERE name = ? AND until_ms > ?').get(username, Date.now())) return true;
     return RESERVED_NAMES.has(username) || !!this.stmt('SELECT 1 FROM subspaces WHERE handle = ?').get(username);
+  }
+
+  // ── deleting an account at its owner's wish ─────────────────
+  /** The account is signed out everywhere and will be erased in DELETE_AFTER_MS; returns when. */
+  requestDeletion(userId: string, nowMs = Date.now()): number {
+    const at = nowMs + DELETE_AFTER_MS;
+    this.tx(() => {
+      this.stmt('UPDATE users SET delete_at = ? WHERE id = ?').run(at, userId);
+      this.stmt('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      this.stmt('DELETE FROM push_subs WHERE user_id = ?').run(userId);
+    });
+    return at;
+  }
+
+  /** The owner came back in time: the account stays. True when a deletion was waiting. */
+  cancelDeletion(userId: string): boolean {
+    return Number(this.stmt('UPDATE users SET delete_at = NULL WHERE id = ? AND delete_at IS NOT NULL').run(userId).changes) > 0;
+  }
+
+  /** The account every erased account's subspaces go to: the first admin of the ADMINS list that has an account. */
+  heirId(): string | null {
+    for (const name of this.admins) {
+      const u = this.userByName(name);
+      if (u?.role === 'admin') return u.id;
+    }
+    return null;
+  }
+
+  /**
+   * Erases the accounts whose time has come. Their subspaces are not deleted: they go to the admin
+   * and become private, with nobody on their lists (`onRoom` is told each one first, to shut a
+   * running copy). What they left with others (guestbook entries, stickers on others' profiles,
+   * leaderboard rows) stays without a name. Everything else of theirs goes, and the name is held
+   * for NAME_HELD_MS. Nothing is erased while there is no admin account to take the subspaces, or
+   * while the account is banned. Returns the erased names.
+   */
+  purgeDeleted(nowMs = Date.now(), onRoom: (subspaceId: string) => void = () => undefined): string[] {
+    const due = this.stmt('SELECT id, username FROM users WHERE delete_at IS NOT NULL AND delete_at <= ?').all(nowMs) as { id: string; username: string }[];
+    if (!due.length) return [];
+    const heir = this.heirId();
+    if (!heir) return [];
+    const gone: string[] = [];
+    for (const u of due) {
+      if (u.id === heir || this.activeBan(u.id)) continue;
+      const rooms = this.ownedIds(u.id);
+      for (const id of rooms) onRoom(id);
+      this.tx(() => {
+        for (const id of rooms) {
+          this.stmt("UPDATE subspaces SET owner_id = ?, access = 'private', password = NULL WHERE id = ?").run(heir, id);
+          this.stmt("DELETE FROM subspace_members WHERE subspace_id = ? AND kind IN ('editor', 'whitelist', 'crew')").run(id);
+        }
+        // On other people's lists (editors, whitelists, bans) the name goes with the account.
+        this.stmt('DELETE FROM subspace_members WHERE user_id = ?').run(u.id);
+        this.stmt("UPDATE guestbook_entries SET author_id = ?, username = '', matia_name = '', portrait = NULL WHERE author_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt("UPDATE profile_stickers SET author_id = ?, username = '', matia_name = '' WHERE author_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt("UPDATE player_names SET matia_name = '' WHERE user_id = ?").run(u.id);
+        this.stmt("UPDATE reports SET from_id = ?, from_name = '' WHERE from_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt('DELETE FROM player_achievements WHERE user_id = ?').run(u.id);
+        this.stmt('DELETE FROM play_sessions WHERE user_id = ?').run(u.id);
+        this.stmt('DELETE FROM handle_renames WHERE owner_id = ?').run(u.id);
+        this.stmt('DELETE FROM ip_bans WHERE user_id = ?').run(u.id);
+        this.stmt('INSERT OR REPLACE INTO reserved_names(name, until_ms) VALUES (?, ?)').run(u.username, nowMs + NAME_HELD_MS);
+        // Sessions, Матии, the profile and its stickers, badges, notices, sanctions go with the row (ON DELETE CASCADE).
+        this.stmt('DELETE FROM users WHERE id = ?').run(u.id);
+      });
+      gone.push(u.username);
+    }
+    this.stmt('DELETE FROM reserved_names WHERE until_ms <= ?').run(nowMs);
+    return gone;
   }
 
   /** What anti-void.ru/@name opens: a player's profile, else a subspace (whose owner isn't banned). */
@@ -1527,8 +1612,8 @@ export class AppDatabase {
   /** The best stored numbers of a player variable in a subspace (a leaderboard), best first. */
   playerVarTop(subspaceId: string, name: string, limit: number, order: 'desc' | 'asc'): BoardEntry[] {
     const rows = this.stmt(
-      `SELECT pv.user_id AS userId, u.username AS username, COALESCE(pn.matia_name, u.username) AS matia, pv.value AS value
-       FROM player_vars pv JOIN users u ON u.id = pv.user_id
+      `SELECT pv.user_id AS userId, COALESCE(u.username, '') AS username, COALESCE(pn.matia_name, u.username, '') AS matia, pv.value AS value
+       FROM player_vars pv LEFT JOIN users u ON u.id = pv.user_id
        LEFT JOIN player_names pn ON pn.subspace_id = pv.subspace_id AND pn.user_id = pv.user_id
        WHERE pv.subspace_id = ? AND pv.name = ? AND json_type(pv.value) IN ('integer', 'real')
        ORDER BY CAST(pv.value AS REAL) ${order === 'asc' ? 'ASC' : 'DESC'} LIMIT ?`,

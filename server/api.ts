@@ -319,7 +319,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const ban = db.activeBan(user.id);
         if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
         db.recordIp(user.id, ip);
-        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
+        // Signing in within the 30 days takes the wish to delete the account back; the client says so.
+        const restored = db.cancelDeletion(user.id);
+        return send(res, 200, { token: db.createSession(user.id), user: withPerms(restored ? db.user(user.id)! : user), ...(restored ? { restored: true } : {}) });
       }
       throw new HttpError(404, 'notFound');
     }
@@ -418,6 +420,18 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (username !== user.username && !db.renameUser(user.id, username)) throw new HttpError(409, 'usernameTaken');
         return send(res, 200, { user: db.user(user.id) });
       }
+      // «Удалить аккаунт»: signed out everywhere now, erased in 30 days unless the owner signs in before.
+      if (method === 'POST' && parts[1] === 'delete' && !parts[2]) {
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+        // The admin's account holds the site (and takes everyone's subspaces): it is not deleted from the game.
+        if (user.role === 'admin') throw new HttpError(403, 'forbidden');
+        const body = await readJson(req, z.object({ password: z.string().max(200) }));
+        if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+        const deleteAt = db.requestDeletion(user.id);
+        rooms.kickEverywhere(user.id);
+        console.log(`[account] @${user.username} asked to delete the account (erased ${new Date(deleteAt).toISOString().slice(0, 10)} unless they sign in)`);
+        return send(res, 200, { deleteAt });
+      }
       if (method === 'POST' && parts[1] === 'logout-all') {
         db.deleteSessions(user.id);
         return send(res, 200, { ok: true });
@@ -504,7 +518,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'users' && parts[1] && parts[2] === 'profile' && method === 'GET') {
       requireUser(req);
       const owner = db.userByName(decodePart(parts[1]).replace(/^@+/, '').toLowerCase());
-      if (!owner) throw new HttpError(404, 'notFound');
+      // An account waiting to be erased is not shown any more.
+      if (!owner || owner.deleteAt) throw new HttpError(404, 'notFound');
       const viewer = requireUser(req);
       const profile = db.profile(owner.id);
       const shown: ProfileView['rooms'] = {};

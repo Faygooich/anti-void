@@ -204,3 +204,27 @@ describe('Security #14: a made-up chat quote is marked as not seen by the server
     expect(reports[0]?.target.confirmed).toBe(false);
   });
 });
+
+describe('«Удалить аккаунт»', () => {
+  it('needs the password, signs out everywhere, and signing in again takes it back', async () => {
+    const s = await start(['boss']);
+    const me = await s.account('leaver', 'Right-pass-2026');
+    expect((await s.call('POST', '/api/me/delete', { token: me.token, body: { password: 'wrong' } })).status).toBe(403);
+    const r = await s.call('POST', '/api/me/delete', { token: me.token, body: { password: 'Right-pass-2026' } });
+    expect(r.status).toBe(200);
+    expect(typeof r.body.deleteAt).toBe('number');
+    expect((await s.call('GET', '/api/me', { token: me.token })).status).toBe(401);
+    const viewer = await s.account('viewer');
+    expect((await s.call('GET', '/api/users/leaver/profile', { token: viewer.token })).status).toBe(404);
+    const back = await s.call('POST', '/api/auth/login', { body: { username: 'leaver', password: 'Right-pass-2026' } });
+    expect(back.status).toBe(200);
+    expect(back.body.restored).toBe(true);
+    expect(s.db.user(me.id)?.deleteAt).toBeNull();
+  });
+
+  it('is not for the admin', async () => {
+    const s = await start(['boss']);
+    const boss = await s.account('boss', 'Right-pass-2026');
+    expect((await s.call('POST', '/api/me/delete', { token: boss.token, body: { password: 'Right-pass-2026' } })).status).toBe(403);
+  });
+});

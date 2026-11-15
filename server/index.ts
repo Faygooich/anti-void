@@ -266,6 +266,19 @@ const pruneSessions = () => {
 pruneSessions();
 setInterval(pruneSessions, DAY_MS).unref();
 
+// Accounts whose owners asked to delete them 30 days ago are erased: now and once a day. Their
+// subspaces go to the admin and become private; a running one is shut first.
+const purgeDeleted = () => {
+  try {
+    const gone = db.purgeDeleted(Date.now(), (id) => rooms.remove(id));
+    if (gone.length) console.log(`Erased ${gone.length} account(s) at their owners' wish`);
+  } catch (err) {
+    console.error('Erasing deleted accounts failed:', err);
+  }
+};
+purgeDeleted();
+setInterval(purgeDeleted, DAY_MS).unref();
+
 // Play history for the admin: stays a crash left open end when last confirmed; open ones are
 // confirmed every minute; stays older than 30 days are forgotten daily.
 const closed = db.playCloseDangling();

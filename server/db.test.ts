@@ -2,10 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { createDefaultCharacter } from '../src/model/character';
 import { createEmptySubspace, createSpatialObject } from '../src/model/subspace';
 import { emptyProfile } from '../src/model/profile';
 import { MODERATOR_PERMS, STAFF_PERMS } from '../src/model/staffPerms';
-import { AppDatabase, AUDIT_KEEP_MS, IP_KEEP_MS, SESSION_TTL_MS } from './db';
+import { AppDatabase, AUDIT_KEEP_MS, DELETE_AFTER_MS, DELETED_AUTHOR, IP_KEEP_MS, SESSION_TTL_MS } from './db';
 
 describe('sessions', () => {
   it('expire after SESSION_TTL_MS without use', async () => {
@@ -502,6 +503,70 @@ describe('addresses are kept 90 days', () => {
     expect(ipOf(b.id)).toBe('198.51.100.9');
     expect(db.pruneIps(t0 + IP_KEEP_MS + 2000)).toBe(1);
     expect(ipOf(b.id)).toBeNull();
+    db.close();
+  });
+});
+
+describe("deleting an account at its owner's wish", () => {
+  const setup = async () => {
+    const db = new AppDatabase(':memory:', ['boss']);
+    const boss = (await db.createUser('boss', 'secret-pass'))!;
+    const leaver = (await db.createUser('leaver', 'secret-pass'))!;
+    const friend = (await db.createUser('friend', 'secret-pass'))!;
+    return { db, boss, leaver, friend };
+  };
+
+  it('signs the account out at once, and signing in again in time keeps it', async () => {
+    const { db, leaver } = await setup();
+    const token = db.createSession(leaver.id);
+    const at = db.requestDeletion(leaver.id, 1_000);
+    expect(at).toBe(1_000 + DELETE_AFTER_MS);
+    expect(db.sessionUser(token)).toBeNull();
+    expect(db.user(leaver.id)?.deleteAt).toBe(at);
+    expect(db.purgeDeleted(at - 1)).toEqual([]);
+    expect(db.cancelDeletion(leaver.id)).toBe(true);
+    expect(db.purgeDeleted(at + 1)).toEqual([]);
+    expect(db.user(leaver.id)?.deleteAt).toBeNull();
+    db.close();
+  });
+
+  it('after 30 days: the subspaces go to the admin and are private, what was left with others stays nameless, the name is held', async () => {
+    const { db, boss, leaver, friend } = await setup();
+    const world = { ...createEmptySubspace('Дом'), id: 's_leaverhome' };
+    db.createSubspace(leaver.id, 'leaver_home', world);
+    const stored = db.loadSubspace('leaver_home')!;
+    db.saveAccess(stored.id, 'Дом', { ...stored.accessRecord, access: 'public', passwordHash: 'x', editors: [{ id: friend.id, username: 'friend' }] });
+    db.guestbookAdd('home', { id: 'g_1', authorId: leaver.id, username: 'leaver', matiaName: 'Лея', text: 'я тут был', portrait: null, drawing: null, link: null, createdAt: new Date().toISOString() });
+    db.saveMatia(leaver.id, { ...createDefaultCharacter('Лея'), id: 'm_1' });
+    const shut: string[] = [];
+    db.requestDeletion(leaver.id, Date.now() - DELETE_AFTER_MS - 1000);
+    expect(db.purgeDeleted(Date.now(), (id) => shut.push(id))).toEqual(['leaver']);
+
+    expect(db.user(leaver.id)).toBeNull();
+    expect(db.listMatias(leaver.id)).toEqual([]);
+    expect(shut).toEqual(['s_leaverhome']);
+    const row = db.subspaceRow('s_leaverhome')!;
+    expect(row.ownerId).toBe(boss.id);
+    expect(row.access).toBe('private');
+    expect(row.hasPassword).toBe(false);
+    expect(db.loadSubspace('leaver_home')!.accessRecord.editors).toEqual([]);
+    const entry = db.guestbookGet('home', 'g_1')!;
+    expect(entry.text).toBe('я тут был');
+    expect([entry.authorId, entry.username, entry.matiaName]).toEqual([DELETED_AUTHOR, '', '']);
+    // Nobody takes the name for 90 days; after that it is free.
+    expect(db.usernameTaken('leaver')).toBe(true);
+    expect(await db.createUser('leaver', 'secret-pass')).toBeNull();
+    db.close();
+  });
+
+  it('the admin and a banned account are never erased', async () => {
+    const { db, boss, leaver } = await setup();
+    db.requestDeletion(boss.id, 1_000);
+    db.requestDeletion(leaver.id, 1_000);
+    db.banUser(leaver.id, boss.id, 'spam', null, false);
+    expect(db.purgeDeleted(1_000 + DELETE_AFTER_MS + 1)).toEqual([]);
+    expect(db.user(boss.id)).not.toBeNull();
+    expect(db.user(leaver.id)).not.toBeNull();
     db.close();
   });
 });
