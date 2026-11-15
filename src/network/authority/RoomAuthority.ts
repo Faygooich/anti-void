@@ -116,6 +116,13 @@ function lastClockTime(now: number, hour: number, minute: number): number {
   return t;
 }
 
+/**
+ * Chat is not stored: but what was said lately is remembered here, in memory only, so a complaint
+ * about a line can be told from a made-up one. This long, this many lines, gone with the room.
+ */
+export const CHAT_MEMORY_MS = 30 * 60_000;
+const CHAT_MEMORY_LINES = 500;
+
 /** Wrong passwords one account may give a room before it waits: this many per this long. */
 const PASSWORD_TRIES = 5;
 const PASSWORD_TRIES_MS = 5 * 60_000;
@@ -314,6 +321,8 @@ export class RoomAuthority {
   private readonly passes = new Map<string, number>();
   /** Guests' reports that the playing track ended. */
   private endedVotes: EndedVotes | null = null;
+  /** The chat lines of the last CHAT_MEMORY_MS (who, what, when): never written anywhere. */
+  private said: { authorId: string; text: string; at: number }[] = [];
   /** When each account lately gave this room a wrong password (authority clock), by member id. */
   private readonly wrongPasswords = new Map<string, number[]>();
 
@@ -1070,6 +1079,12 @@ export class RoomAuthority {
     this.broadcast({ type: 'ANNOUNCE', announcement });
   }
 
+  /** Whether this account said exactly this in the room's chat within the last CHAT_MEMORY_MS. */
+  saidLately(authorId: string, text: string): boolean {
+    const want = text.replace(/\s+/g, ' ').trim();
+    return this.said.some((l) => l.authorId === authorId && l.text === want && this.now() - l.at < CHAT_MEMORY_MS);
+  }
+
   // ── chat ────────────────────────────────────────────────────
   private chat(session: Session, info: PlayerInfo, raw: string): void {
     if (!this.access.chatEnabled && !this.manages(session)) return this.error(session, 'chatOff');
@@ -1080,7 +1095,8 @@ export class RoomAuthority {
     if (!text) return;
     const t = this.now();
     if (session.limits.check('chat', t) !== 'ok') return this.error(session, 'tooFast');
-    // Not stored anywhere: whoever is in the room sees it, like a real conversation.
+    // Not stored anywhere: whoever is in the room sees it, like a real conversation. (Kept in memory for half an hour, for complaints.)
+    this.said = [...this.said.filter((l) => t - l.at < CHAT_MEMORY_MS).slice(-(CHAT_MEMORY_LINES - 1)), { authorId: info.id, text, at: t }];
     this.broadcast({ type: 'CHAT', message: { id: `c${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: { id: info.id, name: info.name, username: info.username }, text, at: t } });
     this.chatRules(session, info, text);
   }

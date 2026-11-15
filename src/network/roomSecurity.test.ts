@@ -122,3 +122,21 @@ describe('Security #8: asking for many files at once', () => {
     authority.close();
   });
 });
+
+describe('Security #14: a complaint about a chat line can be checked', () => {
+  it('the room remembers for half an hour who said what, and nothing longer', async () => {
+    let now = 5_000_000;
+    const { authority } = room(defaultAccess(OWNER.id), { now: () => now });
+    const guest = peer(authority, GUEST);
+    guest.hello();
+    await tick(20);
+    guest.send({ type: 'CHAT', text: '  привет   всем ' });
+    await tick(20);
+    expect(authority.saidLately(GUEST.id, 'привет всем')).toBe(true);
+    expect(authority.saidLately(GUEST.id, 'я такого не говорил')).toBe(false);
+    expect(authority.saidLately(OWNER.id, 'привет всем')).toBe(false);
+    now += 31 * 60_000;
+    expect(authority.saidLately(GUEST.id, 'привет всем')).toBe(false);
+    authority.close();
+  });
+});

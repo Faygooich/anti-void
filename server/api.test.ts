@@ -189,3 +189,18 @@ describe('Security #13: a broken escape in the address is a bad request', () => 
     expect((await s.call('GET', '/api/resolve/player')).status).toBe(200);
   });
 });
+
+describe('Security #14: a made-up chat quote is marked as not seen by the server', () => {
+  it('the complaint is kept with confirmed: false', async () => {
+    const s = await start(['boss']);
+    const boss = await s.account('boss');
+    const liar = await s.account('liar');
+    const victim = await s.account('victim');
+    const r = await s.call('POST', '/api/reports', { token: liar.token, body: { text: '', ref: { kind: 'chat', authorId: victim.id, text: 'то, чего никто не писал', room: null } } });
+    expect(r.status).toBe(200);
+    const list = await s.call('GET', '/api/admin/reports?group=complaints', { token: boss.token });
+    const reports = list.body.reports as { target: { kind: string; confirmed?: boolean } }[];
+    expect(reports[0]?.target.kind).toBe('chat');
+    expect(reports[0]?.target.confirmed).toBe(false);
+  });
+});

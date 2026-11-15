@@ -776,7 +776,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       } else if (ref.kind === 'chat') {
         const author = db.user(ref.authorId);
         if (!author || author.id === user.id) throw new HttpError(400, 'invalid');
-        target = { kind: 'chat', authorId: author.id, username: author.username, text: ref.text, roomHandle: ref.room ? (db.subspaceRow(ref.room)?.handle ?? null) : null };
+        // The quote is the complainer's own copy: the staff is told whether a room really heard it lately.
+        target = { kind: 'chat', authorId: author.id, username: author.username, text: ref.text, confirmed: rooms.chatSaid(author.id, ref.text), roomHandle: ref.room ? (db.subspaceRow(ref.room)?.handle ?? null) : null };
         key = `chat:${author.id}:${createHash('sha256').update(ref.text).digest('hex').slice(0, 16)}`;
       } else if (ref.kind === 'matia') {
         const owner = db.userByName(normalizeUsername(ref.username) ?? '');

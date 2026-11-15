@@ -1452,6 +1452,7 @@ export const en: Record<MessageKey, string> = {
   adminReportRemove: 'Remove the entry',
   adminReportGuestbook: 'Guestbook entry {where}',
   adminReportChat: 'Chat message {where}',
+  adminReportUnconfirmed: 'The server did not see this line (in the last half hour).',
   adminReportMatia: "Matia “{name}” of @{user}",
   adminReportSubspace: 'Subspace “{name}” of @{user}',
   adminReportHome: 'on the main page',

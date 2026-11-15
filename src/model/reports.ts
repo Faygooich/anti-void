@@ -36,7 +36,8 @@ export type ReportDraft = z.infer<typeof reportDraftSchema>;
 export type ReportTarget =
   | { kind: 'support' }
   | { kind: 'guestbook'; book: string; entry: string; authorId: string; username: string; text: string; drawing: string | null; roomHandle: string | null }
-  | { kind: 'chat'; authorId: string; username: string; text: string; roomHandle: string | null }
+  /** `confirmed`: a running room heard this very line from this player within the last half hour (missing on older complaints). */
+  | { kind: 'chat'; authorId: string; username: string; text: string; roomHandle: string | null; confirmed?: boolean }
   | { kind: 'matia'; userId: string; username: string; matiaId: string | null; matiaName: string }
   | { kind: 'subspace'; id: string; handle: string; name: string; ownerId: string; owner: string };
 

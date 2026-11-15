@@ -1469,6 +1469,7 @@ export const ru = {
   adminReportRemove: 'Убрать запись',
   adminReportGuestbook: 'Запись в гостевой {where}',
   adminReportChat: 'Сообщение в чате {where}',
+  adminReportUnconfirmed: 'Сервер этой реплики не видел (за последние полчаса).',
   adminReportMatia: 'Матия «{name}» игрока @{user}',
   adminReportSubspace: 'Сабспейс «{name}» игрока @{user}',
   adminReportHome: 'на главной',
