@@ -29,6 +29,7 @@ import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
 import { clientIp } from './ip';
+import { securityHeaders } from './headers';
 import { SitePresence } from './presence';
 import type { RoomRegistry } from './rooms';
 import type { Sociology } from './sociology';
@@ -1184,6 +1185,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   return {
     userFromToken,
     async handle(req, res) {
+      for (const [name, value] of Object.entries(securityHeaders(req, false))) res.setHeader(name, value);
       res.setHeader('Access-Control-Allow-Origin', SERVER.corsOrigin);
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');

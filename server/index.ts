@@ -21,6 +21,7 @@ import { startCereteelVisits } from './cereteelVisits';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
 import { errorPage, pickLang } from './errorPages';
+import { securityHeaders } from './headers';
 import { FsAssetRepository } from './fsAssets';
 import { startImageMigration } from './imageMigration';
 import { startMusicMigration } from './musicMigration';
@@ -84,7 +85,7 @@ const isFile = (file: string) => stat(file).then(
 /** An error as a page in the game's look (the browser's own plain text for HEAD). */
 function sendError(req: IncomingMessage, res: ServerResponse, status: number, missingName?: string): void {
   const html = errorPage(status, pickLang(req.headers['accept-language']), missingName);
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders(req, true) });
   res.end(req.method === 'HEAD' ? undefined : html);
 }
 
@@ -127,6 +128,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     // Pages and the service worker are checked every time; hashed assets never change.
     'Cache-Control': ext === '.html' || rel === 'sw.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    ...securityHeaders(req, ext === '.html'),
   };
   let body = target;
   if (PRECOMPRESSED.has(ext)) {

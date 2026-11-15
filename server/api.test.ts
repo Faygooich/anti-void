@@ -146,3 +146,12 @@ describe('limitKey', () => {
     expect(limitKey('::1')).toBe('0:0:0:0::/64');
   });
 });
+
+describe('Security #12: the API answers with the safety headers', () => {
+  it('every answer says nosniff and a referrer policy', async () => {
+    const s = await start();
+    const r = await s.call('GET', '/api/info');
+    expect(r.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(r.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
+});
