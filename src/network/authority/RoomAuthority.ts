@@ -3,6 +3,7 @@ import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes } from '../../core/music';
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
+import { MAX_ASSET_BYTES } from '../../config/character';
 import { MOVEMENT } from '../../config/player';
 import { LOWERSPACE } from '../../config/lowerspace';
 import { distanceOutside } from '../../game/oob/outOfBounds';
@@ -37,6 +38,8 @@ import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, role
 import { RateLimits, type RateKind } from './rateLimit';
 
 const KICK_CLOSE_DELAY_MS = 300;
+/** The most one peer's unfinished uploads may hold in memory here: a few of the biggest files at once. */
+const UPLOAD_BUFFER_BYTES = 4 * MAX_ASSET_BYTES;
 /** One guestbook entry per person per this long. */
 export const GUESTBOOK_COOLDOWN_MS = 10 * 60_000;
 
@@ -362,7 +365,7 @@ export class RoomAuthority {
       asGuest: false,
       expectedUploads: new Set(),
       sentAssets: new Set(),
-      receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
+      receiver: new AssetReceiver((id) => session.expectedUploads.has(id), UPLOAD_BUFFER_BYTES),
     };
     this.sessions.add(session);
     this.sweepTimer ??= setInterval(() => this.sweep(), NET.idleSweepMs);
