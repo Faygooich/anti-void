@@ -120,6 +120,8 @@ const SCHEMA_VERSION = 2;
 export const SESSION_TTL_MS = 90 * 24 * 3600_000;
 /** last_seen is written at most this often, so active sessions don't cost a write per request. */
 const SESSION_TOUCH_MS = 3600_000;
+/** An account's last address is kept this long after its last sign-in (the author's choice, 2026-11-15). */
+export const IP_KEEP_MS = 90 * 24 * 3600_000;
 /** Play history is kept this long. */
 export const PLAY_HISTORY_MS = 30 * 24 * 3600_000;
 /** Leaving and coming back to the same subspace within this long continues the same stay (a dropped connection). */
@@ -437,6 +439,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'seen_ms', 'INTEGER'],
   // A donation badge's own thanks to the player who has it.
   ['user_badges', 'note', "TEXT NOT NULL DEFAULT ''"],
+  // When last_ip was written (ms): an address is kept IP_KEEP_MS after the account's last sign-in, then forgotten.
+  ['users', 'last_ip_at', 'INTEGER'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -837,8 +841,38 @@ export class AppDatabase {
     else this.stmt('DELETE FROM sessions WHERE user_id = ?').run(userId);
   }
 
-  recordIp(userId: string, ip: string): void {
-    this.stmt('UPDATE users SET last_ip = ? WHERE id = ?').run(ip, userId);
+  recordIp(userId: string, ip: string, nowMs = Date.now()): void {
+    this.stmt('UPDATE users SET last_ip = ?, last_ip_at = ? WHERE id = ?').run(ip, nowMs, userId);
+  }
+
+  /**
+   * Forgets the addresses of accounts that have not signed in for IP_KEEP_MS, and the address bans
+   * whose time is up. An address kept from before this was counted starts its 90 days now. Returns how many were forgotten.
+   */
+  pruneIps(nowMs = Date.now()): number {
+    this.stmt('UPDATE users SET last_ip_at = ? WHERE last_ip IS NOT NULL AND last_ip_at IS NULL').run(nowMs);
+    this.stmt('DELETE FROM ip_bans WHERE until IS NOT NULL AND until <= ?').run(nowMs);
+    return Number(this.stmt('UPDATE users SET last_ip = NULL, last_ip_at = NULL WHERE last_ip_at IS NOT NULL AND last_ip_at < ?').run(nowMs - IP_KEEP_MS).changes);
+  }
+
+  /**
+   * Signs every admin and moderator out, once per `key`: after a hole through which a session
+   * could have been taken, the accounts that can do the most start from the password again.
+   * Players are not touched. Returns how many sessions went (0 when it was done before).
+   */
+  resetStaffSessionsOnce(key: string): number {
+    const metaKey = `once:${key}`;
+    if (this.getMeta(metaKey)) return 0;
+    const rows = this.stmt('SELECT id, username, role FROM users').all() as { id: string; username: string; role: string }[];
+    let n = 0;
+    this.tx(() => {
+      for (const r of rows) {
+        if (this.roleFor(r.username, r.role, r.id) === 'user') continue;
+        n += Number(this.stmt('DELETE FROM sessions WHERE user_id = ?').run(r.id).changes);
+      }
+      this.setMeta(metaKey, String(Date.now()));
+    });
+    return n;
   }
 
   // ── bans & staff ────────────────────────────────────────────

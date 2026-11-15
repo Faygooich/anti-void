@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createEmptySubspace, createSpatialObject } from '../src/model/subspace';
 import { emptyProfile } from '../src/model/profile';
 import { MODERATOR_PERMS, STAFF_PERMS } from '../src/model/staffPerms';
-import { AppDatabase, AUDIT_KEEP_MS, SESSION_TTL_MS } from './db';
+import { AppDatabase, AUDIT_KEEP_MS, IP_KEEP_MS, SESSION_TTL_MS } from './db';
 
 describe('sessions', () => {
   it('expire after SESSION_TTL_MS without use', async () => {
@@ -460,6 +460,48 @@ describe('Security #5: the admin is an account, not whoever holds its name', () 
     db.renameUser(boss.id, 'boss_old');
     expect(db.renameUser(other.id, 'boss')).toBe(true);
     expect(db.user(other.id)?.role).toBe('user');
+    db.close();
+  });
+});
+
+describe('the staff signs in again, once', () => {
+  it('admins and moderators lose their sessions the first time, players never', async () => {
+    const db = new AppDatabase(':memory:', ['boss']);
+    const boss = (await db.createUser('boss', 'secret-pass'))!;
+    const mod = (await db.createUser('helper', 'secret-pass'))!;
+    const player = (await db.createUser('player', 'secret-pass'))!;
+    db.setModerator(mod.id, true);
+    const tokens = { boss: db.createSession(boss.id), mod: db.createSession(mod.id), player: db.createSession(player.id) };
+    expect(db.resetStaffSessionsOnce('test')).toBe(2);
+    expect(db.sessionUser(tokens.boss)).toBeNull();
+    expect(db.sessionUser(tokens.mod)).toBeNull();
+    expect(db.sessionUser(tokens.player)?.id).toBe(player.id);
+    // A second start changes nothing: the staff's new sessions stay.
+    const again = db.createSession(boss.id);
+    expect(db.resetStaffSessionsOnce('test')).toBe(0);
+    expect(db.sessionUser(again)?.id).toBe(boss.id);
+    db.close();
+  });
+});
+
+describe('addresses are kept 90 days', () => {
+  it('an account not signed in for IP_KEEP_MS loses its address; an old one starts counting now', async () => {
+    const db = new AppDatabase(':memory:');
+    const a = (await db.createUser('alpha', 'secret-pass'))!;
+    const b = (await db.createUser('beta', 'secret-pass'))!;
+    const raw = (db as unknown as { db: { prepare(sql: string): { run(...a: unknown[]): unknown; get(...a: unknown[]): unknown } } }).db;
+    const ipOf = (id: string) => (raw.prepare('SELECT last_ip FROM users WHERE id = ?').get(id) as { last_ip: string | null }).last_ip;
+    const t0 = 1_800_000_000_000;
+    db.recordIp(a.id, '203.0.113.5', t0);
+    // As kept before the date was written.
+    raw.prepare('UPDATE users SET last_ip = ? WHERE id = ?').run('198.51.100.9', b.id);
+    expect(db.pruneIps(t0 + 1000)).toBe(0);
+    expect(db.pruneIps(t0 + IP_KEEP_MS - 1000)).toBe(0);
+    expect(db.pruneIps(t0 + IP_KEEP_MS + 500)).toBe(1);
+    expect(ipOf(a.id)).toBeNull();
+    expect(ipOf(b.id)).toBe('198.51.100.9');
+    expect(db.pruneIps(t0 + IP_KEEP_MS + 2000)).toBe(1);
+    expect(ipOf(b.id)).toBeNull();
     db.close();
   });
 });

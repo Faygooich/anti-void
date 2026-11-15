@@ -246,11 +246,19 @@ http.listen(SERVER.port, SERVER.host, () => {
   startCereteelVisits(() => rooms.visitRooms());
 });
 
-// Sessions unused for SESSION_TTL_MS are signed out: now and once a day.
+// Once, with the security fixes of 2026-11: the staff signs in again (a session could have been taken through an uploaded file).
+{
+  const n = db.resetStaffSessionsOnce('security-2026-11');
+  if (n) console.log(`Signed the staff out once (${n} session(s)): security fixes 2026-11`);
+}
+
+// Sessions unused for SESSION_TTL_MS are signed out: now and once a day. Addresses not seen for 90 days are forgotten with them.
 const pruneSessions = () => {
   try {
     const n = db.pruneSessions();
     if (n) console.log(`Signed out ${n} expired session(s)`);
+    const ips = db.pruneIps();
+    if (ips) console.log(`Forgot ${ips} address(es) of accounts not seen for 90 days`);
   } catch (err) {
     console.error('Pruning sessions failed:', err);
   }
