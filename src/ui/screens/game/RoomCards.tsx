@@ -104,7 +104,7 @@ export function BoardCard(props: { game: GameSession; assets: AssetStore }) {
               <li key={`${r.username}-${i}`} className="board-row">
                 <span className="board-place">{i + 1}</span>
                 <span className="board-who">
-                  <span className="board-name">{r.name}</span>
+                  <span className="board-name">{r.name || r.username || t('deletedPlayer')}</span>
                   <UserLink username={r.username} />
                 </span>
                 <span className="board-value">{number(r.value)}</span>

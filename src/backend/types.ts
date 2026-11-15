@@ -33,6 +33,8 @@ export interface SubspaceSummary {
   cover?: string | null;
   /** Bytes a player downloads on entering (server only; null/absent while unknown). */
   weight?: number | null;
+  /** 18+: listed only for those who said they are 18, for the staff and for its owner (server only). */
+  adult?: boolean;
 }
 
 /** What an @name is: a player, or a subspace with its card (null: closed, and not to you). */
@@ -52,6 +54,8 @@ export interface Account {
   role: 'user' | 'moderator' | 'admin';
   /** What this staff member may do (the admin: everything). Missing for players. */
   perms?: readonly StaffPerm[];
+  /** «Мне есть 14» or «мне есть 18», the player's own word; null until they have said (server only). */
+  age?: 14 | 18 | null;
 }
 
 export type BackendErrorCode =

@@ -255,6 +255,7 @@ function StickerView(props: {
         >
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
             {s.matiaName && <strong className="small matia-name">{s.matiaName}</strong>}
+            {!s.matiaName && !s.username && <strong className="small">{t('deletedPlayer')}</strong>}
             <UserLink username={s.username} />
           </div>
           {s.caption && (<p className="small pf-sticker-caption"><MentionText text={s.caption} /></p>)}

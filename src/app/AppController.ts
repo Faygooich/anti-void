@@ -85,6 +85,7 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
   ownerAway: 'join_ownerAway',
   // Too many wrong passwords for a room: wait a little.
   tooFast: 'auth_tooFast',
+  adultOnly: 'join_adultOnly',
 };
 
 /** How often the open game asks the server for messages from the staff (a live one is pushed besides). */
@@ -111,7 +112,7 @@ const RECONNECT = {
 };
 
 /** Answers that mean the room won't take you back: no point in trying again. */
-const REJOIN_FATAL = new Set<string>(['banned', 'notAllowed', 'roomNotFound', 'unauthorized', 'wrongPassword', 'passwordRequired', 'version', 'forbidden']);
+const REJOIN_FATAL = new Set<string>(['adultOnly', 'banned', 'notAllowed', 'roomNotFound', 'unauthorized', 'wrongPassword', 'passwordRequired', 'version', 'forbidden']);
 
 /** One running reconnect: which dead session it replaces and its pending retry. */
 interface Rejoin {
@@ -249,14 +250,16 @@ export class AppController {
   }
 
   /** Returns an error message key (and, for a banned account, the ban), or null on success. */
-  async authenticate(mode: 'login' | 'register', username: string, password: string): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+  async authenticate(mode: 'login' | 'register', username: string, password: string, age?: 14 | 18): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
     const url = this.serverUrl.get();
     if (!url) return { error: 'serverBad', ban: null };
     this.busy.set(true);
     try {
-      const { token, user } = await authenticate(url, mode, username, password);
+      const { token, user, restored } = await authenticate(url, mode, username, password, age);
       await this.persistence.kv.put('meta', tokenKey(url), token);
       await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+      // Signing in within the 30 days took the wish to delete the account back.
+      if (restored) this.notify('accountRestored', undefined, 'done');
       return null;
     } catch (err) {
       const e = err instanceof AuthError ? err : new AuthError('server');
@@ -312,6 +315,22 @@ export class AppController {
     const error = await this.accountAction((b) => b.changeUsername(username, password));
     if (!error) this.backend.set(this.backend.get()); // name shown on screens
     return error;
+  }
+
+  /** «Мне есть 14 / мне есть 18». */
+  async setAge(age: 14 | 18): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.setAge(age));
+    if (!error) this.backend.set(this.backend.get()); // screens that show the age
+    return error;
+  }
+
+  /** «Удалить аккаунт»: on success this device is signed out too, and the player is told about the 30 days. */
+  async deleteAccount(password: string): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.deleteAccount(password));
+    if (error) return error;
+    await this.logout();
+    this.notify('accountDeleteAsked', undefined, 'done');
+    return null;
   }
 
   async logoutEverywhere(): Promise<void> {

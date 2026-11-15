@@ -4659,3 +4659,28 @@ html.calm *::after {
     grid-column: 1 / -1;
   }
 }
+
+/* «Аккаунт» in the shell of «Сабспейсы» and «Мои Матии»: their top line and tabs, a narrow window (there is
+   one column of fields in it). The pages keep one height, so the window doesn't jump between tabs. */
+.card.acct {
+  width: min(540px, 100%);
+}
+.acct-who {
+  margin-left: auto;
+  font-size: var(--text-sm);
+}
+.acct-pane {
+  min-height: 320px;
+}
+/* «Мне есть 14 / мне есть 18»: the two halves share the line. */
+.age-pick {
+  align-self: flex-start;
+}
+@media (max-width: 640px) {
+  .card.acct {
+    width: 100%;
+    min-height: 100dvh;
+    padding: 16px 14px 12px;
+    border-radius: 0;
+  }
+}

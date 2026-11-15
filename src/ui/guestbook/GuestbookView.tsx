@@ -33,7 +33,9 @@ function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefin
   // Only without a look (no server, a deleted account) the portrait it was written with.
   const portrait = useAssetUrl(props.assets, look === null ? e.portrait : null);
   const drawing = useAssetUrl(props.assets, e.drawing);
-  const letter = <span>{(e.matiaName || e.username).slice(0, 1).toUpperCase()}</span>;
+  // An erased account's entry stays, without a name.
+  const who = e.matiaName || e.username || t('deletedPlayer');
+  const letter = <span>{who.slice(0, 1).toUpperCase()}</span>;
   return (
     <article className="gb-entry">
       {look === null ? (
@@ -55,7 +57,7 @@ function Entry(props: { entry: GuestbookEntry; look: AuthorLook | null | undefin
       )}
       <div className="stack-sm grow" style={{ minWidth: 0, gap: 4 }}>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <strong className={e.matiaName ? 'matia-name' : undefined}>{e.matiaName || e.username}</strong>
+          <strong className={e.matiaName ? 'matia-name' : undefined}>{who}</strong>
           <UserLink username={e.username} />
           <span className="tiny muted grow">{when(e.createdAt, lang)}</span>
           {props.reportBook && <ReportFlag ask={{ ref: { kind: 'guestbook', book: props.reportBook, entry: e.id }, name: e.username }} />}

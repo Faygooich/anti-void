@@ -28,6 +28,7 @@ export interface ServerUser {
   activeMatiaId: string | null;
   role: Account['role'];
   perms?: StaffPerm[];
+  age?: 14 | 18 | null;
 }
 
 export interface BanInfo {
@@ -155,13 +156,13 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<{ ok: boole
 }
 
 /** Registration and login: returns a session token and the account. */
-export async function authenticate(serverUrl: string, mode: 'login' | 'register', username: string, password: string): Promise<{ token: string; user: ServerUser }> {
+export async function authenticate(serverUrl: string, mode: 'login' | 'register', username: string, password: string, age?: 14 | 18): Promise<{ token: string; user: ServerUser; restored?: boolean }> {
   let r;
   try {
-    r = await call<{ token: string; user: ServerUser }>(`${serverUrl}/api/auth/${mode}`, {
+    r = await call<{ token: string; user: ServerUser; restored?: boolean }>(`${serverUrl}/api/auth/${mode}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, ...(mode === 'register' && age ? { age } : {}) }),
     });
   } catch {
     throw new AuthError('unreachable');
@@ -229,7 +230,7 @@ export class ServerBackend implements Backend {
     user: ServerUser,
     private readonly assets: AssetStore,
   ) {
-    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}) };
+    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}), age: user.age ?? null };
     this.activeId = user.activeMatiaId;
     assets.remote = async (id) => {
       const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);
@@ -384,6 +385,24 @@ export class ServerBackend implements Backend {
       throw new AuthError('unreachable');
     });
     if (!r.ok) throw authError(r.body);
+  }
+
+  /** «Мне есть 14 / мне есть 18»: the player's own word, kept with the account. */
+  async setAge(age: 14 | 18): Promise<void> {
+    const r = await call<{ user: ServerUser }>(`${this.url}/api/me/age`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ age }),
+    }).catch(() => {
+      throw new AuthError('unreachable');
+    });
+    if (!r.ok) throw authError(r.body);
+    this.account.age = r.body.user.age ?? age;
+  }
+
+  /** «Удалить аккаунт»: signed out everywhere now, erased in 30 days unless the owner signs in before. */
+  async deleteAccount(password: string): Promise<void> {
+    await this.accountCall('/me/delete', { password });
   }
 
   async changeUsername(username: string, password: string): Promise<void> {
