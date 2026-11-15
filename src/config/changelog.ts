@@ -16,15 +16,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    id: '26w47a',
-    version: '26w47a',
-    date: '2026-11-16',
+    id: '26w46b',
+    version: '26w46b',
+    date: '2026-11-15',
     ru: {
       title: 'Аккаунт',
       paragraphs: [
         'Сильно подтянул безопасность игры, закрыл кучу дыр.',
         'Теперь аккаунт можно удалить: «Аккаунт» → «Удаление». Он сразу выйдет со всех устройств, а через 30 дней сотрётся вместе с Матиями и профилем. Если передумаете, просто зайдите в него до этого, и удаление отменится. Сабспейсы при этом не пропадают, а становятся приватными, записи в гостевых и стикеры остаются без имени.',
         'Переделал меню «Аккаунт» в стиле «Сабспейсов» и «Моих Матий», теперь там вкладки «Общее», «Пароль», «Имя» и «Удаление».',
+        'Ещё в «Аккаунте» во вкладке «Общее» теперь можно привязать Telegram и Google, и потом входить через них в один клик. Ник и пароль никуда не деваются.',
         'При регистрации теперь надо выбрать «мне есть 14» или «мне есть 18». Кто уже играет, увидит этот вопрос один раз на главной, поменять ответ можно в «Аккаунте».',
         'Сабспейс теперь можно пометить как 18+ в его настройках. Тем, кому нет 18, такие сабспейсы не видны и в них не зайти.',
       ],
@@ -35,6 +36,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         "Tightened up the game's security a lot, closed a bunch of holes.",
         "You can now delete your account: «Account» → «Deletion». It signs out of every device right away and gets erased with its Matias and profile in 30 days. Changed your mind? Just sign in before then and the deletion is cancelled. Your subspaces don't vanish, they turn private, and your guestbook entries and stickers stay without a name.",
         'Redid the «Account» menu in the style of «Subspaces» and «My Matias», now it has the tabs «General», «Password», «Name» and «Deletion».',
+        "Also, in «Account» on the «General» tab you can now link Telegram and Google and then sign in with them in one click. Your nick and password stay as they were.",
         "Signing up now asks you to pick «I am 14 or older» or «I am 18 or older». If you already play, you'll see this question once on the home screen, and you can change the answer in «Account».",
         "A subspace can now be marked 18+ in its settings. Players under 18 don't see such subspaces and can't get in.",
       ],
