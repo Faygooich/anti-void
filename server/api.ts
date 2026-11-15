@@ -37,6 +37,7 @@ import { activityReport, roomsReport, socialReport, topsReport } from './sociolo
 import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
+import { checkTelegram, externalLoginSettingsFromEnv, GoogleLogin, isLoginProvider, LoginHandoff, telegramBotId, telegramDataSchema } from './externalLogin';
 
 /** A piece of the path as text; a broken escape (%E0) is a bad request, not a server error. */
 function decodePart(part: string): string {
@@ -59,6 +60,12 @@ class HttpError extends Error {
 }
 
 const banInfo = (ban: AccountBan) => ({ reason: ban.reason, until: ban.until });
+
+/** Sends the browser on to an address of this site (Google's return lands here, then goes to the game). */
+function redirect(res: ServerResponse, to: string): void {
+  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
+  res.end();
+}
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -168,6 +175,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   const guessingStopped = (username: string, ip: string) => nameFails.full(username) && !guessLimiter.allow(`${username}|${ip}`);
   const signupNotify = signupNotifySettingsFromEnv();
   let pushes: NoticePush | null = null;
+  // Telegram and Google sign-in: off without their keys.
+  const outside = externalLoginSettingsFromEnv();
+  const google = new GoogleLogin(outside);
+  const handoff = new LoginHandoff();
+  const telegramBot = outside.telegramToken ? telegramBotId(outside.telegramToken) : null;
   const push = () => (pushes ??= new NoticePush(db));
 
   const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
@@ -208,6 +220,25 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
   /** The account as the client gets it: with what its staff role may do. */
   const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
+
+  /**
+   * The account is who they say: the same for a password, Telegram or Google. A ban stops it here,
+   * signing in within the 30 days takes back the wish to delete the account (the client says so).
+   */
+  const signIn = (user: User, ip: string) => {
+    const ban = db.activeBan(user.id);
+    if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
+    db.recordIp(user.id, ip);
+    const restored = db.cancelDeletion(user.id);
+    return { token: db.createSession(user.id), user: withPerms(restored ? db.user(user.id)! : user), ...(restored ? { restored: true } : {}) };
+  };
+
+  /** This site's own address as the browser sees it, for Google's return (PUBLIC_URL wins over it). */
+  const siteOrigin = (req: IncomingMessage) => {
+    const fwd = SERVER.trustProxy > 0 ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim() : '';
+    const proto = fwd === 'https' || fwd === 'http' ? fwd : 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+    return `${proto}://${req.headers.host ?? 'localhost'}`;
+  };
 
   const weights = new RoomWeights(db, assets);
   void weights.warmUp();
@@ -266,7 +297,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'info' && method === 'GET') {
       const stats = db.stats();
       // online: accounts inside any subspace now (the subspace menu shows it next to the count of all subspaces).
-      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, online: rooms.playersOnline, ...stats });
+      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, online: rooms.playersOnline, ...stats, logins: { telegram: telegramBot, google: google.on } });
     }
 
     // ── auth ──
@@ -277,6 +308,23 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const username = normalizeUsername(url.searchParams.get('username') ?? '');
         return send(res, 200, { hint: username ? db.passwordHint(username) : null });
       }
+      // Google sends the player back here. Whatever happens, they land in the game with a word about it.
+      if (parts[1] === 'google' && parts[2] === 'callback' && method === 'GET') {
+        const pending = google.take(url.searchParams.get('state') ?? '');
+        const code = url.searchParams.get('code');
+        if (!pending) return redirect(res, '/?login=expired');
+        if (!code) return redirect(res, '/?login=cancelled');
+        const sub = await google.finish(code, pending);
+        if (!sub) return redirect(res, '/?login=failed');
+        if (pending.intent.mode === 'link') {
+          const owner = db.user(pending.intent.userId);
+          if (!owner) return redirect(res, '/?login=failed');
+          return redirect(res, db.linkLogin(owner.id, 'google', sub) === 'ok' ? '/?login=linked' : '/?login=taken');
+        }
+        const user = db.userByLogin('google', sub);
+        if (!user) return redirect(res, '/?login=notLinked');
+        return redirect(res, `/?login=${handoff.put(user.id)}`);
+      }
       if (method !== 'POST') throw new HttpError(405, 'invalid');
       if (parts[1] === 'logout') {
         const token = bearer(req);
@@ -284,6 +332,29 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { ok: true });
       }
       if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+      // «Войти через Telegram»: the widget's signed data; only an account it was tied to opens.
+      if (parts[1] === 'telegram' && !parts[2]) {
+        if (!outside.telegramToken) throw new HttpError(404, 'notFound');
+        const { data } = await readJson(req, z.object({ data: telegramDataSchema }), 8 * 1024);
+        const id = checkTelegram(data, outside.telegramToken);
+        if (!id) throw new HttpError(401, 'loginFailed');
+        const user = db.userByLogin('telegram', id);
+        if (!user) throw new HttpError(404, 'notLinked');
+        return send(res, 200, signIn(user, ip));
+      }
+      // «Войти через Google»: where to send the player.
+      if (parts[1] === 'google' && parts[2] === 'start') {
+        if (!google.on) throw new HttpError(404, 'notFound');
+        return send(res, 200, { url: google.start({ mode: 'login' }, siteOrigin(req)) });
+      }
+      // The page trades the one-time code from Google's return for the session.
+      if (parts[1] === 'exchange') {
+        const { code } = await readJson(req, z.object({ code: z.string().max(64) }), 1024);
+        const userId = handoff.take(code);
+        const user = userId ? db.user(userId) : null;
+        if (!user) throw new HttpError(401, 'loginFailed');
+        return send(res, 200, signIn(user, ip));
+      }
       // A banned player's one appeal per ban: it lands in «Поддержка» marked as such.
       if (parts[1] === 'appeal') {
         const appeal = await readJson(req, credentials.extend({ text: z.string().trim().min(1).max(REPORT_TEXT_MAX) }));
@@ -324,12 +395,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           nameFails.allow(username);
           throw new HttpError(401, 'badLogin');
         }
-        const ban = db.activeBan(user.id);
-        if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
-        db.recordIp(user.id, ip);
-        // Signing in within the 30 days takes the wish to delete the account back; the client says so.
-        const restored = db.cancelDeletion(user.id);
-        return send(res, 200, { token: db.createSession(user.id), user: withPerms(restored ? db.user(user.id)! : user), ...(restored ? { restored: true } : {}) });
+        return send(res, 200, signIn(user, ip));
       }
       throw new HttpError(404, 'notFound');
     }
@@ -433,6 +499,26 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!username) throw new HttpError(400, 'badUsername');
         if (username !== user.username && !db.renameUser(user.id, username)) throw new HttpError(409, 'usernameTaken');
         return send(res, 200, { user: db.user(user.id) });
+      }
+      // «Привязать Telegram / Google» in «Аккаунт»: with the password, so a stolen session cannot tie a stranger's account.
+      if (parts[1] === 'logins' && isLoginProvider(parts[2] ?? '') && !parts[3]) {
+        const provider = parts[2] as 'telegram' | 'google';
+        if (method === 'DELETE') return send(res, 200, { ok: db.unlinkLogin(user.id, provider), user: withPerms(db.user(user.id)!) });
+        if (method !== 'POST') throw new HttpError(405, 'invalid');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+        if (provider === 'telegram') {
+          if (!outside.telegramToken) throw new HttpError(404, 'notFound');
+          const body = await readJson(req, z.object({ password: z.string().max(200), data: telegramDataSchema }), 8 * 1024);
+          if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+          const id = checkTelegram(body.data, outside.telegramToken);
+          if (!id) throw new HttpError(401, 'loginFailed');
+          if (db.linkLogin(user.id, 'telegram', id) === 'taken') throw new HttpError(409, 'loginTaken');
+          return send(res, 200, { user: withPerms(db.user(user.id)!) });
+        }
+        if (!google.on) throw new HttpError(404, 'notFound');
+        const body = await readJson(req, z.object({ password: z.string().max(200) }), 1024);
+        if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+        return send(res, 200, { url: google.start({ mode: 'link', userId: user.id }, siteOrigin(req)) });
       }
       // «Удалить аккаунт»: signed out everywhere now, erased in 30 days unless the owner signs in before.
       if (method === 'POST' && parts[1] === 'delete' && !parts[2]) {

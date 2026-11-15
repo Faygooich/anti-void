@@ -12,6 +12,7 @@ import type { BanInfo } from '../../backend/ServerBackend';
 import { banUntilText } from './AdminScreen';
 import { ServerField } from './ServerField';
 import { AgePick } from './AccountScreen';
+import { OutsideLogin } from './LoginWays';
 
 const SERVER_RETRY_MS = 2500;
 /** How long the typed name rests before its password hint is asked for. */
@@ -192,6 +193,14 @@ export function AuthScreen() {
           <Button variant="primary" size="big" disabled={busy || !username.trim() || !password || weak || noAge} onClick={() => void submit()}>
             {mode === 'login' ? t('login') : t('register')}
           </Button>
+          {mode === 'login' && (
+            <OutsideLogin
+              onResult={(e) => {
+                setError(e);
+                setBan(null);
+              }}
+            />
+          )}
         </div>
         <div className="row-wrap" style={{ justifyContent: 'center' }}>
           <LangMenu />

@@ -56,7 +56,12 @@ export interface Account {
   perms?: readonly StaffPerm[];
   /** «Мне есть 14» or «мне есть 18», the player's own word; null until they have said (server only). */
   age?: 14 | 18 | null;
+  /** Telegram / Google tied to the account for signing in (server only). */
+  logins?: LoginProvider[];
 }
+
+/** Outside ways to sign in, tied in «Аккаунт». */
+export type LoginProvider = 'telegram' | 'google';
 
 export type BackendErrorCode =
   | 'storageFull'

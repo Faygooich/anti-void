@@ -12,6 +12,7 @@ import { ServerBackend } from '../../backend/ServerBackend';
 import { startTutorial } from '../../tutorial/startTutorial';
 import { CapIcon } from '../tutorial/CapIcon';
 import { penStroke } from '../sketch/handDrawn';
+import { LoginLinks } from './LoginWays';
 
 type Result = { tone: 'calm' | 'error'; key: MessageKey } | null;
 
@@ -85,7 +86,7 @@ export function AgePick(props: { age: 14 | 18 | null; onChange(age: 14 | 18): vo
 
 /**
  * «Аккаунт», in the look of «Сабспейсы» and «Мои Матии»: «Назад» and the title on one line, pages
- * as tabs under a pen line. «Общее» (memory, age, the tutorial, signing out), «Пароль» (with its
+ * as tabs under a pen line. «Общее» (memory, age, Telegram / Google, the tutorial, signing out), «Пароль» (with its
  * hint), «Имя», «Удаление».
  */
 export function AccountScreen() {
@@ -212,6 +213,7 @@ export function AccountScreen() {
                 {ageResult && <Note tone={ageResult.tone}>{t(ageResult.key)}</Note>}
               </section>
             )}
+            <LoginLinks />
             <div>
               <Button disabled={!backend} onClick={() => backend && startTutorial(app, backend.account.id)}>
                 <CapIcon width={22} />

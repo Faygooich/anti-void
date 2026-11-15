@@ -3,7 +3,9 @@ import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
-import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import { authenticate, authenticateOutside, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, googleLoginUrl, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import type { LoginProvider } from '../backend/types';
+
 import { startSiteBeat } from './siteBeat';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { HEAVY_ROOM_BYTES } from '../config/heavyRoom';
@@ -41,6 +43,16 @@ import { loadCereteelKit } from '../tutorial/guide/cereteelSystem';
 import { Store } from '../utils/emitter';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
+
+/** What Google's return says in `?login=` when it brings no sign-in code: a word for the player. */
+const LOGIN_WORDS: Record<string, MessageKey | null> = {
+  linked: 'loginLinked',
+  taken: 'auth_loginTaken',
+  notLinked: 'auth_notLinked',
+  failed: 'auth_loginFailed',
+  expired: 'auth_loginFailed',
+  cancelled: null,
+};
 
 /** Where to go once the Матия step is done. */
 /** `bar`: the loading bar's caption, for entering from the subspace list or an @id's card. */
@@ -243,10 +255,55 @@ export class AppController {
 
   private async useServer(url: string): Promise<void> {
     this.serverUrl.set(url);
+    // Back from Google: `?login=` holds a one-time code for the session, or a word about what happened.
+    const params = new URLSearchParams(location.search);
+    const login = params.get('login');
+    if (login !== null) {
+      params.delete('login');
+      history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+      if (!(login in LOGIN_WORDS)) {
+        const failed = await this.signInWith({ code: login });
+        if (!failed) return;
+        this.notify(failed.error, undefined, 'error');
+      }
+    }
     const token = await this.persistence.kv.get<string>('meta', tokenKey(url));
     const user = token ? await fetchMe(url, token).catch(() => null) : null;
-    if (token && user) return this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
-    this.screen.set({ name: 'auth' });
+    if (token && user) await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+    else this.screen.set({ name: 'auth' });
+    const word = login !== null && login in LOGIN_WORDS ? LOGIN_WORDS[login] : null;
+    if (word) this.notify(word, undefined, login === 'linked' ? 'done' : 'error');
+  }
+
+  /** «Войти через Telegram» (the widget's signed data) or the code from Google's return. Error key and ban, or null. */
+  async signInWith(how: { telegram: Record<string, string | number> } | { code: string }): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+    const url = this.serverUrl.get();
+    if (!url) return { error: 'serverBad', ban: null };
+    this.busy.set(true);
+    try {
+      const { token, user, restored } = await authenticateOutside(url, how);
+      await this.persistence.kv.put('meta', tokenKey(url), token);
+      await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+      if (restored) this.notify('accountRestored', undefined, 'done');
+      return null;
+    } catch (err) {
+      const e = err instanceof AuthError ? err : new AuthError('server');
+      return { error: `auth_${e.code}` as MessageKey, ban: e.ban };
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** «Войти через Google»: off to Google's page; the game opens again on the way back. */
+  async signInWithGoogle(): Promise<MessageKey | null> {
+    const url = this.serverUrl.get();
+    if (!url) return 'serverBad';
+    try {
+      location.assign(await googleLoginUrl(url));
+      return null;
+    } catch (err) {
+      return `auth_${err instanceof AuthError ? err.code : 'server'}` as MessageKey;
+    }
   }
 
   /** Returns an error message key (and, for a banned account, the ban), or null on success. */
@@ -321,6 +378,24 @@ export class AppController {
   async setAge(age: 14 | 18): Promise<MessageKey | null> {
     const error = await this.accountAction((b) => b.setAge(age));
     if (!error) this.backend.set(this.backend.get()); // screens that show the age
+    return error;
+  }
+
+  /** «Привязать Telegram» in «Аккаунт». */
+  async linkTelegram(password: string, data: Record<string, string | number>): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.linkTelegram(password, data));
+    if (!error) this.backend.set(this.backend.get());
+    return error;
+  }
+
+  /** «Привязать Google»: the password is checked, then off to Google; the game says how it went on the way back. */
+  linkGoogle(password: string): Promise<MessageKey | null> {
+    return this.accountAction(async (b) => location.assign(await b.linkGoogle(password)));
+  }
+
+  async unlinkLogin(provider: LoginProvider): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.unlinkLogin(provider));
+    if (!error) this.backend.set(this.backend.get());
     return error;
   }
 

@@ -2782,6 +2782,20 @@ export const ru = {
   acctTab_name: 'Имя',
   acctTab_delete: 'Удаление',
   ageSaved: 'Запомнила.',
+  loginWaysTitle: 'Вход через',
+  loginWaysNote: 'Привяжи Telegram или Google, и сможешь входить в один клик. Ник и пароль тоже продолжат работать.',
+  loginTelegram: 'Telegram',
+  loginGoogle: 'Google',
+  loginStateOn: 'привязан',
+  loginStateOff: 'не привязан',
+  loginLink: 'Привязать',
+  loginUnlink: 'Отвязать',
+  loginLinked: 'Готово, теперь можно входить и так.',
+  loginUnlinked: 'Отвязано.',
+  loginOr: 'или войти через',
+  auth_notLinked: 'Этот аккаунт ещё ни к кому не привязан. Войди по нику и паролю и привяжи его в «Аккаунте».',
+  auth_loginFailed: 'Не получилось войти. Попробуй ещё раз.',
+  auth_loginTaken: 'Этот аккаунт уже привязан к другому игроку.',
 } as const;
 
 export type MessageKey = keyof typeof ru;

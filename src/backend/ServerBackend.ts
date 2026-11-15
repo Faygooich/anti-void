@@ -18,7 +18,7 @@ import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SubspaceData } from '../types/subspace';
 import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../model/reports';
-import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
+import { BackendError, type Account, type Backend, type BackendErrorCode, type LoginProvider, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
 import { pushForget } from '../notices/push';
 
@@ -29,6 +29,7 @@ export interface ServerUser {
   role: Account['role'];
   perms?: StaffPerm[];
   age?: 14 | 18 | null;
+  logins?: LoginProvider[];
 }
 
 export interface BanInfo {
@@ -44,6 +45,9 @@ export type AuthErrorCode =
   | 'hintHoldsPassword'
   | 'usernameTaken'
   | 'badLogin'
+  | 'notLinked'
+  | 'loginFailed'
+  | 'loginTaken'
   | 'badPassword'
   | 'tooMany'
   | 'tooFast'
@@ -171,6 +175,42 @@ export async function authenticate(serverUrl: string, mode: 'login' | 'register'
   return r.body;
 }
 
+/** Which outside sign-ins the server has keys for: Telegram's bot number, Google on or off. */
+export interface LoginOptions {
+  telegram: number | null;
+  google: boolean;
+}
+
+export async function fetchLoginOptions(serverUrl: string): Promise<LoginOptions> {
+  const r = await call<{ logins?: LoginOptions }>(`${serverUrl}/api/info`).catch(() => null);
+  return r?.ok && r.body.logins ? r.body.logins : { telegram: null, google: false };
+}
+
+/** A sign-in that is not a name and password: Telegram's signed data, or the one-time code from Google's return. */
+export async function authenticateOutside(serverUrl: string, how: { telegram: Record<string, string | number> } | { code: string }): Promise<{ token: string; user: ServerUser; restored?: boolean }> {
+  let r;
+  try {
+    r = await call<{ token: string; user: ServerUser; restored?: boolean }>(`${serverUrl}/api/auth/${'code' in how ? 'exchange' : 'telegram'}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify('code' in how ? { code: how.code } : { data: how.telegram }),
+    });
+  } catch {
+    throw new AuthError('unreachable');
+  }
+  if (!r.ok) throw authError(r.body);
+  return r.body;
+}
+
+/** Where to send the player for «Войти через Google». */
+export async function googleLoginUrl(serverUrl: string): Promise<string> {
+  const r = await call<{ url: string }>(`${serverUrl}/api/auth/google/start`, { method: 'POST' }).catch(() => {
+    throw new AuthError('unreachable');
+  });
+  if (!r.ok) throw authError(r.body);
+  return r.body.url;
+}
+
 function authError(body: { error?: string; reason?: unknown; until?: unknown }): AuthError {
   const ban = body.error === 'accountBanned' ? { reason: String(body.reason ?? ''), until: typeof body.until === 'number' ? body.until : null } : null;
   return new AuthError((body.error as AuthErrorCode | undefined) ?? 'server', ban);
@@ -230,7 +270,7 @@ export class ServerBackend implements Backend {
     user: ServerUser,
     private readonly assets: AssetStore,
   ) {
-    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}), age: user.age ?? null };
+    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}), age: user.age ?? null, logins: user.logins ?? [] };
     this.activeId = user.activeMatiaId;
     assets.remote = async (id) => {
       const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);
@@ -398,6 +438,26 @@ export class ServerBackend implements Backend {
     });
     if (!r.ok) throw authError(r.body);
     this.account.age = r.body.user.age ?? age;
+  }
+
+  /** «Привязать Telegram»: the widget's signed data and the account's password. */
+  async linkTelegram(password: string, data: Record<string, string | number>): Promise<void> {
+    const { user } = await this.accountCall<{ user: ServerUser }>('/me/logins/telegram', { password, data });
+    this.account.logins = user.logins ?? [];
+  }
+
+  /** «Привязать Google»: the password first, then the address of Google's page to go to. */
+  async linkGoogle(password: string): Promise<string> {
+    const { url } = await this.accountCall<{ url: string }>('/me/logins/google', { password });
+    return url;
+  }
+
+  async unlinkLogin(provider: LoginProvider): Promise<void> {
+    const r = await call<{ user: ServerUser }>(`${this.url}/api/me/logins/${provider}`, { method: 'DELETE', headers: { Authorization: `Bearer ${this.token}` } }).catch(() => {
+      throw new AuthError('unreachable');
+    });
+    if (!r.ok) throw authError(r.body);
+    this.account.logins = r.body.user.logins ?? [];
   }
 
   /** «Удалить аккаунт»: signed out everywhere now, erased in 30 days unless the owner signs in before. */

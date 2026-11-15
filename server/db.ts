@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { autoEligible, badgeAssetIds as assetsOfBadge, badgeDataSchema, BUILTIN_BADGES, isRoleSign, type BadgeData, type BadgeDef, type BadgeView, type ProfileStats, type RoleSign } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
+import { isLoginProvider, type LoginProvider } from './externalLogin';
 import { emptyProfile, profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
@@ -49,6 +50,8 @@ export interface User {
   deleteAt?: number | null;
   /** What the player said about their age: 14 («мне есть 14») or 18 («мне есть 18»); null until they have said. */
   age?: 14 | 18 | null;
+  /** Outside sign-ins tied to the account (Telegram, Google). */
+  logins?: LoginProvider[];
 }
 
 export interface AccountBan {
@@ -376,6 +379,15 @@ CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
 CREATE TABLE IF NOT EXISTS reserved_names (
   name TEXT PRIMARY KEY,
   until_ms INTEGER NOT NULL
+);
+-- Telegram or Google tied to an account for signing in: only the outside id (Telegram's number, Google's sub).
+CREATE TABLE IF NOT EXISTS user_logins (
+  provider TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_ms INTEGER NOT NULL,
+  PRIMARY KEY (provider, external_id),
+  UNIQUE (user_id, provider)
 );
 CREATE TABLE IF NOT EXISTS tutorial_done (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -784,8 +796,37 @@ export class AppDatabase {
       | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null; age: number | null }
       | undefined;
     return r
-      ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null, age: r.age === 18 ? 18 : r.age === 14 ? 14 : null }
+      ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null, age: r.age === 18 ? 18 : r.age === 14 ? 14 : null, logins: this.loginsOf(r.id) }
       : null;
+  }
+
+  // ── signing in with Telegram / Google ───────────────────────
+  /** Which outside sign-ins the account has. */
+  loginsOf(userId: string): LoginProvider[] {
+    const rows = this.stmt('SELECT provider FROM user_logins WHERE user_id = ? ORDER BY provider DESC').all(userId) as { provider: string }[];
+    return rows.map((r) => r.provider).filter(isLoginProvider);
+  }
+
+  /** The account this Telegram / Google account signs in to, if any. */
+  userByLogin(provider: LoginProvider, externalId: string): User | null {
+    const r = this.stmt('SELECT user_id FROM user_logins WHERE provider = ? AND external_id = ?').get(provider, externalId) as { user_id: string } | undefined;
+    return r ? this.user(r.user_id) : null;
+  }
+
+  /** Ties it to the account (in place of one tied before). 'taken' when it already signs in to another account. */
+  linkLogin(userId: string, provider: LoginProvider, externalId: string, nowMs = Date.now()): 'ok' | 'taken' {
+    return this.tx(() => {
+      const owner = this.stmt('SELECT user_id FROM user_logins WHERE provider = ? AND external_id = ?').get(provider, externalId) as { user_id: string } | undefined;
+      if (owner && owner.user_id !== userId) return 'taken' as const;
+      this.stmt('DELETE FROM user_logins WHERE user_id = ? AND provider = ?').run(userId, provider);
+      this.stmt('INSERT INTO user_logins(provider, external_id, user_id, created_ms) VALUES (?, ?, ?, ?)').run(provider, externalId, userId, nowMs);
+      return 'ok' as const;
+    });
+  }
+
+  /** True when there was one to untie. */
+  unlinkLogin(userId: string, provider: LoginProvider): boolean {
+    return Number(this.stmt('DELETE FROM user_logins WHERE user_id = ? AND provider = ?').run(userId, provider).changes) > 0;
   }
 
   /**
