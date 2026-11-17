@@ -1,4 +1,23 @@
 /*
+ * The pin's turn as typed angles, so it can ease and be animated as such: the dome, its shadow and
+ * the picture's parallax correction on each ring (below) all follow the same value at every frame.
+ */
+@property --rx {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --ry {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+@property --rz {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+/*
  * Badges as pins (the design approved in the «Значки в профиле» artifact): a flat drawn pin with an
  * ink outline, a rolled edge in one hard-edged tone and a drawn glint from a lamp that does not move
  * (it creeps a pixel at most). Finishes: gloss (the glint), matte (no glint, a soft-touch grain),
@@ -15,6 +34,10 @@
   --depth: calc(var(--s) * 0.09);
   /* the outline: 1.8 px on a plate (52), 6 px in the award scene (230) */
   --ink-w: calc(var(--s) * 0.024 + 0.6px);
+  /* the turn eases here, not on the transform: the rings' picture correction must keep up with it */
+  transition:
+    --rx 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    --ry 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 /*
  * The 3D pin and its toon outline: the outline is drawn round whatever the pin looks like from
@@ -50,11 +73,9 @@
   border-radius: 50%;
   background: radial-gradient(closest-side, rgb(30 24 18 / var(--sh-a, 0.28)) calc(100% - var(--sh-soft, 1.6px)), transparent);
   translate: var(--sh-x, 2.6px) var(--sh-y, 3.6px);
-  /* as narrow as the turned pin's silhouette (the tilt's own easing) */
+  /* as narrow as the turned pin's silhouette (eased with the turn itself) */
   scale: calc(cos(var(--ry, 0deg))) calc(cos(var(--rx, 0deg)));
-  transition:
-    translate 0.2s ease,
-    scale 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: translate 0.2s ease;
 }
 .bpin[data-shadow='m'] .bpin-shade {
   --sh-x: 6px;
@@ -70,17 +91,28 @@
   --sh-y: 9.4px;
   --sh-soft: 4px;
   --sh-a: 0.2;
-  transition:
-    translate 0.2s ease,
-    scale 0.05s linear;
 }
-/* a ring of the dome: a round window onto the full-size picture inside it (Pin.tsx sets both insets) */
+/* a ring of the dome: a round window onto the full-size picture inside it (Pin.tsx sets both insets
+   and --h, its height in depths) */
 .bpin-layer {
   position: absolute;
   border-radius: 50%;
   overflow: hidden;
   isolation: isolate;
   backface-visibility: hidden;
+  /*
+   * Each ring stands at its own height, so a turned pin shifted the picture on each ring by a
+   * different amount and it came apart into rings at their edges. The picture on a ring is moved
+   * back by its own parallax (its height times the tangent of the turn), so from any angle the
+   * rings show one whole picture while the dome, its outline and the glint keep their shape.
+   * The tangent is capped: past ~75° the pin is a sliver and the shift would only throw it about.
+   */
+  --px: calc(-1 * var(--depth) * var(--h, 0) * clamp(-4, tan(var(--ry)), 4));
+  --py: calc(var(--depth) * var(--h, 0) * clamp(-4, tan(var(--rx)) / cos(var(--ry)), 4));
+}
+/* (the riso's second pass adds the same shift to its own offset, below) */
+.bpin-layer .bpin-face > img:not(.bpin-riso) {
+  translate: var(--px) var(--py);
 }
 /* the glint lies on the dome's rings, in the picture itself */
 .bpin-layer .bpin-glare {
@@ -91,11 +123,11 @@
   inset: var(--pad);
   pointer-events: auto;
   transform-style: preserve-3d;
-  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform: rotateZ(var(--rz)) rotateX(var(--rx)) rotateY(var(--ry));
 }
-.bpin[data-live] .bpin-tilt {
-  transition: transform 0.06s linear;
+.bpin[data-live] {
+  transition-duration: 0.06s;
+  transition-timing-function: linear;
 }
 .bpin-front,
 .bpin-back {
@@ -239,8 +271,9 @@
     scale 0.2s ease,
     rotate 0s;
 }
-.bplate-slot[data-dragging] .bpin-tilt {
-  transition: transform 0.05s linear;
+.bplate-slot[data-dragging] .bpin {
+  transition-duration: 0.05s;
+  transition-timing-function: linear;
 }
 .bplate-slot[data-stab] {
   animation: bpin-stab 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
@@ -399,7 +432,7 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .bpin-tilt {
+  .bpin {
     transition: none;
   }
   .bplate-slot[data-stab] {
@@ -425,7 +458,7 @@
   mix-blend-mode: multiply;
   opacity: 0.5;
   filter: sepia(1) hue-rotate(290deg) saturate(4) brightness(1.05);
-  translate: calc(var(--tx, 0px) * 3 + var(--s) * 0.012) calc(var(--ty, 0px) * 3 - var(--s) * 0.008);
+  translate: calc(var(--tx, 0px) * 3 + var(--s) * 0.012 + var(--px, 0px)) calc(var(--ty, 0px) * 3 - var(--s) * 0.008 + var(--py, 0px));
 }
 .bpin[data-fin='riso'] .bpin-face::after {
   content: '';
