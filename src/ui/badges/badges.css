@@ -74,9 +74,17 @@
     translate 0.2s ease,
     scale 0.05s linear;
 }
-/* a ring of the dome: a round window onto the full-size picture inside it (Pin.tsx sets both insets) */
+/* the rolled edge under the face: plain discs in the tone round the picture's rim (Pin.tsx sets
+   --edge and each disc's inset and height), a little darker as it curls away from the lamp */
+.bpin-edge {
+  position: absolute;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--edge, #e9e5dc) 78%, #2c2a27);
+}
+/* the face on top of the edge, the picture in a round window */
 .bpin-layer {
   position: absolute;
+  inset: 0;
   border-radius: 50%;
   overflow: hidden;
   isolation: isolate;
