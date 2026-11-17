@@ -107,7 +107,7 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
               {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}
             </span>
             {(props.big ? DOME_FINE : DOME_LIGHT).map((l) => (
-              <span key={l.r} className="bpin-layer" style={{ ['--t' as string]: (l.h / (1 + CROWN)).toFixed(3), ['--h' as string]: l.h.toFixed(3), inset: l.inset, transform: l.lift }}>
+              <span key={l.r} className="bpin-layer" style={{ ['--t' as string]: (l.h / (1 + CROWN)).toFixed(3), inset: l.inset, transform: l.lift }}>
                 <span className="bpin-face" style={{ inset: l.out }}>
                   <img src={src} alt="" draggable={false} />
                   {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}

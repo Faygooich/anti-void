@@ -43,9 +43,7 @@ export function AwardHost() {
   }, [badge?.id, assets]);
   useEffect(() => {
     if (!badge || ready !== badge.id) return;
-    // The turn is animated as the pin's own --rx/--ry/--rz (typed in badges.css), not as a transform:
-    // the picture on the dome's rings is corrected by the same angles, so it stays whole as it spins.
-    const pin = stage.current?.querySelector<HTMLElement>('.bpin');
+    const pin = stage.current?.querySelector<HTMLElement>('.bpin-tilt');
     // It flies out from the depth with a spring...
     stage.current?.animate(
       [
@@ -59,11 +57,11 @@ export function AwardHost() {
     // ...spinning hard at once and slowing down, overshooting face-on and rocking to rest.
     pin?.animate(
       [
-        { '--rz': '-14deg', '--rx': '18deg', '--ry': '0deg', easing: 'cubic-bezier(.12,.82,.28,1)' },
-        { '--rz': '4deg', '--rx': '-10deg', '--ry': '752deg', offset: 0.62, easing: 'cubic-bezier(.45,0,.4,1)' },
-        { '--rz': '-2deg', '--rx': '6deg', '--ry': '708deg', offset: 0.8, easing: 'cubic-bezier(.45,0,.4,1)' },
-        { '--rz': '1deg', '--rx': '-2deg', '--ry': '724deg', offset: 0.92, easing: 'ease-in-out' },
-        { '--rz': '0deg', '--rx': '0deg', '--ry': '720deg' },
+        { transform: 'rotateZ(-14deg) rotateX(18deg) rotateY(0deg)', easing: 'cubic-bezier(.12,.82,.28,1)' },
+        { transform: 'rotateZ(4deg) rotateX(-10deg) rotateY(752deg)', offset: 0.62, easing: 'cubic-bezier(.45,0,.4,1)' },
+        { transform: 'rotateZ(-2deg) rotateX(6deg) rotateY(708deg)', offset: 0.8, easing: 'cubic-bezier(.45,0,.4,1)' },
+        { transform: 'rotateZ(1deg) rotateX(-2deg) rotateY(724deg)', offset: 0.92, easing: 'ease-in-out' },
+        { transform: 'rotateZ(0deg) rotateX(0deg) rotateY(720deg)' },
       ],
       { duration: 1900, delay: 80 },
     );
