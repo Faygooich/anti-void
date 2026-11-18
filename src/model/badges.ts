@@ -60,6 +60,8 @@ export const badgeRuleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('firstCreators'), n: z.number().int().min(1).max(100_000) }),
   /** Something done in the game: clicking a visiting Церетэл, staying in Lowerspace to the very end, going through the tutorial. */
   z.object({ kind: z.literal('event'), event: z.enum(BADGE_EVENTS) }),
+  /** Staying this many hours on end in a subspace with nobody else in it (an invisible admin is not counted). */
+  z.object({ kind: z.literal('alone'), hours: z.number().min(0.1).max(1000) }),
   /** For a donation: given by the admin in «За донаты», each one with its own thanks to the player. */
   z.object({ kind: z.literal('donation') }),
   /** Not a badge to earn: the Tab list's sign for a rank or a role in the room. */

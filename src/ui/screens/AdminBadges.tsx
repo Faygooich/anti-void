@@ -11,7 +11,7 @@ import { AtLink } from '../links/AtLink';
 import { Button, Note, NumberField, Segmented, Select, TextField, Toggle } from '../primitives/controls';
 
 /** The ways a badge can come that the admin picks from (a role sign's own rule is not one of them). */
-const RULE_KINDS = ['manual', 'role', 'stat', 'age', 'firstCreators', 'event'] as const;
+const RULE_KINDS = ['manual', 'role', 'stat', 'age', 'firstCreators', 'event', 'alone'] as const;
 type RuleKind = (typeof RULE_KINDS)[number];
 const RULE_DEFAULTS: Record<RuleKind, BadgeRule> = {
   manual: { kind: 'manual' },
@@ -20,6 +20,7 @@ const RULE_DEFAULTS: Record<RuleKind, BadgeRule> = {
   age: { kind: 'age', days: 365 },
   firstCreators: { kind: 'firstCreators', n: 100 },
   event: { kind: 'event', event: 'cereteelCatch' },
+  alone: { kind: 'alone', hours: 3 },
 };
 /** How many owners are named under a badge before «и ещё N». */
 const OWNERS_SHOWN = 40;
@@ -323,6 +324,7 @@ function BadgeEditor(props: {
             )}
             {rule.kind === 'age' && <NumberField label={t('adminBadgeRuleDays')} value={rule.days} min={1} max={36500} step={1} onChange={(days) => setRule({ ...rule, days: Math.max(1, Math.round(days)) })} />}
             {rule.kind === 'firstCreators' && <NumberField label={t('adminBadgeRuleFirst')} value={rule.n} min={1} max={100_000} step={1} onChange={(n) => setRule({ ...rule, n: Math.max(1, Math.round(n)) })} />}
+            {rule.kind === 'alone' && <NumberField label={t('adminBadgeRuleHours')} value={rule.hours} min={0.1} max={1000} step={0.5} onChange={(hours) => setRule({ ...rule, hours: Math.min(1000, Math.max(0.1, Math.round(hours * 10) / 10)) })} />}
             {rule.kind === 'event' && <Select<BadgeEvent> label={t('adminBadgeRuleEvent')} value={rule.event} onChange={(event) => setRule({ ...rule, event })} options={BADGE_EVENTS.map((e) => ({ value: e, label: t(`adminBadgeEvent_${e}`) }))} />}
             <span className="tiny muted">{t(`adminBadgeRuleHint_${rule.kind}` as MessageKey)}</span>
           </div>

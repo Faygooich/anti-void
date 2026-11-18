@@ -19,7 +19,15 @@ interface LiveRoom {
   idleTimer: ReturnType<typeof setTimeout> | null;
   /** Account id → its open play_sessions row, for everyone inside now. */
   stays: Map<string, number>;
+  /**
+   * The one player alone in the room and since when (for the «alone» badges). `gone`: when the room
+   * went empty; the same player back within ALONE_GRACE_MS (a lost link, a reload) goes on counting.
+   */
+  alone: { userId: string; since: number; gone: number | null } | null;
 }
+
+/** How long a player alone in a room can be away and still be counted as never having left. */
+const ALONE_GRACE_MS = 2 * 60_000;
 
 /** Where an account is playing right now. */
 export interface LivePlace {
@@ -160,7 +168,7 @@ export class RoomRegistry {
         },
       },
     });
-    this.rooms.set(id, { authority, saveWorld, idleTimer: null, stays: new Map() });
+    this.rooms.set(id, { authority, saveWorld, idleTimer: null, stays: new Map(), alone: null });
     this.scheduleUnload(id, 0);
     return authority;
   }
@@ -184,6 +192,7 @@ export class RoomRegistry {
   private syncStays(id: string): void {
     const live = this.rooms.get(id);
     if (!live) return;
+    this.trackAlone(live);
     const inside = new Set(live.authority.playerIds());
     for (const [userId, stay] of live.stays) {
       if (inside.has(userId)) continue;
@@ -194,6 +203,34 @@ export class RoomRegistry {
       if (live.stays.has(userId)) continue;
       live.stays.set(userId, this.db.playStart(userId, id));
       this.leaveOtherRooms(userId, id);
+    }
+  }
+
+  /** Who is alone in the room now: starts, keeps or ends its count (an invisible admin is not counted). */
+  private trackAlone(live: LiveRoom, nowMs = Date.now()): void {
+    const seen = live.authority.visiblePlayerIds();
+    const a = live.alone;
+    if (seen.length === 1) {
+      const [userId] = seen as [string];
+      const goesOn = a && a.userId === userId && (a.gone === null || nowMs - a.gone <= ALONE_GRACE_MS);
+      live.alone = goesOn ? { ...a, gone: null } : { userId, since: nowMs, gone: null };
+    } else if (seen.length === 0 && a) {
+      if (a.gone === null) a.gone = nowMs;
+      else if (nowMs - a.gone > ALONE_GRACE_MS) live.alone = null;
+    } else live.alone = null;
+  }
+
+  /** Every minute: the «alone» badges for whoever has been alone in a subspace long enough (the tab is told to show them). */
+  checkAlone(nowMs = Date.now()): void {
+    for (const live of this.rooms.values()) this.trackAlone(live, nowMs);
+    const counting = [...this.rooms.values()].flatMap((live) => (live.alone && live.alone.gone === null ? [live.alone] : []));
+    if (!counting.length) return;
+    const defs = this.db.badgeDefs();
+    const least = this.db.aloneBadgeHours(defs);
+    if (least === null) return;
+    for (const a of counting) {
+      const hours = (nowMs - a.since) / 3_600_000;
+      if (hours >= least && this.db.aloneBadges(a.userId, hours, defs)) this.notifyUser(a.userId);
     }
   }
 
