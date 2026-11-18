@@ -3,6 +3,7 @@ import type { BadgeData } from '../../model/badges';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import type { AssetStore } from '../../storage/AssetStore';
 import { pinArt } from './pinArt';
+import { usePinGL } from './pinGL';
 import './badges.css';
 
 /** The pin's height and the eye's distance, in pin diameters (the same as --depth and the perspective in badges.css). */
@@ -34,6 +35,9 @@ const dome = (shoulder: number, crown: number[]) =>
     out: `${((-(1 - l.r) / (2 * l.r)) * 100).toFixed(3)}%`,
     lift: `translateZ(calc(var(--depth) * ${l.h.toFixed(3)})) scale(${(1 - (DEPTH * l.h) / EYE).toFixed(4)})`,
   }));
+/** The glint lies between 0.54 and 0.68 of the radius: just over the dome there (the crown ring of 0.6 is at 1.046). */
+const GLINT_H = 1.05;
+const GLINT_LIFT = `translateZ(calc(var(--depth) * ${GLINT_H})) scale(${(1 - (DEPTH * GLINT_H) / EYE).toFixed(4)})`;
 /** A big pin seen alone (the award scene, a card, the admin's preview) gets the smooth dome. */
 const DOME_FINE = dome(14, [0.6, 0.46, 0.32, 0.18]);
 /** Many small ones on a plate get a light one: the same from the front, half the layers to draw. */
@@ -54,6 +58,9 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
   const url = useAssetUrl(props.assets as AssetStore, props.assets ? id : null);
   // While its own picture loads it shows nothing (not the drawn stand-in for a blink).
   const src = url ?? (id ? undefined : pinArt(data.fallback));
+  // A big pin is drawn as one smooth dome (pinGL.ts): the rings, turned, came apart at the edge.
+  const glRef = useRef<HTMLCanvasElement>(null);
+  const smooth = usePinGL(ref, glRef, !!props.big, src, data.finish);
   const rimUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.rimImage : null);
   const backUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.backImage : null);
   const tilt = (cx: number, cy: number) => {
@@ -99,23 +106,30 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
       */}
       <span className="bpin-body">
         <span className="bpin-shade" />
+        {props.big && <canvas key={`${src}|${data.finish}`} ref={glRef} className="bpin-gl" />}
         <span className="bpin-tilt">
           <span className="bpin-front">
-            <span className="bpin-ink" />
-            <span className="bpin-face">
-              <img src={src} alt="" draggable={false} />
-              {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}
-            </span>
-            {(props.big ? DOME_FINE : DOME_LIGHT).map((l) => (
-              <span key={l.r} className="bpin-layer" style={{ ['--t' as string]: (l.h / (1 + CROWN)).toFixed(3), inset: l.inset, transform: l.lift }}>
-                <span className="bpin-face" style={{ inset: l.out }}>
-                  <img src={src} alt="" draggable={false} />
-                  {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}
-                  <span className="bpin-glare" />
-                </span>
+            {!smooth && <span className="bpin-ink" />}
+            {!smooth && (
+              <span className="bpin-face">
+                <img src={src} alt="" draggable={false} />
+                {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}
               </span>
-            ))}
-            <span className="bpin-dome" />
+            )}
+            {!smooth &&
+              (props.big ? DOME_FINE : DOME_LIGHT).map((l) => (
+                <span key={l.r} className="bpin-layer" style={{ ['--t' as string]: (l.h / (1 + CROWN)).toFixed(3), inset: l.inset, transform: l.lift }}>
+                  <span className="bpin-face" style={{ inset: l.out }}>
+                    <img src={src} alt="" draggable={false} />
+                    {data.finish === 'riso' && <img className="bpin-riso" src={src} alt="" draggable={false} />}
+                  </span>
+                </span>
+              ))}
+            {/* The glint, whole, on the dome where it lies (not cut into the rings: a ring's edge drew a seam along it). */}
+            <span className="bpin-shine" style={{ transform: GLINT_LIFT }}>
+              <span className="bpin-glare" />
+            </span>
+            {!smooth && <span className="bpin-dome" />}
           </span>
           {/* An uploaded back is the whole back, its pin drawn in the picture. */}
           <span className="bpin-back" style={backUrl ? { background: `url(${backUrl}) center / cover` } : undefined} />
