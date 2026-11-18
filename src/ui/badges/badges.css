@@ -295,6 +295,49 @@
   width: 13px;
   height: 13px;
 }
+/* the plate's bottom edge while editing: pulled down or up, the plate gets taller or lower */
+.bplate-stretch {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -13px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 4;
+}
+/* a small pill like the site's buttons (its hand-drawn outline comes from surfaces.ts), an up-down arrow in it */
+.bplate-stretch-grip {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  --sk-fill: var(--surface-solid);
+  transition: translate 0.15s ease;
+}
+.bplate-stretch-grip .icon {
+  width: 14px;
+  height: 14px;
+}
+.bplate-stretch:hover .bplate-stretch-grip {
+  --sk-stroke: var(--sk-stroke-hover);
+}
+.bplate[data-stretching] .bplate-stretch-grip {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+.bplate[data-stretching] {
+  outline: 1.5px dashed color-mix(in srgb, var(--pf-text, var(--ink)) 45%, transparent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
 /* ── a badge's card and the collection ── */
 .bcard {
   display: grid;

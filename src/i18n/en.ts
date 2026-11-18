@@ -941,6 +941,7 @@ export const en: Record<MessageKey, string> = {
   badgeShelfHintView: 'You can arrange and take off badges while editing your profile.',
   badgePlateFull: 'No room on the plate. Take another badge off or move them.',
   badgeTurn: 'Turn',
+  badgePlateStretch: 'Drag to make the plate taller or lower. Double-click for the usual height',
   badgeGot: 'got {date}',
   badgeOwnersOne: '{n} player has it',
   badgeOwnersMany: '{n} players have it',

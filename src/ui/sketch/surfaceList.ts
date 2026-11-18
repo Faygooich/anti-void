@@ -41,6 +41,7 @@ export const SURFACES = [
   '.draw-away',
   '.info-tip',
   '.mats-pv',
+  '.bplate-stretch-grip',
   '.toggle .track',
   '.toggle .knob',
 ].join(',');
