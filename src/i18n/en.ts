@@ -929,6 +929,7 @@ export const en: Record<MessageKey, string> = {
   stat_guests: 'guests visited',
   stat_drawings: 'drawings from guests',
   stat_stickers: 'stickers received',
+  stat_badges: 'badges received',
   stat_hours: 'hours played',
   stat_matias: 'Matias made',
   stat_days: 'days in Anti-void',
