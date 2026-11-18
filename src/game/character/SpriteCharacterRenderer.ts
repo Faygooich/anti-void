@@ -12,6 +12,7 @@ import { graphicsPref } from '../graphics';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import type { HeldItem } from '../../types/interaction';
 import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
+import { setEdgeDepth, withEdgeDepth } from '../rendering/edgeDepth';
 import { setSmudge, withSmudge, type Smudge } from '../oob/smudge';
 import { setSkyFill, withSkyFill } from '../lowerspace/skyFill';
 import type { SkyAtlas } from '../lowerspace/spaceGenerator';
@@ -196,7 +197,7 @@ export class SpriteCharacterRenderer {
       const joint = new THREE.Group();
       joint.name = `joint:${id}`;
       const isLimb = LIMBS.includes(id);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), withSkyFill(withSmudge(createSpriteMaterial(new THREE.Texture()))));
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), withEdgeDepth(withSkyFill(withSmudge(createSpriteMaterial(new THREE.Texture())))));
       mesh.name = `part:${id}`;
       joint.add(mesh);
       this.nodes[id] = {
@@ -543,6 +544,14 @@ export class SpriteCharacterRenderer {
     for (const id of BONE_ORDER) this.orderPart(this.nodes[id], id);
   }
   private drawSlot = { start: 1, width: 1 };
+
+  /** Behind a see-through picture (in water): her soft edge keeps no depth, so the picture lies over it too. */
+  setBehindGlass(on: boolean): void {
+    if (on === this.behindGlass) return;
+    this.behindGlass = on;
+    for (const id of BONE_ORDER) setEdgeDepth(this.nodes[id].mesh.material, on);
+  }
+  private behindGlass = false;
 
   playEmote(id: EmoteId): void {
     this.animator.playEmote(id);
