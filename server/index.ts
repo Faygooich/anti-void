@@ -283,7 +283,10 @@ setInterval(purgeDeleted, DAY_MS).unref();
 // confirmed every minute; stays older than 30 days are forgotten daily.
 const closed = db.playCloseDangling();
 if (closed) console.log(`Closed ${closed} play stay(s) left open by the previous run`);
-setInterval(() => db.playTouchOpen(), 60_000).unref();
+setInterval(() => {
+  db.playTouchOpen();
+  rooms.checkAlone();
+}, 60_000).unref();
 const prunePlays = () => {
   try {
     db.prunePlays();

@@ -1976,6 +1976,22 @@ export class AppDatabase {
     return given;
   }
 
+  /** The «alone» badges for a player who has been the only one in a subspace for `hours` on end; true when one was newly given. */
+  aloneBadges(userId: string, hours: number, defs = this.badgeDefs()): boolean {
+    let given = false;
+    for (const d of defs) {
+      if (d.archived || d.data.rule.kind !== 'alone' || hours < d.data.rule.hours) continue;
+      if (this.grantBadge(userId, d.id, 'event', false)) given = true;
+    }
+    return given;
+  }
+
+  /** The fewest hours an «alone» badge waits for, or null when there is none. */
+  aloneBadgeHours(defs = this.badgeDefs()): number | null {
+    const hours = defs.flatMap((d) => (!d.archived && d.data.rule.kind === 'alone' ? [d.data.rule.hours] : []));
+    return hours.length ? Math.min(...hours) : null;
+  }
+
   /** Going through the tutorial: its badges, with their award scenes (they come with the next notices). */
   tutorialBadge(userId: string): void {
     this.stmt('INSERT OR IGNORE INTO tutorial_done(user_id, done_ms) VALUES (?, ?)').run(userId, Date.now());

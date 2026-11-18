@@ -362,6 +362,11 @@ export class RoomAuthority {
     return [...this.players.keys()];
   }
 
+  /** Everyone inside but an invisible admin. */
+  visiblePlayerIds(): string[] {
+    return [...this.players.entries()].filter(([, s]) => !s.hidden).map(([id]) => id);
+  }
+
   /**
    * Adopt a new connection. `trusted` is the identity the host already verified (a server
    * account, or the host's own loopback link); without it the peer's id is derived from the
