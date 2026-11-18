@@ -1453,12 +1453,12 @@ export class GameSession {
     const seats = this.drawSeats;
     seats.clear();
     if (this.player.seat?.over) seats.add(this.player.seat.over);
-    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width), feet: this.avatar.root.position });
+    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width), feet: this.avatar.root.position, figure: this.avatar, behind: false });
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer;
       const over = a.buffer.latest?.over;
       if (over) seats.add(over);
-      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position });
+      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false });
     }
     for (const v of this.objects.drawables()) if (v instanceof SpatialObjectView) v.setUnderSeat(seats.has(v.id));
     // A big see-through picture (water, a glass floor or pane) against a Матия over or behind it: its
@@ -1469,14 +1469,18 @@ export class GameSession {
         if (!f.feet) continue;
         const side = g.glass.sideOf(f.feet, cam, GLASS_MARGIN);
         if (side > 0 && f.dist >= g.dist) f.dist = g.dist - 1e-6;
-        else if (side < 0 && g.dist >= f.dist) g.dist = f.dist - 1e-6;
+        else if (side < 0) {
+          f.behind = true;
+          if (g.dist >= f.dist) g.dist = f.dist - 1e-6;
+        }
       }
     }
+    for (const f of items) if (f.figure) f.figure.setBehindGlass(!!f.behind);
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
-  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3 }[] = [];
+  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean }[] = [];
   private readonly drawObjectDist = new Map<string, number>();
   private readonly drawSeats = new Set<string>();
   private readonly drawPoint = new THREE.Vector3();
