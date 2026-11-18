@@ -248,6 +248,8 @@ export const badgeBlockSchema = z.object({
     .default(null),
   /** Taken off (only where the block is optional, see BADGES_OPTIONAL_FOR); null = the profile's default. */
   hidden: z.boolean().nullable().default(null),
+  /** The plate's height, px, stretched by its bottom edge while editing; null = the usual 180. */
+  height: z.number().int().min(100).max(800).nullable().default(null),
 });
 /** The one profile whose badges block is optional, and hidden until its owner adds it. */
 export const BADGES_OPTIONAL_FOR = 'cereteel';

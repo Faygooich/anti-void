@@ -1893,7 +1893,15 @@ function BadgesBlockView(
           )}
         </div>
       )}
-      <BadgePlate view={view} board={profile.badgeBoard} own={props.own} heading={heading} onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null} />
+      <BadgePlate
+        view={view}
+        board={profile.badgeBoard}
+        own={props.own}
+        heading={heading}
+        height={block.height}
+        onBoard={editing ? (badgeBoard) => editing.onChange({ ...profile, badgeBoard }) : null}
+        onHeight={editing ? (height, badgeBoard) => editing.onChange({ ...profile, badgeBoard, badgeBlock: { ...block, height } }) : null}
+      />
     </section>
   );
 }

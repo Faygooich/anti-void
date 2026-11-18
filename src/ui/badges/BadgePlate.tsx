@@ -9,7 +9,7 @@ import { AtLink } from '../links/AtLink';
 import { Dialog } from '../primitives/Dialog';
 import { Button } from '../primitives/controls';
 import { Pin } from './Pin';
-import { autoRot, findSpot, pushOut, type PlateSize, type Spot } from './placement';
+import { autoRot, findSpot, overlaps, pushOut, type PlateSize, type Spot } from './placement';
 
 /** A pin on the plate, px; how far one turns, degrees (as badgePinSchema). */
 const PIN = 52;
@@ -19,23 +19,38 @@ const CLICK_SLOP = 4;
 
 interface Hung extends Spot {
   b: BadgeView;
+  r: number;
   rot: number;
 }
 
 const clampRot = (r: number) => Math.max(-ROT_MAX, Math.min(ROT_MAX, Math.round(r)));
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
+/** A pin's size on the plate, px: the admin sets it per badge («Размер на плашке»). */
+const pinPx = (b: BadgeView) => PIN * (b.data.plateSize ?? 1);
+
 /** Where each hanging badge is: where the owner put it, else a free spot picked by its id. */
 function layout(badges: readonly BadgeView[], board: BadgeBoard, size: PlateSize): Hung[] {
   const placed: Hung[] = [];
   for (const id of hangingIds(board, badges.map((b) => b.id))) {
     const b = badges.find((x) => x.id === id)!;
-    const own = board.pins.find((p) => p.id === id);
-    const at = own ?? findSpot(id, placed, size);
-    if (at) placed.push({ b, x: at.x, y: at.y, rot: own?.rot ?? autoRot(id) });
+    const r = pinPx(b) / 2;
+    const saved = board.pins.find((p) => p.id === id);
+    const own = saved && { x: saved.x, y: saved.y, r };
+    // Saved spots are % of the plate it was arranged on; on a narrower plate they can land on each other, so push them apart.
+    const at = own ? (overlaps(own, placed, size) ? (pushOut(own, placed, size) ?? findSpot(id, placed, size, r)) : own) : findSpot(id, placed, size, r);
+    if (at) placed.push({ b, x: at.x, y: at.y, r, rot: saved?.rot ?? autoRot(id) });
   }
   return placed;
 }
+
+/** The pins of a plate stretched from one height to another, px: each keeps its place in pixels, held inside the plate. */
+const stretched = (hung: readonly Hung[], from: number, to: number): Hung[] =>
+  hung.map((h) => ({ ...h, y: Math.max(((h.r + 4) / to) * 100, Math.min(100 - ((h.r + 4) / to) * 100, (h.y * from) / to)) }));
+
+/** The plate's height, px: as the owner stretched it (`height`), else the usual one. */
+export const PLATE_H = 180;
+const PLATE_H_MAX = 800;
 
 /**
  * The board as it is seen now, written out: every hanging pin where it is, every other badge
@@ -55,7 +70,17 @@ const tabbable = (b: BadgeView) => b.data.rule.kind !== 'role';
  * wheel, or the handle of the picked pin) and hung or taken off in the collection; the board is
  * saved with the profile. A click on a pin shows its card.
  */
-export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: boolean; onBoard: ((board: BadgeBoard) => void) | null; heading: ReactNode }) {
+export function BadgePlate(props: {
+  view: ProfileView;
+  board: BadgeBoard;
+  own: boolean;
+  onBoard: ((board: BadgeBoard) => void) | null;
+  heading: ReactNode;
+  /** The plate's own height, px (null: the usual one). */
+  height?: number | null;
+  /** While editing: the plate stretched by its bottom edge; the pins keep their place in pixels, so their spots come with it. */
+  onHeight?: ((height: number, board: BadgeBoard) => void) | null;
+}) {
   const { lang, t } = useI18n();
   const app = useApp();
   const assets = app.persistence?.assets ?? null;
@@ -64,12 +89,14 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
   // The plate's real size: the free spots are worked out in its pixels (it is narrower on a phone).
   const plateRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 300, h: 180 });
-  // Pins keep clear of each other by the biggest one hanging (each badge's own size is set by the admin).
-  const scaleOf = (b: BadgeView) => b.data.plateSize ?? 1;
-  const biggest = Math.max(...hangingIds(board, view.badges.map((b) => b.id)).map((id) => scaleOf(view.badges.find((x) => x.id === id)!)), 1);
-  const pinPx = PIN * biggest;
-  const size: PlateSize = { ...box, pin: pinPx };
-  const hung = layout(view.badges, board, size);
+  // Each pin keeps clear of the others by its own size (set per badge by the admin), not by the biggest one hanging.
+  const size: PlateSize = { ...box, pin: PIN };
+  /** While the bottom edge is dragged: the height the drag started from and the one it is at now. */
+  const [stretch, setStretch] = useState<{ from: number; to: number } | null>(null);
+  const laid = layout(view.badges, board, size);
+  // While stretching, the pins stay where they were in pixels (their % follow the new height), held inside the plate.
+  const hung = stretch ? stretched(laid, stretch.from, stretch.to) : laid;
+  const plateH = stretch?.to ?? props.height ?? null;
   const hasPins = hung.length > 0;
   useLayoutEffect(() => {
     const el = plateRef.current;
@@ -91,8 +118,8 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
   /** The pin last picked while arranging: its turn handle shows. */
   const [picked, setPicked] = useState<string | null>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
-  const live = useRef({ hung, onBoard, board });
-  live.current = { hung, onBoard, board };
+  const live = useRef({ hung, laid, onBoard, board });
+  live.current = { hung, laid, onBoard, board };
   const commit = (next: Hung[]) => live.current.onBoard?.(boardOf(next, view.badges, live.current.board.tab));
   const moved = (id: string, change: Partial<Hung>) => commit(live.current.hung.map((h) => (h.b.id === id ? { ...h, ...change } : h)));
 
@@ -129,7 +156,8 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
     d.last = { x: e.clientX, y: e.clientY };
     const r = plate.getBoundingClientRect();
     const others = live.current.hung.filter((h) => h.b.id !== d.id);
-    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }, others, { w: r.width, h: r.height, pin: pinPx });
+    const self = live.current.hung.find((h) => h.b.id === d.id);
+    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100, r: self?.r }, others, { w: r.width, h: r.height, pin: PIN });
     if (!at) return;
     d.at = at;
     d.el.style.setProperty('--x', String(at.x));
@@ -189,9 +217,10 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
   const toggle = (b: BadgeView) => {
     const now = live.current.hung;
     if (now.some((h) => h.b.id === b.id)) return commit(now.filter((h) => h.b.id !== b.id));
-    const at = now.length < BADGE_PLATE_MAX ? findSpot(b.id, now, size) : null;
+    const r = pinPx(b) / 2;
+    const at = now.length < BADGE_PLATE_MAX ? findSpot(b.id, now, size, r) : null;
     setFull(!at);
-    if (at) commit([...now, { b, x: at.x, y: at.y, rot: autoRot(b.id) }]);
+    if (at) commit([...now, { b, x: at.x, y: at.y, r, rot: autoRot(b.id) }]);
   };
   /** The star: shown beside the name in the Tab list (up to 3, in the order picked). */
   const tab = board.tab.filter((id) => view.badges.some((b) => b.id === id && tabbable(b)));
@@ -199,6 +228,37 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
     const on = tab.includes(b.id);
     if (!on && tab.length >= BADGE_TAB_MAX) setTabFull((n) => n + 1);
     if (on || tab.length < BADGE_TAB_MAX) onBoard?.({ ...board, tab: on ? tab.filter((id) => id !== b.id) : [...tab, b.id] });
+  };
+
+  // ── stretching: the plate's bottom edge is pulled up or down ──
+  const onHeight = arranging ? props.onHeight : null;
+  /** No lower than the biggest pin hanging needs (with its margins). */
+  const minH = Math.max(100, ...hung.map((h) => h.r * 2 + 16));
+  const startStretch = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const from = plateRef.current?.getBoundingClientRect().height ?? box.h;
+    const y0 = e.clientY;
+    let to = from;
+    const onMove = (ev: PointerEvent) => {
+      to = Math.round(Math.max(minH, Math.min(PLATE_H_MAX, from + ev.clientY - y0)));
+      setStretch({ from, to });
+    };
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      setStretch(null);
+      if (Math.abs(to - from) < 1) return;
+      // From the spots as saved (not the ones already moved for the drag), so they move once.
+      onHeight?.(to, boardOf(stretched(live.current.laid, from, to), view.badges, live.current.board.tab));
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
   };
 
   const owners = (n: number) => t((lang === 'ru' ? ruPluralIndex(n) === 0 : n === 1) ? 'badgeOwnersOne' : 'badgeOwnersMany', { n });
@@ -214,7 +274,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
         </Button>
       )}
     </div>
-    <div ref={plateRef} className="bplate" aria-label={t('profileBadges')} data-arranging={arranging || undefined}>
+    <div ref={plateRef} className="bplate" aria-label={t('profileBadges')} data-arranging={arranging || undefined} data-stretching={stretch ? '' : undefined} style={plateH ? { height: plateH, minHeight: 0 } : undefined}>
       {!hasPins && (
         <div className="bplate-empty">
           <span className="bplate-empty-ring" aria-hidden />
@@ -243,7 +303,7 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
           }}
           onKeyDown={(e) => !arranging && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setCard(h.b))}
         >
-          <Pin data={h.b.data} assets={assets} size={PIN * scaleOf(h.b)} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}${h.b.data.artist ? ` · ${t('badgeArtistBy')} @${h.b.data.artist}` : ''}`} />
+          <Pin data={h.b.data} assets={assets} size={pinPx(h.b)} still={arranging} title={arranging ? undefined : `${badgeName(h.b.data, lang)} · ${owners(h.b.owners)}${h.b.data.artist ? ` · ${t('badgeArtistBy')} @${h.b.data.artist}` : ''}`} />
           {arranging && picked === h.b.id && (
             <span className="bplate-turn" title={t('badgeTurn')} onPointerDown={(e) => turn(e, h)}>
               <Icon name="redo" />
@@ -251,6 +311,14 @@ export function BadgePlate(props: { view: ProfileView; board: BadgeBoard; own: b
           )}
         </span>
       ))}
+      {onHeight && (
+        // The bottom edge: pulled down or up, the plate gets taller or lower.
+        <span className="bplate-stretch" role="separator" aria-orientation="horizontal" title={t('badgePlateStretch')} onPointerDown={startStretch} onDoubleClick={() => onHeight(PLATE_H, live.current.board)}>
+          <span className="bplate-stretch-grip" aria-hidden>
+            <Icon name="stretch" />
+          </span>
+        </span>
+      )}
       <Dialog open={!!card} onClose={() => setCard(null)} label={card ? badgeName(card.data, lang) : undefined} width={340}>
         {card && (
           <div className="bcard">

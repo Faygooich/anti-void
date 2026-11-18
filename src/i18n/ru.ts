@@ -956,6 +956,7 @@ export const ru = {
   badgeShelfHintView: 'Расставить и снять значки можно, когда редактируешь профиль.',
   badgePlateFull: 'На плашке нет места. Сними другой значок или подвинь их.',
   badgeTurn: 'Повернуть',
+  badgePlateStretch: 'Потяни, чтобы плашка стала выше или ниже. Двойной щелчок - обычная высота',
   badgeGot: 'получен {date}',
   badgeOwnersOne: 'есть у {n} игрока',
   badgeOwnersMany: 'есть у {n} игроков',

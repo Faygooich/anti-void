@@ -20,4 +20,13 @@ describe('badge placement', () => {
     expect(at).not.toBeNull();
     expect(overlaps(at!, [other], size)).toBe(false);
   });
+  it('keeps two small pins close by their own size, not by a big one hanging elsewhere', () => {
+    const big = { x: 15, y: 50, r: 52 };
+    const small = { x: 60, y: 50, r: 26 };
+    // 26 + 26 + gap apart is fine for two small pins, though the big one needs 52 + 26 + gap.
+    const at = pushOut({ x: 60 + ((26 * 2 + 8) / size.w) * 100, y: 50, r: 26 }, [big, small], size);
+    expect(at).not.toBeNull();
+    expect(Math.abs(((at!.x - small.x) / 100) * size.w)).toBeLessThan(26 * 2 + 10);
+    expect(overlaps({ x: 15 + ((52 + 26) / size.w) * 100, y: 50, r: 26 }, [big], size)).toBe(true);
+  });
 });

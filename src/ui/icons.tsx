@@ -41,6 +41,7 @@ const PATHS = {
   chevron: <path d="M6 3.5L10.5 8 6 12.5" />,
   chevronUp: <path d="M3.5 10L8 5.5l4.5 4.5" />,
   chevronDown: <path d="M3.5 6L8 10.5 12.5 6" />,
+  stretch: <path d="M8 2.5v11M5.2 5.2L8 2.5l2.8 2.7M5.2 10.8L8 13.5l2.8-2.7" />,
   grip: (
     <>
       <circle cx="6" cy="4" r=".6" />
