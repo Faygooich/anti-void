@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createEmptySubspace, createSpatialObject } from '../src/model/subspace';
+import { badgeDataSchema } from '../src/model/badges';
 import { emptyProfile } from '../src/model/profile';
 import { MODERATOR_PERMS, STAFF_PERMS } from '../src/model/staffPerms';
 import { AppDatabase, AUDIT_KEEP_MS, SESSION_TTL_MS } from './db';
@@ -430,6 +431,29 @@ describe('sanctions and notices', () => {
     expect(db.banAppealed(u.id)).toBe(true);
     db.banUser(u.id, 'boss', 'again', null, false);
     expect(db.banAppealed(u.id)).toBe(false);
+    db.close();
+  });
+});
+
+describe('«how many badges» badges', () => {
+  it('count the badges had, archived ones left out, and one given counts for the next in the same pass', async () => {
+    const db = new AppDatabase(':memory:');
+    const user = (await db.createUser('collector', 'secret-pass'))!;
+    const def = (id: string, rule: object, archived = false) => db.saveBadgeDef(id, badgeDataSchema.parse({ rule }), archived);
+    def('gift', { kind: 'manual' });
+    def('old', { kind: 'manual' }, true);
+    db.grantBadge(user.id, 'gift', 'admin', true);
+    db.grantBadge(user.id, 'old', 'admin', true);
+    expect(db.profileStats(user.id).badges).toBe(1);
+    def('two', { kind: 'stat', stat: 'badges', min: 2 });
+    def('three', { kind: 'stat', stat: 'badges', min: 3 });
+    def('four', { kind: 'stat', stat: 'badges', min: 4 });
+    db.syncBadges(user);
+    expect(db.profileStats(user.id).badges).toBe(1);
+    def('one', { kind: 'stat', stat: 'badges', min: 1 });
+    db.syncBadges(user);
+    const have = db.badgeViews(user.id).map((b) => b.id).sort();
+    expect(have).toEqual(['four', 'gift', 'one', 'three', 'two']);
     db.close();
   });
 });

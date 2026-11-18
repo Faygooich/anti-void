@@ -944,6 +944,7 @@ export const ru = {
   stat_guests: 'гостей побывало',
   stat_drawings: 'рисунков от гостей',
   stat_stickers: 'стикеров получено',
+  stat_badges: 'значков получено',
   stat_hours: 'часов в игре',
   stat_matias: 'Матий создано',
   stat_days: 'дней на Анти-пустоте',

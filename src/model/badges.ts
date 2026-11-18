@@ -14,9 +14,11 @@ export interface ProfileStats {
   playedSeconds: number;
   /** Матии they have made. */
   matias: number;
+  /** Badges they have (not the archived ones). */
+  badges: number;
 }
 
-export const emptyStats = (): ProfileStats => ({ rooms: 0, guests: 0, drawings: 0, stickers: 0, playedSeconds: 0, matias: 0 });
+export const emptyStats = (): ProfileStats => ({ rooms: 0, guests: 0, drawings: 0, stickers: 0, playedSeconds: 0, matias: 0, badges: 0 });
 
 // ── what a badge is ─────────────────────────────────────────────
 
@@ -31,8 +33,8 @@ export type BadgeFinish = (typeof BADGE_FINISHES)[number];
 export const BADGE_SCENES = ['room', 'menu', 'silent'] as const;
 export type BadgeScene = (typeof BADGE_SCENES)[number];
 
-/** The numbers a «stat» badge can wait for (hours = time inside subspaces). */
-export const BADGE_STATS = ['rooms', 'guests', 'drawings', 'matias', 'stickers', 'hours'] as const;
+/** The numbers a «stat» badge can wait for (hours = time inside subspaces, badges = other badges had). */
+export const BADGE_STATS = ['rooms', 'guests', 'drawings', 'matias', 'stickers', 'hours', 'badges'] as const;
 export type BadgeStat = (typeof BADGE_STATS)[number];
 
 /** The pictures a badge without its own uploaded image is drawn with (src/ui/badges/pinArt.ts). */

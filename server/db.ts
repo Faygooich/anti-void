@@ -1612,6 +1612,7 @@ export class AppDatabase {
       stickers: n('SELECT COUNT(*) AS n FROM profile_stickers WHERE owner_id = ? AND author_id <> ?', userId, userId),
       playedSeconds: Math.round(n('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?', userId) / 1000),
       matias: n('SELECT COUNT(*) AS n FROM matias WHERE user_id = ?', userId),
+      badges: n('SELECT COUNT(*) AS n FROM user_badges b JOIN badge_defs d ON d.id = b.badge_id WHERE b.user_id = ? AND d.archived = 0', userId),
     };
   }
 
@@ -1741,10 +1742,21 @@ export class AppDatabase {
     if (!defs.some((d) => ['role', 'stat', 'age'].includes(d.data.rule.kind))) return;
     const stats = this.profileStats(user.id);
     const have = new Set((this.stmt('SELECT badge_id AS id FROM user_badges WHERE user_id = ?').all(user.id) as { id: string }[]).map((r) => r.id));
-    for (const d of defs) {
-      const ok = autoEligible(d.data.rule, stats, user.role, user.createdAt, nowMs);
-      if (ok === true && !have.has(d.id)) this.grantBadge(user.id, d.id, 'auto', seen, new Date(nowMs));
-      if (ok === false && have.has(d.id) && d.data.rule.kind === 'role') this.revokeBadge(user.id, d.id);
+    // A badge given here counts for the «how many badges» ones: go round again while any came.
+    for (let more = true; more; ) {
+      more = false;
+      for (const d of defs) {
+        const ok = autoEligible(d.data.rule, stats, user.role, user.createdAt, nowMs);
+        if (ok === true && !have.has(d.id) && this.grantBadge(user.id, d.id, 'auto', seen, new Date(nowMs))) {
+          have.add(d.id);
+          stats.badges++;
+          more = true;
+        }
+        if (ok === false && have.has(d.id) && d.data.rule.kind === 'role' && this.revokeBadge(user.id, d.id)) {
+          have.delete(d.id);
+          stats.badges--;
+        }
+      }
     }
   }
 
