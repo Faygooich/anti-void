@@ -79,6 +79,8 @@ const PART_REST = [0, 0.5, 0.5, 0, 0, 0, 0.4] as const;
 
 /** Render orders shared out among the Матии and standing objects: after surface objects (0), before faded walls (10). */
 const DRAW_SLOTS = { start: 1, span: 8 } as const;
+/** How far past a see-through picture's edge a Матия still counts as over it (m): her body is that wide. */
+const GLASS_MARGIN = 0.5;
 
 /**
  * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
@@ -1441,7 +1443,7 @@ export class GameSession {
       if (!(v instanceof SpatialObjectView)) continue;
       const dist = v.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam);
       objectDist.set(v.id, dist);
-      items.push({ dist, set: (start, width) => v.setDrawOrder(start, width) });
+      items.push({ dist, set: (start, width) => v.setDrawOrder(start, width), glass: v.seeThrough ? v : undefined });
     }
     // A Матия sitting on an object (a rule's seat) draws right after it, whatever is nearer the camera.
     const seated = (dist: number, over: string | null | undefined) => {
@@ -1451,19 +1453,30 @@ export class GameSession {
     const seats = this.drawSeats;
     seats.clear();
     if (this.player.seat?.over) seats.add(this.player.seat.over);
-    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width) });
+    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width), feet: this.avatar.root.position });
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer;
       const over = a.buffer.latest?.over;
       if (over) seats.add(over);
-      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width) });
+      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position });
     }
     for (const v of this.objects.drawables()) if (v instanceof SpatialObjectView) v.setUnderSeat(seats.has(v.id));
+    // A big see-through picture (water, a glass floor or pane) against a Матия over or behind it: its
+    // middle may be anywhere, so the side of its plane decides. The camera's side draws after it.
+    for (const g of items) {
+      if (!g.glass) continue;
+      for (const f of items) {
+        if (!f.feet) continue;
+        const side = g.glass.sideOf(f.feet, cam, GLASS_MARGIN);
+        if (side > 0 && f.dist >= g.dist) f.dist = g.dist - 1e-6;
+        else if (side < 0 && g.dist >= f.dist) g.dist = f.dist - 1e-6;
+      }
+    }
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
-  private readonly drawItems: { dist: number; set(start: number, width: number): void }[] = [];
+  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3 }[] = [];
   private readonly drawObjectDist = new Map<string, number>();
   private readonly drawSeats = new Set<string>();
   private readonly drawPoint = new THREE.Vector3();

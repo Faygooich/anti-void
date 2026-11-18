@@ -48,6 +48,14 @@ export const LAYER_GAP = 0.001;
 const SOLID_ALPHA = 0.95;
 /** Faded along with their surface: drawn after the faded surfaces (10). */
 const FADED_ORDER = 11;
+/**
+ * Solid texels of standing objects: after the room and the pictures lying on it, before every
+ * Матия and see-through pass. They write depth, so their own order doesn't matter, and glass,
+ * water or haze drawn later lands on top of whatever lies under it (a sand slope under water
+ * whose middle is nearer the camera used to be drawn after the water and wipe it out).
+ */
+const SOLID_ORDER = 0.75;
+const sideTmp = new THREE.Vector3();
 /** How many of an object's "change sprite" pictures are loaded ahead (see preloadRuleSprites). */
 const MAX_PRELOADED_SPRITES = 3;
 
@@ -66,6 +74,8 @@ export abstract class ObjectView<T extends SubspaceObject> {
    */
   private readonly soft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private softPass = false;
+  /** Pixel art shown texel for texel: its edges are cut, never blended, so it may draw early. */
+  private hardEdges = false;
   /** Render orders this object draws in (see GameSession.orderDrawing); surface objects keep 0. */
   private drawSlot = { start: 0, width: 1 };
   protected object: T;
@@ -154,6 +164,28 @@ export abstract class ObjectView<T extends SubspaceObject> {
       m.polygonOffsetFactor = -1;
       m.polygonOffsetUnits = -(DEPTH_BIAS.base + DEPTH_BIAS.step * this.layer);
     }
+  }
+
+  /** Whether the picture blends what's behind it this frame (its soft pass shows). */
+  get seeThrough(): boolean {
+    return this.soft.visible;
+  }
+
+  /**
+   * Which side of the picture's plane `point` is on compared with `eye`, when the point is over the
+   * picture (within `margin` metres of its edges): 1 the same side, -1 the other, 0 off the picture.
+   */
+  sideOf(point: THREE.Vector3, eye: THREE.Vector3, margin: number): -1 | 0 | 1 {
+    const geo = this.mesh.geometry;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    const p = this.mesh.worldToLocal(sideTmp.copy(point));
+    const sx = Math.abs(this.mesh.scale.x) || 1, sy = Math.abs(this.mesh.scale.y) || 1;
+    const mx = margin / sx, my = margin / sy;
+    if (p.x < box.min.x - mx || p.x > box.max.x + mx || p.y < box.min.y - my || p.y > box.max.y + my) return 0;
+    const pz = p.z;
+    const ez = this.mesh.worldToLocal(sideTmp.copy(eye)).z;
+    return pz * ez > 0 || Math.abs(pz) < 1e-3 ? 1 : -1;
   }
 
   /** Standing objects are depth-sorted with the Матии each frame; each gets a slot of orders. */
@@ -317,7 +349,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
     m.alphaTest = this.softPass ? SOLID_ALPHA : 0.02;
     // Faded with its wall: drawn after the wall so the room behind shows through both.
     const faded = fade < 0.985;
-    this.mesh.renderOrder = faded ? FADED_ORDER : this.drawSlot.start;
+    // Solid texels with no blended edge (the soft pass has them, or pixel art has none) go first.
+    const early = m.depthWrite && this.drawSlot.start > 0 && (this.softPass || this.hardEdges);
+    this.mesh.renderOrder = faded ? FADED_ORDER : early ? SOLID_ORDER : this.drawSlot.start;
     // Still there to click while invisible.
     this.mesh.visible = bareHole || this.pictureHidden ? o.visible && a > 0.01 : m.opacity > 0.01;
     m.color.lerpColors(WHITE, SELECTED_TINT, this.selected && this.editorMode ? 1 : 0);
@@ -504,6 +538,7 @@ export abstract class ObjectView<T extends SubspaceObject> {
       m.needsUpdate = true;
     }
     this.softPass = hasSoftAlpha(t);
+    this.hardEdges = t.magFilter === THREE.NearestFilter && t.minFilter === THREE.NearestFilter;
   }
 
   dispose(): void {
