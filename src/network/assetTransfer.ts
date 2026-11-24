@@ -9,6 +9,11 @@ export interface AssetRepository {
   has(id: string): Promise<boolean>;
   get(id: string): Promise<{ mime: string; bytes: Uint8Array } | null>;
   put(id: string, mime: string, bytes: Uint8Array): Promise<void>;
+  /**
+   * Downloads the asset into this store by itself (the browser from the Anti-void server over
+   * HTTP), true once it is in. Absent or false: it has to come over the room's link.
+   */
+  download?(id: string): Promise<boolean>;
 }
 
 /** Streams one asset in chunks, pausing while the channel buffer is full. */
