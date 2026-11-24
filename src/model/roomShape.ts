@@ -1,5 +1,4 @@
-import type { Vec2 } from '../types/character';
-import type { RoomDimensions, SubspaceObject, WallId, WallObject } from '../types/subspace';
+import type { RoomDimensions, SpawnPoint, SubspaceObject, WallId, WallObject } from '../types/subspace';
 
 /**
  * A room's floor plan. A room is drawn from square cells of a fixed 12×12 grid laid over the world
@@ -390,7 +389,7 @@ export interface Adapted {
   /** Objects whose place changed (whole, as they are now). */
   objects: SubspaceObject[];
   /** The new spawn, or null when it stays. */
-  spawn: Vec2 | null;
+  spawn: SpawnPoint | null;
 }
 
 const tidy = (v: number) => Number(v.toFixed(4));
@@ -451,7 +450,7 @@ function samePlace(a: SubspaceObject, b: SubspaceObject): boolean {
  * slide down under a lower ceiling), the spawn comes in too. Things that were outside the room
  * already (let out by the staff, or never in) stay where they are.
  */
-export function adaptToRoom(objects: readonly SubspaceObject[], spawn: Vec2, before: RoomDimensions, after: RoomDimensions): Adapted {
+export function adaptToRoom(objects: readonly SubspaceObject[], spawn: SpawnPoint, before: RoomDimensions, after: RoomDimensions): Adapted {
   const out: SubspaceObject[] = [];
   for (const o of objects) {
     let next: SubspaceObject = o;
@@ -463,10 +462,10 @@ export function adaptToRoom(objects: readonly SubspaceObject[], spawn: Vec2, bef
     }
     if (!samePlace(o, next)) out.push(next);
   }
-  let nextSpawn: Vec2 | null = null;
+  let nextSpawn: SpawnPoint | null = null;
   if (!inShape(after, spawn.x, spawn.y)) {
     const p = nearestInside(after, spawn.x, spawn.y, ADAPT_MARGIN);
-    nextSpawn = { x: tidy(p.x), y: tidy(p.z) };
+    nextSpawn = { ...spawn, x: tidy(p.x), y: tidy(p.z) };
   }
   return { objects: out, spawn: nextSpawn };
 }

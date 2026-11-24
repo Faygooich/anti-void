@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w48a',
+    version: '26w48a',
+    date: '2026-11-25',
+    ru: {
+      title: 'Высота у Матий',
+      paragraphs: [
+        'Точку спавна в комнате теперь можно поднять: в редакторе, во вкладке «Комната», у «Точки спавна» появилось поле Y. Матии появляются на этой высоте и падают на пол или на то, что окажется под ними.',
+        'То же самое добавил в шаг «Переместить Матию»: можно задать высоту, на которую её перенесёт.',
+      ],
+    },
+    en: {
+      title: 'Height for Matias',
+      paragraphs: [
+        "The room's spawn point can now be raised: in the editor, on the «Room» tab, «Spawn point» got a Y field. Matias appear at that height and drop to the floor or whatever is under them.",
+        'I added the same to the «Move Matia» step: you can set the height she gets moved to.',
+      ],
+    },
+  },
+  {
     id: '26w46a',
     version: '26w46a',
     date: '2026-11-11',

@@ -33,7 +33,7 @@ export class FxPlayer {
     private readonly stores: GameStores,
     private readonly assets: AssetStore,
     private readonly selfId: () => string,
-    private readonly teleport: (x: number, z: number) => void,
+    private readonly teleport: (x: number, z: number, y?: number) => void,
     private readonly playOnce: (objectId: string) => void,
   ) {}
 
@@ -57,7 +57,7 @@ export class FxPlayer {
         void this.sound(fx.objectId, fx.assetId, fx.volume);
         break;
       case 'teleport':
-        if (fx.playerId === this.selfId()) this.teleport(fx.x, fx.z);
+        if (fx.playerId === this.selfId()) this.teleport(fx.x, fx.z, fx.y);
         break;
       case 'animOnce':
         this.playOnce(fx.objectId);

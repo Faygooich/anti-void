@@ -1,5 +1,8 @@
 import type { AssetId, SpriteSheet } from './assets';
 import type { Vec2, Vec3 } from './character';
+
+/** Where Матии come in: x, z on the floor (`y` is z, as everywhere), `h` the height they appear at, metres (none = the floor). */
+export type SpawnPoint = Vec2 & { h?: number };
 import type { Ease, FloorPoint, InteractionAction, InteractionRule, VarDef, VarValue } from './interaction';
 import type { CharacterData } from './character';
 import type { NpcBrain, NpcLive } from './npc';
@@ -481,7 +484,7 @@ export interface SubspaceData {
   windowLook?: WindowLook;
   /** What the rules were waiting for when the room went to sleep (see RoomAuthority.suspend). */
   logic?: LogicSleep;
-  spawn: Vec2;
+  spawn: SpawnPoint;
   music: SubspaceMusic;
   surfaces: RoomSurfaces;
   ambience: RoomAmbience;

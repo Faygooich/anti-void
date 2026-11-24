@@ -8,12 +8,12 @@ import { musicAssetIds, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from
 import type { WindowLook } from '../model/look';
 import { ambienceAssetIds } from '../model/ambience';
 import { adaptToRoom } from '../model/roomShape';
-import type { CharacterData, Vec2 } from '../types/character';
+import type { CharacterData } from '../types/character';
 import type { LogEntry } from '../interaction/engine';
 import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { Achievement, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { Achievement, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SpawnPoint, SubspaceData, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import { EditHistory } from './EditHistory';
@@ -335,7 +335,7 @@ export class RoomClient {
     this.send({ type: 'SURFACES', surfaces });
   }
 
-  setSpawn(spawn: Vec2): void {
+  setSpawn(spawn: SpawnPoint): void {
     this.history.spawnSet(spawn);
     this.send({ type: 'SPAWN', spawn });
   }

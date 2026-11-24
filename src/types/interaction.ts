@@ -201,7 +201,7 @@ type ActionBody =
   /** An NPC goes into one of its states (by id), whatever its arrows say. */
   | { type: 'setNpcState'; state: string }
   /** `relative`: x/z measured from the object (older rules: from the room's centre). */
-  | { type: 'moveMatia'; x: number; z: number; relative?: boolean }
+  | { type: 'moveMatia'; x: number; z: number; /** Height above the floor, metres; none = on the floor (she falls from there). */ y?: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
   /** `size`: percent of the uploaded picture's own size (older rules: 100); the window still caps it. `offsetX/Y`: percent of the window's width/height from the middle (older rules: 0). */
   | { type: 'showImage'; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number; caption?: string; captionFont?: string; captionColor?: string | null }

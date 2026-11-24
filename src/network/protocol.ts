@@ -12,12 +12,12 @@ import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
 import { badgeDataSchema, type BadgeView } from '../model/badges';
 import { windowLookSchema, type WindowLook } from '../model/look';
-import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomDimensionsSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, varDefSchema, varValueSchema, vec2 } from '../model/schemas';
-import type { CharacterData, Vec2 } from '../types/character';
+import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomDimensionsSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, spawnSchema, varDefSchema, varValueSchema } from '../model/schemas';
+import type { CharacterData } from '../types/character';
 import type { HeldItem, VarDef, VarScope, VarValue } from '../types/interaction';
 import type { PlayerInfo, PlayerRole, PlayerState } from '../types/player';
 import type { ChatMessage, GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, RoomSettings, SettingsPatch } from '../types/room';
-import type { Achievement, LogicSleep, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { Achievement, LogicSleep, MusicMode, MusicTrack, RoomAmbience, RoomDimensions, RoomSurfaces, SpawnPoint, SubspaceData, SubspaceObject } from '../types/subspace';
 import type { LogEntry } from '../interaction/engine';
 
 /** A snocubelet on the wire: its id, where its middle is and how fast it goes, m and m/s. */
@@ -147,7 +147,7 @@ export type ClientMessage =
   /** Floor, walls and ceiling: colours and tiled pictures. */
   | { type: 'SURFACES'; surfaces: RoomSurfaces }
   /** Where Матии appear when they come in. */
-  | { type: 'SPAWN'; spawn: Vec2 }
+  | { type: 'SPAWN'; spawn: SpawnPoint }
   /** Fog, light and what floats in the air. */
   | { type: 'AMBIENCE'; ambience: RoomAmbience }
   /** An editor sets a subspace variable by hand (the variables panel of the object editor). */
@@ -226,7 +226,7 @@ export type ServerMessage =
   | { type: 'ROOM_UPDATE'; version: number; name: string; room: RoomDimensions }
   | { type: 'MUSIC_UPDATE'; version: number; music: SubspaceData['music'] }
   | { type: 'SURFACES_UPDATE'; version: number; surfaces: RoomSurfaces }
-  | { type: 'SPAWN_UPDATE'; version: number; spawn: Vec2 }
+  | { type: 'SPAWN_UPDATE'; version: number; spawn: SpawnPoint }
   | { type: 'AMBIENCE_UPDATE'; version: number; ambience: RoomAmbience; fade: number }
   | { type: 'FX'; fx: Fx }
   /** What the rules just did and why not, for those who may edit the room (the editor's log). */
@@ -421,7 +421,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('MUSIC'), control: musicControl }),
   z.object({ type: z.literal('SURFACES'), surfaces: roomSurfacesSchema }),
-  z.object({ type: z.literal('SPAWN'), spawn: vec2 }),
+  z.object({ type: z.literal('SPAWN'), spawn: spawnSchema }),
   z.object({ type: z.literal('AMBIENCE'), ambience: ambienceSchema }),
   z.object({ type: z.literal('VAR_SET'), name: z.string().trim().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({ type: z.literal('VAR_DELETE'), name: z.string().min(1).max(LIMITS.maxVarName) }),
@@ -528,7 +528,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ROOM_UPDATE'), version, name: z.string().max(64), room }),
   z.object({ type: z.literal('MUSIC_UPDATE'), version, music: musicSchema }),
   z.object({ type: z.literal('SURFACES_UPDATE'), version, surfaces: roomSurfacesSchema }),
-  z.object({ type: z.literal('SPAWN_UPDATE'), version, spawn: vec2 }),
+  z.object({ type: z.literal('SPAWN_UPDATE'), version, spawn: spawnSchema }),
   z.object({ type: z.literal('AMBIENCE_UPDATE'), version, ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
   z.object({ type: z.literal('FX'), fx: fxSchema }),
   z.object({ type: z.literal('LOGIC_LOG'), at: z.number(), entries: z.array(logEntry).max(LOG_BATCH) }),

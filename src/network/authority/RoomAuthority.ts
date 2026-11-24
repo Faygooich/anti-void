@@ -605,7 +605,9 @@ export class RoomAuthority {
         if (!this.canEdit(session)) return this.error(session, 'forbidden');
         // Never outside the room: nobody should come in through a wall.
         const p = nearestInside(this.state.subspace.room, msg.spawn.x, msg.spawn.y);
-        this.commit({ op: 'spawnSet', spawn: { x: p.x, y: p.z } });
+        // The height stays in the room: under its ceiling, never below the floor.
+        const h = msg.spawn.h === undefined ? undefined : Math.min(Math.max(0, msg.spawn.h), this.state.subspace.room.height);
+        this.commit({ op: 'spawnSet', spawn: h ? { x: p.x, y: p.z, h } : { x: p.x, y: p.z } });
         break;
       }
       case 'AMBIENCE':
@@ -1221,7 +1223,7 @@ export class RoomAuthority {
     const spawn = this.state.subspace.spawn;
     return {
       id: info.id,
-      position: st?.position ?? { x: spawn.x, y: 0, z: spawn.y },
+      position: st?.position ?? { x: spawn.x, y: spawn.h ?? 0, z: spawn.y },
       moving: speed > 0.2,
       isOwner: canManage(info.role) && !session.asGuest,
       item: this.heldItems.get(info.id) ?? null,

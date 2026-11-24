@@ -1,6 +1,5 @@
 import type { SharedSubspaceState } from '../core/SharedSubspaceState';
-import type { Vec2 } from '../types/character';
-import type { RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, RoomSurfaces, SpawnPoint, SubspaceObject } from '../types/subspace';
 import { Emitter, Store } from '../utils/emitter';
 
 /** Edits of one thing closer together than this are one step (a slider drag, a typed word). */
@@ -13,7 +12,7 @@ type Step =
   | { kind: 'many'; steps: Step[]; at: number }
   | { kind: 'object'; id: string; before: SubspaceObject | null; after: SubspaceObject | null; at: number }
   | { kind: 'surfaces'; before: RoomSurfaces; after: RoomSurfaces; at: number }
-  | { kind: 'spawn'; before: Vec2; after: Vec2; at: number }
+  | { kind: 'spawn'; before: SpawnPoint; after: SpawnPoint; at: number }
   | { kind: 'ambience'; before: RoomAmbience; after: RoomAmbience; at: number }
   /** The room's size and floor plan (its name goes along, as the message carries it). */
   | { kind: 'room'; before: RoomDimensions; after: RoomDimensions; at: number };
@@ -24,7 +23,7 @@ export interface EditSender {
   updateObject(o: SubspaceObject): void;
   deleteObject(id: string): void;
   setSurfaces(s: RoomSurfaces): void;
-  setSpawn(s: Vec2): void;
+  setSpawn(s: SpawnPoint): void;
   setAmbience(a: RoomAmbience): void;
   updateRoom(room: RoomDimensions): void;
 }
@@ -76,7 +75,7 @@ export class EditHistory {
     this.push({ kind: 'surfaces', before: clone(this.state.subspace.surfaces), after: structuredClone(s), at: Date.now() });
   }
 
-  spawnSet(s: Vec2): void {
+  spawnSet(s: SpawnPoint): void {
     this.push({ kind: 'spawn', before: clone(this.state.subspace.spawn), after: { ...s }, at: Date.now() });
   }
 

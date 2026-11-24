@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n } from '../../i18n';
-import type { Vec2 } from '../../types/character';
+import type { SpawnPoint } from '../../types/subspace';
 import { NumberField, Section } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
 import { PickButton, useCoordMarkers } from './useCoordMarkers';
@@ -12,8 +12,8 @@ const SEND_DEBOUNCE_MS = 90;
 const LOCAL_EDIT_GRACE_MS = 600;
 
 export interface SpawnEdit {
-  spawn: Vec2;
-  set(spawn: Vec2): void;
+  spawn: SpawnPoint;
+  set(spawn: SpawnPoint): void;
 }
 
 /**
@@ -23,9 +23,9 @@ export interface SpawnEdit {
 export function useSpawn(game: GameSession): SpawnEdit {
   const { t } = useI18n();
   const client = game.session.client;
-  const [spawn, setSpawn] = useState<Vec2>(() => client.state.subspace.spawn);
+  const [spawn, setSpawn] = useState<SpawnPoint>(() => client.state.subspace.spawn);
   const lastLocalEdit = useRef(0);
-  const send = useMemo(() => debounce((s: Vec2) => client.setSpawn(s), SEND_DEBOUNCE_MS), [client]);
+  const send = useMemo(() => debounce((s: SpawnPoint) => client.setSpawn(s), SEND_DEBOUNCE_MS), [client]);
 
   useEffect(() => {
     const sync = () => {
@@ -47,7 +47,7 @@ export function useSpawn(game: GameSession): SpawnEdit {
     };
   }, [client, send]);
 
-  useCoordMarkers(game, [{ kind: 'floor', x: spawn.x, z: spawn.y, label: t('marker_spawn'), tone: 'spawn' }]);
+  useCoordMarkers(game, [spawn.h ? { kind: 'space', x: spawn.x, y: spawn.h, z: spawn.y, label: t('marker_spawn'), tone: 'spawn' } : { kind: 'floor', x: spawn.x, z: spawn.y, label: t('marker_spawn'), tone: 'spawn' }]);
 
   return {
     spawn,
@@ -64,16 +64,25 @@ export function SpawnSection(props: { game: GameSession; edit: SpawnEdit }) {
   const { t } = useI18n();
   const { spawn, set } = props.edit;
   // The room's bounding box (a room drawn from cells needn't sit round the middle); the server keeps the spawn on the floor itself.
-  const box = shapeOf(props.game.session.client.state.subspace.room).box;
+  const room = props.game.session.client.state.subspace.room;
+  const box = shapeOf(room).box;
+  const height = room.height;
   return (
     <Section title={t('section_spawn')} help="spawn" defaultOpen>
-      <PickButton game={props.game} what="floor" tone="spawn" label={t('setSpawn')} onPick={(p) => p.kind === 'floor' && set({ x: round(p.x), y: round(p.z) })} />
+      <PickButton game={props.game} what="floor" tone="spawn" label={t('setSpawn')} onPick={(p) => p.kind === 'floor' && set({ ...spawn, x: round(p.x), y: round(p.z) })} />
       <div className="grid-2">
         <NumberField label="X" value={spawn.x} min={box.minX} max={box.maxX} step={0.1} onChange={(x) => set({ ...spawn, x })} />
         <NumberField label="Z" value={spawn.y} min={box.minZ} max={box.maxZ} step={0.1} onChange={(y) => set({ ...spawn, y })} />
+        <NumberField label="Y" value={spawn.h ?? 0} min={0} max={height} step={0.1} onChange={(h) => set(withHeight(spawn, h))} />
       </div>
     </Section>
   );
+}
+
+/** The height as saved: none at all on the floor, so a room that never used it stays as it was. */
+function withHeight(spawn: SpawnPoint, h: number): SpawnPoint {
+  const flat: SpawnPoint = { x: spawn.x, y: spawn.y };
+  return h > 0 ? { ...flat, h } : flat;
 }
 
 /** Picked spots are kept to millimetres so the fields read cleanly. */

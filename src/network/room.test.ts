@@ -356,6 +356,22 @@ describe('room authority over loopback links', () => {
     expect(owner.client.state.subspace.spawn).toEqual({ x: width / 2, y: -depth / 2 });
   });
 
+  it('holds the spawn height for everyone, under the ceiling, and drops it when set back to the floor', async () => {
+    const { authority } = room();
+    const owner = connect(authority, OWNER);
+    const guest = connect(authority, known[1]!);
+    await tick();
+    owner.client.setSpawn({ x: 1, y: 1, h: 2 });
+    await tick();
+    expect(guest.client.state.subspace.spawn).toEqual({ x: 1, y: 1, h: 2 });
+    owner.client.setSpawn({ x: 1, y: 1, h: 99 });
+    await tick();
+    expect(authority.state.subspace.spawn.h).toBe(authority.state.subspace.room.height);
+    owner.client.setSpawn({ x: 1, y: 1, h: 0 });
+    await tick();
+    expect(authority.state.subspace.spawn).toEqual({ x: 1, y: 1 });
+  });
+
   it('asks for a resync on a version gap', async () => {
     const { authority } = room();
     const owner = connect(authority, OWNER);

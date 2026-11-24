@@ -1,5 +1,5 @@
-import type { Vec2, Vec3 } from '../types/character';
-import type { RemovableSurface, RoomDimensions, SubspaceData } from '../types/subspace';
+import type { Vec3 } from '../types/character';
+import type { RemovableSurface, RoomDimensions, SpawnPoint, SubspaceData } from '../types/subspace';
 import { objectFrame, surfacePoint } from './walls';
 import { nearestInside } from './roomShape';
 
@@ -10,7 +10,7 @@ import { nearestInside } from './roomShape';
  */
 export interface RoomScheme {
   room: RoomDimensions;
-  spawn: Vec2;
+  spawn: SpawnPoint;
   removed: RemovableSurface[];
   objects: SchemeObject[];
 }

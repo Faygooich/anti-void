@@ -45,8 +45,12 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   const room = game.session.client.state.subspace.room;
   if (a.type === 'moveMatia') {
     const from = a.relative ? objectFloorPosition(obj, room) : { x: 0, z: 0 };
-    marker = { kind: 'floor', x: from.x + a.x, z: from.z + a.z, label: t('action_moveMatia'), tone: 'matia' };
+    const to = { x: from.x + a.x, y: typeof a.y === 'number' ? Math.max(0, a.y) : 0, z: from.z + a.z };
+    marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_moveMatia'), tone: 'matia' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_moveMatia'), tone: 'matia' };
+    what = 'space';
+    // The height is above the floor as typed, never measured from the object.
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);
+    height = { ...to, set: (y) => props.onChange({ ...a, y: round(Math.max(0, y)) }) };
   } else if (a.type === 'showText') {
     const from = a.relative ? objectWorldPoint(obj, room) : { x: 0, y: 0, z: 0 };
     const to = { x: from.x + (a.x ?? 0), y: from.y + (a.y ?? 0), z: from.z + (a.z ?? 0) };

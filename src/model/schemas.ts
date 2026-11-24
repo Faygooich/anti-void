@@ -103,6 +103,8 @@ const finite = (min: number, max: number) => z.number().min(min).max(max);
 const ex = <T extends z.ZodType<number>>(n: T) => z.union([n, z.string().max(LIMITS.maxSum).includes('{')]);
 const coord = finite(-LIMITS.worldCoord, LIMITS.worldCoord);
 export const vec2 = z.object({ x: coord, y: coord });
+/** A room's spawn point: the floor spot and, optionally, the height they appear at (they fall from there if nothing holds them). */
+export const spawnSchema = vec2.extend({ h: finite(0, 100).optional() });
 /** A room's size and floor plan (see `RoomDimensions`, `model/roomShape.ts`). */
 export const roomDimensionsSchema = z.object({
   width: finite(2, GRID * CELL),
@@ -360,7 +362,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('matiaEmote'), emote: z.string().max(40), activity: z.enum(['', 'build', 'write', 'read', 'type']), seconds: ex(finite(0, 600)), ...addressed }),
   z.object({ type: z.literal('freezePlayer'), seconds: ex(finite(0.1, 60)), ...addressed }),
   z.object({ type: z.literal('lookAt'), ...addressed }),
-  z.object({ type: z.literal('moveMatia'), x: ex(coord), z: ex(coord), relative: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('moveMatia'), x: ex(coord), y: ex(finite(0, 100)).optional(), z: ex(coord), relative: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: ex(finite(0, 1)), ...addressed }),
   z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, size: ex(finite(1, 1000)).optional(), offsetX: ex(finite(-100, 100)).optional(), offsetY: ex(finite(-100, 100)).optional(), caption: z.string().max(LIMITS.maxText).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase()).nullable().optional(), ...addressed }),
   z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: ex(finite(-1e9, 1e9)).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
@@ -831,7 +833,7 @@ export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess(migrateSubst
   achievements: z.array(achievementSchema).max(LIMITS.maxAchievements).optional(),
   windowLook: windowLookSchema.optional(),
   logic: logicSleepSchema.optional(),
-  spawn: vec2,
+  spawn: spawnSchema,
   music: musicSchema.default(defaultMusic),
   // Worlds from before painted surfaces keep their white box.
   surfaces: roomSurfacesSchema.default(defaultSurfaces),

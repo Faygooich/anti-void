@@ -488,7 +488,7 @@ export const en: Record<MessageKey, string> = {
   pickSurfaceHintTouch: 'Tap the surface the object hangs on',
   section_spawn: 'Spawn point',
   setSpawn: 'Set spawn point',
-  spawnHint: 'Where Matias appear when they enter the subspace. A marker shows the spot in the room.',
+  spawnHint: 'Where Matias appear when they enter the subspace. A marker shows the spot in the room. Y is the height they appear at: they then fall to the floor or onto an object.',
   marker_spawn: 'Spawn',
   marker_arrival: 'Arrival',
   marker_seat: 'Seat',

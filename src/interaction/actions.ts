@@ -452,11 +452,13 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [
       { key: 'relative', label: 'field_relativeToObject', kind: 'boolean' },
       { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1 },
+      { key: 'y', label: 'field_y', kind: 'number', min: 0, max: 50, step: 0.1 },
       { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1 },
     ],
     execute: (a, ctx) => {
       const base = a.relative ? objectFloorPosition(ctx.object, ctx.room, ctx.clock) : { x: 0, z: 0 };
-      ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: base.x + a.x, z: base.z + a.z });
+      // The height is above the floor, as typed; she lands from there on the floor or on what stands under her.
+      ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: base.x + a.x, z: base.z + a.z, ...(a.y && a.y > 0 ? { y: a.y } : {}) });
     },
   },
   playSound: {

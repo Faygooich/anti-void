@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AssetId } from '../types/assets';
 import type { HudMode, ToggleMode, VarDef, VarValue } from '../types/interaction';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject, Achievement } from '../types/subspace';
-import type { Vec2 } from '../types/character';
+import type { SpawnPoint } from '../types/subspace';
 import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, roomDimensionsSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 import { windowLookSchema, type WindowLook } from '../model/look';
@@ -34,7 +34,7 @@ export type WorldOp =
   | { op: 'musicSet'; music: SubspaceMusic }
   | { op: 'surfacesSet'; surfaces: RoomSurfaces }
   /** Where Матии appear when they come in: x, y = world x, z. */
-  | { op: 'spawnSet'; spawn: Vec2 }
+  | { op: 'spawnSet'; spawn: SpawnPoint }
   /** `fade`: seconds the change takes on screen for those in the room (0 = at once). */
   | { op: 'ambienceSet'; ambience: RoomAmbience; fade: number };
 
@@ -72,7 +72,7 @@ export type Fx =
   | { kind: 'text'; objectId: string; text: string; seconds: number; at?: { x: number; y: number; z: number } }
   | { kind: 'image'; playerId: string; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number; caption?: string; captionFont?: string; captionColor?: string }
   | { kind: 'sound'; objectId: string; assetId: AssetId | null; volume: number }
-  | { kind: 'teleport'; playerId: string; x: number; z: number }
+  | { kind: 'teleport'; playerId: string; x: number; z: number; y?: number }
   | { kind: 'animOnce'; objectId: string }
   | { kind: 'guestbook'; playerId: string }
   /** A Blinkie sends this player to another subspace ("" = not set up yet); `arrival` null = its spawn point; `menu` = out to the main menu instead. */
@@ -116,7 +116,7 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('image'), playerId: z.string().max(64), assetId: assetIdSchema.nullable(), seconds: z.number().min(0).max(120), size: z.number().min(1).max(1000).optional(), offsetX: z.number().min(-100).max(100).optional(), offsetY: z.number().min(-100).max(100).optional(), caption: z.string().max(500).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional() }),
   z.object({ kind: z.literal('sound'), objectId: z.string().max(64), assetId: assetIdSchema.nullable(), volume: z.number().min(0).max(1) }),
-  z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100) }),
+  z.object({ kind: z.literal('teleport'), playerId: z.string().max(64), x: z.number().min(-100).max(100), z: z.number().min(-100).max(100), y: z.number().min(0).max(100).optional() }),
   z.object({ kind: z.literal('animOnce'), objectId: z.string().max(64) }),
   z.object({ kind: z.literal('guestbook'), playerId: z.string().max(64) }),
   z.object({

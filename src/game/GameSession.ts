@@ -264,8 +264,10 @@ export class GameSession {
       this.engine.scene.add(this.shades.group);
     }
     // Never inside a snocube on arrival: out to the nearest face of the one the spot falls in.
-    const spawn = this.lower ? clearOfSnocubes(this.lower.spawn.x, this.lower.spawn.z) : this.arrivalSpot(arrival);
+    const spawn = this.lower ? { ...clearOfSnocubes(this.lower.spawn.x, this.lower.spawn.z), y: 0 } : this.arrivalSpot(arrival);
     this.player = new LocalPlayer(spawn.x, spawn.z);
+    // A spawn point set up high: they come in there and fall to whatever holds them.
+    this.player.y = spawn.y;
     this.player.voidWall = !IS_PAGES && !this.lower;
     if (this.lower) this.player.reach = LOWERSPACE.world;
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
@@ -279,7 +281,7 @@ export class GameSession {
       this.stores,
       assets,
       () => session.client.selfId,
-      (x, z) => this.teleport(x, z),
+      (x, z, y) => this.teleport(x, z, y),
       (id) => this.objects.playOnce(id),
     );
 
@@ -754,12 +756,14 @@ export class GameSession {
    * Where to appear: near the spawn point, or at a Blinkie's chosen spot — never exactly on it
    * (two Матии never land inside each other) and never outside the room.
    */
-  private arrivalSpot(arrival: { x: number; z: number } | null): { x: number; z: number } {
+  private arrivalSpot(arrival: { x: number; z: number } | null): { x: number; z: number; y: number } {
     const subspace = this.session.client.state.subspace;
     const base = arrival ?? { x: subspace.spawn.x, z: subspace.spawn.y };
     const angle = Math.random() * Math.PI * 2;
     const spread = (arrival ? ARRIVAL_SPREAD : SPAWN_SPREAD) * (0.4 + 0.6 * Math.random());
-    return nearestInside(subspace.room, base.x + Math.cos(angle) * spread, base.z + Math.sin(angle) * spread, MOVEMENT.radius);
+    const p = nearestInside(subspace.room, base.x + Math.cos(angle) * spread, base.z + Math.sin(angle) * spread, MOVEMENT.radius);
+    // The spawn point's height (a Blinkie's chosen spot has none).
+    return { x: p.x, z: p.z, y: arrival ? 0 : Math.min(subspace.spawn.h ?? 0, subspace.room.height) };
   }
 
   /** A Blinkie that leads into the room you're already in: reappear there, camera and all. */
@@ -767,6 +771,8 @@ export class GameSession {
     const p = this.arrivalSpot(arrival);
     this.stopWalking();
     this.player.teleport(p.x, p.z);
+    this.player.y = p.y;
+    this.player.vy = 0;
     this.cameraCtl.jumpTo(p.x, 0, p.z);
     this.detector.unsettle();
   }
@@ -859,9 +865,15 @@ export class GameSession {
   }
 
   /** Moves the local Матия (interaction "move Матия", or tooling). */
-  teleport(x: number, z: number): void {
-    const p = nearestInside(this.session.client.state.subspace.room, x, z, MOVEMENT.radius);
+  teleport(x: number, z: number, y?: number): void {
+    const room = this.session.client.state.subspace.room;
+    const p = nearestInside(room, x, z, MOVEMENT.radius);
     this.player.teleport(p.x, p.z);
+    // Set up high: she comes out there and falls (a move with no height keeps hers).
+    if (y !== undefined) {
+      this.player.y = Math.min(Math.max(0, y), room.height);
+      this.player.vy = 0;
+    }
   }
 
   /** A rule did something to this player's Матия: sat it down, played an emote, froze it, turned the camera. */
