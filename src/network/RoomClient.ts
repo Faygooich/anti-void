@@ -69,6 +69,8 @@ export type LogicLine = LogEntry & { at: number; seq: number };
 
 /** Lines the editor's log keeps; older ones fall off the top. */
 const LOG_KEEP = 200;
+/** Assets HTTP couldn't give are gathered this long, then asked of the room in one request. */
+const LINK_ASK_BATCH_MS = 50;
 
 export interface Hello {
   playerId: string;
@@ -130,6 +132,8 @@ export class RoomClient {
   /** Assets nobody online had; asked for again when someone joins (their owner may be back). */
   private missing = new Set<string>();
   private receiver = new AssetReceiver((id) => this.pending.has(id));
+  private linkAsks = new Set<string>();
+  private linkAskTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private closedByUs = false;
   /** When the pending RESYNC was sent (null: none pending) — one snapshot request at a time. */
@@ -579,8 +583,35 @@ export class RoomClient {
       want.push(id);
     }
     if (!want.length) return;
-    this.send({ type: 'ASSET_REQUEST', ids: want });
     this.events.emit('assets', { pending: this.pending.size });
+    // From the server over HTTP first: a big file on the room's link holds back every PONG and
+    // move behind it, and on a slow line that looks like a dead link and ends in a reconnect loop.
+    // What HTTP doesn't have (an upload still on its way, the P2P edition) comes over the link.
+    const download = this.assets.download?.bind(this.assets);
+    if (!download) return this.send({ type: 'ASSET_REQUEST', ids: want });
+    for (const id of want) {
+      void download(id)
+        .catch(() => false)
+        .then((ok) => {
+          if (!this.pending.has(id)) return;
+          if (!ok) return this.askOverLink(id);
+          this.pending.delete(id);
+          this.receiver.drop(id);
+          this.missing.delete(id);
+          this.events.emit('assets', { pending: this.pending.size });
+        });
+    }
+  }
+
+  /** Assets HTTP couldn't give, asked of the room together (it takes only so many requests a second). */
+  private askOverLink(id: string): void {
+    this.linkAsks.add(id);
+    this.linkAskTimer ??= setTimeout(() => {
+      this.linkAskTimer = null;
+      const ids = [...this.linkAsks].filter((a) => this.pending.has(a));
+      this.linkAsks.clear();
+      if (ids.length) this.send({ type: 'ASSET_REQUEST', ids });
+    }, LINK_ASK_BATCH_MS);
   }
 
   private async upload(id: string): Promise<void> {

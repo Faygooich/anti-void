@@ -113,6 +113,48 @@ function connect(authority: RoomAuthority, member: RoomMember | null, opts: { se
 }
 
 describe('room authority over loopback links', () => {
+  it('takes room files over HTTP first and asks the room only for what HTTP had not', async () => {
+    const http = new Uint8Array(30_000).map((_, i) => i % 199);
+    const linkOnly = new Uint8Array(30_000).map((_, i) => i % 197);
+    const [httpId, linkId] = await Promise.all([sha256Hex(http), sha256Hex(linkOnly)]);
+    const subspace = createEmptySubspace('test');
+    for (const [name, id] of [['http', httpId], ['link', linkId]] as const) {
+      const obj = createSpatialObject(name, 0, 0);
+      obj.sprite.assetId = id;
+      subspace.objects.push(obj);
+    }
+    const { authority, assets: roomAssets } = room(defaultAccess(OWNER.id), {}, { subspace });
+    await roomAssets.put(httpId, 'image/png', http);
+    await roomAssets.put(linkId, 'image/png', linkOnly);
+    // The browser's store: the server's HTTP gives one file, the other one isn't there yet.
+    class HttpAssets extends MemoryAssets {
+      async download(id: string) {
+        if (id !== httpId) return false;
+        await this.put(id, 'image/png', http);
+        return true;
+      }
+    }
+    const mine = new HttpAssets();
+    const [a, c] = createLoopbackPair();
+    authority.addPeer(a, known[1]!);
+    const asked: string[] = [];
+    const send = c.send.bind(c);
+    c.send = (d) => {
+      if (typeof d === 'string' && d.includes('"ASSET_REQUEST"')) asked.push(...(JSON.parse(d) as { ids: string[] }).ids);
+      send(d);
+    };
+    const client = new RoomClient(c, mine, { playerId: 'x', token: null, room: 'test_room', password: null, character: createDefaultCharacter('guest') }, createEmptySubspace('x'));
+    const pending: number[] = [];
+    client.events.on('assets', ({ pending: n }) => pending.push(n));
+    client.join();
+    await vi.waitFor(async () => expect(await mine.has(linkId)).toBe(true), { timeout: 3000 });
+
+    expect(asked).toEqual([linkId]);
+    expect(await mine.has(httpId)).toBe(true);
+    expect(pending.at(-1)).toBe(0);
+    client.close();
+  });
+
   it('syncs objects, relays characters and moves assets in chunks with checksums', async () => {
     const { authority, assets: roomAssets } = room();
     const owner = connect(authority, OWNER);

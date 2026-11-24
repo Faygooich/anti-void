@@ -102,6 +102,11 @@ export class AssetStore implements AssetRepository {
     await Promise.all([...new Set(ids)].map((id) => this.ensureOne(id)));
   }
 
+  /** One asset from `remote` into the cache; false without a remote or when it isn't there. */
+  download(id: string): Promise<boolean> {
+    return this.remoteFetch ? this.ensureOne(id) : Promise.resolve(false);
+  }
+
   private ensureOne(id: string): Promise<boolean> {
     const running = this.fetching.get(id);
     if (running) return running;
