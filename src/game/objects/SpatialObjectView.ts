@@ -66,6 +66,30 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     setShadowBias(this.mesh.material, fixed ? SURFACE_BIAS : Math.max(SURFACE_BIAS, w * 0.5));
   }
 
+  /**
+   * The object as it stands on screen this frame, while that is not yet where its data puts it: a
+   * rule's glide (moving, turning, tipping, growing), the springs settling after a move, a walk.
+   * Its solids follow this, so a Матия is pushed along smoothly instead of being thrown out at
+   * once from where the object will only end up. Null when the picture is where the data says.
+   */
+  shownNow(): SpatialObject | null {
+    const o = this.object;
+    const s = this.shown;
+    const x = this.px.value, y = this.py.value, z = this.pz.value;
+    const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+    if (near(x, o.position.x) && near(y, o.position.y) && near(z, o.position.z) && near(s.rotation, o.rotation) && near(s.scale, o.scale) && near(s.tx, o.tilt.x) && near(s.tz, o.tilt.z)) return null;
+    // A collider turned on its own by a rule keeps that turn; one that follows the picture follows it as shown.
+    const follows = o.collision.yaw === undefined || o.collision.yaw === o.rotation;
+    return {
+      ...o,
+      position: { ...o.position, x, y, z },
+      rotation: s.rotation,
+      scale: s.scale,
+      tilt: { x: s.tx, z: s.tz },
+      collision: follows && o.collision.yaw !== undefined ? { ...o.collision, yaw: s.rotation } : o.collision,
+    };
+  }
+
   protected frameUpdate(dt: number, camera: THREE.Camera): void {
     const o = this.object;
     // On a walk: where the walk is now, by the authority's clock (the same on every screen).

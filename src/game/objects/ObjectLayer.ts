@@ -1,15 +1,23 @@
 import * as THREE from 'three';
 import type { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { WorldOp } from '../../core/ops';
-import type { SpatialObject, SubspaceObject, SurfaceId } from '../../types/subspace';
+import type { SubspaceObject, SurfaceId } from '../../types/subspace';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
-import type { Aabb } from '../room/collision';
+import type { Aabb, Footprint } from '../room/collision';
 import { NpcObjectView } from './NpcObjectView';
 import { SpatialObjectView } from './SpatialObjectView';
 import { WallObjectView } from './WallObjectView';
 
 type AnyView = WallObjectView | SpatialObjectView | NpcObjectView;
+
+const sameBox = (a: Aabb, b: Aabb) => a.minX === b.minX && a.maxX === b.maxX && a.minZ === b.minZ && a.maxZ === b.maxZ;
+
+/** A solid's footprint as a (turned) box; a plain box is one turned by nothing. */
+function footprint(b: Aabb): Footprint | undefined {
+  if (b.shape) return b.shape;
+  return { kind: 'obb', cx: (b.minX + b.maxX) / 2, cz: (b.minZ + b.maxZ) / 2, hx: (b.maxX - b.minX) / 2, hz: (b.maxZ - b.minZ) / 2, cos: 1, sin: 0 };
+}
 
 /** Whether two objects lie on the same surface close enough that their sprites might overlap. */
 function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
@@ -251,18 +259,36 @@ export class ObjectLayer {
       this.colliderCache = { objects, boxes: out };
       boxes = out;
     }
-    // An object a rule is turning: its solids follow the turn as the picture shows it, frame by frame.
+    // An object on its way (a rule's glide, a turn, a spring settling, a walk): its solids follow the
+    // picture frame by frame, not jump ahead to where it will end up.
     let turning: Map<string, Aabb[]> | null = null;
     for (const v of this.views.values()) {
-      const shown = v instanceof SpatialObjectView ? v.turningNow() : null;
+      const shown = v instanceof SpatialObjectView ? v.shownNow() : null;
       if (shown === null) continue;
-      const o = v.data as SpatialObject;
-      const turned = o.collision.yaw === undefined || o.collision.yaw === o.rotation;
-      (turning ??= new Map()).set(o.id, objectColliders({ ...o, rotation: shown, collision: turned ? { ...o.collision, ...(o.collision.yaw === undefined ? {} : { yaw: shown }) } : o.collision }));
+      (turning ??= new Map()).set(shown.id, this.withWas(shown.id, objectColliders(shown), boxes));
     }
+    // Stopped ones forget where they were.
+    for (const id of this.moving.keys()) if (!turning?.has(id)) this.moving.delete(id);
     if (!turning) return boxes;
     const t = turning;
     return [...boxes.filter((b) => !t.has(b.id!)), ...[...t.values()].flat()];
+  }
+
+  /** Solids of objects on their way: as they stand now and as they stood the frame before. */
+  private readonly moving = new Map<string, { now: Aabb[]; before: Aabb[] }>();
+
+  /**
+   * Gives each solid of a moving object its footprint from the frame before (asked several times
+   * in one frame, the pose stays the same and so does the "before"). The first frame of a move
+   * starts from where the object stood still.
+   */
+  private withWas(id: string, now: Aabb[], still: readonly Aabb[]): Aabb[] {
+    const seen = this.moving.get(id);
+    const same = seen && seen.now.length === now.length && seen.now.every((b, i) => sameBox(b, now[i]!));
+    const before = same ? seen.before : (seen?.now ?? still.filter((b) => b.id === id));
+    this.moving.set(id, { now, before });
+    if (before.length !== now.length) return now;
+    return now.map((b, i) => ({ ...b, was: footprint(before[i]!) }));
   }
 
   /** The middle of an object's picture in world space (where a lamp shines from). */

@@ -186,9 +186,11 @@ export class LocalPlayer {
       if (kept) moved = { ...moved, x: kept.x, z: kept.z };
     }
     // Slide along what stopped her: she keeps the speed she really made, so a diagonal wall does not stall her.
+    // Only ever less of her own speed, never more: an object gliding or turning into her moves her by
+    // where it is, it does not fling her (a push taken as her own speed ran her on ahead of it).
     if (dt > 0 && !jumped) {
-      if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = (moved.x - this.x) / dt;
-      if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = (moved.z - this.z) / dt;
+      if (Math.abs(moved.x - (this.x + this.vx * dt)) > 1e-4) this.vx = keptSpeed(this.vx, (moved.x - this.x) / dt);
+      if (Math.abs(moved.z - (this.z + this.vz * dt)) > 1e-4) this.vz = keptSpeed(this.vz, (moved.z - this.z) / dt);
     }
     this.x = moved.x;
     this.z = moved.z;
@@ -365,6 +367,9 @@ const FLY_SPEED = 3;
 /** On the Moon a jump floats: much weaker gravity, a slightly stronger push. */
 const MOON_GRAVITY = 0.25;
 const MOON_JUMP = 1.15;
+
+/** The speed she keeps along one axis after a collision: what she really made, but no more than her own and never backwards. */
+const keptSpeed = (own: number, made: number) => (own > 0 ? Math.max(0, Math.min(own, made)) : own < 0 ? Math.min(0, Math.max(own, made)) : 0);
 
 
 /** Centimetre precision is plenty and keeps movement messages small. */

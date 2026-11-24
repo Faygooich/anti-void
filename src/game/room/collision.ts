@@ -25,6 +25,19 @@ export interface Aabb {
   maxY?: number;
   id?: string;
   shape?: Footprint;
+  /**
+   * While the solid is moving (a rule's glide, a turn): its footprint a frame ago. A body it runs
+   * into is pushed out on the side it was on then, never through to the other side, however far the
+   * solid went in one long frame.
+   */
+  was?: Footprint;
+}
+
+/** A point in a box footprint's own axes (x along (cos, -sin), as the objects are turned). */
+function toLocal(f: { cx: number; cz: number; cos: number; sin: number }, x: number, z: number): { lx: number; lz: number } {
+  const dx = x - f.cx;
+  const dz = z - f.cz;
+  return { lx: dx * f.cos - dz * f.sin, lz: dx * f.sin + dz * f.cos };
 }
 
 /** Tops lower than this above the feet are simply stepped onto (rugs, low steps, curbs). */
@@ -73,16 +86,31 @@ function overlap(b: Aabb, x: number, z: number, r: number): Push | null {
   const hz = s ? s.hz : (b.maxZ - b.minZ) / 2;
   const cos = s ? s.cos : 1;
   const sin = s ? s.sin : 0;
-  const dx = x - cx;
-  const dz = z - cz;
-  const lx = dx * cos - dz * sin;
-  const lz = dx * sin + dz * cos;
+  const { lx, lz } = toLocal({ cx, cz, cos, sin }, x, z);
   const ex = lx - Math.min(hx, Math.max(-hx, lx));
   const ez = lz - Math.min(hz, Math.max(-hz, lz));
   const d = Math.hypot(ex, ez);
   let nlx: number;
   let nlz: number;
   let depth: number;
+  // A moving solid: out on the side the body was on a frame ago, when the centre got in or past it.
+  const was = b.was?.kind === 'obb' ? b.was : null;
+  if (was && d < r) {
+    const p = toLocal(was, x, z);
+    const ox = Math.abs(p.lx) - was.hx;
+    const oz = Math.abs(p.lz) - was.hz;
+    if (ox > 0 || oz > 0) {
+      const alongX = ox >= oz;
+      const side = (alongX ? Math.sign(p.lx) : Math.sign(p.lz)) || 1;
+      const l = alongX ? lx : lz;
+      if (d === 0 || Math.sign(l) !== side) {
+        nlx = alongX ? side : 0;
+        nlz = alongX ? 0 : side;
+        depth = (alongX ? hx : hz) - side * l + r;
+        return { nx: nlx * cos + nlz * sin, nz: -nlx * sin + nlz * cos, depth };
+      }
+    }
+  }
   if (d > 0) {
     if (d >= r) return null;
     nlx = ex / d;

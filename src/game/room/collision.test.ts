@@ -27,6 +27,17 @@ describe('collision resolution', () => {
     expect(q.z).toBeGreaterThan(2);
   });
 
+  it('a moving solid pushes the body out on the side it was on, not through itself', () => {
+    // A thin plank swept in one long frame from z=-0.5 to z=0.1: the body at z=0 is now past its middle.
+    const was = { kind: 'obb' as const, cx: 0, cz: -0.5, hx: 2, hz: 0.15, cos: 1, sin: 0 };
+    const plank = { ...box(-2, 2, -0.05, 0.25), was };
+    const p = moveWithCollision(0, 0, 0, 0, R, room, [plank], body);
+    expect(p.z).toBeGreaterThan(0.25 + R - 1e-3);
+    // Without where it was: out by the nearest face, back through the plank.
+    const q = moveWithCollision(0, 0, 0, 0, R, room, [box(-2, 2, -0.05, 0.25)], body);
+    expect(q.z).toBeLessThan(-0.05);
+  });
+
   it('does not catch on the seam of two boxes sharing an edge', () => {
     const boxes = [box(1, 2, -3, 0, 'a'), box(1, 2, 0, 3, 'b')];
     const p = walk(0, -2.5, 0, 3, boxes, 2.5);
