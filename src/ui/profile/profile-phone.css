@@ -354,6 +354,18 @@
     }
   }
 
+  /* ── «Достижения»: one card in a row, as wide as on a computer, so its text does not wrap into a tall column ── */
+  html .pf-ach-list {
+    grid-template-columns: minmax(0, 350px);
+  }
+  .pf-ach .ach-card {
+    align-items: center;
+  }
+  .pf-ach .ach-card-text {
+    flex: 1 1 auto;
+    overflow-wrap: anywhere;
+  }
+
   /* ── stickers: the handle that turns one is big enough to catch ── */
   .pf-sticker-turn {
     width: 28px;
