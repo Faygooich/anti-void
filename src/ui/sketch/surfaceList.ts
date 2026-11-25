@@ -23,6 +23,8 @@ export const SURFACES = [
   '.sub-card',
   '.subs-phone-bar',
   '.subs-search',
+  '.chat-plate',
+  '.chat-field',
   '.profile-card',
   '.part-pill',
   '.rule',
@@ -45,4 +47,7 @@ export const SURFACES = [
   '.toggle .track',
   '.toggle .knob',
   '.dd-sketch',
+  '.stack-card',
+  '.stack-sheet',
+  '.stack-open',
 ].join(',');

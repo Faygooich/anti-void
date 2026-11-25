@@ -545,6 +545,7 @@ export const ru = {
   editorGrid_show: 'Показывать сетку',
   editorGrid_step: 'Шаг сетки',
   editorGrid_cell: '6 (клетка)',
+  editorGrid_walls: 'Сетка на стенах',
   editorGrid_snap: 'Притягивать к сетке',
   editorGrid_hint: 'Клавиша {key}. Притяжка работает, пока сетка видна. С Ctrl объект идёт шагом 0.1.',
   editorColors_panel: 'Панель редактора',

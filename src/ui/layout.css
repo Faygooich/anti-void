@@ -3097,10 +3097,14 @@ button.matia-chip {
   /* The more contrast a player asked for, the less the chat fades. */
   opacity: calc(0.35 + 0.65 * var(--chat-contrast, 0));
 }
+.chat-plate {
+  position: relative;
+  border-radius: 16px;
+}
 .chat-log {
   max-height: 180px;
   padding: 8px 10px;
-  border-radius: var(--radius-sm);
+  border-radius: 16px;
   background: rgba(calc(44 - 26 * var(--chat-contrast, 0)), calc(42 - 25 * var(--chat-contrast, 0)), calc(39 - 23 * var(--chat-contrast, 0)), calc(0.34 + 0.56 * var(--chat-contrast, 0)));
   color: #fff;
   display: flex;
@@ -3151,8 +3155,23 @@ button.matia-chip {
   opacity: calc(0.72 + 0.23 * var(--chat-contrast, 0));
   font-style: italic;
 }
+.chat-field {
+  display: flex;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--surface-solid);
+}
 .chat-input {
-  background: rgba(255, 255, 255, 0.94);
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  padding: 6px 0;
+  color: inherit;
 }
 .chat-open {
   align-self: flex-start;

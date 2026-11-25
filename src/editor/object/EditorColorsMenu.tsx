@@ -73,6 +73,7 @@ export function EditorColorsMenu(props: { onClose(): void }) {
               options={GRID_STEPS.map((s) => ({ value: String(s), label: s === 6 ? t('editorGrid_cell') : String(s) }))}
             />
           </div>
+          <Toggle label={t('editorGrid_walls')} checked={grid.walls} onChange={(walls) => setEditorGrid({ walls })} />
           <Toggle label={t('editorGrid_snap')} checked={grid.snap} onChange={(snap) => setEditorGrid({ snap })} />
           <span className="tiny muted">{t('editorGrid_hint', { key: gridKey })}</span>
         </div>

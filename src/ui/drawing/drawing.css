@@ -371,6 +371,23 @@
   line-height: 18px;
   text-align: center;
 }
+.editor-chat {
+  position: fixed;
+  left: 50%;
+  transition: left 320ms var(--ease-soft);
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 20;
+}
+/* In the game's editor the panel opens upwards from the button. */
+.editor-chat .card.draw-chat-panel {
+  top: auto;
+  bottom: calc(100% + 8px);
+  /* Centred over the button, not hanging from its left edge. */
+  left: 50%;
+  /* Not a transform: the panel's float-in animation owns that. */
+  margin-left: calc(min(360px, 100vw - 24px) / -2);
+}
 .card.draw-chat-panel {
   position: absolute;
   top: calc(100% + 8px);
@@ -384,6 +401,7 @@
   background: var(--surface-solid);
 }
 .draw-chat-log {
+  padding: 6px 12px;
   max-height: 220px;
   display: flex;
   flex-direction: column;

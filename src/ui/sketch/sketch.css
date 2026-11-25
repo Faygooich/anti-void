@@ -778,10 +778,23 @@ html.sketchy {
 }
 
 /* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */
+/* The plate round the log is drawn by hand (surfaces.ts); the log itself is bare. */
+.sketchy .chat-plate {
+  --sk-r: 16px;
+  --sk-fill: #fff;
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .chat-field {
+  --sk-r: 16px;
+  --sk-fill: #fff;
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .chat-field:focus-within {
+  --sk-stroke: var(--ink);
+}
 .sketchy .chat-log {
-  background: #fff;
-  border: 1px solid var(--line-strong);
-  border-radius: 20px;
+  background: transparent;
+  border: 0;
   /* The drawn scrollbar stands in the right padding: lines stop before it. */
   padding-right: 18px;
   color: var(--ink);
@@ -791,9 +804,6 @@ html.sketchy {
 }
 .sketchy .chat-system {
   color: var(--muted);
-}
-.sketchy .chat-input {
-  background: #fff;
 }
 .sketchy .chat-open {
   background: transparent;

@@ -7,6 +7,7 @@ import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { isActionKey, keybinds, primaryLabel } from '../../../game/input/keybinds';
 import { touchUI } from '../../../game/input/touch';
+import { Icon } from '../../icons';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
 import { chatContrast } from '../../chatContrast';
@@ -81,10 +82,14 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   };
 
   /** The admin's notes name a mode by its name, and a command by its line from /help. */
-  const systemWho = (l: ChatLine) => (l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.system === 'staffMuted' ? leftText(Number(l.title) - Date.now(), t) : l.text);
+  const systemWho = (l: ChatLine) =>
+    l.system === 'adminOn' || l.system === 'adminOff' ? t(`adminMode_${l.text}` as MessageKey) : l.system === 'staffMuted' ? leftText(Number(l.title) - Date.now(), t) : l.text;
   const adminHelp = (l: ChatLine) =>
     l.system === 'adminHelp' || l.system === 'adminUsage'
-      ? t(`adminHelp_${l.text}` as MessageKey, { up: primaryLabel('jump', lang, binds) ?? '-', down: primaryLabel('flyDown', lang, binds) ?? '-' })
+      ? t(`adminHelp_${l.text}` as MessageKey, {
+          up: primaryLabel('jump', lang, binds) ?? '-',
+          down: primaryLabel('flyDown', lang, binds) ?? '-',
+        })
       : '';
 
   const render = (l: ChatLine) => {
@@ -92,7 +97,12 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
       if (hideTracks && l.system === 'music') return null;
       return (
         <div key={l.id} className="chat-line chat-system">
-          {t(`chatSystem_${l.system}` as MessageKey, { who: systemWho(l), track: l.text, desc: adminHelp(l), title: l.title ?? '' })}
+          {t(`chatSystem_${l.system}` as MessageKey, {
+            who: systemWho(l),
+            track: l.text,
+            desc: adminHelp(l),
+            title: l.title ?? '',
+          })}
         </div>
       );
     }
@@ -104,12 +114,25 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
             {l.name}:
           </button>
         ) : (
-          <strong className="matia-name" title={l.username ? `@${l.username}` : undefined}>{l.name}:</strong>
+          <strong className="matia-name" title={l.username ? `@${l.username}` : undefined}>
+            {l.name}:
+          </strong>
         )}{' '}
         <MentionText text={l.text} />
         {/* A complaint goes to the staff, so only with an account on a server, and not about your own words. */}
         {!IS_PAGES && backend && l.username && l.authorId !== backend.account.id && (
-          <ReportFlag className="chat-flag" ask={{ ref: { kind: 'chat', authorId: l.authorId, text: l.text.slice(0, 400), room: roomId || null }, name: l.username }} />
+          <ReportFlag
+            className="chat-flag"
+            ask={{
+              ref: {
+                kind: 'chat',
+                authorId: l.authorId,
+                text: l.text.slice(0, 400),
+                room: roomId || null,
+              },
+              name: l.username,
+            }}
+          />
         )}
       </div>
     );
@@ -117,30 +140,38 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
 
   return (
     <div className="chat" data-quiet={quiet && !open} style={{ ['--chat-contrast' as string]: String(contrast) }} onMouseEnter={() => setQuiet(false)} onPointerDown={() => setQuiet(false)}>
-      <div className="chat-log scroll" ref={log}>
-        {lines.length === 0 ? <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div> : lines.map(render)}
+      <div className="chat-plate">
+        <div className="chat-log scroll" ref={log}>
+          {lines.length === 0 ? (
+            <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div>
+          ) : (
+            lines.map(render)
+          )}
+        </div>
       </div>
       {open ? (
-        <input
-          ref={input}
-          className="input chat-input"
-          value={text}
-          maxLength={LIMITS.maxChat}
-          placeholder={t('chatPlaceholder')}
-          aria-label={t('chatPlaceholder')}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => !text && setOpen(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') send();
-            if (e.key === 'Escape') close();
-            e.stopPropagation();
-          }}
-        />
+        <label className="chat-field">
+          <input
+            ref={input}
+            className="chat-input"
+            value={text}
+            maxLength={LIMITS.maxChat}
+            placeholder={t('chatPlaceholder')}
+            aria-label={t('chatPlaceholder')}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={() => !text && setOpen(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') send();
+              if (e.key === 'Escape') close();
+              e.stopPropagation();
+            }}
+          />
+        </label>
       ) : (
         props.enabled && (
           // On a phone there is no key to show, so the word alone needs a plate to read as a button.
-          <button type="button" className={touch ? 'chat-open chip' : 'chat-open tiny'} onClick={() => setOpen(true)}>
-            {chatKey && <span className="kbd">{chatKey}</span>} {t('chatOpen')}
+          <button type="button" className={touch ? 'chat-open chip' : 'chat-open tiny'} title={chatKey ? `${t('chatOpen')} (${chatKey})` : undefined} onClick={() => setOpen(true)}>
+            <Icon name="chat" /> {t('chatOpen')}
           </button>
         )
       )}

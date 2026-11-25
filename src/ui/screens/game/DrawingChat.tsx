@@ -60,25 +60,54 @@ export function DrawingChat(props: { game: GameSession }) {
           <div className="draw-chat-log scroll" ref={log}>
             {shown.length ? shown.slice(-40).map(line) : <div className="chat-line chat-system">{t('drawChatQuiet')}</div>}
           </div>
-          <input
-            ref={input}
-            className="input"
-            value={text}
-            maxLength={LIMITS.maxChat}
-            placeholder={t('chatPlaceholder')}
-            aria-label={t('chatPlaceholder')}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') send();
-              if (e.key === 'Escape') {
-                // Closes the chat, not the drawing or the book.
-                e.stopPropagation();
-                setOpen(false);
-              }
-            }}
-          />
+          <label className="chat-field">
+            <input
+              ref={input}
+              className="chat-input"
+              value={text}
+              maxLength={LIMITS.maxChat}
+              placeholder={t('chatPlaceholder')}
+              aria-label={t('chatPlaceholder')}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') send();
+                if (e.key === 'Escape') {
+                  // Closes the chat, not the drawing or the book.
+                  e.stopPropagation();
+                  setOpen(false);
+                }
+              }}
+            />
+          </label>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The chat button of the game's editor, centred between the left edge and the editor's panel, or
+ * between the logic window and the panel while that is open. It slides there as they come and go.
+ */
+export function EditorChat(props: { game: GameSession }) {
+  const [x, setX] = useState<number | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const panel = document.querySelector('.object-panel');
+      const logic = document.querySelector('.logic-window');
+      const right = panel ? panel.getBoundingClientRect().left : window.innerWidth;
+      const left = logic ? logic.getBoundingClientRect().right : 0;
+      const next = Math.round((left + right) / 2);
+      setX((old) => (old === next ? old : next));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div className="editor-chat" style={x === null ? { visibility: 'hidden' } : { left: x }}>
+      <DrawingChat game={props.game} />
     </div>
   );
 }

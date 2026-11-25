@@ -8,7 +8,7 @@ import { CAMERA, FIRST_PERSON } from '../config/render';
 import { allowedCharacter, resolveProfile } from '../model/profiles';
 import { REDRAW } from '../config/character';
 import { normalizeHandle } from '../model/handle';
-import { groupAnchor, groupOf, groupsOf } from '../model/groups';
+import { groupOf, groupsOf } from '../model/groups';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { objectFrame, surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import { ADAPT_MARGIN, inShape, nearestInside, nearestPart, shapeOf } from '../model/roomShape';
@@ -837,16 +837,11 @@ export class GameSession {
     this.gridCursor = t > 0 && inShape(this.roomView.dimensions, x, z) ? { x, z } : null;
   }
 
-  /** The grid this frame: in the editor while shown, with a patch at the selected object's height. */
+  /** The grid this frame: in the editor while shown. */
   private updateGrid(): void {
-    const editor = this.stores.editor.get();
-    const shown = editor.active && editorGrid.get().shown;
-    let height: { x: number; y: number; z: number } | null = null;
-    if (shown && editor.selectedId) {
-      const obj = this.session.client.state.getObject(editor.selectedId);
-      if (obj && !obj.unbounded) height = groupAnchor([obj], this.roomView.dimensions);
-    }
-    this.grid.update(shown, height, shown ? this.gridCursor : null);
+    const shown = this.stores.editor.get().active && editorGrid.get().shown;
+    const view = this.roomView;
+    this.grid.update(shown, shown ? this.gridCursor : null, (side, index) => !view.isRemoved(side) && view.opacityOf(side, index) > 0.5);
   }
 
   /**

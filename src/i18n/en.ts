@@ -530,6 +530,7 @@ export const en: Record<MessageKey, string> = {
   editorGrid_show: 'Show the grid',
   editorGrid_step: 'Grid step',
   editorGrid_cell: '6 (a cell)',
+  editorGrid_walls: 'Grid on the walls',
   editorGrid_snap: 'Snap to the grid',
   editorGrid_hint: 'Key {key}. Snapping works while the grid is shown. With Ctrl the object moves in 0.1 steps.',
   editorColors_panel: 'Editor panel',

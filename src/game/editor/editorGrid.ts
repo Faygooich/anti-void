@@ -10,12 +10,14 @@ export interface EditorGrid {
   step: number;
   /** Moving with the tool and picking a spot land on the grid's lines. */
   snap: boolean;
+  /** The same lines on the walls. */
+  walls: boolean;
 }
 
 /** The steps offered: half a metre, one, two, and a whole room cell (6 m). */
 export const GRID_STEPS = [0.5, 1, 2, 6] as const;
 
-export const DEFAULT_EDITOR_GRID: EditorGrid = { shown: false, step: 1, snap: false };
+export const DEFAULT_EDITOR_GRID: EditorGrid = { shown: false, step: 1, snap: false, walls: true };
 
 const KEY = 'anti-void.editorGrid';
 
@@ -26,6 +28,7 @@ function load(): EditorGrid {
       shown: typeof saved.shown === 'boolean' ? saved.shown : DEFAULT_EDITOR_GRID.shown,
       step: (GRID_STEPS as readonly number[]).includes(saved.step as number) ? (saved.step as number) : DEFAULT_EDITOR_GRID.step,
       snap: typeof saved.snap === 'boolean' ? saved.snap : DEFAULT_EDITOR_GRID.snap,
+      walls: typeof saved.walls === 'boolean' ? saved.walls : DEFAULT_EDITOR_GRID.walls,
     };
   } catch {
     return { ...DEFAULT_EDITOR_GRID };

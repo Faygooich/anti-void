@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { shapeOf, type Rect } from '../../model/roomShape';
+import { WALL_IDS, type WallId } from '../../types/subspace';
 import type { RoomDimensions } from '../../types/subspace';
 import { editorColors } from './editorColors';
 import { editorGrid, snapToStep } from './editorGrid';
@@ -7,8 +8,11 @@ import { labelTexture } from './CoordMarkers';
 
 /** Every fifth line (and the room's axes through 0) is drawn stronger. */
 const MAJOR = 5;
-/** The grid at an object's height reaches this many steps round it, not the whole room. */
-const AROUND = 4;
+/** Dashes: drawn length and gap, metres. */
+const DASH = 0.18;
+const GAP = 0.12;
+/** Wall lines stand this far off the wall, into the room. */
+const WALL_LIFT = 0.012;
 /** Lifted off the floor just enough not to flicker with its picture. */
 const LIFT = 0.012;
 const LABEL_H = 0.26;
@@ -55,6 +59,34 @@ export function gridSegments(room: RoomDimensions, step: number, area?: Rect): {
   return { minor, major };
 }
 
+/** The wall grid as x0 y0 z0 x1 y1 z1: upright lines every `step` along each wall part and level ones every `step` up. */
+export function wallSegments(room: RoomDimensions, step: number): { side: WallId; index: number; minor: number[][]; major: number[][] }[] {
+  const shape = shapeOf(room);
+  const out: { side: WallId; index: number; minor: number[][]; major: number[][] }[] = [];
+  const isMajor = (k: number) => k === 0 || k % MAJOR === 0;
+  for (const side of WALL_IDS) {
+    // Which way is into the room from this side.
+    const d = side === 'north' || side === 'west' ? WALL_LIFT : -WALL_LIFT;
+    const alongZ = side === 'east' || side === 'west';
+    for (const p of shape.parts[side]) {
+      const minor: number[][] = [];
+      const major: number[][] = [];
+      const at = p.line + d;
+      const pt = (a: number, y: number) => (alongZ ? [at, y, a] : [a, y, at]);
+      for (let k = Math.ceil(p.from / step - 1e-6); k * step <= p.to + 1e-6; k++) {
+        const a = k * step;
+        (isMajor(k) ? major : minor).push([...pt(a, 0), ...pt(a, room.height)]);
+      }
+      for (let k = 0; k * step <= room.height + 1e-6; k++) {
+        const y = k * step;
+        (isMajor(k) ? major : minor).push([...pt(p.from, y), ...pt(p.to, y)]);
+      }
+      out.push({ side, index: p.index, minor, major });
+    }
+  }
+  return out;
+}
+
 /** «x 2.4  z -1.3», the way the editor's fields write them. */
 export function cursorText(x: number, z: number): string {
   const f = (v: number) => {
@@ -64,28 +96,32 @@ export function cursorText(x: number, z: number): string {
   return `x ${f(x)}  z ${f(z)}`;
 }
 
-function lines(segs: Seg[], y: number, mat: THREE.LineBasicMaterial): THREE.LineSegments {
+function dashed(segs: number[][], mat: THREE.LineDashedMaterial): THREE.LineSegments {
   const pos = new Float32Array(segs.length * 6);
-  segs.forEach(([x0, z0, x1, z1], i) => pos.set([x0, y, z0, x1, y, z1], i * 6));
+  segs.forEach((sg, i) => pos.set(sg, i * 6));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  return new THREE.LineSegments(geo, mat);
+  const l = new THREE.LineSegments(geo, mat);
+  l.computeLineDistances();
+  return l;
 }
 
+const onFloor = (segs: Seg[], y: number): number[][] => segs.map(([x0, z0, x1, z1]) => [x0, y, z0, x1, y, z1]);
+
 /**
- * The editor's coordinate grid in the room: lines on the floor, a smaller patch of them at the
- * height of the selected object, and under the cursor a dot with its x and z.
+ * The editor's coordinate grid in the room: dashed lines on the floor, on the walls too when asked,
+ * and under the cursor a dot with its x and z.
  */
 export class GridLayer {
   readonly group = new THREE.Group();
   private floor = new THREE.Group();
-  private high = new THREE.Group();
+  private walls = new THREE.Group();
+  private wallParts: { side: WallId; index: number; group: THREE.Group }[] = [];
   private cursor = new THREE.Group();
   private room: RoomDimensions;
   private builtKey = '';
-  private highKey = '';
   private cursorKey = '';
-  private mats: THREE.LineBasicMaterial[] = [];
+  private mats: THREE.LineDashedMaterial[] = [];
   private dotMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   private dot = new THREE.Mesh(new THREE.RingGeometry(0.035, 0.09, 24), this.dotMat);
   private label: THREE.Sprite | null = null;
@@ -94,7 +130,7 @@ export class GridLayer {
   constructor(room: RoomDimensions) {
     this.room = room;
     this.group.visible = false;
-    this.group.add(this.floor, this.high, this.cursor);
+    this.group.add(this.floor, this.walls, this.cursor);
     this.dot.rotation.x = -Math.PI / 2;
     this.cursor.add(this.dot);
     this.cursor.visible = false;
@@ -102,7 +138,6 @@ export class GridLayer {
     this.dot.renderOrder = 1001;
     const redraw = () => {
       this.builtKey = '';
-      this.highKey = '';
       this.cursorKey = '';
     };
     this.offs.push(editorColors.subscribe(redraw), editorGrid.subscribe(redraw));
@@ -111,7 +146,6 @@ export class GridLayer {
   setRoom(room: RoomDimensions): void {
     this.room = room;
     this.builtKey = '';
-    this.highKey = '';
   }
 
   private color(): number {
@@ -125,49 +159,47 @@ export class GridLayer {
     }
   }
 
-  private material(opacity: number, depthTest: boolean): THREE.LineBasicMaterial {
-    const m = new THREE.LineBasicMaterial({ color: this.color(), transparent: true, opacity, depthTest, depthWrite: false });
+  private material(opacity: number, depthTest: boolean): THREE.LineDashedMaterial {
+    const m = new THREE.LineDashedMaterial({ color: this.color(), transparent: true, opacity, depthTest, depthWrite: false, dashSize: DASH, gapSize: GAP });
     this.mats.push(m);
     return m;
   }
 
   private build(): void {
     const step = editorGrid.get().step;
-    const key = `${JSON.stringify(this.room)}|${step}|${editorColors.get().grid}`;
+    const wallsOn = editorGrid.get().walls;
+    const key = `${JSON.stringify(this.room)}|${step}|${editorColors.get().grid}|${wallsOn}`;
     if (key === this.builtKey) return;
     this.builtKey = key;
     this.clear(this.floor);
+    this.clear(this.walls);
+    this.wallParts = [];
     for (const m of this.mats) m.dispose();
     this.mats = [];
     const { minor, major } = gridSegments(this.room, step);
-    this.floor.add(lines(minor, LIFT, this.material(0.32, true)), lines(major, LIFT, this.material(0.62, true)));
+    this.floor.add(dashed(onFloor(minor, LIFT), this.material(0.32, true)), dashed(onFloor(major, LIFT), this.material(0.62, true)));
     this.floor.traverse((o) => (o.renderOrder = 999));
-    this.highKey = '';
+    if (wallsOn) {
+      const minorMat = this.material(0.32, true);
+      const majorMat = this.material(0.62, true);
+      for (const w of wallSegments(this.room, step)) {
+        const group = new THREE.Group();
+        group.add(dashed(w.minor, minorMat), dashed(w.major, majorMat));
+        this.walls.add(group);
+        this.wallParts.push({ side: w.side, index: w.index, group });
+      }
+      this.walls.traverse((o) => (o.renderOrder = 999));
+    }
   }
 
-  /**
-   * Shown or hidden for this frame. `height`: the selected object's spot when it hangs above the
-   * floor (a patch of grid there too); `cursor`: the floor spot under the mouse, or null.
-   */
-  update(visible: boolean, height: { x: number; y: number; z: number } | null, cursor: { x: number; z: number } | null): void {
+  /** Shown or hidden for this frame. `cursor`: the floor spot under the mouse, or null. */
+  update(visible: boolean, cursor: { x: number; z: number } | null, wallShown: (side: WallId, index: number) => boolean = () => true): void {
     this.group.visible = visible;
     if (!visible) return;
     this.build();
     const step = editorGrid.get().step;
-
-    const hk = height && height.y > 0.05 ? `${snapToStep(height.x, step)},${height.y.toFixed(3)},${snapToStep(height.z, step)}|${this.builtKey}` : '';
-    if (hk !== this.highKey) {
-      this.highKey = hk;
-      this.clear(this.high);
-      if (height && hk) {
-        const r = AROUND * step;
-        const cx = snapToStep(height.x, step);
-        const cz = snapToStep(height.z, step);
-        const { minor, major } = gridSegments(this.room, step, { minX: cx - r, maxX: cx + r, minZ: cz - r, maxZ: cz + r });
-        this.high.add(lines([...minor, ...major], height.y, this.material(0.3, false)));
-        this.high.traverse((o) => (o.renderOrder = 1000));
-      }
-    }
+    // A wall that is faded out or taken away carries no grid.
+    for (const w of this.wallParts) w.group.visible = wallShown(w.side, w.index);
 
     this.cursor.visible = !!cursor;
     if (!cursor) return;
@@ -199,7 +231,7 @@ export class GridLayer {
   dispose(): void {
     for (const off of this.offs) off();
     this.clear(this.floor);
-    this.clear(this.high);
+    this.clear(this.walls);
     for (const m of this.mats) m.dispose();
     this.dot.geometry.dispose();
     this.dotMat.dispose();

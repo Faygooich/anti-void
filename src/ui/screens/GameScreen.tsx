@@ -36,6 +36,7 @@ import { PrefsDialog } from '../PrefsDialog';
 import { canManage } from '../../types/player';
 import { AnnouncementBanner } from './game/AnnouncementBanner';
 import { ChatPanel } from './game/ChatPanel';
+import { EditorChat } from './game/DrawingChat';
 import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
 import { MatiaSwitch } from './game/MatiaSwitch';
@@ -503,6 +504,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {canEdit && editor.active && mapOn && <SignalMap game={game} />}
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
+      {editor.active && <EditorChat game={game} />}
       {!editor.active && <PlayerTabList game={game} />}
       <div className="hud">
         <div className="hud-tl float-in">
