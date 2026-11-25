@@ -200,6 +200,8 @@ export function actionPhrase(a: InteractionAction, w: SentenceWords): string {
         return t(a.pose === 'lie' ? 's_lie' : 's_sit');
       case 'freezePlayer':
         return t('s_freeze', { s: num(a.seconds) });
+      case 'setSpawn':
+        return t(a.mode === 'room' ? 's_spawnRoom' : a.mode === 'player' ? 's_spawnPlayer' : 's_spawnReset');
       case 'giveAchievement':
         return t('s_giveAchievement', { name: w.achievementName?.(a.achievement) ?? '?' });
       default:

@@ -235,6 +235,8 @@ export type ServerMessage =
   | { type: 'PROMPT'; prompt: PromptView | null }
   /** Players' variables: everyone's for editors, your own for the rest. `replace`: a full list, not changes. */
   | { type: 'PLAYER_VARS'; players: Record<string, Record<string, VarValue>>; replace?: boolean }
+  /** Your own spawn point in this subspace, set by «Изменить точку спавна» (null: the room's). */
+  | { type: 'MY_SPAWN'; spawn: SpawnPoint | null }
   /** Whether you play as a guest now. */
   | { type: 'AS_GUEST'; on: boolean }
   /** What everyone in the room holds (players holding nothing are left out). */
@@ -522,6 +524,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('LOGIC_SLEEP'), version, logic: logicSleepSchema.nullable() }),
   z.object({ type: z.literal('PROMPT'), prompt: promptView.nullable() }),
   z.object({ type: z.literal('PLAYER_VARS'), players: z.record(pid, z.record(z.string().max(LIMITS.maxVarName), varValueSchema)), replace: z.boolean().optional() }),
+  z.object({ type: z.literal('MY_SPAWN'), spawn: spawnSchema.nullable() }),
   z.object({ type: z.literal('AS_GUEST'), on: z.boolean() }),
   z.object({ type: z.literal('PLAYER_ITEMS'), items: z.record(pid, wornItem.extend({ onHead: z.boolean().optional(), under: z.array(wornItem).max(LIMITS.maxItemStack).optional() })) }),
   z.object({ type: z.literal('LOGIC_WAITS'), waits: z.array(z.object({ objectId: pid, ruleId: pid, at: z.number() })).max(LOG_BATCH) }),

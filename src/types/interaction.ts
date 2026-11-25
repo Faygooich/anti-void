@@ -155,6 +155,8 @@ export type InteractionCondition = ConditionBody & { not?: boolean };
 export type ConditionType = InteractionCondition['type'];
 
 export type ToggleMode = 'on' | 'off' | 'toggle';
+/** Whose spawn point «Изменить точку спавна» moves (see its step). */
+export type SpawnMode = 'room' | 'player' | 'reset';
 /** Who sees an ambience action: everyone in the room (and it stays), or only whoever set it off (until they leave). */
 export type Audience = 'all' | 'self';
 /** `random`: a whole number from `value` to `max`. */
@@ -202,6 +204,12 @@ type ActionBody =
   | { type: 'setNpcState'; state: string }
   /** `relative`: x/z measured from the object (older rules: from the room's centre). */
   | { type: 'moveMatia'; x: number; z: number; /** Height above the floor, metres; none = on the floor (she falls from there). */ y?: number; relative?: boolean }
+  /**
+   * Moves the spawn point: `room` the subspace's own (as if the owner moved it in the editor),
+   * `player` one of the player who set it off (kept with their account, like a checkpoint),
+   * `reset` drops that player's own, so they come in at the room's again. x/z/y/relative as moveMatia's.
+   */
+  | { type: 'setSpawn'; mode: SpawnMode; x: number; z: number; y?: number; relative?: boolean }
   | { type: 'playSound'; assetId: AssetId | null; volume: number }
   /** `size`: percent of the uploaded picture's own size (older rules: 100); the window still caps it. `offsetX/Y`: percent of the window's width/height from the middle (older rules: 0). */
   | { type: 'showImage'; assetId: AssetId | null; seconds: number; size?: number; offsetX?: number; offsetY?: number; caption?: string; captionFont?: string; captionColor?: string | null }

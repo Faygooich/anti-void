@@ -1,8 +1,9 @@
 import { planWalk } from '../model/navgrid';
 import type { MessageKey } from '../i18n/ru';
 import type { ActionType, Audience, Ease, FloorPoint, HeldItem, InteractionAction, ToggleMode } from '../types/interaction';
-import type { StandingObject } from '../types/subspace';
+import type { SpawnPoint, StandingObject } from '../types/subspace';
 import { pathAt } from '../model/path';
+import { nearestInside } from '../model/roomShape';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/subspace';
 import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
@@ -45,6 +46,17 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 /** The change this step makes runs over `seconds` on every screen (none: at once). */
 /** A relative move repeated by a rule stops at the edge of the world instead of leaving it. */
 const inWorld = (v: number): number => Math.min(LIMITS.worldCoord, Math.max(-LIMITS.worldCoord, v));
+
+/**
+ * «Изменить точку спавна»'s point as a spawn: on the room's floor (nobody comes in through a wall)
+ * and under its ceiling, as the editor keeps the room's own.
+ */
+function spawnAt(a: ActionOf<'setSpawn'>, ctx: ActionContext): SpawnPoint {
+  const base = a.relative ? objectFloorPosition(ctx.object, ctx.room, ctx.clock) : { x: 0, z: 0 };
+  const p = nearestInside(ctx.room, base.x + a.x, base.z + a.z);
+  const h = round2(Math.min(Math.max(0, a.y ?? 0), ctx.room.height));
+  return h > 0 ? { x: round2(p.x), y: round2(p.z), h } : { x: round2(p.x), y: round2(p.z) };
+}
 
 function glide(ctx: ActionContext, seconds: number, ease: Ease): void {
   if (seconds > 0) ctx.object.glide = { seconds, ease, at: ctx.clock };
@@ -459,6 +471,37 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       const base = a.relative ? objectFloorPosition(ctx.object, ctx.room, ctx.clock) : { x: 0, z: 0 };
       // The height is above the floor, as typed; she lands from there on the floor or on what stands under her.
       ctx.fx.push({ kind: 'teleport', playerId: ctx.player.id, x: base.x + a.x, z: base.z + a.z, ...(a.y && a.y > 0 ? { y: a.y } : {}) });
+    },
+  },
+  setSpawn: {
+    type: 'setSpawn',
+    label: 'action_setSpawn',
+    create: () => ({ type: 'setSpawn', mode: 'player', x: 0, z: 0, relative: true }),
+    fields: [
+      {
+        key: 'mode',
+        label: 'field_spawnMode',
+        kind: 'select',
+        options: [
+          { value: 'room', label: 'spawnMode_room' },
+          { value: 'player', label: 'spawnMode_player' },
+          { value: 'reset', label: 'spawnMode_reset' },
+        ],
+      },
+      { key: 'relative', label: 'field_relativeToObject', kind: 'boolean', visible: (a) => a.mode !== 'reset' },
+      { key: 'x', label: 'field_x', kind: 'number', min: -50, max: 50, step: 0.1, visible: (a) => a.mode !== 'reset' },
+      { key: 'y', label: 'field_y', kind: 'number', min: 0, max: 50, step: 0.1, visible: (a) => a.mode !== 'reset' },
+      { key: 'z', label: 'field_z', kind: 'number', min: -50, max: 50, step: 0.1, visible: (a) => a.mode !== 'reset' },
+    ],
+    execute: (a, ctx) => {
+      if (a.mode === 'reset') {
+        if (ctx.player.id) ctx.ownSpawns.set(ctx.player.id, null);
+        return;
+      }
+      const spawn = spawnAt(a, ctx);
+      if (a.mode === 'room') {
+        if (ctx.spawn) ctx.spawn = spawn;
+      } else if (ctx.player.id) ctx.ownSpawns.set(ctx.player.id, spawn);
     },
   },
   playSound: {
@@ -884,6 +927,7 @@ export const ACTION_SECTION: Record<ActionType, ActionSection> = {
   showText: 'object',
   playSound: 'object',
   moveMatia: 'matia',
+  setSpawn: 'matia',
   setVar: 'vars',
   showMenu: 'matia',
   askPlayer: 'matia',
@@ -966,6 +1010,7 @@ export const ACTION_ADDRESSING: Record<ActionType, 'object' | 'matia' | 'none'> 
   showHud: 'none',
   hideHud: 'none',
   moveMatia: 'matia',
+  setSpawn: 'none',
   showImage: 'matia',
   openGuestbook: 'matia',
   goToSubspace: 'matia',

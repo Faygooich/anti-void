@@ -17,12 +17,18 @@ function spot<A extends { x?: number; y?: number; z?: number }>(a: A, p: Extract
   return { ...a, x: round(p.x - from.x), z: round(p.z - from.z), ...(p.y !== undefined ? { y: round(p.y - from.y) } : {}) };
 }
 
-type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'moveObject' | 'goToSubspace' | 'showText' | 'spawnCopy' | 'walkTo' | 'sitOn' }>;
+type PointAction = Extract<InteractionAction, { type: 'moveMatia' | 'setSpawn' | 'moveObject' | 'goToSubspace' | 'showText' | 'spawnCopy' | 'walkTo' | 'sitOn' }>;
 
-/** The actions whose fields are a place in the room (a line of text or a seat only when set at a point). */
+/** The actions whose fields are a place in the room (a line of text or a seat only when set at a point, a spawn unless dropped). */
 export function isPointAction(a: InteractionAction): a is PointAction {
   return (
-    a.type === 'moveMatia' || a.type === 'moveObject' || a.type === 'goToSubspace' || a.type === 'spawnCopy' || a.type === 'walkTo' || ((a.type === 'showText' || a.type === 'sitOn') && !!a.atPoint)
+    a.type === 'moveMatia' ||
+    a.type === 'moveObject' ||
+    a.type === 'goToSubspace' ||
+    a.type === 'spawnCopy' ||
+    a.type === 'walkTo' ||
+    (a.type === 'setSpawn' && a.mode !== 'reset') ||
+    ((a.type === 'showText' || a.type === 'sitOn') && !!a.atPoint)
   );
 }
 
@@ -43,10 +49,12 @@ export function ActionPoint(props: { action: PointAction; onChange(a: PointActio
   let height: HeightPoint | null = null;
 
   const room = game.session.client.state.subspace.room;
-  if (a.type === 'moveMatia') {
+  if (a.type === 'moveMatia' || a.type === 'setSpawn') {
     const from = a.relative ? objectFloorPosition(obj, room) : { x: 0, z: 0 };
     const to = { x: from.x + a.x, y: typeof a.y === 'number' ? Math.max(0, a.y) : 0, z: from.z + a.z };
-    marker = to.y > 0.05 ? { kind: 'space', ...to, label: t('action_moveMatia'), tone: 'matia' } : { kind: 'floor', x: to.x, z: to.z, label: t('action_moveMatia'), tone: 'matia' };
+    const label = t(a.type === 'setSpawn' ? 'action_setSpawn' : 'action_moveMatia');
+    const tone = a.type === 'setSpawn' ? 'spawn' : 'matia';
+    marker = to.y > 0.05 ? { kind: 'space', ...to, label, tone } : { kind: 'floor', x: to.x, z: to.z, label, tone };
     what = 'space';
     // The height is above the floor as typed, never measured from the object.
     pick = (p) => (p.kind === 'floor' ? { ...a, x: round(p.x - from.x), z: round(p.z - from.z) } : null);

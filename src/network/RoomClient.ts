@@ -108,6 +108,10 @@ export class RoomClient {
   readonly prompt = new Store<PromptView | null>(null);
   /** Players' variables: everyone's for editors, your own otherwise. */
   readonly playerVars = new Store<Record<string, Record<string, VarValue>>>({});
+  /** Your own spawn point here («Изменить точку спавна»); null: the room's. */
+  readonly mySpawn = new Store<SpawnPoint | null>(null);
+  /** The room has told us `mySpawn` at least once (it does right after we come in). */
+  mySpawnHeard = false;
   /** You (an editor) play as a guest. */
   readonly asGuest = new Store(false);
   /** What everyone holds in their hand, by player id. */
@@ -475,6 +479,10 @@ export class RoomClient {
         break;
       case 'PLAYER_VARS':
         this.playerVars.set(msg.replace ? msg.players : { ...this.playerVars.get(), ...msg.players });
+        break;
+      case 'MY_SPAWN':
+        this.mySpawnHeard = true;
+        this.mySpawn.set(msg.spawn);
         break;
       case 'AS_GUEST':
         this.asGuest.set(msg.on);

@@ -3,7 +3,7 @@ import { fillDeep } from './substitutions';
 import { buildNavGrid, type NavGrid } from '../model/navgrid';
 import type { Fx, WorldOp } from '../core/ops';
 import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
-import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, SpawnPoint, SubspaceObject } from '../types/subspace';
 import { LIMITS } from '../model/schemas';
 import { ACTION_ADDRESSING, ACTIONS, resolveNumbers } from './actions';
 import { CONDITIONS } from './conditions';
@@ -35,6 +35,8 @@ export interface LogicWorld {
   defs?: readonly VarDef[];
   /** A player's own variables in this subspace (what they hold now). */
   playerVars?(playerId: string): Readonly<Record<string, VarValue>>;
+  /** The subspace's spawn point («Изменить точку спавна» for everyone moves it; none: the step does nothing). */
+  spawn?: SpawnPoint;
 }
 
 /** Something that sets rules off: a player's click, key or zone, or a signal from another rule. */
@@ -134,6 +136,8 @@ export interface InteractionResult {
   /** Signals that reached NPCs: their own logic may take an arrow on them. */
   npcSignals: { objectId: string; name: string; playerId: string }[];
   npcGoto: ActionContext['npcGoto'];
+  /** Players' own spawn points this run set (null = dropped: back to the room's). */
+  ownSpawns: { playerId: string; spawn: SpawnPoint | null }[];
 }
 
 /**
@@ -220,6 +224,8 @@ class Run {
       achievements: [],
       ambience: structuredClone(world.ambience),
       ambienceFade: 0,
+      spawn: world.spawn ? { ...world.spawn } : null,
+      ownSpawns: new Map(),
       room: world.room,
       nav: () => (this.navGrid ??= buildNavGrid(world.room, world.objects)),
       missed: [],
@@ -458,13 +464,14 @@ class Run {
     }
     const ctx = this.ctx;
     if (JSON.stringify(ctx.ambience) !== JSON.stringify(this.world.ambience)) ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade });
+    if (ctx.spawn && JSON.stringify(ctx.spawn) !== JSON.stringify(this.world.spawn)) ops.push({ op: 'spawnSet', spawn: ctx.spawn });
     for (const name of ctx.changedVars) {
       const value = ctx.vars[name];
       if (value !== undefined) ops.push({ op: 'varSet', name, value });
     }
     const playerVars: PlayerVarChange[] = [];
     for (const [playerId, pv] of this.pvars) for (const name of pv.changed) playerVars.push({ playerId, name, value: pv.vars[name]! });
-    return { ops, fx: ctx.fx, firedRules: this.fired, paused: this.paused, log: this.log, spent: this.spent, playerVars, prompts: ctx.prompts, cancels: [...ctx.cancels], items: [...ctx.items].map(([playerId, item]) => ({ playerId, item })), spawns: ctx.spawns, deletes: [...ctx.deletes], achievements: ctx.achievements, npcSignals: this.npcSignals, npcGoto: ctx.npcGoto };
+    return { ops, fx: ctx.fx, firedRules: this.fired, paused: this.paused, log: this.log, spent: this.spent, playerVars, prompts: ctx.prompts, cancels: [...ctx.cancels], items: [...ctx.items].map(([playerId, item]) => ({ playerId, item })), spawns: ctx.spawns, deletes: [...ctx.deletes], achievements: ctx.achievements, npcSignals: this.npcSignals, npcGoto: ctx.npcGoto, ownSpawns: [...ctx.ownSpawns].map(([playerId, spawn]) => ({ playerId, spawn })) };
   }
 }
 

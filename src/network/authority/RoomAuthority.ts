@@ -28,7 +28,7 @@ import type { BadgeView } from '../../model/badges';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { Achievement, NpcObject, SubspaceData, SubspaceObject } from '../../types/subspace';
+import type { Achievement, NpcObject, SpawnPoint, SubspaceData, SubspaceObject } from '../../types/subspace';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
@@ -71,6 +71,19 @@ const REACH_SLACK = 1.5;
 const CLICK_REACH = 15;
 /** A talk with an NPC ends when its player walks farther from it than this, metres. */
 const TALK_REACH = 4.5;
+
+/**
+ * The row a player's own spawn point is kept under among their remembered variables: "#" is in no
+ * variable's name, so it never shows in the variable lists, a leaderboard (it is words) or a rename.
+ */
+const OWN_SPAWN_VAR = '#spawn';
+const writeOwnSpawn = (s: SpawnPoint): string => [s.x, s.y, s.h ?? 0].join(',');
+function readOwnSpawn(v: VarValue | undefined): SpawnPoint | null {
+  if (typeof v !== 'string') return null;
+  const [x, y, h] = v.split(',').map(Number);
+  if (![x, y, h].every((n) => Number.isFinite(n))) return null;
+  return h! > 0 ? { x: x!, y: y!, h: h! } : { x: x!, y: y! };
+}
 /** Actions all the rules of a room may take per second (signals included). */
 export const ROOM_ACTIONS_PER_SECOND = 400;
 
@@ -283,6 +296,8 @@ export class RoomAuthority {
   private readonly playerVars = new Map<string, Record<string, VarValue>>();
   /** The achievements each player has here, by the same key as their variables (a guest test has its own). */
   private readonly earned = new Map<string, Set<string>>();
+  /** Players' own spawn points here («Изменить точку спавна» for whoever set it off), by the same key. */
+  private readonly ownSpawns = new Map<string, SpawnPoint>();
   /** The leaderboards as last sent (a newcomer gets them at once), and the timer of the next count. */
   private boards: Record<string, BoardRow[]> = {};
   private boardsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1196,6 +1211,7 @@ export class RoomAuthority {
         const session = this.players.get(id);
         return (session?.info ? this.playerVars.get(this.varsKey(session)) : this.playerVars.get(id)) ?? {};
       },
+      spawn: s.spawn,
     };
   }
 
@@ -1248,6 +1264,7 @@ export class RoomAuthority {
       if (s?.info) this.setPlayerVars(s, list);
     }
     for (const p of result.prompts) this.openPrompt(p);
+    for (const { playerId, spawn } of result.ownSpawns) this.setOwnSpawn(playerId, spawn);
     if (result.items.length) this.setItems(result.items.map((c) => [c.playerId, c.item]));
     if (result.achievements.length) this.grantAchievements(result.achievements);
     for (const id of result.deletes) if (this.state.getObject(id)?.temp) this.commit({ op: 'objectDelete', id });
@@ -1859,6 +1876,8 @@ export class RoomAuthority {
       this.playerVars.delete(`${info.id}#guest`);
       this.earned.delete(info.id);
       this.earned.delete(`${info.id}#guest`);
+      this.ownSpawns.delete(info.id);
+      this.ownSpawns.delete(`${info.id}#guest`);
       this.scheduleBoards();
       this.prompts.delete(info.id);
       this.endTalk(info.id, false);
@@ -1895,6 +1914,26 @@ export class RoomAuthority {
     const vars = this.varsOf(session);
     for (const [name, value] of Object.entries(stored)) if (keep.has(name) && !Object.hasOwn(vars, name)) vars[name] = value;
     this.sendPlayerVars();
+    // Their own spawn point is kept among those rows, under a name no variable can have.
+    const own = readOwnSpawn(stored[OWN_SPAWN_VAR]);
+    if (own && !session.asGuest && !this.ownSpawns.has(session.info.id)) this.ownSpawns.set(session.info.id, own);
+    this.sendOwnSpawn(session);
+  }
+
+  /** «Изменить точку спавна» for one player: kept with their account (not while playing as a guest); null drops it. */
+  private setOwnSpawn(playerId: string, spawn: SpawnPoint | null): void {
+    const session = this.players.get(playerId);
+    if (!session?.info) return;
+    const key = this.varsKey(session);
+    if (spawn) this.ownSpawns.set(key, spawn);
+    else this.ownSpawns.delete(key);
+    if (!session.asGuest) this.hooks.playerVars?.save(session.info.id, OWN_SPAWN_VAR, spawn ? writeOwnSpawn(spawn) : null);
+    this.sendOwnSpawn(session);
+  }
+
+  private sendOwnSpawn(session: Session): void {
+    if (!session.info) return;
+    this.send(session, { type: 'MY_SPAWN', spawn: this.ownSpawns.get(this.varsKey(session)) ?? null });
   }
 
   private setPlayerVars(session: Session, changes: [string, VarValue][]): void {
@@ -2035,10 +2074,12 @@ export class RoomAuthority {
     if (session.asGuest !== on) {
       // A fresh start every time: the temporary set never outlives the test.
       this.playerVars.delete(`${session.info!.id}#guest`);
+      this.ownSpawns.delete(`${session.info!.id}#guest`);
       session.asGuest = on;
     }
     this.send(session, { type: 'AS_GUEST', on });
     this.sendPlayerVars();
+    this.sendOwnSpawn(session);
   }
 
   /** Opens a menu or a question for its player (one at a time: a new one replaces the open one). */

@@ -104,6 +104,8 @@ const LABEL_LIFT = 0.25;
 const CHAT_LIFT = 0.65;
 /** Lines kept in the chat window. */
 const CHAT_KEEP = 100;
+/** Your own spawn point heard later than this after coming in moves you no more (you are already off playing), ms. */
+const OWN_SPAWN_LATE_MS = 4000;
 /** Radius around the spawn point where Матии appear, metres. */
 const SPAWN_SPREAD = 1.2;
 /** A Blinkie's own arrival point is meant precisely: only a small nudge so two Матии don't overlap. */
@@ -221,6 +223,12 @@ export class GameSession {
   private inputLocked = false;
   /** The transform tool's drag is under way: the editor's marks step aside. */
   private markersHidden = false;
+  /** When this session came into the room (performance.now()). */
+  private readonly enteredAt = performance.now();
+  /** Came in at a spawn point (not by a Blinkie's chosen spot, not into Lowerspace). */
+  private readonly cameAtSpawn: boolean;
+  /** The room has told us our own spawn point already (see wireNetwork). */
+  private ownSpawnHeard: boolean;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -233,6 +241,8 @@ export class GameSession {
     this.character = character;
     this.assets = assets;
     this.lower = session.client.lower.get();
+    this.cameAtSpawn = !arrival && !this.lower;
+    this.ownSpawnHeard = session.client.mySpawnHeard;
     this.engine = new Engine(canvas, { countFps: true });
     this.textures = new TextureCache(assets, this.engine.maxAnisotropy);
     this.cereteel = new CereteelResident(this.engine, assets);
@@ -373,6 +383,13 @@ export class GameSession {
         this.showItems();
       }),
       client.heldItems.subscribe(() => this.showItems()),
+      // Your own spawn point is read from the server a moment after you come in: came in at the
+      // room's spawn, you are moved to yours then. Later changes (a rule's checkpoint) move nobody.
+      client.mySpawn.subscribe(() => {
+        const first = !this.ownSpawnHeard;
+        this.ownSpawnHeard = true;
+        if (first && this.cameAtSpawn && client.mySpawn.get() && performance.now() - this.enteredAt < OWN_SPAWN_LATE_MS) this.arriveAt(null);
+      }),
       // Words with {…} on screen (the indicators) are filled in again when what they say may have changed.
       client.playerVars.subscribe(() => liveText.changes.update((n) => n + 1)),
       state.events.on('op', () => liveText.changes.update((n) => n + 1)),
@@ -760,12 +777,14 @@ export class GameSession {
    */
   private arrivalSpot(arrival: { x: number; z: number } | null): { x: number; z: number; y: number } {
     const subspace = this.session.client.state.subspace;
-    const base = arrival ?? { x: subspace.spawn.x, z: subspace.spawn.y };
+    // Your own spawn point («Изменить точку спавна» for you) before the room's.
+    const spawn = this.session.client.mySpawn.get() ?? subspace.spawn;
+    const base = arrival ?? { x: spawn.x, z: spawn.y };
     const angle = Math.random() * Math.PI * 2;
     const spread = (arrival ? ARRIVAL_SPREAD : SPAWN_SPREAD) * (0.4 + 0.6 * Math.random());
     const p = nearestInside(subspace.room, base.x + Math.cos(angle) * spread, base.z + Math.sin(angle) * spread, MOVEMENT.radius);
     // The spawn point's height (a Blinkie's chosen spot has none).
-    return { x: p.x, z: p.z, y: arrival ? 0 : Math.min(subspace.spawn.h ?? 0, subspace.room.height) };
+    return { x: p.x, z: p.z, y: arrival ? 0 : Math.min(spawn.h ?? 0, subspace.room.height) };
   }
 
   /** A Blinkie that leads into the room you're already in: reappear there, camera and all. */

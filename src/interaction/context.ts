@@ -3,7 +3,7 @@ import type { WindowLook } from '../model/look';
 import type { Fx } from '../core/ops';
 import type { Vec3 } from '../types/character';
 import type { CompareOp, HeldItem, MenuButton, VarDef, VarOp, VarScope, VarValue } from '../types/interaction';
-import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, RoomDimensions, SpawnPoint, SubspaceObject } from '../types/subspace';
 import { isFlatSurface, objectFrame, surfacePoint } from '../model/walls';
 import { ZONE_BODY } from './triggers';
 import { pathAt, walkClock } from '../model/path';
@@ -83,6 +83,10 @@ export interface ActionContext extends ConditionContext {
   ambience: RoomAmbience;
   /** The longest glide asked for by the actions that changed the ambience, seconds. */
   ambienceFade: number;
+  /** Working copy of the room's spawn point (null: this run can't move it); a change becomes one `spawnSet` op. */
+  spawn: SpawnPoint | null;
+  /** Players' own spawn points set this run, by player id (null = dropped). */
+  readonly ownSpawns: Map<string, SpawnPoint | null>;
   readonly room: RoomDimensions;
   /** Where NPCs may walk in the room (built on first use). */
   nav(): NavGrid;

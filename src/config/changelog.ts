@@ -24,6 +24,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'Точку спавна в комнате теперь можно поднять: в редакторе, во вкладке «Комната», у «Точки спавна» появилось поле Y. Матии появляются на этой высоте и падают на пол или на то, что окажется под ними.',
         'То же самое добавил в шаг «Переместить Матию»: можно задать высоту, на которую её перенесёт.',
+        'Добавил в логику новый шаг «Изменить точку спавна». Можно перенести спавн для всех, а можно только тому, кто его запустил, типа чекпоинт: он и в следующий заход появится там же. Ещё есть «вернуть обычную», чтобы снять его точку.',
         'Пофиксил, что двигающиеся и крутящиеся объекты резко выкидывали Матию из себя. Теперь они плавно её толкают, как и должно быть.',
       ],
     },
@@ -32,6 +33,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         "The room's spawn point can now be raised: in the editor, on the «Room» tab, «Spawn point» got a Y field. Matias appear at that height and drop to the floor or whatever is under them.",
         'I added the same to the «Move Matia» step: you can set the height she gets moved to.',
+        "Added a new logic step, «Change spawn point». It can move the spawn for everyone, or only for whoever set it off, like a checkpoint: they'll appear there next time they come in too. There's also «back to the usual» to drop their point.",
         'Fixed moving and turning objects throwing a Matia out of themselves with a jerk. Now they push her along smoothly, the way it should be.',
       ],
     },

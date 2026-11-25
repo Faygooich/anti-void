@@ -363,6 +363,7 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('freezePlayer'), seconds: ex(finite(0.1, 60)), ...addressed }),
   z.object({ type: z.literal('lookAt'), ...addressed }),
   z.object({ type: z.literal('moveMatia'), x: ex(coord), y: ex(finite(0, 100)).optional(), z: ex(coord), relative: z.boolean().optional(), ...addressed }),
+  z.object({ type: z.literal('setSpawn'), mode: z.enum(['room', 'player', 'reset']), x: ex(coord), y: ex(finite(0, 100)).optional(), z: ex(coord), relative: z.boolean().optional(), ...addressed }),
   z.object({ type: z.literal('playSound'), assetId: assetId.nullable(), volume: ex(finite(0, 1)), ...addressed }),
   z.object({ type: z.literal('showImage'), assetId: assetId.nullable(), seconds, size: ex(finite(1, 1000)).optional(), offsetX: ex(finite(-100, 100)).optional(), offsetY: ex(finite(-100, 100)).optional(), caption: z.string().max(LIMITS.maxText).optional(), captionFont: fontRefSchema.optional(), captionColor: z.string().regex(/^#[0-9a-f]{6}$/i).transform((c) => c.toLowerCase()).nullable().optional(), ...addressed }),
   z.object({ type: z.literal('setVar'), scope: varScope, name: varName, op: varOp, value: varValueSchema, max: ex(finite(-1e9, 1e9)).optional(), useVar: z.boolean().optional(), from: varRef.optional(), ...addressed }),
