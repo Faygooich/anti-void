@@ -247,6 +247,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const mapOn = useStore(signalMapOn);
   const asGuest = useStore(client.asGuest);
   const isOwner = canManage(role);
+  // Asked for in the subspace menu («⋯» → «Настройки»): open the window once the game is in.
+  const wantSettings = useStore(app.openSettingsOnEnter);
+  useEffect(() => {
+    if (!wantSettings) return;
+    app.openSettingsOnEnter.set(false);
+    if (isOwner) setSettingsOpen(true);
+  }, [wantSettings, isOwner, app]);
   // The Матия put on in this game (the list under «Ваша Матия» changes her without a new session).
   const character = useStore(app.character) ?? props.character;
   const emotes = resolveProfile(character).emotes;

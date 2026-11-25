@@ -158,6 +158,8 @@ export class AppController {
   readonly profile = new Store<{ username: string } | null>(null);
   private profilePushed = false;
   /** A subspace whose @id was clicked in some text: its card asks "go in?". `room` null: closed to you, or no server to ask. */
+  /** «Настройки» from «⋯» in the subspace menu: the game opens the owner's settings window as soon as it is in. */
+  readonly openSettingsOnEnter = new Store(false);
   readonly roomPeek = new Store<{ handle: string; room: SubspaceSummary | null } | null>(null);
   readonly busy = new Store(false);
   /** Entering a subspace from the list or an @id's card: the loading bar's caption and how much has loaded (0…1). */

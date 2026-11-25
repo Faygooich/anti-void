@@ -185,7 +185,7 @@ function saveCols(n: Cols): void {
 }
 
 /** «⋯» of a subspace: import, export and delete, in a small menu over the card. */
-function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean; onImport(): void; onExport(): void; onDelete(): void }) {
+function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean; onSettings(): void; onImport(): void; onExport(): void; onDelete(): void }) {
   const { t } = useI18n();
   const { open, setOpen, presence, root, run } = usePopup<HTMLSpanElement>();
   const c = props.current;
@@ -196,6 +196,9 @@ function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean
       </Button>
       {presence.mounted && (
         <div className={`card menu-pop sub-more-pop ${props.up ? '' : 'sub-more-down'} ${presence.className}`} role="menu">
+          <Button size="sm" variant="ghost" role="menuitem" disabled={c.role !== 'owner'} onClick={run(props.onSettings)}>
+            {t('roomSettings')}
+          </Button>
           <Button size="sm" variant="ghost" role="menuitem" onClick={run(props.onImport)}>
             {t('importSubspace')}
           </Button>
@@ -341,7 +344,7 @@ export function WorldsScreen() {
   // «⋯» is for your own rooms only: in someone else's there is nothing of yours to export or delete.
   const more = (s: SubspaceSummary, up: boolean, big = false) =>
     s.role === 'owner' && (
-    <MoreMenu current={s} up={up} big={big} onImport={() => void importFile()} onExport={() => void app.exportSubspace(s)} onDelete={() => setDeleting(s)} />
+    <MoreMenu current={s} up={up} big={big} onSettings={() => (app.openSettingsOnEnter.set(true), play(s))} onImport={() => void importFile()} onExport={() => void app.exportSubspace(s)} onDelete={() => setDeleting(s)} />
   );
   const tabUnderline = useMemo(() => penStroke([[2, 3], [98, 3.4]], 'subs-tab'), []);
 
