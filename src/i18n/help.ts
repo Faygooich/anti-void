@@ -133,7 +133,7 @@ const ru = {
   tags: { text: 'Метки через запятую, например «лампа, кухня». Правила в Полном могут действовать сразу на все объекты с меткой.' },
   linked: {
     title: 'Шаблон',
-    text: 'Сделай объект шаблоном, и «Поставить ещё» будет ставить его связанные копии. Правка любой копии меняет все сразу, а место у каждой своё.',
+    text: 'Сделай объект шаблоном, и «Поставить ещё» будет ставить его связанные копии. Правка любой копии меняет все сразу, а место и переменные у каждой свои.',
   },
   hitbox: { text: 'Что считается объектом для кликов (и нажатий пальцем на телефоне). «Авто» берёт форму картинки, можно задать прямоугольники вручную.\nПока коллайдер автоматический, он зависит от хитбокса. Ручной коллайдер от него уже не зависит.' },
   variables: { text: 'Числа, текст или да/нет, которые этот объект помнит. Правила меняют их и проверяют в условиях.' },
@@ -355,7 +355,7 @@ const en: Record<HelpId, HelpEntry> = {
     text: 'A rule is «When something happens, if all fits, then do this». For example: when the door is pressed, say «Locked».\nAn object can have many rules.',
   },
   tags: { text: 'Tags with commas, such as «lamp, kitchen». Rules in Full can act on every object with a tag at once.' },
-  linked: { title: 'Template', text: 'Make the object a template and «Place another» puts linked copies of it. An edit to any copy changes them all; each keeps its own place.' },
+  linked: { title: 'Template', text: 'Make the object a template and «Place another» puts linked copies of it. An edit to any copy changes them all; each keeps its own place and variables.' },
   hitbox: { text: 'What counts as the object for clicks (and finger taps on a phone). «Auto» takes the picture\'s shape; rectangles can be set by hand.\nWhile the collider is automatic, it depends on the hitbox. A manual collider no longer does.' },
   variables: { text: 'Numbers, text or yes/no this object remembers. Rules change them and check them in conditions.' },
   spawn: { text: '' },

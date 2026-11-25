@@ -301,9 +301,9 @@ function LinkedRow(props: { obj: SubspaceObject; objects: readonly SubspaceObjec
   const full = props.objects.length >= LIMITS.maxObjects;
   return (
     <div className="linked-row linked-on">
-      <span className="small grow">
+      <span className="small grow linked-count">
         <Icon name="link" /> {t('linkedCount', { n: count })}
-        <span className="tiny muted linked-hint">{t('linkedHint')}</span>
+        <InfoTip id="linked" />
       </span>
       <div className="row-wrap">
         <Button size="sm" disabled={full} onClick={() => props.place(anotherLinked(obj))}>

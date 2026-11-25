@@ -1644,8 +1644,11 @@ body:has(.logic-window) .logic-log {
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
 }
-.linked-hint {
-  display: block;
+.linked-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 /* An achievement's badge: its picture, or the first letter of its name in the headings' face. */
 .ach-badge {
