@@ -81,6 +81,8 @@ const PART_REST = [0, 0.5, 0.5, 0, 0, 0, 0.4] as const;
 const DRAW_SLOTS = { start: 1, span: 8 } as const;
 /** How far past a see-through picture's edge a Матия still counts as over it (m): her body is that wide. */
 const GLASS_MARGIN = 0.5;
+/** A Матия whose feet are less than this far under a see-through picture (m) counts as standing on it. */
+const GLASS_SHALLOW = 0.06;
 
 /**
  * A spot picked in the room. `floor` is a point of the floor plan (a standing object goes there, a
@@ -1008,9 +1010,10 @@ export class GameSession {
       grounded: this.player.grounded,
       facing: this.player.facing,
       cameraYaw: cam.viewYaw,
+      cameraPos: this.engine.camera.position,
       lift: this.player.y - ground,
     });
-    this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y);
+    this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y, this.engine.camera.position);
     this.applyGlitch(dt);
     if (this.lower) this.lowerLag(dt);
     if (this.pictureHeld) this.engine.hold = true;
@@ -1479,20 +1482,26 @@ export class GameSession {
       if (!g.glass) continue;
       for (const f of items) {
         if (!f.feet) continue;
-        const side = g.glass.sideOf(f.feet, cam, GLASS_MARGIN);
+        let side = g.glass.sideOf(f.feet, cam, GLASS_MARGIN);
+        // Hardly under it (a soft picture laid a little over the floor she stands on): over it.
+        const plane = side < 0 ? g.glass.planeOf(cam, this.glassPlane) : null;
+        if (plane && -plane.distanceToPoint(f.feet) < GLASS_SHALLOW) side = 1;
         if (side > 0 && f.dist >= g.dist) f.dist = g.dist - 1e-6;
-        else if (side < 0) {
+        else if (side < 0 && plane) {
           f.behind = true;
+          // Only what of her lies beyond its plane goes under it (her feet in water, not her hair).
+          f.glassPlane = (f.glassPlane ?? new THREE.Plane()).copy(plane);
           if (g.dist >= f.dist) g.dist = f.dist - 1e-6;
         }
       }
     }
-    for (const f of items) if (f.figure) f.figure.setBehindGlass(!!f.behind);
+    for (const f of items) if (f.figure) f.figure.setBehindGlass(f.behind && f.glassPlane ? f.glassPlane : null);
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
-  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean }[] = [];
+  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean; glassPlane?: THREE.Plane }[] = [];
+  private readonly glassPlane = new THREE.Plane();
   private readonly drawObjectDist = new Map<string, number>();
   private readonly drawSeats = new Set<string>();
   private readonly drawPoint = new THREE.Vector3();

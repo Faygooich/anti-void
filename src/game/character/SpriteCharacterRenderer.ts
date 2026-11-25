@@ -114,11 +114,21 @@ interface PartNode {
 export interface CharacterFrameInput extends MotionInput {
   /** Camera orbit angle — the billboard turns to face it. */
   cameraYaw: number;
+  /**
+   * Where the camera is (world). Given, the depth between her layers points at it, so seen from
+   * above an arm on layer 10 stays on the torso on layer 5 instead of sliding up off it. Left out
+   * (the editor, the home screen: seen straight from the front), the depth is level as before.
+   */
+  cameraPos?: THREE.Vector3;
   /** Jump height above the floor, metres. */
   lift: number;
 }
 
 const TIP_UP = new THREE.Vector3(0, 1, 0);
+const FACE_AT = new THREE.Vector3();
+const FACE_M = new THREE.Matrix4();
+/** The camera is never taken as more than this far over her (rad): the card stays invertible. */
+const FACE_MAX_PITCH = 1.45;
 const TIP_FACE = new THREE.Quaternion();
 const TIP_Q = new THREE.Quaternion();
 const TIP_EULER = new THREE.Euler();
@@ -545,11 +555,14 @@ export class SpriteCharacterRenderer {
   }
   private drawSlot = { start: 1, width: 1 };
 
-  /** Behind a see-through picture (in water): her soft edge keeps no depth, so the picture lies over it too. */
-  setBehindGlass(on: boolean): void {
-    if (on === this.behindGlass) return;
-    this.behindGlass = on;
-    for (const id of BONE_ORDER) setEdgeDepth(this.nodes[id].mesh.material, on);
+  /**
+   * Behind a see-through picture (in water): her soft edge beyond the picture's `plane` (world, the
+   * camera's side positive) keeps no depth, so the picture lies over it too. null: nothing in the way.
+   */
+  setBehindGlass(plane: THREE.Plane | null): void {
+    if (!plane && !this.behindGlass) return;
+    this.behindGlass = !!plane;
+    for (const id of BONE_ORDER) setEdgeDepth(this.nodes[id].mesh.material, plane);
   }
   private behindGlass = false;
 
@@ -802,12 +815,34 @@ export class SpriteCharacterRenderer {
     return this.animator.currentEmote;
   }
 
+  /**
+   * Turns the card to the camera round the vertical (it stays upright), mirrored by `flip`. Its depth
+   * axis — where her layers lie one in front of another — is tipped up to the camera at `eye`: the
+   * layers then sit one behind another along the line of sight and never slide apart on screen,
+   * however steeply she is looked down at. The picture plane itself is not tipped.
+   */
+  private faceCamera(yaw: number, flip: number, eye: THREE.Vector3 | undefined): void {
+    let s = 0;
+    let c = 1;
+    // A figure tipped over (an NPC lying) keeps the level depth: the tip turns it out of this frame.
+    if (eye && this.scaleGroup.quaternion.w > 0.99999) {
+      const at = this.root.getWorldPosition(FACE_AT);
+      const pitch = Math.min(FACE_MAX_PITCH, Math.atan2(eye.y - at.y - this.height * 0.5, Math.hypot(eye.x - at.x, eye.z - at.z)));
+      s = Math.sin(pitch);
+      c = Math.cos(pitch);
+    }
+    const b = this.billboard;
+    b.matrixAutoUpdate = false;
+    // Ry(yaw) · (z → (0, s, c)) · scale(flip, 1, 1)
+    b.matrix.makeRotationY(yaw).multiply(FACE_M.set(flip, 0, 0, 0, 0, 1, s, 0, 0, 0, c, 0, 0, 0, 0, 1));
+    b.matrixWorldNeedsUpdate = true;
+  }
+
   update(dt: number, input: CharacterFrameInput): void {
     const pose = this.animator.step(dt, input);
-    this.billboard.rotation.y = input.cameraYaw;
     // Art drawn looking left is mirrored, so the Матия always faces where it walks.
     this.facing.target = input.facing * (this.character.artFacing === 'left' ? -1 : 1);
-    this.billboard.scale.x = this.facing.update(dt) * pose.spin;
+    this.faceCamera(input.cameraYaw, this.facing.update(dt) * pose.spin, input.cameraPos);
     this.applyPose(pose, input.lift);
     this.placeHeld();
     this.updateFrames(pose.frameState);

@@ -74,7 +74,7 @@ export class RemotePlayers {
   }
 
   /** `groundAt` tells what a remote Матия stands on (the same objects are solid for everyone). */
-  update(dt: number, cameraYaw: number, groundAt: (x: number, z: number, y: number) => number): void {
+  update(dt: number, cameraYaw: number, groundAt: (x: number, z: number, y: number) => number, cameraPos?: THREE.Vector3): void {
     const now = performance.now();
     for (const a of this.avatars.values()) {
       const s = a.buffer.sample(now);
@@ -97,6 +97,7 @@ export class RemotePlayers {
         grounded: latest.motion !== 'jump',
         facing: latest.facing,
         cameraYaw,
+        cameraPos,
         lift: s.y - ground,
       });
     }

@@ -166,6 +166,7 @@ export class RoomVisit {
       grounded: true,
       facing: this.facing,
       cameraYaw: this.yawFrom.setFromQuaternion(camera.quaternion, 'YXZ').y,
+      cameraPos: camera.position,
       lift: 0,
     });
     // After the game has ordered its figures: in front of them when nearer the camera, else behind.

@@ -56,6 +56,7 @@ const FADED_ORDER = 11;
  */
 const SOLID_ORDER = 0.75;
 const sideTmp = new THREE.Vector3();
+const sideAt = new THREE.Vector3();
 /** How many of an object's "change sprite" pictures are loaded ahead (see preloadRuleSprites). */
 const MAX_PRELOADED_SPRITES = 3;
 
@@ -187,6 +188,16 @@ export abstract class ObjectView<T extends SubspaceObject> {
     const ez = this.mesh.worldToLocal(sideTmp.copy(eye)).z;
     return pz * ez > 0 || Math.abs(pz) < 1e-3 ? 1 : -1;
   }
+
+  /** The picture's plane in world space into `out`, turned so that `eye` is on its positive side. */
+  planeOf(eye: THREE.Vector3, out: THREE.Plane): THREE.Plane {
+    const m = this.mesh.matrixWorld;
+    const normal = sideTmp.setFromMatrixColumn(m, 2).normalize();
+    out.setFromNormalAndCoplanarPoint(normal, sideAt.setFromMatrixPosition(m));
+    if (out.distanceToPoint(eye) < 0) out.negate();
+    return out;
+  }
+
 
   /** Standing objects are depth-sorted with the Матии each frame; each gets a slot of orders. */
   setDrawOrder(start: number, width: number): void {

@@ -126,7 +126,7 @@ export class NpcObjectView extends ObjectView<NpcObject> {
     r.root.position.set(0, this.pivot.position.y, 0);
     r.root.visible = o.visible || this.editorMode;
     const profile = resolveProfile(r.data);
-    r.update(dt, { speed, walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed, motion: speed > 0 ? 'walk' : 'idle', grounded: true, facing: this.facing, cameraYaw: yaw, lift: 0 });
+    r.update(dt, { speed, walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed, motion: speed > 0 ? 'walk' : 'idle', grounded: true, facing: this.facing, cameraYaw: yaw, cameraPos: camera.getWorldPosition(this.tmp), lift: 0 });
   }
 
   private faceAlong(dx: number, dz: number, yaw: number): void {
