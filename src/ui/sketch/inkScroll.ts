@@ -5,7 +5,8 @@
  * can be dragged with the mouse. The rail is laid over the box from
  * its positioned ancestor (the plate), so the box's own layout and React's children stay untouched.
  */
-const SCROLLERS = '.sk-scroll, .dialog-body, .chat-log, [data-sk] .scroll';
+/** Every vertically scrolling list of the game; scrollbars.css hides the native bar on the same ones. */
+const SCROLLERS = '.sk-scroll, .dialog-body, .chat-log, .scroll, .admin-console-out, .bcollection, .bshelf, .logic-window-body, .npc-sheet-body, .ach-list, .action-picker-list, .logic-log-list, .wl-controls, .live-vars-list, .pf-sticker-archive, .tab-list-rows';
 /** The profile scrolls with no bar at all (its bottom edge fades out instead). */
 const SKIP = '.dialog:has(.profile-close) > .dialog-body';
 
