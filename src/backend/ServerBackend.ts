@@ -1,4 +1,5 @@
 import { ownNick, setEarnedEmotes } from '../app/earnedEmotes';
+import { ownsKolpak } from '../app/kolpak';
 import { learnFromHttp, learnServerShift } from '../app/serverClock';
 import type { UploadRefusal } from '../network/protocol';
 import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
@@ -34,6 +35,8 @@ export interface ServerUser {
   perms?: StaffPerm[];
   /** Emotes the account has earned (model/profiles EARNED_EMOTES). */
   emotes?: string[];
+  /** It wears the New Year колпак (model/kolpak.ts). */
+  kolpak?: boolean;
 }
 
 export interface BanInfo {
@@ -246,6 +249,7 @@ export class ServerBackend implements Backend {
     this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}) };
     this.activeId = user.activeMatiaId;
     setEarnedEmotes(user.emotes);
+    ownsKolpak.set(user.kolpak === true);
     ownNick.set(user.username);
     assets.remote = async (id) => {
       const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);

@@ -209,9 +209,11 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   modifiedAt: iso,
   pixelsPerUnit: finite(10, 10000),
   parts: z.object({
-    ...(Object.fromEntries(BODY_PART_IDS.filter((p) => p !== 'hat').map((p) => [p, bodyPartSchema])) as Record<Exclude<(typeof BODY_PART_IDS)[number], 'hat'>, typeof bodyPartSchema>),
+    ...(Object.fromEntries(BODY_PART_IDS.filter((p) => p !== 'hat' && p !== 'kolpak').map((p) => [p, bodyPartSchema])) as Record<Exclude<(typeof BODY_PART_IDS)[number], 'hat' | 'kolpak'>, typeof bodyPartSchema>),
     // Files, rows and players from before headwear existed: an empty, switched-off slot.
     hat: bodyPartSchema.default(() => defaultPart('hat')),
+    // The same for the New Year колпак (model/kolpak.ts): off until the gift puts it on.
+    kolpak: bodyPartSchema.default(() => defaultPart('kolpak')),
   }),
   proportions: proportionsSchema,
   profileId: id,

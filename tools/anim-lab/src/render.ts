@@ -21,6 +21,7 @@ export const PART_COLOR: Record<BodyPartId, RGB> = {
   rightLeg: [28, 118, 108],
   tail: [160, 139, 208],
   hat: [120, 104, 96],
+  kolpak: [214, 40, 72],
 };
 export const TIP_COLOR: Record<Tip, RGB> = {
   handL: [226, 110, 20],

@@ -3,7 +3,7 @@
  * borrowing glyphs (✕ ↑ ▶ …) from whatever font the device has. Sized in `em`, so an icon
  * follows the font size of the button it sits in; colour is `currentColor`.
  */
-import { seasonStore } from '../app/season';
+import { decorStore } from '../app/season';
 import { winterIcon } from './season/seasonArt';
 import { useStore } from './hooks';
 
@@ -331,7 +331,7 @@ export function Icon(props: { name: IconName; size?: number | string; className?
   const size = props.size ?? '1.1em';
   // The season's hand-drawn version, when the author has drawn it: the same size and colour (a mask
   // over currentColor), so it is white on ink buttons and the player's colour in the editor as before.
-  const art = winterIcon(useStore(seasonStore), props.name);
+  const art = winterIcon(useStore(decorStore), props.name);
   if (art) {
     const box = typeof size === 'number' ? `${size}px` : size;
     return <span className={`icon icon-art ${props.className ?? ''}`} aria-hidden style={{ width: box, height: box, ['--icon-art' as string]: `url("${art}")` }} />;

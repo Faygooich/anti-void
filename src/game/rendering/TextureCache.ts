@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RENDER } from '../../config/render';
 import type { AssetStore } from '../../storage/AssetStore';
+import { KOLPAK_ART } from '../../content/season/kolpak.gen';
+import { ensureKolpakArt } from './kolpakArt';
 import { paddedPixels } from './edgePadding';
 import { decodeGifAsync, frameAt, isGif, type DecodedGif } from './gif';
 import { textureLimits } from '../graphics';
@@ -204,6 +206,8 @@ export class TextureCache {
   }
 
   private async loadInto(key: string, assetId: string): Promise<void> {
+    // The New Year колпак's picture comes with the game, never from a room.
+    if (assetId === KOLPAK_ART.assetId) await ensureKolpakArt(this.assets);
     const blob = await this.assets.getBlob(assetId);
     if (!this.entries.has(key)) return;
     if (!blob) {

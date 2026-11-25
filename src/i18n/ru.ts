@@ -53,6 +53,7 @@ export const ru = {
   part_rightLeg: 'Правая нога',
   part_tail: 'Хвост',
   part_hat: 'Головной убор',
+  part_kolpak: 'Колпак',
   imageSize: 'Размер картинки',
   imageSizeHint: 'Один кадр, в пикселях. Лист кадров - те же кадры в ряд по горизонтали или столбиком сверху вниз. GIF анимируется сам.',
   sheetVertical: 'Кадры идут сверху вниз',
@@ -80,6 +81,14 @@ export const ru = {
   pixelArt: 'Пиксель-арт (без сглаживания)',
   hasTail: 'Есть хвост',
   hasHat: 'Есть головной убор',
+  // the New Year колпак from the first gift (KolpakPanel)
+  kolpakUntil: 'До 5 января.',
+  // «Настройки», 31.12-4.01
+  nyDecor: 'Новогоднее оформление',
+  nyDecorHint: 'Снег, гирлянда и всё зимнее. Подарки останутся.',
+  kolpakShown: 'Показывать',
+  kolpakSize: 'Размер',
+  kolpakAsWas: 'Как было',
   partShown: 'Показывать часть тела',
   partShownHint: 'Выключенная часть невидима, но остальные остаются на своих местах и двигаются как раньше',
   advanced: 'Дополнительно',

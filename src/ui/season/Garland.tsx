@@ -119,15 +119,37 @@ function fill(box: HTMLElement, art: GarlandArt, urls: (string | null)[], lit: b
   const light = 70 * Math.SQRT2;
   const halo = art.glass * 1.6 * Math.SQRT2;
   const core = art.glass * 0.65 * Math.SQRT2;
-  const spot = (g: CanvasRenderingContext2D, x: number, y: number, rad: number, stops: [number, string][]) => {
-    const gr = g.createRadialGradient(x, y, 0, x, y, rad);
-    for (const [o, c] of stops) gr.addColorStop(o, c);
+  // Each soft spot is drawn once per colour at full brightness; a frame only stamps them with the
+  // bulb's brightness as the alpha. A radial gradient per spot per frame (three per bulb) took ~85 ms
+  // a redraw in Firefox, a visible stall 12 times a second.
+  const sprites = new Map<string, HTMLCanvasElement>();
+  const sprite = (key: string, rad: number, stops: [number, string][]) => {
+    let c = sprites.get(key);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(rad * 2);
+    const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(rad, rad, 0, rad, rad, rad);
+    for (const [o, col] of stops) gr.addColorStop(o, col);
     g.fillStyle = gr;
-    g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    g.fillRect(0, 0, rad * 2, rad * 2);
+    sprites.set(key, c);
+    return c;
   };
+  const stamp = (g: CanvasRenderingContext2D, c: HTMLCanvasElement, x: number, y: number, rad: number, k: number) => {
+    g.globalAlpha = k;
+    g.drawImage(c, x - rad, y - rad);
+  };
+  const look = at.map((p) => ({
+    light: sprite(`l${p.c}`, light, [[0, rgba(p.c, 0.34)], [0.4, rgba(p.c, 0.12)], [0.7, rgba(p.c, 0)]]),
+    halo: sprite(`h${p.c}`, halo, [[0, rgba(p.c, 0.7)], [0.45, rgba(p.c, 0.28)], [0.72, rgba(p.c, 0)]]),
+    core: sprite(`c${p.c}`, core, [[0, 'rgba(255,255,255,0.95)'], [0.45, rgba(p.c, 0.4)], [0.7, rgba(p.c, 0)]]),
+  }));
   const draw = (t: number) => {
     gu.setTransform(dpr, 0, 0, dpr, 0, 0);
     go.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gu.globalAlpha = 1;
+    go.globalAlpha = 1;
     gu.clearRect(0, 0, W, H);
     go.clearRect(0, 0, W, H);
     at.forEach((p, i) => {
@@ -136,9 +158,10 @@ function fill(box: HTMLElement, art: GarlandArt, urls: (string | null)[], lit: b
       const off = k <= 0 ? '1' : '0';
       if (shades[i]!.style.opacity !== off) shades[i]!.style.opacity = off;
       if (k <= 0) return;
-      spot(gu, p.x, p.y, light, [[0, rgba(p.c, 0.34 * k)], [0.4, rgba(p.c, 0.12 * k)], [0.7, rgba(p.c, 0)]]);
-      spot(gu, p.x, p.y, halo, [[0, rgba(p.c, 0.7 * k)], [0.45, rgba(p.c, 0.28 * k)], [0.72, rgba(p.c, 0)]]);
-      spot(go, p.x, p.y, core, [[0, `rgba(255,255,255,${0.95 * k})`], [0.45, rgba(p.c, 0.4 * k)], [0.7, rgba(p.c, 0)]]);
+      const s = look[i]!;
+      stamp(gu, s.light, p.x, p.y, light, k);
+      stamp(gu, s.halo, p.x, p.y, halo, k);
+      stamp(go, s.core, p.x, p.y, core, k);
     });
   };
   const t0 = performance.now();

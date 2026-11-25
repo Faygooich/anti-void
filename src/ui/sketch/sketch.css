@@ -100,24 +100,31 @@ html.sketchy {
    paper and edge, so the snow hangs onto the face of a button. */
 .sketchy [data-sk='1'][data-cap]::after {
   top: calc(var(--sk-bw, 0px) * -1 - var(--sk-cap-h, 0px));
-  background: var(--sk-cap) 0 0 / 100% 100% no-repeat, var(--sk-stroke);
-  -webkit-mask-image: var(--sk-ring-mask), var(--sk-cap);
-  mask-image: var(--sk-ring-mask), var(--sk-cap);
-  -webkit-mask-size: 100% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
-  mask-size: 100% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
-  -webkit-mask-position: 0 100%, 0 0;
-  mask-position: 0 100%, 0 0;
+  /* the line's colour only in the plate's own box: over the edge only the snow's picture, never a
+     dark shape of it while that picture is still being drawn */
+  background:
+    var(--sk-cap) 0 0 / 100% 100% no-repeat,
+    linear-gradient(var(--sk-stroke), var(--sk-stroke)) 0 100% / 100% calc(100% - var(--sk-cap-h, 0px)) no-repeat;
+  /* The snow first: for a moment after a reshape the outline is two images, the new one over the old
+     (surfaces.ts setMasks), and the extra layer takes the sizes from the list's start again. With the
+     snow last, it was the one squeezed into the outline's box, a dark shape of it showing there. */
+  -webkit-mask-image: var(--sk-cap), var(--sk-ring-mask);
+  mask-image: var(--sk-cap), var(--sk-ring-mask);
+  -webkit-mask-size: 100% 100%, 100% calc(100% - var(--sk-cap-h, 0px)), 100% calc(100% - var(--sk-cap-h, 0px));
+  mask-size: 100% 100%, 100% calc(100% - var(--sk-cap-h, 0px)), 100% calc(100% - var(--sk-cap-h, 0px));
+  -webkit-mask-position: 0 0, 0 100%, 0 100%;
+  mask-position: 0 0, 0 100%, 0 100%;
 }
 .sketchy .btn[data-sk='1'][data-cap]::after {
-  -webkit-mask-size: 300% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
-  mask-size: 300% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
-  -webkit-mask-position: calc(var(--sk-take, 0) * 50%) 100%, 0 0;
-  mask-position: calc(var(--sk-take, 0) * 50%) 100%, 0 0;
+  -webkit-mask-size: 100% 100%, 300% calc(100% - var(--sk-cap-h, 0px)), 300% calc(100% - var(--sk-cap-h, 0px));
+  mask-size: 100% 100%, 300% calc(100% - var(--sk-cap-h, 0px)), 300% calc(100% - var(--sk-cap-h, 0px));
+  -webkit-mask-position: 0 0, calc(var(--sk-take, 0) * 50%) 100%, calc(var(--sk-take, 0) * 50%) 100%;
+  mask-position: 0 0, calc(var(--sk-take, 0) * 50%) 100%, calc(var(--sk-take, 0) * 50%) 100%;
 }
 .sketchy .btn:disabled[data-cap]::after,
 .sketchy .sub-new[data-sk='1'][data-cap]::after {
-  -webkit-mask-image: var(--sk-dash-mask), var(--sk-cap);
-  mask-image: var(--sk-dash-mask), var(--sk-cap);
+  -webkit-mask-image: var(--sk-cap), var(--sk-dash-mask);
+  mask-image: var(--sk-cap), var(--sk-dash-mask);
 }
 /* A window the pen is drawing as it opens (surfaces.ts sets data-pen while it draws, data-penned for
    good): it does not float in, its inside comes once the line has gone round. */

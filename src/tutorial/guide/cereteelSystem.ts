@@ -63,10 +63,10 @@ export function loadCereteelKit(assets: AssetStore): Promise<CereteelKit> {
 
 /**
  * The колпак drawn on the kit's canvas (artifacts/new-year-2027/kit/cereteel): the cap's own canvas
- * with 100 px more on each side and 520 px more on top, its brim where the cap's was. Its anchor is
+ * with 220 px more on each side, 220 px on top and 120 px below (the fur hangs under the brim line) (tools/kolpak-cut/cut.py), its brim where the cap's was. Its anchor is
  * moved by as much, so it sits exactly where the cap sat.
  */
-const KOLPAK_PAD = { side: 100, top: 520 } as const;
+const KOLPAK_PAD = { side: 220, top: 220, bottom: 120 } as const;
 async function loadKolpak(assets: AssetStore, base: CharacterData): Promise<CharacterData['parts']['hat'] | null> {
   const url = seasonArt('cereteel/kolpak');
   const cap = base.parts.hat;
@@ -84,7 +84,7 @@ async function loadKolpak(assets: AssetStore, base: CharacterData): Promise<Char
   return {
     ...cap,
     // Anchors count from the bottom-left corner: the cap's old canvas sits at the bottom, centred.
-    anchor: { x: (KOLPAK_PAD.side + cap.anchor.x * cw) / w, y: (h - KOLPAK_PAD.top - ch + cap.anchor.y * ch) / h },
+    anchor: { x: (KOLPAK_PAD.side + cap.anchor.x * cw) / w, y: (KOLPAK_PAD.bottom + cap.anchor.y * ch) / h },
     sprite: { ...cap.sprite, assetId: id, frameWidth: w, frameHeight: h, frameCount: 1 },
   };
 }

@@ -21,7 +21,7 @@ export interface GiftHooks {
    * Caught: how many are open now and the badge «2027» with the third; null = refused (caught in
    * another tab already, the event over and its chase never begun). `chased` = the chase had begun.
    */
-  catch(userId: string, gift: GiftNo, chased: boolean): { count: number; badge: BadgeView | null; emote?: string } | null;
+  catch(userId: string, gift: GiftNo, chased: boolean): { count: number; badge: BadgeView | null; emote?: string; kolpak?: true } | null;
   /** How many this player has opened in subspaces so far (for the count over an opened one). */
   count(userId: string): number;
 }
@@ -171,6 +171,6 @@ export class RoomGifts {
     g.count = r.count;
     openGift(g.brain, r.badge ? FINALE_S : OPEN_S);
     g.leaving = r.badge ? GONE_AFTER_OPEN_S.finale : GONE_AFTER_OPEN_S.open;
-    this.env.send(userId, { type: 'GIFT_OPEN', id: g.id, count: r.count, badge: r.badge, ...(r.emote ? { emote: r.emote } : {}) });
+    this.env.send(userId, { type: 'GIFT_OPEN', id: g.id, count: r.count, badge: r.badge, ...(r.emote ? { emote: r.emote } : {}), ...(r.kolpak ? { kolpak: true as const } : {}) });
   }
 }

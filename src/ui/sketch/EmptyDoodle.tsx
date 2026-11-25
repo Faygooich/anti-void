@@ -1,4 +1,4 @@
-import { seasonStore } from '../../app/season';
+import { decorStore } from '../../app/season';
 import { atLeast } from '../../model/season';
 import { useStore } from '../hooks';
 import { seasonArt } from '../season/seasonArt';
@@ -186,7 +186,7 @@ export function EmptyDoodle(props: { kind: DoodleKind; children: ReactNode; inli
   const doodle: Doodle = DOODLES[props.kind];
   const paths = useMemo(() => doodle.lines.map((l, i) => ({ d: penStroke(l.pts, `${props.kind}${i}`), soft: l.soft })), [doodle, props.kind]);
   // From 1.12 the author's winter drawing of the same place, at the same size.
-  const winter = atLeast(useStore(seasonStore), 'winter') ? seasonArt(`decor/doodle-${props.kind}-winter`) : null;
+  const winter = atLeast(useStore(decorStore), 'winter') ? seasonArt(`decor/doodle-${props.kind}-winter`) : null;
   return (
     <div className={props.inline ? 'empty-doodle empty-doodle-inline' : 'empty-doodle'}>
       {winter ? <img className="empty-doodle-art" src={winter} width={doodle.w} height={doodle.h} alt="" aria-hidden /> : <svg className="empty-doodle-art" width={doodle.w} height={doodle.h} viewBox={`0 0 ${doodle.w} ${doodle.h}`} aria-hidden>

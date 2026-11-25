@@ -34,8 +34,8 @@ const SNOW_KINDS: Record<SnowKind, number> = { floor: 1, wall: 2, picture: 3 };
 
 /**
  * The event's snow on the room (visual-design.md §4), only colour, the geometry stays: soft heaps on
- * the floor drawn like the snow on the buttons (a pencil edge, blue undertones), a band 18-40 cm high with an
- * uneven top along a wall's foot, and on pictures a cap on every top edge of their opaque part (the
+ * the floor drawn like the snow on the buttons (a pencil edge, blue undertones), a drift 17-40 cm high with a
+ * smooth uneven top and the same pencil edge along a wall's foot, and on pictures a cap on every top edge of their opaque part (the
  * pixels with see-through space above them get 4-11 texels of snow, one grey line under it). Its
  * amount fades with avSnow. Runs before the room's light, so the snow is lit like the rest.
  */
@@ -74,11 +74,20 @@ vec3 avSnowOn(vec3 c, float alpha) {
   if (avSnowNoise(q * 2.3 + 11.0) > 0.88) return AV_SNOW_SHADE;
   return AV_SNOW_WHITE;
 #elif AV_SNOW_KIND == 2
-  vec2 q = floor(vAvWorld.xz * 16.0) / 16.0;
-  float h = (0.18 + 0.22 * avSnowNoise(vec2((q.x + q.y) * 2.5, 0.5))) * avSnow;
-  float y = floor(vAvWorld.y * 32.0) / 32.0;
-  if (y > h) return c;
-  return y > h - 0.035 ? AV_SNOW_SHADE : AV_SNOW_WHITE;
+  // A drift along the wall's foot drawn as the floor's snow (the author, 2026-11-25: it was cut into
+  // steps): a smooth uneven top, the same pencil line along it and a blue band just under it.
+  float t = vAvWorld.x + vAvWorld.z;
+  float h = (0.17 + 0.16 * avSnowNoise(vec2(t * 1.3, 0.5)) + 0.07 * avSnowNoise(vec2(t * 4.1, 2.5))) * avSnow;
+  float d = h - vAvWorld.y;
+  float w = fwidth(d);
+  if (d < -w * 1.2) return c;
+  float press = 0.55 + 0.45 * avSnowNoise(vec2(t * 9.0, 1.5));
+  float grain = step(0.1, avSnowHash(floor(gl_FragCoord.xy)));
+  vec3 lead = mix(vec3(0.27, 0.26, 0.25), vec3(0.22, 0.29, 0.38), avSnowNoise(vec2(t * 0.7, 4.0)));
+  if (abs(d) < w * 1.2 * press) return mix(c, lead, 0.7 * grain);
+  if (d < 0.0) return c;
+  if (d < 0.03 + 0.02 * avSnowNoise(vec2(t * 5.0, 6.5))) return AV_SNOW_SHADE;
+  return AV_SNOW_WHITE;
 #elif AV_SNOW_KIND == 3 && defined(USE_MAP)
   if (alpha < 0.5) return c;
   ivec2 size = textureSize(map, 0);

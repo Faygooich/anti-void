@@ -220,8 +220,11 @@ export class GiftRig {
     const stride = clamp(14 + speed * 0.08, 14, 26);
     const lead = clamp(stride / (2 * Math.max(speed, 1)), 0.12, 0.35);
     // the swing as long as the stride needs to stay unhurried
-    const dur = clamp(stride / 130, 0.18, 0.32);
-    const spacing = clamp(stride / (Math.max(speed, 1) * 6 * dur), 0.15, 0.6);
+    // At a run quicker swings, so the body goes on no more than ~30 px in one (the feet stay round
+    // the box instead of lying out far ahead and behind it), and three of them in the air at once.
+    const dur = Math.max(0.1, Math.min(clamp(stride / 130, 0.18, 0.32), 30 / Math.max(speed, 1)));
+    const spacing = clamp(stride / (Math.max(speed, 1) * 6 * dur), 0.1, 0.6);
+    const maxAir = speed > 150 ? 3 : 2;
     const air = this.airborne;
     // On the move the fidgets are forgotten: every foot aims for its usual spot again.
     if (speed > 20) this.nudge.fill(0);
@@ -253,8 +256,9 @@ export class GiftRig {
         f.t = Math.min(1, f.t + dt / f.dur);
         // The swing drifts a little towards where the foot is wanted now (the body moves on), but
         // gently: a sudden turn mustn't yank a foot already in the air.
-        const now = this.footTarget(i, lead * 0.5);
-        const drift = Math.min(1, dt * 4);
+        // (where it is wanted when it lands: the body goes on for the rest of the swing)
+        const now = this.footTarget(i, lead + 0.75 * f.dur * (1 - f.t));
+        const drift = Math.min(1, dt * 6);
         f.to = { x: f.to.x + (now.x - f.to.x) * drift, y: f.to.y + (now.y - f.to.y) * drift };
         const k = smooth(f.t);
         f.x = lerp(f.from.x, f.to.x, k);
@@ -275,14 +279,16 @@ export class GiftRig {
     });
     if (!air) {
       // The next leg of the wave steps once the one before is `spacing` through its swing; two at
-      // most in the air. A foot left very far behind (a sprint, a turn) steps out of turn.
+      // most in the air (three at a run). A foot left very far behind (a sprint, a turn) steps out of turn.
       const start = (i: number, d: number, st: number) => {
         const f = this.feet[i]!;
         f.restep = false;
         f.from = { x: f.x, y: f.y };
-        f.to = this.footTarget(i, lead);
         f.t = 0;
         f.dur = d > st * 1.6 ? Math.max(dur, 0.3) : dur;
+        // Aimed where the body will be when it comes down, not where it is as it lifts: at a run the
+        // body goes on 50 px in a swing, and the feet set down behind it dragged along (the author, 2026-11-25).
+        f.to = this.footTarget(i, lead + 0.75 * f.dur);
         swinging++;
         lastT = 0;
         // the box rocks to the side of the leg that lifts
@@ -298,7 +304,7 @@ export class GiftRig {
       const nf = this.feet[next]!;
       const st = stride * LEGS[next]!.len;
       const nd = dist(next);
-      if (nf.t >= 1 && swinging < 2 && lastT > spacing && (nd > st * 0.3 || (nf.restep && nd > 3))) {
+      if (nf.t >= 1 && swinging < maxAir && lastT > spacing && (nd > st * 0.3 || (nf.restep && nd > 3))) {
         start(next, nd, st);
         this.wave++;
       } else if (nf.t >= 1 && nd <= st * 0.3 && !nf.restep) {

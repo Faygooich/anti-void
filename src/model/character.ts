@@ -1,3 +1,4 @@
+import { KOLPAK_ART } from '../content/season/kolpak.gen';
 import { DEFAULT_PART_SIZES, DEFAULT_PIXELS_PER_UNIT, PROPORTION_LIMITS } from '../config/character';
 import type { BodyPartData, BodyPartId, CharacterData, CharacterProportions } from '../types/character';
 import { BODY_PART_IDS } from '../types/character';
@@ -25,8 +26,8 @@ export function defaultPart(id: BodyPartId): BodyPartData {
   const size = DEFAULT_PART_SIZES[id];
   return {
     id,
-    // The tail and the headwear are extras, off until the player adds them.
-    enabled: id !== 'tail' && id !== 'hat',
+    // The tail and the headwear are extras, off until the player adds them; the колпак comes from a gift.
+    enabled: id !== 'tail' && id !== 'hat' && id !== 'kolpak',
     sprite: { assetId: null, frameWidth: size.w, frameHeight: size.h, frameCount: 1, fps: 8, pixelArt: false },
     anchor: { ...bone.anchor },
     offset: { x: 0, y: 0 },
@@ -68,8 +69,9 @@ export function spriteSourcePart(character: CharacterData, id: BodyPartId): Body
 export function characterAssetIds(character: CharacterData): string[] {
   const ids = new Set<string>();
   for (const id of BODY_PART_IDS) {
-    const a = character.parts[id].sprite.assetId;
-    if (a) ids.add(a);
+    const a = character.parts[id]?.sprite.assetId;
+    // The колпак's picture comes with the game (game/rendering/kolpakArt), never through a room.
+    if (a && a !== KOLPAK_ART.assetId) ids.add(a);
   }
   for (const a of Object.values(character.particles ?? {})) if (a) ids.add(a);
   return [...ids];

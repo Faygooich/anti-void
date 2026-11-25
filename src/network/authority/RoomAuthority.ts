@@ -22,6 +22,7 @@ import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
 import { allowedCharacter, isAdminEmote, isEarnedEmote } from '../../model/profiles';
+import { kolpakAsAllowed } from '../../model/kolpak';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, npcCount, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import { windowLookAssetIds, type WindowLook } from '../../model/look';
@@ -169,6 +170,8 @@ export interface AuthorityHooks {
   gifts?: GiftHooks;
   /** The emotes a player has earned (EARNED_EMOTES); without it nobody plays one. */
   earnedEmotes?(userId: string): readonly string[];
+  /** Whether a player wears the New Year колпак (model/kolpak.ts); without it nobody does. */
+  ownsKolpak?(userId: string): boolean;
 }
 
 /** Players' achievements in this subspace. */
@@ -612,7 +615,7 @@ export class RoomAuthority {
         break;
       }
       case 'CHARACTER_DATA':
-        session.character = allowedCharacter(msg.character, this.isAdmin(session));
+        session.character = this.allowedLook(msg.character, info.id, this.isAdmin(session));
         info.name = msg.character.name;
         info.characterId = msg.character.id;
         this.shareCharacter(session);
@@ -798,7 +801,7 @@ export class RoomAuthority {
 
     const info: PlayerInfo = { id: member.id, name: msg.character.name, username: member.username, role: admission.role, characterId: msg.character.id, ...(member.rank ? { rank: member.rank } : {}) };
     session.info = info;
-    const character = allowedCharacter(msg.character, member.rank === 'admin');
+    const character = this.allowedLook(msg.character, member.id, member.rank === 'admin');
     session.character = character;
     if (msg.hidden && this.isAdmin(session)) {
       session.hidden = true;
@@ -837,6 +840,11 @@ export class RoomAuthority {
    * Relays a player's new look. Under the flood guard the latest look is held back and sent as
    * soon as the guard allows, so the room never keeps a stale one.
    */
+  /** A Матия as the room shows her: an admin-only temperament swapped for others, the колпак only on whom the server gave it. */
+  private allowedLook(character: CharacterData, userId: string, admin: boolean): CharacterData {
+    return kolpakAsAllowed(allowedCharacter(character, admin), !!this.hooks.ownsKolpak?.(userId));
+  }
+
   private shareCharacter(session: Session): void {
     if (session.characterTimer) return; // already waiting; the latest look goes out then
     const verdict = session.limits.check('character', this.now());

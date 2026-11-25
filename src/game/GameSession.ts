@@ -1,4 +1,5 @@
 import { addEarnedEmote, slotFiveEmote } from '../app/earnedEmotes';
+import { wearKolpakNow } from '../app/kolpak';
 import { liveText } from './liveText';
 import * as THREE from 'three';
 import { NET } from '../config/net';
@@ -27,7 +28,7 @@ import { enterRoomGraphics, leaveRoomGraphics, setRoomShadeBan } from './graphic
 import { RealShadows } from './ambience/realShadows';
 import { AmbienceView } from './ambience/AmbienceView';
 import { snowsIn } from './ambience/seasonSnow';
-import { seasonStore } from '../app/season';
+import { decorStore } from '../app/season';
 import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
@@ -78,8 +79,8 @@ import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
 import { GiftRoomView } from './gift/giftRoomView';
 import { GIFT_REACH } from '../network/authority/roomGifts';
 import { awardFrom } from '../ui/badges/awards';
-import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import { awardEmote } from '../ui/badges/EmoteAward';
+import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
 
@@ -389,12 +390,18 @@ export class GameSession {
     setRoomShadeBan(state.subspace.ambience.shadeBan);
     this.applyRoomCamera(state.subspace.ambience, true);
     // The New Year event's snow: falling and lying in every subspace but the photo room (seasonSnow.ts).
-    const seasonSnowIn = () => this.ambience.setSeasonSnow(snowsIn(client.room.get().handle, seasonStore.get().event), 2);
-    seasonSnowIn();
+    const seasonSnowIn = (fade = 2) => this.ambience.setSeasonSnow(snowsIn(client.room.get().handle, decorStore.get().event), fade);
+    // Coming in, the snow is there already (the author, 2026-11-25); it only comes and goes over 2 s later.
+    seasonSnowIn(0);
+    let roomKnown = !!client.room.get().handle;
     this.unsubs.push(
       client.room.subscribe(roomGraphicsIn),
-      client.room.subscribe(seasonSnowIn),
-      seasonStore.subscribe(seasonSnowIn),
+      // the room's handle coming in late (the photo room has none): still at once
+      client.room.subscribe(() => {
+        seasonSnowIn(roomKnown ? 2 : 0);
+        roomKnown = !!client.room.get().handle;
+      }),
+      decorStore.subscribe(() => seasonSnowIn()),
       client.events.on('ready', ({ players }) => {
         for (const p of players) this.remotes.upsert(p.info, p.character, p.state);
         this.refreshPlayers();
@@ -478,6 +485,20 @@ export class GameSession {
         // The emote (the second gift's «Хлопушка») leaps out as the lid goes up (giftActor 'open': 0.7-1.4 s).
         const emote = m.emote;
         if (emote) setTimeout(() => awardEmote(emote, onScreen()), 1000);
+        // The first gift's колпак leaps out the same way; a click sits it on her head and it is worn.
+        // It is put on at once but kept hidden (its picture comes in meanwhile); the flown picture lands
+        // exactly where and as big as the real one, which shows as it lands.
+        if (m.kolpak) {
+          this.avatar.setPartHidden('kolpak', true);
+          const wearing = wearKolpakNow();
+          const shown = async () => {
+            await wearing;
+            const t0 = performance.now();
+            while (!this.avatar.partReady('kolpak') && performance.now() - t0 < 2000) await new Promise((r) => setTimeout(r, 50));
+            this.avatar.setPartHidden('kolpak', false);
+          };
+          setTimeout(() => awardEmote('kolpak', onScreen(), { to: () => this.kolpakOnScreen(), landed: shown }), 1000);
+        }
       }),
       client.events.on('giftGone', (id) => {
         if (this.giftView?.id === id) this.dropGift();
@@ -2413,6 +2434,40 @@ export class GameSession {
    * Puts another Матия on in the middle of the game: the room sees «Перерисовка» (the same Матия
    * edited is just updated). False when it is too soon after the last one.
    */
+  /** Where the колпак sits on her on the screen (put on but still hidden), else a guess from her head. */
+  private kolpakOnScreen(): { x: number; y: number; w: number; flip?: boolean } | null {
+    return this.avatar.partOnScreen('kolpak', this.engine.camera, this.engine.canvas.getBoundingClientRect()) ?? this.headOnScreen();
+  }
+
+  /** Where her head is on the screen: the brim's line (a little under the crown) and how wide the колпак is worn. */
+  private headOnScreen(): { x: number; y: number; w: number } | null {
+    const h = this.avatar.handles();
+    const r = this.engine.canvas.getBoundingClientRect();
+    const cam = this.engine.camera;
+    const at = (v: THREE.Vector3) => {
+      const p = v.clone().project(cam);
+      return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+    };
+    const top = at(h.headTop);
+    const neck = at(h.neck);
+    const tall = Math.hypot(top.x - neck.x, top.y - neck.y);
+    if (!Number.isFinite(tall) || tall < 2) return null;
+    // the fitted колпак's picture (brim 0.95 of the head, model/kolpak) is about 1.25 heads wide
+    return { x: top.x + (neck.x - top.x) * 0.18, y: top.y + (neck.y - top.y) * 0.18 - tall * 0.12, w: tall * 1.25 };
+  }
+
+  /**
+   * The same Матия with a new look given from outside (the New Year колпак put on by its gift): no
+   * «Перерисовка», no cooldown. Another Матия is left to putOn.
+   */
+  wearLook(character: CharacterData): void {
+    if (character.id !== this.character.id) return;
+    const shown = allowedCharacter(character, this.admin);
+    this.character = shown;
+    this.avatar.setCharacter(shown);
+    this.session.client.updateCharacter(shown);
+  }
+
   putOn(character: CharacterData): boolean {
     const now = performance.now();
     if (now - this.lastPutOn < REDRAW.cooldownMs) return false;

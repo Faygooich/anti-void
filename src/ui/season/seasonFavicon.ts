@@ -1,4 +1,4 @@
-import { seasonStore } from '../../app/season';
+import { decorStore } from '../../app/season';
 import { siteIcon } from './seasonArt';
 
 /**
@@ -9,12 +9,12 @@ export function installSeasonFavicon(): void {
   const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="apple-touch-icon"]')];
   const usual = links.map((l) => l.getAttribute('href') ?? './favicon.png');
   const apply = () => {
-    const art = siteIcon(seasonStore.get());
+    const art = siteIcon(decorStore.get());
     links.forEach((l, i) => {
       const href = art ?? usual[i]!;
       if (l.getAttribute('href') !== href) l.setAttribute('href', href);
     });
   };
   apply();
-  seasonStore.subscribe(apply);
+  decorStore.subscribe(apply);
 }

@@ -1,4 +1,4 @@
-import { seasonStore } from '../../app/season';
+import { decorStore } from '../../app/season';
 import { PhotoCorner } from '../photo/PhotoCorner';
 import { GiftStickers, HomeGifts } from '../season/HomeGifts';
 import { atLeast } from '../../model/season';
@@ -395,7 +395,7 @@ function ContactsMenu(props: { signedIn: boolean }) {
  * kept for screen readers.
  */
 function HomeTitle(props: { text: string }) {
-  const season = useStore(seasonStore);
+  const season = useStore(decorStore);
   const art = atLeast(season, 'title') ? seasonArt('site/title-winter') : null;
   if (art)
     return (

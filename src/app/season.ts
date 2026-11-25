@@ -10,6 +10,45 @@ import { serverClockVersion, serverNow } from './serverClock';
  */
 export const seasonStore = new Store<Season>(seasonAt(serverNow()));
 
+/**
+ * «Новогоднее оформление» in «Настройки» (shown 31.12-4.01): off, the decorations go (snow everywhere,
+ * the garland, the snow on plates, frost, the dark paper, winter icons and lettering, the site's
+ * icon), while what one plays with stays: the gifts, the колпаки, Церетэл in his, the group photo
+ * (the author, 2026-11-25). A personal choice, remembered on this device only.
+ */
+const DECOR_KEY = 'anti-void.nyDecor';
+function loadDecor(): boolean {
+  try {
+    return localStorage.getItem(DECOR_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+export const nyDecorOn = new Store<boolean>(loadDecor());
+export function setNyDecorOn(on: boolean): void {
+  nyDecorOn.set(on);
+  try {
+    localStorage.setItem(DECOR_KEY, on ? 'on' : 'off');
+  } catch {
+    /* private mode: the choice lasts until the tab closes */
+  }
+}
+
+/** The season as the decorations see it: none at all while they are switched off in the event. */
+export function decorOf(s: Season, on: boolean): Season {
+  return !on && s.photo ? { ...s, stage: 0, event: false } : s;
+}
+
+/** What every decoration reads (snow, garland, icons…); the gifts, колпаки and the photo read seasonStore. */
+export const decorStore = new Store<Season>(decorOf(seasonStore.get(), nyDecorOn.get()));
+const redecorate = () => {
+  const next = decorOf(seasonStore.get(), nyDecorOn.get());
+  const now = decorStore.get();
+  if (next.stage !== now.stage || next.event !== now.event || next.photo !== now.photo) decorStore.set(next);
+};
+seasonStore.subscribe(redecorate);
+nyDecorOn.subscribe(redecorate);
+
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function refresh(): void {

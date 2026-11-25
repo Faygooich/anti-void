@@ -1,5 +1,8 @@
 import { PART_OFFSET_LIMIT_RATIO, PART_OFFSET_MIN_LIMIT_PX } from '../../config/character';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
+
+/** Part layers run -20..20 (the character schema). */
+const MAX_PART_LAYER = 20;
 import type { BodyPartId, CharacterData, Vec2, Vec3 } from '../../types/character';
 
 /** Rest pose of one part, in character units (before the global height scale). */
@@ -35,6 +38,12 @@ export interface CharacterLayout {
 /** How far (source px, each axis) a part's joint may be offset: a share of its scaled frame. */
 export function partOffsetLimit(c: CharacterData, id: BodyPartId): Vec2 {
   const part = c.parts[id];
+  // The колпак moves over the whole drawn head (its fit can sit it anywhere on a big head picture).
+  if (id === 'kolpak') {
+    const head = c.parts.head;
+    const k = head.scale * c.proportions.headSize;
+    return { x: Math.round(head.sprite.frameWidth * k), y: Math.round(head.sprite.frameHeight * k) };
+  }
   const src = part.mirrorOf !== null && part.mirrorOf !== id ? c.parts[part.mirrorOf] : part;
   const limit = (frame: number) => Math.max(PART_OFFSET_MIN_LIMIT_PX, Math.round(frame * src.scale * PART_OFFSET_LIMIT_RATIO));
   return { x: limit(src.sprite.frameWidth), y: limit(src.sprite.frameHeight) };
@@ -88,6 +97,9 @@ export function computeLayout(c: CharacterData): CharacterLayout {
     };
   }
 
+  // The колпак is always worn over the head and over any headwear, whatever their layers.
+  parts.kolpak.layer = Math.min(MAX_PART_LAYER, Math.max(parts.head.layer, parts.hat.visible ? parts.hat.layer : -Infinity) + 1);
+
   for (const id of BONE_ORDER) {
     const bone = SKELETON[id];
     const part = parts[id];
@@ -116,10 +128,12 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   const hipY = -lowest + torso.joint.y - shift.torso.y;
   const head = parts.head;
   const hat = parts.hat;
-  // Headwear worn over the head counts toward the height (name labels stay above it).
+  const kolpak = parts.kolpak;
+  // Headwear worn over the head counts toward the height (name labels stay above it); so does the колпак.
   const headTop = Math.max(
     head.visible ? head.joint.y + (1 - head.anchor.y) * head.height : -Infinity,
     hat.visible ? head.joint.y + hat.joint.y + (1 - hat.anchor.y) * hat.height : -Infinity,
+    kolpak.visible ? head.joint.y + kolpak.joint.y + (1 - kolpak.anchor.y) * kolpak.height : -Infinity,
   );
   const torsoTop = torso.visible ? (1 - torso.anchor.y) * torso.height : -Infinity;
   // With everything on top switched off the body (even an invisible one) still has a height for labels.

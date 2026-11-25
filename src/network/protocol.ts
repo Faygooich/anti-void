@@ -277,7 +277,8 @@ export type ServerMessage =
    */
   | { type: 'GIFT'; id: string; gift: 1 | 2 | 3; x: number; z: number; vx: number; vz: number; mode: GiftMode; cue?: 'notice' | 'jump'; count: number }
   /** The gift was caught: it opens (`count` of 3 now); the third holds the badge «2027», the second the emote `emote` (newly earned). */
-  | { type: 'GIFT_OPEN'; id: string; count: number; badge: BadgeView | null; emote?: string }
+  /** `kolpak`: the gift put the New Year колпак on (model/kolpak.ts). */
+  | { type: 'GIFT_OPEN'; id: string; count: number; badge: BadgeView | null; emote?: string; kolpak?: true }
   /** The gift can no longer be caught here (caught in another tab): it goes. */
   | { type: 'GIFT_GONE'; id: string }
   /** The room believed it: the server will let this player into Lowerspace, shortly and once. */
@@ -589,7 +590,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
     cue: z.enum(['notice', 'jump']).optional(),
     count: z.number().int().min(0).max(3),
   }),
-  z.object({ type: z.literal('GIFT_OPEN'), id: pid, count: z.number().int().min(0).max(3), badge: badgeViewSchema.nullable(), emote: z.string().max(40).optional() }),
+  z.object({ type: z.literal('GIFT_OPEN'), id: pid, count: z.number().int().min(0).max(3), badge: badgeViewSchema.nullable(), emote: z.string().max(40).optional(), kolpak: z.literal(true).optional() }),
   z.object({ type: z.literal('GIFT_GONE'), id: pid }),
   z.object({ type: z.literal('LOWER_PASS') }),
   z.object({ type: z.literal('LOWERSPACE'), since: z.number(), walkMs: z.number().min(0).max(3_600_000), spawn: z.object({ x: lowerCoord, z: lowerCoord }), shades: z.array(characterSchema).max(LOWERSPACE.shades) }),

@@ -1,7 +1,7 @@
 import { KEYED_EMOTE_IDS, KEYED_STYLE_IDS } from '../content/anim/ids.gen';
 import type { SpriteSheet } from './assets';
 
-export const BODY_PART_IDS = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'] as const;
+export const BODY_PART_IDS = ['torso', 'head', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat', 'kolpak'] as const;
 export type BodyPartId = (typeof BODY_PART_IDS)[number];
 
 /** Bone names of the simple skeleton. `root` sits between the feet. */

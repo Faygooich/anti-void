@@ -213,6 +213,7 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
     rightLeg: P.rightLeg.layer,
     tail: P.tail.layer,
     hat: P.hat ? ((pose.hatLayer ?? 0) < 0 ? Math.min(P.hat.layer, P.head.layer - 0.5) : P.hat.layer) : 0,
+    kolpak: P.kolpak?.layer ?? 0,
   };
   const geo: Record<BodyPartId, () => Pt[]> = {
     torso: () => rectPart('torso', torso),
@@ -223,10 +224,12 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
     rightLeg: () => limbPart('rightLeg', legR, pose.legRBend, pose.legRScale),
     tail: () => rectPart('tail', tail),
     hat: () => rectPart('hat', hat),
+    // The New Year колпак sits still on the head (revisions from before it have none).
+    kolpak: () => (P.kolpak ? rectPart('kolpak', mul(head, T(P.kolpak.joint.x, P.kolpak.joint.y))) : []),
   };
   const shapes: Shape[] = [];
   E.BONE_ORDER.forEach((id, i) => {
-    if (!P[id].visible) return;
+    if (!P[id]?.visible) return;
     shapes.push({ part: id, order: layer[id] * 100 + i, pts: geo[id]() });
   });
   shapes.sort((a, b) => a.order - b.order);

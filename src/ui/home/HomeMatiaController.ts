@@ -75,6 +75,7 @@ const ZONES: Record<BodyPartId, Zone> = {
   rightLeg: 'legs',
   tail: 'tail',
   hat: 'head',
+  kolpak: 'head',
 };
 type LimbKey = 'armL' | 'armR' | 'legL' | 'legR';
 const LIMB_OF: Partial<Record<BodyPartId, LimbKey>> = { leftArm: 'armL', rightArm: 'armR', leftLeg: 'legL', rightLeg: 'legR' };

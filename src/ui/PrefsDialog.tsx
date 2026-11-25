@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { hideTrackNames, setHideTrackNames } from '../app/hideTrackNames';
 import { preloadEnabled, setPreloadEnabled } from '../app/preloadEnabled';
+import { nyDecorOn, seasonStore, setNyDecorOn } from '../app/season';
 import { setStreamerMode, streamerMode } from '../app/streamerMode';
 import { useApp } from '../app/App';
 import { IS_PAGES } from '../config/target';
@@ -28,6 +29,8 @@ export function PrefsDialog(props: { open: boolean; onClose(): void; /** The pag
   const { t, lang, setLang } = useI18n();
   const touch = useStore(touchUI);
   const preload = useStore(preloadEnabled);
+  const decorOn = useStore(nyDecorOn);
+  const season = useStore(seasonStore);
   const helpShown = useStore(helpBadgesShown);
   const hideTracks = useStore(hideTrackNames);
   const colors = useStore(uiColors);
@@ -80,6 +83,12 @@ export function PrefsDialog(props: { open: boolean; onClose(): void; /** The pag
               <div className="stack-sm">
                 <Toggle label={t('preloadOn')} checked={preload} onChange={setPreloadEnabled} />
                 <span className="tiny muted">{t('preloadHint')}</span>
+              </div>
+            )}
+            {season.photo && (
+              <div className="stack-sm">
+                <Toggle label={t('nyDecor')} checked={decorOn} onChange={setNyDecorOn} />
+                <span className="tiny muted">{t('nyDecorHint')}</span>
               </div>
             )}
             <div className="stack-sm">

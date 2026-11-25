@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
-import { seasonStore } from '../../app/season';
+import { decorOf, decorStore, nyDecorOn, seasonStore } from '../../app/season';
 import { touchUI } from '../../game/input/touch';
 import { atLeast, duskAt, type Season } from '../../model/season';
 import { serverNow } from '../../app/serverClock';
@@ -45,7 +45,7 @@ function frostOf(s: Season): { corners: Corner[]; amount: number } {
 
 export function SeasonLayer() {
   const app = useApp();
-  const season = useStore(seasonStore);
+  const season = useStore(decorStore);
   const screen = useStore(app.screen);
   const phone = useStore(touchUI);
   const on = PAGES.has(screen.name);
@@ -178,13 +178,17 @@ const PAPER = [0xf4, 0xf3, 0xf0] as const;
  * Moscow midnight in an open tab too.
  */
 function useHomeDusk(home: boolean): void {
-  const [dusk, setDusk] = useState(() => duskAt(serverNow()));
+  // With the decorations switched off in the event the paper stays as it always is.
+  const duskNow = () => (decorOf(seasonStore.get(), nyDecorOn.get()) === seasonStore.get() ? duskAt(serverNow()) : 0);
+  const [dusk, setDusk] = useState(duskNow);
   useEffect(() => {
-    const t = setInterval(() => setDusk(duskAt(serverNow())), 60_000);
-    const unsub = seasonStore.subscribe(() => setDusk(duskAt(serverNow())));
+    const t = setInterval(() => setDusk(duskNow()), 60_000);
+    const unsub = decorStore.subscribe(() => setDusk(duskNow()));
+    const unsubOn = nyDecorOn.subscribe(() => setDusk(duskNow()));
     return () => {
       clearInterval(t);
       unsub();
+      unsubOn();
     };
   }, []);
   useEffect(() => {

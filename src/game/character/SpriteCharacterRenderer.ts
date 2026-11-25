@@ -25,6 +25,8 @@ import { popperHand } from './emotes';
 import { RedrawFx, type PartRect } from './RedrawFx';
 import { penLoop, traceOutlines, type Pt } from './silhouette';
 import { redrawStyle } from '../../model/redraw';
+import { kolpakForNow } from '../../model/kolpak';
+import { seasonStore } from '../../app/season';
 import type { EmoteTable } from './emoteTable';
 import { computeLayout, type CharacterLayout } from './layout';
 import { arcPoint, ARM_TIE, armOnTop, computeRig, DEFAULT_RIG, limbLength, type Rig } from './rig';
@@ -66,7 +68,7 @@ const LIMB_ROWS = 12;
 /** Height of the mask the «Перерисовка» outline is traced on, px. */
 const OUTLINE_MASK = 150;
 /** The order the «Перерисовка» pen goes round the parts. */
-const REDRAW_ORDER: readonly BodyPartId[] = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'];
+const REDRAW_ORDER: readonly BodyPartId[] = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat', 'kolpak'];
 const LIMBS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
 
 /**
@@ -176,6 +178,11 @@ export class SpriteCharacterRenderer {
   private clipping = false;
   private readonly tmp = new THREE.Vector3();
   private character: CharacterData;
+  /** The Матия as she was given (before the колпак's season check), to draw again when the season turns. */
+  private given: CharacterData | null = null;
+  private offSeason: () => void = () => {};
+  /** Parts kept out of sight for a moment whatever the Матия says (the колпак until its gift's picture lands on her). */
+  private readonly hiddenParts = new Set<BodyPartId>();
   private layoutCache: CharacterLayout;
   /** This Матия's rig, for the arms' draw order. */
   private armRig: Rig = DEFAULT_RIG;
@@ -239,10 +246,18 @@ export class SpriteCharacterRenderer {
       (parent === 'root' ? this.lift : this.nodes[parent].joint).add(this.nodes[id].joint);
     }
     this.setCharacter(character);
+    // The колпак comes off by itself when the gifts' window closes (5.01 00:00), with no reload.
+    let open = seasonStore.get().photo;
+    this.offSeason = seasonStore.subscribe(() => {
+      if (seasonStore.get().photo === open) return;
+      open = seasonStore.get().photo;
+      if (this.given?.parts.kolpak?.enabled) this.apply(this.given);
+    });
   }
 
+  /** The Матия as she was given (the колпак's season check is only in what is drawn). */
   get data(): CharacterData {
-    return this.character;
+    return this.given ?? this.character;
   }
 
   /** Top of the head in world units above the feet (for name labels and camera occlusion). */
@@ -442,7 +457,10 @@ export class SpriteCharacterRenderer {
     return traceOutlines(mask, W, H, 20).map((loop) => penLoop(loop, 2).map(([x, y]): Pt => [(x - pad) / scale + gx0, gy1 - (y - pad) / scale]));
   }
 
-  private apply(character: CharacterData): void {
+  private apply(given: CharacterData): void {
+    this.given = given;
+    // The New Year колпак: only in the gifts' window, always the author's picture (model/kolpak).
+    const character = kolpakForNow(given, seasonStore.get().photo);
     this.character = character;
     this.layoutCache = computeLayout(character);
     this.animator.setProfile(this.profileOverride ?? resolveProfile(character));
@@ -457,7 +475,7 @@ export class SpriteCharacterRenderer {
       const node = this.nodes[id];
       const src = character.parts[part.source];
       // Only the picture goes: the joint carries the parts hung on it (arms, head, hat on the torso…).
-      node.mesh.visible = part.visible;
+      node.mesh.visible = part.visible && !this.hiddenParts.has(id);
       node.joint.position.set(part.joint.x, id === 'torso' ? layout.hipY : part.joint.y, part.depth);
       node.layer = part.layer;
       node.shownLayer = Number.NaN;
@@ -820,6 +838,48 @@ export class SpriteCharacterRenderer {
   }
 
   /** Where a part turns (its joint), in world space: the editor marks it. */
+  /** Keeps a part out of sight (or lets it be seen again as the Матия has it). */
+  setPartHidden(id: BodyPartId, hidden: boolean): void {
+    if (hidden) this.hiddenParts.add(id);
+    else this.hiddenParts.delete(id);
+    this.nodes[id].mesh.visible = !hidden && !!this.layoutCache.parts[id]?.visible;
+  }
+
+  /** Whether a part is worn and its picture is in (drawn or kept hidden). */
+  partReady(id: BodyPartId): boolean {
+    return !!this.layoutCache.parts[id]?.visible && !!this.nodes[id].texture?.ready;
+  }
+
+  /** A part's box on the screen (whether shown or hidden), or null when she doesn't wear it. */
+  partOnScreen(id: BodyPartId, camera: THREE.Camera, rect: { left: number; top: number; width: number; height: number }): { x: number; y: number; w: number; flip: boolean } | null {
+    if (!this.layoutCache.parts[id]?.visible) return null;
+    const mesh = this.nodes[id].mesh;
+    mesh.updateWorldMatrix(true, false);
+    const pos = mesh.geometry.getAttribute('position');
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    const v = this.tmp;
+    // Mirrored on the screen: the picture's left edge (the lowest u) lands right of its right edge.
+    const uv = mesh.geometry.getAttribute('uv');
+    let uLo = { u: Infinity, x: 0 };
+    let uHi = { u: -Infinity, x: 0 };
+    for (let i = 0; i < pos.count; i++) {
+      v.set(pos.getX(i), pos.getY(i), 0).applyMatrix4(mesh.matrixWorld).project(camera);
+      const sx = rect.left + ((v.x + 1) / 2) * rect.width;
+      if (uv.getX(i) < uLo.u) uLo = { u: uv.getX(i), x: sx };
+      if (uv.getX(i) > uHi.u) uHi = { u: uv.getX(i), x: sx };
+      const sy = rect.top + ((1 - v.y) / 2) * rect.height;
+      x0 = Math.min(x0, sx);
+      x1 = Math.max(x1, sx);
+      y0 = Math.min(y0, sy);
+      y1 = Math.max(y1, sy);
+    }
+    if (!Number.isFinite(x0) || x1 - x0 < 1) return null;
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, flip: uLo.x > uHi.x };
+  }
+
   pivotWorld(id: BodyPartId, out = new THREE.Vector3()): THREE.Vector3 {
     return this.nodes[id].joint.getWorldPosition(out);
   }
@@ -938,7 +998,7 @@ export class SpriteCharacterRenderer {
     // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
     const torsoLayer = n.torso.layer;
     // "Over the head" includes headwear worn over it, so a hand can hold the cap.
-    const headLayer = n.hat.mesh.visible ? Math.max(n.head.layer, n.hat.layer) : n.head.layer;
+    const headLayer = Math.max(n.head.layer, n.hat.mesh.visible ? n.hat.layer : -Infinity, n.kolpak.mesh.visible ? n.kolpak.layer : -Infinity);
     const armLayer = (id: BodyPartId, o: number) =>
       o < 0 ? torsoLayer - 0.5 : o > 0 ? Math.max(headLayer, n[id].layer) + 0.5 : n[id].layer;
     const layerL = armLayer('leftArm', pose.armLLayer);
@@ -1003,6 +1063,7 @@ export class SpriteCharacterRenderer {
     this.fx.dispose();
     this.popper?.dispose();
     this.redraw?.dispose();
+    this.offSeason();
     this.dropPreload();
     for (const held of this.particleImages.values()) held.texture.release();
     this.particleImages.clear();

@@ -11,6 +11,9 @@ import { InfoTip } from '../../ui/primitives/InfoTip';
 import { nowIso } from '../../utils/timing';
 import { CharacterStage, type StageDemo } from './CharacterStage';
 import { PartPanel, type CharacterUpdate } from './PartPanel';
+import { KolpakPanel } from './KolpakPanel';
+import { kolpakFitted } from '../../model/kolpak';
+import { seasonStore } from '../../app/season';
 import { ProfileStep } from './ProfileStep';
 import { ProportionsPanel } from './ProportionsPanel';
 
@@ -53,6 +56,11 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   }, [app]);
 
   const playEmote = (id: EmoteId) => setEmote({ id, nonce: Math.random() });
+  // The New Year колпак (model/kolpak.ts): its own pill after the headwear, only on a Матия that has it and until 5.01.
+  const season = useStore(seasonStore);
+  const withKolpak = kolpakFitted(character) && season.photo;
+  const parts = withKolpak ? PART_ORDER.flatMap((id) => (id === 'hat' ? [id, 'kolpak' as const] : [id])) : PART_ORDER;
+  const shownPart = partId === 'kolpak' && !withKolpak ? 'head' : partId;
 
   return (
     <div className="editor-layout">
@@ -66,14 +74,18 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
                   <InfoTip id="matiaParts" title={t('parts')} />
                 </span>
                 <div className="part-list">
-                  {PART_ORDER.map((id) => (
-                    <button key={id} type="button" className="part-pill" aria-pressed={id === partId} onClick={() => setPartId(id)}>
+                  {parts.map((id) => (
+                    <button key={id} type="button" className="part-pill" aria-pressed={id === shownPart} onClick={() => setPartId(id)}>
                       {t(`part_${id}` as MessageKey)}
                     </button>
                   ))}
                 </div>
               </div>
-              <PartPanel key={partId} character={character} partId={partId} update={update} assets={app.persistence.assets} />
+              {shownPart === 'kolpak' ? (
+                <KolpakPanel character={character} update={update} assets={app.persistence.assets} />
+              ) : (
+                <PartPanel key={shownPart} character={character} partId={shownPart} update={update} assets={app.persistence.assets} />
+              )}
             </div>
           ) : (
             <ProfileStep character={character} update={update} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} assets={app.persistence.assets} />
@@ -92,7 +104,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             <span className={`tiny muted saved-hint ${saved ? 'on' : ''}`}>{t('draftSaved')}</span>
           </div>
         </div>
-        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} redraw={redraw} showDirection scaleMarks zoomable pivotOf={step === 'body' ? partId : undefined} />
+        <CharacterStage className="stage-canvas" character={character} assets={app.persistence.assets} demo={demo} emote={emote} redraw={redraw} showDirection scaleMarks zoomable pivotOf={step === 'body' ? shownPart : undefined} />
         <div className="editor-bottom stack center">
           <Segmented<StageDemo>
             value={demo}

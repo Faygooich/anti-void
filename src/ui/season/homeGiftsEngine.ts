@@ -3,6 +3,7 @@ import { drawGift, giftArt, type GiftArt } from '../../game/gift/giftDraw';
 import type { ColorwayId } from '../../game/gift/giftPencil';
 import { BOX_H, BOX_W, GiftRig, LIFT } from '../../game/gift/giftRig';
 import { chaseStep, keepInside, newChaseGift, scare, tapScares, type Bounds, type ChaseGift, type ChasePointer } from './homeChase';
+import { touchUI } from '../../game/input/touch';
 import { rng } from './pencil';
 
 /**
@@ -34,9 +35,12 @@ export interface HomeGiftsOpts {
   onIn(id: HomeGiftId): void;
 }
 
-/** px per rig unit: about 80 px tall on a big screen, 55 on a phone. */
-function scaleFor(w: number, h: number): number {
-  return Math.max(0.55, Math.min(0.8, Math.min(w, h) / 1000));
+/**
+ * px per rig unit: the size of the pile on the home screen before the event (PileGifts: 1, a phone
+ * 0.78), so the gifts that come alive are as big as they were lying there (the author, 2026-11-25).
+ */
+function scaleFor(): number {
+  return touchUI.get() ? 0.78 : 1;
 }
 
 export class HomeGiftsEngine {
@@ -59,7 +63,7 @@ export class HomeGiftsEngine {
     private readonly opts: HomeGiftsOpts,
   ) {
     this.ctx = canvas.getContext('2d')!;
-    this.s = scaleFor(innerWidth, innerHeight);
+    this.s = scaleFor();
     this.resize();
     // They are there already: standing about the lower part of the page, apart from each other.
     ids.forEach((id, i) => {

@@ -1,4 +1,4 @@
-import { seasonStore } from '../../app/season';
+import { decorStore } from '../../app/season';
 import { atLeast, type Season } from '../../model/season';
 import { pencil, pencilFilter, rng, r1, SHADE, SHADE_DEEP, smoothClosed, walkClosed, type Pt } from './pencil';
 
@@ -187,14 +187,14 @@ export function capSvg(w: number, h: number, radius: number, size: CapSize, seed
 
 /** The season now (surfaces.ts asks it as it paints). */
 export function currentSeason(): Season {
-  return seasonStore.get();
+  return decorStore.get();
 }
 
 /** Calls back when the snow on the plates may change (a new stage). */
 export function onCapSeason(cb: () => void): () => void {
-  let last = seasonStore.get().stage;
-  return seasonStore.subscribe(() => {
-    const now = seasonStore.get().stage;
+  let last = decorStore.get().stage;
+  return decorStore.subscribe(() => {
+    const now = decorStore.get().stage;
     if (now === last) return;
     last = now;
     cb();

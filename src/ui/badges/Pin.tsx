@@ -1,5 +1,5 @@
 import { useStore } from '../hooks';
-import { seasonStore } from '../../app/season';
+import { decorStore } from '../../app/season';
 import { atLeast } from '../../model/season';
 import { seasonArt } from '../season/seasonArt';
 import { useRef } from 'react';
@@ -70,7 +70,7 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
   const smooth = usePinGL(ref, glRef, !!props.big, src, data.finish);
   const rimUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.rimImage : null);
   // From 1.12 the usual tinplate back in the author's winter version (an uploaded back still wins).
-  const winterBack = atLeast(useStore(seasonStore), 'winter') ? seasonArt('site/pin-back-winter') : null;
+  const winterBack = atLeast(useStore(decorStore), 'winter') ? seasonArt('site/pin-back-winter') : null;
   const backUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.backImage : null);
   const tilt = (cx: number, cy: number) => {
     const el = ref.current;

@@ -34,6 +34,7 @@ import { portalTransition } from '../game/fx/portalTransition';
 import { lowerVeil } from '../game/fx/lowerVeil';
 import { LOWERSPACE } from '../config/lowerspace';
 import type { CharacterData } from '../types/character';
+import { fitAll, ownsKolpak, setKolpakWearer } from './kolpak';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
 import { downloadBlob, safeFileName } from '../utils/download';
@@ -184,6 +185,8 @@ export class AppController {
   private booting: Promise<void> | null = null;
 
   constructor() {
+    // The first New Year gift's scene puts the колпак on through here.
+    setKolpakWearer(() => this.wearKolpak());
     // Leaving the game in any way ends a reconnect in progress.
     this.screen.subscribe(() => {
       const s = this.screen.get();
@@ -516,10 +519,30 @@ export class AppController {
   // ── Матии ───────────────────────────────────────────────────
   async refreshMatias(): Promise<void> {
     const b = this.api;
-    const list = await b.listMatias();
+    const list = await this.withKolpak(await b.listMatias());
     this.matias.set(list);
     const active = await b.activeMatiaId();
     this.character.set(list.find((m) => m.id === active) ?? list[0] ?? null);
+  }
+
+  /**
+   * The New Year колпак (model/kolpak.ts) on every Матия of an account that has it and that hasn't
+   * worn it yet, fitted to her drawn head and kept; the ones that have it keep the owner's fit.
+   */
+  private async withKolpak(list: CharacterData[]): Promise<CharacterData[]> {
+    if (!ownsKolpak.get()) return list;
+    const { list: out, changed } = await fitAll(this.persistence.assets, list);
+    for (const c of changed) await this.api.saveMatia(c).catch((e) => this.fail(e));
+    return out;
+  }
+
+  /** The first gift gave the колпак: put it on every Матия now (the room sees her new look). */
+  async wearKolpak(): Promise<void> {
+    ownsKolpak.set(true);
+    await this.refreshMatias();
+    // In a game: the Матия she is wearing gets it on at once (the room sees it, no «Перерисовка»).
+    const now = this.character.get();
+    if (now) this.game?.wearLook(now);
   }
 
   async chooseMatia(id: string): Promise<void> {

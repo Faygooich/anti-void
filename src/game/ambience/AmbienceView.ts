@@ -102,7 +102,9 @@ export class AmbienceView {
   /** The New Year event's snow (seasonSnow.ts): falling instead of the room's particles, lying on the room. */
   private seasonSnow = false;
 
+  /** `fade` 0: at once (coming into a room, the snow is already lying there and falling). */
   setSeasonSnow(on: boolean, fade: number): void {
+    if (fade <= 0) ambienceUniforms.avSnow.value = on ? 1 : 0;
     if (on === this.seasonSnow) return;
     this.seasonSnow = on;
     this.syncParticles(fade);
@@ -158,6 +160,12 @@ export class AmbienceView {
    * comes back on the field it had — switching back and forth fast must not stack up new fields.
    */
   private syncParticles(fade: number): void {
+    this.swapParticles(fade);
+    // At once: every field is where it is going now (coming into a room, its snow is already falling).
+    if (fade <= 0) for (const f of this.fields) f.opacity = f.target;
+  }
+
+  private swapParticles(fade: number): void {
     const own = this.mixer.effective.particles;
     const p = this.seasonSnow ? seasonParticles(own) : own;
     const seconds = Math.max(MIN_PARTICLE_FADE, fade);

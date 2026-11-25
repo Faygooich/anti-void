@@ -110,6 +110,8 @@ export function catchInRoom(p: GiftProgress, gift: GiftId, open: boolean, chased
 
 /** The gift (its colours: pink box, green ribbon, like the popper) that holds the emote «Хлопушка». */
 export const POPPER_GIFT: GiftId = 2;
+/** The gift that puts the колпак on (model/kolpak.ts). */
+export const KOLPAK_GIFT: GiftId = 1;
 
 export const isGiftId = (v: unknown): v is GiftId => v === 1 || v === 2 || v === 3;
 
@@ -144,6 +146,14 @@ export class GiftEvent {
     return view(p, true);
   }
 
+  /**
+   * Whether the account wears the New Year колпак (model/kolpak.ts): it caught the first gift in a
+   * subspace, and the gifts' window is still open (it comes off at 5.01 00:00).
+   */
+  ownsKolpak(userId: string): boolean {
+    return this.open() && (this.db.ny2027Progress(userId).room & bit(KOLPAK_GIFT)) !== 0;
+  }
+
   /** Entering a subspace (RoomAuthority asks): the gift there for this player, or null. */
   rollRoom(userId: string, rand = Math.random()): GiftId | null {
     return rollRoomGift(this.db.ny2027Progress(userId), this.open(), rand, CHANCE);
@@ -153,13 +163,15 @@ export class GiftEvent {
    * Caught in a subspace (RoomAuthority has checked the distance): how many are open now and the badge
    * «2027» when it was given now. `chased`: its chase began (a catch just after the event's end counts).
    */
-  catchInRoom(userId: string, gift: GiftId, chased = false): { count: number; badge: BadgeView | null; emote?: string } {
+  catchInRoom(userId: string, gift: GiftId, chased = false): { count: number; badge: BadgeView | null; emote?: string; kolpak?: true } {
     const { progress, badge } = catchInRoom(this.db.ny2027Progress(userId), gift, this.open(), chased && this.now() < NY2027_PHOTO.to + WIPE_AFTER_MS);
     this.db.setNy2027Progress(userId, progress, this.now());
     // seen = false: the scene is played by the gift's finale; if the tab is gone first, the home screen plays it
     // The second gift holds «Хлопушка», an emote for good (any temperament, key 5).
     const emote = gift === POPPER_GIFT && this.db.grantEmote(userId, 'popper', 'ny2027', this.now()) ? 'popper' : undefined;
-    return { count: count(progress.room), badge: badge ? this.db.ny2027Badge(userId) : null, ...(emote ? { emote } : {}) };
+    // The first holds the колпак (model/kolpak.ts): worn from now until 5.01, so only while that lasts.
+    const kolpak = gift === KOLPAK_GIFT && this.open();
+    return { count: count(progress.room), badge: badge ? this.db.ny2027Badge(userId) : null, ...(emote ? { emote } : {}), ...(kolpak ? { kolpak: true as const } : {}) };
   }
 
   /** How many of this player's gifts are open in subspaces so far. */

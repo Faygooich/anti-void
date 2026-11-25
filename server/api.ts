@@ -181,7 +181,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
   /** The account as the client gets it: with what its staff role may do. */
   // The account as its own client sees it: staff rights, and the emotes it has earned (key 5).
-  const withPerms = (user: User) => ({ ...user, emotes: db.earnedEmotes(user.id, true), ...(user.role === 'user' ? {} : { perms: db.staffPerms(user) }) });
+  // …and whether it wears the New Year колпак (the first gift caught, until 5.01).
+  const withPerms = (user: User) => ({ ...user, emotes: db.earnedEmotes(user.id, true), kolpak: gifts.ownsKolpak(user.id), ...(user.role === 'user' ? {} : { perms: db.staffPerms(user) }) });
 
   const weights = new RoomWeights(db, assets);
 

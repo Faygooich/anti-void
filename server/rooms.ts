@@ -160,6 +160,8 @@ export class RoomRegistry {
         // Out in the void far enough: down to Lowerspace.
         lowerPass: (userId) => this.lower.grantPass(userId, id),
         earnedEmotes: (userId) => this.db.earnedEmotes(userId),
+        // The New Year колпак: on whom caught the first gift, until 5.01.
+        ownsKolpak: (userId) => this.gifts.ownsKolpak(userId),
         // The New Year 2027 gifts waiting in subspaces.
         gifts: {
           roll: (userId) => this.gifts.rollRoom(userId),

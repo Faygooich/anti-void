@@ -1,3 +1,4 @@
+import { KOLPAK_ART } from '../content/season/kolpak.gen';
 import type { BodyPartId, CharacterProportions } from '../types/character';
 
 /**
@@ -37,6 +38,7 @@ export const DEFAULT_PART_SIZES: Record<BodyPartId, { w: number; h: number }> = 
   rightLeg: { w: 104, h: 232 },
   tail: { w: 200, h: 120 },
   hat: { w: 240, h: 110 },
+  kolpak: { w: KOLPAK_ART.w, h: KOLPAK_ART.h },
 };
 
 interface Range {

@@ -66,7 +66,10 @@ describe('the gift event with the database', () => {
     for (const g of [1, 2, 3] as const) ev.catchAtHome(user.id, g);
     expect(ev.state(user.id).waiting).toEqual([1, 2, 3]);
     expect(ev.rollRoom(user.id, 0.1)).not.toBeNull();
-    expect(ev.catchInRoom(user.id, 1)).toEqual({ count: 1, badge: null });
+    // The first puts the колпак on (model/kolpak.ts).
+    expect(ev.ownsKolpak(user.id)).toBe(false);
+    expect(ev.catchInRoom(user.id, 1)).toEqual({ count: 1, badge: null, kolpak: true });
+    expect(ev.ownsKolpak(user.id)).toBe(true);
     // The second gift holds «Хлопушка», for good (the event's own table is wiped later, this stays).
     expect(db.earnedEmotes(user.id)).toEqual([]);
     expect(ev.catchInRoom(user.id, 2)).toEqual({ count: 2, badge: null, emote: 'popper' });
@@ -78,6 +81,17 @@ describe('the gift event with the database', () => {
     expect(db.hasEventBadge(user.id, 'ny2027')).toBe(true);
     expect(ev.roomCount(user.id)).toBe(3);
     expect(ev.rollRoom(user.id, 0)).toBeNull();
+  });
+
+  it('the колпак is worn until 5.01 00:00, then comes off', async () => {
+    const { ev, user, clock } = await setup();
+    ev.catchAtHome(user.id, 1);
+    ev.catchInRoom(user.id, 1);
+    expect(ev.ownsKolpak(user.id)).toBe(true);
+    clock.t = NY2027_PHOTO.to - 1;
+    expect(ev.ownsKolpak(user.id)).toBe(true);
+    clock.t = NY2027_PHOTO.to;
+    expect(ev.ownsKolpak(user.id)).toBe(false);
   });
 
   it('is closed before 31.12 and from 5.01, when the progress is wiped (the badge stays)', async () => {

@@ -191,9 +191,15 @@ function paintCap(el: HTMLElement, w: number, h: number, radius: number, seed: n
     el.style.removeProperty('--sk-cap-h');
     return;
   }
-  el.style.setProperty('--sk-cap', url(svg));
-  el.style.setProperty('--sk-cap-h', `${cap}px`);
-  el.dataset.cap = '';
+  // Put on once its picture is decoded: set at once, its shape (the mask) showed in the line's dark
+  // colour for a moment before the white snow came (the author, 2026-11-25).
+  const css = url(svg);
+  void preload(css).then(() => {
+    if (capped.get(el) !== key) return;
+    el.style.setProperty('--sk-cap', css);
+    el.style.setProperty('--sk-cap-h', `${cap}px`);
+    el.dataset.cap = '';
+  });
 }
 
 /** A new stage: every plate on the page puts its snow on (or off). */

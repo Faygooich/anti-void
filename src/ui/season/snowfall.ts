@@ -25,7 +25,12 @@ export class Snowfall {
   private readonly arts: FlakeArt[];
   /** The falling ones: only the round lumps (the author's pick), no cut flakes. */
   private readonly pick: number[];
-  private readonly images: HTMLImageElement[];
+  /**
+   * Each flake's picture drawn once onto a little canvas (at 2x of its biggest size on screen): the
+   * pictures are SVG with the pencil's filter, and a canvas re-renders an SVG, filter and all, at
+   * every drawImage, which cost Firefox ~19 ms a frame with 90 flakes. Null until it has loaded.
+   */
+  private readonly images: (HTMLCanvasElement | null)[];
   private flakes: Flake[] = [];
   private count = 0;
   private w = 0;
@@ -41,10 +46,20 @@ export class Snowfall {
     this.g = canvas.getContext('2d')!;
     this.arts = flakeArts();
     this.pick = this.arts.map((a, i) => (a.cut ? -1 : i)).filter((i) => i >= 0);
-    this.images = this.arts.map((a) => {
+    this.images = this.arts.map(() => null);
+    this.arts.forEach((a, i) => {
       const img = new Image();
+      img.onload = () => {
+        // the biggest a flake is drawn (scale up to 0.72), at 2x for a retina screen, rounded up
+        const px = Math.max(2, Math.ceil(a.size * 0.72 * 2 * Math.min(2, window.devicePixelRatio || 1)));
+        const c = document.createElement('canvas');
+        c.width = px;
+        c.height = px;
+        c.getContext('2d')?.drawImage(img, 0, 0, px, px);
+        this.images[i] = c;
+        this.stillDrawn = false;
+      };
       img.src = a.url;
-      return img;
     });
     this.resize();
   }
@@ -114,8 +129,8 @@ export class Snowfall {
         if (f.y > this.h + 24 || f.x > this.w + 30) Object.assign(f, this.spawn(false));
       }
       const art = this.arts[f.art]!;
-      const img = this.images[f.art]!;
-      if (!img.complete) continue;
+      const img = this.images[f.art];
+      if (!img) continue;
       const s = art.size * f.scale;
       const x = f.x + Math.sin(f.phase) * f.sway;
       if (art.cut) {
