@@ -98,6 +98,8 @@ const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   beckon: { ru: 'Иди сюда', en: 'Come here' },
   coinFlip: { ru: 'Монетка', en: 'Coin toss' },
   crown: { ru: 'Корона', en: 'Crown' },
+
+  popper: { ru: 'Хлопушка', en: 'Party popper' },
 };
 
 /** Every emote's display name; keyframed emotes (from the animation studio) carry their own. */

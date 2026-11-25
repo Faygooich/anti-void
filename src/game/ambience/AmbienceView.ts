@@ -9,6 +9,7 @@ import type { ShadowLamp } from './realShadows';
 import { ambienceUniforms } from './lightingChunk';
 import { ParticleField } from './ParticleField';
 import { ScreenFx } from './ScreenFx';
+import { seasonParticles } from './seasonSnow';
 
 /** A new kind of particle never pops in faster than this, seconds. */
 const MIN_PARTICLE_FADE = 0.8;
@@ -98,6 +99,15 @@ export class AmbienceView {
     return this.mixer.effective;
   }
 
+  /** The New Year event's snow (seasonSnow.ts): falling instead of the room's particles, lying on the room. */
+  private seasonSnow = false;
+
+  setSeasonSnow(on: boolean, fade: number): void {
+    if (on === this.seasonSnow) return;
+    this.seasonSnow = on;
+    this.syncParticles(fade);
+  }
+
   setRoom(room: RoomAmbience, fade: number): void {
     this.mixer.setRoom(room, fade);
     this.syncParticles(fade);
@@ -148,7 +158,8 @@ export class AmbienceView {
    * comes back on the field it had — switching back and forth fast must not stack up new fields.
    */
   private syncParticles(fade: number): void {
-    const p = this.mixer.effective.particles;
+    const own = this.mixer.effective.particles;
+    const p = this.seasonSnow ? seasonParticles(own) : own;
     const seconds = Math.max(MIN_PARTICLE_FADE, fade);
     let current: ParticleField | undefined;
     for (const f of this.fields) {
@@ -176,6 +187,9 @@ export class AmbienceView {
 
   update(dt: number, scene: AmbienceScene): AmbienceFrame {
     this.time += dt;
+    // The lying snow comes and goes over 2 s.
+    const snow = ambienceUniforms.avSnow;
+    snow.value = Math.max(0, Math.min(1, snow.value + (this.seasonSnow ? dt : -dt) / 2));
     const mix = this.mixer.update(dt);
     const fx = this.screen.update(dt);
     const u = ambienceUniforms;
@@ -236,6 +250,7 @@ export class AmbienceView {
   }
 
   dispose(): void {
+    ambienceUniforms.avSnow.value = 0;
     this.disposed = true;
     this.unsubscribe();
     for (const t of this.maps.values()) t?.dispose();

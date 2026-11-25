@@ -1,0 +1,166 @@
+/* The season behind the pages (SeasonLayer): under every window and button, never in the way. */
+.season-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.season-snow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.season-frost {
+  position: absolute;
+  opacity: 0.85;
+}
+.season-frost-tl {
+  left: 0;
+  top: 0;
+}
+.season-frost-tr {
+  right: 0;
+  top: 0;
+}
+.season-frost-bl {
+  left: 0;
+  bottom: 0;
+}
+.season-frost-br {
+  right: 0;
+  bottom: 0;
+}
+.season-first-flake {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  transform: translate(-100px, -100px);
+}
+
+/* The New Year event on the home screen (SeasonLayer useHomeDusk): the paper goes dark (a quick fade),
+   and the words lying on the page itself turn light; plates and buttons keep their colours. All the
+   links under the buttons are one colour. */
+body {
+  transition: background-color 1.2s ease;
+}
+body[data-dusk='night'] .home > .title {
+  color: #f4f3f0;
+}
+body[data-dusk='night'] .home-links .link-btn,
+body[data-dusk='night'] .home-links .muted,
+body[data-dusk='night'] .home > .tiny.muted,
+body[data-dusk='night'] .support-link,
+body[data-dusk='night'] .support-line .support-link + .support-link::before {
+  color: #d9d6d0;
+}
+body[data-dusk='night'] .home-links .link-btn:hover,
+body[data-dusk='night'] .support-link:is(:hover, :focus-visible) {
+  color: #ffffff;
+}
+
+
+/* The New Year 2027 gifts on the home screen (HomeGifts): over the page, never taking its clicks. */
+.home-gifts {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  pointer-events: none;
+}
+/* «Сёрфинг Сабспейсов» with the stickers of the gifts that wait in the subspaces. */
+.gift-target {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.gift-target.gift-dip > .btn {
+  animation: gift-dip 0.45s ease-out;
+}
+@keyframes gift-dip {
+  0% { transform: none; }
+  35% { transform: translateY(4px) scale(0.985, 0.95); }
+  70% { transform: translateY(-1px); }
+  100% { transform: none; }
+}
+.gift-stickers {
+  position: absolute;
+  right: -10px;
+  top: -14px;
+  display: flex;
+  pointer-events: none;
+}
+.gift-sticker {
+  width: 30px;
+  height: 30px;
+  margin-left: -9px;
+  user-select: none;
+}
+.gift-sticker-1 { transform: rotate(-12deg); }
+.gift-sticker-2 { transform: rotate(7deg) translateY(2px); }
+.gift-sticker-3 { transform: rotate(-4deg) translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  .gift-target.gift-dip > .btn { animation: none; }
+}
+
+/* The New Year garland (Garland.tsx): over the page, never taking a click. Lit (only in the event),
+   each bulb has a spot of its colour on the paper, a halo and a bright core over the glass; they
+   shimmer together, out of step with the other bulbs. */
+.ny-garland {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+/* The home garland lies under the page (before the screens, like the snow): the corner buttons and
+   «Что нового?» hang over it, never under it. */
+.ny-garland-home {
+  z-index: 0;
+}
+.ny-garland-art,
+.ny-bulb-own {
+  position: absolute;
+  left: 0;
+  top: 0;
+  user-select: none;
+}
+.ny-bulb-own {
+  transform-origin: 50% 0;
+}
+/* The light (Garland.tsx draws it on two canvases while lit): spots and halos under the picture, the
+   bright cores over it. On New Year's night the home paper is dark: the light adds up there. */
+.ny-light-under,
+.ny-light-over {
+  position: absolute;
+  pointer-events: none;
+}
+.ny-light-over {
+  mix-blend-mode: screen;
+}
+body[data-dusk='night'] .ny-garland-home .ny-light-under {
+  mix-blend-mode: screen;
+}
+.ny-off {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(70, 67, 63, 0.34);
+  mix-blend-mode: multiply;
+  opacity: 0;
+}
+/* Off (13.12 to the event): every glass under the dull shade. */
+.ny-garland:not([data-lit]) .ny-off {
+  opacity: 1 !important;
+}
+
+/* The gifts waiting at the bottom right of the home screen (PileGifts, 24.12 until the event): under
+   the page like the snow, never over a button. */
+.ny-pile-gifts {
+  position: fixed;
+  right: max(24px, env(safe-area-inset-right, 0px));
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  z-index: 0;
+  pointer-events: none;
+}

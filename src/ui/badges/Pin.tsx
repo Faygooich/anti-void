@@ -1,3 +1,7 @@
+import { useStore } from '../hooks';
+import { seasonStore } from '../../app/season';
+import { atLeast } from '../../model/season';
+import { seasonArt } from '../season/seasonArt';
 import { useRef } from 'react';
 import type { BadgeData } from '../../model/badges';
 import { useAssetUrl } from '../../editor/useAssetUrl';
@@ -57,11 +61,16 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
   const id = (props.big || px > 64 ? data.image : data.thumb) ?? data.image;
   const url = useAssetUrl(props.assets as AssetStore, props.assets ? id : null);
   // While its own picture loads it shows nothing (not the drawn stand-in for a blink).
-  const src = url ?? (id ? undefined : pinArt(data.fallback));
+  // The New Year badge «2027» wears the author's picture (src/content/season/badges/ny2027.png) until
+  // an admin uploads another one.
+  const own = data.rule.kind === 'event' && data.rule.event === 'ny2027' ? seasonArt('badges/ny2027') : null;
+  const src = url ?? (id ? undefined : (own ?? pinArt(data.fallback)));
   // A big pin is drawn as one smooth dome (pinGL.ts): the rings, turned, came apart at the edge.
   const glRef = useRef<HTMLCanvasElement>(null);
   const smooth = usePinGL(ref, glRef, !!props.big, src, data.finish);
   const rimUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.rimImage : null);
+  // From 1.12 the usual tinplate back in the author's winter version (an uploaded back still wins).
+  const winterBack = atLeast(useStore(seasonStore), 'winter') ? seasonArt('site/pin-back-winter') : null;
   const backUrl = useAssetUrl(props.assets as AssetStore, props.assets ? data.backImage : null);
   const tilt = (cx: number, cy: number) => {
     const el = ref.current;
@@ -132,7 +141,7 @@ export function Pin(props: { data: BadgeData; assets: AssetStore | null; size?: 
             {!smooth && <span className="bpin-dome" />}
           </span>
           {/* An uploaded back is the whole back, its pin drawn in the picture. */}
-          <span className="bpin-back" style={backUrl ? { background: `url(${backUrl}) center / cover` } : undefined} />
+          <span className="bpin-back" style={backUrl ? { background: `url(${backUrl}) center / cover` } : winterBack ? { background: `url(${winterBack}) center / cover` } : undefined} />
         </span>
       </span>
     </span>

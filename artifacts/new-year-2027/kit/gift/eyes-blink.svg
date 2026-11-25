@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" viewBox="0 0 240 80">
+<!-- Глаза в тёмной щели под крышкой: моргнул. Пара на одном холсте, светлым по прозрачному. Взгляд влево-вправо делает код сдвигом. -->
+<g id="guide"><rect x="1" y="1" width="238" height="78" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="80" cy="40" rx="20" ry="20"/><ellipse cx="160" cy="40" rx="20" ry="20"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M108 40H132M120 28V52"/><circle cx="120" cy="40" r="5"/></g><text x="130" y="30" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">центр</text></g>
+<g id="draw"></g>
+</svg>

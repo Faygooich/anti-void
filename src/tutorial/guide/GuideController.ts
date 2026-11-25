@@ -1,3 +1,5 @@
+import { computeLayout } from '../../game/character/layout';
+import { usualLook } from './cereteelSystem';
 import * as THREE from 'three';
 import { MOVEMENT } from '../../config/player';
 import { Engine } from '../../game/Engine';
@@ -141,7 +143,10 @@ export class GuideController {
   private frame(): void {
     const stageH = Math.min(window.innerWidth, window.innerHeight) < 560 ? STAGE_PX_SMALL : STAGE_PX;
     // His own height at size 1: the camera frames that, so a bigger him really looks bigger.
-    const h = Math.max(0.6, this.renderer.height / this.size);
+    // In the New Year колпак he is framed by his usual height (the cap's), so he isn't drawn smaller.
+    const usual = usualLook(this.character);
+    const own = usual === this.character ? this.renderer.height : computeLayout(usual).totalHeight * usual.proportions.height * this.renderer.root.scale.y;
+    const h = Math.max(0.6, own / this.size);
     this.scale = stageH / (2 * Math.tan(THREE.MathUtils.degToRad(15)) * (h * 2.9 + 1.2));
     const viewH = window.innerHeight / this.scale;
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));

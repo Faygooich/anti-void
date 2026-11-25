@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="140" viewBox="0 0 120 140">
+<!-- Левый хвостик ленты, висит из-под узла. -->
+<g id="guide"><rect x="1" y="1" width="118" height="138" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M100 10L30 120L60 110L110 20Z"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M88 14H112M100 2V26"/><circle cx="100" cy="14" r="5"/></g><text x="110" y="4" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">узел</text></g>
+<g id="draw"></g>
+</svg>

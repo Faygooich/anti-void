@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="70" height="540" viewBox="0 0 70 540">
+<!-- Ножка, передний ряд, нижний отрезок: от коленки (верх) до острого кончика (низ). -->
+<g id="guide"><rect x="1" y="1" width="68" height="538" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M35 20L35 500L40 520" stroke-width="15"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M23 20H47M35 8V32"/><circle cx="35" cy="20" r="5"/></g><text x="45" y="10" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">коленка</text><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M23 520H47M35 508V532"/><circle cx="35" cy="520" r="5"/></g><text x="45" y="510" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">кончик</text></g>
+<g id="draw"></g>
+</svg>

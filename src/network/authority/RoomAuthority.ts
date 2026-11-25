@@ -13,6 +13,7 @@ import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, typ
 import { chatMatches, inZone } from '../../interaction/triggers';
 import { pathAt, pathDuration } from '../../model/path';
 import { buildNavGrid, type NavGrid } from '../../model/navgrid';
+import { RoomGifts, type GiftHooks } from './roomGifts';
 import { adaptToRoom, checkedRoom, nearestInside, randomInside, shapeOf } from '../../model/roomShape';
 import { stepNpc, type BrainEvent, type BrainWorld } from '../../interaction/npcBrain';
 import { blockedAhead, BLOCKER_RADIUS, NPC_PATIENCE, paused, rerouted, resumed, stillClear } from '../../model/npcTraffic';
@@ -20,7 +21,7 @@ import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
 import { ambienceAssetIds } from '../../model/ambience';
 import { characterAssetIds } from '../../model/character';
 import { normalizeHandle } from '../../model/handle';
-import { allowedCharacter, isAdminEmote } from '../../model/profiles';
+import { allowedCharacter, isAdminEmote, isEarnedEmote } from '../../model/profiles';
 import { LIMITS } from '../../model/schemas';
 import { musicAssetIds, npcCount, objectAssetIds, subspaceAssetIds, surfaceAssetIds } from '../../model/subspace';
 import { windowLookAssetIds, type WindowLook } from '../../model/look';
@@ -164,6 +165,10 @@ export interface AuthorityHooks {
   cereteelCatch?(userId: string): BadgeView | null;
   /** A player out in the void far enough: the server lets them into Lowerspace (shortly, once). Server only. */
   lowerPass?(playerId: string): void;
+  /** The New Year 2027 gifts waiting in subspaces (server only; none in the jail). See roomGifts.ts. */
+  gifts?: GiftHooks;
+  /** The emotes a player has earned (EARNED_EMOTES); without it nobody plays one. */
+  earnedEmotes?(userId: string): readonly string[];
 }
 
 /** Players' achievements in this subspace. */
@@ -307,6 +312,8 @@ export class RoomAuthority {
   private readonly prompts = new Map<string, { id: string; prompt: Prompt }>();
   private promptSeq = 0;
   private readonly hooks: AuthorityHooks;
+  /** The New Year 2027 gifts of the players here (each sees only their own). */
+  private readonly gifts: RoomGifts | null;
   private readonly assets: AssetRepository;
   private readonly now: () => number;
   private queue: Promise<void> = Promise.resolve();
@@ -325,6 +332,23 @@ export class RoomAuthority {
     this.assets = opts.assets;
     this.now = opts.now ?? Date.now;
     this.state = new SharedSubspaceState(opts.subspace, opts.version ?? 0);
+    this.gifts = opts.hooks.gifts
+      ? new RoomGifts(opts.hooks.gifts, {
+          send: (userId, msg) => {
+            const s = this.players.get(userId);
+            if (s) this.send(s, msg);
+          },
+          nav: () => this.navGrid(),
+          room: () => this.state.subspace.room,
+          matia: (userId) => {
+            const s = this.players.get(userId);
+            if (!s?.info) return null;
+            const p = s.state?.position;
+            return p ? { x: p.x, z: p.z } : { x: this.state.subspace.spawn.x, z: this.state.subspace.spawn.y };
+          },
+          now: () => this.now(),
+        })
+      : null;
     // The room comes to life once whoever made it has wired it up (hooks, the first peer).
     queueMicrotask(() => this.start());
   }
@@ -576,6 +600,8 @@ export class RoomAuthority {
         if (!this.allow(session, 'move')) return;
         // Admin-only emotes and sizes are for admins' Матии only.
         const s = msg.s.emote && isAdminEmote(msg.s.emote) && !this.isAdmin(session) ? { ...msg.s, emote: null } : { ...msg.s };
+        // An earned emote (the event's «Хлопушка») only from those who have it.
+        if (s.emote && isEarnedEmote(s.emote) && !this.hooks.earnedEmotes?.(info.id).includes(s.emote)) s.emote = null;
         if (!this.isAdmin(session)) delete s.scale;
         // Only someone who may change the room is seen building it.
         if (s.activity === 'build' && !this.canEdit(session)) delete s.activity;
@@ -714,6 +740,9 @@ export class RoomAuthority {
         if (badge) this.send(session, { type: 'BADGE', badge });
         break;
       }
+      case 'GIFT_CATCH':
+        this.gifts?.catch(info.id, msg.id, session.asGuest || session.hidden);
+        break;
       case 'LOWER_ENTER': {
         // Believed only from where the Матия was last seen in this room: as far out as the void takes her.
         const p = session.state?.position;
@@ -794,6 +823,8 @@ export class RoomAuthority {
       'player variables',
     );
     if (session.hidden) this.send(session, { type: 'ADMIN_STATE', hidden: true });
+    // Maybe their New Year gift waits here (never for an invisible admin).
+    if (!session.hidden) this.gifts?.join(info.id);
     this.broadcastAbout(session, { type: 'PLAYER_JOIN', player: info, character });
     this.hooks.onPlayersChanged?.(this.players.size);
     // Editors are where the world's images come from.
@@ -968,6 +999,7 @@ export class RoomAuthority {
         const others = [...this.players.values()].filter((s) => s !== session && !this.seesHidden(s));
         if (cmd.on) for (const s of others) this.send(s, { type: 'PLAYER_LEAVE', playerId: info.id });
         session.hidden = cmd.on;
+        if (cmd.on) this.gifts?.drop(info.id);
         if (cmd.on) info.hidden = true;
         else delete info.hidden;
         if (!cmd.on && session.character) {
@@ -1570,6 +1602,7 @@ export class RoomAuthority {
     this.arrive(now);
     this.talkReach();
     this.brains(now);
+    this.gifts?.tick(TICK_MS / 1000);
     this.traffic(now);
     this.physics(now);
     // Pauses that are over, oldest first (one may queue another: that one waits for the next tick).
@@ -1867,6 +1900,7 @@ export class RoomAuthority {
     if (info && this.players.get(info.id) === session) {
       const leaving = this.interactionPlayer(session, info);
       this.players.delete(info.id);
+      this.gifts?.leave(info.id);
       if (!session.hidden) this.comings('playerLeave', leaving);
       this.broadcastAbout(session, { type: 'PLAYER_LEAVE', playerId: info.id });
       this.hooks.onPlayersChanged?.(this.players.size);

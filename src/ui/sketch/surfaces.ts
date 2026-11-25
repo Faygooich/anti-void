@@ -1,6 +1,7 @@
 import { outlinePath } from './handDrawn';
 import { SURFACES } from './surfaceList';
 import { prefersReducedMotion } from '../motion/spring';
+import { capFor, capSvg, currentSeason, onCapSeason } from '../season/snowCaps';
 
 /** Plates whose outline the pen draws as they open, and how long until it is a plain outline again. */
 const PEN = '.card.dialog, .card.menu-pop';
@@ -86,6 +87,7 @@ function drawAll(els: Iterable<HTMLElement>): void {
 /** Only writes: the masks of a plate of this size. */
 function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
   const seed = seeds.get(el) ?? 1;
+  paintCap(el, w, h, radius, seed);
   const key = `${w}x${h}/${radius}/${seed}`;
   const before = drawn.get(el);
   if (before === key) return;
@@ -167,6 +169,41 @@ function preload(css: string): Promise<void> {
   const img = new Image();
   img.src = css.slice(5, -2);
   return img.decode().catch(() => undefined);
+}
+
+/** The season's snow on the plate's top edge (season/snowCaps.ts), kept apart from the outline's masks. */
+const capped = new WeakMap<Element, string>();
+function paintCap(el: HTMLElement, w: number, h: number, radius: number, seed: number): void {
+  const size = capFor(el, w, h, currentSeason());
+  const key = size ? `${w}x${h}/${radius}/${seed}/${size}` : '';
+  if ((capped.get(el) ?? '') === key) return;
+  capped.set(el, key);
+  if (!size) {
+    delete el.dataset.cap;
+    el.style.removeProperty('--sk-cap');
+    el.style.removeProperty('--sk-cap-h');
+    return;
+  }
+  const { svg, cap } = capSvg(w, h, radius, size, seed);
+  if (!cap) {
+    delete el.dataset.cap;
+    el.style.removeProperty('--sk-cap');
+    el.style.removeProperty('--sk-cap-h');
+    return;
+  }
+  el.style.setProperty('--sk-cap', url(svg));
+  el.style.setProperty('--sk-cap-h', `${cap}px`);
+  el.dataset.cap = '';
+}
+
+/** A new stage: every plate on the page puts its snow on (or off). */
+function recapAll(): void {
+  const sized: [HTMLElement, Size][] = [];
+  for (const el of document.querySelectorAll<HTMLElement>('[data-sk="1"]')) {
+    const size = measure(el);
+    if (size) sized.push([el, size]);
+  }
+  for (const [el, size] of sized) paintCap(el, size.w, size.h, size.radius, seeds.get(el) ?? 1);
 }
 
 let pending = new Set<HTMLElement>();
@@ -293,6 +330,7 @@ export function installSketchSurfaces(): void {
     }
     decorateAll(found);
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  onCapSeason(recapAll);
   // Webfonts change text widths after first paint; the observer sees the boxes change, this is for the first frame.
   void document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>('[data-sk="1"]').forEach(later));
 }

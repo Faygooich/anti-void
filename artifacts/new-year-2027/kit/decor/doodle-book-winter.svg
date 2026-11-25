@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="248" viewBox="0 0 384 248">
+<!-- Рисунок пустого места «book» в зимнем виде, перо как у нынешнего. -->
+<g id="guide"><rect x="1" y="1" width="382" height="246" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="8" width="368" height="232"/></g>
+<g id="pivots"></g>
+<g id="draw"></g>
+</svg>

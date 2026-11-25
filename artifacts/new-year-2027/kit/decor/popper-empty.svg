@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="230" viewBox="0 0 120 230">
+<!-- Хлопушка, после хлопка: дуло открыто, рваные края фольги. Дулом вверх. Крестики не двигай: в «хват» её держит рука, из «дула» летят бумажки, от «шнурка» идёт шнур к другой руке. Бумажки, ленты, искры и дым делает код. -->
+<g id="guide"><rect x="1" y="1" width="118" height="228" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M14 32Q60 22 106 32L76 207L70 215H50L44 207Z"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M48 23H72M60 11V35"/><circle cx="60" cy="23" r="5"/></g><text x="70" y="13" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">дуло</text><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M48 175H72M60 163V187"/><circle cx="60" cy="175" r="5"/></g><text x="70" y="165" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">хват</text><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M48 214H72M60 202V226"/><circle cx="60" cy="214" r="5"/></g><text x="70" y="204" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">шнурок</text></g>
+<g id="draw"></g>
+</svg>

@@ -1,3 +1,4 @@
+import { cereteelForNow } from './cereteelSystem';
 import type * as THREE from 'three';
 import type { GameSession } from '../../game/GameSession';
 import { NpcObjectView } from '../../game/objects/NpcObjectView';
@@ -45,8 +46,10 @@ export function cereteelDropIn(
   const who = `@${GUIDE_USERNAME}`;
   void (async () => {
     // Already in the room's GPU memory (GameSession.cereteel): nothing loads between his steps.
-    const kit = await game.cereteel.kit;
-    if (!kit || stopped) return;
+    const held = await game.cereteel.kit;
+    if (!held || stopped) return;
+    // In the колпак during the New Year event (both looks are already on the GPU).
+    const kit = cereteelForNow(held);
     const { character, faces: drawn } = kit;
     visit = new RoomVisit(game, assets, character, { ...at, size: SIZE }, game.cereteel.textures);
     note('joined', who);

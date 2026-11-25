@@ -70,7 +70,7 @@ export interface Pose {
 }
 
 /** Little effects an emote can spawn over the Матия (digits, sparkles, ripples). */
-export type CharacterFxEvent = { kind: 'glyph'; text: string } | { kind: 'ring' };
+export type CharacterFxEvent = { kind: 'glyph'; text: string } | { kind: 'ring' } | { kind: 'popper' };
 
 export interface MotionInput {
   /** Horizontal speed, m/s. */
@@ -248,6 +248,8 @@ export class CharacterAnimator {
   private holding = false;
   /** How far the arm is into its holding pose, 0..1 (eased). */
   private holdK = 0;
+  /** The current emote's envelope after the last step (0 when none plays). */
+  emoteK = 0;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -462,6 +464,7 @@ export class CharacterAnimator {
     // The activity goes under the emote, and steps aside while one plays over it.
     this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
     if (emote) emote.def.apply(pose, emote.ctx);
+    this.emoteK = emote?.k ?? 0;
     // A thing in the hand: the right arm holds it in the temperament's manner, and lends it to an emote for a moment.
     this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
     this.holdK = Math.min(1, Math.max(0, this.holdK));

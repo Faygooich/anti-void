@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1040" viewBox="0 0 760 1040">
+<!-- Та же гирлянда, огни не горят (слой). -->
+<g id="guide"><rect x="1" y="1" width="758" height="1038" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M380 120L570 440H190Z M380 300L620 700H140Z M380 520L680 900H80Z M330 900h100v120h-100z"/></g>
+<g id="pivots"></g>
+<g id="draw"></g>
+</svg>

@@ -1,4 +1,7 @@
 import { useMemo } from 'react';
+import { seasonStore } from '../../app/season';
+import { useStore } from '../hooks';
+import { siteIcon } from '../season/seasonArt';
 import { penStroke } from '../sketch/handDrawn';
 
 type Pt = readonly [number, number];
@@ -86,6 +89,9 @@ const LINES: readonly { pts: readonly Pt[]; soft?: boolean }[] = [
 /** The tutorial's icon, `width` px wide. */
 export function CapIcon(props: { width: number; className?: string }) {
   const paths = useMemo(() => LINES.map((l, i) => ({ d: penStroke(l.pts, `cap${i}`), soft: l.soft })), []);
+  // The season: the site's own icon as the author redrew it (snow on the cap, a колпак on 31.12-1.01).
+  const art = siteIcon(useStore(seasonStore));
+  if (art) return <img className={`cap-icon ${props.className ?? ''}`} src={art} width={props.width} height={props.width} alt="" aria-hidden style={{ objectFit: 'contain' }} />;
   return (
     <svg className={`cap-icon ${props.className ?? ''}`} width={props.width} height={(props.width * 44) / 64} viewBox="0 0 64 44" aria-hidden>
       {paths.map((p, i) => (

@@ -1,3 +1,5 @@
+import { ownNick, setEarnedEmotes } from '../app/earnedEmotes';
+import { learnFromHttp, learnServerShift } from '../app/serverClock';
 import type { UploadRefusal } from '../network/protocol';
 import type { BadgeData, BadgeDef, BadgeView, RoleSign } from '../model/badges';
 import type { LadderStep, PunishmentMark } from '../model/ladder';
@@ -21,6 +23,8 @@ import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../mode
 import { BackendError, type Account, type Backend, type BackendErrorCode, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
 import { pushForget } from '../notices/push';
+import type { PhotoCamera, PhotoPut, PhotoState } from '../model/groupPhoto';
+import { sha256Hex } from '../utils/hash';
 
 export interface ServerUser {
   id: string;
@@ -28,6 +32,8 @@ export interface ServerUser {
   activeMatiaId: string | null;
   role: Account['role'];
   perms?: StaffPerm[];
+  /** Emotes the account has earned (model/profiles EARNED_EMOTES). */
+  emotes?: string[];
 }
 
 export interface BanInfo {
@@ -218,6 +224,14 @@ export async function fetchMe(serverUrl: string, token: string): Promise<ServerU
  * @ids) and the running rooms. Assets are uploaded once, content-addressed, and downloaded on
  * demand by any device the player logs in from.
  */
+/** The New Year 2027 gifts as the server sees them for this player (server/ny2027.ts GiftStateView). */
+export interface GiftsView {
+  open: boolean;
+  homeLeft: (1 | 2 | 3)[];
+  waiting: (1 | 2 | 3)[];
+  roomCaught: number;
+}
+
 export class ServerBackend implements Backend {
   readonly kind = 'server';
   readonly account: Account;
@@ -231,6 +245,8 @@ export class ServerBackend implements Backend {
   ) {
     this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}) };
     this.activeId = user.activeMatiaId;
+    setEarnedEmotes(user.emotes);
+    ownNick.set(user.username);
     assets.remote = async (id) => {
       const res = await fetch(`${url}/api/assets/${id}`).catch(() => null);
       if (!res?.ok) return null;
@@ -389,6 +405,7 @@ export class ServerBackend implements Backend {
   async changeUsername(username: string, password: string): Promise<void> {
     const { user } = await this.accountCall<{ user: ServerUser }>('/me/username', { username, password });
     this.account.username = user.username;
+    ownNick.set(user.username);
   }
 
   /** A player's profile; null when there is no such player. */
@@ -473,9 +490,64 @@ export class ServerBackend implements Backend {
     ).catch(() => null);
   }
 
+  // ── the New Year 2027 gifts (server/ny2027.ts) ──
+  /** Which of the three gifts still run on the home screen and which wait in the subspaces. */
+  async giftState(): Promise<GiftsView> {
+    return this.api<GiftsView>('/event/ny2027');
+  }
+
+  /** A gift caught on the home screen (it jumped into «Сёрфинг Сабспейсов»). */
+  async giftCatchHome(gift: 1 | 2 | 3): Promise<GiftsView> {
+    return this.api<GiftsView>('/event/ny2027/home', { method: 'POST', body: JSON.stringify({ gift }) });
+  }
+
+  // ── the New Year 2027 group photo (server/groupPhoto.ts) ──
+  /** The photo; null when nothing changed since `since` (the rev the caller has). Its rooms' and Матии's pictures are fetched too. */
+  async photoState(since: number | null): Promise<PhotoState | null> {
+    const r = await this.api<PhotoState | { same: true }>(`/event/ny2027/photo${since === null ? '' : `?since=${since}`}`);
+    return 'same' in r ? null : r;
+  }
+
+  /** Puts or moves the player's own Матия: her new version, or why not (`photo_conflict` carries the version on the server). */
+  async photoPut(body: PhotoPut): Promise<{ ok: true; version: number } | { ok: false; code: string; version?: number }> {
+    const r = await call<{ version?: number }>(`${this.url}/api/event/ny2027/photo/me`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok && typeof r.body.version === 'number') return { ok: true, version: r.body.version };
+    return { ok: false, code: r.body.error ?? 'server', version: r.body.version };
+  }
+
+  async photoRemove(): Promise<void> {
+    await this.api('/event/ny2027/photo/me', { method: 'DELETE' });
+  }
+
+  /** Admin: copies @novyy_god_podgotovka as it is now. */
+  async photoTakeScene(): Promise<void> {
+    await this.api('/event/ny2027/photo/scene', { method: 'POST', body: '{}' });
+  }
+
+  async photoSetCamera(camera: PhotoCamera): Promise<void> {
+    await this.api('/event/ny2027/photo/camera', { method: 'PUT', body: JSON.stringify(camera) });
+  }
+
+  /** Admin: uploads the final picture (after the freeze). */
+  async photoSetFinal(image: Blob): Promise<void> {
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    const id = await sha256Hex(bytes);
+    await this.api(`/assets/${id}`, { method: 'PUT', body: image, headers: { 'Content-Type': image.type || 'image/webp' } });
+    await this.api('/event/ny2027/photo/final', { method: 'PUT', body: JSON.stringify({ image: id }) });
+  }
+
   /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
-  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; badges?: BadgeView[]; username: string }> {
-    return this.api('/me/notices');
+  async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; badges?: BadgeView[]; username: string; now?: number; seasonShift?: number }> {
+    const sentAt = Date.now();
+    const notices = await this.api<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; badges?: BadgeView[]; username: string; now?: number; seasonShift?: number }>('/me/notices');
+    // The server's clock for the season decorations (src/app/serverClock.ts).
+    if (typeof notices.now === 'number') learnFromHttp(notices.now, sentAt);
+    if (typeof notices.seasonShift === 'number') learnServerShift(notices.seasonShift);
+    return notices;
   }
 
   async noticeSeen(id: string): Promise<void> {

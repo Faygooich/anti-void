@@ -11,6 +11,7 @@ import { LOWERSPACE } from '../config/lowerspace';
 import { PROTOCOL_VERSION } from '../config/net';
 import { fxSchema, MAX_FADE, type Fx, type WorldOp } from '../core/ops';
 import { badgeDataSchema, type BadgeView } from '../model/badges';
+import { GIFT_MODES, type GiftMode } from '../game/gift/giftBrain';
 import { windowLookSchema, type WindowLook } from '../model/look';
 import { achievementSchema, ambienceSchema, characterSchema, LIMITS, musicSchema, musicTrackSchema, objectSchema, playerInfoSchema, playerStateSchema, roomDimensionsSchema, roomSurfacesSchema, subspaceSchema, logicSleepSchema, spawnSchema, varDefSchema, varValueSchema } from '../model/schemas';
 import type { CharacterData } from '../types/character';
@@ -127,6 +128,8 @@ export type ClientMessage =
   | { type: 'ADMIN'; cmd: AdminRequest }
   /** A click on the visiting Церетэл (`id` of his visit): the server hands out his badge. */
   | { type: 'CERETEEL_CATCH'; id: string }
+  /** A click on this player's New Year 2027 gift (GIFT): the room checks the distance and opens it. */
+  | { type: 'GIFT_CATCH'; id: string }
   /** Out in the void as far as Lowerspace: the room checks where the Матия is and lets her go down (LOWER_PASS). */
   | { type: 'LOWER_ENTER' }
   /** Down in Lowerspace a running figure has caught the Матия: the stay ends at once, without «Тьма». */
@@ -267,6 +270,16 @@ export type ServerMessage =
   | { type: 'CERETEEL_VISIT'; id: string; x: number; z: number; lift: number }
   /** A badge this player has just earned here (its award scene plays at once). */
   | { type: 'BADGE'; badge: BadgeView }
+  /**
+   * The New Year 2027 gift waiting here for this player only (no one else is told): where it is and
+   * how it moves (sent a few times a second), and what it does (`mode`, see game/gift/giftBrain.ts).
+   * `cue` = a one-shot to play now (the start, the jump). `count` = gifts already opened in subspaces.
+   */
+  | { type: 'GIFT'; id: string; gift: 1 | 2 | 3; x: number; z: number; vx: number; vz: number; mode: GiftMode; cue?: 'notice' | 'jump'; count: number }
+  /** The gift was caught: it opens (`count` of 3 now); the third holds the badge «2027», the second the emote `emote` (newly earned). */
+  | { type: 'GIFT_OPEN'; id: string; count: number; badge: BadgeView | null; emote?: string }
+  /** The gift can no longer be caught here (caught in another tab): it goes. */
+  | { type: 'GIFT_GONE'; id: string }
   /** The room believed it: the server will let this player into Lowerspace, shortly and once. */
   | { type: 'LOWER_PASS' }
   /**
@@ -298,6 +311,7 @@ export interface ChunkHeader {
 }
 
 const pid = z.string().min(1).max(64);
+const badgeViewSchema = z.object({ id: z.string().max(40), data: badgeDataSchema, gotAt: z.string().max(40), owners: z.number().int().min(0) });
 const wornItem = z.object({ name: z.string().max(LIMITS.maxItemName), image: z.string().regex(/^[0-9a-f]{64}$/).nullable(), droppable: z.boolean(), pixelArt: z.boolean().optional() });
 const promptView: z.ZodType<PromptView> = z.discriminatedUnion('kind', [
   z.object({
@@ -404,6 +418,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
   }),
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('CERETEEL_CATCH'), id: pid }),
+  z.object({ type: z.literal('GIFT_CATCH'), id: pid }),
   z.object({ type: z.literal('LOWER_ENTER') }),
   z.object({ type: z.literal('LOWER_CAUGHT') }),
   z.object({ type: z.literal('PLAYER_MOVE'), s: playerStateSchema }),
@@ -561,7 +576,21 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
     announcement: z.object({ id: pid, text: z.string().min(1).max(LIMITS.maxChat), from: z.object({ name: z.string().max(80), username: z.string().max(40) }), all: z.boolean() }),
   }),
   z.object({ type: z.literal('CERETEEL_VISIT'), id: pid, x: z.number().finite(), z: z.number().finite(), lift: z.number().min(0).max(1) }),
-  z.object({ type: z.literal('BADGE'), badge: z.object({ id: z.string().max(40), data: badgeDataSchema, gotAt: z.string().max(40), owners: z.number().int().min(0) }) }),
+  z.object({ type: z.literal('BADGE'), badge: badgeViewSchema }),
+  z.object({
+    type: z.literal('GIFT'),
+    id: pid,
+    gift: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    x: z.number().finite(),
+    z: z.number().finite(),
+    vx: z.number().finite(),
+    vz: z.number().finite(),
+    mode: z.enum(GIFT_MODES),
+    cue: z.enum(['notice', 'jump']).optional(),
+    count: z.number().int().min(0).max(3),
+  }),
+  z.object({ type: z.literal('GIFT_OPEN'), id: pid, count: z.number().int().min(0).max(3), badge: badgeViewSchema.nullable(), emote: z.string().max(40).optional() }),
+  z.object({ type: z.literal('GIFT_GONE'), id: pid }),
   z.object({ type: z.literal('LOWER_PASS') }),
   z.object({ type: z.literal('LOWERSPACE'), since: z.number(), walkMs: z.number().min(0).max(3_600_000), spawn: z.object({ x: lowerCoord, z: lowerCoord }), shades: z.array(characterSchema).max(LOWERSPACE.shades) }),
   z.object({

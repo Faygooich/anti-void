@@ -12,6 +12,10 @@ import './ui/profile/profile-phone.css';
 import { installSketchSurfaces } from './ui/sketch/surfaces';
 import { installInkScroll } from './ui/sketch/inkScroll';
 import { installUiColors } from './ui/uiColors';
+import { startSeason } from './app/season';
+import { learnFromRoom } from './app/serverClock';
+import { installSeasonFavicon } from './ui/season/seasonFavicon';
+import { RoomClient } from './network/RoomClient';
 
 applyMotionTokens();
 installUiColors();
@@ -19,6 +23,10 @@ installSketchSurfaces();
 installInkScroll();
 watchTouchUI();
 guardStrayFileDrops();
+startSeason();
+installSeasonFavicon();
+// A room's ping knows the server's clock best (only the server edition's rooms run on the server).
+if (!IS_PAGES) RoomClient.onClock = learnFromRoom;
 
 // The server edition keeps an "update loading" page ready for when the server restarts (public/sw.js).
 if (import.meta.env.PROD && !IS_PAGES && 'serviceWorker' in navigator) {

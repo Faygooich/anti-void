@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<!-- Лицо значка «2027» (круг булавки). -->
+<g id="guide"><rect x="1" y="1" width="510" height="510" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><circle cx="256" cy="256" r="236"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M244 256H268M256 244V268"/><circle cx="256" cy="256" r="5"/></g><text x="266" y="246" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">центр</text></g>
+<g id="draw"></g>
+</svg>

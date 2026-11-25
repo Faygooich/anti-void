@@ -68,7 +68,8 @@ export function setUvRect(geo: THREE.PlaneGeometry, r: UvRect, flipX: boolean): 
   uv.needsUpdate = true;
 }
 
-export function createSpriteMaterial(map: THREE.Texture): THREE.MeshBasicMaterial {
+/** `snow`: the event's snow caps its tops (objects and NPC pictures; never a Матия). */
+export function createSpriteMaterial(map: THREE.Texture, snow = false): THREE.MeshBasicMaterial {
   return withAmbience(
     new THREE.MeshBasicMaterial({
       map,
@@ -77,6 +78,8 @@ export function createSpriteMaterial(map: THREE.Texture): THREE.MeshBasicMateria
       side: THREE.DoubleSide,
       depthWrite: true,
     }),
+    undefined,
+    snow ? 'picture' : undefined,
   );
 }
 

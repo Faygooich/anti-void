@@ -1,0 +1,447 @@
+<title>Групповое фото 2027</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* The game's paper world (single theme on purpose). Layout: what is already decided, then three
+   variants as tabs, each a live prototype (the photo editor in a PC or phone frame) beside its
+   notes, then the shared technical plan and the risks. */
+@font-face { font-family: 'Buccaneer Cyr'; src: url('BUCCANEER_FONT') format('truetype'); font-display: swap; }
+:root {
+  --bg: #f4f3f0; --ink: #2c2a27; --ink-soft: #55524d; --muted: #6e6e6e; --line: #dedbd6; --line-strong: #bcbcbc;
+  --surface: #ffffff; --lav: #e8eaf7; --on-ink: #fbfaf8; --pick: #c4473d; --cold: #8d9cab; --shade: #dde7f1;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --head: 'Buccaneer Cyr', 'Trebuchet MS', var(--font);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font); font-size: 14px; line-height: 1.5; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 64px; }
+::selection { background: var(--lav); }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.page { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1 { font-family: var(--head); font-weight: 400; font-size: clamp(30px, 4vw, 42px); margin: 0; text-wrap: balance; }
+h2 { font-family: var(--head); font-weight: 400; font-size: 26px; margin: 0; }
+h3 { font-family: var(--head); font-weight: 400; font-size: 19px; margin: 0; }
+p { margin: 0; }
+.lead { color: var(--ink-soft); max-width: 75ch; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card ul, .card ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--ink-soft); }
+.decided { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.decided .card b { font-family: var(--head); font-weight: 400; font-size: 18px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 7px 16px; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.variant { display: none; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+.variant.on { display: grid; }
+@media (max-width: 1000px) { .variant.on { grid-template-columns: minmax(0, 1fr); } }
+.stagewrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pill { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.pill[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.device { position: relative; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden; background: #5d5c5a; touch-action: none; user-select: none; }
+.device.phone { width: min(380px, 100%); aspect-ratio: 9 / 18; border-radius: 28px; margin: 0 auto; }
+.device canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.notes { display: flex; flex-direction: column; gap: 12px; }
+.notes .card h3 { margin-bottom: 2px; }
+.mini { font-size: 12px; color: var(--muted); }
+.entry { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+@media (max-width: 520px) { .entry { grid-template-columns: minmax(0, 1fr); } }
+.entry svg { width: 100%; height: auto; display: block; background: var(--bg); border-radius: 10px; border: 1px solid var(--line); }
+.like { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 13px; }
+.like[aria-pressed="true"] { background: var(--pick); border-color: var(--pick); color: #fff; }
+textarea { width: 100%; min-height: 60px; resize: vertical; font: inherit; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.status { font-size: 12px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+td, th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { font-weight: 600; color: var(--ink-soft); }
+.scroll { overflow-x: auto; }
+code { font-size: 12px; background: #efede8; padding: 1px 4px; border-radius: 4px; }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+
+<div class="page">
+  <h1>Групповое фото 2027</h1>
+  <p class="lead">Три варианта того, как игроки вместе собирают одну фотографию на фоне @novyy_god_podgotovka, ставят на неё свою Матию и настраивают её позу. Каждый вариант можно потрогать: двигай свою Матию (подсвечена) и меняй позу, переключай ПК и телефон. Остальные Матии на прототипе изображают других игроков. Внизу общий технический план и риски.</p>
+
+  <div class="decided">
+    <div class="card"><b>Сроки</b><p>Снег, затемнение, колпак Церетэла и прочее оформление ивента идут с 31.12 до конца 2.01. Подарок, значок «2027» и фото идут до конца 4.01, то есть до 5.01 00:00 по Москве. В 00:00 5.01 фото само фиксируется.</p></div>
+    <div class="card"><b>Кто участвует</b><p>Ставить Матию могут только игроки со значком «2027», не больше 40 Матий на фото, по одной на игрока. Остальным кнопка на главной показывает фото только для просмотра. После 4.01 готовое фото видно в значке у всех, у кого он есть.</p></div>
+    <div class="card"><b>Две двери, одно фото</b><p>Кружок «Групповое Фото d;)» справа от «#?!» на главной и кнопка в рамке под описанием значка открывают один и тот же редактор одного общего фото.</p></div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-v="a" aria-selected="true">А · Открытка</button>
+    <button class="tab" role="tab" data-v="b">Б · Ряды, как на школьном фото</button>
+    <button class="tab" role="tab" data-v="c">В · Съёмка в самой комнате</button>
+  </div>
+
+  <section class="variant on" id="v-a">
+    <div class="stagewrap">
+      <div class="row"><button class="pill" data-dev="pc" aria-pressed="true">ПК</button><button class="pill" data-dev="phone">Телефон</button><span class="mini">Тащи свою Матию. Тащи кружки на руках, ногах и голове, чтобы менять позу.</span></div>
+      <div class="device" id="dev-a"><canvas></canvas></div>
+    </div>
+    <div class="notes">
+      <div class="card"><h3>Идея</h3><p>Фото это одна картинка: снимок комнаты @novyy_god_podgotovka с выбранного ракурса, а на нём Матии игроков, нарисованные поверх. Свою Матию ставишь куда угодно на снегу. Чем ниже на картинке, тем она ближе и крупнее, так получается глубина. Кто ниже, тот стоит перед теми, кто выше.</p></div>
+      <div class="card"><h3>Поза: тащи руку</h3><p>На кистях, ступнях и макушке своей Матии большие кружки, под палец. Тянешь кисть, и рука сама сгибается и тянется к пальцу. Это та же дуга, которой Матии в эмоциях тянутся к лицу (<code>poseKit.reach</code>). Тянешь макушку вбок, и наклоняется голова. Тело тащится целиком. Кнопка «Сначала» возвращает обычную позу.</p></div>
+      <div class="card"><h3>Телефон</h3><p>Фото во весь экран, двигается двумя пальцами. Кружки 44 px, так что точность пальца не нужна. Чужие Матии бледнеют, пока правишь свою. Снизу только «Сначала», «Отразить» и «Готово».</p></div>
+      <div class="card"><h3>Сильные и слабые стороны</h3><ul><li>Свобода, каждый ставит позу как хочет: живое, смешное фото.</li><li>Для мелких Матий кружки могут перекрываться, тогда спасает приближение.</li><li>Можно встать перед чужой Матией и закрыть её, нужно правило, например «не ближе 0.5 Матии к чужой».</li></ul></div>
+    </div>
+  </section>
+
+  <section class="variant" id="v-b">
+    <div class="stagewrap">
+      <div class="row"><button class="pill" data-dev="pc" aria-pressed="true">ПК</button><button class="pill" data-dev="phone">Телефон</button><span class="mini">Тапни свободное место (пунктирный кружок), чтобы встать. Внизу выбери позу.</span></div>
+      <div class="device" id="dev-b"><canvas></canvas></div>
+    </div>
+    <div class="notes">
+      <div class="card"><h3>Идея</h3><p>Как на школьном или классном фото: 40 мест в трёх рядах на снегу перед ёлкой, задний ряд выше и мельче. Игрок тапает свободное место, и его Матия встаёт туда. Пересесть на другое свободное место можно в любой момент. Никто никого не закрывает, все видны.</p></div>
+      <div class="card"><h3>Поза: готовые позы</h3><p>Снизу полоска из 12 поз: стоит, машет, обе руки вверх, «V», руки в боки, обнимает соседа, сидит на корточках, прыгает, руки к щекам, указывает, держит воображаемый бокал, «d;)». Позы взяты из ключевых кадров нынешних эмоций, так что гарантированно смотрятся хорошо на любой Матии. Плюс «Отразить» и ползунок наклона головы.</p></div>
+      <div class="card"><h3>Телефон</h3><p>Самый простой: только тапы, без точных движений. Места крупные, позы листаются полоской под пальцем.</p></div>
+      <div class="card"><h3>Сильные и слабые стороны</h3><ul><li>Нельзя ошибиться, на телефоне проще всего, всё ровно и всех видно.</li><li>Меньше свободы: позы только готовые, места только фиксированные.</li><li>Ровно 40 мест: заняли последнее, значит мест нет.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="variant" id="v-c">
+    <div class="stagewrap">
+      <div class="row"><button class="pill" data-dev="pc" aria-pressed="true">ПК</button><button class="pill" data-dev="phone">Телефон</button><span class="mini">Тащи Матию по снегу (с перспективой). Тапни часть тела, потом крути колесо снизу.</span></div>
+      <div class="device" id="dev-c"><canvas></canvas></div>
+    </div>
+    <div class="notes">
+      <div class="card"><h3>Идея</h3><p>Фото снимается в самой 3D-комнате. Кнопка открывает @novyy_god_podgotovka в режиме «фотосъёмка»: камера стоит на месте фотографа, на снегу размечена площадка. Твоя Матия стоит на ней «замершей», и ты водишь её по полу с настоящей перспективой и тенью. Чужие Матии стоят там, где их поставили. Итоговое фото игра рендерит с этой камеры: настоящий свет, туман и снег комнаты.</p></div>
+      <div class="card"><h3>Поза: часть тела и колесо</h3><p>Тапаешь часть тела (голова, тело, руки, ноги), она подсвечивается. Снизу большое колесо: крутишь его пальцем в любом месте экрана, и часть поворачивается. Повернуть можно и кнопками ±. Изгиб руки или ноги — второе колесо. Точность пальца не нужна: крутишь крупно, видишь сразу.</p></div>
+      <div class="card"><h3>Телефон</h3><p>Экран комнаты, как в игре, сверху «Кадр», снизу полоса частей тела и колесо. Тяжелее всех: на слабых телефонах комната на 95 объектов и 40 Матий грузится дольше.</p></div>
+      <div class="card"><h3>Сильные и слабые стороны</h3><ul><li>Самое органичное: настоящее фото в настоящем сабспейсе, со светом и снегом.</li><li>Комната чужая (@garret) и ещё строится. Для фото её нужно скопировать в момент старта, иначе фон поменяется.</li><li>Больше всего работы и самый тяжёлый для телефона.</li></ul></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <h2>Точки входа</h2>
+    <p>Во всех вариантах одинаково. Слева главная: третий кружок в углу. Справа карточка значка: рамка под описанием, как у донатного «спасибо».</p>
+    <div class="entry">
+      <svg viewBox="0 0 320 120" role="img" aria-label="Угол главной: кепка, #?!, Групповое Фото">
+        <g font-family="Inter, sans-serif" font-size="12" fill="#2c2a27">
+          <circle cx="30" cy="30" r="18" fill="#fff" stroke="#bcbcbc"/><path d="M21 34 Q22 23 30 23 Q38 23 39 34 Q30 37 21 34Z M21 34 L39 34" fill="none" stroke="#2c2a27" stroke-width="1.4"/>
+          <circle cx="76" cy="30" r="18" fill="#fff" stroke="#bcbcbc"/><text x="64" y="34">#?!</text>
+          <rect x="104" y="12" width="168" height="36" rx="18" fill="#fff" stroke="#2c2a27"/><text x="116" y="34">d;)  Групповое Фото</text>
+          <text x="12" y="80" font-size="11" fill="#6e6e6e">Кружок с «d;)» раскрывается в пилюлю под пальцем,</text>
+          <text x="12" y="96" font-size="11" fill="#6e6e6e">как «Туториал». После 4.01 открывает готовое фото.</text>
+        </g>
+      </svg>
+      <svg viewBox="0 0 320 200" role="img" aria-label="Карточка значка 2027 с рамкой Групповое Фото">
+        <g font-family="Inter, sans-serif" fill="#2c2a27">
+          <rect x="10" y="8" width="300" height="184" rx="16" fill="#fff" stroke="#bcbcbc"/>
+          <circle cx="160" cy="44" r="26" fill="#c4473d" stroke="#2c2a27" stroke-width="1.5"/><text x="146" y="49" font-size="13" fill="#fff">2027</text>
+          <text x="160" y="88" font-size="15" text-anchor="middle">2027</text>
+          <text x="160" y="106" font-size="11" text-anchor="middle" fill="#55524d">С новым годом d;)</text>
+          <rect x="34" y="116" width="252" height="60" rx="10" fill="none" stroke="#dedbd6" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <rect x="94" y="132" width="132" height="28" rx="14" fill="#2c2a27"/><text x="160" y="150" font-size="11" text-anchor="middle" fill="#fbfaf8">Групповое Фото d;)</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Технический план (общий для всех вариантов)</h2>
+    <div class="scroll"><table>
+      <tr><th>Часть</th><th>Как</th></tr>
+      <tr><td>Сроки</td><td>В <code>model/season.ts</code> два окна. <code>NY2027</code>: оформление и снег, 31.12-2.01, конец 3.01 00:00. <code>NY2027_BADGE</code>: подарок, значок и фото, 31.12-4.01, конец 5.01 00:00. Сервер проверяет оба окна по своим часам.</td></tr>
+      <tr><td>Хранение</td><td>Таблица <code>photo_entries</code>: игрок (ключ, значит одна Матия на игрока), копия выбранной Матии (рисунки по хешам), место (x, y или номер места), поза (числа каналов <code>Pose</code>), время, версия.</td></tr>
+      <tr><td>Своё и чужое</td><td>Игрок пишет только свою строку: <code>PUT /api/event/ny2027/photo/me</code>. Чья строка, сервер берёт из входа, а не из запроса, поэтому чужую Матию тронуть нечем. Проверки: значок есть, окно открыто, мест меньше 40 (добавление в одной транзакции со счётом).</td></tr>
+      <tr><td>Одновременная правка</td><td>Конфликтов между игроками нет, у каждого своя строка. Свои две вкладки: запрос несёт версию, устаревшая запись отклоняется и вкладка подтягивает свежую. Повторный запрос с той же версией безвреден.</td></tr>
+      <tr><td>Видно чужих</td><td>Пока открыт редактор, клиент раз в 3 секунды спрашивает изменения с последней версии фото (<code>GET …/photo?since=</code>). В варианте В правки идут через комнату, как движение игроков.</td></tr>
+      <tr><td>Поза</td><td>Каналы существующей <code>Pose</code> (голова, тело, руки, изгибы, ноги, слои рук), наложенные через <code>PoseOverlay</code>, как у живой Матии на главной. Своей системы костей нет. Сервер проверяет диапазоны, чтобы нельзя было сломать фигуру.</td></tr>
+      <tr><td>Фиксация 5.01 00:00</td><td>Первый запрос после конца окна (или таймер сервера) в одной транзакции копирует все строки в <code>photo_final</code>: замороженный список Матий, мест и поз. Дальше правки отклоняются. Рисунки этих Матий помечаются как используемые, чтобы чистка ассетов их не удалила.</td></tr>
+      <tr><td>Показ итога</td><td>Клиент рисует итог из <code>photo_final</code> теми же рендерерами Матий (как снимок Матии для профиля). Один и тот же набор данных даёт одну и ту же картинку у всех. В значке рамка с кнопкой заменяется этой картинкой.</td></tr>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2>Риски</h2>
+    <div class="scroll"><table>
+      <tr><th>Риск</th><th>Что делаем</th></tr>
+      <tr><td>Комната @novyy_god_podgotovka чужая и ещё строится</td><td>А и Б: фон снимается один раз, в момент, который выберешь (кнопка у админа «снять фон») и дальше не меняется. В: копия комнаты на момент старта хранится вместе с фото. Владельца комнаты, наверное, стоит предупредить.</td></tr>
+      <tr><td>Игрок поменял рисунок Матии после того, как встал</td><td>В фото копия Матии на момент последнего сохранения. Можно обновить нажатием «Обновить Матию».</td></tr>
+      <tr><td>40 Матий на телефоне</td><td>А и Б: Матии рисуются картинками, это лёгкая 2D-сцена. В: 3D-комната плюс 40 Матий, нужно упрощение графики.</td></tr>
+      <tr><td>Неприятные позы</td><td>Диапазоны каналов ограничены на сервере. Б не даёт сломать позу вообще.</td></tr>
+      <tr><td>Повторная выдача, дубли</td><td>Ключ строки это игрок: вторую Матию добавить нельзя технически. Значок не связан с фото, выдача не меняется.</td></tr>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2>Твой выбор</h2>
+    <p>Выбери вариант целиком или напиши, что взять из каких. Например: «места как в Б, поза как в А».</p>
+    <div class="row">
+      <button class="like" id="pick-a" aria-pressed="false">Беру А</button>
+      <button class="like" id="pick-b" aria-pressed="false">Беру Б</button>
+      <button class="like" id="pick-c" aria-pressed="false">Беру В</button>
+    </div>
+    <textarea id="pick-note" placeholder="Что смешать, что поменять" aria-label="Заметка к выбору"></textarea>
+    <span class="status" id="pick-status">Отметки сохраняются здесь, я их прочитаю.</span>
+  </div>
+</div>
+
+<script>
+(() => {
+  const COVER = 'COVER_IMAGE';
+  const bg = new Image();
+  bg.src = COVER;
+  const INK = '#2c2a27';
+  const SKINS = ['#f1c9a8', '#d8e4f0', '#f5d7e3', '#e2efd9', '#fbe6b3', '#e0d9f0', '#f3d2c1'];
+  const rng = (s) => () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
+
+  // ── a puppet with the game's own pose channels (headRot, bodyRot, armL/R + bend, legL/R) ──
+  const REST = { headRot: 0, bodyRot: 0, armL: 0.15, armR: -0.15, armLBend: 0, armRBend: 0, legL: 0.05, legR: -0.05 };
+  function limb(g, x, y, ang, bend, len, w) {
+    // ang 0 = straight down; + to the figure's left (screen right when facing right)
+    const ex = x + Math.sin(ang) * len, ey = y + Math.cos(ang) * len;
+    const mx = (x + ex) / 2 + Math.cos(ang) * bend * len * 0.35, my = (y + ey) / 2 - Math.sin(ang) * bend * len * 0.35;
+    g.lineWidth = w; g.strokeStyle = INK; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
+    return [ex, ey];
+  }
+  /** Draws a puppet with feet at (x, y), `s` px tall-ish units; returns its handle points. */
+  function puppet(g, x, y, s, pose, skin, mine, dim) {
+    g.save();
+    g.globalAlpha = dim ? 0.55 : 1;
+    const p = { ...REST, ...pose };
+    const hip = [x, y - s * 0.42];
+    g.translate(hip[0], hip[1]); g.rotate(p.bodyRot); g.translate(-hip[0], -hip[1]);
+    const footL = limb(g, x - s * 0.06, hip[1], p.legL, 0, s * 0.42, s * 0.07);
+    const footR = limb(g, x + s * 0.06, hip[1], p.legR, 0, s * 0.42, s * 0.07);
+    const shY = y - s * 0.78;
+    g.fillStyle = '#fff'; g.strokeStyle = INK; g.lineWidth = Math.max(1, s * 0.025);
+    g.beginPath(); g.roundRect(x - s * 0.15, shY - s * 0.02, s * 0.3, s * 0.4, s * 0.06); g.fill(); g.stroke();
+    const handL = limb(g, x - s * 0.15, shY + s * 0.04, -p.armL - 0.1, p.armLBend, s * 0.34, s * 0.06);
+    const handR = limb(g, x + s * 0.15, shY + s * 0.04, -p.armR + 0.1, p.armRBend, s * 0.34, s * 0.06);
+    const head = [x, shY - s * 0.2];
+    g.save(); g.translate(head[0], head[1] + s * 0.14); g.rotate(p.headRot); g.translate(-head[0], -(head[1] + s * 0.14));
+    g.fillStyle = skin; g.beginPath(); g.arc(head[0], head[1], s * 0.17, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = INK; g.beginPath(); g.arc(head[0] - s * 0.06, head[1] - s * 0.01, s * 0.018, 0, 7); g.arc(head[0] + s * 0.06, head[1] - s * 0.01, s * 0.018, 0, 7); g.fill();
+    g.restore();
+    g.restore();
+    if (mine) {
+      g.save(); g.strokeStyle = '#c4473d'; g.lineWidth = 2; g.setLineDash([5, 4]);
+      g.beginPath(); g.ellipse(x, y + 2, s * 0.32, s * 0.07, 0, 0, 7); g.stroke(); g.restore();
+    }
+    // world positions of the handles (approximate: body rotation applied around the hip)
+    const rot = (pt) => { const dx = pt[0] - hip[0], dy = pt[1] - hip[1], c = Math.cos(p.bodyRot), sn = Math.sin(p.bodyRot); return [hip[0] + dx * c - dy * sn, hip[1] + dx * sn + dy * c]; };
+    return { handL: rot(handL), handR: rot(handR), footL: rot(footL), footR: rot(footR), head: rot([head[0], head[1] - s * 0.17]), shL: rot([x - s * 0.15, shY + s * 0.04]), shR: rot([x + s * 0.15, shY + s * 0.04]), hipL: rot([x - s * 0.06, hip[1]]), hipR: rot([x + s * 0.06, hip[1]]) };
+  }
+
+  function drawBg(g, W, H) {
+    if (bg.complete && bg.naturalWidth) {
+      const k = Math.max(W / bg.naturalWidth, H / bg.naturalHeight);
+      const w = bg.naturalWidth * k, h = bg.naturalHeight * k;
+      g.drawImage(bg, (W - w) / 2, (H - h) / 2, w, h);
+    } else { g.fillStyle = '#5d5c5a'; g.fillRect(0, 0, W, H); }
+  }
+  function button(g, x, y, w, h, text, dark) {
+    g.fillStyle = dark ? INK : '#fff'; g.strokeStyle = '#bcbcbc'; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(x, y, w, h, h / 2); g.fill(); g.stroke();
+    g.fillStyle = dark ? '#fbfaf8' : INK; g.font = `${Math.round(h * 0.42)}px Inter, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, x + w / 2, y + h / 2); g.textAlign = 'left';
+    return { x, y, w, h, text };
+  }
+  const inBox = (b, px, py) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
+
+  /** Others on the photo: some puppets, the same on every variant (scaled to its scene). */
+  function others(n, seed) {
+    const r = rng(seed);
+    return Array.from({ length: n }, (_, i) => ({ u: 0.1 + r() * 0.8, v: 0.56 + r() * 0.36, skin: SKINS[i % SKINS.length], pose: { armL: -0.3 + r() * 2.6, armR: 0.3 - r() * 2.6, headRot: (r() - 0.5) * 0.4, armLBend: r() * 0.6, armRBend: r() * 0.6, legL: r() * 0.3, legR: -r() * 0.3 } }));
+  }
+
+  // ── one stage per variant ──
+  function stage(id, setup) {
+    const dev = document.getElementById('dev-' + id);
+    const cv = dev.querySelector('canvas');
+    const g = cv.getContext('2d');
+    const st = { W: 0, H: 0, phone: false, ...setup.state };
+    const size = () => { const r = dev.getBoundingClientRect(); const d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; st.W = r.width; st.H = r.height; g.setTransform(d, 0, 0, d, 0, 0); };
+    new ResizeObserver(() => { size(); draw(); }).observe(dev);
+    const draw = () => { g.clearRect(0, 0, st.W, st.H); setup.draw(g, st); };
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); setup.down?.(st, ...pos(e)); draw(); });
+    cv.addEventListener('pointermove', (e) => { if (e.buttons) { setup.move?.(st, ...pos(e)); draw(); } });
+    cv.addEventListener('pointerup', (e) => { setup.up?.(st, ...pos(e)); draw(); });
+    document.querySelectorAll(`#v-${id} [data-dev]`).forEach((b) => b.addEventListener('click', () => {
+      st.phone = b.dataset.dev === 'phone';
+      dev.classList.toggle('phone', st.phone);
+      document.querySelectorAll(`#v-${id} [data-dev]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    }));
+    bg.addEventListener('load', draw);
+    size(); draw();
+  }
+
+  // ── A: postcard, free placement, drag the handles ──
+  const crowdA = others(22, 7);
+  stage('a', {
+    state: { me: { u: 0.5, v: 0.8, pose: { ...REST } }, drag: null, handles: null, btns: [] },
+    draw(g, st) {
+      drawBg(g, st.W, st.H);
+      const scale = (v) => st.H * (0.12 + (v - 0.5) * 0.28);
+      const list = [...crowdA.map((o) => ({ ...o })), { ...st.me, mine: true, skin: '#c4473d33' }].sort((a, b) => a.v - b.v);
+      for (const o of list) {
+        const h = puppet(g, o.u * st.W, o.v * st.H, scale(o.v), o.pose, o.mine ? '#ffd9cc' : o.skin, o.mine, !o.mine && !!st.drag);
+        if (o.mine) st.handles = h;
+      }
+      const R = st.phone ? 14 : 10;
+      g.fillStyle = 'rgba(255,255,255,0.85)'; g.strokeStyle = '#c4473d'; g.lineWidth = 2;
+      for (const k of ['handL', 'handR', 'footL', 'footR', 'head']) { const [x, y] = st.handles[k]; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.stroke(); }
+      const bh = st.phone ? 40 : 32, by = st.H - bh - 12;
+      st.btns = [button(g, 12, by, st.phone ? 100 : 90, bh, 'Сначала'), button(g, (st.phone ? 120 : 110), by, st.phone ? 100 : 90, bh, 'Отразить'), button(g, st.W - (st.phone ? 112 : 100) - 12, by, st.phone ? 112 : 100, bh, 'Готово', true)];
+      g.fillStyle = '#fbfaf8'; g.font = '13px Inter, sans-serif'; g.fillText(`${crowdA.length + 1} / 40`, 14, 22);
+    },
+    down(st, x, y) {
+      const b = st.btns.find((b) => inBox(b, x, y));
+      if (b) { if (b.text === 'Сначала') st.me.pose = { ...REST }; if (b.text === 'Отразить') { const p = st.me.pose; st.me.pose = { ...p, armL: -p.armR, armR: -p.armL, armLBend: p.armRBend, armRBend: p.armLBend, legL: -p.legR, legR: -p.legL, headRot: -p.headRot }; } return; }
+      const R = st.phone ? 26 : 18;
+      for (const k of ['handL', 'handR', 'footL', 'footR', 'head']) { const [hx, hy] = st.handles[k]; if (Math.hypot(x - hx, y - hy) < R) { st.drag = k; return; } }
+      const s = st.H * (0.12 + (st.me.v - 0.5) * 0.28);
+      if (Math.abs(x - st.me.u * st.W) < s * 0.25 && y < st.me.v * st.H + 6 && y > st.me.v * st.H - s * 1.1) st.drag = 'body';
+    },
+    move(st, x, y) {
+      const p = st.me.pose, h = st.handles;
+      if (st.drag === 'body') { st.me.u = Math.max(0.05, Math.min(0.95, x / st.W)); st.me.v = Math.max(0.55, Math.min(0.95, y / st.H)); return; }
+      const reachArm = (sh, side) => { const dx = x - sh[0], dy = y - sh[1]; const s = st.H * (0.12 + (st.me.v - 0.5) * 0.28); const len = Math.hypot(dx, dy); const ang = Math.atan2(dx, dy); const bend = Math.max(0, Math.min(1.4, (s * 0.34 - len) / (s * 0.2))); return { ang, bend }; };
+      if (st.drag === 'handL') { const r = reachArm(h.shL); p.armL = -(r.ang) - 0.1; p.armLBend = r.bend; }
+      if (st.drag === 'handR') { const r = reachArm(h.shR); p.armR = -(r.ang) + 0.1; p.armRBend = r.bend; }
+      if (st.drag === 'footL') p.legL = Math.max(-0.9, Math.min(0.9, Math.atan2(x - h.hipL[0], y - h.hipL[1])));
+      if (st.drag === 'footR') p.legR = Math.max(-0.9, Math.min(0.9, Math.atan2(x - h.hipR[0], y - h.hipR[1])));
+      if (st.drag === 'head') p.headRot = Math.max(-0.6, Math.min(0.6, (x - st.me.u * st.W) / 40));
+    },
+    up(st) { st.drag = null; },
+  });
+
+  // ── B: rows of fixed spots, ready poses ──
+  const POSES = [
+    ['Стоит', {}], ['Машет', { armR: -2.6, armRBend: 0.3 }], ['Руки вверх', { armL: 2.7, armR: -2.7 }], ['V', { armR: -2.2, armRBend: 0.9, headRot: 0.15 }],
+    ['В боки', { armL: 0.9, armR: -0.9, armLBend: 1.3, armRBend: 1.3 }], ['Обнимашки', { armL: 1.4, armR: -1.4 }], ['Прыжок', { armL: 2.2, armR: -2.2, legL: 0.5, legR: -0.5 }], ['Щёки', { armL: 2.2, armR: -2.2, armLBend: 1.4, armRBend: 1.4 }],
+    ['Указывает', { armR: -1.6 }], ['Бокал', { armR: -1.9, armRBend: 1.2 }], ['Задумался', { armR: -2.4, armRBend: 1.4, headRot: -0.2 }], ['d;)', { armR: -2.0, armRBend: 1.1, headRot: 0.3, armL: 0.9, armLBend: 1.3 }],
+  ];
+  function spots(W, H) {
+    const rows = [{ n: 15, v: 0.9, s: 0.17 }, { n: 14, v: 0.78, s: 0.14 }, { n: 11, v: 0.67, s: 0.115 }];
+    const out = [];
+    for (const r of rows) for (let i = 0; i < r.n; i++) out.push({ x: W * (0.08 + (0.84 * (i + 0.5)) / r.n), y: H * r.v, s: H * r.s });
+    return out;
+  }
+  const takenB = new Set(Array.from({ length: 24 }, (_, i) => (i * 7) % 40));
+  stage('b', {
+    state: { mySpot: null, pose: 0, btns: [], spotsAt: [] },
+    draw(g, st) {
+      drawBg(g, st.W, st.H);
+      const sp = spots(st.W, st.H);
+      st.spotsAt = sp;
+      const r = rng(3);
+      for (let i = sp.length - 1; i >= 0; i--) {
+        const s = sp[i];
+        if (st.mySpot === i) puppet(g, s.x, s.y, s.s, POSES[st.pose][1], '#ffd9cc', true);
+        else if (takenB.has(i)) puppet(g, s.x, s.y, s.s, POSES[Math.floor(r() * POSES.length)][1], SKINS[i % SKINS.length]);
+        else { g.save(); g.strokeStyle = 'rgba(255,255,255,0.8)'; g.setLineDash([4, 3]); g.lineWidth = 1.5; g.beginPath(); g.ellipse(s.x, s.y - s.s * 0.4, s.s * 0.16, s.s * 0.34, 0, 0, 7); g.stroke(); g.restore(); }
+      }
+      // the poses strip
+      const bh = st.phone ? 44 : 34, gap = 6, y = st.H - bh - 10;
+      st.btns = [];
+      let x = 10;
+      g.fillStyle = 'rgba(244,243,240,0.92)'; g.fillRect(0, y - 8, st.W, bh + 18);
+      for (let i = 0; i < POSES.length; i++) {
+        const w = Math.max(st.phone ? 70 : 64, POSES[i][0].length * 8 + 22);
+        if (x + w > st.W - 10) break;
+        const b = button(g, x, y, w, bh, POSES[i][0], i === st.pose);
+        b.pose = i; st.btns.push(b); x += w + gap;
+      }
+      g.fillStyle = '#fbfaf8'; g.font = '13px Inter, sans-serif'; g.fillText(`${takenB.size + (st.mySpot === null ? 0 : 1)} / 40 мест`, 14, 22);
+    },
+    down(st, x, y) {
+      const b = st.btns.find((b) => inBox(b, x, y));
+      if (b) { st.pose = b.pose; return; }
+      const i = st.spotsAt.findIndex((s, k) => !takenB.has(k) && Math.abs(x - s.x) < s.s * 0.25 && y < s.y + 4 && y > s.y - s.s * 0.9);
+      if (i >= 0) st.mySpot = i;
+    },
+  });
+
+  // ── C: the room itself, perspective floor, part + wheel ──
+  const crowdC = others(16, 21);
+  const PARTS = [['Голова', 'headRot', null], ['Тело', 'bodyRot', null], ['Л. рука', 'armL', 'armLBend'], ['П. рука', 'armR', 'armRBend'], ['Л. нога', 'legL', null], ['П. нога', 'legR', null]];
+  stage('c', {
+    state: { me: { u: 0.5, v: 0.82, pose: { ...REST } }, part: 2, mode: null, btns: [], wheel: null, last: null },
+    draw(g, st) {
+      drawBg(g, st.W, st.H);
+      // the photographer's frame and the marked area on the snow
+      g.save(); g.strokeStyle = 'rgba(255,255,255,0.7)'; g.setLineDash([8, 6]); g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(st.W * 0.12, st.H * 0.94); g.lineTo(st.W * 0.3, st.H * 0.6); g.lineTo(st.W * 0.7, st.H * 0.6); g.lineTo(st.W * 0.88, st.H * 0.94); g.stroke(); g.restore();
+      const scale = (v) => st.H * (0.08 + (v - 0.6) * 0.45);
+      const list = [...crowdC.map((o) => ({ ...o, v: 0.62 + (o.v - 0.56) * 0.85 })), { ...st.me, mine: true }].sort((a, b) => a.v - b.v);
+      for (const o of list) {
+        // a soft shadow on the snow
+        g.fillStyle = 'rgba(0,0,0,0.18)'; g.beginPath(); g.ellipse(o.u * st.W, o.v * st.H, scale(o.v) * 0.2, scale(o.v) * 0.05, 0, 0, 7); g.fill();
+        puppet(g, o.u * st.W, o.v * st.H, scale(o.v), o.pose, o.mine ? '#ffd9cc' : o.skin, o.mine);
+      }
+      // parts strip + wheel
+      const bh = st.phone ? 40 : 30, y = st.H - bh - 10;
+      g.fillStyle = 'rgba(244,243,240,0.94)'; g.fillRect(0, y - (st.phone ? 120 : 92), st.W, st.H);
+      st.btns = [];
+      let x = 10;
+      for (let i = 0; i < PARTS.length; i++) { const w = st.phone ? (st.W - 20 - 5 * 5) / 6 : 76; const b = button(g, x, y, w, bh, PARTS[i][0], i === st.part); b.part = i; st.btns.push(b); x += w + 5; }
+      const cx = st.W / 2, cy = y - (st.phone ? 62 : 48), R = st.phone ? 46 : 36;
+      st.wheel = { cx, cy, R };
+      const p = st.me.pose, ch = PARTS[st.part][1];
+      g.strokeStyle = '#bcbcbc'; g.lineWidth = 1.5; g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill(); g.stroke();
+      const a = (p[ch] ?? 0) - Math.PI / 2;
+      g.strokeStyle = '#c4473d'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R * 0.8, cy + Math.sin(a) * R * 0.8); g.stroke();
+      g.fillStyle = INK; g.font = '12px Inter, sans-serif'; g.textAlign = 'center';
+      g.fillText('крути колесо', cx, cy + R + 14); g.textAlign = 'left';
+      st.minus = button(g, cx - R - 54, cy - 16, 40, 32, '−'); st.plus = button(g, cx + R + 14, cy - 16, 40, 32, '+');
+      const bend = PARTS[st.part][2];
+      st.bendBtn = bend ? button(g, cx + R + 64, cy - 16, 76, 32, `изгиб ${(p[bend] || 0).toFixed(1)}`) : null;
+      g.fillStyle = '#fbfaf8'; g.font = '13px Inter, sans-serif'; g.fillText('Кадр · @novyy_god_podgotovka', 14, 22);
+    },
+    down(st, x, y) {
+      const b = st.btns.find((b) => inBox(b, x, y));
+      if (b) { st.part = b.part; return; }
+      const ch = PARTS[st.part][1], p = st.me.pose;
+      if (inBox(st.minus, x, y)) { p[ch] = (p[ch] || 0) - 0.15; return; }
+      if (inBox(st.plus, x, y)) { p[ch] = (p[ch] || 0) + 0.15; return; }
+      if (st.bendBtn && inBox(st.bendBtn, x, y)) { const bk = PARTS[st.part][2]; p[bk] = ((p[bk] || 0) + 0.35) % 1.75; return; }
+      const w = st.wheel;
+      if (Math.hypot(x - w.cx, y - w.cy) < w.R + 20) { st.mode = 'wheel'; st.last = Math.atan2(y - w.cy, x - w.cx); return; }
+      if (y < w.cy - w.R - 30) st.mode = 'move';
+    },
+    move(st, x, y) {
+      if (st.mode === 'move') { st.me.u = Math.max(0.15, Math.min(0.85, x / st.W)); st.me.v = Math.max(0.62, Math.min(0.92, y / st.H)); }
+      if (st.mode === 'wheel') {
+        const w = st.wheel, a = Math.atan2(y - w.cy, x - w.cx);
+        let d = a - st.last; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
+        st.last = a; const ch = PARTS[st.part][1]; st.me.pose[ch] = Math.max(-3, Math.min(3, (st.me.pose[ch] || 0) + d));
+      }
+    },
+    up(st) { st.mode = null; },
+  });
+
+  // ── tabs ──
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+    document.querySelectorAll('.variant').forEach((v) => v.classList.toggle('on', v.id === 'v-' + t.dataset.v));
+    window.dispatchEvent(new Event('resize'));
+  }));
+
+  // ── the author's pick, kept in the page's db (collection picks) ──
+  let db = null;
+  const pick = { a: false, b: false, c: false, note: '' };
+  const status = document.getElementById('pick-status');
+  const paint = () => { for (const k of ['a', 'b', 'c']) document.getElementById('pick-' + k).setAttribute('aria-pressed', String(!!pick[k])); const ta = document.getElementById('pick-note'); if (document.activeElement !== ta) ta.value = pick.note || ''; };
+  async function save() {
+    paint();
+    if (!db) { status.textContent = 'Отметки здесь не сохраняются (страница открыта без базы), но их видно на экране.'; return; }
+    try { await db.doc('picks/choice').set({ ...pick, at: Date.now() }); status.textContent = 'Сохранено'; } catch (e) { status.textContent = 'Не сохранилось: нет прав на запись.'; }
+  }
+  for (const k of ['a', 'b', 'c']) document.getElementById('pick-' + k).addEventListener('click', () => { pick[k] = !pick[k]; save(); });
+  let t = null;
+  document.getElementById('pick-note').addEventListener('input', (e) => { pick.note = e.target.value.slice(0, 2000); clearTimeout(t); t = setTimeout(save, 700); });
+  (async () => {
+    try { db = window.claude ? await window.claude.use('db') : null; } catch (e) { db = null; }
+    if (!db) return;
+    db.doc('picks/choice').onSnapshot((s) => { if (s.exists) Object.assign(pick, s.data()); paint(); }, () => {});
+  })();
+})();
+</script>

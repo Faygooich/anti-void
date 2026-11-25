@@ -26,6 +26,7 @@ function source(over: Partial<{ subspaces: { id: string; data: string }[]; matia
     profileAssetIds: () => [id('f')],
     achievementAssetIds: () => [],
     badgeAssetIds: () => [],
+    groupPhotoRows: () => ({ subspaces: [], characters: [], images: [] }),
     coverAssetIds: () => [id('9')],
     stickerAssetIds: () => [id('8')],
   };

@@ -15,6 +15,8 @@ import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
 import type { TopMetric } from '../src/model/sociology';
 import type { Achievement, SubspaceData } from '../src/types/subspace';
+import { GROUP_PHOTO_MAX, photoCameraSchema, photoPoseSchema, samePlacement, type PhotoCamera, type PhotoEntry, type PhotoPut, type PhotoScene } from '../src/model/groupPhoto';
+import type { BadgeEvent } from '../src/model/badges';
 import type { BoardEntry } from '../src/network/authority/RoomAuthority';
 import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
 import type { EarnedAchievement } from '../src/model/profile';
@@ -393,6 +395,45 @@ CREATE TABLE IF NOT EXISTS stat_online (
   all_sum INTEGER NOT NULL,
   all_max INTEGER NOT NULL,
   rebuilt INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS photo_scene (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  data TEXT NOT NULL,
+  camera TEXT,
+  taken_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS photo_entries (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  character TEXT NOT NULL,
+  x REAL NOT NULL,
+  z REAL NOT NULL,
+  facing INTEGER NOT NULL,
+  pose TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  updated_ms INTEGER NOT NULL
+);
+-- the New Year 2027 gift event (server/ny2027.ts): which of the three gifts each player caught on the
+-- home screen and which of those again in a subspace (bitmasks); wiped after 5.01
+CREATE TABLE IF NOT EXISTS event_ny2027 (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  home INTEGER NOT NULL DEFAULT 0,
+  room INTEGER NOT NULL DEFAULT 0,
+  updated_ms INTEGER NOT NULL
+);
+-- emotes a player earned (model/profiles EARNED_EMOTES): kept for good, unlike the event's own table
+CREATE TABLE IF NOT EXISTS earned_emotes (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  emote TEXT NOT NULL,
+  source TEXT NOT NULL,
+  got_ms INTEGER NOT NULL,
+  PRIMARY KEY (user_id, emote)
+);
+CREATE TABLE IF NOT EXISTS photo_final (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  scene TEXT NOT NULL,
+  entries TEXT NOT NULL,
+  frozen_ms INTEGER NOT NULL,
+  image TEXT
 );
 `;
 
@@ -1924,7 +1965,7 @@ export class AppDatabase {
 
   /** Built-in badges added after a database got its first ones: each written once, so one the admin deleted stays deleted. */
   private seedLateBadges(): void {
-    for (const id of ['darkness']) {
+    for (const id of ['darkness', 'ny2027']) {
       const key = `badge:${id}`;
       const b = BUILTIN_BADGES.find((x) => x.id === id);
       if (!b || this.stmt('SELECT 1 FROM meta WHERE key = ?').get(key)) continue;
@@ -2325,6 +2366,185 @@ export class AppDatabase {
   /** Replaces a room's stored JSON and nothing else: for the migrations, the room is not edited by anybody. */
   setSubspaceJson(id: string, data: string): void {
     this.stmt('UPDATE subspaces SET data = ? WHERE id = ?').run(data, id);
+  }
+
+  // ── the New Year 2027 gift event (server/ny2027.ts has the rules) ──
+  ny2027Progress(userId: string): { home: number; room: number } {
+    const r = this.stmt('SELECT home, room FROM event_ny2027 WHERE user_id = ?').get(userId) as { home: number; room: number } | undefined;
+    return r ?? { home: 0, room: 0 };
+  }
+
+  setNy2027Progress(userId: string, p: { home: number; room: number }, nowMs: number): void {
+    this.stmt('INSERT INTO event_ny2027(user_id, home, room, updated_ms) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET home = excluded.home, room = excluded.room, updated_ms = excluded.updated_ms').run(userId, p.home, p.room, nowMs);
+  }
+
+  // ── earned emotes (model/profiles EARNED_EMOTES) ──
+  /** Asked by a room on every move that carries one: kept in memory, the table is the truth. */
+  private readonly emoteCache = new Map<string, readonly string[]>();
+
+  /** `fresh`: read the table again (sign-in, /api/me), so an emote given by hand in the database is seen. */
+  earnedEmotes(userId: string, fresh = false): readonly string[] {
+    let got = fresh ? undefined : this.emoteCache.get(userId);
+    if (!got) {
+      got = (this.stmt('SELECT emote FROM earned_emotes WHERE user_id = ? ORDER BY got_ms').all(userId) as { emote: string }[]).map((r) => r.emote);
+      if (this.emoteCache.size > 5000) this.emoteCache.clear();
+      this.emoteCache.set(userId, got);
+    }
+    return got;
+  }
+
+  /** Gives an emote for good; true when it is new. */
+  grantEmote(userId: string, emote: string, source: string, nowMs = Date.now()): boolean {
+    const r = this.stmt('INSERT OR IGNORE INTO earned_emotes(user_id, emote, source, got_ms) VALUES (?, ?, ?, ?)').run(userId, emote, source, nowMs);
+    this.emoteCache.delete(userId);
+    return Number(r.changes) > 0;
+  }
+
+  /** Wipes the event's progress (after it ends); the number of rows removed. */
+  ny2027Clear(): number {
+    return Number(this.stmt('DELETE FROM event_ny2027').run().changes);
+  }
+
+  /** The badge «2027» for the third gift caught in a subspace, when it was newly given (else null). */
+  ny2027Badge(userId: string): BadgeView | null {
+    let given: string | null = null;
+    for (const d of this.badgeDefs()) {
+      if (d.archived || d.data.rule.kind !== 'event' || d.data.rule.event !== 'ny2027') continue;
+      if (this.grantBadge(userId, d.id, 'event', false)) given ??= d.id;
+    }
+    return given ? (this.badgeViews(userId).find((b) => b.id === given) ?? null) : null;
+  }
+
+  // ── the New Year 2027 group photo (server/groupPhoto.ts has the rules) ──
+  /** Whether a player has a (not archived) badge of an event. */
+  hasEventBadge(userId: string, event: BadgeEvent): boolean {
+    return this.badgeDefs().some((d) => !d.archived && d.data.rule.kind === 'event' && d.data.rule.event === event && !!this.stmt('SELECT 1 FROM user_badges WHERE user_id = ? AND badge_id = ?').get(userId, d.id));
+  }
+
+  photoScene(): PhotoScene | null {
+    const r = this.stmt('SELECT data, camera, taken_ms FROM photo_scene WHERE id = 1').get() as { data: string; camera: string | null; taken_ms: number } | undefined;
+    if (!r) return null;
+    const cam = r.camera ? photoCameraSchema.safeParse(JSON.parse(r.camera)) : null;
+    return { subspace: JSON.parse(r.data) as SubspaceData, camera: cam?.success ? cam.data : null, takenMs: r.taken_ms };
+  }
+
+  /** Takes (or takes again) the copy of the room; the camera stays. */
+  setPhotoScene(subspace: SubspaceData, takenMs: number): void {
+    this.stmt('INSERT INTO photo_scene(id, data, camera, taken_ms) VALUES (1, ?, NULL, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, taken_ms = excluded.taken_ms').run(JSON.stringify(subspace), takenMs);
+    this.bumpPhotoRev();
+  }
+
+  /** False when there is no copy of the room yet. */
+  setPhotoCamera(camera: PhotoCamera): boolean {
+    const ok = Number(this.stmt('UPDATE photo_scene SET camera = ? WHERE id = 1').run(JSON.stringify(camera)).changes) > 0;
+    if (ok) this.bumpPhotoRev();
+    return ok;
+  }
+
+  photoRev(): number {
+    const r = this.stmt("SELECT value FROM meta WHERE key = 'photo_rev'").get() as { value: string } | undefined;
+    return r ? Number(r.value) || 0 : 0;
+  }
+
+  private bumpPhotoRev(): void {
+    this.stmt("INSERT INTO meta(key, value) VALUES ('photo_rev', '1') ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)").run();
+  }
+
+  photoEntries(): PhotoEntry[] {
+    const rows = this.stmt('SELECT u.username AS username, p.character AS character, p.x AS x, p.z AS z, p.facing AS facing, p.pose AS pose, p.version AS version, p.updated_ms AS updated_ms FROM photo_entries p JOIN users u ON u.id = p.user_id ORDER BY p.updated_ms').all() as {
+      username: string;
+      character: string;
+      x: number;
+      z: number;
+      facing: number;
+      pose: string;
+      version: number;
+      updated_ms: number;
+    }[];
+    const out: PhotoEntry[] = [];
+    for (const r of rows) {
+      const ch = characterSchema.safeParse(JSON.parse(r.character));
+      if (!ch.success) continue;
+      out.push({ username: r.username, character: ch.data as CharacterData, x: r.x, z: r.z, facing: r.facing < 0 ? -1 : 1, pose: photoPoseSchema.parse(JSON.parse(r.pose)), version: r.version, updatedMs: r.updated_ms });
+    }
+    return out;
+  }
+
+  /**
+   * Puts or moves the player's one Матия on the photo, in one transaction: their row only (the
+   * primary key is the player, so a second Матия cannot exist), at most GROUP_PHOTO_MAX rows, and
+   * `baseVersion` must be the version they last saw (another tab of theirs may have saved since).
+   * The same placement sent again answers with the same version, nothing written.
+   */
+  putPhotoEntry(userId: string, character: CharacterData, put: PhotoPut, nowMs: number): { kind: 'ok'; version: number } | { kind: 'conflict'; version: number } | { kind: 'full' } {
+    return this.tx(() => {
+      const had = this.stmt('SELECT character, x, z, facing, pose, version FROM photo_entries WHERE user_id = ?').get(userId) as
+        | { character: string; x: number; z: number; facing: number; pose: string; version: number }
+        | undefined;
+      const json = JSON.stringify(character);
+      if (had) {
+        const prev = { characterId: (JSON.parse(had.character) as { id: string }).id, x: had.x, z: had.z, facing: (had.facing < 0 ? -1 : 1) as 1 | -1, pose: photoPoseSchema.parse(JSON.parse(had.pose)) };
+        if (samePlacement(prev, { characterId: put.characterId, x: put.x, z: put.z, facing: put.facing, pose: put.pose }) && json === had.character) return { kind: 'ok' as const, version: had.version };
+        if (put.baseVersion !== had.version) return { kind: 'conflict' as const, version: had.version };
+        const version = had.version + 1;
+        this.stmt('UPDATE photo_entries SET character = ?, x = ?, z = ?, facing = ?, pose = ?, version = ?, updated_ms = ? WHERE user_id = ?').run(json, put.x, put.z, put.facing, JSON.stringify(put.pose), version, nowMs, userId);
+        this.bumpPhotoRev();
+        return { kind: 'ok' as const, version };
+      }
+      if (put.baseVersion !== null && put.baseVersion !== 0) return { kind: 'conflict' as const, version: 0 };
+      const n = (this.stmt('SELECT COUNT(*) AS n FROM photo_entries').get() as { n: number }).n;
+      if (n >= GROUP_PHOTO_MAX) return { kind: 'full' as const };
+      this.stmt('INSERT INTO photo_entries(user_id, character, x, z, facing, pose, version, updated_ms) VALUES (?, ?, ?, ?, ?, ?, 1, ?)').run(userId, json, put.x, put.z, put.facing, JSON.stringify(put.pose), nowMs);
+      this.bumpPhotoRev();
+      return { kind: 'ok' as const, version: 1 };
+    });
+  }
+
+  /** Takes the player's Матия off the photo; false when she was not on it. */
+  deletePhotoEntry(userId: string): boolean {
+    const gone = Number(this.stmt('DELETE FROM photo_entries WHERE user_id = ?').run(userId).changes) > 0;
+    if (gone) this.bumpPhotoRev();
+    return gone;
+  }
+
+  photoFinal(): { scene: PhotoScene | null; entries: PhotoEntry[]; frozenMs: number; image: string | null } | null {
+    const r = this.stmt('SELECT scene, entries, frozen_ms, image FROM photo_final WHERE id = 1').get() as { scene: string; entries: string; frozen_ms: number; image: string | null } | undefined;
+    return r ? { scene: JSON.parse(r.scene) as PhotoScene | null, entries: JSON.parse(r.entries) as PhotoEntry[], frozenMs: r.frozen_ms, image: r.image } : null;
+  }
+
+  /** Freezes the photo once: the scene and every entry as they are now. True when this call froze it. */
+  freezePhoto(nowMs: number): boolean {
+    return this.tx(() => {
+      if (this.stmt('SELECT 1 FROM photo_final WHERE id = 1').get()) return false;
+      this.stmt('INSERT INTO photo_final(id, scene, entries, frozen_ms, image) VALUES (1, ?, ?, ?, NULL)').run(JSON.stringify(this.photoScene()), JSON.stringify(this.photoEntries()), nowMs);
+      this.bumpPhotoRev();
+      return true;
+    });
+  }
+
+  /** The final picture drawn by the admin's browser; false before the freeze. */
+  setPhotoFinalImage(assetId: string): boolean {
+    const ok = Number(this.stmt('UPDATE photo_final SET image = ? WHERE id = 1').run(assetId).changes) > 0;
+    if (ok) this.bumpPhotoRev();
+    return ok;
+  }
+
+  /** Raw JSON of everything the photo keeps (the room copies, the Матии) and its picture, for the asset GC. */
+  groupPhotoRows(): { subspaces: string[]; characters: string[]; images: string[] } {
+    const subspaces: string[] = [];
+    const characters: string[] = [];
+    const images: string[] = [];
+    const scene = this.stmt('SELECT data FROM photo_scene WHERE id = 1').get() as { data: string } | undefined;
+    if (scene) subspaces.push(scene.data);
+    for (const r of this.stmt('SELECT character FROM photo_entries').all() as { character: string }[]) characters.push(r.character);
+    const fin = this.stmt('SELECT scene, entries, image FROM photo_final WHERE id = 1').get() as { scene: string; entries: string; image: string | null } | undefined;
+    if (fin) {
+      const sc = JSON.parse(fin.scene) as PhotoScene | null;
+      if (sc) subspaces.push(JSON.stringify(sc.subspace));
+      for (const e of JSON.parse(fin.entries) as PhotoEntry[]) characters.push(JSON.stringify(e.character));
+      if (fin.image) images.push(fin.image);
+    }
+    return { subspaces, characters, images };
   }
 
   subspaceDataRows(): { id: string; data: string }[] {

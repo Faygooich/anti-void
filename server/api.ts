@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
@@ -10,8 +10,12 @@ import { PROTOCOL_VERSION } from '../src/config/net';
 import { normalizeHandle, normalizeUsername } from '../src/model/handle';
 import { PASSWORD_HINT_MAX, passwordLevel } from '../src/model/passwordStrength';
 import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileMatiaIds, profileRoomIds, profileSchema, type ProfileView, type UserLook } from '../src/model/profile';
+import { seasonShiftMs } from './season';
 import { BADGE_ID_RE, BADGE_NOTE_MAX, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
 import { NOTICE_LIMITS, noticePostSchema } from '../src/model/notices';
+import { photoCameraSchema, photoPutSchema } from '../src/model/groupPhoto';
+import { GroupPhoto, PhotoError, type PhotoRefusal } from './groupPhoto';
+import { GiftError, GiftEvent, type GiftRefusal } from './ny2027';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
@@ -35,6 +39,10 @@ import { activityReport, roomsReport, socialReport, topsReport } from './sociolo
 import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
+
+const giftHomeSchema = z.object({ gift: z.union([z.literal(1), z.literal(2), z.literal(3)]) });
+/** A local test server (not Amvera, not production): may start the gift event over. */
+const SEASON_TEST_SERVER = process.env.NODE_ENV !== 'production' && !existsSync('/data');
 
 class HttpError extends Error {
   constructor(
@@ -123,6 +131,11 @@ const STARTED = new Date().toISOString();
 
 export interface Api {
   handle(req: IncomingMessage, res: ServerResponse): Promise<void>;
+  /** The New Year group photo's own clock (index.ts runs it every minute). */
+  /** The New Year 2027 group photo's and gift event's clockwork (every minute). */
+  photoTick(): void;
+  /** The New Year 2027 gift event (the rooms ask it on entry and on a catch). */
+  gifts: GiftEvent;
   /** The account behind a bearer token (used by the WebSocket router too). */
   userFromToken(token: string | null): User | null;
 }
@@ -167,9 +180,32 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   };
 
   /** The account as the client gets it: with what its staff role may do. */
-  const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
+  // The account as its own client sees it: staff rights, and the emotes it has earned (key 5).
+  const withPerms = (user: User) => ({ ...user, emotes: db.earnedEmotes(user.id, true), ...(user.role === 'user' ? {} : { perms: db.staffPerms(user) }) });
 
   const weights = new RoomWeights(db, assets);
+
+  const photo = new GroupPhoto(db, (handle) => rooms.live(handle)?.state.subspace ?? null);
+  const gifts = new GiftEvent(db);
+  const GIFT_STATUS: Record<GiftRefusal, number> = { closed: 403, already: 409, notWaiting: 409 };
+  const giftDo = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (err) {
+      if (err instanceof GiftError) throw new HttpError(GIFT_STATUS[err.code], `gift_${err.code}`);
+      throw err;
+    }
+  };
+  const PHOTO_STATUS: Record<PhotoRefusal, number> = { closed: 403, frozen: 410, notMember: 403, noMatia: 400, offFloor: 400, full: 409, conflict: 409, noScene: 409, notFound: 404 };
+  /** Runs a photo change; its refusals become HTTP answers (`photoFull`, `photoConflict` with the current version…). */
+  const photoDo = <T>(fn: () => T): T => {
+    try {
+      return fn();
+    } catch (err) {
+      if (err instanceof PhotoError) throw new HttpError(PHOTO_STATUS[err.code], `photo_${err.code}`, err.version === undefined ? {} : { version: err.version });
+      throw err;
+    }
+  };
   void weights.warmUp();
 
   const summary = (r: SubspaceRow, role: 'owner' | 'editor' | 'guest') => ({
@@ -313,7 +349,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       }
       if (method === 'GET' && parts[1] === 'notices') {
         db.syncBadges(user);
-        return send(res, 200, { badges: db.badgeViews(user.id, true), renamed: db.takeRenameNotices(user.id), staff: db.noticesPending(user.id), mustRename: db.mustRename(user.id), username: user.username });
+        return send(res, 200, { badges: db.badgeViews(user.id, true), renamed: db.takeRenameNotices(user.id), staff: db.noticesPending(user.id), mustRename: db.mustRename(user.id), username: user.username, now: Date.now(), seasonShift: seasonShiftMs() });
       }
       // A badge's award scene has played.
       if (method === 'POST' && parts[1] === 'badges' && parts[2] && parts[3] === 'seen') {
@@ -429,6 +465,62 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         await assets.put(id, mime, new Uint8Array(bytes));
         return send(res, 200, { ok: true });
       }
+    }
+
+    // ── the New Year 2027 gift event (server/ny2027.ts) ──
+    if (parts[0] === 'event' && parts[1] === 'ny2027' && parts[2] !== 'photo') {
+      const user = requireUser(req);
+      if (!parts[2] && method === 'GET') return send(res, 200, gifts.state(user.id));
+      // a gift caught on the home screen (it jumps into the «Серфинг сабспейсов» button)
+      if (parts[2] === 'home' && !parts[3] && method === 'POST') {
+        const body = await readJson(req, giftHomeSchema);
+        return send(res, 200, giftDo(() => gifts.catchAtHome(user.id, body.gift)));
+      }
+      // start over: only on a local test server (its season clock may be moved, SEASON_SHIFT)
+      if (parts[2] === 'reset' && !parts[3] && method === 'POST') {
+        if (!SEASON_TEST_SERVER) throw new HttpError(404, 'notFound');
+        gifts.reset(user.id);
+        return send(res, 200, gifts.state(user.id));
+      }
+    }
+
+    // ── the New Year 2027 group photo (server/groupPhoto.ts) ──
+    if (parts[0] === 'event' && parts[1] === 'ny2027' && parts[2] === 'photo') {
+      const user = requireUser(req);
+      if (!parts[3] && method === 'GET') {
+        const raw = url.searchParams.get('since');
+        const since = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
+        const state = photo.state(user.id, since);
+        return send(res, 200, state ?? { same: true, rev: since });
+      }
+      if (parts[3] === 'me' && !parts[4] && method === 'PUT') {
+        const body = await readJson(req, photoPutSchema);
+        const version = photoDo(() => photo.put(user.id, body));
+        return send(res, 200, { version });
+      }
+      if (parts[3] === 'me' && !parts[4] && method === 'DELETE') {
+        photoDo(() => photo.remove(user.id));
+        return send(res, 200, { ok: true });
+      }
+      // The admin's: the copy of the room, the camera, the final picture.
+      if (user.role !== 'admin') throw new HttpError(403, 'forbidden');
+      if (parts[3] === 'scene' && !parts[4] && method === 'POST') {
+        photoDo(() => photo.takeScene());
+        console.log(`[photo] @${user.username} copied the room for the group photo`);
+        return send(res, 200, { ok: true });
+      }
+      if (parts[3] === 'camera' && !parts[4] && method === 'PUT') {
+        const camera = await readJson(req, photoCameraSchema);
+        photoDo(() => photo.setCamera(camera));
+        return send(res, 200, { ok: true });
+      }
+      if (parts[3] === 'final' && !parts[4] && method === 'PUT') {
+        const body = await readJson(req, z.object({ image: z.string().regex(/^[0-9a-f]{64}$/) }));
+        if (!(await assets.has(body.image))) throw new HttpError(400, 'invalid');
+        photoDo(() => photo.setFinalImage(body.image));
+        return send(res, 200, { ok: true });
+      }
+      throw new HttpError(404, 'notFound');
     }
 
     // ── profiles (signed-in players only) ──
@@ -1135,6 +1227,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
   return {
     userFromToken,
+    photoTick: () => {
+      photo.tick();
+      gifts.tick();
+    },
+    gifts,
     async handle(req, res) {
       res.setHeader('Access-Control-Allow-Origin', SERVER.corsOrigin);
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');

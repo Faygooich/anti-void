@@ -244,6 +244,26 @@ textarea {
   font-weight: 400;
   margin: 0;
 }
+/* The season's snow on the title's letters (HomeScreen TitleSnow): laid over the text exactly. */
+.title:has(> .title-snow) {
+  position: relative;
+}
+.title-snow {
+  position: absolute;
+  pointer-events: none;
+  max-width: none;
+}
+/* The season's drawn lettering of the title: the kit's canvas is 1 em of air over the letters and 0.44 em under them. */
+.title-art {
+  line-height: 0;
+}
+.title-art img {
+  height: 2.3em;
+  width: auto;
+  max-width: 92vw;
+  margin: -1em 0 -0.44em;
+  pointer-events: none;
+}
 .h2 {
   font-family: var(--font-heading);
   font-size: var(--heading);
@@ -770,6 +790,12 @@ input[type='range']:hover::-moz-range-thumb {
   display: inline-block;
   flex: none;
   vertical-align: -0.15em;
+}
+/* A season's hand-drawn icon (src/ui/season/seasonArt.ts): the drawing is the mask, the colour stays currentColor. */
+.icon-art {
+  background: currentColor;
+  -webkit-mask: var(--icon-art) center / contain no-repeat;
+  mask: var(--icon-art) center / contain no-repeat;
 }
 .icon-lead {
   margin-right: 5px;

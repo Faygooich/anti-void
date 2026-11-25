@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
-import { loadCereteel } from '../../tutorial/guide/cereteel';
+import { loadCereteelKit } from '../../tutorial/guide/cereteelSystem';
 import { DRAFT_LINES } from '../../tutorial/guide/draftLines';
 import type { CharacterData, EmoteId } from '../../types/character';
 import { useStore } from '../hooks';
@@ -47,7 +47,8 @@ export function GuideDemo() {
 
   useEffect(() => {
     if (screen.name === 'boot' || character) return;
-    loadCereteel(app.persistence.assets).then(setCharacter, (e: unknown) => setError(String(e)));
+    // As he looks today (the колпак on 31.12-1.01).
+    loadCereteelKit(app.persistence.assets).then((k) => setCharacter(k.character), (e: unknown) => setError(String(e)));
   }, [app, screen.name, character]);
 
   const rescan = () => {

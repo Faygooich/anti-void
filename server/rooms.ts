@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword, type AppDatabase, type SubspaceRow } from
 import type { FsAssetRepository } from './fsAssets';
 import type { VisitRoom } from './cereteelVisits';
 import { LowerspaceAuthority } from './lowerspace';
+import { GiftError, GiftEvent } from './ny2027';
 
 interface LiveRoom {
   authority: RoomAuthority;
@@ -49,6 +50,8 @@ export class RoomRegistry {
   private rooms = new Map<string, LiveRoom>();
   /** The one Lowerspace under every subspace (never loaded or unloaded: it holds nothing). */
   readonly lower: LowerspaceAuthority;
+  /** The New Year 2027 gift event's rules (its progress is in the database). */
+  private readonly gifts: GiftEvent;
 
   constructor(
     private readonly db: AppDatabase,
@@ -57,6 +60,7 @@ export class RoomRegistry {
     private readonly idleUnloadMs: number,
     lowerWalkMs?: number,
   ) {
+    this.gifts = new GiftEvent(db);
     this.lower = new LowerspaceAuthority({
       walkMs: lowerWalkMs,
       hooks: {
@@ -155,6 +159,20 @@ export class RoomRegistry {
         cereteelCatch: (userId) => this.db.catchCereteel(userId),
         // Out in the void far enough: down to Lowerspace.
         lowerPass: (userId) => this.lower.grantPass(userId, id),
+        earnedEmotes: (userId) => this.db.earnedEmotes(userId),
+        // The New Year 2027 gifts waiting in subspaces.
+        gifts: {
+          roll: (userId) => this.gifts.rollRoom(userId),
+          catch: (userId, gift, chased) => {
+            try {
+              return this.gifts.catchInRoom(userId, gift, chased);
+            } catch (err) {
+              if (err instanceof GiftError) return null;
+              throw err;
+            }
+          },
+          count: (userId) => this.gifts.roomCount(userId),
+        },
         achievements: {
           load: async (userId) => this.db.achievementsLoad(id, userId),
           grant: (userId, achievement) => this.db.achievementGrant(id, userId, achievement, { handle: authority.info.handle, name: authority.state.subspace.name }),

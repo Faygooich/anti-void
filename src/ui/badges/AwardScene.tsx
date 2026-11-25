@@ -4,7 +4,8 @@ import { useI18n } from '../../i18n';
 import { badgeDesc, badgeName, type BadgeView } from '../../model/badges';
 import type { AssetStore } from '../../storage/AssetStore';
 import { useStore } from '../hooks';
-import { awardQueue, isPreview, takeAward } from './awards';
+import { openGroupPhoto } from '../photo/photoStore';
+import { awardOrigins, awardQueue, awardThenPhoto, isPreview, takeAward } from './awards';
 import { Pin } from './Pin';
 
 /** How long the own profile may take to open and show the badge's slot before the pin just fades. */
@@ -44,16 +45,34 @@ export function AwardHost() {
   useEffect(() => {
     if (!badge || ready !== badge.id) return;
     const pin = stage.current?.querySelector<HTMLElement>('.bpin-tilt');
-    // It flies out from the depth with a spring...
-    stage.current?.animate(
-      [
-        { opacity: 0, transform: 'translateY(40px) scale(0.15)', easing: 'cubic-bezier(.2,.9,.25,1)' },
-        { opacity: 1, transform: 'translateY(-10px) scale(1.14)', offset: 0.45, easing: 'cubic-bezier(.4,0,.3,1)' },
-        { transform: 'translateY(3px) scale(0.96)', offset: 0.72, easing: 'ease-in-out' },
-        { transform: 'translateY(0) scale(1)' },
-      ],
-      { duration: 900 },
-    );
+    const origin = awardOrigins.get(badge.id);
+    awardOrigins.delete(badge.id);
+    const box = stage.current?.getBoundingClientRect();
+    if (origin && box) {
+      // Out of the New Year gift: from the box on the screen, up in an arc to the middle.
+      const dx = origin.x - (box.left + box.width / 2);
+      const dy = origin.y - (box.top + box.height / 2);
+      stage.current?.animate(
+        [
+          { opacity: 0.9, transform: `translate(${dx}px, ${dy}px) scale(0.12)`, easing: 'cubic-bezier(.3,.7,.4,1)' },
+          { opacity: 1, transform: `translate(${dx * 0.45}px, ${Math.min(dy * 0.45, 0) - 90}px) scale(0.6)`, offset: 0.45, easing: 'cubic-bezier(.4,0,.3,1)' },
+          { transform: 'translateY(-10px) scale(1.12)', offset: 0.78, easing: 'ease-in-out' },
+          { transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 1200 },
+      );
+    } else {
+      // It flies out from the depth with a spring...
+      stage.current?.animate(
+        [
+          { opacity: 0, transform: 'translateY(40px) scale(0.15)', easing: 'cubic-bezier(.2,.9,.25,1)' },
+          { opacity: 1, transform: 'translateY(-10px) scale(1.14)', offset: 0.45, easing: 'cubic-bezier(.4,0,.3,1)' },
+          { transform: 'translateY(3px) scale(0.96)', offset: 0.72, easing: 'ease-in-out' },
+          { transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 900 },
+      );
+    }
     // ...spinning hard at once and slowing down, overshooting face-on and rocking to rest.
     pin?.animate(
       [
@@ -69,7 +88,18 @@ export function AwardHost() {
     text.current?.querySelector('.baward-tap')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 2300, fill: 'forwards' });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the scene plays once its picture is ready
   }, [ready]);
-  if (flight) return <AwardFlight {...flight} assets={assets} onLanded={() => setFlight(null)} />;
+  if (flight)
+    return (
+      <AwardFlight
+        {...flight}
+        assets={assets}
+        onLanded={() => {
+          // The New Year badge: hung on the plate, straight on to the group photo (the author, 2026-11-25).
+          if (awardThenPhoto.delete(flight.badge.id)) openGroupPhoto();
+          setFlight(null);
+        }}
+      />
+    );
   if (!badge || ready !== badge.id) return null;
   const done = () => {
     if (isPreview(badge.id)) return takeAward(badge.id);
@@ -99,6 +129,8 @@ export function AwardHost() {
     </div>
   );
 }
+
+/** The next click anywhere (once) opens «Групповое Фото» instead of what it would do. */
 
 /**
  * The pin from the scene flies onto its slot on the plate once the own profile shows it (hidden

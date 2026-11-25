@@ -133,10 +133,10 @@ export abstract class ObjectView<T extends SubspaceObject> {
     object: T,
   ) {
     this.object = object;
-    this.mesh = new THREE.Mesh(createSpriteGeometry(), createSpriteMaterial(new THREE.Texture()));
+    this.mesh = new THREE.Mesh(createSpriteGeometry(), createSpriteMaterial(new THREE.Texture(), true));
     this.mesh.userData.objectId = object.id;
     this.group.add(this.mesh);
-    this.soft = new THREE.Mesh(this.mesh.geometry, createSpriteMaterial(new THREE.Texture()));
+    this.soft = new THREE.Mesh(this.mesh.geometry, createSpriteMaterial(new THREE.Texture(), true));
     this.soft.material.depthWrite = false;
     this.soft.visible = false;
     this.mesh.add(this.soft);

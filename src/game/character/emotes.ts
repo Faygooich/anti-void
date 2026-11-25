@@ -58,6 +58,9 @@ function to(p: Pose, key: NumKey, value: number, k: number): void {
   }
 }
 
+/** «Хлопушка»: the popper is held in the front hand (the renderer draws it there too). */
+export const popperHand = (F: number): 'L' | 'R' => (F >= 0 ? 'R' : 'L');
+
 /** A sine wave with frequency `hz`. */
 const osc = (t: number, hz: number, phase = 0): number => Math.sin(t * TAU * hz + phase);
 
@@ -2254,6 +2257,76 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       const proud = KC.pulse(t, 2.25, 3.15, 0.2, 0.5);
       p.headRot += F * (0.06 * float - 0.06 * bump(t, 2.15, 2.4) + 0.14 * proud) * e.k;
       p.bodyRot += F * 0.05 * proud * e.k;
+    },
+  },
+
+  // ─── Earned at events: any temperament, only players who got it ─────────────────────────
+  popper: {
+    // «Хлопушка» (New Year 2027, the second gift). 0–0.4 the popper goes behind the back, a sly
+    // lean · 0.45–1.05 a glance back over the shoulder (nobody looking?) · 1.05–1.3 crouch, the
+    // popper swings up in front, the free hand takes its string · 1.3–1.42 a held beat of tension
+    // · 1.42 BANG: the free hand yanks down, the popper kicks, a little hop, the head flinches up
+    // · 1.6–2.4 «та-да!», held, watching the cloud · 2.4–3.1 arms down, the head follows the
+    // paper falling · 3.0–3.3 the popper is put away · 3.3 one bit lands on her head: a small
+    // bonk, then she looks up at it and stays like that.
+    seconds: 4.4,
+    still: true,
+    ease: 0.25,
+    apply(p, e) {
+      const t = e.t;
+      const F = e.F;
+      const k = e.k;
+      const rig = e.rig;
+      // The popper is in the front hand (the right one when the art looks right), the string in the other.
+      const P = popperHand(F);
+      const Q = P === 'R' ? 'L' : 'R';
+      const PL = P === 'R' ? 'armRLayer' : 'armLLayer';
+      // Popper hand: a little out (clear of the torso), behind the back, then the popper in front
+      // of the face, pointing up; after the bang it goes up high, then down to the side.
+      const out = hump(t, 0, 0.42);
+      armTo(p, P, F * 0.8, 0, k * out);
+      const hide = seg(t, 0.16, 0.46) * (1 - seg(t, 1.0, 1.24));
+      reach(p, rig, P, smallOfBack(rig, F), F, k * hide, { hint: { x: F, y: -0.4 }, layer: BEHIND });
+      // Behind the torso the moment it is out at the side, and kept there while it swings up from behind.
+      if (k > 0.5 && t >= 0.2 && t < 1.22) p[PL] = BEHIND;
+      const aimA = F * 2.3;
+      const aim = KB.back(t, 1.02, 1.28, 1.2) * (1 - seg(t, 1.52, 1.8));
+      const kick = KB.swingAfter(t, 1.42, 3.2, 7);
+      armTo(p, P, aimA - F * 0.42 * kick, F * 0.12 * kick, k * aim);
+      if (k > 0.5 && t >= 0.2 && t < 1.22) p[PL] = BEHIND;
+      const high = KB.back(t, 1.52, 1.86, 1.4) * (1 - seg(t, 2.45, 3.1));
+      const sway = 0.05 * Math.sin((t - 1.9) * 3.4) * hold(t, 1.9, 2.5, 0.3);
+      armTo(p, P, F * (2.72 + sway), 0, k * high);
+      armTo(p, P, F * 0.22, 0, k * seg(t, 2.6, 3.2) * (1 - seg(t, 3.6, 4.3)));
+      // The other hand: takes the string just under the popper, yanks it down, then «та-да» out to its side.
+      // (The string hangs from the popper's foot to this hand; the renderer draws it taut.)
+      const grab = seg(t, 1.08, 1.32) * (1 - seg(t, 1.42, 1.53));
+      reach(p, rig, Q, { x: F * 0.2, y: rig.armR.y + 0.06 }, F, k * grab, { hint: { x: 0, y: -1 } });
+      const yank = seg(t, 1.42, 1.53) * (1 - seg(t, 1.62, 1.85));
+      armTo(p, Q, F * 0.5 + 0.25 * KB.swingAfter(t, 1.53, 2.5, 6), 0, k * yank);
+      const tada = KB.back(t, 1.62, 1.95, 1.4) * (1 - seg(t, 2.4, 3.0));
+      armTo(p, Q, -F * (1.75 + 0.06 * Math.sin((t - 1.9) * 3.4 + 1)), 0.15 * F, k * tada);
+      // Body: smug lean, a glance back, crouch, the hop of the bang, tall while it rains.
+      const smug = seg(t, 0.1, 0.45) * (1 - seg(t, 1.0, 1.2));
+      const turn = seg(t, 0.48, 0.68) * (1 - seg(t, 0.86, 1.04));
+      p.spin = mix(p.spin, Math.cos(Math.PI * turn), k);
+      const crouch = seg(t, 1.05, 1.28) * (1 - seg(t, 1.4, 1.46));
+      const pop = hump(t, 1.42, 1.66);
+      const land = hump(t, 1.62, 1.86);
+      const tall = seg(t, 1.7, 2.0) * (1 - seg(t, 2.5, 3.0));
+      p.bodyY += (0.055 * pop - 0.012 * land) * k;
+      p.squash += (-0.06 * crouch + 0.05 * pop - 0.05 * land + 0.025 * tall) * k;
+      p.bodyRot += (F * 0.06 * smug - F * 0.1 * crouch + F * 0.05 * pop + F * 0.02 * tall) * k;
+      // Head: sly down, up at the bang, follows the paper down, a bonk, then up at the bit on it.
+      const sly = seg(t, 0.1, 0.45) * (1 - seg(t, 1.0, 1.25));
+      const lookUp = seg(t, 1.4, 1.55) * (1 - seg(t, 2.35, 3.05));
+      const follow = seg(t, 2.35, 3.05) * (1 - seg(t, 3.25, 3.45));
+      const bonk = hump(t, 3.3, 3.55);
+      const atIt = seg(t, 3.5, 3.85);
+      p.headRot += F * (-0.1 * sly - 0.06 * crouch + 0.2 * lookUp + 0.06 * KB.swingAfter(t, 1.42, 3, 6) - 0.1 * follow - 0.12 * bonk + 0.16 * atIt) * k;
+      p.headY += (-0.012 * bonk) * k;
+      p.squash -= 0.02 * bonk * k;
+      if (e.at(1.42)) e.fx({ kind: 'popper' });
     },
   },
 

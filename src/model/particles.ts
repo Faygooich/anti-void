@@ -60,7 +60,8 @@ export function profileParticles(profile: Pick<AnimationProfile, 'id' | 'emotes'
 }
 
 /** The particle an effect event is, when it is one that can be swapped. */
-export function particleKey(ev: { kind: 'glyph'; text: string } | { kind: 'ring' }): ParticleKey | null {
+export function particleKey(ev: { kind: 'glyph'; text: string } | { kind: 'ring' } | { kind: 'popper' }): ParticleKey | null {
   if (ev.kind === 'ring') return 'ring';
+  if (ev.kind !== 'glyph') return null;
   return (CUSTOM_PARTICLES as readonly string[]).includes(ev.text) ? (ev.text as ParticleKey) : null;
 }

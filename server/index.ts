@@ -254,6 +254,12 @@ if (closed) console.log(`Closed ${closed} play stay(s) left open by the previous
 setInterval(() => {
   db.playTouchOpen();
   rooms.checkAlone();
+  // The group photo: the room copied at 31.12 00:00 (if not yet), frozen at 5.01 00:00.
+  try {
+    api.photoTick();
+  } catch (err) {
+    console.error('[photo] tick failed:', err);
+  }
 }, 60_000).unref();
 const prunePlays = () => {
   try {

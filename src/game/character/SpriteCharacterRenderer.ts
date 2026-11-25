@@ -19,6 +19,8 @@ import type { SkyAtlas } from '../lowerspace/spaceGenerator';
 import { CharacterAnimator, type AnimPin, type CharacterFxEvent, type MotionInput, type Pose, type PoseOverlay } from './CharacterAnimator';
 import { CUSTOM_PARTICLES, type ParticleKey } from '../../model/particles';
 import { CharacterFx } from './CharacterFx';
+import { PopperProp } from './popper/PopperProp';
+import { popperHand } from './emotes';
 import { RedrawFx, type PartRect } from './RedrawFx';
 import { penLoop, traceOutlines, type Pt } from './silhouette';
 import { redrawStyle } from '../../model/redraw';
@@ -155,6 +157,10 @@ export class SpriteCharacterRenderer {
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
   private readonly fx = new CharacterFx();
+  /** «Хлопушка»: the popper in the hand and its paper in the room, made the first time it is played. */
+  private popper: PopperProp | null = null;
+  /** Whose Матия this is (@nick without the @): the «Хлопушка» paper takes its colours from it. */
+  popperNick: string | null = null;
   /** «Перерисовка», made the first time a Матия is drawn in (it needs a canvas). */
   private redraw: RedrawFx | null = null;
   /** The next Матия's pictures, held from the scribble on so they load while the old one is crossed out. */
@@ -693,6 +699,12 @@ export class SpriteCharacterRenderer {
     return { x: p.x, y: p.y };
   }
 
+  /** A point in world space, in the figure's own upright plane (x mirrored with her facing, y up from her feet). */
+  toFigure(world: THREE.Vector3): { x: number; y: number } {
+    const p = this.billboard.worldToLocal(world.clone());
+    return { x: p.x, y: p.y };
+  }
+
   /** A torso-space point in world space. */
   fromTorso(x: number, y: number): THREE.Vector3 {
     return this.nodes.torso.joint.localToWorld(new THREE.Vector3(x, y, 0));
@@ -846,13 +858,37 @@ export class SpriteCharacterRenderer {
     this.applyPose(pose, input.lift);
     this.placeHeld();
     this.updateFrames(pose.frameState);
-    for (const ev of this.animator.fx.splice(0)) this.fx.spawn(ev, this.height);
+    let fired = false;
+    for (const ev of this.animator.fx.splice(0)) {
+      if (ev.kind === 'popper') fired = true;
+      else this.fx.spawn(ev, this.height);
+    }
     this.fx.update(dt);
+    this.updatePopper(fired, input.cameraYaw);
     this.redraw?.update(dt);
     const fade = Math.max(0, 1 - input.lift / 2);
     // With real shadows («Тени» fast or real) the blot under her stays, fainter.
     this.shadow.material.opacity = RENDER.contactShadowOpacity * fade * (graphicsPref('shadows') === 'off' ? 1 : BLOT_WITH_SHADOWS);
     this.lampShadow?.update();
+  }
+
+  private updatePopper(fired: boolean, cameraYaw: number): void {
+    const clock = this.animator.clock;
+    const t = clock.emote === 'popper' ? clock.emoteT : null;
+    if (!this.popper && t === null && !fired) return;
+    this.popper ??= new PopperProp({
+      lift: this.lift,
+      arm: (side) => this.nodes[side === 'R' ? 'rightArm' : 'leftArm'].mesh,
+      shoulder: (side) => this.nodes[side === 'R' ? 'rightArm' : 'leftArm'].joint.getWorldPosition(new THREE.Vector3()),
+      hand: (side) => this.handles()[side === 'R' ? 'handR' : 'handL'],
+      // The crown of the drawn head (the handle sits a little over its box, for the studio's grip).
+      headTop: () => this.handles().headTop.add(new THREE.Vector3(0, -0.24 * this.rig.head.h * this.root.scale.y, 0)),
+      headH: () => this.rig.head.h,
+      feet: () => this.root.getWorldPosition(new THREE.Vector3()),
+      scale: () => this.root.scale.y,
+      nick: () => this.popperNick,
+    });
+    this.popper.update(t, this.animator.emoteK, popperHand(this.artForward), fired, cameraYaw);
   }
 
   private applyPose(pose: Pose, lift: number): void {
@@ -960,6 +996,7 @@ export class SpriteCharacterRenderer {
     }
     this.setHeldItem(undefined);
     this.fx.dispose();
+    this.popper?.dispose();
     this.redraw?.dispose();
     this.dropPreload();
     for (const held of this.particleImages.values()) held.texture.release();

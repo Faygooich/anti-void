@@ -39,6 +39,7 @@ export class RemotePlayers {
       a.character = character;
       a.renderer.setCharacter(character);
     }
+    a.renderer.popperNick = info.username || null;
     if (state) a.buffer.push(state, performance.now());
   }
 
@@ -55,7 +56,10 @@ export class RemotePlayers {
 
   setInfo(info: PlayerInfo): void {
     const a = this.avatars.get(info.id);
-    if (a) a.info = { ...info };
+    if (a) {
+      a.info = { ...info };
+      a.renderer.popperNick = info.username || null;
+    }
   }
 
   move(id: string, state: PlayerState): void {

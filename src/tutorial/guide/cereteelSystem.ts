@@ -2,6 +2,9 @@ import type { Engine } from '../../game/Engine';
 import { TextureCache } from '../../game/rendering/TextureCache';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { BodyPartId, CharacterData } from '../../types/character';
+import { seasonStore } from '../../app/season';
+import { seasonArt } from '../../ui/season/seasonArt';
+import { sha256Hex } from '../../utils/hash';
 import { loadCereteel, loadFaces, type Face } from './cereteel';
 
 /**
@@ -13,20 +16,77 @@ import { loadCereteel, loadFaces, type Face } from './cereteel';
 export interface CereteelKit {
   character: CharacterData;
   faces: Partial<Record<Face, CharacterData>>;
+  /** Him in the author's New Year колпак instead of the cap (31.12-1.01), when it is drawn. */
+  festive?: { character: CharacterData; faces: Partial<Record<Face, CharacterData>> };
 }
 
 let loading: Promise<CereteelKit> | null = null;
 
-/** Starts fetching him (once); the same promise for everyone who asks. */
-export function loadCereteelKit(assets: AssetStore): Promise<CereteelKit> {
+/** Each look in the колпак → the same look in the cap (the guide frames him by the cap's height). */
+const USUAL = new WeakMap<CharacterData, CharacterData>();
+
+/** Him as he usually is: the колпак is taller than the cap, but he should not look smaller in it. */
+export function usualLook(c: CharacterData): CharacterData {
+  return USUAL.get(c) ?? c;
+}
+
+/** Fetches him once, both looks: the same promise for everyone who asks. */
+function loadBoth(assets: AssetStore): Promise<CereteelKit> {
   loading ??= (async () => {
     const character = await loadCereteel(assets);
-    return { character, faces: await loadFaces(assets, character).catch(() => ({})) };
+    const faces: Partial<Record<Face, CharacterData>> = await loadFaces(assets, character).catch(() => ({}));
+    const hat = await loadKolpak(assets, character).catch(() => null);
+    if (!hat) return { character, faces };
+    const wear = (c: CharacterData): CharacterData => {
+      const worn = { ...c, parts: { ...c.parts, hat } };
+      USUAL.set(worn, c);
+      return worn;
+    };
+    const festive = { character: wear(character), faces: Object.fromEntries(Object.entries(faces).map(([k, c]) => [k, wear(c)])) as Partial<Record<Face, CharacterData>> };
+    return { character, faces, festive };
   })().catch((e: unknown) => {
     loading = null;
     throw e;
   });
   return loading;
+}
+
+/** The look for this moment: in the колпак during the New Year event, else the cap. */
+export function cereteelForNow(kit: CereteelKit): CereteelKit {
+  return seasonStore.get().event && kit.festive ? { ...kit.festive, festive: kit.festive } : kit;
+}
+
+/** Him as he should look right now (asked at each appearance, so the колпак comes and goes on time). */
+export function loadCereteelKit(assets: AssetStore): Promise<CereteelKit> {
+  return loadBoth(assets).then(cereteelForNow);
+}
+
+/**
+ * The колпак drawn on the kit's canvas (artifacts/new-year-2027/kit/cereteel): the cap's own canvas
+ * with 100 px more on each side and 520 px more on top, its brim where the cap's was. Its anchor is
+ * moved by as much, so it sits exactly where the cap sat.
+ */
+const KOLPAK_PAD = { side: 100, top: 520 } as const;
+async function loadKolpak(assets: AssetStore, base: CharacterData): Promise<CharacterData['parts']['hat'] | null> {
+  const url = seasonArt('cereteel/kolpak');
+  const cap = base.parts.hat;
+  if (!url || !cap?.enabled) return null;
+  const blob = await (await fetch(url)).blob();
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const id = await sha256Hex(bytes);
+  await assets.put(id, 'image/png', bytes);
+  const bmp = await createImageBitmap(blob);
+  const w = bmp.width;
+  const h = bmp.height;
+  bmp.close();
+  const cw = cap.sprite.frameWidth;
+  const ch = cap.sprite.frameHeight;
+  return {
+    ...cap,
+    // Anchors count from the bottom-left corner: the cap's old canvas sits at the bottom, centred.
+    anchor: { x: (KOLPAK_PAD.side + cap.anchor.x * cw) / w, y: (h - KOLPAK_PAD.top - ch + cap.anchor.y * ch) / h },
+    sprite: { ...cap.sprite, assetId: id, frameWidth: w, frameHeight: h, frameCount: 1 },
+  };
 }
 
 /**
@@ -41,10 +101,11 @@ export class CereteelResident {
 
   constructor(engine: Engine, assets: AssetStore) {
     this.textures = new TextureCache(assets, engine.maxAnisotropy);
-    this.kit = loadCereteelKit(assets)
+    this.kit = loadBoth(assets)
       .then(async (kit) => {
         const waits: Promise<void>[] = [];
-        for (const c of [kit.character, ...Object.values(kit.faces)]) {
+        // Both looks on the GPU, so the колпак at 00:00 31.12 (and the cap back at 2.01) never waits for a picture.
+        for (const c of [kit.character, ...Object.values(kit.faces), ...(kit.festive ? [kit.festive.character, ...Object.values(kit.festive.faces)] : [])]) {
           for (const [id, part] of Object.entries(c.parts) as [BodyPartId, CharacterData['parts'][BodyPartId]][]) {
             const sp = part?.enabled ? part.sprite : null;
             if (!sp?.assetId) continue;

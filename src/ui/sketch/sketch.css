@@ -94,6 +94,31 @@ html.sketchy {
   -webkit-mask-position: calc(var(--sk-take, 0) * 50%) 0;
   mask-position: calc(var(--sk-take, 0) * 50%) 0;
 }
+/* The season's snow on a plate (season/snowCaps.ts): one more layer of the plate's line. The line's
+   pseudo-element grows up by the snow's height; the snow's picture lies over the line's colour, and
+   the mask is the outline (in the old box, at the bottom) plus the snow's own shape. Over the plate's
+   paper and edge, so the snow hangs onto the face of a button. */
+.sketchy [data-sk='1'][data-cap]::after {
+  top: calc(var(--sk-bw, 0px) * -1 - var(--sk-cap-h, 0px));
+  background: var(--sk-cap) 0 0 / 100% 100% no-repeat, var(--sk-stroke);
+  -webkit-mask-image: var(--sk-ring-mask), var(--sk-cap);
+  mask-image: var(--sk-ring-mask), var(--sk-cap);
+  -webkit-mask-size: 100% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
+  mask-size: 100% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
+  -webkit-mask-position: 0 100%, 0 0;
+  mask-position: 0 100%, 0 0;
+}
+.sketchy .btn[data-sk='1'][data-cap]::after {
+  -webkit-mask-size: 300% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
+  mask-size: 300% calc(100% - var(--sk-cap-h, 0px)), 100% 100%;
+  -webkit-mask-position: calc(var(--sk-take, 0) * 50%) 100%, 0 0;
+  mask-position: calc(var(--sk-take, 0) * 50%) 100%, 0 0;
+}
+.sketchy .btn:disabled[data-cap]::after,
+.sketchy .sub-new[data-sk='1'][data-cap]::after {
+  -webkit-mask-image: var(--sk-dash-mask), var(--sk-cap);
+  mask-image: var(--sk-dash-mask), var(--sk-cap);
+}
 /* A window the pen is drawing as it opens (surfaces.ts sets data-pen while it draws, data-penned for
    good): it does not float in, its inside comes once the line has gone round. */
 .sketchy [data-penned].float-in {

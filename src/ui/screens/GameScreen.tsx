@@ -27,6 +27,7 @@ import { pickFile } from '../../utils/download';
 import { Store } from '../../utils/emitter';
 import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
 import { useStore } from '../hooks';
+import { earnedEmotes } from '../../app/earnedEmotes';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
 import { Button, Segmented, Select, Slider } from '../primitives/controls';
@@ -246,6 +247,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   // The Матия put on in this game (the list under «Ваша Матия» changes her without a new session).
   const character = useStore(app.character) ?? props.character;
   const emotes = resolveProfile(character).emotes;
+  const earned = useStore(earnedEmotes).at(-1);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowControls(false), CONTROLS_HINT_MS);
@@ -419,6 +421,11 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                 <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
               </Button>
             ))}
+            {earned && (
+              <Button variant="ghost" onClick={() => game.emote(earned)}>
+                <span className="kbd">{keyOf('emote5')}</span> {EMOTE_NAMES[earned][lang]}
+              </Button>
+            )}
           </div>
         </div>
       )}

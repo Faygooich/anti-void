@@ -1,0 +1,148 @@
+<title>Иней в углах</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* The game's paper world (single theme on purpose). Layout: one card per kind of frost, each a
+   small home screen with the frost in its four corners, then «нравится» and a note. */
+@font-face { font-family: 'Buccaneer Cyr'; src: url('BUCCANEER_FONT') format('truetype'); font-display: swap; }
+:root {
+  --bg: #f4f3f0; --ink: #2c2a27; --ink-soft: #55524d; --muted: #6e6e6e; --line: #dedbd6; --line-strong: #bcbcbc;
+  --surface: #ffffff; --lav: #e8eaf7; --on-ink: #fbfaf8; --pick: #c4473d;
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --head: 'Buccaneer Cyr', 'Trebuchet MS', var(--font);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font); font-size: 14px; line-height: 1.5; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 64px; }
+::selection { background: var(--lav); }
+.page { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+h1 { font-family: var(--head); font-weight: 400; font-size: clamp(30px, 4vw, 42px); margin: 0; text-wrap: balance; }
+.lead { margin: 0; color: var(--ink-soft); max-width: 72ch; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 16px; }
+.var { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.var.liked { border-color: var(--pick); box-shadow: 0 0 0 1px var(--pick); }
+.var h2 { font-family: var(--head); font-weight: 400; font-size: 22px; margin: 0; display: flex; gap: 8px; align-items: baseline; }
+.var h2 .n { font-family: var(--font); font-size: 13px; color: var(--muted); }
+.var p { margin: 0; color: var(--ink-soft); font-size: 13px; }
+.screen { position: relative; aspect-ratio: 16 / 10; width: 100%; background: var(--bg); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+.screen .mock { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.screen .mock b { font-family: var(--head); font-weight: 400; font-size: clamp(22px, 4.2cqi, 34px); }
+.screen { container-type: inline-size; }
+.screen .btnm { width: 46%; height: 9%; border-radius: 999px; background: var(--ink); color: var(--on-ink); display: grid; place-items: center; font-size: clamp(10px, 2.2cqi, 14px); }
+.screen .btnw { width: 46%; height: 9%; border-radius: 999px; background: #fff; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: clamp(10px, 2.2cqi, 14px); }
+.screen img { position: absolute; width: 42%; height: auto; pointer-events: none; }
+.screen .tl { left: 0; top: 0; }
+.screen .tr { right: 0; top: 0; transform: scaleX(-1); }
+.screen .bl { left: 0; bottom: 0; transform: scaleY(-1); }
+.screen .br { right: 0; bottom: 0; transform: scale(-1, -1); }
+.screen.two .tr, .screen.two .bl { display: none; }
+.like { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.like[aria-pressed="true"] { background: var(--pick); border-color: var(--pick); color: #fff; }
+.like:focus-visible, textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+textarea { flex: 1; min-width: 160px; min-height: 34px; resize: vertical; font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.status, .summary { font-size: 12px; color: var(--muted); }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+
+<div class="page">
+  <h1>Иней в углах</h1>
+  <p class="lead">Десять мультяшных вариантов инея в углах экрана, в духе нарисованного снега на кнопках. Всё нарисовано тем же карандашом, что в игре: нажим, длинный штрих, голубые подтенки. Каждый показан на маленькой главной во всех четырёх углах, как в ивент. С 19.12 будет два угла, с 7.12 один. Отметь, что нравится, и напиши, что поменять.</p>
+  <div class="bar">
+    <button type="button" class="like" id="corners" aria-pressed="false">Показать как 19.12 (два угла)</button>
+    <button type="button" class="like" id="reroll">Перемешать</button>
+    <span class="summary" id="summary">Отметки сохраняются здесь, я их прочитаю.</span>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>FROST_BUNDLE</script>
+<script>
+(() => {
+  const VARIANTS = window.FROST;
+  const grid = document.getElementById('grid');
+  let seedBase = 0;
+  const marks = {};
+  const url = (svg) => 'data:image/svg+xml,' + encodeURIComponent(svg);
+
+  function screenOf(v, i) {
+    const W = 300, H = 230;
+    const src = url(v.draw(W, H, 101 + i * 17 + seedBase * 977));
+    return `<div class="mock" aria-hidden="true"><b>Анти-пустота</b><div class="btnm">Сёрфинг Сабспейсов</div><div class="btnw">Войти по @id</div></div>` +
+      ['tl', 'tr', 'bl', 'br'].map((c) => `<img class="${c}" src="${src}" alt="">`).join('');
+  }
+
+  VARIANTS.forEach((v, i) => {
+    const card = document.createElement('section');
+    card.className = 'var';
+    card.id = 'v-' + v.id;
+    card.innerHTML = `<h2><span class="n">${i + 1}</span>${v.name}</h2><p>${v.text}</p>
+      <div class="screen" id="s-${v.id}" role="img" aria-label="Иней «${v.name}» на главной">${screenOf(v, i)}</div>
+      <div class="pick"><button type="button" class="like" id="like-${v.id}" aria-pressed="false">Нравится</button><textarea id="note-${v.id}" rows="1" placeholder="Что поменять (необязательно)" aria-label="Заметка к варианту ${v.name}"></textarea></div><span class="status" id="st-${v.id}"></span>`;
+    grid.append(card);
+  });
+
+  document.getElementById('reroll').addEventListener('click', () => {
+    seedBase++;
+    VARIANTS.forEach((v, i) => (document.getElementById('s-' + v.id).innerHTML = screenOf(v, i)));
+  });
+  document.getElementById('corners').addEventListener('click', (e) => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('two', on));
+  });
+
+  let db = null;
+  const summary = document.getElementById('summary');
+  function paintMark(id) {
+    const m = marks[id] || {};
+    document.getElementById('like-' + id).setAttribute('aria-pressed', String(!!m.like));
+    document.getElementById('v-' + id).classList.toggle('liked', !!m.like);
+    const ta = document.getElementById('note-' + id);
+    if (document.activeElement !== ta) ta.value = m.note || '';
+  }
+  function paintSummary() {
+    const liked = VARIANTS.filter((v) => marks[v.id]?.like).map((v) => v.name);
+    summary.textContent = !db ? 'Отметки здесь не сохраняются (страница открыта без базы), но их видно на экране.' : liked.length ? `Нравится: ${liked.join(', ')}.` : 'Отметки сохраняются здесь, я их прочитаю.';
+  }
+  async function save(id, patch) {
+    marks[id] = { ...(marks[id] || {}), ...patch };
+    paintMark(id);
+    paintSummary();
+    if (!db) return;
+    const st = document.getElementById('st-' + id);
+    try {
+      await db.doc('marks/' + id).set({ like: !!marks[id].like, note: marks[id].note || '', at: Date.now() });
+      st.textContent = 'Сохранено';
+    } catch (e) {
+      st.textContent = 'Не сохранилось: нет прав на запись.';
+    }
+  }
+  VARIANTS.forEach((v) => {
+    document.getElementById('like-' + v.id).addEventListener('click', () => save(v.id, { like: !marks[v.id]?.like }));
+    const ta = document.getElementById('note-' + v.id);
+    let t = null;
+    ta.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => save(v.id, { note: ta.value.slice(0, 1000) }), 700);
+    });
+  });
+  paintSummary();
+  (async () => {
+    try {
+      db = window.claude ? await window.claude.use('db') : null;
+    } catch (e) {
+      db = null;
+    }
+    paintSummary();
+    if (!db) return;
+    db.collection('marks').onSnapshot((snap) => {
+      for (const d of snap.docs) marks[d.id] = d.data();
+      VARIANTS.forEach((v) => paintMark(v.id));
+      paintSummary();
+    }, () => {});
+  })();
+})();
+</script>

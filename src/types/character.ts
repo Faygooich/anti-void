@@ -99,6 +99,8 @@ export const CODE_EMOTE_IDS = [
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
   // Церетэл (admin only)
   'behold', 'poof', 'selfApplause', 'beckon', 'coinFlip', 'crown',
+  // Earned at events (any temperament, only those who got it)
+  'popper',
   // Логика: what rules ask of any Матия
   'sitDown', 'lieDown', 'drink',
 ] as const;

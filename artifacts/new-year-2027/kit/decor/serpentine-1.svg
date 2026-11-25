@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220" viewBox="0 0 320 220">
+<!-- Завиток серпантина. -->
+<g id="guide"><rect x="1" y="1" width="318" height="218" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M20 30C120 0 120 120 60 100S80 20 180 60S250 200 300 180"/></g>
+<g id="pivots"></g>
+<g id="draw"></g>
+</svg>

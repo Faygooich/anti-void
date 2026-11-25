@@ -267,7 +267,7 @@ export class RoomView {
       cutWindows(shader);
       Object.assign(shader.uniforms, shade, { avCorner: CORNER_ON });
       shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${SHADE_PARS}`).replace('#include <opaque_fragment>', CORNER_SHADE_GLSL);
-    });
+    }, id === 'floor' ? 'floor' : id === 'ceiling' ? undefined : 'wall');
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `surface:${key}`;
     mesh.userData.surfaceId = id;

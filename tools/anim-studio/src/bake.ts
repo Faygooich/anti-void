@@ -87,7 +87,10 @@ export function bakeEmote(id: CodeEmoteId, name: { ru: string; en: string }): Em
     const prev = i === 0 ? -1 : ts[i - 1]!;
     const pa = { ...A };
     const pb = { ...B };
-    const fire = (fx: CharacterFxEvent) => events.push({ t, fx });
+    // A popper's shot is the code emote's own (PopperProp), not something a clip can carry.
+    const fire = (fx: CharacterFxEvent) => {
+      if (fx.kind !== 'popper') events.push({ t, fx });
+    };
     const ctx = (fx: (ev: CharacterFxEvent) => void) => ({ t, k: 1, A: 1, F: 1, rig: DEFAULT_RIG, at: (time: number) => prev < time && t >= time, fx });
     def.apply(pa, ctx(fire));
     def.apply(pb, ctx(() => {}));

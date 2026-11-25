@@ -1,3 +1,4 @@
+import { addEarnedEmote, slotFiveEmote } from '../app/earnedEmotes';
 import { liveText } from './liveText';
 import * as THREE from 'three';
 import { NET } from '../config/net';
@@ -23,6 +24,8 @@ import { Engine } from './Engine';
 import { enterRoomGraphics, leaveRoomGraphics, setRoomShadeBan } from './graphics';
 import { RealShadows } from './ambience/realShadows';
 import { AmbienceView } from './ambience/AmbienceView';
+import { snowsIn } from './ambience/seasonSnow';
+import { seasonStore } from '../app/season';
 import { PARTICLE_CAP } from './ambience/ParticleField';
 import { FxPlayer } from './fx/FxPlayer';
 import { portalTransition } from './fx/portalTransition';
@@ -70,6 +73,9 @@ import { setRoomMask } from './room/roomMask';
 import { fxTarget, type Fx } from '../core/ops';
 import { systemReducedMotion } from '../ui/motion/spring';
 import { cereteelDropIn, type DropIn } from '../tutorial/guide/cereteelDropIn';
+import { GiftRoomView } from './gift/giftRoomView';
+import { GIFT_REACH } from '../network/authority/roomGifts';
+import { awardFrom } from '../ui/badges/awards';
 import { CereteelResident } from '../tutorial/guide/cereteelSystem';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
@@ -139,6 +145,8 @@ export class GameSession {
   readonly cereteel: CereteelResident;
   /** His visits going on now (a click on him catches him). */
   private readonly dropIns = new Set<DropIn>();
+  /** This player's New Year 2027 gift here (only they have it), or null. */
+  private giftView: GiftRoomView | null = null;
   private readonly roomView: RoomView;
   private readonly sky: SkyView;
   private readonly ambience: AmbienceView;
@@ -285,6 +293,7 @@ export class GameSession {
     this.cameraCtl.jumpTo(spawn.x, 0, spawn.z);
     if (carryFirstPerson) this.cameraCtl.setFirstPerson(true, true);
     this.avatar = new SpriteCharacterRenderer(this.textures, character);
+    this.avatar.popperNick = this.selfUsername || null;
     this.avatar.castLampShadow();
     this.engine.scene.add(this.avatar.root);
     this.remotes = new RemotePlayers(this.engine.scene, this.textures);
@@ -375,8 +384,13 @@ export class GameSession {
     };
     roomGraphicsIn();
     setRoomShadeBan(state.subspace.ambience.shadeBan);
+    // The New Year event's snow: falling and lying in every subspace but the photo room (seasonSnow.ts).
+    const seasonSnowIn = () => this.ambience.setSeasonSnow(snowsIn(client.room.get().handle, seasonStore.get().event), 2);
+    seasonSnowIn();
     this.unsubs.push(
       client.room.subscribe(roomGraphicsIn),
+      client.room.subscribe(seasonSnowIn),
+      seasonStore.subscribe(seasonSnowIn),
       client.events.on('ready', ({ players }) => {
         for (const p of players) this.remotes.upsert(p.info, p.character, p.state);
         this.refreshPlayers();
@@ -434,6 +448,32 @@ export class GameSession {
       }),
       client.events.on('lowerPass', () => this.stores.lowerspace.set(true)),
       client.events.on('cubelets', (list) => this.cubelets?.heard(list)),
+      // The New Year 2027 gift: the server says where it is; it is drawn here, for this player only.
+      client.events.on('gift', (m) => {
+        if (this.giftView && this.giftView.id !== m.id) this.dropGift();
+        if (!this.giftView) {
+          this.giftView = new GiftRoomView(m);
+          this.engine.scene.add(this.giftView.mesh);
+        }
+        this.giftView.heard(m, m.cue);
+      }),
+      client.events.on('giftOpen', (m) => {
+        // The second gift holds «Хлопушка»: on key 5 from now on.
+        if (m.emote) addEarnedEmote(m.emote);
+        const g = this.giftView;
+        if (!g || g.id !== m.id) return;
+        g.open(m.count, !!m.badge, () => {
+          if (!m.badge) return;
+          // The badge leaves the box: the award scene starts from that spot on the screen.
+          const v = g.badgePoint().project(this.engine.camera);
+          const r = this.engine.canvas.getBoundingClientRect();
+          awardFrom(m.badge, { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height });
+        });
+      }),
+      client.events.on('giftGone', (id) => {
+        if (this.giftView?.id === id) this.dropGift();
+      }),
+      () => this.dropGift(),
       client.events.on('cereteelVisit', (at) => {
         const visit = cereteelDropIn(this, this.assets, at, (kind, who) => this.system(kind, who), () => client.catchCereteel(at.id));
         this.dropIns.add(visit);
@@ -558,6 +598,11 @@ export class GameSession {
     this.stores.activity.set(this.stores.activity.get() + 1);
   }
 
+  private dropGift(): void {
+    this.giftView?.dispose();
+    this.giftView = null;
+  }
+
   private setRay(ndcX: number, ndcY: number): void {
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.engine.camera);
   }
@@ -569,6 +614,14 @@ export class GameSession {
     const editor = this.stores.editor.get();
     // Церетэл dropping in comes before whatever stands behind him.
     if (!editor.active && [...this.dropIns].some((v) => v.pick(this.raycaster))) return;
+    // The New Year gift: caught when the Матия is near enough (the room checks it again), else it teases.
+    const gift = this.giftView;
+    if (!editor.active && gift && !gift.opened && gift.pick(this.raycaster)) {
+      const p = gift.position;
+      if (Math.hypot(p.x - this.player.x, p.z - this.player.z) > GIFT_REACH) gift.tease();
+      else this.session.client.catchGift(gift.id);
+      return;
+    }
     if (!editor.active && this.admin && (alt || this.hasMode('tp'))) {
       const spot = this.placementFromRay();
       if (spot?.kind === 'floor') {
@@ -700,9 +753,10 @@ export class GameSession {
 
   /** While a spot is being picked, a ghost marker follows the cursor over the spots it would take. */
   private hoverPick(ndcX: number, ndcY: number): void {
-    if (this.dropIns.size && !this.stores.editor.get().active) {
+    if ((this.dropIns.size || this.giftView) && !this.stores.editor.get().active) {
       this.setRay(ndcX, ndcY);
-      this.engine.canvas.style.cursor = [...this.dropIns].some((v) => v.over(this.raycaster)) ? 'pointer' : '';
+      const gift = this.giftView && !this.giftView.opened && this.giftView.pick(this.raycaster);
+      this.engine.canvas.style.cursor = gift || [...this.dropIns].some((v) => v.over(this.raycaster)) ? 'pointer' : '';
     }
     if (!this.placeHandler || !this.stores.editor.get().active) return;
     this.setRay(ndcX, ndcY);
@@ -765,6 +819,10 @@ export class GameSession {
       else if (EMOTE_KEYS.some((a) => this.keys.matches(code, a))) {
         const profile = resolveProfile(this.character);
         const emote = profile.emotes[EMOTE_KEYS.findIndex((a) => this.keys.matches(code, a))];
+        if (emote) this.emote(emote);
+      } else if (this.keys.matches(code, 'emote5')) {
+        // Key 5: the emote the player earned (any temperament); none earned, nothing.
+        const emote = slotFiveEmote();
         if (emote) this.emote(emote);
       } else if (this.keys.matches(code, 'zoomIn')) this.cameraCtl.zoom(-1);
       else if (this.keys.matches(code, 'zoomOut')) this.cameraCtl.zoom(1);
@@ -1006,9 +1064,11 @@ export class GameSession {
     cam.setEye(this.player.x, this.player.y + this.avatar.height * FIRST_PERSON.eyeHeight, this.player.z);
     cam.update(dt);
     this.syncFirstPerson();
+    this.applyPhotoCamera();
     // Inside the head the own figure (shadow included) would only fill the lens.
     const inHead = cam.firstPersonBlend > FIRST_PERSON.hideSelfAt;
-    this.avatar.root.visible = !inHead;
+    // On the group photo her place is taken by the photo's own figures.
+    this.avatar.root.visible = !inHead && !this.photo;
     this.updateVoidFog(room);
     this.skyDome?.update(performance.now() / 1000, this.engine.camera, this.player);
     this.shades?.update(dt, this.engine.camera, cam.viewYaw, this.player.x, this.player.z, this.dread);
@@ -1033,6 +1093,11 @@ export class GameSession {
       lift: this.player.y - ground,
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y, this.engine.camera.position);
+    if (this.giftView) {
+      // In the editor it is out of the way (and can't be caught).
+      this.giftView.mesh.visible = !this.stores.editor.get().active;
+      this.giftView.update(dt, cam.viewYaw);
+    }
     this.applyGlitch(dt);
     if (this.lower) this.lowerLag(dt);
     if (this.pictureHeld) this.engine.hold = true;
@@ -1041,7 +1106,7 @@ export class GameSession {
     this.orderDrawing();
 
     // Looking out of the eyes, nothing stands between the camera and the Матия: every wall stays.
-    const targets = inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
+    const targets = this.photo ? [this.tmp.set(this.photo.target.x, 0, this.photo.target.z)] : inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
     // The editor's focus counts too, but only through surfaces seen from behind (see OcclusionFader).
     const focus = !inHead && cam.mode === 'editor' ? cam.focus.clone().setY(0) : null;
     this.fader.update(targets, this.avatar.height / 1.7, inHead, focus);
@@ -1494,6 +1559,12 @@ export class GameSession {
       if (over) seats.add(over);
       items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false });
     }
+    // The group photo's Матии are ordered like the players.
+    for (const r of this.photoFigures) items.push({ dist: r.root.position.distanceToSquared(cam), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false });
+    // The New Year gift too: left at order 0 it shared it with the pictures lying on the floor, and
+    // where one of them drew after it its soft edge kept the picture off and showed a white rim.
+    const gift = this.giftView;
+    if (gift) items.push({ dist: gift.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam), set: (start, width) => (gift.mesh.renderOrder = start + width / 2) });
     for (const v of this.objects.drawables()) if (v instanceof SpatialObjectView) v.setUnderSeat(seats.has(v.id));
     // A big see-through picture (water, a glass floor or pane) against a Матия over or behind it: its
     // middle may be anywhere, so the side of its plane decides. The camera's side draws after it.
@@ -1741,6 +1812,119 @@ export class GameSession {
       if (a?.visible && !(chat && skipMatias) && !(skipSelf && b.anchor === `chat:${selfId}`)) out.push({ kind: 'bubble', x: a.x, y: a.y, text: b.text });
     }
     return out;
+  }
+
+  // ── the New Year group photo (src/ui/photo) ─────────────────
+  /**
+   * The photo's view: the author's fixed camera (`fixed`), or the free editor camera while the
+   * admin chooses it (`free`); null = the game as usual. Either way her own figure is hidden and she
+   * stays where she is.
+   */
+  private photo: { fixed: boolean; pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null;
+  private readonly photoFigures = new Set<SpriteCharacterRenderer>();
+
+  setPhotoView(view: { pos: { x: number; y: number; z: number }; target: { x: number; y: number; z: number }; fov: number } | 'free' | null): void {
+    if (view === null) {
+      this.photo = null;
+      this.inputLocked = false;
+      return;
+    }
+    this.inputLocked = true;
+    if (view === 'free') {
+      const c = this.engine.camera;
+      const dir = c.getWorldDirection(new THREE.Vector3());
+      this.photo = { fixed: false, pos: c.position.clone(), target: c.position.clone().addScaledVector(dir, 6), fov: c.fov };
+      if (this.cameraCtl.mode !== 'editor') this.cameraCtl.enterEditor({ x: 0, z: 0 });
+      return;
+    }
+    this.photo = { fixed: true, pos: new THREE.Vector3(view.pos.x, view.pos.y, view.pos.z), target: new THREE.Vector3(view.target.x, view.target.y, view.target.z), fov: view.fov };
+    this.applyPhotoCamera();
+  }
+
+  /** Where the camera looks now (for «Запомнить» while choosing it): eye, a point ahead, the field of view. */
+  photoCameraNow(): { pos: { x: number; y: number; z: number }; target: { x: number; y: number; z: number }; fov: number } {
+    const c = this.engine.camera;
+    const t = c.position.clone().addScaledVector(c.getWorldDirection(new THREE.Vector3()), 6);
+    return { pos: { x: c.position.x, y: c.position.y, z: c.position.z }, target: { x: t.x, y: t.y, z: t.z }, fov: c.fov };
+  }
+
+  private applyPhotoCamera(): void {
+    const p = this.photo;
+    if (!p) return;
+    const c = this.engine.camera;
+    if (!p.fixed) {
+      // choosing: the editor camera moves, the figures turn to it
+      p.pos.copy(c.position);
+      p.target.copy(c.position).addScaledVector(c.getWorldDirection(this.tmpUp), 6);
+      return;
+    }
+    c.position.copy(p.pos);
+    c.up.set(0, 1, 0);
+    c.lookAt(p.target);
+    if (Math.abs(c.fov - p.fov) > 1e-3) {
+      c.fov = p.fov;
+      c.updateProjectionMatrix();
+    }
+  }
+
+  /** The angle billboards turn to on the photo (like the orbit's yaw). */
+  get photoYaw(): number {
+    const p = this.photo;
+    if (!p) return this.cameraCtl.viewYaw;
+    return Math.atan2(p.pos.x - p.target.x, p.pos.z - p.target.z);
+  }
+
+  /** A Матия standing on the photo, drawn like the players (her lamp shadow too). */
+  addPhotoFigure(character: CharacterData): SpriteCharacterRenderer {
+    const r = new SpriteCharacterRenderer(this.textures, character);
+    r.castLampShadow();
+    r.setIdleGags(false);
+    this.engine.scene.add(r.root);
+    this.photoFigures.add(r);
+    return r;
+  }
+
+  removePhotoFigure(r: SpriteCharacterRenderer): void {
+    if (!this.photoFigures.delete(r)) return;
+    this.engine.scene.remove(r.root);
+    r.dispose();
+  }
+
+  /** The point of the floor (y = 0) under a point of the screen, or null when it looks above the horizon. */
+  floorUnder(clientX: number, clientY: number): { x: number; z: number } | null {
+    const rect = this.engine.canvas.getBoundingClientRect();
+    this.engine.camera.updateMatrixWorld();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.engine.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? { x: hit.x, z: hit.z } : null;
+  }
+
+  /** A world point on the screen (client px), and how far it is from the eye. */
+  toClient(world: THREE.Vector3): { x: number; y: number; depth: number } {
+    const rect = this.engine.canvas.getBoundingClientRect();
+    // the camera may have moved this frame after its matrices were last worked out
+    this.engine.camera.updateMatrixWorld();
+    const v = world.clone().project(this.engine.camera);
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height, depth: world.distanceTo(this.engine.camera.position) };
+  }
+
+  /** The world point under a point of the screen on the vertical plane through `through` facing the camera (where a Матия's billboard is). */
+  onBillboardPlane(clientX: number, clientY: number, through: THREE.Vector3): THREE.Vector3 | null {
+    const rect = this.engine.canvas.getBoundingClientRect();
+    this.engine.camera.updateMatrixWorld();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.engine.camera);
+    const yaw = this.photoYaw;
+    const normal = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    return ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, through), new THREE.Vector3());
+  }
+
+  /** The picture of the photo at exactly this size (no names, no bubbles), as PNG. */
+  async photoShot(width: number, height: number): Promise<Blob> {
+    return canvasToBlob(this.captureFrame(width, height, false, false), 'png');
   }
 
   // ── editor API (owner only) ─────────────────────────────────
@@ -2115,6 +2299,7 @@ export class GameSession {
 
   setSelfUsername(username: string): void {
     this.selfUsername = username;
+    this.avatar.popperNick = username || null;
     this.refreshPlayers();
   }
 
@@ -2146,6 +2331,7 @@ export class GameSession {
   }
 
   dispose(): void {
+    for (const r of [...this.photoFigures]) this.removePhotoFigure(r);
     if (this.glitch.on) this.endGlitch();
     for (const u of this.unsubs) u();
     this.keys.dispose();

@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Component, createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { I18nProvider, translate, useI18n } from '../i18n';
 import { ToastProvider, useToast } from '../ui/primitives/Toasts';
 import { useStore } from '../ui/hooks';
@@ -20,6 +20,9 @@ import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
 import { ReportDialog } from '../ui/report/ReportDialog';
 import { NoticeHost } from '../ui/notices/NoticeHost';
 import { AwardHost } from '../ui/badges/AwardScene';
+import { seasonPanelWanted } from '../ui/season/seasonPanelWanted';
+import { SeasonLayer } from '../ui/season/SeasonLayer';
+import { GroupPhotoWindow } from '../ui/photo/GroupPhotoWindow';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
@@ -27,6 +30,17 @@ import { HeavyRoomDialog } from '../ui/screens/game/HeavyRoomDialog';
 import { PortalPasswordDialog } from '../ui/screens/game/PortalPasswordDialog';
 import { EnterLoading } from '../ui/screens/EnterLoading';
 import { AdminConsole } from '../ui/admin/AdminConsole';
+
+/** The season's test clock: only the local build has it (never in a production bundle). */
+const SeasonDevPanel = import.meta.env.DEV
+  ? lazy(() =>
+      // Vite may reload its dependencies on a fresh start and drop this import: try once more, then
+      // go without the panel rather than take the app down with it.
+      import('../ui/season/SeasonDevPanel')
+        .catch(() => import('../ui/season/SeasonDevPanel'))
+        .catch(() => ({ default: () => null })),
+    )
+  : null;
 
 const ControllerCtx = createContext<AppController | null>(null);
 
@@ -121,6 +135,8 @@ export function App() {
       <I18nProvider>
         <ToastProvider>
           <ControllerCtx.Provider value={app}>
+            {/* The New Year season behind the pages: falling snow, frost (under everything). */}
+            <SeasonLayer />
             <Screens app={app} />
             <PortalPasswordDialog />
             <HeavyRoomDialog />
@@ -132,8 +148,16 @@ export function App() {
             <TutorialStage />
             <EnterLoading />
             <AdminConsole />
+            {/* «Групповое Фото» (New Year 2027): one editor, opened from the home circle and from the badge. */}
+            <GroupPhotoWindow />
             {/* ?guide: the tutorial's guide over any screen, with a test panel (local build only). */}
             {import.meta.env.DEV && new URLSearchParams(location.search).has('guide') && <GuideDemo />}
+            {/* ?season or ?seasonAt=2026-12-29T12:00: the season's test clock (local build only, loaded lazily). */}
+            {SeasonDevPanel && seasonPanelWanted() && (
+              <Suspense fallback={null}>
+                <SeasonDevPanel />
+              </Suspense>
+            )}
           </ControllerCtx.Provider>
         </ToastProvider>
       </I18nProvider>

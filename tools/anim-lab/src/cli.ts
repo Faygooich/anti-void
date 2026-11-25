@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { AnimationProfile, CharacterData, CharacterProportions } from '../../../src/types/character';
 import { buildFigures, figureKit, type Figure, type FigureKit } from './figure';
+import { GIFT_HELP, giftAll, giftRun, giftSteps } from './gift';
 import { lint, type Lint } from './lint';
 import { curves, gif, motion, sheet } from './render';
 import { parseSteps, simulate, type Sim } from './sim';
@@ -18,6 +19,7 @@ const HELP = `anim-lab — play a Матия's animation headless and look at it
                                         e.g. seq "walk 1.5, emote wave, run 1, stand 1"
   npm run anim -- all                   lint every emote and every temperament's gait (no pictures)
   npm run anim -- list                  emotes, temperaments and styles
+${GIFT_HELP}
 
 options
   --profile <id>        temperament (default: the first one that has the emote, else calm)
@@ -57,6 +59,8 @@ interface Opts {
   fps: number;
   out?: string;
   script?: string;
+  /** gift: px/s for walk/run steps. */
+  speed?: number;
 }
 
 function parseOpts(argv: string[]): { pos: string[]; o: Opts } {
@@ -471,6 +475,15 @@ export async function main(argv: string[], ctx: Ctx): Promise<void> {
       case 'list':
         list(E);
         break;
+      case 'gift': {
+        const go = { fps: o.fps, seed: o.seed, mirror: o.mirror, lintOnly: o.lintOnly, gif: o.gif, frames: o.frames, speed: o.speed, out: o.out };
+        if (a === 'all') giftAll(go);
+        else if (a === 'seq') {
+          if (!b) throw new Error('gift seq "<steps>"');
+          giftRun(ctx.root, `seq ${b}`, b, go);
+        } else giftRun(ctx.root, a ?? 'walk', giftSteps(a ?? 'walk'), go);
+        break;
+      }
       default:
         console.log(HELP);
     }

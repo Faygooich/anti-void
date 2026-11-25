@@ -26,6 +26,15 @@ const ADMIN_PROFILES = BUILTIN_PROFILES.filter((p) => ADMIN_PROFILE_IDS.includes
 const ADMIN_STYLES = new Set<string>(ADMIN_PROFILES.flatMap((p) => (p.style ? [p.style] : [])));
 const ADMIN_EMOTES = new Set<string>(ADMIN_PROFILES.flatMap((p) => [...p.emotes, ...(p.idleGags ?? [])]));
 
+/**
+ * Emotes a player earns (an event's gift…), not tied to any temperament: whoever has one plays it on
+ * any Матия (key 5, «Эмоция 5»), nobody else; the room drops it from anyone who hasn't it.
+ * The server keeps who has which (earned_emotes); the source is what gave it.
+ */
+export const EARNED_EMOTES = ['popper'] as const;
+export type EarnedEmote = (typeof EARNED_EMOTES)[number];
+export const isEarnedEmote = (id: string): id is EarnedEmote => (EARNED_EMOTES as readonly string[]).includes(id);
+
 /** An emote only admins' Матии play. */
 export const isAdminEmote = (id: string): boolean => ADMIN_EMOTES.has(id);
 

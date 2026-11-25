@@ -1,3 +1,4 @@
+import { ownNick, slotFiveEmote } from '../../app/earnedEmotes';
 import * as THREE from 'three';
 import { homeMatiaLive } from '../../game/graphics';
 import { MOVEMENT } from '../../config/player';
@@ -283,6 +284,7 @@ export class HomeMatiaController {
 
   private makeRenderer(character: CharacterData): SpriteCharacterRenderer {
     const r = new SpriteCharacterRenderer(this.textures, character);
+    r.popperNick = ownNick.get();
     this.view.engine.scene.add(r.root);
     r.setOverlay((pose, dt, ctx) => this.overlay(pose, dt, ctx.F, ctx.rig));
     r.setDrawOrder(100, 1);
@@ -392,10 +394,10 @@ export class HomeMatiaController {
     this.setCursor(false, false);
   }
 
-  /** Keys 1–4: the Матия's own emotes, as in the game. */
+  /** Keys 1–4: the Матия's own emotes, as in the game; key 5 (index 4) the one the player earned. */
   playOwn(index: number): void {
     this.activity();
-    const id = this.base.emotes[index];
+    const id = index === 4 ? slotFiveEmote() : this.base.emotes[index];
     if (id && this.away === 'no' && !this.sulk && this.mode === 'ground') this.play([id], true);
   }
 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">
+<!-- Мандарин. -->
+<g id="guide"><rect x="1" y="1" width="198" height="198" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><circle cx="100" cy="100" r="76"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M88 180H112M100 168V192"/><circle cx="100" cy="180" r="5"/></g><text x="110" y="170" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">низ</text></g>
+<g id="draw"></g>
+</svg>

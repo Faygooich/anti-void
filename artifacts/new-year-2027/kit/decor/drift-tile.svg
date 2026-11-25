@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="240" viewBox="0 0 2048 240">
+<!-- Сугроб внизу главной; полоса повторяется по ширине, левый и правый края стыкуются по высоте. -->
+<g id="guide"><rect x="1" y="1" width="2046" height="238" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M0 120Q256 60 512 110T1024 100T1536 120T2048 120V240H0Z"/></g>
+<g id="pivots"></g>
+<g id="draw"></g>
+</svg>

@@ -663,6 +663,34 @@ describe('chat, hospitality, staff and guestbooks', () => {
     authority.close();
   });
 
+  it('an earned emote («Хлопушка») reaches the room only from those who have it', async () => {
+    const authority = new RoomAuthority({
+      room: { id: 's_test', handle: 'test_room', name: 'Test' },
+      subspace: createEmptySubspace('test'),
+      assets: new MemoryAssets(),
+      access: defaultAccess(OWNER.id),
+      hooks: { ...hooks({}), earnedEmotes: (id) => (id === 'u_has' ? ['popper'] : []) },
+    });
+    const owner = rawPeer(authority, OWNER);
+    owner.hello();
+    const has = rawPeer(authority, { id: 'u_has', username: 'has' });
+    has.hello();
+    const not = rawPeer(authority, { id: 'u_not', username: 'not' });
+    not.hello();
+    await tick();
+    const state = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, facing: 1 as const, motion: 'idle' as const, emote: 'popper' as const };
+    has.send({ type: 'PLAYER_MOVE', s: state });
+    not.send({ type: 'PLAYER_MOVE', s: state });
+    await tick();
+    const emoteOf = (id: string) => {
+      const m = owner.received.filter((x) => x.type === 'PLAYER_MOVE' && x.playerId === id).at(-1);
+      return m?.type === 'PLAYER_MOVE' ? m.s.emote : undefined;
+    };
+    expect(emoteOf('u_has')).toBe('popper');
+    expect(emoteOf('u_not')).toBeNull();
+    authority.close();
+  });
+
   it("the admin's /hide: gone for everyone but staff, back where they stand", async () => {
     const { authority } = room();
     const owner = rawPeer(authority, OWNER);

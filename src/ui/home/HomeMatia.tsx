@@ -9,7 +9,7 @@ import './homeMatia.css';
 
 const LAST_VISIT_KEY = 'anti-void.homeLastVisit';
 const GREETED_KEY = 'anti-void.homeGreeted';
-const EMOTE_KEYS: readonly KeyAction[] = ['emote1', 'emote2', 'emote3', 'emote4'];
+const EMOTE_KEYS: readonly KeyAction[] = ['emote1', 'emote2', 'emote3', 'emote4', 'emote5'];
 
 /**
  * Days since the home screen was last opened on this device (null: never), and whether this is the

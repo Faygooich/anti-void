@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="400" viewBox="0 0 520 400">
+<!-- Корпус коробки спереди: обёртка, горошек, лента-полоса посередине, дальняя сторона на тон темнее. Без крышки, банта и ножек. Точка: низ по центру, сюда крепятся ножки. -->
+<g id="guide"><rect x="1" y="1" width="518" height="398" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="28" y="28" width="464" height="352" rx="10"/><path d="M220 28V380M300 28V380"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M248 380H272M260 368V392"/><circle cx="260" cy="380" r="5"/></g><text x="270" y="370" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">низ-центр</text></g>
+<g id="draw"></g>
+</svg>

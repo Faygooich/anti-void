@@ -27,3 +27,23 @@ export function takeAward(id: string): void {
   played.add(id);
   awardQueue.set(awardQueue.get().filter((b) => b.id !== id));
 }
+
+/**
+ * Where on the screen some badges' scenes start from instead of the depth (the New Year gift: the
+ * «2027» badge flies out of the box), by badge id.
+ */
+export const awardOrigins = new Map<string, { x: number; y: number }>();
+
+/**
+ * Badges whose scene ends in the group photo: once the pin is on the profile's plate, the next
+ * click anywhere opens «Групповое Фото» (the author's New Year 2027 flow).
+ */
+export const awardThenPhoto = new Set<string>();
+
+/** The New Year gift's badge: its scene starts at `from` (the box on the screen), then the photo. */
+export function awardFrom(badge: BadgeView, from: { x: number; y: number }): void {
+  awardOrigins.set(badge.id, from);
+  awardThenPhoto.add(badge.id);
+  played.delete(badge.id);
+  queueAwards([{ ...badge, data: { ...badge.data, scene: 'room' } }]);
+}

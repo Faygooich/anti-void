@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultCharacter } from '../src/model/character';
+import { GROUP_PHOTO_MAX, PHOTO_ROOM_HANDLE, restPhotoPose, type PhotoPut } from '../src/model/groupPhoto';
+import { moscowMidnight } from '../src/model/season';
+import { createEmptySubspace } from '../src/model/subspace';
+import { AppDatabase } from './db';
+import { GroupPhoto, PhotoError } from './groupPhoto';
+
+const OPEN = moscowMidnight('2027-01-01') + 3600_000;
+
+async function setup(now = OPEN) {
+  const db = new AppDatabase(':memory:');
+  const clock = { t: now };
+  const owner = (await db.createUser('garret', 'secret-pass'))!;
+  db.createSubspace(owner.id, PHOTO_ROOM_HANDLE, createEmptySubspace('Новый год'));
+  const photo = new GroupPhoto(db, () => null, () => clock.t);
+  /** A player with a Матия and (unless `badge` is false) the badge «2027». */
+  const player = async (name: string, badge = true) => {
+    const u = (await db.createUser(name, 'secret-pass'))!;
+    const m = createDefaultCharacter('Мотя');
+    db.saveMatia(u.id, m);
+    if (badge) db.grantBadge(u.id, 'ny2027', 'event', true);
+    return { id: u.id, matia: m.id };
+  };
+  const put = (who: { matia: string }, over: Partial<PhotoPut> = {}): PhotoPut => ({ characterId: who.matia, x: 0, z: 0, facing: 1, pose: restPhotoPose(), baseVersion: null, ...over });
+  return { db, clock, photo, player, put };
+}
+
+const refused = (fn: () => unknown): string => {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof PhotoError) return err.code;
+    throw err;
+  }
+  return 'ok';
+};
+
+describe('the group photo', () => {
+  it('copies the room by itself at the start and lets a badge holder stand on it', async () => {
+    const { photo, player, put, db } = await setup();
+    const a = await player('alice');
+    expect(photo.put(a.id, put(a))).toBe(1);
+    const s = photo.state(a.id, null)!;
+    expect(s.scene).not.toBeNull();
+    expect(s.member).toBe(true);
+    expect(s.entries.map((e) => e.username)).toEqual(['alice']);
+    expect(photo.state(a.id, s.rev)).toBeNull();
+    db.close();
+  });
+
+  it('keeps one Матия per player: moving needs the last version, a repeat changes nothing', async () => {
+    const { photo, player, put, db } = await setup();
+    const a = await player('alice');
+    photo.put(a.id, put(a));
+    expect(refused(() => photo.put(a.id, put(a, { x: 1 })))).toBe('conflict');
+    expect(photo.put(a.id, put(a, { x: 1, baseVersion: 1 }))).toBe(2);
+    // the same request again (a retry) answers with the same version
+    expect(photo.put(a.id, put(a, { x: 1, baseVersion: 1 }))).toBe(2);
+    expect(db.photoEntries()).toHaveLength(1);
+    db.close();
+  });
+
+  it('never touches another player’s Матия', async () => {
+    const { photo, player, put, db } = await setup();
+    const a = await player('alice');
+    const b = await player('bob');
+    photo.put(a.id, put(a, { x: 1 }));
+    // bob cannot place alice's Матия, and his own row stays apart
+    expect(refused(() => photo.put(b.id, put(a)))).toBe('noMatia');
+    photo.put(b.id, put(b, { x: -1 }));
+    photo.remove(b.id);
+    expect(db.photoEntries().map((e) => [e.username, e.x])).toEqual([['alice', 1]]);
+    db.close();
+  });
+
+  it('refuses without the badge, off the floor, and past forty', async () => {
+    const { photo, player, put, db } = await setup();
+    const c = await player('carol', false);
+    expect(refused(() => photo.put(c.id, put(c)))).toBe('notMember');
+    const a = await player('alice');
+    expect(refused(() => photo.put(a.id, put(a, { x: 500 })))).toBe('offFloor');
+    for (let i = 0; i < GROUP_PHOTO_MAX; i++) {
+      const p = await player(`p${i}`);
+      photo.put(p.id, put(p));
+    }
+    expect(refused(() => photo.put(a.id, put(a)))).toBe('full');
+    db.close();
+    // forty accounts: their passwords are hashed for real
+  }, 60_000);
+
+  it('pulls a pose back into its limits', async () => {
+    const { photo, player, db } = await setup();
+    const a = await player('alice');
+    const { photoPutSchema } = await import('../src/model/groupPhoto');
+    const body = photoPutSchema.parse({ characterId: a.matia, x: 0, z: 0, facing: -1, pose: { armR: 99, headRot: -5 }, baseVersion: null });
+    photo.put(a.id, body);
+    const e = db.photoEntries()[0]!;
+    expect(e.pose.armR).toBeCloseTo(1.5 * Math.PI);
+    expect(e.pose.headRot).toBeCloseTo(-0.6);
+    expect(e.facing).toBe(-1);
+    db.close();
+  });
+
+  it('is closed before 31.12 and freezes for good at 5.01 00:00', async () => {
+    const { photo, player, put, clock, db } = await setup(moscowMidnight('2026-12-30'));
+    const a = await player('alice');
+    expect(refused(() => photo.put(a.id, put(a)))).toBe('closed');
+    clock.t = moscowMidnight('2027-01-04') + 23 * 3600_000;
+    photo.put(a.id, put(a, { x: 2 }));
+    clock.t = moscowMidnight('2027-01-05');
+    const s = photo.state(a.id, null)!;
+    expect(s.frozen).toBe(true);
+    expect(s.open).toBe(false);
+    expect(s.entries.map((e) => e.x)).toEqual([2]);
+    expect(refused(() => photo.put(a.id, put(a, { baseVersion: 1 })))).toBe('frozen');
+    expect(refused(() => photo.takeScene())).toBe('frozen');
+    // the final picture can be set only now
+    photo.setFinalImage('a'.repeat(64));
+    expect(photo.state(a.id, null)!.finalImage).toBe('a'.repeat(64));
+    // a Матия deleted afterwards stays on the photo
+    db.deleteMatia(a.id, a.matia);
+    expect(photo.state(a.id, null)!.entries).toHaveLength(1);
+    db.close();
+  });
+});

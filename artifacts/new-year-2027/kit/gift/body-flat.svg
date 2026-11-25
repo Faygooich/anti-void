@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="140" viewBox="0 0 600 140">
+<!-- Финал: пустая коробка сложилась плоско, без ножек. -->
+<g id="guide"><rect x="1" y="1" width="598" height="138" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="20" y="70" width="560" height="50" rx="8"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M288 120H312M300 108V132"/><circle cx="300" cy="120" r="5"/></g><text x="310" y="110" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">низ-центр</text></g>
+<g id="draw"></g>
+</svg>

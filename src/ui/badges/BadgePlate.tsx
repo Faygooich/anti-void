@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isPhotoBadge, PhotoBadgeArea } from '../photo/PhotoBadgeArea';
 import { useApp } from '../../app/App';
 import { useI18n } from '../../i18n';
 import { ruPluralIndex } from '../../i18n/matia';
@@ -326,6 +327,7 @@ export function BadgePlate(props: {
             <b className="bcard-title">{badgeName(card.data, lang)}</b>
             {badgeDesc(card.data, lang) && <p className="bcard-desc">{badgeDesc(card.data, lang)}</p>}
             {card.note && <p className="bcard-note">{card.note}</p>}
+            {isPhotoBadge(card.data) && <PhotoBadgeArea assets={assets} onOpen={() => setCard(null)} />}
             <span className="bcard-meta">
               {t('badgeGot', { date: date(card.gotAt) })} · {owners(card.owners)}
             </span>

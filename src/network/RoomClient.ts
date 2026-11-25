@@ -39,6 +39,10 @@ export interface RoomClientEvents extends Record<string, unknown> {
   summoned: AdminDestination & { by: string };
   /** Церетэл drops in (see CERETEEL_VISIT). */
   cereteelVisit: { id: string; x: number; z: number; lift: number };
+  /** This player's New Year gift here: where it is and what it does (see GIFT). */
+  gift: Extract<ServerMessage, { type: 'GIFT' }>;
+  giftOpen: Extract<ServerMessage, { type: 'GIFT_OPEN' }>;
+  giftGone: string;
   guestbook: { entries: GuestbookEntry[]; enabled: boolean; canModerate: boolean };
   guestbookResult: { ok: boolean; error: ErrorCode | null };
   fx: Fx;
@@ -130,6 +134,8 @@ export class RoomClient {
   /** Players present at the last snapshot — the game adopts them when it starts. */
   initialPlayers: PlayerSnapshot[] = [];
   /** authority clock − local clock, ms (estimated from snapshots and pings). */
+  /** Told every new estimate of the offset to the authority's clock (the app's season clock listens). */
+  static onClock: ((offset: number) => void) | null = null;
   private clockOffset = 0;
   private bestRtt = Infinity;
   private pending = new Set<string>();
@@ -222,6 +228,11 @@ export class RoomClient {
   /** A click on Церетэл while he visits (the id of CERETEEL_VISIT): the server may answer with his badge. */
   catchCereteel(id: string): void {
     this.send({ type: 'CERETEEL_CATCH', id });
+  }
+
+  /** A click on this player's New Year gift (the room checks the distance and answers GIFT_OPEN). */
+  catchGift(id: string): void {
+    this.send({ type: 'GIFT_CATCH', id });
   }
 
   /** Out in the void as far as Lowerspace: asks the room to let the Матия go down (it answers with lowerPass). */
@@ -396,6 +407,7 @@ export class RoomClient {
     if (rttMs > this.bestRtt * 1.5 && this.bestRtt !== Infinity) return;
     this.bestRtt = Math.min(this.bestRtt, rttMs);
     this.clockOffset = authorityNow + rttMs / 2 - Date.now();
+    RoomClient.onClock?.(this.clockOffset);
   }
 
   private handle(msg: ServerMessage): void {
@@ -559,6 +571,15 @@ export class RoomClient {
         break;
       case 'CERETEEL_VISIT':
         this.events.emit('cereteelVisit', { id: msg.id, x: msg.x, z: msg.z, lift: msg.lift });
+        break;
+      case 'GIFT':
+        this.events.emit('gift', msg);
+        break;
+      case 'GIFT_OPEN':
+        this.events.emit('giftOpen', msg);
+        break;
+      case 'GIFT_GONE':
+        this.events.emit('giftGone', msg.id);
         break;
       case 'ADMIN_STATE':
         carryHidden = msg.hidden;

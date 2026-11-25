@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160" viewBox="0 0 200 160">
+<!-- Левая петля банта. Вокруг точки у узла петля качается и встаёт дыбом. -->
+<g id="guide"><rect x="1" y="1" width="198" height="158" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M180 140C130 30 20 20 30 110C40 150 140 150 180 140Z"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M168 140H192M180 128V152"/><circle cx="180" cy="140" r="5"/></g><text x="190" y="130" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">узел</text></g>
+<g id="draw"></g>
+</svg>

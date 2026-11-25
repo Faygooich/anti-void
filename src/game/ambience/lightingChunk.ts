@@ -24,7 +24,80 @@ export const ambienceUniforms = {
   avFogCenter: { value: new THREE.Vector3() },
   avFogNear: { value: 0 },
   avFogDensity: { value: 0 },
+  /** The New Year event's snow lying on the room (seasonSnow.ts): 0 none .. 1 full, eased in and out. */
+  avSnow: { value: 0 },
 };
+
+/** What a material shows the event's snow as (withAmbience): lying on a floor, a band at a wall's foot, caps on a picture's tops. */
+export type SnowKind = 'floor' | 'wall' | 'picture';
+const SNOW_KINDS: Record<SnowKind, number> = { floor: 1, wall: 2, picture: 3 };
+
+/**
+ * The event's snow on the room (visual-design.md §4), only colour, the geometry stays: soft heaps on
+ * the floor drawn like the snow on the buttons (a pencil edge, blue undertones), a band 18-40 cm high with an
+ * uneven top along a wall's foot, and on pictures a cap on every top edge of their opaque part (the
+ * pixels with see-through space above them get 4-11 texels of snow, one grey line under it). Its
+ * amount fades with avSnow. Runs before the room's light, so the snow is lit like the rest.
+ */
+const SNOW_GLSL = /* glsl */ `
+uniform float avSnow;
+float avSnowHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float avSnowNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(avSnowHash(i), avSnowHash(i + vec2(1.0, 0.0)), f.x), mix(avSnowHash(i + vec2(0.0, 1.0)), avSnowHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+const vec3 AV_SNOW_WHITE = vec3(1.0);
+const vec3 AV_SNOW_SHADE = vec3(0.723, 0.799, 0.880);
+const vec3 AV_SNOW_LINE = vec3(0.503);
+vec3 avSnowOn(vec3 c, float alpha) {
+  if (avSnow < 0.002) return c;
+#if AV_SNOW_KIND == 1
+  // Drawn like the snow on the buttons (the author, 2026-11-25): soft round heaps, a pencil line
+  // along their edge (grey drifting to a cold blue, grainy, a few px wide whatever the distance) and
+  // flat blue undertones just inside it and in the hollows.
+  vec2 q = vAvWorld.xz;
+  float n = avSnowNoise(q * 1.1) * 0.6 + avSnowNoise(q * 3.1 + 7.3) * 0.3 + avSnowNoise(q * 7.0 + 2.1) * 0.1;
+  float edge = 1.0 - avSnow * 0.72;
+  float w = fwidth(n);
+  float d = n - edge;
+  if (d < -w * 1.2) return c;
+  // the pencil: pressure wanders along the line, its tone between grey and a cold blue, grain cut into it
+  float press = 0.55 + 0.45 * avSnowNoise(q * 9.0);
+  float grain = step(0.1, avSnowHash(floor(gl_FragCoord.xy)));
+  vec3 lead = mix(vec3(0.27, 0.26, 0.25), vec3(0.22, 0.29, 0.38), avSnowNoise(q * 0.7 + 4.0));
+  if (abs(d) < w * 1.2 * press) return mix(c, lead, 0.7 * grain);
+  if (d < 0.0) return c;
+  // undertones: a band inside the edge and a few hollows, flat
+  if (d < 0.03 + 0.03 * avSnowNoise(q * 5.0)) return AV_SNOW_SHADE;
+  if (avSnowNoise(q * 2.3 + 11.0) > 0.88) return AV_SNOW_SHADE;
+  return AV_SNOW_WHITE;
+#elif AV_SNOW_KIND == 2
+  vec2 q = floor(vAvWorld.xz * 16.0) / 16.0;
+  float h = (0.18 + 0.22 * avSnowNoise(vec2((q.x + q.y) * 2.5, 0.5))) * avSnow;
+  float y = floor(vAvWorld.y * 32.0) / 32.0;
+  if (y > h) return c;
+  return y > h - 0.035 ? AV_SNOW_SHADE : AV_SNOW_WHITE;
+#elif AV_SNOW_KIND == 3 && defined(USE_MAP)
+  if (alpha < 0.5) return c;
+  ivec2 size = textureSize(map, 0);
+  ivec2 p = ivec2(vMapUv * vec2(size));
+  // how deep this column's snow is: 4..11 texels, steady over a few texels, scaled by avSnow
+  float depth = floor((4.0 + 7.0 * avSnowNoise(vec2(float(p.x) / 5.0, 3.7))) * avSnow + 0.5);
+  if (depth < 1.0) return c;
+  for (int i = 1; i <= 12; i++) {
+    if (float(i) > depth + 1.0) break;
+    ivec2 a = p + ivec2(0, i);
+    float above = a.y >= size.y ? 0.0 : texelFetch(map, a, 0).a;
+    if (above < 0.5) return float(i) > depth ? AV_SNOW_LINE * c : (float(i) > depth - 1.0 ? AV_SNOW_SHADE : AV_SNOW_WHITE);
+  }
+  return c;
+#else
+  return c;
+#endif
+}
+`;
 
 /** Declarations and helpers of the fragment side; also used by the particles' own shader. */
 export const AMBIENCE_FRAGMENT_PARS = /* glsl */ `
@@ -123,7 +196,8 @@ const isPixelArt = (map: THREE.Texture | null | undefined) => !!map && map.magFi
  * colour whatever the light — a lamp's shade, a glowing screen — though fog still covers it.
  * `extra` runs first for materials that already patch their shader (window holes).
  */
-export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, extra?: (shader: Shader) => void): M {
+export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, extra?: (shader: Shader) => void, snow?: SnowKind): M {
+  const snowKind = snow ? SNOW_KINDS[snow] : 0;
   const unlit = { value: 0 };
   material.userData.avUnlit = unlit;
   // Read at every draw: the picture can change (a new sprite, an animation frame) and so can the setting.
@@ -140,7 +214,7 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
   // «Реалистичный свет»: how far in front of itself this picture ignores shadow (see setShadowBias).
   const shadowBias = { value: SURFACE_SHADOW_BIAS };
   material.userData.avShadowBias = shadowBias;
-  material.customProgramCacheKey = () => realShadowsKey();
+  material.customProgramCacheKey = () => `${realShadowsKey()}|snow${snowKind}`;
   material.onBeforeCompile = (shader, renderer) => {
     extra?.(shader);
     Object.assign(shader.uniforms, ambienceUniforms, { avUnlit: unlit, avPx: px, avPxRepeat: pxRepeat });
@@ -156,9 +230,10 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
       .replace('#include <project_vertex>', '#include <project_vertex>\nvAvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${AMBIENCE_FRAGMENT_PARS}\nuniform float avUnlit;${real ? `\n${REAL_SHADOW_GLSL}\n${REAL_SHADOW_LIGHT}` : ''}`)
+      .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n#define AV_SNOW_KIND ${snowKind}\n${SNOW_GLSL}`)
       .replace(
         '#include <opaque_fragment>',
-        `outgoingLight *= mix(${real ? 'avLightShadowed' : 'avLight'}(vAvWorld), vec3(1.0), avUnlit);\noutgoingLight = mix(outgoingLight, avFogColor, avFog(vAvWorld));\n#include <opaque_fragment>`,
+        `outgoingLight = avSnowOn(outgoingLight, diffuseColor.a);\noutgoingLight *= mix(${real ? 'avLightShadowed' : 'avLight'}(vAvWorld), vec3(1.0), avUnlit);\noutgoingLight = mix(outgoingLight, avFogColor, avFog(vAvWorld));\n#include <opaque_fragment>`,
       );
   };
   return material;

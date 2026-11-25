@@ -1,0 +1,225 @@
+/* «Групповое Фото»: one window over the whole screen, the 3:2 frame as big as fits in its middle. */
+.photo-window {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-drawing);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  gap: 10px;
+  /* the room is dark at New Year: the paper round the frame stays light */
+}
+.photo-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+}
+.photo-title {
+  margin: 0;
+  white-space: nowrap;
+}
+.photo-smile {
+  font-family: var(--font);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.photo-count {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.photo-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+  border-radius: 50%;
+}
+.photo-close:hover,
+.photo-close:focus-visible {
+  background: var(--surface-sunk);
+}
+.photo-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.photo-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  outline: 1.5px solid var(--ink);
+  outline-offset: 3px;
+  background: #1b1d22;
+  touch-action: none;
+}
+.photo-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+}
+.photo-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.photo-layer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.photo-layer.photo-pass {
+  pointer-events: none;
+}
+.photo-layer.photo-pass .photo-handle {
+  display: none !important;
+}
+.photo-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  color: #f4f3f0;
+  background: rgba(27, 29, 34, 0.72);
+  pointer-events: auto;
+}
+
+/* The five rings on her: hands, feet, top of the head. 44 px to the finger, a small ring to the eye. */
+.photo-handle {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none;
+}
+.photo-handle::after {
+  content: '';
+  position: absolute;
+  inset: 13px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  background: rgba(44, 42, 39, 0.35);
+  box-shadow: 0 0 0 1.5px rgba(44, 42, 39, 0.7);
+  transition: transform var(--dur-soft) var(--ease-bounce);
+}
+.photo-handle:hover::after,
+.photo-handle-on::after {
+  transform: scale(1.25);
+}
+.photo-handle-on {
+  cursor: grabbing;
+}
+.photo-handle-headTop::after {
+  border-style: dashed;
+}
+.photo-layer:not(.photo-editable) .photo-handle {
+  display: none !important;
+}
+
+.photo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 44px;
+}
+.photo-note {
+  flex: 1 1 220px;
+  color: var(--ink-soft);
+}
+.photo-saved {
+  color: var(--ink);
+}
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.photo-admin {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--line);
+}
+
+/* A phone held upright: the frame on top, the buttons in a row under it. */
+@media (max-width: 560px) {
+  .photo-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .photo-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* The corner circle's «d;)» */
+.photo-corner-smile {
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+/* Inside the badge «2027»: like a donation badge's thanks, the dashed area under the description. */
+.bcard-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  padding: 10px;
+  border: 1.5px dashed var(--line);
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.bcard-photo-done {
+  padding: 0;
+  border-style: solid;
+  overflow: hidden;
+}
+.bcard-photo-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.bcard-photo-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-big {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}

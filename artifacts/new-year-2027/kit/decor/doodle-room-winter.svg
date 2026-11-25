@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="404" viewBox="0 0 600 404">
+<!-- Рисунок пустого места «room» в зимнем виде, перо как у нынешнего. -->
+<g id="guide"><rect x="1" y="1" width="598" height="402" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="8" width="584" height="388"/></g>
+<g id="pivots"></g>
+<g id="draw"></g>
+</svg>

@@ -1,3 +1,9 @@
+import { seasonStore } from '../../app/season';
+import { PhotoCorner } from '../photo/PhotoCorner';
+import { GiftStickers, HomeGifts } from '../season/HomeGifts';
+import { atLeast } from '../../model/season';
+import { seasonArt } from '../season/seasonArt';
+import { letterTops, titleSnowSvg } from '../season/titleSnow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { touchUI } from '../../game/input/touch';
 import { streamerMode } from '../../app/streamerMode';
@@ -163,6 +169,8 @@ export function HomeScreen() {
   // «Живая Матия на главной» off: no Церетэл visits either.
   const homeLive = useStore(homeMatiaLive);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // «Сёрфинг Сабспейсов»: the New Year gifts jump into it
+  const surfRef = useRef<HTMLSpanElement>(null);
   const phone = useStore(touchUI);
   // On a phone the card would cover the home screen, so a fresh update waits behind the «Что нового» button.
   const [newsOpen, setNewsOpen] = useState(() => !phone && latest !== undefined && changelogSeen() !== latest);
@@ -181,7 +189,7 @@ export function HomeScreen() {
     <div className="screen">
       <div className="home stack-lg center stagger">
         {app.persistence && character && <HomeMatia className="home-stage" character={character} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
-        <h1 className="title">{t('appName')}</h1>
+        <HomeTitle text={t('appName')} />
 
         <button type="button" className="matia-chip" style={{ cursor: 'pointer' }} onClick={() => app.openMatias()}>
           {app.persistence && <MatiaAvatar character={character} assets={app.persistence.assets} className="matia-chip-avatar" />}
@@ -191,9 +199,12 @@ export function HomeScreen() {
         </button>
 
         <div className="stack" style={{ width: 'min(320px, 100%)' }}>
-          <Button variant="primary" size="big" onClick={() => app.openWorlds()}>
-            {t('mySubspaces')}
-          </Button>
+          <span ref={surfRef} className="gift-target">
+            <Button variant="primary" size="big" onClick={() => app.openWorlds()}>
+              {t('mySubspaces')}
+            </Button>
+            <GiftStickers />
+          </span>
           <Button size="big" onClick={() => app.startJoin()}>
             {t('joinByHandle')}
           </Button>
@@ -238,8 +249,11 @@ export function HomeScreen() {
         <div className="home-corners">
           <TutorialCorner key={backend.account.id} accountId={backend.account.id} />
           <NoticeCorner key={`n-${backend.account.id}`} accountId={backend.account.id} />
+          <PhotoCorner key={`p-${backend.account.id}`} />
         </div>
       )}
+
+      {!IS_PAGES && backend && <HomeGifts target={surfRef} held={!!tutorial || !!dialog || settingsOpen || (phone && newsOpen)} />}
 
       {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial || !homeLive} />}
 
@@ -372,5 +386,72 @@ function ContactsMenu(props: { signedIn: boolean }) {
         </>
       )}
     </PopMenu>
+  );
+}
+
+/**
+ * «Анти-пустота» over the home screen; from 4.12 the author's winter lettering of it (drawn on the
+ * kit's canvas: the letters at 180 px with 1 em of room above for snow and 0.44 em below), the text
+ * kept for screen readers.
+ */
+function HomeTitle(props: { text: string }) {
+  const season = useStore(seasonStore);
+  const art = atLeast(season, 'title') ? seasonArt('site/title-winter') : null;
+  if (art)
+    return (
+      <h1 className="title title-art" aria-label={props.text}>
+        <img src={art} alt="" />
+      </h1>
+    );
+  return (
+    <h1 className="title">
+      {props.text}
+      {atLeast(season, 'winter') && <TitleSnow text={props.text} dark={season.event} amount={atLeast(season, 'tree') ? 1 : 0.7} />}
+    </h1>
+  );
+}
+
+/**
+ * From 1.12, with the first falling snow (the pencil's stand-in for the author's winter lettering,
+ * a thin layer; the full heaps from 15.12): snow lying on the tops of the title's letters (season/titleSnow.ts), laid over the
+ * text exactly: the letters are drawn again on a canvas in the title's own font to find their tops.
+ */
+function TitleSnow(props: { text: string; dark: boolean; amount: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [snow, setSnow] = useState<{ url: string; left: number; top: number; w: number; h: number } | null>(null);
+  useEffect(() => {
+    const h1 = ref.current?.parentElement;
+    const text = h1?.firstChild;
+    if (!h1 || !text || text.nodeType !== Node.TEXT_NODE) return;
+    let alive = true;
+    const lay = () => {
+      if (!alive) return;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getBoundingClientRect();
+      const own = h1.getBoundingClientRect();
+      if (!box.width) return;
+      const cs = getComputedStyle(h1);
+      const pad = 24;
+      const found = letterTops(props.text, `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, box.width + 2, box.height);
+      if (!found) return;
+      // room above the letters for the snow: the tops shift down by `pad`
+      const tops = found.tops.map((y) => y + pad);
+      const url = titleSnowSvg(tops, box.height + pad, parseFloat(cs.fontSize), 29, props.dark, props.amount);
+      setSnow(url ? { url, left: box.left - own.left, top: box.top - own.top - pad, w: box.width + 2, h: box.height + pad } : null);
+    };
+    void document.fonts.ready.then(lay);
+    const ro = new ResizeObserver(lay);
+    ro.observe(h1);
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
+  }, [props.text, props.dark, props.amount]);
+  return (
+    <>
+      <span ref={ref} hidden />
+      {snow && <img className="title-snow" src={snow.url} alt="" aria-hidden style={{ left: snow.left, top: snow.top, width: snow.w, height: snow.h }} />}
+    </>
   );
 }

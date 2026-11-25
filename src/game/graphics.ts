@@ -421,3 +421,13 @@ try {
 } catch {
   /* not in a browser */
 }
+
+/**
+ * The New Year group photo's final picture: the best graphics there are, for the moment it is drawn
+ * (never saved, so the player's own settings come back). Returns the way back.
+ */
+export function borrowBestGraphics(): () => void {
+  const prev = graphics.get();
+  graphics.set({ level: 'high', prefs: { ...presetOf('high', false), sharpness: maxSharpness(false), autoQuality: false } });
+  return () => graphics.set(prev);
+}

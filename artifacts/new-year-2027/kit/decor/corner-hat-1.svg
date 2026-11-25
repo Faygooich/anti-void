@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90" viewBox="0 0 120 90">
+<!-- Вязаная шапочка на кружок в углу главной (кружок 36 px). -->
+<g id="guide"><rect x="1" y="1" width="118" height="88" fill="none" stroke="#c9d3dd" stroke-width="2"/></g>
+<g id="ghost" opacity="0.3" fill="none" stroke="#2c2a27" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path d="M10 80Q60 -20 110 80Z"/></g>
+<g id="pivots"><g stroke="#c4473d" stroke-width="2" fill="none"><path d="M48 80H72M60 68V92"/><circle cx="60" cy="80" r="5"/></g><text x="70" y="70" font-family="Inter,sans-serif" font-size="14" fill="#c4473d">низ-центр</text></g>
+<g id="draw"></g>
+</svg>
