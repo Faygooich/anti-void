@@ -33,6 +33,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'То же самое добавил в шаг «Переместить Матию»: можно задать высоту, на которую её перенесёт.',
         'Добавил в логику новый шаг «Изменить точку спавна». Можно перенести спавн для всех, а можно только тому, кто его запустил, типа чекпоинт: он и в следующий заход появится там же. Ещё есть «вернуть обычную», чтобы снять его точку.',
         'Пофиксил, что двигающиеся и крутящиеся объекты резко выкидывали Матию из себя. Теперь они плавно её толкают, как и должно быть.',
+        'Добавил в редактор сетку координат: кнопка рядом с палитрой или клавиша H. Сетка ложится на пол, а у выбранного объекта, если он висит в воздухе, ещё и на его высоте. У курсора видно, какие там x и z. В «Настройках редактора» можно поменять шаг, цвет и включить притягивание к сетке, тогда объекты и точки встают ровно на линии.',
       ],
     },
     en: {
@@ -49,6 +50,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'I added the same to the «Move Matia» step: you can set the height she gets moved to.',
         "Added a new logic step, «Change spawn point». It can move the spawn for everyone, or only for whoever set it off, like a checkpoint: they'll appear there next time they come in too. There's also «back to the usual» to drop their point.",
         'Fixed moving and turning objects throwing a Matia out of themselves with a jerk. Now they push her along smoothly, the way it should be.',
+        'I added a coordinate grid to the editor: the button next to the palette, or the H key. It lies on the floor, and if the selected object hangs in the air, at its height too. Next to the cursor you can see its x and z. In «Editor settings» you can change the step and the colour and turn on snapping, then objects and points land right on the lines.',
       ],
     },
   },
