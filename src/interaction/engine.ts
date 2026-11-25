@@ -463,7 +463,9 @@ class Run {
       if (JSON.stringify(o) !== JSON.stringify(this.originals.get(id))) ops.push({ op: 'objectUpdate', object: o });
     }
     const ctx = this.ctx;
-    if (JSON.stringify(ctx.ambience) !== JSON.stringify(this.world.ambience)) ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade });
+    if (JSON.stringify(ctx.ambience) !== JSON.stringify(this.world.ambience)) {
+      ops.push({ op: 'ambienceSet', ambience: ctx.ambience, fade: ctx.ambienceFade, ...(ctx.cameraInstant ? { cameraInstant: true as const } : {}) });
+    }
     if (ctx.spawn && JSON.stringify(ctx.spawn) !== JSON.stringify(this.world.spawn)) ops.push({ op: 'spawnSet', spawn: ctx.spawn });
     for (const name of ctx.changedVars) {
       const value = ctx.vars[name];

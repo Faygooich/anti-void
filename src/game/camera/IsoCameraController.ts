@@ -3,6 +3,8 @@ import { CAMERA, FIRST_PERSON } from '../../config/render';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
 import { clamp } from '../../utils/timing';
+import { billboardLean } from './billboardLean';
+import { isFlatMode, nearestQuarter, quarterOffset, resolveRoomCamera, viewYawFor, type ResolvedCamera } from '../../model/roomCamera';
 
 export type CameraMode = 'follow' | 'editor';
 
@@ -16,6 +18,16 @@ const PAN_PER_PX = 0.0016;
 const PAN_KEY_SPEED = 0.35;
 /** The free editor focus stays within this far of the room's centre. */
 const PAN_LIMIT = 60;
+/**
+ * Isometry is a long lens from far away: the view hardly narrows with distance, so the room keeps its
+ * shape (parallel lines stay parallel), while shadows, outlines and fading walls work as ever.
+ */
+const ISO_FOV = 1.5;
+/** In isometry the near plane comes up to this far in front of the camera's focus (the biggest room fits), so depth stays precise. */
+const ISO_NEAR_REACH = 120;
+/** ...and the far plane goes this far past it. */
+const ISO_FAR_REACH = 160;
+const DEG = Math.PI / 180;
 
 /**
  * Pseudo-isometric orbit camera: narrow FOV, high pitch. Follows Матия softly; orbit and zoom
@@ -37,6 +49,21 @@ export class IsoCameraController {
   locked = false;
   /** Editor only: how far the camera may pull back to see the whole room (a big room needs more than the game's limit). */
   editorReach: number = CAMERA.maxDistance;
+  /** The far plane outside isometry (GameSession.fitEditorCamera grows it for big rooms). */
+  baseFar: number = CAMERA.far;
+  /** The middle of the room's floor (GameSession.fitEditorCamera): «сбоку» keeps its depth there. */
+  roomCenter = { x: 0, z: 0 };
+  /** The room's «Камера»: how players see it (the editor keeps its own). */
+  private room: ResolvedCamera = resolveRoomCamera(undefined);
+  /** 0 = the usual lens, 1 = isometry's long one; springs between, so the room flattens smoothly. */
+  private iso = new Spring(0, cameraSpring);
+  /** The lens before isometry: the game's own, or a fixed camera's «Угол обзора». */
+  private lens = new Spring(CAMERA.fov, cameraSpring);
+  /** The editor shows the room's camera («Посмотреть»); where its own camera was, to go back to. */
+  private previewing = false;
+  private saved: { yaw: number; pitch: number; distance: number; x: number; y: number; z: number } | null = null;
+  /** The room's camera while another one is shown by «Посмотреть». */
+  private roomBeforePreview: ResolvedCamera | null = null;
   private yaw = new Spring(CAMERA.defaultYaw, cameraSpring);
   private pitch = new Spring(CAMERA.defaultPitch, cameraSpring);
   private distance = new Spring(CAMERA.defaultDistance, cameraSpring);
@@ -76,11 +103,186 @@ export class IsoCameraController {
     return clamp(this.fp.value, 0, 1);
   }
 
-  setFollowTarget(x: number, y: number, z: number): void {
-    if (this.mode !== 'follow') return;
+  /** The room's camera is what the screen shows: playing, or the editor's «Посмотреть». */
+  private get playing(): boolean {
+    return this.mode === 'follow' || this.previewing;
+  }
+
+  /** A flat view is on (isometry, «сбоку», «сверху»): the room's camera says so and the player is not in the editor. */
+  private get isoOn(): boolean {
+    return this.playing && isFlatMode(this.room.mode);
+  }
+
+  /** The four yaws the flat view settles on. */
+  private quarter(yaw: number): number {
+    return nearestQuarter(yaw, quarterOffset(this.room.mode));
+  }
+
+  /** The room's fixed camera is on. */
+  private get fixedOn(): boolean {
+    return this.playing && this.room.mode === 'fixed';
+  }
+
+  /** The room's free camera is on: it stays where the player leaves it and never follows the Матия. */
+  get freeOn(): boolean {
+    return this.playing && this.room.mode === 'free';
+  }
+
+  /** The view may be slid over the room now: in the editor, or by a player under a free camera. */
+  get canPan(): boolean {
+    return this.mode === 'editor' || (this.freeOn && !this.firstPersonOn);
+  }
+
+  /** Free camera: «К Матии» glides the view back over her (it stays there after). */
+  toMatia(x: number, y: number, z: number): void {
+    if (!this.freeOn || this.firstPersonOn) return;
     this.fx.target = x;
     this.fy.target = y + CAMERA.focusHeight;
     this.fz.target = z;
+  }
+
+  /** Looking at a room through a flat view now (not in the editor, not out of the eyes). */
+  get isometric(): boolean {
+    return this.isoOn && !this.firstPersonOn;
+  }
+
+  /** What ×1 of the room's zoom is: the game's own distance, or the fixed camera's. */
+  private get zoomUnit(): number {
+    return this.fixedOn ? this.room.distance : CAMERA.defaultDistance;
+  }
+
+  /** The nearest the camera may come now: the room's own limit while playing. */
+  private get minDistance(): number {
+    return this.playing ? this.room.zoom.min * this.zoomUnit : CAMERA.minDistance;
+  }
+
+  /**
+   * The room's «Камера» changed (or one came in: `instant`). Isometry turns to its side when it starts or
+   * the side is changed, and always looks down at its tilt; a fixed camera takes its angle, distance and
+   * point; the zoom is kept within the room's limits.
+   */
+  setRoomCamera(next: ResolvedCamera, instant: boolean): void {
+    // «Посмотреть» shows what the editor gives it; the room's camera waits for it to end.
+    if (this.previewing) {
+      this.roomBeforePreview = next;
+      return;
+    }
+    const was = this.room;
+    this.room = next;
+    if (!this.playing) return;
+    if (next.mode === 'fixed' && (was.mode !== 'fixed' || was.distance !== next.distance)) this.userDistance = next.distance;
+    this.applyRoom(instant || was.mode !== next.mode || was.side !== next.side, instant);
+  }
+
+  private applyRoom(turnToSide: boolean, instant: boolean): void {
+    const r = this.room;
+    if (!r.firstPerson && this.firstPersonOn) this.setFirstPerson(false, instant);
+    this.userDistance = clamp(this.userDistance, this.minDistance, this.maxDistance);
+    if (!this.firstPersonOn) this.distance.target = this.userDistance;
+    if (isFlatMode(r.mode)) {
+      if (turnToSide) this.turnTo(viewYawFor(r.mode, r.side));
+      else this.yaw.target = this.quarter(this.yaw.target);
+      this.pitch.target = r.tilt * DEG;
+      this.yawVelocity = 0;
+    }
+    if (r.mode === 'fixed') {
+      this.turnTo(r.yaw);
+      this.pitch.target = r.pitch;
+      if (!r.follow) {
+        this.fx.target = r.look.x;
+        this.fy.target = CAMERA.focusHeight;
+        this.fz.target = r.look.z;
+      }
+    }
+    if (instant) {
+      this.yaw.snap(this.yaw.target);
+      this.pitch.snap(this.pitch.target);
+      this.distance.snap(this.distance.target);
+      this.iso.snap(this.isoOn && !this.firstPersonOn ? 1 : 0);
+      if (r.mode === 'fixed' && !r.follow) {
+        this.fx.snap(this.fx.target);
+        this.fy.snap(this.fy.target);
+        this.fz.snap(this.fz.target);
+      }
+    }
+  }
+
+  /** Turns the orbit to `yaw` the nearest way round (the editor showing an isometric side, a room's side). */
+  faceYaw(yaw: number): void {
+    if (this.frozen) return;
+    this.turnTo(yaw);
+  }
+
+  private turnTo(yaw: number): void {
+    const d = yaw - this.yaw.target;
+    this.yaw.target += Math.atan2(Math.sin(d), Math.cos(d));
+    this.yawVelocity = 0;
+  }
+
+  /**
+   * Editor «Посмотреть»: the editor's camera glides to where players will see from, stays there (no orbit,
+   * zoom or pan) and follows the fields as they change; off, it goes back where it was.
+   */
+  setPreview(camera: ResolvedCamera | null): void {
+    if (camera) {
+      if (this.mode !== 'editor') return;
+      if (!this.previewing) {
+        this.saved = { yaw: this.yaw.target, pitch: this.pitch.target, distance: this.distance.target, x: this.fx.target, y: this.fy.target, z: this.fz.target };
+        this.roomBeforePreview = this.room;
+        this.previewing = true;
+      }
+      // The camera shown: the room's own as it is being edited, or a rule step's.
+      this.room = camera;
+      if (camera.mode === 'fixed') this.userDistance = camera.distance;
+      this.applyRoom(true, false);
+      return;
+    }
+    if (!this.previewing) return;
+    this.previewing = false;
+    if (this.roomBeforePreview) this.room = this.roomBeforePreview;
+    this.roomBeforePreview = null;
+    const s = this.saved;
+    this.saved = null;
+    if (!s) return;
+    this.yaw.target = s.yaw;
+    this.pitch.target = s.pitch;
+    this.distance.target = s.distance;
+    this.fx.target = s.x;
+    this.fy.target = s.y;
+    this.fz.target = s.z;
+  }
+
+  get preview(): boolean {
+    return this.previewing;
+  }
+
+  /** Isometry: one press of a turn key turns the room a quarter (+1 to the left), if the room allows it. */
+  turnQuarter(dir: 1 | -1): void {
+    if (!this.isoOn || !this.room.turn || this.firstPersonOn) return;
+    this.yaw.target = this.quarter(this.yaw.target) + (dir * Math.PI) / 2;
+    this.yawVelocity = 0;
+  }
+
+  setFollowTarget(x: number, y: number, z: number): void {
+    // A fixed camera that doesn't follow, and a free one, look at their own point.
+    if (!this.playing || (this.fixedOn && !this.room.follow) || this.freeOn) return;
+    [x, z] = this.alongSide(x, z);
+    this.fx.target = x;
+    this.fy.target = y + CAMERA.focusHeight;
+    this.fz.target = z;
+  }
+
+  /**
+   * «Сбоку» follows the Матия left and right only: her way into the room and back doesn't move the
+   * camera, which keeps looking at the room's middle line (a stage seen from the stalls).
+   */
+  private alongSide(x: number, z: number): [number, number] {
+    if (!this.isoOn || this.room.mode !== 'side' || this.firstPersonOn) return [x, z];
+    const yaw = this.quarter(this.yaw.target);
+    const ax = -Math.sin(yaw);
+    const az = -Math.cos(yaw);
+    const ahead = (x - this.roomCenter.x) * ax + (z - this.roomCenter.z) * az;
+    return [x - ax * ahead, z - az * ahead];
   }
 
   /** Where the Матия's eyes are this frame (first person looks out of them). */
@@ -90,6 +292,8 @@ export class IsoCameraController {
 
   /** Snap straight to a target (first frame, teleports). */
   jumpTo(x: number, y: number, z: number): void {
+    if (this.fixedOn && !this.room.follow) return;
+    [x, z] = this.alongSide(x, z);
     this.fx.snap(x);
     this.fy.snap(y + CAMERA.focusHeight);
     this.fz.snap(z);
@@ -97,34 +301,36 @@ export class IsoCameraController {
 
   /** Step into the eyes or back out; `instant` skips the glide (a view carried into a new room). */
   setFirstPerson(on: boolean, instant = false): void {
-    if (on && this.mode !== 'follow') return;
+    if (on && (this.mode !== 'follow' || !this.room.firstPerson)) return;
     if (on && !this.firstPersonOn) this.lookPitch = FIRST_PERSON.startPitch;
     this.firstPersonOn = on;
     this.overscroll = 0;
     this.yawVelocity = 0;
-    if (on) this.distance.target = CAMERA.minDistance;
+    if (on) this.distance.target = this.minDistance;
     if (instant) this.fp.snap(on ? 1 : 0);
     else this.fp.target = on ? 1 : 0;
   }
 
   enterEditor(focus: { x: number; z: number }): void {
     this.setFirstPerson(false);
+    // The editor starts from the room's middle at the game's own lens, whatever the room's camera.
+    if (this.fixedOn && !this.room.follow) this.userDistance = CAMERA.defaultDistance;
     this.mode = 'editor';
     this.fx.target = focus.x;
     this.fy.target = CAMERA.focusHeight * 0.8;
     this.fz.target = focus.z;
-    this.distance.target = clamp(this.userDistance * CAMERA.editorDistanceBoost, CAMERA.minDistance, this.maxDistance);
+    this.distance.target = clamp(this.userDistance * CAMERA.editorDistanceBoost, this.minDistance, this.maxDistance);
     this.pitch.target = clamp(this.pitch.target + 0.08, CAMERA.minPitch, CAMERA.maxPitch);
   }
 
   /** The farthest the camera may be now: the game's limit, further in the editor of a big room. */
   private get maxDistance(): number {
-    return this.mode === 'editor' ? Math.max(CAMERA.maxDistance, this.editorReach) : CAMERA.maxDistance;
+    return this.playing ? this.room.zoom.max * this.zoomUnit : Math.max(CAMERA.maxDistance, this.editorReach);
   }
 
-  /** Frozen by the editor's lock: input and glides leave it alone. */
+  /** Frozen by the editor's lock or its «Посмотреть»: input and glides leave it alone. */
   private get frozen(): boolean {
-    return this.mode === 'editor' && this.locked;
+    return (this.mode === 'editor' && this.locked) || this.previewing;
   }
 
   /**
@@ -132,7 +338,7 @@ export class IsoCameraController {
    * down pulls the far side closer. Speed grows with the distance, so it keeps under the hand.
    */
   pan(dxPx: number, dyPx: number): void {
-    if (this.mode !== 'editor' || this.frozen) return;
+    if (!this.canPan || this.frozen) return;
     const k = PAN_PER_PX * this.distance.value;
     this.panBy(-dxPx * k, dyPx * k);
   }
@@ -149,18 +355,22 @@ export class IsoCameraController {
     const yaw = this.yaw.value;
     const dx = Math.cos(yaw) * right - Math.sin(yaw) * ahead;
     const dz = -Math.sin(yaw) * right - Math.cos(yaw) * ahead;
-    this.fx.target = clamp(this.fx.target + dx, -PAN_LIMIT, PAN_LIMIT);
-    this.fz.target = clamp(this.fz.target + dz, -PAN_LIMIT, PAN_LIMIT);
+    const c = this.roomCenter;
+    this.fx.target = clamp(this.fx.target + dx, c.x - PAN_LIMIT, c.x + PAN_LIMIT);
+    this.fz.target = clamp(this.fz.target + dz, c.z - PAN_LIMIT, c.z + PAN_LIMIT);
   }
 
   /** Turns the camera (following the Матия) to look along (dx, dz) on the floor: a rule's «Повернуть камеру». */
   faceToward(dx: number, dz: number): void {
-    if (Math.hypot(dx, dz) < 1e-3) return;
+    // A fixed camera keeps the author's angle.
+    if (Math.hypot(dx, dz) < 1e-3 || this.fixedOn) return;
     const want = Math.atan2(-dx, -dz);
     // The nearest way round from where it is.
     let d = want - this.yaw.target;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw.target += d;
+    // Isometry can only face a side: the one nearest that way.
+    if (this.isoOn) this.yaw.target = this.quarter(this.yaw.target);
     this.yawVelocity = 0;
   }
 
@@ -173,10 +383,14 @@ export class IsoCameraController {
   }
 
   exitEditor(): void {
+    this.setPreview(null);
     this.mode = 'follow';
+    if (this.room.mode === 'fixed') this.userDistance = this.room.distance;
     this.yawVelocity = 0;
     this.distance.target = this.userDistance;
     this.pitch.target = clamp(this.pitch.target - 0.08, CAMERA.minPitch, CAMERA.maxPitch);
+    // Isometry comes back square to the nearest side the editor was looking from.
+    this.applyRoom(false, false);
   }
 
   beginDrag(): void {
@@ -192,6 +406,13 @@ export class IsoCameraController {
       return;
     }
     const dYaw = -dxPx * CAMERA.dragYawSpeed;
+    // A fixed camera keeps the author's angle.
+    if (this.fixedOn) return;
+    if (this.isoOn) {
+      // Isometry turns only round, and settles on a side when let go; its tilt is the room's.
+      if (this.room.turn) this.yaw.target += dYaw;
+      return;
+    }
     this.yaw.target += dYaw;
     this.pitch.target = clamp(this.pitch.target + dyPx * CAMERA.dragPitchSpeed, CAMERA.minPitch, CAMERA.maxPitch);
     if (dt > 0) this.yawVelocity = dYaw / dt;
@@ -199,6 +420,7 @@ export class IsoCameraController {
 
   endDrag(): void {
     this.dragging = false;
+    if (this.isoOn && !this.firstPersonOn) this.yaw.target = this.quarter(this.yaw.target);
   }
 
   /** Mouse under pointer lock: turns the head directly, no easing (easing here feels like lag). */
@@ -213,14 +435,14 @@ export class IsoCameraController {
   }
 
   rotateBy(radians: number): void {
-    if (this.frozen) return;
+    if (this.frozen || this.isoOn || this.fixedOn) return;
     this.yaw.target += radians;
   }
 
   zoom(steps: number): void {
     if (this.frozen || this.overscrolled(steps)) return;
     const next = this.distance.target * Math.pow(CAMERA.zoomStep, steps);
-    this.distance.target = clamp(next, CAMERA.minDistance, this.maxDistance);
+    this.distance.target = clamp(next, this.minDistance, this.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
   }
 
@@ -228,7 +450,7 @@ export class IsoCameraController {
   zoomScale(scale: number): void {
     if (this.frozen) return;
     if (scale > 0 && this.overscrolled(Math.log(scale) / Math.log(CAMERA.zoomStep))) return;
-    this.distance.target = clamp(this.distance.target * scale, CAMERA.minDistance, this.maxDistance);
+    this.distance.target = clamp(this.distance.target * scale, this.minDistance, this.maxDistance);
     if (this.mode === 'follow') this.userDistance = this.distance.target;
   }
 
@@ -243,7 +465,7 @@ export class IsoCameraController {
       if (this.overscroll >= FIRST_PERSON.enterOverscroll) this.setFirstPerson(false);
       return true;
     }
-    if (steps < 0 && this.distance.target <= CAMERA.minDistance + 1e-3) {
+    if (steps < 0 && this.room.firstPerson && this.distance.target <= this.minDistance + 1e-3) {
       this.overscroll -= steps;
       if (this.overscroll >= FIRST_PERSON.enterOverscroll) this.setFirstPerson(true);
       return true;
@@ -253,7 +475,7 @@ export class IsoCameraController {
   }
 
   update(dt: number): void {
-    if (!this.dragging && Math.abs(this.yawVelocity) > 1e-3) {
+    if (!this.dragging && !this.isoOn && Math.abs(this.yawVelocity) > 1e-3) {
       // Gentle "throw": a flicked orbit keeps turning and eases out.
       this.yaw.target += this.yawVelocity * dt;
       this.yawVelocity *= Math.exp(-THROW_DECAY * dt);
@@ -263,15 +485,38 @@ export class IsoCameraController {
     const dist = this.distance.update(dt);
     const t = clamp(this.fp.update(dt), 0, 1);
     this.focus.set(this.fx.update(dt), this.fy.update(dt), this.fz.update(dt));
-    const horizontal = Math.cos(pitch) * dist;
-    this.orbitPos.set(this.focus.x + Math.sin(yaw) * horizontal, this.focus.y + Math.sin(pitch) * dist, this.focus.z + Math.cos(yaw) * horizontal);
+    // Isometry: the lens narrows and the camera backs off so that the focus stays the same size on the
+    // screen (a dolly zoom); `dist` keeps meaning the usual lens's distance, so zoom limits read the same.
+    this.iso.target = this.isoOn && !this.firstPersonOn ? 1 : 0;
+    const k = clamp(this.iso.update(dt), 0, 1);
+    this.lens.target = this.fixedOn ? this.room.fov : CAMERA.fov;
+    let base = this.lens.update(dt);
+    let span = dist;
+    if (this.fixedOn && !this.room.follow) {
+      // A fixed camera that stays put zooms with its lens, not by moving.
+      const ratio = dist / this.room.distance;
+      base = (2 * Math.atan(Math.tan((base * DEG) / 2) * ratio)) / DEG;
+      span = this.room.distance;
+    }
+    // «Сверху» the pictures lie back to face the camera, as the view flattens.
+    billboardLean.value = this.room.mode === 'top' ? k * pitch * (1 - t) : 0;
+    const lens = Math.exp(Math.log(base) + (Math.log(ISO_FOV) - Math.log(base)) * k);
+    const orbit = span *(Math.tan((base * DEG) / 2) / Math.tan((lens * DEG) / 2));
+    const horizontal = Math.cos(pitch) * orbit;
+    this.orbitPos.set(this.focus.x + Math.sin(yaw) * horizontal, this.focus.y + Math.sin(pitch) * orbit, this.focus.z + Math.cos(yaw) * horizontal);
     // Orbit looks at the focus: along the yaw, tipped down by the orbit pitch. First person looks
     // along the same yaw at its own pitch; in between the two blend, so the view never flips.
     this.camera.position.lerpVectors(this.orbitPos, this.eye, t);
     this.camera.rotation.set(-pitch + (this.lookPitch + pitch) * t, yaw, 0);
-    const fov = CAMERA.fov + (FIRST_PERSON.fov - CAMERA.fov) * t;
-    if (Math.abs(this.camera.fov - fov) > FOV_EPSILON) {
+    const fov = lens + (FIRST_PERSON.fov - lens) * t;
+    // From far off the near plane comes up close to the room, or depth would blur (walls flicker).
+    const away = this.camera.position.distanceTo(this.focus);
+    const near = k > 1e-3 ? Math.max(CAMERA.near, away - ISO_NEAR_REACH) : CAMERA.near;
+    const far = k > 1e-3 ? Math.max(this.baseFar, away + ISO_FAR_REACH) : this.baseFar;
+    if (Math.abs(this.camera.fov - fov) > FOV_EPSILON || this.camera.near !== near || this.camera.far !== far) {
       this.camera.fov = fov;
+      this.camera.near = near;
+      this.camera.far = far;
       this.camera.updateProjectionMatrix();
     }
   }

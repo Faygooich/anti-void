@@ -17,8 +17,9 @@ import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
 import type { NpcBrain, NpcLive } from '../types/npc';
 import { standingBrain } from './npc';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, ColliderShape, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
-import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
+import { CAMERA_LIMITS } from './roomCamera';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, ColliderShape, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomCamera, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, ROOM_CAMERA_MODES, CAMERA_SIDES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import { signSchema, windowLookSchema } from './look';
 import { fontRefSchema } from './profile';
@@ -374,6 +375,8 @@ export const actionSchema: z.ZodType<InteractionAction> = z.preprocess(migrateAc
   z.object({ type: z.literal('wait'), seconds: ex(finite(0.1, 120)), ...addressed }),
   z.object({ type: z.literal('setFog'), mode: z.enum(['off', 'linear', 'dense']), color: hexColor.nullable(), density: unitRange, near: ex(finite(0, 100)), fade, audience, ...addressed }),
   z.object({ type: z.literal('setLight'), brightness: unitRange, tint: hexColor, vignette: unitRange, fade, audience, ...addressed }),
+  // The room camera's schema comes further down this file.
+  z.object({ type: z.literal('setCamera'), camera: z.lazy(() => roomCameraSchema).nullable(), instant: z.boolean(), audience, ...addressed }),
   z.object({
     type: z.literal('setParticles'),
     kind: z.enum(PARTICLE_KINDS),
@@ -722,11 +725,30 @@ export const particlesSchema: z.ZodType<AmbienceParticles> = z.object({
   size: finite(0.2, 5).default(1),
 });
 
+export const roomCameraSchema: z.ZodType<RoomCamera> = z.object({
+  mode: z.enum(ROOM_CAMERA_MODES),
+  side: z.enum(CAMERA_SIDES).optional(),
+  tilt: finite(CAMERA_LIMITS.tilt.min, CAMERA_LIMITS.tilt.max).optional(),
+  turn: z.boolean().optional(),
+  zoom: z
+    .object({ min: finite(CAMERA_LIMITS.zoom.min, CAMERA_LIMITS.zoom.max), max: finite(CAMERA_LIMITS.zoom.min, CAMERA_LIMITS.zoom.max) })
+    .refine((z) => z.min <= z.max)
+    .optional(),
+  firstPerson: z.boolean().optional(),
+  yaw: finite(-180, 180).optional(),
+  pitch: finite(CAMERA_LIMITS.pitch.min, CAMERA_LIMITS.pitch.max).optional(),
+  distance: finite(CAMERA_LIMITS.distance.min, CAMERA_LIMITS.distance.max).optional(),
+  look: z.object({ x: finite(-200, 200), z: finite(-200, 200) }).optional(),
+  follow: z.boolean().optional(),
+  fov: finite(CAMERA_LIMITS.fov.min, CAMERA_LIMITS.fov.max).optional(),
+});
+
 export const ambienceSchema: z.ZodType<RoomAmbience> = z.object({
   fog: fogSchema.default(createFog),
   light: lightSchema.default(createLight),
   particles: particlesSchema.default(createParticles),
   shadeBan: z.object({ corners: z.boolean(), ssao: z.boolean() }).optional(),
+  camera: roomCameraSchema.optional(),
 });
 
 export const varDefSchema: z.ZodType<VarDef> = z.object({

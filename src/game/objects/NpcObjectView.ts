@@ -7,6 +7,7 @@ import { SpriteCharacterRenderer } from '../character/SpriteCharacterRenderer';
 import { resolveProfile } from '../../model/profiles';
 import { MOVEMENT } from '../../config/player';
 import type { EmoteId } from '../../types/character';
+import { billboardLean } from '../camera/billboardLean';
 
 /** A number in 0..1 from a text, the same on every screen. */
 function unit(key: string): number {
@@ -54,10 +55,17 @@ export class NpcObjectView extends ObjectView<NpcObject> {
     this.init();
   }
 
-  /** The top of its head in the world, this frame. */
+  /** Which way the camera was from it last frame (its picture turns that way). */
+  private yaw = 0;
+
+  /** The top of its head in the world, this frame; seen «сверху» the figure lies back, the head with it. */
   headPoint(target: THREE.Vector3): void {
     const root = this.figure.root.position;
-    target.set(this.group.position.x, root.y + this.figure.height, this.group.position.z);
+    const h = this.figure.height;
+    const o = this.object;
+    const lean = o.tilt.x || o.tilt.z ? 0 : billboardLean.value;
+    const back = Math.sin(lean) * h;
+    target.set(this.group.position.x - Math.sin(this.yaw) * back, root.y + Math.cos(lean) * h, this.group.position.z - Math.cos(this.yaw) * back);
   }
 
   protected anchor(): { x: number; y: number } {
@@ -110,8 +118,9 @@ export class NpcObjectView extends ObjectView<NpcObject> {
 
     camera.getWorldPosition(this.tmp);
     const yaw = Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z);
-    // The click box turns to the camera like the figure does.
-    this.pivot.rotation.set(0, yaw, 0);
+    this.yaw = yaw;
+    // The click box turns to the camera like the figure does (and leans back with it, seen «сверху»).
+    this.pivot.rotation.set(o.tilt.x || o.tilt.z ? 0 : -billboardLean.value, yaw, 0, 'YXZ');
     // Tipped over (lying, fallen) after facing the camera: the figure and its click box together.
     const rad = Math.PI / 180;
     if (o.tilt.x || o.tilt.z) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(o.tilt.x * rad, 0, o.tilt.z * rad, 'YXZ')));

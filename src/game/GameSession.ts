@@ -14,7 +14,9 @@ import { ADAPT_MARGIN, inShape, nearestInside, nearestPart, shapeOf } from '../m
 import type { NetworkSession } from '../network/RoomManager';
 import type { AssetStore } from '../storage/AssetStore';
 import { isEmoteId, type Activity, type CharacterData, type EmoteId } from '../types/character';
-import type { RoomDimensions, SubspaceObject, SurfaceId, WallId } from '../types/subspace';
+import type { CameraSide, RoomAmbience, RoomCamera, RoomCameraMode, RoomDimensions, SubspaceObject, SurfaceId, WallId } from '../types/subspace';
+import { CAMERA_LIMITS as ROOM_CAMERA_LIMITS, resolveRoomCamera, viewYawFor } from '../model/roomCamera';
+import { billboardLean } from './camera/billboardLean';
 import { WALL_IDS } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
 import { IsoCameraController } from './camera/IsoCameraController';
@@ -321,7 +323,7 @@ export class GameSession {
         this.bump();
         this.cameraCtl.zoomScale(scale);
       },
-      canPan: () => this.cameraCtl.mode === 'editor',
+      canPan: () => this.cameraCtl.canPan,
       onPan: (dx, dy) => {
         this.bump();
         this.cameraCtl.pan(dx, dy);
@@ -385,6 +387,7 @@ export class GameSession {
     };
     roomGraphicsIn();
     setRoomShadeBan(state.subspace.ambience.shadeBan);
+    this.applyRoomCamera(state.subspace.ambience, true);
     // The New Year event's snow: falling and lying in every subspace but the photo room (seasonSnow.ts).
     const seasonSnowIn = () => this.ambience.setSeasonSnow(snowsIn(client.room.get().handle, seasonStore.get().event), 2);
     seasonSnowIn();
@@ -511,6 +514,8 @@ export class GameSession {
           if (fx.playerId === client.selfId) this.stores.guestbookOpen.set(this.stores.guestbookOpen.get() + 1);
         } else if (fx.kind === 'npcEmote') {
           this.objects.playNpcEmote(fx.objectId, fx.emote);
+        } else if (fx.kind === 'camera') {
+          if (fx.playerId === null || fx.playerId === client.selfId) this.ruleCamera(fx.camera, fx.instant);
         } else if (fx.kind === 'pose' || fx.kind === 'emote' || fx.kind === 'freeze' || fx.kind === 'lookAt') {
           if (fx.playerId === client.selfId) this.ruleOnMatia(fx);
         } else if (fx.kind === 'portal') {
@@ -537,6 +542,7 @@ export class GameSession {
         this.ambience.setSkyColor(this.sky.color);
         this.ambience.setRoom(state.subspace.ambience, 0);
         setRoomShadeBan(state.subspace.ambience.shadeBan);
+        this.applyRoomCamera(state.subspace.ambience, false);
         this.refreshNpcNames();
       }),
       state.events.on('op', ({ op }) => {
@@ -559,6 +565,10 @@ export class GameSession {
         if (op.op === 'ambienceSet') {
           this.ambience.setRoom(op.ambience, op.fade);
           setRoomShadeBan(op.ambience.shadeBan);
+          // The room's camera changed (the editor, a rule for everyone): it's everyone's again, own ones too.
+          const camera = JSON.stringify(op.ambience.camera ?? null);
+          if (camera !== this.roomCameraSeen) this.ownCamera = undefined;
+          this.applyRoomCamera(op.ambience, !!op.cameraInstant);
         }
         if (op.op === 'objectCreate' || op.op === 'objectUpdate' || op.op === 'objectDelete') {
           this.roomView.setWindows(windowShapes(state.subspace.objects));
@@ -830,7 +840,10 @@ export class GameSession {
         // Key 5: the emote the player earned (any temperament); none earned, nothing.
         const emote = slotFiveEmote();
         if (emote) this.emote(emote);
-      } else if (this.keys.matches(code, 'zoomIn')) this.cameraCtl.zoom(-1);
+      } else if (this.keys.matches(code, 'rotateLeft')) this.cameraCtl.turnQuarter(1);
+      else if (this.keys.matches(code, 'rotateRight')) this.cameraCtl.turnQuarter(-1);
+      else if (this.keys.matches(code, 'toMatia')) this.cameraToMatia();
+      else if (this.keys.matches(code, 'zoomIn')) this.cameraCtl.zoom(-1);
       else if (this.keys.matches(code, 'zoomOut')) this.cameraCtl.zoom(1);
     }
   }
@@ -1115,7 +1128,7 @@ export class GameSession {
     const targets = this.photo ? [this.tmp.set(this.photo.target.x, 0, this.photo.target.z)] : inHead ? [] : [this.tmp.set(this.player.x, ground, this.player.z)];
     // The editor's focus counts too, but only through surfaces seen from behind (see OcclusionFader).
     const focus = !inHead && cam.mode === 'editor' ? cam.focus.clone().setY(0) : null;
-    this.fader.update(targets, this.avatar.height / 1.7, inHead, focus);
+    this.fader.update(targets, this.avatar.height / 1.7, inHead, focus, cam.isometric && !this.photo);
     this.roomView.update(dt);
     this.updateAmbience(dt);
     this.loopClock += dt;
@@ -1636,19 +1649,29 @@ export class GameSession {
     this.stores.anchors.set(key, ((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight, visible);
   }
 
+  /**
+   * The point `h` above a figure's feet, for its name and speech: straight up, or seen «сверху» leaning
+   * back with the picture (billboardLean), so the name stays over the head.
+   */
+  private overHead(x: number, y: number, z: number, h: number): THREE.Vector3 {
+    const lean = billboardLean.value;
+    const yaw = this.cameraCtl.viewYaw;
+    const back = Math.sin(lean) * h;
+    return new THREE.Vector3(x - Math.sin(yaw) * back, y + Math.cos(lean) * h, z - Math.cos(yaw) * back);
+  }
   private updateAnchors(): void {
     for (const id of this.stores.tracked) {
       if (this.objects.centerOf(id, this.tmp)) this.project(this.tmp, `obj:${id}`);
       else this.stores.anchors.set(`obj:${id}`, 0, 0, false);
     }
     const selfId = this.session.client.selfId;
-    this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.labelHeight + LABEL_LIFT, this.player.z), `player:${selfId}`);
+    this.project(this.overHead(this.player.x, this.player.y, this.player.z, this.avatar.labelHeight + LABEL_LIFT), `player:${selfId}`);
     // Your own name and speech bubble would hang right in front of your eyes.
     const selfHidden = !this.avatar.root.visible;
     if (selfHidden) this.stores.anchors.set(`player:${selfId}`, 0, 0, false);
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer.root.position;
-      this.project(new THREE.Vector3(r.x, r.y + a.renderer.labelHeight + LABEL_LIFT, r.z), `player:${a.info.id}`);
+      this.project(this.overHead(r.x, r.y, r.z, a.renderer.labelHeight + LABEL_LIFT), `player:${a.info.id}`);
     }
     for (const n of this.stores.npcNames.get()) {
       if (this.objects.npcHead(n.id, this.tmp)) this.project(this.tmp.setY(this.tmp.y + LABEL_LIFT), `npc:${n.id}`);
@@ -1660,12 +1683,12 @@ export class GameSession {
         const id = b.anchor.slice('chat:'.length);
         if (id === selfId) {
           if (selfHidden) this.stores.anchors.set(b.anchor, 0, 0, false);
-          else this.project(new THREE.Vector3(this.player.x, this.player.y + this.avatar.labelHeight + CHAT_LIFT, this.player.z), b.anchor);
+          else this.project(this.overHead(this.player.x, this.player.y, this.player.z, this.avatar.labelHeight + CHAT_LIFT), b.anchor);
         }
         const a = this.remotes.avatars.get(id);
         if (a) {
           const r = a.renderer.root.position;
-          this.project(new THREE.Vector3(r.x, r.y + a.renderer.labelHeight + CHAT_LIFT, r.z), b.anchor);
+          this.project(this.overHead(r.x, r.y, r.z, a.renderer.labelHeight + CHAT_LIFT), b.anchor);
         }
         continue;
       }
@@ -1867,8 +1890,13 @@ export class GameSession {
     c.position.copy(p.pos);
     c.up.set(0, 1, 0);
     c.lookAt(p.target);
-    if (Math.abs(c.fov - p.fov) > 1e-3) {
+    // The photo's own lens, whatever the room's camera: a flat view's far-off near plane would cut the
+    // whole room away, and its figures lying back («сверху») stand up again.
+    billboardLean.value = 0;
+    if (Math.abs(c.fov - p.fov) > 1e-3 || c.near !== CAMERA.near || c.far !== this.cameraCtl.baseFar) {
       c.fov = p.fov;
+      c.near = CAMERA.near;
+      c.far = this.cameraCtl.baseFar;
       c.updateProjectionMatrix();
     }
   }
@@ -2149,11 +2177,76 @@ export class GameSession {
     this.cameraCtl.editorReach = Math.min(CAMERA.editorMaxDistance, size * CAMERA.editorReachPerMetre);
     // From that far the room's far corners must still be drawn: the far plane grows with the room
     // (never below the usual, so the usual room's depth stays as precise as it was).
-    const far = Math.max(CAMERA.far, this.cameraCtl.editorReach + size + 20);
-    if (this.engine.camera.far !== far) {
-      this.engine.camera.far = far;
-      this.engine.camera.updateProjectionMatrix();
-    }
+    // The camera controller applies it (an isometric view pushes it further still).
+    this.cameraCtl.baseFar = Math.max(CAMERA.far, this.cameraCtl.editorReach + size + 20);
+    this.cameraCtl.roomCenter = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 };
+  }
+
+  /** The room's «Камера» (none down in Lowerspace: the game's own there). */
+  private applyRoomCamera(ambience: RoomAmbience, instant: boolean): void {
+    // A rule's «Сменить камеру» for this player alone goes over the room's until they leave.
+    this.roomCameraSeen = JSON.stringify(ambience.camera ?? null);
+    const own = this.ownCamera !== undefined ? this.ownCamera : ambience.camera;
+    const camera = resolveRoomCamera(this.lower ? undefined : own);
+    this.cameraCtl.setRoomCamera(camera, instant);
+    this.stores.freeCamera.set(camera.mode === 'free');
+  }
+
+  /** This player's own camera from a rule (undefined: none, the room's). */
+  private ownCamera: RoomCamera | undefined = undefined;
+  /** The room's own camera last applied, to tell when an op changes it (and not only the fog). */
+  private roomCameraSeen = 'null';
+
+  /** A rule's «Сменить камеру» for this player (or everyone here): over the room's, or back to it (null). */
+  private ruleCamera(camera: RoomCamera | null, instant: boolean): void {
+    this.ownCamera = camera ?? undefined;
+    this.applyRoomCamera(this.session.client.state.subspace.ambience, instant);
+  }
+
+  /** Free camera: «К Матии» (the button or its key) brings the view back over her. */
+  cameraToMatia(): void {
+    this.cameraCtl.toMatia(this.player.x, this.player.y, this.player.z);
+    this.bump();
+  }
+
+  /**
+   * Editor «Взять с вида»: the editor's view as a fixed camera — its angles, and the point it looks at
+   * where its middle ray meets the height the camera aims at (so playing shows just this view).
+   */
+  cameraViewNow(): { yaw: number; pitch: number; distance: number; look: { x: number; z: number } } {
+    const c = this.engine.camera;
+    const dir = c.getWorldDirection(new THREE.Vector3());
+    const aim = CAMERA.focusHeight;
+    let t = dir.y < -0.02 ? (aim - c.position.y) / dir.y : this.cameraCtl.focus.distanceTo(c.position);
+    t = Math.min(Math.max(t, ROOM_CAMERA_LIMITS.distance.min), ROOM_CAMERA_LIMITS.distance.max);
+    const at = c.position.clone().addScaledVector(dir, t);
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    const deg = (v: number) => Math.round((v * 180) / Math.PI);
+    return {
+      yaw: deg(Math.atan2(c.position.x - at.x, c.position.z - at.z)),
+      pitch: Math.min(ROOM_CAMERA_LIMITS.pitch.max, Math.max(ROOM_CAMERA_LIMITS.pitch.min, deg(Math.asin(Math.max(-1, Math.min(1, -dir.y)))))),
+      distance: r1(t),
+      look: { x: r1(at.x), z: r1(at.z) },
+    };
+  }
+
+  /**
+   * Editor «Посмотреть»: the editor's camera shows `camera` (the room's being edited, or a rule step's)
+   * and follows it as the fields change; null goes back.
+   */
+  previewCamera(camera: RoomCamera | null): void {
+    this.cameraCtl.setPreview(camera ? resolveRoomCamera(camera) : null);
+    this.bump();
+  }
+
+  get roomCameraPreview(): boolean {
+    return this.cameraCtl.preview;
+  }
+
+  /** Editor: «Камера → Сторона» turns the editor's camera to look the way the flat view will. */
+  showCameraSide(side: CameraSide, mode: RoomCameraMode = 'iso'): void {
+    this.cameraCtl.faceYaw(viewYawFor(mode, side));
+    this.bump();
   }
 
   /** A sensible spot for a new object: in front of the Матия, or on the wall facing the camera. */
@@ -2337,6 +2430,7 @@ export class GameSession {
   }
 
   dispose(): void {
+    billboardLean.value = 0;
     for (const r of [...this.photoFigures]) this.removePhotoFigure(r);
     if (this.glitch.on) this.endGlitch();
     for (const u of this.unsubs) u();

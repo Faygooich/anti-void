@@ -16,7 +16,7 @@ export const SIMPLE_ACTIONS: readonly ActionType[] = [
   // the Матия
   'moveMatia', 'sitOn', 'matiaEmote', 'freezePlayer', 'lookAt', 'giveItem', 'takeItem',
   // the screen and the air of the room
-  'flash', 'lightning', 'shake', 'showImage', 'setFog', 'setLight', 'setParticles', 'resetAmbience',
+  'flash', 'lightning', 'shake', 'showImage', 'setFog', 'setLight', 'setParticles', 'resetAmbience', 'setCamera',
   // elsewhere
   'goToSubspace', 'openGuestbook',
   // a pause between steps

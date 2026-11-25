@@ -50,6 +50,7 @@ import { TouchControls } from './game/TouchControls';
 import { WorldLabels } from './game/WorldLabels';
 import { SignalMap, signalMapOn } from '../../editor/object/SignalMap';
 import { TokenHints } from '../../editor/object/TokenHints';
+import { editorMode } from '../../editor/object/editorMode';
 import { VarsGuideDialog } from '../../editor/object/VarsGuide';
 import { RoomHandleCard, RoomHandleChip } from './RoomCode';
 import { Icon } from '../icons';
@@ -219,6 +220,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const contrast = useStore(chatContrast);
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
+  const freeCamera = useStore(game.stores.freeCamera);
   const pointerLocked = useStore(game.stores.pointerLocked);
   const adminModes = [...useStore(game.stores.adminModes), ...(useStore(game.session.client.hidden) ? (['hide'] as const) : [])];
   const [firstPersonHint, setFirstPersonHint] = useState(false);
@@ -292,7 +294,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const openEditor = (start: 'choose' | 'list') => {
     setMenu(false);
     setMusicOpen(false);
-    setEditorStart(start);
+    // The full editor opens on its list, even an empty one; only the simple one starts by choosing a kind.
+    setEditorStart(editorMode.get() === 'full' ? 'list' : start);
     game.enterEditor();
   };
 
@@ -520,6 +523,12 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
         {!editor.active && !musicOpen && (
           <div className="hud-br float-in">
+            {freeCamera && !firstPerson && (
+              <Button variant="ghost" className="to-matia" onClick={() => game.cameraToMatia()} title={t('key_toMatia')}>
+                {!touch && keyOf('toMatia') !== '-' && <span className="kbd">{keyOf('toMatia')}</span>} {t('cameraToMatia')}
+                <PencilLoop />
+              </Button>
+            )}
             {emoteControl}
             <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
               {music.playing && <Icon name="note" />}

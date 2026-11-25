@@ -52,6 +52,10 @@ export type FieldSpec<T> = {
   | { kind: 'windowLook' }
   /** One of the room's indicators ("Показать индикатор" steps, by their id), or all of them ("*"). */
   | { kind: 'hudPick' }
+  /** A room camera, as «Атмосфера → Камера» sets it, or null: the room's own. */
+  | { kind: 'camera' }
+  /** A switch shown as «Плавно | Сразу» (true = at once). */
+  | { kind: 'cut' }
 );
 
 export const TOGGLE_OPTIONS = [

@@ -310,12 +310,12 @@ export function Toggle(props: { label: ReactNode; checked: boolean; onChange(v: 
 }
 
 /** A choice of a few or many: the drawn field and paper list of «Мои сабспейсы» (see Dropdown), not the browser's own <select>. */
-export function Select<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void; help?: HelpRef }) {
+export function Select<T extends string>(props: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange(v: T): void; help?: HelpRef; className?: string }) {
   const id = useId();
   return (
     <label className="field" htmlFor={id}>
       <Label text={props.label} help={props.help} />
-      <Dropdown<T> id={id} aria-label={props.help ? props.label : undefined} value={props.value} options={props.options} onChange={props.onChange} />
+      <Dropdown<T> id={id} aria-label={props.help ? props.label : undefined} value={props.value} options={props.options} onChange={props.onChange} className={props.className} />
     </label>
   );
 }

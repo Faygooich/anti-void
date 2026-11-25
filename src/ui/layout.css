@@ -301,6 +301,16 @@
 .hud-br {
   z-index: 3;
 }
+/* On a narrow screen the bottom row has no room for a free camera's «К Матии»: it stands over the row, at the right. */
+@media (max-width: 560px) {
+  .hud-br .to-matia,
+  .sketchy .hud-br .btn-ghost.to-matia {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    white-space: nowrap;
+  }
+}
 /* On a narrow screen «Эмоции» is the leftmost button: its menu opens to the right of it, on screen. */
 @media (max-width: 560px) {
   .menu-pop-start {
@@ -790,7 +800,10 @@
   width: 100%;
 }
 .editor-tabs-row .segmented > button {
-  flex: 1;
+  flex: 1 1 auto;
+  /* Four room tabs («Вид | Атмосфера | Камера | Планировка») fit the panel: narrower sides, never wider than it. */
+  min-width: 0;
+  padding-inline: 6px;
 }
 /* «Комната» → «Размер»: the 12 × 12 grid of cells, drawn with the pen; the room's cells are ink. */
 .room-size-head {
@@ -2605,6 +2618,10 @@ textarea.input.input-compact.ach-desc {
   flex: none;
   transform: rotate(90deg);
   transition: transform var(--dur-soft) var(--ease-soft);
+}
+/* A list drawn like the template's plates (the room's «Камера → Вид»): the pen's line, not a box. */
+.dd-sketch {
+  border-radius: 999px;
 }
 .dd-btn[aria-expanded='true'] .dd-chev {
   transform: rotate(-90deg);

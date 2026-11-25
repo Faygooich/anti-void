@@ -9,6 +9,7 @@ import { withAmbience } from '../ambience/lightingChunk';
 import { LampShadow } from '../ambience/lampShadow';
 import { castRealShadow, setShadowBias } from '../ambience/realShadows';
 import { graphicsPref } from '../graphics';
+import { billboardLean } from '../camera/billboardLean';
 import type { SpriteTexture, TextureCache } from '../rendering/TextureCache';
 import type { HeldItem } from '../../types/interaction';
 import { createSpriteGeometry, createSpriteMaterial, setAnchor, setFrameUV, setUvRect, sheetSize } from '../rendering/sprite';
@@ -845,8 +846,12 @@ export class SpriteCharacterRenderer {
     }
     const b = this.billboard;
     b.matrixAutoUpdate = false;
-    // Ry(yaw) · (z → (0, s, c)) · scale(flip, 1, 1)
-    b.matrix.makeRotationY(yaw).multiply(FACE_M.set(flip, 0, 0, 0, 0, 1, s, 0, 0, 0, c, 0, 0, 0, 0, 1));
+    // Seen «сверху» the picture lies back to face the camera too (round her feet): y → (0, cos, -sin).
+    const lean = this.scaleGroup.quaternion.w > 0.99999 ? billboardLean.value : 0;
+    const lc = Math.cos(lean);
+    const ls = Math.sin(lean);
+    // Ry(yaw) · (y → (0, lc, -ls), z → (0, s, c)) · scale(flip, 1, 1)
+    b.matrix.makeRotationY(yaw).multiply(FACE_M.set(flip, 0, 0, 0, 0, lc, s, 0, 0, -ls, c, 0, 0, 0, 0, 1));
     b.matrixWorldNeedsUpdate = true;
   }
 

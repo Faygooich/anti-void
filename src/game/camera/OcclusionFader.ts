@@ -50,9 +50,16 @@ export class OcclusionFader {
    * outside, the ceiling from above) — a wall turned to the camera with its room side is what the
    * editor is looking at, never in the way.
    */
-  update(targets: readonly THREE.Vector3[], heightScale: number, inHead = false, focus: THREE.Vector3 | null = null): void {
+  update(targets: readonly THREE.Vector3[], heightScale: number, inHead = false, focus: THREE.Vector3 | null = null, isometric = false): void {
     const { mode, opacity } = wallFade.get();
-    const faded = inHead ? new Set<string>() : mode === 'blocking' ? this.blocking(targets, heightScale, focus) : this.chosen(mode);
+    let faded: Set<string>;
+    if (inHead) faded = new Set<string>();
+    else if (isometric && (mode === 'blocking' || mode === 'front1')) {
+      // An isometric room shows the near walls from far off, over the floor beside them: the walls facing
+      // the camera always step aside (as in isometric games), and whatever else hides the Матия too.
+      faded = this.chosen('front');
+      for (const k of this.blocking(targets, heightScale, focus)) faded.add(k);
+    } else faded = mode === 'blocking' ? this.blocking(targets, heightScale, focus) : this.chosen(mode);
     for (const s of this.room.surfaces.values()) s.opacity.target = faded.has(s.key) ? opacity : 1;
   }
 

@@ -7,6 +7,7 @@ import { nearestInside } from '../model/roomShape';
 import type { AmbienceFog, AmbienceLight, AmbienceParticles } from '../types/subspace';
 import { PARTICLE_KINDS } from '../types/subspace';
 import { createGlow } from '../model/ambience';
+import { withCamera } from '../model/roomCamera';
 import { normalizeHandle } from '../model/handle';
 import { LIMITS } from '../model/schemas';
 import { applyVarOp, fillText, fromStack, hasAchievement, heldBy, itemStack, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
@@ -683,6 +684,25 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     execute: (a, ctx) =>
       setAmbience(ctx, a.audience, { particles: { kind: a.kind, density: a.density, color: a.color, speed: a.speed, wind: a.wind, texture: a.texture, size: a.size } }, a.fade),
   },
+  setCamera: {
+    type: 'setCamera',
+    label: 'action_setCamera',
+    create: () => ({ type: 'setCamera', camera: { mode: 'iso' }, instant: false, audience: 'all' }),
+    fields: [{ key: 'camera', label: 'field_cameraView', kind: 'camera' }, { key: 'instant', label: 'field_cameraCut', kind: 'cut' }, audienceField],
+    execute: (a, ctx) => {
+      if (a.audience === 'self') {
+        if (ctx.player.id) ctx.fx.push({ kind: 'camera', playerId: ctx.player.id, camera: a.camera, instant: a.instant });
+        return;
+      }
+      // Everyone: a new camera is the room's own from now on; «камера комнаты» takes everyone's own ones off.
+      if (!a.camera) {
+        ctx.fx.push({ kind: 'camera', playerId: null, camera: null, instant: a.instant });
+        return;
+      }
+      ctx.ambience = withCamera(ctx.ambience, a.camera);
+      if (a.instant) ctx.cameraInstant = true;
+    },
+  },
   resetAmbience: {
     type: 'resetAmbience',
     label: 'action_resetAmbience',
@@ -961,6 +981,7 @@ export const ACTION_SECTION: Record<ActionType, ActionSection> = {
   setLight: 'ambience',
   setParticles: 'ambience',
   resetAmbience: 'ambience',
+  setCamera: 'ambience',
   showImage: 'screen',
   flash: 'screen',
   lightning: 'screen',
@@ -1021,6 +1042,7 @@ export const ACTION_ADDRESSING: Record<ActionType, 'object' | 'matia' | 'none'> 
   setFog: 'none',
   setLight: 'none',
   setParticles: 'none',
+  setCamera: 'none',
   flash: 'none',
   lightning: 'none',
   shake: 'none',

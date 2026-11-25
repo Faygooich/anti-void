@@ -204,6 +204,9 @@ export function actionPhrase(a: InteractionAction, w: SentenceWords): string {
         return t(a.mode === 'room' ? 's_spawnRoom' : a.mode === 'player' ? 's_spawnPlayer' : 's_spawnReset');
       case 'giveAchievement':
         return t('s_giveAchievement', { name: w.achievementName?.(a.achievement) ?? '?' });
+      case 'setCamera':
+        // The list says «Изометрия»; inside a sentence it is «изометрия».
+        return a.camera ? t('s_setCamera', { mode: t(`camera_${a.camera.mode}`).toLocaleLowerCase() }) : t('s_cameraBack');
       default:
         return t(`s_${a.type}` as MessageKey);
     }

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import type { AssetId } from '../types/assets';
 import type { HudMode, ToggleMode, VarDef, VarValue } from '../types/interaction';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmbience, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject, Achievement } from '../types/subspace';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, LogicSleep, RoomAmbience, RoomCamera, RoomDimensions, RoomSurfaces, SubspaceMusic, SubspaceObject, Achievement } from '../types/subspace';
 import type { SpawnPoint } from '../types/subspace';
-import { ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, roomDimensionsSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
+import { roomCameraSchema, ambienceSchema, fogSchema, LIMITS, lightSchema, musicSchema, objectSchema, particlesSchema, roomSurfacesSchema, roomDimensionsSchema, logicSleepSchema, varDefSchema, achievementSchema, varValueSchema, vec2 } from '../model/schemas';
 import { HANDLE_RE } from '../model/handle';
 import { windowLookSchema, type WindowLook } from '../model/look';
 import { fontRefSchema } from '../model/profile';
@@ -36,7 +36,8 @@ export type WorldOp =
   /** Where Матии appear when they come in: x, y = world x, z. */
   | { op: 'spawnSet'; spawn: SpawnPoint }
   /** `fade`: seconds the change takes on screen for those in the room (0 = at once). */
-  | { op: 'ambienceSet'; ambience: RoomAmbience; fade: number };
+  /** `cameraInstant`: a rule's «Сменить камеру → Сразу»: the camera cuts, no glide. */
+  | { op: 'ambienceSet'; ambience: RoomAmbience; fade: number; cameraInstant?: true };
 
 /** Longest ambience transition, seconds. */
 export const MAX_FADE = 60;
@@ -60,7 +61,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('musicSet'), music: musicSchema }),
   z.object({ op: z.literal('surfacesSet'), surfaces: roomSurfacesSchema }),
   z.object({ op: z.literal('spawnSet'), spawn: vec2 }),
-  z.object({ op: z.literal('ambienceSet'), ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE) }),
+  z.object({ op: z.literal('ambienceSet'), ambience: ambienceSchema, fade: z.number().min(0).max(MAX_FADE), cameraInstant: z.literal(true).optional() }),
 ]);
 
 /**
@@ -100,7 +101,12 @@ export type Fx =
   | { kind: 'emote'; playerId: string; emote: string; activity: 'build' | 'write' | 'read' | 'type' | null; seconds: number }
   | { kind: 'freeze'; playerId: string; seconds: number }
   /** This player's camera turns towards the point. */
-  | { kind: 'lookAt'; playerId: string; x: number; y: number; z: number };
+  | { kind: 'lookAt'; playerId: string; x: number; y: number; z: number }
+  /**
+   * A rule's «Сменить камеру» for this player only (`playerId` null: everyone here): `camera` over the
+   * room's until they leave or the next change; null = back to the room's own. `instant`: cut, no glide.
+   */
+  | { kind: 'camera'; playerId: string | null; camera: RoomCamera | null; instant: boolean };
 
 const assetIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -154,6 +160,7 @@ export const fxSchema: z.ZodType<Fx> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('emote'), playerId: pid, emote: z.string().max(40), activity: z.enum(['build', 'write', 'read', 'type']).nullable(), seconds: z.number().min(0).max(600) }),
   z.object({ kind: z.literal('freeze'), playerId: pid, seconds: z.number().min(0).max(60) }),
   z.object({ kind: z.literal('lookAt'), playerId: pid, x: z.number().min(-200).max(200), y: z.number().min(-200).max(200), z: z.number().min(-200).max(200) }),
+  z.object({ kind: z.literal('camera'), playerId: pid.nullable(), camera: roomCameraSchema.nullable(), instant: z.boolean() }),
 ]);
 
 /** Whom an effect is for: one player, or everyone in the room (null). */

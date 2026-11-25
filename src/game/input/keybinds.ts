@@ -22,6 +22,7 @@ export const KEY_ACTIONS = [
   'rotateRight',
   'zoomIn',
   'zoomOut',
+  'toMatia',
   'chat',
   'playerList',
   'hideUi',
@@ -59,6 +60,8 @@ export const DEFAULT_BINDS: KeyBinds = {
   rotateRight: ['KeyC', null],
   zoomIn: ['Equal', 'NumpadAdd'],
   zoomOut: ['Minus', 'NumpadSubtract'],
+  // A room's free camera: back to the Матия.
+  toMatia: ['KeyF', null],
   chat: ['Slash', 'NumpadDivide'],
   playerList: ['Tab', null],
   hideUi: ['F1', null],

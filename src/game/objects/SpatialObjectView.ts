@@ -6,6 +6,7 @@ import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
 import { LAYER_GAP, ObjectView, STACK_GAP } from './ObjectView';
 import { pathAt } from '../../model/path';
+import { billboardLean } from '../camera/billboardLean';
 
 /** How far below its spot a new object starts before floating up. */
 const RISE_DISTANCE = 0.25;
@@ -118,7 +119,8 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
         this.pivot.quaternion.copy(camera.quaternion);
       } else {
         camera.getWorldPosition(this.tmp);
-        this.pivot.rotation.set(0, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0);
+        // Leaning back to the camera seen «сверху» (billboardLean), round the foot.
+        this.pivot.rotation.set(-billboardLean.value, Math.atan2(this.tmp.x - this.group.position.x, this.tmp.z - this.group.position.z), 0, 'YXZ');
       }
       // Turned to the camera first, then tipped the same way: a tree falling, a thing lying down.
       if (this.shown.tx || this.shown.tz) this.pivot.quaternion.multiply(this.tip.setFromEuler(this.tipEuler.set(this.shown.tx * rad, 0, this.shown.tz * rad, 'YXZ')));

@@ -83,6 +83,8 @@ export interface ActionContext extends ConditionContext {
   ambience: RoomAmbience;
   /** The longest glide asked for by the actions that changed the ambience, seconds. */
   ambienceFade: number;
+  /** A «Сменить камеру» for everyone asked to cut to the new camera at once, not glide. */
+  cameraInstant?: boolean;
   /** Working copy of the room's spawn point (null: this run can't move it); a change becomes one `spawnSet` op. */
   spawn: SpawnPoint | null;
   /** Players' own spawn points set this run, by player id (null = dropped). */

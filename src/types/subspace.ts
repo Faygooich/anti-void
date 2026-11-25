@@ -459,6 +459,47 @@ export interface RoomShadeBan {
   ssao: boolean;
 }
 
+/**
+ * How players look at the room: «обычная» is the game's own orbit camera; the others are set by the
+ * room's author (true isometry, a fixed view, a free camera, side-on like 2D, from above like a map).
+ */
+export const ROOM_CAMERA_MODES = ['normal', 'iso', 'fixed', 'free', 'side', 'top'] as const;
+export type RoomCameraMode = (typeof ROOM_CAMERA_MODES)[number];
+
+/** Which way an isometric view looks: towards the far (north) wall, the right (east) one and so on. */
+export const CAMERA_SIDES = ['north', 'east', 'south', 'west'] as const;
+export type CameraSide = (typeof CAMERA_SIDES)[number];
+
+/**
+ * The room's camera («Атмосфера → Камера»). The editor always keeps its own free camera. Fields a
+ * mode doesn't use are left out; absent ones take `resolveRoomCamera`'s defaults.
+ */
+export interface RoomCamera {
+  mode: RoomCameraMode;
+  /** Isometry: which way it looks when one comes in. */
+  side?: CameraSide;
+  /** Isometry: degrees above the floor, 15..60 (30 is the pixel-art 2:1). */
+  tilt?: number;
+  /** Isometry: players may turn it by 90°. */
+  turn?: boolean;
+  /** How near and how far players may zoom, in times of the usual view (×1), 0.4..2. Equal: locked. */
+  zoom?: { min: number; max: number };
+  /** Zooming in past the nearest steps into the Матия's eyes. */
+  firstPerson?: boolean;
+  /** Fixed: which way it looks round, degrees (0 looks towards the far wall from the near side). */
+  yaw?: number;
+  /** Fixed: degrees above level it looks down from, -30..89. */
+  pitch?: number;
+  /** Fixed: metres from the camera to what it looks at. */
+  distance?: number;
+  /** Fixed: the point on the floor it looks at when it doesn't follow (x, z). */
+  look?: { x: number; z: number };
+  /** Fixed: it goes along after the Матия (looking at her from the same angle), or stands still. */
+  follow?: boolean;
+  /** Fixed: how wide the view is, degrees (the game's own is 30). */
+  fov?: number;
+}
+
 /** The air of the room: fog, how light it is, what floats in it. */
 export interface RoomAmbience {
   fog: AmbienceFog;
@@ -466,6 +507,8 @@ export interface RoomAmbience {
   particles: AmbienceParticles;
   /** What the player may not turn on in «Настройки графики» here. Absent in older rooms: nothing. */
   shadeBan?: RoomShadeBan;
+  /** How players look at the room. Absent (older rooms, or «обычная»): the game's own camera. */
+  camera?: RoomCamera;
 }
 
 export interface SubspaceData {

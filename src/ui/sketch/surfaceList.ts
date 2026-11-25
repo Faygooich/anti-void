@@ -44,4 +44,5 @@ export const SURFACES = [
   '.bplate-stretch-grip',
   '.toggle .track',
   '.toggle .knob',
+  '.dd-sketch',
 ].join(',');

@@ -43,7 +43,7 @@ function shown<T extends object>(spec: FieldSpec<T>, value: T): boolean {
 
 /** Fields that need the whole width of a step; the rest sit two to a row. */
 function wide<T extends object>(spec: FieldSpec<T>): boolean {
-  return (spec.kind === 'text' && !!spec.multiline) || ['menuButtons', 'route', 'varValue', 'asset', 'varRef', 'objectRef', 'color'].includes(spec.kind);
+  return (spec.kind === 'text' && !!spec.multiline) || ['menuButtons', 'route', 'varValue', 'asset', 'varRef', 'objectRef', 'color', 'camera'].includes(spec.kind);
 }
 
 

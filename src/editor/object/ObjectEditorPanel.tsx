@@ -27,7 +27,7 @@ import { DeleteConfirm, askDelete } from './DeleteConfirm';
 import { EditorColorsMenu } from './EditorColorsMenu';
 import { computeAutoRects, isAnimatedGif } from './hitboxCompute';
 import { LAMP_SPRITE, lampSprite } from './lampSprite';
-import { RoomAmbienceForm } from './RoomAmbienceForm';
+import { RoomAmbienceForm, RoomCameraForm } from './RoomAmbienceForm';
 import { RoomSurfacesForm } from './RoomSurfacesForm';
 import { RoomSizePanel } from './RoomSizePanel';
 import { LogicWindow, logicWindowOpen, openLogic } from './LogicWindow';
@@ -114,7 +114,7 @@ const kindIcon = (kind: SubspaceObject['kind']) => (kind === 'wall' ? 'kindWall'
 const TAB_LABEL: Record<ObjectTab, MessageKey> = { look: 'tabLook', place: 'tabPlace', behavior: 'tabBehavior', more: 'tabMore', npc: 'tabNpc' };
 
 /** «Комната»'s own tabs: how it looks (spawn, surfaces), its atmosphere, its size and floor plan. */
-type RoomTab = 'look' | 'air' | 'size';
+type RoomTab = 'look' | 'air' | 'camera' | 'size';
 /** The one last open, kept while the page lives (the editor opens again where it was left). */
 let lastRoomTab: RoomTab = 'look';
 
@@ -677,6 +677,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                   options={[
                     { value: 'look', label: t('roomTabLook') },
                     { value: 'air', label: t('roomTabAir') },
+                    { value: 'camera', label: t('roomTabCamera') },
                     { value: 'size', label: t('roomTabSize') },
                   ]}
                 />
@@ -690,6 +691,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                   </>
                 )}
                 {roomTab === 'air' && <RoomAmbienceForm game={game} assets={props.assets} />}
+                {roomTab === 'camera' && <RoomCameraForm game={game} />}
                 {roomTab === 'size' && <RoomSizePanel game={game} />}
               </div>
             </>

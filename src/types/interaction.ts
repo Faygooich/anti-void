@@ -1,6 +1,6 @@
 import type { WindowLook } from '../model/look';
 import type { AssetId } from './assets';
-import type { FogMode, ParticleKind } from './subspace';
+import type { FogMode, ParticleKind, RoomCamera } from './subspace';
 
 /** Values stored in local (per object) and subspace-wide variables. */
 export type VarValue = number | boolean | string;
@@ -247,6 +247,11 @@ type ActionBody =
     }
   /** Takes a personal fog, light and particles off whoever set it off: back to the room's own. */
   | { type: 'resetAmbience'; fade: number }
+  /**
+   * «Сменить камеру»: everyone's camera (the room's own, for good) or only whoever set it off (until
+   * they leave). `camera` null = back to the room's camera. `instant`: cut instead of gliding.
+   */
+  | { type: 'setCamera'; camera: RoomCamera | null; instant: boolean; audience: Audience }
   /** Turns the object's own light on or off; `color` null keeps its colour. */
   | { type: 'setGlow'; mode: ToggleMode; color: string | null; audience: Audience }
   | { type: 'flash'; color: string; seconds: number; strength: number; audience: Audience }

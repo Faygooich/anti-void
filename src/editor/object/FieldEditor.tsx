@@ -24,6 +24,9 @@ import { evalNumber } from '../../utils/mathExpr';
 import { FontList } from '../../ui/looks/LookControls';
 import { FONT_GROUPS, fontStack, useFonts } from '../../ui/profile/fonts';
 import { useLookEditing } from '../useLookEditing';
+import type { RoomCamera } from '../../types/subspace';
+// A cycle (it takes ColorField from here), fine: each only renders the other.
+import { CameraEditor } from './RoomAmbienceForm';
 
 type VarKind = 'number' | 'text' | 'bool';
 
@@ -236,7 +239,29 @@ export function FieldEditor<T extends object>(props: { spec: FieldSpec<T>; value
       return <WindowLookField label={label} value={current as WindowLook | undefined} step={value as { title?: string; text?: string; buttons?: MenuButton[] }} onChange={set} />;
     case 'hudPick':
       return <HudPickField label={label} value={String(current ?? '*')} onChange={set} />;
+    case 'camera':
+      return <CameraFieldIn label={label} value={(current as RoomCamera | null | undefined) ?? null} onChange={set} />;
+    case 'cut':
+      return (
+        <div className="field">
+          <span>{label}</span>
+          <Segmented<'glide' | 'cut'>
+            value={current ? 'cut' : 'glide'}
+            onChange={(v) => set(v === 'cut')}
+            options={[
+              { value: 'glide', label: t('cameraGlide') },
+              { value: 'cut', label: t('cameraCutNow') },
+            ]}
+          />
+        </div>
+      );
   }
+}
+
+/** «Сменить камеру»'s camera: the same fields as «Атмосфера → Камера», «камера комнаты» first. */
+function CameraFieldIn(props: { label: string; value: RoomCamera | null; onChange(camera: RoomCamera | null): void }) {
+  const game = useContext(EditorGameContext);
+  return game ? <CameraEditor game={game} camera={props.value} roomOption label={props.label} onChange={props.onChange} /> : null;
 }
 
 /** One of the room's indicators, by its words and object («Кофе» - Стойка), or all of them. */
