@@ -1,6 +1,6 @@
 import { seasonArt } from '../../ui/season/seasonArt';
 import { svgUrl } from '../../ui/season/pencil';
-import { GIFT_PART_NAMES, GIFT_PARTS, PX_PER_UNIT, type GiftPartName } from './giftParts';
+import { BOW_AT, EYES_MID_Y, GIFT_PART_NAMES, GIFT_PARTS, LID_OPEN, PX_PER_UNIT, type GiftPartName } from './giftParts';
 import { giftPartSvg, giftStickerSvg, type ColorwayId } from './giftPencil';
 import { BACK_ROW_SCALE, BOX_H, GiftRig, type LegGeo } from './giftRig';
 import { segLength } from './giftParts';
@@ -11,7 +11,8 @@ import { segLength } from './giftParts';
  * the gift shows up: the home screen draws straight onto its canvas, the room onto a billboard's.
  */
 
-export type GiftArt = Map<GiftPartName, HTMLImageElement>;
+/** Every part's picture; `own` = the parts that are the author's drawings. */
+export type GiftArt = Map<GiftPartName, HTMLImageElement> & { own?: Set<GiftPartName> };
 
 const cache = new Map<string, GiftArt>();
 
@@ -45,7 +46,8 @@ export function giftStickerUrl(colorway: ColorwayId = 'gift1'): string {
 export function giftArt(colorway: ColorwayId = 'gift1'): GiftArt {
   let art = cache.get(colorway);
   if (art) return art;
-  art = new Map();
+  art = new Map() as GiftArt;
+  art.own = new Set(GIFT_PART_NAMES.filter((n) => !!ownArt(n, colorway)));
   for (const name of GIFT_PART_NAMES) {
     const img = new Image();
     img.decoding = 'async';
@@ -80,7 +82,7 @@ function part(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName, s
   ctx.restore();
 }
 
-function legSeg(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName, from: { x: number; y: number }, to: { x: number; y: number }, rowScale: number, upward: boolean): void {
+function legSeg(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName, from: { x: number; y: number }, to: { x: number; y: number }, rowScale: number, upward: boolean, mirror: boolean): void {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy);
@@ -89,15 +91,21 @@ function legSeg(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName,
   ctx.translate(from.x, from.y);
   // A thigh's picture points up from its pivot (the hip), a shin's down from its (the knee).
   ctx.rotate(upward ? Math.atan2(dx, -dy) : Math.atan2(-dx, dy));
-  part(ctx, art, name, rowScale, len / full);
+  // The author drew a left leg (knee bending left); a knee bending right draws it mirrored. The cut
+  // (tools/gift-cut) keeps the thigh as drawn but the shin comes out flipped across its axis
+  // once this rotation puts it back, so the shin flips the other way round.
+  part(ctx, art, name, rowScale * (mirror === upward ? -1 : 1), len / full);
   ctx.restore();
 }
 
 function drawLeg(ctx: CanvasRenderingContext2D, art: GiftArt, g: LegGeo): void {
   const back = g.def.row === 'back';
   const s = back ? BACK_ROW_SCALE : 1;
-  legSeg(ctx, art, back ? 'leg-back-upper' : 'leg-front-upper', g.hip, g.knee, s, true);
-  legSeg(ctx, art, back ? 'leg-back-lower' : 'leg-front-lower', g.knee, g.tip, s, false);
+  const mirror = g.knee.x > (g.hip.x + g.tip.x) / 2;
+  legSeg(ctx, art, back ? 'leg-back-upper' : 'leg-front-upper', g.hip, g.knee, s, true, mirror);
+  legSeg(ctx, art, back ? 'leg-back-lower' : 'leg-front-lower', g.knee, g.tip, s, false, mirror);
+  // the author's leg halves meet on their own: no knee to hide the joint
+  if (art.own?.has('leg-front-upper')) return;
   ctx.save();
   ctx.translate(g.knee.x, g.knee.y);
   part(ctx, art, 'knee', s, s);
@@ -132,8 +140,12 @@ export function drawGift(ctx: CanvasRenderingContext2D, rig: GiftRig, art: GiftA
   // The lid's opening on its hinge (peeks, breathing, panting). The dark inside is drawn first,
   // with room to spare: it reaches up under the lid and down behind the box's top edge (both drawn
   // over it), so the uneven pencil edges never leave a sliver of white at any opening.
-  const open = p.lid * 12 + p.pant * (0.5 + 0.5 * Math.sin(rig.time * 14)) * 5;
-  if (open > 0.3 && p.flat < 0.5) {
+  const open = p.lid * LID_OPEN + p.pant * (0.5 + 0.5 * Math.sin(rig.time * 14)) * 4;
+  // The author's slot: a black strip with the star eyes, standing on the box's top edge behind
+  // it; the lid (drawn over) hides what is not opened yet, so the eyes come out as it lifts.
+  const ownSlot = !!art.own?.has('slot');
+  if (ownSlot && open > 0.3 && p.flat < 0.5) part(ctx, art, 'slot');
+  if (!ownSlot && open > 0.3 && p.flat < 0.5) {
     const top = -BOX_H;
     ctx.fillStyle = GAP;
     ctx.beginPath();
@@ -161,7 +173,22 @@ export function drawGift(ctx: CanvasRenderingContext2D, rig: GiftRig, art: GiftA
 
   // The gap under the lid: dark, with the eyes in it. Only from the lid opening on its hinge (the
   // peeks, the breathing): when the lid floats off in the finale the box is open, no dark slot.
-  if (open > 0.3 && p.flat < 0.5) {
+  if (ownSlot && open > 0.3 && p.flat < 0.5) {
+    const eyeOpen = Math.max(0, Math.min(1, p.eyes));
+    if (eyeOpen > 0.05) {
+      // one drawing for every look: blink = squeezed to a dash, wide = bigger, tired = half shut
+      const kind = p.eyeKind;
+      const ky = p.blink > 0.5 ? 0.12 : eyeOpen * (kind === 'tired' ? 0.5 : kind === 'wide' ? 1.2 : 1);
+      const kx = kind === 'wide' ? 1.2 : 1;
+      ctx.save();
+      ctx.translate(p.look * 4, EYES_MID_Y);
+      ctx.scale(kx, ky);
+      ctx.translate(0, -EYES_MID_Y);
+      part(ctx, art, 'eyes-open');
+      ctx.restore();
+    }
+  }
+  if (!ownSlot && open > 0.3 && p.flat < 0.5) {
     const eyeOpen = Math.max(0, Math.min(1, p.eyes));
     if (eyeOpen > 0.05 && open > 3) {
       ctx.save();
@@ -177,11 +204,15 @@ export function drawGift(ctx: CanvasRenderingContext2D, rig: GiftRig, art: GiftA
   ctx.translate(0, -H - open - p.lidFly);
   ctx.rotate(-p.lidTilt * 0.25 + p.lidSpin);
   part(ctx, art, 'lid');
-  ctx.translate(0, -12);
+  if (art.own?.has('bow-knot')) ctx.translate(BOW_AT[0], BOW_AT[1]);
+  else ctx.translate(0, -12);
   ctx.rotate(p.bowLag + Math.sin(p.bowSpin) * 0.4);
   for (const side of [-1, 1] as const) {
     ctx.save();
-    ctx.rotate(side * p.bowLag * 0.3);
+    // The author's tails hang below the lid, over the slot: as the lid lifts they part like
+    // curtains so the eyes show.
+    const spread = ownSlot ? 0.65 * Math.min(1, open / LID_OPEN) : 0;
+    ctx.rotate(side * p.bowLag * 0.3 - side * spread);
     part(ctx, art, side < 0 ? 'bow-tail-left' : 'bow-tail-right');
     ctx.restore();
   }

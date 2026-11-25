@@ -1,4 +1,4 @@
-import { GiftRig, LIFT, type GiftPose } from './giftRig';
+import { GiftRig, LIFT, LIFT_K, type GiftPose } from './giftRig';
 
 /**
  * The gift's states over the rig. Each one-shot state is a beat sheet that sets the pose over time
@@ -156,7 +156,7 @@ export class GiftActor {
         const tired = this.state === 'tired';
         const curious = this.state === 'curious';
         ease('lean', clamp(vx * 0.00035, -0.09, 0.09), 5);
-        ease('lift', tired ? LIFT - 6 : speed > 140 ? LIFT - 3 : LIFT, 4);
+        ease('lift', tired ? LIFT - 6 * LIFT_K : speed > 140 ? LIFT - 3 * LIFT_K : LIFT, 4);
         ease('pant', tired ? 1 : 0, 3);
         ease('legSpread', 1, 6);
         ease('bowUp', speed > 200 ? 0.2 : 0, 4);
@@ -172,7 +172,8 @@ export class GiftActor {
         ease('badge', 0, 6);
         ease('lidTilt', 0, 6);
         // Lid: breathing when standing, a little open and watchful when running.
-        let lid = speed < 20 ? 0.18 + Math.sin(r.time * 1.6) * 0.05 : 0.28;
+        // Shut while it walks or stands: the eyes show only when it peeks (the author, 2026-11-25).
+        let lid = 0;
         let look = clamp(vx / 300, -1, 1);
         if (curious) {
           lid = 0.45;
@@ -213,7 +214,7 @@ export class GiftActor {
         // 0.45-0.75 settles and runs
         p.vx = p.vy = 0;
         p.squash = 1 - 0.07 * bump(t, 0, 0.3) + 0.03 * bump(t, 0.2, 0.45) - 0.04 * bump(t, 0.45, 0.75);
-        p.lift = LIFT - 5 * bump(t, 0, 0.3) + 4 * bump(t, 0.2, 0.5);
+        p.lift = LIFT + LIFT_K * (-5 * bump(t, 0, 0.3) + 4 * bump(t, 0.2, 0.5));
         p.bowUp = 0.8 * bump(t, 0.15, 0.75);
         p.lid = 0.18 + 0.55 * bump(t, 0.15, 0.6);
         p.eyes = 1;
@@ -242,7 +243,7 @@ export class GiftActor {
         p.x = lerp(f.x, to.x, k);
         p.y = lerp(f.y, to.y, k);
         p.hop = bump(t, a, land) * this.jumpH;
-        p.lift = LIFT - 13 * seg(t, 0, a) + 13 * seg(t, a, a + 0.12) - 9 * (t > land ? bump(t, land, d) : 0);
+        p.lift = LIFT + LIFT_K * (-13 * seg(t, 0, a) + 13 * seg(t, a, a + 0.12) - 9 * (t > land ? bump(t, land, d) : 0));
         p.squash = 1 - 0.07 * bump(t, 0.05, a + 0.05) - 0.06 * (t > land ? bump(t, land, d) : 0);
         p.vx = t > a && t < land ? (to.x - f.x) / (land - a) : 0;
         p.vy = 0;
@@ -251,7 +252,7 @@ export class GiftActor {
         p.turn = lerp(this.jumpTurn, p.facing, seg(t, 0, 0.3));
         p.lean = p.facing * 0.08 * bump(t, a, land);
         p.bowUp = 0.35 * bump(t, a, land + 0.1);
-        p.lid = 0.22;
+        p.lid = 0;
         // the feet come down where they hang; the next steps put them right
         break;
       }
@@ -290,7 +291,7 @@ export class GiftActor {
         const badge = this.state === 'finale';
         const down = badge ? 2.0 : 1.6;
         p.lidFly = 40 * seg(t, 0.7, 1.4) * (1 - seg(t, down, down + 0.6));
-        p.lift = LIFT - 6 * seg(t, 0, 0.4) + 6 * seg(t, down + 0.4, down + 1.0);
+        p.lift = LIFT + LIFT_K * (-6 * seg(t, 0, 0.4) + 6 * seg(t, down + 0.4, down + 1.0));
         p.squash = 1 - 0.05 * bump(t, 0.4, 0.8) - 0.04 * bump(t, down + 0.5, down + 0.8);
         p.bowUp = 0.25 * bump(t, 0.7, down + 0.3);
         p.badge = badge ? seg(t, 1.0, 1.8) : 0;

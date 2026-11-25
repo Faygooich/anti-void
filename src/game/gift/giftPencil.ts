@@ -36,9 +36,10 @@ function colorway(wrap: string, ribbon: string): Colorway {
  * each jumps into the «Серфинг сабспейсов» button.
  */
 export const COLORWAYS = {
-  gift1: colorway('#a06d34', '#984ca0'),
-  gift2: colorway('#aa6f9b', '#47612e'),
-  gift3: colorway('#4a375f', '#250054'),
+  // the author's drawings (2026-11-25): gift 2 blue, gift 3 pink with a green ribbon
+  gift1: colorway('#c3903f', '#9e42c1'),
+  gift2: colorway('#687198', '#1e098c'),
+  gift3: colorway('#b47cb9', '#428f49'),
 } satisfies Record<string, Colorway>;
 
 export type ColorwayId = keyof typeof COLORWAYS;
@@ -305,6 +306,8 @@ export function giftPartSvg(name: GiftPartName, colorway: ColorwayId = 'gift1'):
       return bowPart(name, tailPts(1), c, seed);
     case 'bow-knot':
       return knot(c, seed);
+    case 'slot':
+      return `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${GIFT_PARTS.slot.w} ${GIFT_PARTS.slot.h}' width='${GIFT_PARTS.slot.w}' height='${GIFT_PARTS.slot.h}'><rect width='100%' height='100%' fill='#2b2926'/></svg>`;
     case 'eyes-open':
     case 'eyes-blink':
     case 'eyes-wide':

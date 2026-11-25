@@ -18,6 +18,7 @@ export type GiftPartName =
   | 'bow-tail-left'
   | 'bow-tail-right'
   | 'bow-knot'
+  | 'slot'
   | 'eyes-open'
   | 'eyes-blink'
   | 'eyes-wide'
@@ -44,26 +45,36 @@ export interface GiftPart {
 }
 
 export const GIFT_PARTS: Record<GiftPartName, GiftPart> = {
-  body: { w: 520, h: 400, pivot: [260, 380], note: 'корпус: обёртка, горошек, лента-полоса, дальняя сторона на тон темнее' },
-  lid: { w: 580, h: 140, pivot: [290, 120], end: [26, 120], note: 'крышка с полосой ленты; низ-центр и шарнир слева' },
-  'bow-loop-left': { w: 200, h: 160, pivot: [180, 140], note: 'левая петля банта, точка у узла' },
-  'bow-loop-right': { w: 200, h: 160, pivot: [20, 140], note: 'правая петля банта, точка у узла' },
-  'bow-tail-left': { w: 120, h: 140, pivot: [100, 14], note: 'левый хвостик ленты' },
-  'bow-tail-right': { w: 120, h: 140, pivot: [20, 14], note: 'правый хвостик ленты' },
-  'bow-knot': { w: 100, h: 90, pivot: [50, 45], note: 'узел банта' },
-  'eyes-open': { w: 240, h: 80, pivot: [120, 40], note: 'глаза в щели: обычные' },
+  // Cut from the author's drawings by tools/gift-cut/cut.py (2026-11-25): its numbers.
+  body: { w: 473, h: 360, pivot: [236.2, 347.1], note: 'корпус с лентой; точка: низ-середина коробки' },
+  lid: { w: 534, h: 110, pivot: [270, 88.8], note: 'крышка с лентой; точка: середина верха закрытой коробки' },
+  'bow-loop-left': { w: 125, h: 100, pivot: [120.4, 95.8], note: 'левая петля банта, точка у узла' },
+  'bow-loop-right': { w: 125, h: 108, pivot: [4.2, 103.5], note: 'правая петля банта, точка у узла' },
+  'bow-tail-left': { w: 105, h: 142, pivot: [100.7, 4.2], note: 'левый хвостик ленты' },
+  'bow-tail-right': { w: 110, h: 138, pivot: [4.2, 4.2], note: 'правый хвостик ленты' },
+  'bow-knot': { w: 50, h: 50, pivot: [24.6, 24.6], note: 'узел банта' },
+  slot: { w: 397, h: 95, pivot: [190.5, 423.9], note: 'чёрная щель под крышкой; точка: низ-середина коробки' },
+  'eyes-open': { w: 192, h: 49, pivot: [91.9, 403.4], note: 'глаза-звёздочки в щели; точка: низ-середина коробки' },
   'eyes-blink': { w: 240, h: 80, pivot: [120, 40], note: 'глаза: моргнул' },
   'eyes-wide': { w: 240, h: 80, pivot: [120, 40], note: 'глаза: испуг, широко' },
   'eyes-happy': { w: 240, h: 80, pivot: [120, 40], note: 'глаза: радость, ^^' },
   'eyes-tired': { w: 240, h: 80, pivot: [120, 40], note: 'глаза: устал, полуприкрыты' },
-  'leg-front-upper': { w: 70, h: 420, pivot: [35, 400], end: [35, 20], note: 'ножка переднего ряда, верх: бедро внизу, коленка вверху' },
-  'leg-front-lower': { w: 70, h: 540, pivot: [35, 20], end: [35, 520], note: 'ножка переднего ряда, низ: коленка вверху, кончик внизу' },
-  'leg-back-upper': { w: 70, h: 420, pivot: [35, 400], end: [35, 20], note: 'ножка заднего ряда, верх' },
-  'leg-back-lower': { w: 70, h: 540, pivot: [35, 20], end: [35, 520], note: 'ножка заднего ряда, низ' },
+  // A left leg (its knee bends to the left); the right-hand legs draw it mirrored.
+  'leg-front-upper': { w: 61, h: 216, pivot: [30, 187], end: [30, 27], note: 'лапка, верх: бедро внизу, коленка вверху' },
+  'leg-front-lower': { w: 105, h: 298, pivot: [52, 28], end: [52, 269], note: 'лапка, низ: коленка вверху, кончик внизу' },
+  'leg-back-upper': { w: 61, h: 216, pivot: [30, 187], end: [30, 27], note: 'лапка заднего ряда, верх' },
+  'leg-back-lower': { w: 105, h: 298, pivot: [52, 28], end: [52, 269], note: 'лапка заднего ряда, низ' },
   knee: { w: 50, h: 50, pivot: [25, 25], note: 'коленка, прячет стык' },
   'body-flat': { w: 600, h: 140, pivot: [300, 120], note: 'сложенная плоская коробка (конец финала)' },
   'badge-2027': { w: 512, h: 512, pivot: [256, 256], note: 'лицо значка «2027» в финале' },
 };
+
+/** Where the bow's knot sits on the lid, rig units from the lid's point (the author's drawing). */
+export const BOW_AT: [number, number] = [-3.21, -9.07];
+/** The middle of the eyes, rig units above the box's bottom (negative = up). */
+export const EYES_MID_Y = -47.35;
+/** How far the lid lifts at its most (the slot's height), rig units. */
+export const LID_OPEN = 9.5;
 
 export const GIFT_PART_NAMES = Object.keys(GIFT_PARTS) as GiftPartName[];
 

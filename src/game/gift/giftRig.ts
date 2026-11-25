@@ -15,8 +15,10 @@ import { PX_PER_UNIT, segLength } from './giftParts';
  */
 
 export const BOX_W = 58;
-/** How high the box stands on its legs (high legs, the author's wish 2026-11-20). */
-export const LIFT = 34;
+/** How high the box stands on its legs (as in the author's drawing with one leg, 2026-11-25). */
+export const LIFT = 16;
+/** The poses' dips were tuned for a lift of 34: they scale by this. */
+export const LIFT_K = LIFT / 34;
 export const BOX_H = 44;
 
 export interface LegDef {
@@ -35,11 +37,11 @@ export interface LegDef {
 
 /** Back row first (drawn behind the box), then the front row. Tripods A = f0 b1 f2, B = b0 f1 b2. */
 export const LEGS: readonly LegDef[] = [
-  { row: 'back', hip: -16, reach: -40, depth: -5, group: 1, len: 1 },
-  { row: 'back', hip: 0, reach: -6, depth: -7, group: 0, len: 0.85 },
-  { row: 'back', hip: 16, reach: 34, depth: -5, group: 1, len: 1 },
-  { row: 'front', hip: -20, reach: -34, depth: 4, group: 0, len: 1 },
-  { row: 'front', hip: -2, reach: 4, depth: 6, group: 1, len: 0.85 },
+  { row: 'back', hip: -15, reach: -36, depth: -5, group: 1, len: 1 },
+  { row: 'back', hip: 0, reach: -14, depth: -7, group: 0, len: 0.85 },
+  { row: 'back', hip: 15, reach: 35, depth: -5, group: 1, len: 1 },
+  { row: 'front', hip: -18, reach: -40, depth: 4, group: 0, len: 1 },
+  { row: 'front', hip: -2, reach: 12, depth: 6, group: 1, len: 0.85 },
   { row: 'front', hip: 18, reach: 40, depth: 4, group: 0, len: 1 },
 ];
 
@@ -215,10 +217,10 @@ export class GiftRig {
     // with every step.
     // A long stride, the foot set down half a stride ahead, and the wave paced so that one round
     // of six steps covers one stride of the body: the feet keep up without ever being hurried.
-    const stride = clamp(28 + speed * 0.2, 28, 56);
+    const stride = clamp(14 + speed * 0.08, 14, 26);
     const lead = clamp(stride / (2 * Math.max(speed, 1)), 0.12, 0.35);
     // the swing as long as the stride needs to stay unhurried
-    const dur = clamp(stride / 190, 0.26, 0.4);
+    const dur = clamp(stride / 130, 0.18, 0.32);
     const spacing = clamp(stride / (Math.max(speed, 1) * 6 * dur), 0.15, 0.6);
     const air = this.airborne;
     // On the move the fidgets are forgotten: every foot aims for its usual spot again.
@@ -257,7 +259,7 @@ export class GiftRig {
         const k = smooth(f.t);
         f.x = lerp(f.from.x, f.to.x, k);
         f.y = lerp(f.from.y, f.to.y, k);
-        f.lift = Math.sin(Math.PI * f.t) * (6 + stride * 0.3);
+        f.lift = Math.sin(Math.PI * f.t) * (4 + stride * 0.25);
         return;
       }
       if (air && p.hop > 0.5) {
@@ -280,7 +282,7 @@ export class GiftRig {
         f.from = { x: f.x, y: f.y };
         f.to = this.footTarget(i, lead);
         f.t = 0;
-        f.dur = d > st * 1.6 ? Math.max(dur, 0.5) : dur;
+        f.dur = d > st * 1.6 ? Math.max(dur, 0.3) : dur;
         swinging++;
         lastT = 0;
         // the box rocks to the side of the leg that lifts
@@ -364,13 +366,13 @@ export class GiftRig {
       let fx = f.x;
       let fy = f.y - f.lift;
       if (i === 5 && p.wave > 0) {
-        fx = lerp(fx, hip.x + 26 * p.turn + Math.sin(this.time * 8) * 6, p.wave);
-        fy = lerp(fy, hip.y - 30, p.wave);
+        fx = lerp(fx, hip.x + 22 * p.turn + Math.sin(this.time * 8) * 5, p.wave);
+        fy = lerp(fy, hip.y - 20, p.wave);
       }
       if (p.hop > 0.5 || p.legSpread < 1) {
         // In the air the legs hang loose under the hips, a little out; folded, they gather in.
         const tuck = Math.max(clamp(p.hop / 24, 0, 0.7), 1 - p.legSpread);
-        const hang = { x: hip.x + l.reach * 0.45 * p.turn, y: hip.y + 28 * l.len };
+        const hang = { x: hip.x + l.reach * 0.45 * p.turn, y: hip.y + 14 * l.len };
         fx = lerp(fx, hang.x, tuck);
         fy = lerp(fy, hang.y, tuck);
         // never below the floor (a box sitting low, its legs folding)
@@ -381,12 +383,12 @@ export class GiftRig {
       // kneeSide easing over when it turns round), as high as keeps the drawn thigh and shin
       // their length: a smooth function of the two ends, so it never jumps, and the legs never
       // look rubbery. Too far for that, it bottoms out and the leg stretches (the lab reports it).
-      const kx = (hip.x + tip.x) / 2 + this.kneeSide[i]! * 9 * scale;
+      const kx = (hip.x + tip.x) / 2 + this.kneeSide[i]! * 3 * scale;
       const top = Math.min(hip.y, tip.y);
       const path = (h: number) => Math.hypot(kx - hip.x, top - h - hip.y) + Math.hypot(tip.x - kx, tip.y - top + h);
       const want = (L1 + L2) * 0.97;
-      let lo = 4 * scale;
-      let hi = 90 * scale;
+      let lo = 2 * scale;
+      let hi = 60 * scale;
       for (let k = 0; k < 14; k++) {
         const mid = (lo + hi) / 2;
         if (path(mid) < want) lo = mid;
