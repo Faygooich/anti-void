@@ -33,6 +33,7 @@ export const KEY_ACTIONS = [
   'settings',
   'graphics',
   'editor',
+  'editorGrid',
   'flyDown',
 ] as const;
 
@@ -73,6 +74,8 @@ export const DEFAULT_BINDS: KeyBinds = {
   settings: ['F9', null],
   graphics: ['F7', null],
   editor: ['F6', null],
+  // The editor's coordinate grid, shown or hidden (only while the editor is open).
+  editorGrid: ['KeyH', null],
   flyDown: ['KeyQ', null],
 };
 

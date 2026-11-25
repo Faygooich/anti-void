@@ -5,6 +5,7 @@ import type { MessageKey } from '../../i18n/ru';
 import { useI18n } from '../../i18n';
 import { groupAnchor, groupsOf } from '../../model/groups';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
+import { gridSnapStep } from '../../game/editor/editorGrid';
 import { manyAxis, movable, moveMembers, scaleMembers, selectionCenter, sized, sizeAxes, SNAP, turnAxes, turnMembers, turned, turnOf, type ManyTurn, type MoveAxis, type SizeAxis, type TransformMode, type TurnAxis } from '../../model/transform';
 import { objectFrame } from '../../model/walls';
 import type { SubspaceObject } from '../../types/subspace';
@@ -427,11 +428,15 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
   const follow = (d: Drag, at: { x: number; y: number }, snap: boolean): SubspaceObject[] => {
     const room = game.session.client.state.subspace.room;
     const h = d.handle;
+    // «Притягивать к сетке»: a move steps along the grid's lines; Ctrl then takes the fine 0.1 m steps.
+    const grid = gridSnapStep();
+    const moveSnap = snap || grid !== null;
+    const moveStep = grid !== null && !snap ? grid : SNAP.move;
     if (h.kind === 'axis') {
       const t1 = alongAxis(d.origin, h.dir, at.x, at.y);
       if (t1 === null) return d.result ?? d.start;
       const s = h.dir.clone().multiplyScalar(t1 - d.t0);
-      return moveMembers(d.start, { x: s.x, y: s.y, z: s.z }, room, snap, [h.axis]);
+      return moveMembers(d.start, { x: s.x, y: s.y, z: s.z }, room, moveSnap, [h.axis], moveStep);
     }
     if (h.kind === 'free') {
       if (!d.plane || !d.p0) return d.start;
@@ -446,7 +451,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
             return [mainAxis(f.right), mainAxis(f.up)];
           })()
         : ['x', 'z'];
-      return moveMembers(d.start, { x: s.x, y: wall ? s.y : 0, z: s.z }, room, snap, axes);
+      return moveMembers(d.start, { x: s.x, y: wall ? s.y : 0, z: s.z }, room, moveSnap, axes, moveStep);
     }
     if (h.kind === 'ring') {
       const a = Math.atan2(at.y - d.o2.y, at.x - d.o2.x);

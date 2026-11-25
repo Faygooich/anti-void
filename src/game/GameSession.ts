@@ -20,6 +20,8 @@ import { CAMERA_LIMITS as ROOM_CAMERA_LIMITS, resolveRoomCamera, viewYawFor } fr
 import { billboardLean } from './camera/billboardLean';
 import { WALL_IDS } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
+import { editorGrid, gridSnapStep, snapToStep } from './editor/editorGrid';
+import { GridLayer } from './editor/GridLayer';
 import { IsoCameraController } from './camera/IsoCameraController';
 import { OcclusionFader } from './camera/OcclusionFader';
 import { SpriteCharacterRenderer } from './character/SpriteCharacterRenderer';
@@ -184,6 +186,9 @@ export class GameSession {
   private placeHeight = false;
   /** Editor pointers: where the coordinates in the open forms land in the room. */
   private readonly markers: CoordMarkers;
+  /** The editor's coordinate grid (H); `gridCursor`: the floor spot under the mouse for its readout. */
+  private readonly grid: GridLayer;
+  private gridCursor: { x: number; z: number } | null = null;
   private character: CharacterData;
   private readonly loops: LoopSounds;
   /** What the void does to the picture and the music where the Матия stands now (nothing in the room, or on the Pages edition). */
@@ -266,7 +271,8 @@ export class GameSession {
     this.objects = new ObjectLayer(this.textures, state);
     this.ambience = new AmbienceView(state.subspace.ambience, this.sky.color, touchUI.get() ? PARTICLE_CAP.touch : PARTICLE_CAP.desktop, systemReducedMotion, assets);
     this.markers = new CoordMarkers(state.subspace.room);
-    this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group, this.markers.group);
+    this.grid = new GridLayer(state.subspace.room);
+    this.engine.scene.add(this.roomView.group, this.objects.group, this.ambience.group, this.markers.group, this.grid.group);
     this.realShadows = new RealShadows(this.engine.renderer, this.engine.scene);
 
     this.cameraCtl = new IsoCameraController(this.engine.camera);
@@ -557,6 +563,7 @@ export class GameSession {
         this.roomView.setSurfaces(state.subspace.surfaces);
         this.roomView.resize(state.subspace.room);
         this.markers.setRoom(state.subspace.room);
+        this.grid.setRoom(state.subspace.room);
         this.fitEditorCamera(state.subspace.room);
         this.roomView.setWindows(windowShapes(state.subspace.objects));
         this.sky.set(state.subspace.surfaces.sky);
@@ -576,6 +583,7 @@ export class GameSession {
           }
           this.roomView.resize(op.room);
           this.markers.setRoom(op.room);
+          this.grid.setRoom(op.room);
           this.fitEditorCamera(op.room);
         }
         if (op.op === 'surfacesSet') {
@@ -669,7 +677,7 @@ export class GameSession {
       }
     }
     if (editor.active && this.placeHandler) {
-      const placement = this.placementFromRay(this.placeHeight);
+      const placement = this.snapPlacement(this.placementFromRay(this.placeHeight));
       if (placement && this.placeAccept(placement)) this.placeHandler(placement);
       return;
     }
@@ -795,10 +803,50 @@ export class GameSession {
       const gift = this.giftView && !this.giftView.opened && this.giftView.pick(this.raycaster);
       this.engine.canvas.style.cursor = gift || [...this.dropIns].some((v) => v.over(this.raycaster)) ? 'pointer' : '';
     }
+    this.hoverGrid(ndcX, ndcY);
     if (!this.placeHandler || !this.stores.editor.get().active) return;
     this.setRay(ndcX, ndcY);
-    const p = this.placementFromRay(this.placeHeight);
+    const p = this.snapPlacement(this.placementFromRay(this.placeHeight));
     this.markers.setGhost(p && this.placeAccept(p) ? placementMarker(p, this.placeTone) : null);
+  }
+
+  /** With «Притягивать к сетке» a picked spot lands on the grid's lines (on the floor and on walls). */
+  private snapPlacement(p: Placement | null): Placement | null {
+    const step = gridSnapStep();
+    if (!p || step === null) return p;
+    if (p.kind === 'floor') {
+      const x = snapToStep(p.x, step);
+      const z = snapToStep(p.z, step);
+      // A line just past the room's edge: the spot stays where it was.
+      return inShape(this.roomView.dimensions, x, z) ? { ...p, x, z } : p;
+    }
+    return { ...p, x: snapToStep(p.x, step), y: snapToStep(p.y, step) };
+  }
+
+  /** The floor spot under the mouse, for the grid's readout (only while the grid is shown in the editor). */
+  private hoverGrid(ndcX: number, ndcY: number): void {
+    if (!this.stores.editor.get().active || !editorGrid.get().shown) {
+      this.gridCursor = null;
+      return;
+    }
+    this.setRay(ndcX, ndcY);
+    const { origin, direction } = this.raycaster.ray;
+    const t = direction.y < -1e-4 ? -origin.y / direction.y : -1;
+    const x = origin.x + direction.x * t;
+    const z = origin.z + direction.z * t;
+    this.gridCursor = t > 0 && inShape(this.roomView.dimensions, x, z) ? { x, z } : null;
+  }
+
+  /** The grid this frame: in the editor while shown, with a patch at the selected object's height. */
+  private updateGrid(): void {
+    const editor = this.stores.editor.get();
+    const shown = editor.active && editorGrid.get().shown;
+    let height: { x: number; y: number; z: number } | null = null;
+    if (shown && editor.selectedId) {
+      const obj = this.session.client.state.getObject(editor.selectedId);
+      if (obj && !obj.unbounded) height = groupAnchor([obj], this.roomView.dimensions);
+    }
+    this.grid.update(shown, height, shown ? this.gridCursor : null);
   }
 
   /**
@@ -1142,6 +1190,7 @@ export class GameSession {
     if (this.lower) this.lowerLag(dt);
     if (this.pictureHeld) this.engine.hold = true;
     this.markers.update(this.stores.editor.get().active && !this.markersHidden);
+    this.updateGrid();
     this.objects.update(dt, this.engine.camera, (wall, part) => this.roomView.opacityOf(wall, part));
     this.orderDrawing();
 
@@ -1819,6 +1868,7 @@ export class GameSession {
     const selfShown = this.avatar.root.visible;
     const walkShown = this.walkMarker.visible;
     const markersShown = this.markers.group.visible;
+    const gridShown = this.grid.group.visible;
     const others = [...this.remotes.avatars.values()].map((a) => [a.renderer.root, a.renderer.root.visible] as const);
     if (hideMatias) {
       this.avatar.root.visible = false;
@@ -1826,6 +1876,7 @@ export class GameSession {
     }
     this.walkMarker.visible = false;
     this.markers.group.visible = false;
+    this.grid.group.visible = false;
     this.ambience.sizeParticlesFor(height, this.engine.camera);
     let canvas: HTMLCanvasElement;
     try {
@@ -1835,6 +1886,7 @@ export class GameSession {
       for (const [root, shown] of others) root.visible = shown;
       this.walkMarker.visible = walkShown;
       this.markers.group.visible = markersShown;
+      this.grid.group.visible = gridShown;
     }
     if (labels) drawLabels(canvas, this.shotLabels(hideMatias, !selfShown), width / Math.max(1, this.engine.canvas.clientWidth));
     return canvas;
@@ -2503,6 +2555,7 @@ export class GameSession {
     leaveRoomGraphics();
     this.sky.dispose();
     this.markers.dispose();
+    this.grid.dispose();
     this.walkMarker.geometry.dispose();
     this.walkMarker.material.dispose();
     this.textures.dispose();

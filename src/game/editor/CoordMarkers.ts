@@ -39,7 +39,7 @@ function material(color: number, opacity: number): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
 }
 
-function labelTexture(text: string, color: number): { texture: THREE.CanvasTexture; aspect: number } {
+export function labelTexture(text: string, color: number): { texture: THREE.CanvasTexture; aspect: number } {
   const font = '600 88px "Inter Variable", system-ui, sans-serif';
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;

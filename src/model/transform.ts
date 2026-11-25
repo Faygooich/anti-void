@@ -43,15 +43,15 @@ export function wrapDegrees(a: number): number {
 /**
  * The members moved by a world shift, kept in their bounds the way the group's fields keep them.
  * With `snap` the spot the fields show (the group's anchor, an object's own spot) lands on the
- * 0.1 m grid along `axes`, the ones the drag moves; the others stay exactly as they were.
+ * `step` grid (0.1 m, or the editor's grid) along `axes`, the ones the drag moves; the others stay exactly as they were.
  */
-export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, room: RoomDimensions, snap: boolean, axes: readonly MoveAxis[]): SubspaceObject[] {
+export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, room: RoomDimensions, snap: boolean, axes: readonly MoveAxis[], step: number = SNAP.move): SubspaceObject[] {
   if (!members.length) return [];
   let d = shift;
   if (snap) {
     const at = groupAnchor(members, room);
     d = { ...shift };
-    for (const a of axes) d[a] = snapTo(at[a] + shift[a], SNAP.move) - at[a];
+    for (const a of axes) d[a] = snapTo(at[a] + shift[a], step) - at[a];
   }
   return shiftMembers(members, d, room);
 }

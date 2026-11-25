@@ -13,6 +13,8 @@ export interface EditorColors {
   matia: string;
   /** Where a Blinkie lands its passenger. */
   arrival: string;
+  /** The coordinate grid's lines and the dot under the cursor. */
+  grid: string;
   /** Buttons, switches, sliders and the list inside the editor panel. */
   accent: string;
 }
@@ -25,6 +27,7 @@ export const DEFAULT_EDITOR_COLORS: EditorColors = {
   spawn: '#3ecf7a',
   matia: '#ff9d3b',
   arrival: '#e96bd3',
+  grid: INK,
   accent: INK,
 };
 

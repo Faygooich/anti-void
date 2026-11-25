@@ -170,6 +170,7 @@ const PATHS = {
       <circle cx="10.3" cy="5.6" r=".5" />
     </>
   ),
+  grid: <path d="M2.5 2.5h11v11h-11zM6.2 2.5v11M9.8 2.5v11M2.5 6.2h11M2.5 9.8h11" />,
   expand: <path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" />,
   collapse: <path d="M13.5 2.5L9.5 6.5M9.5 3.5v3h3M2.5 13.5l4-4M3.5 9.5h3v3" />,
   chat: <path d="M3 3.5h10a1 1 0 011 1v6a1 1 0 01-1 1H7.5l-3 2.5v-2.5H3a1 1 0 01-1-1v-6a1 1 0 011-1z" />,

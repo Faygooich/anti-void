@@ -7,6 +7,8 @@ import { useApp } from '../../app/App';
 import type { CharacterData } from '../../types/character';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
+import { editorGrid, toggleEditorGrid } from '../../game/editor/editorGrid';
+import { isActionKey, keybinds, primaryLabel } from '../../game/input/keybinds';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createNpcObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject, npcCount } from '../../model/subspace';
@@ -124,9 +126,12 @@ let lastRoomTab: RoomTab = 'look';
  * picked object's card in tabs. «Простой | Полный» decides how much of it shows.
  */
 export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore; startWith: 'choose' | 'list'; onDone(): void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const touch = useStore(touchUI);
   const { game } = props;
+  const grid = useStore(editorGrid);
+  const binds = useStore(keybinds);
+  const gridKey = touch ? null : primaryLabel('editorGrid', lang, binds);
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
   const cameraLocked = useStore(game.stores.cameraLocked);
@@ -337,6 +342,11 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   keyActions.current = { duplicate, remove, replay, selectWhenMade };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // The grid's key (H) is a game key too, so the game's keyboard has already prevented its default.
+      if (isActionKey(e, 'editorGrid') && !typingIn(e.target) && !document.querySelector('.dialog-backdrop')) {
+        if (!e.repeat) toggleEditorGrid();
+        return;
+      }
       if (e.defaultPrevented || e.altKey || typingIn(e.target) || document.querySelector('.dialog-backdrop')) return;
       const mod = e.ctrlKey || e.metaKey;
       const act = keyActions.current;
@@ -438,6 +448,16 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
           <Icon name="redo" />
         </Button>
         <span className="editor-tools-gap" aria-hidden />
+        <Button
+          variant={grid.shown ? 'accent' : 'ghost'}
+          className="btn-icon"
+          aria-pressed={grid.shown}
+          onClick={toggleEditorGrid}
+          aria-label={t('editorGrid')}
+          title={gridKey ? `${t('editorGrid')} (${gridKey})` : t('editorGrid')}
+        >
+          <Icon name="grid" />
+        </Button>
         <Button
           variant={colorsOpen ? 'accent' : 'ghost'}
           className="btn-icon"
