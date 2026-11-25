@@ -3108,7 +3108,7 @@ button.matia-chip {
 }
 .chat-log {
   max-height: 180px;
-  padding: 8px 10px;
+  padding: 8px 20px 8px 10px;
   border-radius: 16px;
   background: rgba(calc(44 - 26 * var(--chat-contrast, 0)), calc(42 - 25 * var(--chat-contrast, 0)), calc(39 - 23 * var(--chat-contrast, 0)), calc(0.34 + 0.56 * var(--chat-contrast, 0)));
   color: #fff;
@@ -3141,7 +3141,12 @@ button.matia-chip {
 }
 /* The complaint flag at the end of a line shows when the line is pointed at (always on a phone). */
 .chat-flag {
+  /* Zero width: the flag hangs in the log's right padding, so it never pushes a line that exactly fills the row onto a new one. */
+  display: inline-block;
+  width: 0;
   margin-left: 4px;
+  overflow: visible;
+  white-space: nowrap;
   opacity: 0;
   vertical-align: -0.1em;
 }
@@ -3774,7 +3779,7 @@ html:not(.touch) .whats-new {
 }
 .touch .chat-log {
   max-height: 76px;
-  padding: 6px 9px;
+  padding: 6px 20px 6px 9px;
   font-size: var(--text-sm);
 }
 .touch .chat-open {
