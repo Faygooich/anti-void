@@ -1645,6 +1645,8 @@ body:has(.logic-window) .logic-log {
   background: var(--accent-soft);
 }
 .linked-count {
+  flex: 1 0 auto;
+  min-width: max-content;
   display: inline-flex;
   align-items: center;
   gap: 6px;
