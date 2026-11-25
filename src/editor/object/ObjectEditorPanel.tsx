@@ -37,7 +37,7 @@ import { npcLogicTab, NpcLogicWindow } from './npc/NpcLogicWindow';
 import { NpcSimpleActivity } from './npc/NpcSheets';
 import { RuleBuilder, RuleTools } from './RuleBuilder';
 import { RecordBar, recording, startRecording } from './RecordBar';
-import { followLinked, linkedWith, sameLinked } from '../../model/linked';
+import { anotherLinked, followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
 import { intoRoom, objectTabs, ObjectTabs, withLock, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
@@ -309,7 +309,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   };
 
   const duplicate = (o: SubspaceObject) => {
-    const copy = duplicateObject(o);
+    // A template (linked) object goes on as «Поставить ещё»: one more linked copy.
+    const copy = o.kind !== 'group' && o.link && !o.temp ? anotherLinked(o) : duplicateObject(o);
     client.createObject(copy);
     selectWhenMade(copy.id);
   };
@@ -365,7 +366,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       } else if (mod && code === 'KeyV' && copied) {
         e.preventDefault();
         if (e.repeat) return;
-        const next = duplicateObject(copied);
+        // A template still in this room is pasted as «Поставить ещё», a linked copy.
+        const src = copied;
+        const stillHere = src.kind !== 'group' && !!src.link && !src.temp && client.state.subspace.objects.some((o) => o.kind !== 'group' && o.link === src.link);
+        const next = src.kind !== 'group' && stillHere ? anotherLinked(src) : duplicateObject(src);
         const pasted = next.unbounded ? next : intoRoom(next, client.state.subspace.room);
         // Pasting again puts the next copy a step further, not on top of this one.
         copied = pasted;
