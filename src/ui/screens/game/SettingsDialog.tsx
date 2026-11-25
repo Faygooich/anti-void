@@ -54,6 +54,8 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
   const { t } = useI18n();
   const { client } = props;
   const settings = useStore(client.settings);
+  // In a room the site's staff has the role «admin»: the 18+ mark they put is theirs to take off.
+  const staffHere = useStore(client.role) === 'admin';
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [password, setPassword] = useState('');
@@ -163,6 +165,12 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
         <MemberList members={settings.crew ?? []} empty="crewEmpty" action={t('remove')} onAction={(m) => client.updateSettings({ crew: names(settings.crew ?? []).filter((id) => id !== m.id) })} />
         <AddMember onAdd={(n) => client.updateSettings({ crew: [...names(settings.crew ?? []), n] })} />
 
+        {!IS_PAGES && (
+          <>
+            <Toggle label={t('adultRoom')} checked={settings.adult} disabled={settings.adultByStaff && !staffHere} onChange={(adult) => client.updateSettings({ adult })} />
+            <span className="tiny muted">{t(settings.adultByStaff && !staffHere ? 'adultByStaffNote' : 'adultRoomNote')}</span>
+          </>
+        )}
         <hr className="divider" />
         <span className="h3">{t('chat')}</span>
         <Toggle label={t('chatEnabled')} checked={settings.chatEnabled} onChange={(chatEnabled) => client.updateSettings({ chatEnabled })} />

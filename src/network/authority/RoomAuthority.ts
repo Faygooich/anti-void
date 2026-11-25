@@ -3,6 +3,7 @@ import { NET, PROTOCOL_VERSION } from '../../config/net';
 import { configureMusic, controlMusic, endedAgreed, voteEnded, type EndedVotes } from '../../core/music';
 import { fxTarget, type Fx, type WorldOp } from '../../core/ops';
 import { SharedSubspaceState } from '../../core/SharedSubspaceState';
+import { MAX_ASSET_BYTES } from '../../config/character';
 import { MOVEMENT } from '../../config/player';
 import { LOWERSPACE } from '../../config/lowerspace';
 import { distanceOutside } from '../../game/oob/outOfBounds';
@@ -37,6 +38,10 @@ import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, role
 import { RateLimits, type RateKind } from './rateLimit';
 
 const KICK_CLOSE_DELAY_MS = 300;
+/** Files one peer may have waiting to be sent to it; what is asked past that is told to be missing (the client asks again later). */
+const ASSET_QUEUE_MAX = 4096;
+/** The most one peer's unfinished uploads may hold in memory here: a few of the biggest files at once. */
+const UPLOAD_BUFFER_BYTES = 4 * MAX_ASSET_BYTES;
 /** One guestbook entry per person per this long. */
 export const GUESTBOOK_COOLDOWN_MS = 10 * 60_000;
 
@@ -123,6 +128,17 @@ function lastClockTime(now: number, hour: number, minute: number): number {
   if (t > now) t -= 86_400_000;
   return t;
 }
+
+/**
+ * Chat is not stored: but what was said lately is remembered here, in memory only, so a complaint
+ * about a line can be told from a made-up one. This long, this many lines, gone with the room.
+ */
+export const CHAT_MEMORY_MS = 30 * 60_000;
+const CHAT_MEMORY_LINES = 500;
+
+/** Wrong passwords one account may give a room before it waits: this many per this long. */
+const PASSWORD_TRIES = 5;
+const PASSWORD_TRIES_MS = 5 * 60_000;
 
 /** How long a /pull pass lets its player in (the trip takes a second or two). */
 const PASS_MS = 30_000;
@@ -229,6 +245,9 @@ interface Session {
   expectedUploads: Set<string>;
   /** Assets already streamed to this peer — never sent twice. */
   sentAssets: Set<string>;
+  /** Files are read and sent to a peer one after another: the tail of that line, and how many wait in it. */
+  serving: Promise<void>;
+  queued: number;
   receiver: AssetReceiver;
   /** The round trip this peer last measured (it says so in PING), ms. */
   rtt: number | null;
@@ -317,6 +336,10 @@ export class RoomAuthority {
   private readonly passes = new Map<string, number>();
   /** Guests' reports that the playing track ended. */
   private endedVotes: EndedVotes | null = null;
+  /** The chat lines of the last CHAT_MEMORY_MS (who, what, when): never written anywhere. */
+  private said: { authorId: string; text: string; at: number }[] = [];
+  /** When each account lately gave this room a wrong password (authority clock), by member id. */
+  private readonly wrongPasswords = new Map<string, number[]>();
 
   constructor(opts: AuthorityOptions) {
     this.room = { ...opts.room };
@@ -382,7 +405,9 @@ export class RoomAuthority {
       asGuest: false,
       expectedUploads: new Set(),
       sentAssets: new Set(),
-      receiver: new AssetReceiver((id) => session.expectedUploads.has(id)),
+      serving: Promise.resolve(),
+      queued: 0,
+      receiver: new AssetReceiver((id) => session.expectedUploads.has(id), UPLOAD_BUFFER_BYTES),
     };
     this.sessions.add(session);
     this.sweepTimer ??= setInterval(() => this.sweep(), NET.idleSweepMs);
@@ -735,7 +760,7 @@ export class RoomAuthority {
         break;
       case 'ASSET_REQUEST':
         if (!this.allow(session, 'assetRequest')) return;
-        for (const id of msg.ids) this.detach(this.serveAsset(session, id), 'asset download');
+        for (const id of msg.ids) this.queueAsset(session, id);
         break;
       case 'ASSET_MISSING':
         this.sourceGone(session, msg.id);
@@ -755,10 +780,25 @@ export class RoomAuthority {
     const member: RoomMember = session.trusted ?? { id: `p_${(await sha256Hex(new TextEncoder().encode(msg.playerId))).slice(0, 24)}`, username: '' };
     if (!this.sessions.has(session)) return;
     const passed = this.takePass(member.id);
-    const admission = passed ? ({ ok: true, role: roleOf(this.access, member) } as const) : await admit(this.access, member, msg.password, (p, h) => this.hooks.verifyPassword(p, h), this.ownerPresent());
+    // Guessing the room's password: after a few wrong ones the account waits, and nothing more is checked for it.
+    const tried = (this.wrongPasswords.get(member.id) ?? []).filter((t) => this.now() - t < PASSWORD_TRIES_MS);
+    const guessing = (password: string, hash: string) => (tried.length >= PASSWORD_TRIES ? Promise.resolve(null) : this.hooks.verifyPassword(password, hash));
+    let waits = false;
+    const admission = passed
+      ? ({ ok: true, role: roleOf(this.access, member) } as const)
+      : await admit(this.access, member, msg.password, async (p, h) => {
+          const ok = await guessing(p, h);
+          waits = ok === null;
+          return ok === true;
+        }, this.ownerPresent());
     if (!this.sessions.has(session) || session.info) return;
     if (!admission.ok) {
-      this.error(session, admission.code);
+      if (admission.code === 'wrongPassword' && !waits) {
+        this.wrongPasswords.set(member.id, [...tried, this.now()]);
+        // The list never outgrows the accounts that tried lately.
+        if (this.wrongPasswords.size > 1000) for (const [id, list] of this.wrongPasswords) if (this.now() - list[list.length - 1]! >= PASSWORD_TRIES_MS) this.wrongPasswords.delete(id);
+      }
+      this.error(session, waits ? 'tooFast' : admission.code);
       return;
     }
     // The same person from another tab or device: the old one is told why it goes, so it leaves
@@ -930,6 +970,13 @@ export class RoomAuthority {
     if (patch.openWhenAway !== undefined) this.access.openWhenAway = patch.openWhenAway;
     if (patch.chatEnabled !== undefined) this.access.chatEnabled = patch.chatEnabled;
     if (patch.guestbookEnabled !== undefined) this.access.guestbookEnabled = patch.guestbookEnabled;
+    if (patch.adult !== undefined && patch.adult !== this.access.adult) {
+      const staff = !!session.member?.staff;
+      // The mark the site's staff put is theirs to take off.
+      if (!patch.adult && this.access.adultByStaff && !staff) return result('forbidden');
+      this.access.adult = patch.adult;
+      this.access.adultByStaff = patch.adult && staff;
+    }
     this.persistAccess();
     this.broadcast({ type: 'ROOM_INFO', room: this.room });
     this.refreshRoles();
@@ -1061,6 +1108,12 @@ export class RoomAuthority {
     this.broadcast({ type: 'ANNOUNCE', announcement });
   }
 
+  /** Whether this account said exactly this in the room's chat within the last CHAT_MEMORY_MS. */
+  saidLately(authorId: string, text: string): boolean {
+    const want = text.replace(/\s+/g, ' ').trim();
+    return this.said.some((l) => l.authorId === authorId && l.text === want && this.now() - l.at < CHAT_MEMORY_MS);
+  }
+
   // ── chat ────────────────────────────────────────────────────
   private chat(session: Session, info: PlayerInfo, raw: string): void {
     if (!this.access.chatEnabled && !this.manages(session)) return this.error(session, 'chatOff');
@@ -1071,7 +1124,8 @@ export class RoomAuthority {
     if (!text) return;
     const t = this.now();
     if (session.limits.check('chat', t) !== 'ok') return this.error(session, 'tooFast');
-    // Not stored anywhere: whoever is in the room sees it, like a real conversation.
+    // Not stored anywhere: whoever is in the room sees it, like a real conversation. (Kept in memory for half an hour, for complaints.)
+    this.said = [...this.said.filter((l) => t - l.at < CHAT_MEMORY_MS).slice(-(CHAT_MEMORY_LINES - 1)), { authorId: info.id, text, at: t }];
     this.broadcast({ type: 'CHAT', message: { id: `c${t.toString(36)}${Math.random().toString(36).slice(2, 6)}`, from: { id: info.id, name: info.name, username: info.username }, text, at: t } });
     this.chatRules(session, info, text);
   }
@@ -1781,6 +1835,21 @@ export class RoomAuthority {
     if (missing.length) this.send(session, { type: 'ASSET_REQUEST', ids: missing });
   }
 
+  /**
+   * Sends a file to a peer after the ones it asked for before: one file of a peer is in memory at a
+   * time, however many it asks for (each is read whole, and waits while the peer's buffer is full).
+   */
+  private queueAsset(session: Session, id: string): void {
+    if (session.queued >= ASSET_QUEUE_MAX) return this.send(session, { type: 'ASSET_MISSING', id });
+    session.queued += 1;
+    session.serving = session.serving
+      .then(() => (this.sessions.has(session) ? this.serveAsset(session, id) : undefined))
+      .catch((err: unknown) => this.hooks.log?.(`asset download failed: ${String(err)}`))
+      .finally(() => {
+        session.queued -= 1;
+      });
+  }
+
   private async serveAsset(session: Session, id: string): Promise<void> {
     if (session.sentAssets.has(id)) return;
     const asset = await this.assets.get(id);
@@ -1829,7 +1898,7 @@ export class RoomAuthority {
       for (const w of waiters ?? []) if (this.sessions.has(w)) this.send(w, { type: 'ASSET_MISSING', id: result.id });
       throw err;
     }
-    for (const w of waiters ?? []) if (this.sessions.has(w)) this.detach(this.serveAsset(w, result.id), 'asset download');
+    for (const w of waiters ?? []) if (this.sessions.has(w)) this.queueAsset(w, result.id);
   }
 
   private sourceGone(session: Session, id: string): void {

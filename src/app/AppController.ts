@@ -3,7 +3,9 @@ import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
-import { authenticate, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import { authenticate, authenticateOutside, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, googleLoginUrl, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import type { LoginProvider } from '../backend/types';
+
 import { startSiteBeat } from './siteBeat';
 import { BackendError, type Backend, type SubspaceLists, type SubspaceSummary } from '../backend/types';
 import { HEAVY_ROOM_BYTES } from '../config/heavyRoom';
@@ -41,6 +43,16 @@ import { loadCereteelKit } from '../tutorial/guide/cereteelSystem';
 import { Store } from '../utils/emitter';
 import { newId } from '../utils/random';
 import { nowIso } from '../utils/timing';
+
+/** What Google's return says in `?login=` when it brings no sign-in code: a word for the player. */
+const LOGIN_WORDS: Record<string, MessageKey | null> = {
+  linked: null,
+  taken: 'auth_loginTaken',
+  notLinked: 'auth_notLinked',
+  failed: 'auth_loginFailed',
+  expired: 'auth_loginFailed',
+  cancelled: null,
+};
 
 /** Where to go once the Матия step is done. */
 /** `bar`: the loading bar's caption, for entering from the subspace list or an @id's card. */
@@ -83,6 +95,9 @@ const JOIN_ERROR_KEYS: Record<string, MessageKey> = {
   banned: 'join_banned',
   notAllowed: 'join_notAllowed',
   ownerAway: 'join_ownerAway',
+  // Too many wrong passwords for a room: wait a little.
+  tooFast: 'auth_tooFast',
+  adultOnly: 'join_adultOnly',
 };
 
 /** How often the open game asks the server for messages from the staff (a live one is pushed besides). */
@@ -109,7 +124,7 @@ const RECONNECT = {
 };
 
 /** Answers that mean the room won't take you back: no point in trying again. */
-const REJOIN_FATAL = new Set<string>(['banned', 'notAllowed', 'roomNotFound', 'unauthorized', 'wrongPassword', 'passwordRequired', 'version', 'forbidden']);
+const REJOIN_FATAL = new Set<string>(['adultOnly', 'banned', 'notAllowed', 'roomNotFound', 'unauthorized', 'wrongPassword', 'passwordRequired', 'version', 'forbidden']);
 
 /** One running reconnect: which dead session it replaces and its pending retry. */
 interface Rejoin {
@@ -240,21 +255,68 @@ export class AppController {
 
   private async useServer(url: string): Promise<void> {
     this.serverUrl.set(url);
+    // Back from Google: `?login=` holds a one-time code for the session, or a word about what happened.
+    const params = new URLSearchParams(location.search);
+    const login = params.get('login');
+    if (login !== null) {
+      params.delete('login');
+      history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+      if (!(login in LOGIN_WORDS)) {
+        const failed = await this.signInWith({ code: login });
+        if (!failed) return;
+        this.notify(failed.error, undefined, 'error');
+      }
+    }
     const token = await this.persistence.kv.get<string>('meta', tokenKey(url));
     const user = token ? await fetchMe(url, token).catch(() => null) : null;
-    if (token && user) return this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
-    this.screen.set({ name: 'auth' });
+    if (token && user) await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+    else this.screen.set({ name: 'auth' });
+    const word = login !== null && login in LOGIN_WORDS ? LOGIN_WORDS[login] : null;
+    if (word) this.notify(word, undefined, login === 'linked' ? 'done' : 'error');
   }
 
-  /** Returns an error message key (and, for a banned account, the ban), or null on success. */
-  async authenticate(mode: 'login' | 'register', username: string, password: string): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+  /** «Войти через Telegram» (the widget's signed data) or the code from Google's return. Error key and ban, or null. */
+  async signInWith(how: { telegram: Record<string, string | number> } | { code: string }): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
     const url = this.serverUrl.get();
     if (!url) return { error: 'serverBad', ban: null };
     this.busy.set(true);
     try {
-      const { token, user } = await authenticate(url, mode, username, password);
+      const { token, user, restored } = await authenticateOutside(url, how);
       await this.persistence.kv.put('meta', tokenKey(url), token);
       await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+      if (restored) this.notify('accountRestored', undefined, 'done');
+      return null;
+    } catch (err) {
+      const e = err instanceof AuthError ? err : new AuthError('server');
+      return { error: `auth_${e.code}` as MessageKey, ban: e.ban };
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** «Войти через Google»: off to Google's page; the game opens again on the way back. */
+  async signInWithGoogle(): Promise<MessageKey | null> {
+    const url = this.serverUrl.get();
+    if (!url) return 'serverBad';
+    try {
+      location.assign(await googleLoginUrl(url));
+      return null;
+    } catch (err) {
+      return `auth_${err instanceof AuthError ? err.code : 'server'}` as MessageKey;
+    }
+  }
+
+  /** Returns an error message key (and, for a banned account, the ban), or null on success. */
+  async authenticate(mode: 'login' | 'register', username: string, password: string, age?: 14 | 18): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+    const url = this.serverUrl.get();
+    if (!url) return { error: 'serverBad', ban: null };
+    this.busy.set(true);
+    try {
+      const { token, user, restored } = await authenticate(url, mode, username, password, age);
+      await this.persistence.kv.put('meta', tokenKey(url), token);
+      await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
+      // Signing in within the 30 days took the wish to delete the account back.
+      if (restored) this.notify('accountRestored', undefined, 'done');
       return null;
     } catch (err) {
       const e = err instanceof AuthError ? err : new AuthError('server');
@@ -310,6 +372,40 @@ export class AppController {
     const error = await this.accountAction((b) => b.changeUsername(username, password));
     if (!error) this.backend.set(this.backend.get()); // name shown on screens
     return error;
+  }
+
+  /** «Мне есть 14 / мне есть 18». */
+  async setAge(age: 14 | 18): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.setAge(age));
+    if (!error) this.backend.set(this.backend.get()); // screens that show the age
+    return error;
+  }
+
+  /** «Привязать Telegram» in «Аккаунт». */
+  async linkTelegram(password: string, data: Record<string, string | number>): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.linkTelegram(password, data));
+    if (!error) this.backend.set(this.backend.get());
+    return error;
+  }
+
+  /** «Привязать Google»: the password is checked, then off to Google; the game says how it went on the way back. */
+  linkGoogle(password: string): Promise<MessageKey | null> {
+    return this.accountAction(async (b) => location.assign(await b.linkGoogle(password)));
+  }
+
+  async unlinkLogin(provider: LoginProvider): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.unlinkLogin(provider));
+    if (!error) this.backend.set(this.backend.get());
+    return error;
+  }
+
+  /** «Удалить аккаунт»: on success this device is signed out too, and the player is told about the 30 days. */
+  async deleteAccount(password: string): Promise<MessageKey | null> {
+    const error = await this.accountAction((b) => b.deleteAccount(password));
+    if (error) return error;
+    await this.logout();
+    this.notify('accountDeleteAsked', undefined, 'done');
+    return null;
   }
 
   async logoutEverywhere(): Promise<void> {
@@ -465,6 +561,7 @@ export class AppController {
 
   notifyRefusal(r: UploadRefusal): void {
     if (r.code === 'storageFull') this.notify('storageFull', { used: r.used, limit: r.limit }, 'error');
+    else if (r.code === 'uploadLimit') this.notify('uploadLimit', undefined, 'error');
     else this.notify('fileTooBig', { mb: r.mb }, 'error');
   }
 

@@ -4659,3 +4659,70 @@ html.calm *::after {
     grid-column: 1 / -1;
   }
 }
+
+/* «Аккаунт» in the shell of «Сабспейсы» and «Мои Матии»: their top line and tabs, a narrow window (there is
+   one column of fields in it). The pages keep one height, so the window doesn't jump between tabs. */
+.card.acct {
+  width: min(540px, 100%);
+  /* One height for every page (the tallest, «Пароль», fits): the centred window and its tabs stay put. */
+  min-height: min(680px, calc(100dvh - 48px));
+}
+.acct-who {
+  margin-left: auto;
+  font-size: var(--text-sm);
+}
+.acct-pane {
+  min-height: 320px;
+  margin-top: 6px;
+}
+/* «Мне есть 14 / мне есть 18»: the two halves share the line. */
+.age-pick {
+  align-self: flex-start;
+}
+@media (max-width: 640px) {
+  .card.acct {
+    width: 100%;
+    min-height: 100dvh;
+    padding: 16px 14px 12px;
+    border-radius: 0;
+  }
+}
+
+/* Telegram / Google: «Вход через» in «Аккаунт» and «или войти через» on the sign-in screen (LoginWays.tsx).
+   The Google «G» is drawn with the pen of Церетэл's cap. */
+.pen-icon {
+  flex: none;
+  overflow: visible;
+}
+.pen-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.login-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+}
+.login-row .pen-icon,
+.login-row .login-plane {
+  color: var(--ink);
+}
+.login-name {
+  font-family: var(--font-heading);
+  font-weight: normal;
+}
+.login-state {
+  flex: 1;
+}
+.login-confirm {
+  display: grid;
+  gap: 8px;
+  padding-left: 30px;
+}
+.login-outside .btn {
+  gap: 8px;
+}

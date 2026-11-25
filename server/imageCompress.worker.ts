@@ -7,7 +7,8 @@ import { parentPort, workerData } from 'node:worker_threads';
 import decodePng, { init as initPng } from '@jsquash/png/decode.js';
 import decodeWebp, { init as initDecode } from '@jsquash/webp/decode.js';
 import encodeWebp, { init as initEncode } from '@jsquash/webp/encode.js';
-import { canRepack } from '../src/storage/losslessPng';
+import { MAX_IMAGE_SIDE } from '../src/config/character';
+import { canRepack, pngDimensions } from '../src/storage/losslessPng';
 import { FLAT_WEBP, isFlat, PHOTO_WEBP, sameAfterEncoding } from '../src/storage/webpPolicy';
 
 const CODECS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'codecs');
@@ -16,6 +17,9 @@ const wasm = async (name: string) => WebAssembly.compile(await readFile(path.joi
 async function compress(file: string): Promise<Uint8Array | null> {
   const png = new Uint8Array(await readFile(file));
   if (!canRepack(png, Infinity)) return null;
+  // A few bytes can declare a picture of gigabytes once decoded: nothing bigger than the game takes is opened.
+  const size = pngDimensions(png);
+  if (!size || size.width > MAX_IMAGE_SIDE || size.height > MAX_IMAGE_SIDE) return null;
   await initPng(await wasm('squoosh_png_bg.wasm'));
   await initEncode(await wasm('webp_enc.wasm'));
   await initDecode(await wasm('webp_dec.wasm'));

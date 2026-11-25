@@ -24,10 +24,12 @@ import { nextStep } from '../src/model/ladder';
 import { isResetKind, isSanctionKind, RESET_KINDS, SANCTION_KINDS, SANCTION_MINUTES, type SanctionKind } from '../src/model/sanctions';
 import { admit } from '../src/network/authority/access';
 import { GUIDE_USERNAME, KISS_CAPTION, KISS_DRAWING, KISS_PLACE } from '../src/tutorial/kiss';
+import { assetIsInert, storedAssetMime } from '../src/utils/mime';
 import { SERVER } from './config';
 import { newServerId, type AccountBan, type AppDatabase, type SubspaceRow, type User } from './db';
 import type { FsAssetRepository } from './fsAssets';
 import { clientIp } from './ip';
+import { securityHeaders } from './headers';
 import { SitePresence } from './presence';
 import type { RoomRegistry } from './rooms';
 import type { Sociology } from './sociology';
@@ -35,6 +37,16 @@ import { activityReport, roomsReport, socialReport, topsReport } from './sociolo
 import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
+import { checkTelegram, externalLoginSettingsFromEnv, GoogleLogin, isLoginProvider, LoginHandoff, telegramBotId, telegramDataSchema } from './externalLogin';
+
+/** A piece of the path as text; a broken escape (%E0) is a bad request, not a server error. */
+function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new HttpError(400, 'invalid');
+  }
+}
 
 class HttpError extends Error {
   constructor(
@@ -48,6 +60,12 @@ class HttpError extends Error {
 }
 
 const banInfo = (ban: AccountBan) => ({ reason: ban.reason, until: ban.until });
+
+/** Sends the browser on to an address of this site (Google's return lands here, then goes to the game). */
+function redirect(res: ServerResponse, to: string): void {
+  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
+  res.end();
+}
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -95,24 +113,43 @@ async function readJson<T>(req: IncomingMessage, schema: z.ZodType<T>, limit = 2
   return parsed.data;
 }
 
-/** Simple sliding-window limiter for login/registration, per client address. */
+/** Simple sliding-window limiter for login/registration, per client address (or any other key). */
 class RateLimiter {
   private hits = new Map<string, number[]>();
   constructor(
     private readonly max: number,
     private readonly windowMs: number,
   ) {}
+  /** Counts one more; false once the key is over its window's worth. */
   allow(key: string): boolean {
     const t = Date.now();
     const list = (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs);
     list.push(t);
     this.hits.set(key, list);
-    if (this.hits.size > 10_000) this.hits.clear();
+    // Too many keys: those whose window has passed go. Nobody's count is ever reset by someone else's flood.
+    if (this.hits.size > 10_000) {
+      for (const [k, v] of this.hits) if (t - v[v.length - 1]! >= this.windowMs) this.hits.delete(k);
+    }
     return list.length <= this.max;
+  }
+  /** Without counting: whether the key has used its window up. */
+  full(key: string): boolean {
+    const t = Date.now();
+    return (this.hits.get(key) ?? []).filter((x) => t - x < this.windowMs).length >= this.max;
   }
 }
 
-const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200) });
+/** What an address counts as for the limits: itself, or its /64 for IPv6 (one subscriber has all of those). */
+export function limitKey(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head = '', tail = ''] = ip.toLowerCase().split('::');
+  const first = head.split(':').filter(Boolean);
+  if (ip.includes('::')) while (first.length + tail.split(':').filter(Boolean).length < 8) first.push('0');
+  return first.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
+const ageSchema = z.union([z.literal(14), z.literal(18)]);
+const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200), age: ageSchema.optional() });
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
@@ -130,8 +167,19 @@ export interface Api {
 export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetRepository, presence: SitePresence = new SitePresence(db), sociology?: Sociology): Api {
   const authLimiter = new RateLimiter(20, 60_000);
   const hintLimiter = new RateLimiter(30, 60_000);
+  // Guessing one account's password from many addresses: after this many wrong passwords for a
+  // name, each address gets only a few tries at that name per window. The owner (one address,
+  // the right password) still gets in, so nobody can lock an account by guessing at it.
+  const nameFails = new RateLimiter(20, 10 * 60_000);
+  const guessLimiter = new RateLimiter(3, 10 * 60_000);
+  const guessingStopped = (username: string, ip: string) => nameFails.full(username) && !guessLimiter.allow(`${username}|${ip}`);
   const signupNotify = signupNotifySettingsFromEnv();
   let pushes: NoticePush | null = null;
+  // Telegram and Google sign-in: off without their keys.
+  const outside = externalLoginSettingsFromEnv();
+  const google = new GoogleLogin(outside);
+  const handoff = new LoginHandoff();
+  const telegramBot = outside.telegramToken ? telegramBotId(outside.telegramToken) : null;
   const push = () => (pushes ??= new NoticePush(db));
 
   const userFromToken = (token: string | null): User | null => (token && token.length >= 16 && token.length <= 128 ? db.sessionUser(token) : null);
@@ -148,6 +196,10 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   };
 
   const isStaff = (u: User) => u.role !== 'user';
+  /** The account said «мне есть 18». Nothing checks it: it is the player's own word. */
+  const isAdult = (u: User) => u.age === 18;
+  /** An 18+ subspace is listed only for those who are 18, for the staff and for its owner. */
+  const mayList = (viewer: User | null) => (r: SubspaceRow) => !r.adult || (!!viewer && (isAdult(viewer) || isStaff(viewer) || r.ownerId === viewer.id));
 
   const requireStaff = (req: IncomingMessage): User => {
     const user = requireUser(req);
@@ -169,6 +221,25 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   /** The account as the client gets it: with what its staff role may do. */
   const withPerms = (user: User) => (user.role === 'user' ? user : { ...user, perms: db.staffPerms(user) });
 
+  /**
+   * The account is who they say: the same for a password, Telegram or Google. A ban stops it here,
+   * signing in within the 30 days takes back the wish to delete the account (the client says so).
+   */
+  const signIn = (user: User, ip: string) => {
+    const ban = db.activeBan(user.id);
+    if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
+    db.recordIp(user.id, ip);
+    const restored = db.cancelDeletion(user.id);
+    return { token: db.createSession(user.id), user: withPerms(restored ? db.user(user.id)! : user), ...(restored ? { restored: true } : {}) };
+  };
+
+  /** This site's own address as the browser sees it, for Google's return (PUBLIC_URL wins over it). */
+  const siteOrigin = (req: IncomingMessage) => {
+    const fwd = SERVER.trustProxy > 0 ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim() : '';
+    const proto = fwd === 'https' || fwd === 'http' ? fwd : 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+    return `${proto}://${req.headers.host ?? 'localhost'}`;
+  };
+
   const weights = new RoomWeights(db, assets);
   void weights.warmUp();
 
@@ -188,6 +259,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     ownerOnline: rooms.ownerOnline(r.id),
     role,
     cover: r.cover,
+    adult: r.adult,
     /** Bytes a player downloads on entering (null until weighed). */
     weight: weights.peek(r),
   });
@@ -218,21 +290,40 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     const parts = url.pathname.split('/').filter(Boolean).slice(1); // drop "api"
     const method = req.method ?? 'GET';
     const ip = clientIp(req, SERVER.trustProxy);
+    // The limits count an IPv6 subscriber as one address; bans and the account keep the address as it is.
+    const ipKey = limitKey(ip);
 
     // ── info ──
     if (parts[0] === 'info' && method === 'GET') {
       const stats = db.stats();
       // online: accounts inside any subspace now (the subspace menu shows it next to the count of all subspaces).
-      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, online: rooms.playersOnline, ...stats });
+      return send(res, 200, { app: 'anti-void', version: APP_VERSION, proto: PROTOCOL_VERSION, started: STARTED, rooms: rooms.size, online: rooms.playersOnline, ...stats, logins: { telegram: telegramBot, google: google.on } });
     }
 
     // ── auth ──
     if (parts[0] === 'auth') {
       // The hint a player left for themselves, shown on the login screen once their name is typed.
       if (parts[1] === 'hint' && method === 'GET') {
-        if (!hintLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!hintLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
         const username = normalizeUsername(url.searchParams.get('username') ?? '');
         return send(res, 200, { hint: username ? db.passwordHint(username) : null });
+      }
+      // Google sends the player back here. Whatever happens, they land in the game with a word about it.
+      if (parts[1] === 'google' && parts[2] === 'callback' && method === 'GET') {
+        const pending = google.take(url.searchParams.get('state') ?? '');
+        const code = url.searchParams.get('code');
+        if (!pending) return redirect(res, '/?login=expired');
+        if (!code) return redirect(res, '/?login=cancelled');
+        const sub = await google.finish(code, pending);
+        if (!sub) return redirect(res, '/?login=failed');
+        if (pending.intent.mode === 'link') {
+          const owner = db.user(pending.intent.userId);
+          if (!owner) return redirect(res, '/?login=failed');
+          return redirect(res, db.linkLogin(owner.id, 'google', sub) === 'ok' ? '/?login=linked' : '/?login=taken');
+        }
+        const user = db.userByLogin('google', sub);
+        if (!user) return redirect(res, '/?login=notLinked');
+        return redirect(res, `/?login=${handoff.put(user.id)}`);
       }
       if (method !== 'POST') throw new HttpError(405, 'invalid');
       if (parts[1] === 'logout') {
@@ -240,12 +331,40 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (token) db.deleteSession(token);
         return send(res, 200, { ok: true });
       }
-      if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+      if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+      // «Войти через Telegram»: the widget's signed data; only an account it was tied to opens.
+      if (parts[1] === 'telegram' && !parts[2]) {
+        if (!outside.telegramToken) throw new HttpError(404, 'notFound');
+        const { data } = await readJson(req, z.object({ data: telegramDataSchema }), 8 * 1024);
+        const id = checkTelegram(data, outside.telegramToken);
+        if (!id) throw new HttpError(401, 'loginFailed');
+        const user = db.userByLogin('telegram', id);
+        if (!user) throw new HttpError(404, 'notLinked');
+        return send(res, 200, signIn(user, ip));
+      }
+      // «Войти через Google»: where to send the player.
+      if (parts[1] === 'google' && parts[2] === 'start') {
+        if (!google.on) throw new HttpError(404, 'notFound');
+        return send(res, 200, { url: google.start({ mode: 'login' }, siteOrigin(req)) });
+      }
+      // The page trades the one-time code from Google's return for the session.
+      if (parts[1] === 'exchange') {
+        const { code } = await readJson(req, z.object({ code: z.string().max(64) }), 1024);
+        const userId = handoff.take(code);
+        const user = userId ? db.user(userId) : null;
+        if (!user) throw new HttpError(401, 'loginFailed');
+        return send(res, 200, signIn(user, ip));
+      }
       // A banned player's one appeal per ban: it lands in «Поддержка» marked as such.
       if (parts[1] === 'appeal') {
         const appeal = await readJson(req, credentials.extend({ text: z.string().trim().min(1).max(REPORT_TEXT_MAX) }));
-        const who = await db.checkLogin(normalizeUsername(appeal.username) ?? '', appeal.password);
-        if (!who) throw new HttpError(401, 'badLogin');
+        const appealName = normalizeUsername(appeal.username) ?? '';
+        if (guessingStopped(appealName, ipKey)) throw new HttpError(429, 'tooFast');
+        const who = await db.checkLogin(appealName, appeal.password);
+        if (!who) {
+          nameFails.allow(appealName);
+          throw new HttpError(401, 'badLogin');
+        }
         const ban = db.activeBan(who.id);
         if (!ban) throw new HttpError(400, 'invalid');
         if (db.banAppealed(who.id)) throw new HttpError(409, 'appealUsed');
@@ -264,16 +383,19 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const user = await db.createUser(username, body.password);
         if (!user) throw new HttpError(409, 'usernameTaken');
         db.recordIp(user.id, ip);
+        // «Мне есть 14 / мне есть 18» of the registration form.
+        if (body.age) db.setAge(user.id, body.age);
         if (signupNotify) notifyNewSignup(signupNotify, user.username);
-        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
+        return send(res, 200, { token: db.createSession(user.id), user: withPerms(db.user(user.id) ?? user) });
       }
       if (parts[1] === 'login') {
+        if (guessingStopped(username, ipKey)) throw new HttpError(429, 'tooFast');
         const user = await db.checkLogin(username, body.password);
-        if (!user) throw new HttpError(401, 'badLogin');
-        const ban = db.activeBan(user.id);
-        if (ban) throw new HttpError(403, 'accountBanned', banInfo(ban));
-        db.recordIp(user.id, ip);
-        return send(res, 200, { token: db.createSession(user.id), user: withPerms(user) });
+        if (!user) {
+          nameFails.allow(username);
+          throw new HttpError(401, 'badLogin');
+        }
+        return send(res, 200, signIn(user, ip));
       }
       throw new HttpError(404, 'notFound');
     }
@@ -298,6 +420,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           if (!db.applyStickerChanges(user.id, changes)) throw new HttpError(400, 'tooMany');
           return send(res, 200, { stickers: db.stickers(user.id) });
         }
+      }
+      // «Мне есть 14 / мне есть 18»: the player's own word, changed whenever they like.
+      if (method === 'PUT' && parts[1] === 'age' && !parts[2]) {
+        const body = await readJson(req, z.object({ age: ageSchema }));
+        db.setAge(user.id, body.age);
+        return send(res, 200, { user: withPerms(db.user(user.id)!) });
       }
       if (method === 'PUT' && parts[1] === 'profile') {
         const profile = await readJson(req, profileSchema, 64 * 1024);
@@ -335,7 +463,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { user: withPerms(db.user(user.id)!) });
       }
       if (method === 'POST' && parts[1] === 'password') {
-        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req, z.object({ current: z.string().max(200), next: z.string().max(200), logoutOthers: z.boolean() }));
         if (!(await db.checkPassword(user.id, body.current))) throw new HttpError(403, 'badPassword');
         if (passwordLevel(body.next, user.username) === 'weak') throw new HttpError(400, 'weakPassword');
@@ -351,7 +479,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[1] === 'hint') {
         if (method === 'GET') return send(res, 200, { hint: db.passwordHint(user.username) });
         if (method === 'PUT') {
-          if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+          if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
           const body = await readJson(req, z.object({ hint: z.string().max(PASSWORD_HINT_MAX * 2) }));
           const hint = body.hint.trim().replace(/\s+/g, ' ');
           if ([...hint].length > PASSWORD_HINT_MAX) throw new HttpError(400, 'invalid');
@@ -361,7 +489,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         }
       }
       if (method === 'POST' && parts[1] === 'username') {
-        if (!authLimiter.allow(ip)) throw new HttpError(429, 'tooMany');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+        // The admin's rights hang on the name (ADMINS): renaming would drop them and free the name.
+        if (user.role === 'admin') throw new HttpError(403, 'forbidden');
         unlessShut(user.id, 'nick');
         const body = await readJson(req, z.object({ username: z.string().max(64), password: z.string().max(200) }));
         if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
@@ -369,6 +499,38 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!username) throw new HttpError(400, 'badUsername');
         if (username !== user.username && !db.renameUser(user.id, username)) throw new HttpError(409, 'usernameTaken');
         return send(res, 200, { user: db.user(user.id) });
+      }
+      // «Привязать Telegram / Google» in «Аккаунт»: with the password, so a stolen session cannot tie a stranger's account.
+      if (parts[1] === 'logins' && isLoginProvider(parts[2] ?? '') && !parts[3]) {
+        const provider = parts[2] as 'telegram' | 'google';
+        if (method === 'DELETE') return send(res, 200, { ok: db.unlinkLogin(user.id, provider), user: withPerms(db.user(user.id)!) });
+        if (method !== 'POST') throw new HttpError(405, 'invalid');
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+        if (provider === 'telegram') {
+          if (!outside.telegramToken) throw new HttpError(404, 'notFound');
+          const body = await readJson(req, z.object({ password: z.string().max(200), data: telegramDataSchema }), 8 * 1024);
+          if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+          const id = checkTelegram(body.data, outside.telegramToken);
+          if (!id) throw new HttpError(401, 'loginFailed');
+          if (db.linkLogin(user.id, 'telegram', id) === 'taken') throw new HttpError(409, 'loginTaken');
+          return send(res, 200, { user: withPerms(db.user(user.id)!) });
+        }
+        if (!google.on) throw new HttpError(404, 'notFound');
+        const body = await readJson(req, z.object({ password: z.string().max(200) }), 1024);
+        if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+        return send(res, 200, { url: google.start({ mode: 'link', userId: user.id }, siteOrigin(req)) });
+      }
+      // «Удалить аккаунт»: signed out everywhere now, erased in 30 days unless the owner signs in before.
+      if (method === 'POST' && parts[1] === 'delete' && !parts[2]) {
+        if (!authLimiter.allow(ipKey)) throw new HttpError(429, 'tooMany');
+        // The admin's account holds the site (and takes everyone's subspaces): it is not deleted from the game.
+        if (user.role === 'admin') throw new HttpError(403, 'forbidden');
+        const body = await readJson(req, z.object({ password: z.string().max(200) }));
+        if (!(await db.checkPassword(user.id, body.password))) throw new HttpError(403, 'badPassword');
+        const deleteAt = db.requestDeletion(user.id);
+        rooms.kickEverywhere(user.id);
+        console.log(`[account] @${user.username} asked to delete the account (erased ${new Date(deleteAt).toISOString().slice(0, 10)} unless they sign in)`);
+        return send(res, 200, { deleteAt });
       }
       if (method === 'POST' && parts[1] === 'logout-all') {
         db.deleteSessions(user.id);
@@ -409,10 +571,20 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (!asset) throw new HttpError(404, 'notFound');
         // Content-addressed: the id is the content hash, so it is the ETag too.
         const etag = `"${id}"`;
-        const headers = { 'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag };
+        // An upload is somebody's bytes under a type they named: it is never a page of the game. The
+        // browser must not guess a type, a file opened by its address runs nothing and has no access
+        // to the site (sandbox), and anything but a plain picture, sound or font is a download.
+        const mime = storedAssetMime(asset.mime);
+        const headers: Record<string, string> = {
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          ETag: etag,
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          ...(assetIsInert(mime) ? {} : { 'Content-Disposition': 'attachment' }),
+        };
         const match = req.headers['if-none-match'];
         if (match && match.split(',').some((t) => t.trim().replace(/^W\//, '') === etag || t.trim() === '*')) return void res.writeHead(304, headers).end();
-        res.writeHead(200, { ...headers, 'Content-Type': asset.mime || 'application/octet-stream', 'Content-Length': asset.size });
+        res.writeHead(200, { ...headers, 'Content-Type': mime, 'Content-Length': asset.size });
         if (method === 'HEAD') return void res.end();
         return streamFile(asset.file, res);
       }
@@ -445,12 +617,13 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     if (parts[0] === 'users' && parts[1] && parts[2] === 'profile' && method === 'GET') {
       requireUser(req);
-      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
-      if (!owner) throw new HttpError(404, 'notFound');
+      const owner = db.userByName(decodePart(parts[1]).replace(/^@+/, '').toLowerCase());
+      // An account waiting to be erased is not shown any more.
+      if (!owner || owner.deleteAt) throw new HttpError(404, 'notFound');
       const viewer = requireUser(req);
       const profile = db.profile(owner.id);
       const shown: ProfileView['rooms'] = {};
-      for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id)) {
+      for (const r of db.showcaseRows(profileRoomIds(profile), viewer.id, isAdult(viewer) || isStaff(viewer))) {
         shown[r.id] = { id: r.id, handle: r.handle, name: r.name, owner: r.ownerName, cover: r.cover, visits: r.visits, drawings: r.drawings, online: rooms.online(r.id) };
       }
       const wanted = new Set(profileMatiaIds(profile));
@@ -480,7 +653,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     // ── stickers on a profile ──
     if (parts[0] === 'users' && parts[1] && parts[2] === 'stickers') {
       const user = requireUser(req);
-      const owner = db.userByName(decodeURIComponent(parts[1]).replace(/^@+/, '').toLowerCase());
+      const owner = db.userByName(decodePart(parts[1]).replace(/^@+/, '').toLowerCase());
       if (!owner) throw new HttpError(404, 'notFound');
       const own = owner.id === user.id;
       if (method === 'POST' && !parts[3]) {
@@ -572,7 +745,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     // ── anti-void.ru/@name: a player or a subspace ──
     if (parts[0] === 'resolve' && parts[1] && method === 'GET') {
-      const found = db.resolveName(decodeURIComponent(parts[1]));
+      const found = db.resolveName(decodePart(parts[1]));
       if (!found) throw new HttpError(404, 'notFound');
       if (found.kind === 'user') return send(res, 200, found);
       // A subspace's card for the "go in?" question. A closed one shows its name only to whoever may go in.
@@ -582,7 +755,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const role = viewer?.id === row.ownerId ? 'owner' : viewer && db.memberKinds(row.id, viewer.id).includes('editor') ? 'editor' : 'guest';
       const open = row.access === 'public' || row.access === 'link';
       const insider = role !== 'guest' || (!!viewer && (isStaff(viewer) || db.memberKinds(row.id, viewer.id).includes('whitelist')));
-      return send(res, 200, { ...found, room: open || insider ? summary(row, role) : null });
+      return send(res, 200, { ...found, room: (open || insider) && mayList(viewer)(row) ? summary(row, role) : null });
     }
 
     // ── subspaces ──
@@ -592,14 +765,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         return send(res, 200, { handle, available: !!handle && !db.handleTaken(handle) });
       }
       if (parts[1] === 'public' && method === 'GET') {
-        return send(res, 200, { subspaces: ranked(db.listPublic().map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
+        return send(res, 200, { subspaces: ranked(db.listPublic().filter(mayList(userFromToken(bearer(req)))).map((r) => summary(r, 'guest')), sortParam(url), PUBLIC_LIST_SIZE) });
       }
       const user = requireUser(req);
       // The pictures of the subspaces the current one leads to, for the game to fetch ahead: only
       // those this player could walk into without a password; music stays out (it is heavy).
       if (parts[1] === 'preload' && method === 'GET') {
         const handles = (url.searchParams.get('h') ?? '').split(',').map(normalizeHandle).filter((h): h is string => !!h).slice(0, PRELOAD_MAX);
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         const out: { handle: string; assets: string[] }[] = [];
         for (const handle of new Set(handles)) {
           const live = rooms.live(handle);
@@ -626,7 +799,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const rec = live?.accessRecord ?? stored?.accessRecord;
         if (!rec || !(live || stored)) return send(res, 200, { bytes: null });
         const id = live?.info.id ?? stored!.id;
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         if (!(await admit(rec, member, null, async () => false, rooms.ownerOnline(id))).ok) return send(res, 200, { bytes: null });
         return send(res, 200, { bytes: await weights.of(id, live?.state.subspace) });
       }
@@ -639,7 +812,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const rec = live?.accessRecord ?? stored?.accessRecord;
         const data = live?.state.subspace ?? stored?.subspace;
         if (!rec || !data) return send(res, 200, { scheme: null });
-        const member = { id: user.id, username: user.username, staff: isStaff(user) };
+        const member = { id: user.id, username: user.username, staff: isStaff(user), adult: isAdult(user) };
         const ok = (await admit(rec, member, null, async () => false, rooms.ownerOnline(live?.info.id ?? stored!.id))).ok;
         return send(res, 200, ok ? { scheme: roomScheme(data) } : { scheme: null, closed: true });
       }
@@ -647,9 +820,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         const sort = sortParam(url);
         return send(res, 200, {
           mine: ranked(db.listOwned(user.id).map((r) => summary(r, 'owner')), sort),
-          shared: ranked(db.listShared(user.id).map((r) => summary(r, r.role)), sort),
+          shared: ranked(db.listShared(user.id).filter(mayList(user)).map((r) => summary(r, r.role)), sort),
           // Your own public subspaces are listed too (as yours) — so you see what others see.
-          public: ranked(db.listPublic().map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')), sort, PUBLIC_LIST_SIZE),
+          public: ranked(db.listPublic().filter(mayList(user)).map((r) => summary(r, r.ownerId === user.id ? 'owner' : 'guest')), sort, PUBLIC_LIST_SIZE),
         });
       }
       if (!parts[1] && method === 'POST') {
@@ -718,7 +891,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       } else if (ref.kind === 'chat') {
         const author = db.user(ref.authorId);
         if (!author || author.id === user.id) throw new HttpError(400, 'invalid');
-        target = { kind: 'chat', authorId: author.id, username: author.username, text: ref.text, roomHandle: ref.room ? (db.subspaceRow(ref.room)?.handle ?? null) : null };
+        // The quote is the complainer's own copy: the staff is told whether a room really heard it lately.
+        target = { kind: 'chat', authorId: author.id, username: author.username, text: ref.text, confirmed: rooms.chatSaid(author.id, ref.text), roomHandle: ref.room ? (db.subspaceRow(ref.room)?.handle ?? null) : null };
         key = `chat:${author.id}:${createHash('sha256').update(ref.text).digest('hex').slice(0, 16)}`;
       } else if (ref.kind === 'matia') {
         const owner = db.userByName(normalizeUsername(ref.username) ?? '');
@@ -773,7 +947,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       // A player's whole Matia collection, not only the ones on their profile stage: for the montage editor.
       if (parts[1] === 'users' && parts[2] && parts[3] === 'matias' && !parts[4] && method === 'GET') {
         need(staff, 'usersView');
-        const ref = decodeURIComponent(parts[2]);
+        const ref = decodePart(parts[2]);
         const owner = db.user(ref) ?? db.userByName(ref.replace(/^@+/, '').toLowerCase());
         if (!owner) throw new HttpError(404, 'notFound');
         return send(res, 200, { username: owner.username, activeMatiaId: owner.activeMatiaId, matias: db.listMatias(owner.id).map((m) => m.character) });
@@ -1136,6 +1310,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
   return {
     userFromToken,
     async handle(req, res) {
+      for (const [name, value] of Object.entries(securityHeaders(req, false))) res.setHeader(name, value);
       res.setHeader('Access-Control-Allow-Origin', SERVER.corsOrigin);
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');

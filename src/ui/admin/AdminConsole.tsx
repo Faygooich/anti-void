@@ -348,7 +348,7 @@ export function AdminConsole() {
     const place = (h: string | null) => (h ? `@${h}` : tr('главная', 'home'));
     const about =
       tg.kind === 'guestbook' ? `[${tr('гостевая', 'guestbook')} ${place(tg.roomHandle)}] @${tg.username}: «${tg.text}»`
-      : tg.kind === 'chat' ? `[${tr('чат', 'chat')} ${place(tg.roomHandle)}] @${tg.username}: «${tg.text}»`
+      : tg.kind === 'chat' ? `[${tr('чат', 'chat')} ${place(tg.roomHandle)}] @${tg.username}: «${tg.text}»${tg.confirmed === false ? ` (${tr('сервер этой реплики не видел', 'the server did not see this line')})` : ''}`
       : tg.kind === 'matia' ? `[${tr('матия', 'matia')} «${tg.matiaName}»] @${tg.username}`
       : tg.kind === 'subspace' ? `[${tr('сабспейс', 'subspace')} «${tg.name}» @${tg.handle}] @${tg.owner}`
       : '';

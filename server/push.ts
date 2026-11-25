@@ -9,9 +9,29 @@ import type { AppDatabase } from './db';
  * the database, so subscriptions survive restarts and deploys.
  */
 
+/**
+ * The push services browsers use (Chrome and its kin, Firefox, Edge, Safari). The server sends a
+ * request to a subscription's endpoint, so it has to be one of these and nothing a player made up
+ * (an address inside the hosting's network, for one). PUSH_HOSTS adds more, comma-separated.
+ */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', '.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com', ...(process.env.PUSH_HOSTS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)];
+
+/** Whether a subscription's endpoint is an HTTPS address of a known push service. */
+export function pushEndpointOk(endpoint: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.some((h) => (h.startsWith('.') ? host.endsWith(h) : host === h));
+}
+
 /** What the browser's PushSubscription.toJSON() gives, as much as the server keeps. */
 export const pushSubscriptionSchema = z.object({
-  endpoint: z.string().url().max(1000),
+  endpoint: z.string().url().max(1000).refine(pushEndpointOk),
   keys: z.object({ p256dh: z.string().min(16).max(200), auth: z.string().min(8).max(100) }),
 });
 export type PushSubscriptionJson = z.infer<typeof pushSubscriptionSchema>;
@@ -41,7 +61,8 @@ export class NoticePush {
 
   /** A new notification, to every subscribed device of everyone it is for. Never throws. */
   async send(notice: { id: string; text: string; expiresAt: number }): Promise<void> {
-    const subs = this.db.pushSubs();
+    // Subscriptions kept before endpoints were checked are looked at here too.
+    const subs = this.db.pushSubs().filter((s) => pushEndpointOk(s.endpoint));
     if (!subs.length) return;
     const forUser = new Map<string, boolean>();
     const to = subs.filter((s) => {
