@@ -237,6 +237,15 @@
   cursor: pointer;
   border-radius: 50%;
 }
+/* A phone held upright: the plate is as on a computer, turned a quarter (the pins stay upright). */
+.bplate[data-vertical] {
+  margin-inline: auto;
+  max-width: 100%;
+}
+.bplate[data-vertical] .bplate-slot {
+  left: calc((100 - var(--y)) * 1%);
+  top: calc(var(--x) * 1%);
+}
 .bplate-slot:focus-visible {
   outline: 2px solid var(--pf-accent, var(--accent));
   outline-offset: 4px;

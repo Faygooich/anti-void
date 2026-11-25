@@ -52,6 +52,22 @@ const stretched = (hung: readonly Hung[], from: number, to: number): Hung[] =>
 /** The plate's height, px: as the owner stretched it (`height`), else the usual one. */
 export const PLATE_H = 180;
 const PLATE_H_MAX = 800;
+/** A phone held upright: the plate is laid out as on a computer and turned a quarter. */
+const PORTRAIT_PHONE = '(max-width: 760px) and (orientation: portrait)';
+/** The width of the plate on a computer, px: on a phone it becomes the strip's height. */
+const PLATE_W_PC = 520;
+
+function usePortraitPhone(): boolean {
+  const [on, setOn] = useState(() => matchMedia(PORTRAIT_PHONE).matches);
+  useEffect(() => {
+    const mq = matchMedia(PORTRAIT_PHONE);
+    const sync = () => setOn(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return on;
+}
 
 /**
  * The board as it is seen now, written out: every hanging pin where it is, every other badge
@@ -89,6 +105,7 @@ export function BadgePlate(props: {
   const arranging = !!onBoard;
   // The plate's real size: the free spots are worked out in its pixels (it is narrower on a phone).
   const plateRef = useRef<HTMLDivElement>(null);
+  const vertical = usePortraitPhone();
   const [box, setBox] = useState({ w: 300, h: 180 });
   // Each pin keeps clear of the others by its own size (set per badge by the admin), not by the biggest one hanging.
   const size: PlateSize = { ...box, pin: PIN };
@@ -104,13 +121,16 @@ export function BadgePlate(props: {
     if (!el) return;
     const measure = () => {
       const r = el.getBoundingClientRect();
-      if (r.width && r.height) setBox((b) => (Math.abs(b.w - r.width) < 1 && Math.abs(b.h - r.height) < 1 ? b : { w: r.width, h: r.height }));
+      // Turned a quarter: the plate's own width is the screen's height.
+      const w = vertical ? r.height : r.width;
+      const h = vertical ? r.width : r.height;
+      if (w && h) setBox((b) => (Math.abs(b.w - w) < 1 && Math.abs(b.h - h) < 1 ? b : { w, h }));
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [hasPins]);
+  }, [hasPins, vertical]);
   const [card, setCard] = useState<BadgeView | null>(null);
   const [shelf, setShelf] = useState(false);
   const [full, setFull] = useState(false);
@@ -158,7 +178,10 @@ export function BadgePlate(props: {
     const r = plate.getBoundingClientRect();
     const others = live.current.hung.filter((h) => h.b.id !== d.id);
     const self = live.current.hung.find((h) => h.b.id === d.id);
-    const at = pushOut({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100, r: self?.r }, others, { w: r.width, h: r.height, pin: PIN });
+    // Turned a quarter: the screen's down is the plate's right, the screen's right is the plate's up.
+    const px = vertical ? ((e.clientY - r.top) / r.height) * 100 : ((e.clientX - r.left) / r.width) * 100;
+    const py = vertical ? (1 - (e.clientX - r.left) / r.width) * 100 : ((e.clientY - r.top) / r.height) * 100;
+    const at = pushOut({ x: px, y: py, r: self?.r }, others, { w: vertical ? r.height : r.width, h: vertical ? r.width : r.height, pin: PIN });
     if (!at) return;
     d.at = at;
     d.el.style.setProperty('--x', String(at.x));
@@ -219,7 +242,7 @@ export function BadgePlate(props: {
     const now = live.current.hung;
     if (now.some((h) => h.b.id === b.id)) return commit(now.filter((h) => h.b.id !== b.id));
     const r = pinPx(b) / 2;
-    const at = now.length < BADGE_PLATE_MAX ? findSpot(b.id, now, size, r) : null;
+    const at = now.length < BADGE_PLATE_MAX ? findSpot(b.id, now, size, r) : null; // free room decides, not a count
     setFull(!at);
     if (at) commit([...now, { b, x: at.x, y: at.y, r, rot: autoRot(b.id) }]);
   };
@@ -232,7 +255,7 @@ export function BadgePlate(props: {
   };
 
   // ── stretching: the plate's bottom edge is pulled up or down ──
-  const onHeight = arranging ? props.onHeight : null;
+  const onHeight = arranging && !vertical ? props.onHeight : null;
   /** No lower than the biggest pin hanging needs (with its margins). */
   const minH = Math.max(100, ...hung.map((h) => h.r * 2 + 16));
   const startStretch = (e: React.PointerEvent<HTMLElement>) => {
@@ -275,7 +298,7 @@ export function BadgePlate(props: {
         </Button>
       )}
     </div>
-    <div ref={plateRef} className="bplate" aria-label={t('profileBadges')} data-arranging={arranging || undefined} data-stretching={stretch ? '' : undefined} style={plateH ? { height: plateH, minHeight: 0 } : undefined}>
+    <div ref={plateRef} className="bplate" aria-label={t('profileBadges')} data-arranging={arranging || undefined} data-stretching={stretch ? '' : undefined} data-vertical={vertical || undefined} style={vertical ? { width: plateH ?? PLATE_H, height: PLATE_W_PC, minHeight: 0 } : plateH ? { height: plateH, minHeight: 0 } : undefined}>
       {!hasPins && (
         <div className="bplate-empty">
           <span className="bplate-empty-ring" aria-hidden />
