@@ -1,0 +1,11 @@
+/*
+ * Every scrollbar in the game is the drawn one's colour, not the system's grey: an ink thumb on a bare
+ * track, thin. The boxes with the hand-drawn bar (sketch/inkScroll.ts) hide the native one and are not
+ * affected; this covers the rest (lists, the logic window, the editor, the page itself).
+ * Standard properties only: Firefox and current Chrome read them, and a class's own
+ * `scrollbar-width`/`scrollbar-color` still wins over this (it is the lowest specificity).
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft, #55524d) transparent;
+}

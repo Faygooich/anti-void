@@ -9,6 +9,7 @@ import './ui/styles.css';
 import './ui/layout.css';
 import './ui/sketch/sketch.css';
 import './ui/profile/profile-phone.css';
+import './ui/scrollbars.css';
 import { installSketchSurfaces } from './ui/sketch/surfaces';
 import { installInkScroll } from './ui/sketch/inkScroll';
 import { installUiColors } from './ui/uiColors';
