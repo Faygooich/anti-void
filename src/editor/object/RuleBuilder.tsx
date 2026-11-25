@@ -137,8 +137,7 @@ function setRuleOpen(id: string, open: boolean): void {
 export function useSentenceWords(objects: readonly SubspaceObject[], achievements: readonly Achievement[] = []): SentenceWords {
   const { t, lang } = useI18n();
   return useMemo(() => {
-    const names = new Map(objects.map((o) => [o.id, o.group?.id === o.id ? o.group.name : o.name]));
-    for (const o of objects) if (o.group && !names.has(o.group.id)) names.set(o.group.id, o.group.name);
+    const names = new Map(objects.map((o) => [o.id, o.name]));
     const trophies = new Map(achievements.map((a) => [a.id, a.name]));
     const talks = new Map(objects.flatMap((o) => (o.kind === 'npc' ? o.npc.brain.dialogues.map((d) => [d.id, d.name] as const) : [])));
     const huds = new Map(collectHuds(objects).map((h) => [h.key, h.caption]));
@@ -506,7 +505,7 @@ function RuleCard(
               <Select<TriggerType>
                 label=""
                 value={rule.trigger.type}
-                options={(simple ? SIMPLE_TRIGGERS : TRIGGER_TYPES).map((type) => ({ value: type, label: t(TRIGGERS[type].label) }))}
+                options={(simple ? SIMPLE_TRIGGERS : TRIGGER_TYPES).filter((type) => type !== 'roomStart' || rule.trigger.type === 'roomStart').map((type) => ({ value: type, label: t(TRIGGERS[type].label) }))}
                 onChange={(type) => set({ trigger: TRIGGERS[type].create() })}
               />
                 </div>
