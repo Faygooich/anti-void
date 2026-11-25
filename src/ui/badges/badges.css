@@ -425,6 +425,15 @@
   width: min(230px, 60vw);
   aspect-ratio: 1;
 }
+.eaward-stage {
+  perspective: 700px;
+}
+.eaward-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
 .baward-stage .bpin {
   /* --s comes in px from the scene: a depth in % would not work in 3D */
 }

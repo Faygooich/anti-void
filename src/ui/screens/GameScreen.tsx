@@ -429,7 +429,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         </div>
       )}
-      <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen}>
+      <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen} data-emotes-button>
         {t('emotes')}
         <PencilLoop />
       </Button>

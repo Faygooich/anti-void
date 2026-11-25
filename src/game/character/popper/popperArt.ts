@@ -5,7 +5,7 @@
  * when there is one.
  *
  * The popper carries the second gift's colours (pink box, green ribbon); the paper inside it is the
- * garland's pink, white and violet, with gold sparks.
+ * garland's pink, white and violet.
  */
 import { pencil, pencilFilter, rng, smoothClosed, svgUrl, walkClosed, walkOpen, type Pt } from '../../../ui/season/pencil';
 import { seasonArt } from '../../../ui/season/seasonArt';
@@ -87,18 +87,26 @@ export function popperPalette(nick: string | null | undefined): PopperPalette {
   return { confetti: [...vivid, ...vivid, ...soft, ...deep, white], streamers: [...vivid, ...deep] };
 }
 
-/** The sparks. */
-export const SPARK_COLOUR = '#ffd36b';
 /** The popper: the second gift's box and ribbon. */
 const POP_PINK = '#aa6f9b';
 const POP_PINK_LIGHT = '#c58fb6';
 const POP_GREEN = '#47612e';
 const FOIL = '#fbfaf5';
 
-/** The popper's picture is this many units; its mouth's centre and its foot, as fractions of it. */
-export const POPPER_SIZE = { w: 120, h: 230 } as const;
-export const POPPER_MOUTH = { x: 0.5, y: 0.1 } as const;
-export const POPPER_FOOT = { x: 0.5, y: 0.93 } as const;
+/**
+ * The popper's picture (the author's decor/popper.png, cut by tools/popper-cut/cut.py) is this many
+ * units; its mouth's centre and its foot, as fractions of it.
+ */
+export const POPPER_SIZE = { w: 485, h: 405 } as const;
+export const POPPER_MOUTH = { x: 0.5, y: 0.169 } as const;
+export const POPPER_FOOT = { x: 0.5, y: 0.977 } as const;
+/**
+ * The cord's picture (decor/popper-cord.png, the author's stroke laid flat by cut.py --cord) is this
+ * tall in the popper's units, so it keeps the hand of the popper's own outline; it is stretched along.
+ */
+export const POPPER_CORD_H = 38;
+/** The pencil stand-in's own frame (used only when the PNG is missing). */
+const PENCIL_POPPER = { w: 120, h: 230, foot: 0.93 } as const;
 
 const svg = (w: number, h: number, body: string, seed: number) =>
   `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><defs>${pencilFilter('p', seed)}</defs>${body}</svg>`;
@@ -112,9 +120,9 @@ const line = (r: () => number, pts: Pt[], closed: boolean, width = 2.2) =>
  */
 export function popperSvg(state: 'full' | 'empty'): string {
   const r = rng(state === 'full' ? 2027 : 2028);
-  const { w, h } = POPPER_SIZE;
+  const { w, h } = PENCIL_POPPER;
   const top = 32;
-  const foot = h * POPPER_FOOT.y;
+  const foot = h * PENCIL_POPPER.foot;
   const cone: Pt[] = [
     [14, top],
     [w / 2, top - 6],
@@ -215,38 +223,11 @@ export function streamerSvg(): string {
   return svg(w, 24, body, 77);
 }
 
-/** A spark: a four-pointed star in gold with a pale heart, 64×64. */
-export function sparkSvg(): string {
-  const r = rng(91);
-  const pts: Pt[] = [];
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
-    const rr = i % 2 ? 7 : 28;
-    pts.push([32 + Math.cos(a) * rr, 32 + Math.sin(a) * rr]);
-  }
-  const d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L')} Z`;
-  const body =
-    `<circle cx='32' cy='32' r='16' fill='${SPARK_COLOUR}' opacity='0.35'/>` +
-    `<path d='${d}' fill='${SPARK_COLOUR}'/><circle cx='32' cy='32' r='5' fill='#fffbe8'/>` +
-    `<g filter='url(#p)' fill='none'>${pencil(r, { line: straightWalk([...pts, pts[0]!]), closed: true, width: 2, ink: true, taper: 4, faint: 0.6, cold: 0.1 })}</g>`;
-  return svg(64, 64, body, 91);
-}
-
-/** The bang: a jagged pencil star, pale inside, the first frames of the shot. 128×128. */
-export function burstSvg(): string {
-  const r = rng(13);
-  const pts: Pt[] = [];
-  const n = 14;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const rr = i % 2 ? 26 + r() * 8 : 52 + r() * 10;
-    pts.push([64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr]);
-  }
-  const d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L')} Z`;
-  const body =
-    `<path d='${d}' fill='#fff6d8'/><circle cx='64' cy='64' r='18' fill='#ffffff'/>` +
-    `<g filter='url(#p)' fill='none'>${pencil(r, { line: straightWalk([...pts, pts[0]!]), closed: true, width: 2.4, ink: true, taper: 8, faint: 0.5 })}</g>`;
-  return svg(128, 128, body, 13);
+/** The cord (stand-in): a dark pencil stroke along a 256×38 strip. */
+export function cordSvg(): string {
+  const r = rng(61);
+  const body = `<g filter='url(#p)' fill='none'>${pencil(r, { line: walkOpen([[4, 21], [128, 18], [252, 15]]), closed: false, width: 7, ink: true, taper: 2, faint: 0.8 })}</g>`;
+  return svg(256, 38, body, 61);
 }
 
 /** A puff of smoke from the mouth: a loose pencil curl, 64×64. */
@@ -263,7 +244,7 @@ export function puffSvg(): string {
 }
 
 /** Where each picture comes from: the author's PNG when there is one, else the pencil. */
-export function popperArtUrl(name: 'popper' | 'popper-empty' | 'confetti-square' | 'confetti-round' | 'confetti-strip' | 'confetti-tri' | 'streamer' | 'spark' | 'popper-burst' | 'popper-puff'): string {
+export function popperArtUrl(name: 'popper' | 'popper-empty' | 'confetti-square' | 'confetti-round' | 'confetti-strip' | 'confetti-tri' | 'streamer' | 'popper-puff' | 'popper-cord'): string {
   const own = seasonArt(`decor/${name}`);
   if (own) return own;
   switch (name) {
@@ -273,10 +254,8 @@ export function popperArtUrl(name: 'popper' | 'popper-empty' | 'confetti-square'
       return svgUrl(popperSvg('empty'));
     case 'streamer':
       return svgUrl(streamerSvg());
-    case 'spark':
-      return svgUrl(sparkSvg());
-    case 'popper-burst':
-      return svgUrl(burstSvg());
+    case 'popper-cord':
+      return svgUrl(cordSvg());
     case 'popper-puff':
       return svgUrl(puffSvg());
     default:

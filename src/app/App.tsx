@@ -20,6 +20,7 @@ import { ProfileOverlay } from '../ui/profile/ProfileOverlay';
 import { ReportDialog } from '../ui/report/ReportDialog';
 import { NoticeHost } from '../ui/notices/NoticeHost';
 import { AwardHost } from '../ui/badges/AwardScene';
+import { EmoteAwardHost } from '../ui/badges/EmoteAward';
 import { seasonPanelWanted } from '../ui/season/seasonPanelWanted';
 import { SeasonLayer } from '../ui/season/SeasonLayer';
 import { GroupPhotoWindow } from '../ui/photo/GroupPhotoWindow';
@@ -144,6 +145,7 @@ export function App() {
             <ReportDialog />
             <NoticeHost />
             <AwardHost />
+            <EmoteAwardHost />
             <RoomPeekDialog />
             <TutorialStage />
             <EnterLoading />

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createSpriteGeometry, createSpriteMaterial } from '../../rendering/sprite';
 import { seg } from '../animMath';
-import { POPPER_FOOT, POPPER_MOUTH, POPPER_SIZE, popperPalette } from './popperArt';
+import { POPPER_CORD_H, POPPER_FOOT, POPPER_MOUTH, POPPER_SIZE, popperPalette } from './popperArt';
 import { PopperFx, popperTexture } from './PopperFx';
 
 /*
@@ -13,8 +13,8 @@ import { PopperFx, popperTexture } from './PopperFx';
 
 /** Emote times (seconds), the same beats as emotes.ts `popper`. */
 export const POPPER_T = { show: [1.1, 1.16], bang: 1.42, string: [1.12, 1.47], away: [3.0, 3.3], headLand: 3.3 } as const;
-/** The popper is this many heads tall. */
-const SIZE = 1.15;
+/** The popper's picture is this many heads tall (the author's cone is short and wide). */
+const SIZE = 0.72;
 /** Where the hand holds it, from its bottom (fraction of its height). */
 const GRIP = 0.24;
 
@@ -52,7 +52,7 @@ export class PopperProp {
     this.mesh.material.alphaTest = 0.3;
     this.mesh.visible = false;
     this.mesh.name = 'popper';
-    this.cord = new THREE.Mesh(createSpriteGeometry(0, 0.5), new THREE.MeshBasicMaterial({ color: 0x5a5550, side: THREE.DoubleSide }));
+    this.cord = new THREE.Mesh(createSpriteGeometry(0, 0.5), new THREE.MeshBasicMaterial({ map: popperTexture('popper-cord', 2), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     this.cord.visible = false;
     host.lift.add(this.mesh, this.cord);
   }
@@ -98,7 +98,7 @@ export class PopperProp {
     }
   }
 
-  /** The string from the popper's foot to the other hand, taut. */
+  /** The string from the popper's foot to the other hand, taut: the author's stroke, stretched. */
   private placeCord(other: 'L' | 'R'): void {
     const lift = this.host.lift;
     this.mesh.updateMatrixWorld();
@@ -107,7 +107,7 @@ export class PopperProp {
     const c = this.cord;
     c.position.set(a.x, a.y, this.mesh.position.z + 0.0005);
     c.rotation.z = Math.atan2(b.y - a.y, b.x - a.x);
-    c.scale.set(Math.hypot(b.x - a.x, b.y - a.y), this.host.headH() * 0.03, 1);
+    c.scale.set(Math.hypot(b.x - a.x, b.y - a.y), this.host.headH() * SIZE * (POPPER_CORD_H / POPPER_SIZE.h), 1);
     c.renderOrder = this.mesh.renderOrder + 0.00005;
   }
 

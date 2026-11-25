@@ -77,6 +77,7 @@ import { GiftRoomView } from './gift/giftRoomView';
 import { GIFT_REACH } from '../network/authority/roomGifts';
 import { awardFrom } from '../ui/badges/awards';
 import { CereteelResident } from '../tutorial/guide/cereteelSystem';
+import { awardEmote } from '../ui/badges/EmoteAward';
 import type { GifWorkerIn } from './gif.worker';
 import { canvasToBlob, drawLabels, GIF_FRAME_MS, gifSize, shotSize, type GifHeight, type GifOptions, type ShotLabel, type ShotOptions, type ShotScale } from './screenshot';
 
@@ -462,13 +463,18 @@ export class GameSession {
         if (m.emote) addEarnedEmote(m.emote);
         const g = this.giftView;
         if (!g || g.id !== m.id) return;
-        g.open(m.count, !!m.badge, () => {
-          if (!m.badge) return;
-          // The badge leaves the box: the award scene starts from that spot on the screen.
+        const onScreen = () => {
           const v = g.badgePoint().project(this.engine.camera);
           const r = this.engine.canvas.getBoundingClientRect();
-          awardFrom(m.badge, { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height });
+          return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+        };
+        g.open(m.count, !!m.badge, () => {
+          // The badge leaves the box: the award scene starts from that spot on the screen.
+          if (m.badge) awardFrom(m.badge, onScreen());
         });
+        // The emote (the second gift's «Хлопушка») leaps out as the lid goes up (giftActor 'open': 0.7-1.4 s).
+        const emote = m.emote;
+        if (emote) setTimeout(() => awardEmote(emote, onScreen()), 1000);
       }),
       client.events.on('giftGone', (id) => {
         if (this.giftView?.id === id) this.dropGift();

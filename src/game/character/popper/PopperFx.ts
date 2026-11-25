@@ -12,8 +12,8 @@ import { CONFETTI_SHAPES, GARLAND_PALETTE, popperArtUrl, type ConfettiShape, typ
  *   tumble (the back of each is paler), slow down in the air at once, flutter side to side on the
  *   way down and lie flat on the floor, then melt away;
  * - streamers: curly ribbons shot up that fall slower than the paper and lie in loops;
- * - sparks: gold stars that twinkle out in the first second, lit by themselves;
- * - the bang: a pencil star at the mouth for a few frames and three puffs of smoke;
+ * - the bang: three puffs of smoke at the mouth (no sparks, no bang star: the author found them
+ *   unneeded);
  * - one bit is aimed: it comes down on her head and stays there a while.
  *
  * One PopperFx per scene, shared by every Матия in it (PopperFx.acquire): a crowd firing at once
@@ -27,7 +27,6 @@ import { CONFETTI_SHAPES, GARLAND_PALETTE, popperArtUrl, type ConfettiShape, typ
 /** Paper bits in one shot (alone in the room, all particles on). */
 const PAPER = 140;
 const STREAMERS = 7;
-const SPARKS = 18;
 /** Alive at once in the whole room, from everyone's shots; past them the oldest go first. */
 const PAPER_CAP = 1400;
 const STREAMER_CAP = 48;
@@ -132,10 +131,8 @@ interface Flash {
   age: number;
   life: number;
   vel: THREE.Vector3;
-  kind: 'spark' | 'burst' | 'puff';
   size: number;
   spin: number;
-  twinkle: number;
 }
 
 /** The aimed bit: when it lands on the head and where the head is. */
@@ -270,7 +267,6 @@ export class PopperFx {
     const share = this.share();
     const paperN = Math.round(PAPER * share);
     const streamerN = Math.max(2, Math.round(STREAMERS * share));
-    const sparkN = Math.max(4, Math.round(SPARKS * share));
     const rnd = () => hash((this.seed += 1.37));
     const side = new THREE.Vector3().crossVectors(dir, UP);
     if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
@@ -348,25 +344,23 @@ export class PopperFx {
         life: FLOOR_STAY[0] + 2 + rnd() * 2,
       });
     }
-    // The bang, smoke and sparks.
-    this.flash('burst', mouth, new THREE.Vector3(), 0.8 * scale, 0.3);
-    for (let i = 0; i < 3; i++) this.flash('puff', mouth.clone().addScaledVector(dir, 0.05 * i), cone(0.6).multiplyScalar(0.35 + rnd() * 0.25).add(new THREE.Vector3(0, 0.25, 0)), (0.16 + rnd() * 0.08) * scale, 0.9 + rnd() * 0.4);
-    for (let i = 0; i < sparkN; i++) this.flash('spark', mouth.clone(), cone(0.8).multiplyScalar((1.8 + rnd() * 3.4) * Math.sqrt(scale)), (0.2 + rnd() * 0.12) * scale, 0.8 + rnd() * 0.8);
+    // The bang: smoke.
+    for (let i = 0; i < 3; i++) this.flash( mouth.clone().addScaledVector(dir, 0.05 * i), cone(0.6).multiplyScalar(0.35 + rnd() * 0.25).add(new THREE.Vector3(0, 0.25, 0)), (0.16 + rnd() * 0.08) * scale, 0.9 + rnd() * 0.4);
   }
 
-  private flash(kind: Flash['kind'], at: THREE.Vector3, vel: THREE.Vector3, size: number, life: number): void {
+  private flash(at: THREE.Vector3, vel: THREE.Vector3, size: number, life: number): void {
     if (this.flashes.length >= FLASH_CAP) {
       const old = this.flashes.shift()!;
       old.sprite.removeFromParent();
       old.sprite.material.dispose();
     }
-    const map = popperTexture(kind === 'spark' ? 'spark' : kind === 'burst' ? 'popper-burst' : 'popper-puff', kind === 'burst' ? 2 : 3);
+    const map = popperTexture('popper-puff', 3);
     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, rotation: Math.random() * 6.3 }));
     sprite.position.copy(at);
     sprite.renderOrder = 10_001;
     sprite.scale.setScalar(0.001);
     this.group.add(sprite);
-    this.flashes.push({ sprite, age: 0, life, vel, kind, size, spin: (Math.random() - 0.5) * 4, twinkle: 9 + Math.random() * 12 });
+    this.flashes.push({ sprite, age: 0, life, vel, size, spin: (Math.random() - 0.5) * 4 });
   }
 
   /** `cameraYaw`: the camera's turn, so ribbons show their flat side to it. */
@@ -560,26 +554,11 @@ export class PopperFx {
         continue;
       }
       const m = f.sprite.material;
-      if (f.kind === 'burst') {
-        // Out in two frames, then shrinks a little while it fades.
-        const grow = Math.min(1, f.age / 0.05);
-        f.sprite.scale.setScalar(f.size * (0.5 + 0.5 * grow) * (1 - 0.25 * u));
-        m.opacity = 1 - u * u;
-      } else if (f.kind === 'puff') {
-        f.vel.multiplyScalar(Math.exp(-2.2 * dt));
-        f.sprite.position.addScaledVector(f.vel, dt);
-        f.sprite.scale.setScalar(f.size * (0.4 + 0.9 * Math.sqrt(u)));
-        m.opacity = 0.75 * (1 - u);
-        m.rotation += f.spin * dt * 0.3;
-      } else {
-        f.vel.y -= 1.2 * dt;
-        f.vel.multiplyScalar(Math.exp(-3 * dt));
-        f.sprite.position.addScaledVector(f.vel, dt);
-        const tw = 0.6 + 0.4 * Math.sin(f.age * f.twinkle);
-        f.sprite.scale.setScalar(f.size * tw * (1 - 0.5 * u));
-        m.opacity = Math.min(1, (1 - u) * 1.6);
-        m.rotation += f.spin * dt;
-      }
+      f.vel.multiplyScalar(Math.exp(-2.2 * dt));
+      f.sprite.position.addScaledVector(f.vel, dt);
+      f.sprite.scale.setScalar(f.size * (0.4 + 0.9 * Math.sqrt(u)));
+      m.opacity = 0.75 * (1 - u);
+      m.rotation += f.spin * dt * 0.3;
       keep.push(f);
     }
     this.flashes = keep;
