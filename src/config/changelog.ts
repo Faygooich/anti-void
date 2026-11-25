@@ -20,8 +20,15 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '26w48a',
     date: '2026-11-25',
     ru: {
-      title: 'Высота у Матий',
+      title: 'Камеры и высота',
       paragraphs: [
+        'В редакторе комнаты появилась новая вкладка «Камера», между «Атмосферой» и «Планировкой». Там можно выбрать, как игроки будут видеть вашу комнату: обычная, изометрия, фиксированная, свободная, сбоку и сверху.',
+        'Изометрия тут настоящая, без перспективы, как в старых играх. Её можно поворачивать на 90° на Z и C, если создатель комнаты разрешил. Сбоку это вид как на сцену, камера ездит за Матией только влево-вправо. Сверху получается почти карта, Матии в этом виде ложатся к камере, чтобы их было видно.',
+        'Фиксированную камеру можно поставить куда угодно: настраиваете вид в редакторе и жмёте «Взять с вида». Ещё можно выбрать, следит она за Матией или стоит и смотрит в одну точку.',
+        'В свободной камере Матия ходит как обычно, а камеру таскаешь отдельно мышкой, как в редакторе, на телефоне двумя пальцами. Вернуть её к Матии можно кнопкой «К Матии» или на F.',
+        'Для любой камеры можно ограничить, насколько близко и далеко игроки могут приближать, и запретить вид от первого лица. А галочка «Предпросмотр» сразу показывает в редакторе, как это будет выглядеть.',
+        'Ещё добавил в логику шаг «Сменить камеру»: можно сменить камеру всем или только тому, кто запустил правило, плавно или сразу. Пригодится для катсцен.',
+        'И мелочь: в полном режиме редактора пустая комната теперь сразу открывает список объектов, а не выбор типа.',
         'Точку спавна в комнате теперь можно поднять: в редакторе, во вкладке «Комната», у «Точки спавна» появилось поле Y. Матии появляются на этой высоте и падают на пол или на то, что окажется под ними.',
         'То же самое добавил в шаг «Переместить Матию»: можно задать высоту, на которую её перенесёт.',
         'Добавил в логику новый шаг «Изменить точку спавна». Можно перенести спавн для всех, а можно только тому, кто его запустил, типа чекпоинт: он и в следующий заход появится там же. Ещё есть «вернуть обычную», чтобы снять его точку.',
@@ -29,8 +36,15 @@ export const CHANGELOG: ChangelogEntry[] = [
       ],
     },
     en: {
-      title: 'Height for Matias',
+      title: 'Cameras and height',
       paragraphs: [
+        "The room editor has a new tab, «Camera», between «Atmosphere» and «Layout». There you pick how players will see your room: usual, isometric, fixed, free, side-on and from above.",
+        "The isometric view is the real thing, no perspective, like in old games. It can be turned by 90° with Z and C if the room's maker allows it. Side-on is like looking at a stage, the camera only rides left and right after the Matia. From above it's almost a map, and Matias lie back towards the camera in it so you can see them.",
+        "A fixed camera can go anywhere: set up the view in the editor and hit «Take from the view». You can also pick whether it follows the Matia or just stands and looks at one spot.",
+        "With the free camera the Matia walks as usual and you drag the camera around separately with the mouse, like in the editor, or with two fingers on a phone. «To the Matia» or F brings it back to her.",
+        "For any camera you can limit how close and how far players can zoom, and turn off first person. And the «Preview» tick shows right in the editor how it will look.",
+        "I also added a logic step «Change the camera»: it changes the camera for everyone or only for whoever set the rule off, smoothly or at once. Handy for cutscenes.",
+        "And a small thing: in the full editor an empty room now opens straight on the object list, not on picking a kind.",
         "The room's spawn point can now be raised: in the editor, on the «Room» tab, «Spawn point» got a Y field. Matias appear at that height and drop to the floor or whatever is under them.",
         'I added the same to the «Move Matia» step: you can set the height she gets moved to.',
         "Added a new logic step, «Change spawn point». It can move the spawn for everyone, or only for whoever set it off, like a checkpoint: they'll appear there next time they come in too. There's also «back to the usual» to drop their point.",
