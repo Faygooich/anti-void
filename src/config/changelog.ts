@@ -63,6 +63,29 @@ export const CHANGELOG: ChangelogEntry[] = [
     },
   },
   {
+    id: '26w46b',
+    version: '26w46b',
+    date: '2026-11-15',
+    ru: {
+      title: 'Аккаунт',
+      paragraphs: [
+        'Теперь аккаунт можно удалить в меню «Аккаунт». С аккаунта выкинет сразу на всех устройствах, а через 30 дней сотрутся все данные вместе с Матиями и профилем. Если передумаете, просто зайдите в него до этого, и удаление отменится.',
+        'Переделал меню «Аккаунт», теперь там все по вкладкам и во вкладке «Общее» теперь можно привязать Telegram и Google, потом входить через них в один клик. Ник и пароль при этом никуда не деваются.',
+        'При регистрации теперь надо выбрать «мне есть 14» или «мне есть 18». Кто уже играет, увидит этот вопрос один раз на главной, поменять ответ можно в «Аккаунте».',
+        'Сабспейс теперь можно пометить как 18+ в его настройках. Тем, кому нет 18, такие сабспейсы не видны.',
+      ],
+    },
+    en: {
+      title: 'Account',
+      paragraphs: [
+        "You can now delete your account in the «Account» menu. It signs you out on every device right away, and in 30 days all the data is erased along with your Matias and profile. Changed your mind? Just sign in before then and the deletion is cancelled.",
+        "Redid the «Account» menu, now everything is in tabs, and on the «General» tab you can now link Telegram and Google and then sign in with them in one click. Your nick and password stay as they were.",
+        "Signing up now asks you to pick «I am 14 or older» or «I am 18 or older». If you already play, you'll see this question once on the home screen, and you can change the answer in «Account».",
+        "A subspace can now be marked 18+ in its settings. Players under 18 don't see such subspaces.",
+      ],
+    },
+  },
+  {
     id: '26w46a',
     version: '26w46a',
     date: '2026-11-11',

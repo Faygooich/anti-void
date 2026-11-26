@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import { autoEligible, badgeAssetIds as assetsOfBadge, badgeDataSchema, BUILTIN_BADGES, isRoleSign, type BadgeData, type BadgeDef, type BadgeView, type ProfileStats, type RoleSign } from '../src/model/badges';
 import { RESERVED_NAMES } from '../src/model/handle';
+import { isLoginProvider, type LoginProvider } from './externalLogin';
 import { emptyProfile, profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
 import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
@@ -47,6 +48,12 @@ export interface User {
   createdAt: string;
   activeMatiaId: string | null;
   role: UserRole;
+  /** When the account will be erased at its owner's wish (ms), or null. Signing in before then takes the wish back. */
+  deleteAt?: number | null;
+  /** What the player said about their age: 14 («мне есть 14») or 18 («мне есть 18»); null until they have said. */
+  age?: 14 | 18 | null;
+  /** Outside sign-ins tied to the account (Telegram, Google). */
+  logins?: LoginProvider[];
 }
 
 export interface AccountBan {
@@ -108,6 +115,8 @@ export interface SubspaceRow {
   modifiedAt: string;
   /** Its cover picture (an asset), or null: a snapshot of the room or a picture of the owner's. */
   cover: string | null;
+  /** 18+: shown and open only to accounts that said they are 18 or older. */
+  adult: boolean;
 }
 
 export interface StoredSubspace extends SubspaceRow {
@@ -122,6 +131,14 @@ const SCHEMA_VERSION = 2;
 export const SESSION_TTL_MS = 90 * 24 * 3600_000;
 /** last_seen is written at most this often, so active sessions don't cost a write per request. */
 const SESSION_TOUCH_MS = 3600_000;
+/** An account its owner asked to delete is erased this long after (signing in before then keeps it). */
+export const DELETE_AFTER_MS = 30 * 24 * 3600_000;
+/** Nobody can take an erased account's name for this long: no impostor right after someone left. */
+export const NAME_HELD_MS = 90 * 24 * 3600_000;
+/** Who an erased account's guestbook entries and stickers belong to from then on. */
+export const DELETED_AUTHOR = 'deleted';
+/** An account's last address is kept this long after its last sign-in (the author's choice, 2026-11-15). */
+export const IP_KEEP_MS = 90 * 24 * 3600_000;
 /** Play history is kept this long. */
 export const PLAY_HISTORY_MS = 30 * 24 * 3600_000;
 /** Leaving and coming back to the same subspace within this long continues the same stay (a dropped connection). */
@@ -361,6 +378,19 @@ CREATE TABLE IF NOT EXISTS push_subs (
   created_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS reserved_names (
+  name TEXT PRIMARY KEY,
+  until_ms INTEGER NOT NULL
+);
+-- Telegram or Google tied to an account for signing in: only the outside id (Telegram's number, Google's sub).
+CREATE TABLE IF NOT EXISTS user_logins (
+  provider TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_ms INTEGER NOT NULL,
+  PRIMARY KEY (provider, external_id),
+  UNIQUE (user_id, provider)
+);
 CREATE TABLE IF NOT EXISTS tutorial_done (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   done_ms INTEGER NOT NULL
@@ -478,6 +508,14 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'seen_ms', 'INTEGER'],
   // A donation badge's own thanks to the player who has it.
   ['user_badges', 'note', "TEXT NOT NULL DEFAULT ''"],
+  // When last_ip was written (ms): an address is kept IP_KEEP_MS after the account's last sign-in, then forgotten.
+  ['users', 'last_ip_at', 'INTEGER'],
+  // The account's owner asked to delete it: erased at this time (ms) unless they sign in before.
+  ['users', 'delete_at', 'INTEGER'],
+  // The player's own word about their age: 14 or 18 (null: not asked yet, treated as under 18).
+  ['users', 'age', 'INTEGER'],
+  // 18+ subspace: 0 no, 1 marked by its owner, 2 marked by the site's staff.
+  ['subspaces', 'adult', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 /** Points every "go to a subspace" action aimed at a renamed @id to its new one. True when something changed. */
@@ -568,6 +606,7 @@ interface SubspaceDbRow {
   modified_at: string;
   data?: string;
   cover?: string | null;
+  adult?: number;
 }
 
 function toRow(r: SubspaceDbRow): SubspaceRow {
@@ -587,10 +626,11 @@ function toRow(r: SubspaceDbRow): SubspaceRow {
     createdAt: r.created_at,
     modifiedAt: r.modified_at,
     cover: r.cover ?? null,
+    adult: (r.adult ?? 0) !== 0,
   };
 }
 
-const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at, s.cover,
+const SUBSPACE_COLUMNS = `s.id, s.handle, s.owner_id, u.username AS owner_name, s.name, s.version, s.access, s.password, s.open_when_away, s.chat_enabled, s.guestbook_enabled, s.object_count, s.created_at, s.modified_at, s.cover, s.adult,
   (SELECT COUNT(DISTINCT g.author_id) FROM guestbook_entries g WHERE g.book_id = s.id AND g.drawing IS NOT NULL AND g.author_id <> s.owner_id) AS drawings,
   (SELECT COUNT(*) FROM subspace_visits v WHERE v.subspace_id = s.id AND v.user_id <> s.owner_id) AS visits`;
 /** Subspaces of an account under an active ban are hidden everywhere. */
@@ -726,8 +766,18 @@ export class AppDatabase {
     return rows;
   }
 
-  private roleFor(username: string, stored: string | null | undefined): UserRole {
-    if (this.admins.includes(username)) return 'admin';
+  /**
+   * The admin is the account that first held a name of the ADMINS list, not whoever holds the
+   * name now: the first account seen under it is remembered (meta `admin:<name>`), and a later
+   * holder of a name that got free is an ordinary player.
+   */
+  private roleFor(username: string, stored: string | null | undefined, id: string): UserRole {
+    if (this.admins.includes(username)) {
+      const key = `admin:${username}`;
+      let bound = this.getMeta(key);
+      if (!bound) this.setMeta(key, (bound = id));
+      if (bound === id) return 'admin';
+    }
     return stored === 'moderator' ? 'moderator' : 'user';
   }
 
@@ -760,13 +810,15 @@ export class AppDatabase {
   // ── accounts ────────────────────────────────────────────────
   async createUser(username: string, password: string): Promise<User | null> {
     const hash = await hashPassword(password);
-    const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: this.roleFor(username, 'user') };
+    const user: User = { id: newServerId('u_'), username, createdAt: now(), activeMatiaId: null, role: 'user' };
     if (this.usernameTaken(username)) return null;
     try {
       this.stmt('INSERT INTO users(id, username, password, created_at) VALUES (?, ?, ?, ?)').run(user.id, username, hash, user.createdAt);
     } catch {
       return null; // username taken (UNIQUE)
     }
+    // Only once the account exists: the first holder of an ADMINS name is remembered as the admin.
+    user.role = this.roleFor(username, 'user', user.id);
     return user;
   }
 
@@ -781,10 +833,41 @@ export class AppDatabase {
   }
 
   user(id: string): User | null {
-    const r = this.stmt('SELECT id, username, active_matia, created_at, role FROM users WHERE id = ?').get(id) as
-      | { id: string; username: string; active_matia: string | null; created_at: string; role: string }
+    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at, age FROM users WHERE id = ?').get(id) as
+      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null; age: number | null }
       | undefined;
-    return r ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role) } : null;
+    return r
+      ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null, age: r.age === 18 ? 18 : r.age === 14 ? 14 : null, logins: this.loginsOf(r.id) }
+      : null;
+  }
+
+  // ── signing in with Telegram / Google ───────────────────────
+  /** Which outside sign-ins the account has. */
+  loginsOf(userId: string): LoginProvider[] {
+    const rows = this.stmt('SELECT provider FROM user_logins WHERE user_id = ? ORDER BY provider DESC').all(userId) as { provider: string }[];
+    return rows.map((r) => r.provider).filter(isLoginProvider);
+  }
+
+  /** The account this Telegram / Google account signs in to, if any. */
+  userByLogin(provider: LoginProvider, externalId: string): User | null {
+    const r = this.stmt('SELECT user_id FROM user_logins WHERE provider = ? AND external_id = ?').get(provider, externalId) as { user_id: string } | undefined;
+    return r ? this.user(r.user_id) : null;
+  }
+
+  /** Ties it to the account (in place of one tied before). 'taken' when it already signs in to another account. */
+  linkLogin(userId: string, provider: LoginProvider, externalId: string, nowMs = Date.now()): 'ok' | 'taken' {
+    return this.tx(() => {
+      const owner = this.stmt('SELECT user_id FROM user_logins WHERE provider = ? AND external_id = ?').get(provider, externalId) as { user_id: string } | undefined;
+      if (owner && owner.user_id !== userId) return 'taken' as const;
+      this.stmt('DELETE FROM user_logins WHERE user_id = ? AND provider = ?').run(userId, provider);
+      this.stmt('INSERT INTO user_logins(provider, external_id, user_id, created_ms) VALUES (?, ?, ?, ?)').run(provider, externalId, userId, nowMs);
+      return 'ok' as const;
+    });
+  }
+
+  /** True when there was one to untie. */
+  unlinkLogin(userId: string, provider: LoginProvider): boolean {
+    return Number(this.stmt('DELETE FROM user_logins WHERE user_id = ? AND provider = ?').run(userId, provider).changes) > 0;
   }
 
   /**
@@ -794,7 +877,83 @@ export class AppDatabase {
   usernameTaken(username: string, exceptUserId: string | null = null): boolean {
     const u = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
     if (u) return u.id !== exceptUserId;
+    // An erased account's name is held for a while.
+    if (this.stmt('SELECT 1 FROM reserved_names WHERE name = ? AND until_ms > ?').get(username, Date.now())) return true;
     return RESERVED_NAMES.has(username) || !!this.stmt('SELECT 1 FROM subspaces WHERE handle = ?').get(username);
+  }
+
+  /** The player's own word about their age: «мне есть 14» or «мне есть 18». */
+  setAge(userId: string, age: 14 | 18): void {
+    this.stmt('UPDATE users SET age = ? WHERE id = ?').run(age, userId);
+  }
+
+  // ── deleting an account at its owner's wish ─────────────────
+  /** The account is signed out everywhere and will be erased in DELETE_AFTER_MS; returns when. */
+  requestDeletion(userId: string, nowMs = Date.now()): number {
+    const at = nowMs + DELETE_AFTER_MS;
+    this.tx(() => {
+      this.stmt('UPDATE users SET delete_at = ? WHERE id = ?').run(at, userId);
+      this.stmt('DELETE FROM sessions WHERE user_id = ?').run(userId);
+      this.stmt('DELETE FROM push_subs WHERE user_id = ?').run(userId);
+    });
+    return at;
+  }
+
+  /** The owner came back in time: the account stays. True when a deletion was waiting. */
+  cancelDeletion(userId: string): boolean {
+    return Number(this.stmt('UPDATE users SET delete_at = NULL WHERE id = ? AND delete_at IS NOT NULL').run(userId).changes) > 0;
+  }
+
+  /** The account every erased account's subspaces go to: the first admin of the ADMINS list that has an account. */
+  heirId(): string | null {
+    for (const name of this.admins) {
+      const u = this.userByName(name);
+      if (u?.role === 'admin') return u.id;
+    }
+    return null;
+  }
+
+  /**
+   * Erases the accounts whose time has come. Their subspaces are not deleted: they go to the admin
+   * and become private, with nobody on their lists (`onRoom` is told each one first, to shut a
+   * running copy). What they left with others (guestbook entries, stickers on others' profiles,
+   * leaderboard rows) stays without a name. Everything else of theirs goes, and the name is held
+   * for NAME_HELD_MS. Nothing is erased while there is no admin account to take the subspaces, or
+   * while the account is banned. Returns the erased names.
+   */
+  purgeDeleted(nowMs = Date.now(), onRoom: (subspaceId: string) => void = () => undefined): string[] {
+    const due = this.stmt('SELECT id, username FROM users WHERE delete_at IS NOT NULL AND delete_at <= ?').all(nowMs) as { id: string; username: string }[];
+    if (!due.length) return [];
+    const heir = this.heirId();
+    if (!heir) return [];
+    const gone: string[] = [];
+    for (const u of due) {
+      if (u.id === heir || this.activeBan(u.id)) continue;
+      const rooms = this.ownedIds(u.id);
+      for (const id of rooms) onRoom(id);
+      this.tx(() => {
+        for (const id of rooms) {
+          this.stmt("UPDATE subspaces SET owner_id = ?, access = 'private', password = NULL WHERE id = ?").run(heir, id);
+          this.stmt("DELETE FROM subspace_members WHERE subspace_id = ? AND kind IN ('editor', 'whitelist', 'crew')").run(id);
+        }
+        // On other people's lists (editors, whitelists, bans) the name goes with the account.
+        this.stmt('DELETE FROM subspace_members WHERE user_id = ?').run(u.id);
+        this.stmt("UPDATE guestbook_entries SET author_id = ?, username = '', matia_name = '', portrait = NULL WHERE author_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt("UPDATE profile_stickers SET author_id = ?, username = '', matia_name = '' WHERE author_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt("UPDATE player_names SET matia_name = '' WHERE user_id = ?").run(u.id);
+        this.stmt("UPDATE reports SET from_id = ?, from_name = '' WHERE from_id = ?").run(DELETED_AUTHOR, u.id);
+        this.stmt('DELETE FROM player_achievements WHERE user_id = ?').run(u.id);
+        this.stmt('DELETE FROM play_sessions WHERE user_id = ?').run(u.id);
+        this.stmt('DELETE FROM handle_renames WHERE owner_id = ?').run(u.id);
+        this.stmt('DELETE FROM ip_bans WHERE user_id = ?').run(u.id);
+        this.stmt('INSERT OR REPLACE INTO reserved_names(name, until_ms) VALUES (?, ?)').run(u.username, nowMs + NAME_HELD_MS);
+        // Sessions, Матии, the profile and its stickers, badges, notices, sanctions go with the row (ON DELETE CASCADE).
+        this.stmt('DELETE FROM users WHERE id = ?').run(u.id);
+      });
+      gone.push(u.username);
+    }
+    this.stmt('DELETE FROM reserved_names WHERE until_ms <= ?').run(nowMs);
+    return gone;
   }
 
   /** What anti-void.ru/@name opens: a player's profile, else a subspace (whose owner isn't banned). */
@@ -866,8 +1025,38 @@ export class AppDatabase {
     else this.stmt('DELETE FROM sessions WHERE user_id = ?').run(userId);
   }
 
-  recordIp(userId: string, ip: string): void {
-    this.stmt('UPDATE users SET last_ip = ? WHERE id = ?').run(ip, userId);
+  recordIp(userId: string, ip: string, nowMs = Date.now()): void {
+    this.stmt('UPDATE users SET last_ip = ?, last_ip_at = ? WHERE id = ?').run(ip, nowMs, userId);
+  }
+
+  /**
+   * Forgets the addresses of accounts that have not signed in for IP_KEEP_MS, and the address bans
+   * whose time is up. An address kept from before this was counted starts its 90 days now. Returns how many were forgotten.
+   */
+  pruneIps(nowMs = Date.now()): number {
+    this.stmt('UPDATE users SET last_ip_at = ? WHERE last_ip IS NOT NULL AND last_ip_at IS NULL').run(nowMs);
+    this.stmt('DELETE FROM ip_bans WHERE until IS NOT NULL AND until <= ?').run(nowMs);
+    return Number(this.stmt('UPDATE users SET last_ip = NULL, last_ip_at = NULL WHERE last_ip_at IS NOT NULL AND last_ip_at < ?').run(nowMs - IP_KEEP_MS).changes);
+  }
+
+  /**
+   * Signs every admin and moderator out, once per `key`: after a hole through which a session
+   * could have been taken, the accounts that can do the most start from the password again.
+   * Players are not touched. Returns how many sessions went (0 when it was done before).
+   */
+  resetStaffSessionsOnce(key: string): number {
+    const metaKey = `once:${key}`;
+    if (this.getMeta(metaKey)) return 0;
+    const rows = this.stmt('SELECT id, username, role FROM users').all() as { id: string; username: string; role: string }[];
+    let n = 0;
+    this.tx(() => {
+      for (const r of rows) {
+        if (this.roleFor(r.username, r.role, r.id) === 'user') continue;
+        n += Number(this.stmt('DELETE FROM sessions WHERE user_id = ?').run(r.id).changes);
+      }
+      this.setMeta(metaKey, String(Date.now()));
+    });
+    return n;
   }
 
   // ── bans & staff ────────────────────────────────────────────
@@ -1116,7 +1305,7 @@ export class AppDatabase {
     return rows.map((r) => ({
       id: r.id,
       username: r.username,
-      role: this.roleFor(r.username, r.role),
+      role: this.roleFor(r.username, r.role, r.id),
       createdAt: r.created_at,
       ban: this.activeBan(r.id),
       subspaces: r.n,
@@ -1385,7 +1574,7 @@ export class AppDatabase {
   /** Account ids with names, and whether each is an admin (the stored role or ADMINS). */
   statPeople(): Map<string, { username: string; admin: boolean }> {
     const rows = this.stmt('SELECT id, username, role FROM users').all() as { id: string; username: string; role: string }[];
-    return new Map(rows.map((r) => [r.id, { username: r.username, admin: this.roleFor(r.username, r.role) === 'admin' }]));
+    return new Map(rows.map((r) => [r.id, { username: r.username, admin: this.roleFor(r.username, r.role, r.id) === 'admin' }]));
   }
 
   /** The earliest day the daily totals have. */
@@ -1522,8 +1711,8 @@ export class AppDatabase {
   /** The best stored numbers of a player variable in a subspace (a leaderboard), best first. */
   playerVarTop(subspaceId: string, name: string, limit: number, order: 'desc' | 'asc'): BoardEntry[] {
     const rows = this.stmt(
-      `SELECT pv.user_id AS userId, u.username AS username, COALESCE(pn.matia_name, u.username) AS matia, pv.value AS value
-       FROM player_vars pv JOIN users u ON u.id = pv.user_id
+      `SELECT pv.user_id AS userId, COALESCE(u.username, '') AS username, COALESCE(pn.matia_name, u.username, '') AS matia, pv.value AS value
+       FROM player_vars pv LEFT JOIN users u ON u.id = pv.user_id
        LEFT JOIN player_names pn ON pn.subspace_id = pv.subspace_id AND pn.user_id = pv.user_id
        WHERE pv.subspace_id = ? AND pv.name = ? AND json_type(pv.value) IN ('integer', 'real')
        ORDER BY CAST(pv.value AS REAL) ${order === 'asc' ? 'ASC' : 'DESC'} LIMIT ?`,
@@ -2221,6 +2410,8 @@ export class AppDatabase {
         bans: list('ban'),
         crew: list('crew'),
         mutes: list('mute'),
+        adult: (r.adult ?? 0) !== 0,
+        adultByStaff: r.adult === 2,
       },
     };
   }
@@ -2234,8 +2425,8 @@ export class AppDatabase {
   saveAccess(id: string, name: string, access: AccessRecord): void {
     this.tx(() => {
       this
-        .stmt('UPDATE subspaces SET name = ?, access = ?, password = ?, open_when_away = ?, chat_enabled = ?, guestbook_enabled = ? WHERE id = ?')
-        .run(name, access.access, access.passwordHash, access.openWhenAway ? 1 : 0, access.chatEnabled ? 1 : 0, access.guestbookEnabled ? 1 : 0, id);
+        .stmt('UPDATE subspaces SET name = ?, access = ?, password = ?, open_when_away = ?, chat_enabled = ?, guestbook_enabled = ?, adult = ? WHERE id = ?')
+        .run(name, access.access, access.passwordHash, access.openWhenAway ? 1 : 0, access.chatEnabled ? 1 : 0, access.guestbookEnabled ? 1 : 0, access.adult ? (access.adultByStaff ? 2 : 1) : 0, id);
       this.stmt('DELETE FROM subspace_members WHERE subspace_id = ?').run(id);
       const ins = this.stmt('INSERT OR REPLACE INTO subspace_members(subspace_id, user_id, username, kind) VALUES (?, ?, ?, ?)');
       for (const m of access.editors) ins.run(id, m.id, m.username, 'editor');
@@ -2577,12 +2768,14 @@ export class AppDatabase {
    * (private, or a whitelist the viewer isn't on) are left out — unless the viewer owns, co-edits
    * or is on the list of it.
    */
-  showcaseRows(ids: readonly string[], viewerId: string): SubspaceRow[] {
+  showcaseRows(ids: readonly string[], viewerId: string, viewerAdult = false): SubspaceRow[] {
     const out: SubspaceRow[] = [];
     for (const id of ids) {
       const r = this.stmt(`SELECT ${SUBSPACE_COLUMNS} FROM subspaces s JOIN users u ON u.id = s.owner_id WHERE s.id = ? AND ${OWNER_NOT_BANNED}`).get(id, Date.now()) as SubspaceDbRow | undefined;
       if (!r) continue;
       const row = toRow(r);
+      // An 18+ subspace is shown only to those who are (and to its owner).
+      if (row.adult && !viewerAdult && row.ownerId !== viewerId) continue;
       if (row.access === 'private' || row.access === 'whitelist') {
         const member = this.stmt(`SELECT 1 FROM subspace_members WHERE subspace_id = ? AND user_id = ? AND kind IN ('editor', 'whitelist')`).get(id, viewerId);
         if (row.ownerId !== viewerId && !member) continue;

@@ -26,6 +26,7 @@ import { TutorialCorner } from '../tutorial/TutorialCorner';
 import { NoticeCorner } from '../notices/NoticeCorner';
 import { tutorialRun } from '../../tutorial/startTutorial';
 import { homeMatiaLive } from '../../game/graphics';
+import { AgeAsk } from './AgeAsk';
 
 /** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
@@ -41,7 +42,7 @@ function GuestbookPreview() {
       <span className="gb-preview-title">{t('homeGuestbook')}</span>
       {entries.map((e) => (
         <span key={e.id} className="small ellipsis" style={{ display: 'block' }}>
-          <strong className={e.matiaName ? 'matia-name' : undefined} style={{ fontWeight: 600 }}>{e.matiaName || e.username}:</strong> {e.text || <Icon name="crayon" />}
+          <strong className={e.matiaName ? 'matia-name' : undefined} style={{ fontWeight: 600 }}>{e.matiaName || e.username || t('deletedPlayer')}:</strong> {e.text || <Icon name="crayon" />}
         </span>
       ))}
     </button>
@@ -187,6 +188,7 @@ export function HomeScreen() {
 
   return (
     <div className="screen">
+      <AgeAsk />
       <div className="home stack-lg center stagger">
         {app.persistence && character && <HomeMatia className="home-stage" character={character} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
         <HomeTitle text={t('appName')} />

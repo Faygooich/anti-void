@@ -2621,7 +2621,7 @@ export function boardLines(o: SubspaceObject, rows: readonly BoardRow[]): { titl
   const number = (v: BoardRow['value']) => (typeof v === 'number' ? v.toLocaleString(ru ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return {
     title: liveText.fill(o.board.title || o.board.name, o),
-    lines: rows.map((r, i) => ({ left: `${i + 1}. ${r.name}${r.username ? ` (@${r.username})` : ''}`, right: number(r.value) })),
+    lines: rows.map((r, i) => ({ left: `${i + 1}. ${r.name || r.username || (ru ? 'Удалённый игрок' : 'Deleted player')}${r.username ? ` (@${r.username})` : ''}`, right: number(r.value) })),
     empty: ru ? 'Пока никого' : 'Nobody yet',
   };
 }

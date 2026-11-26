@@ -42,7 +42,7 @@ export interface BoardRow {
 }
 
 /** Why the server wouldn't keep an upload. */
-export type UploadRefusal = { code: 'fileTooBig'; mb: number } | { code: 'storageFull'; used: number; limit: number };
+export type UploadRefusal = { code: 'fileTooBig'; mb: number } | { code: 'storageFull'; used: number; limit: number } | { code: 'uploadLimit' };
 
 export type ErrorCode =
   | 'roomNotFound'
@@ -58,6 +58,7 @@ export type ErrorCode =
   | 'wrongPassword'
   | 'handleTaken'
   | 'ownerAway'
+  | 'adultOnly'
   | 'muted'
   | 'chatOff'
   | 'tooFast'
@@ -366,6 +367,7 @@ const errorCode = z.enum([
   'wrongPassword',
   'handleTaken',
   'ownerAway',
+  'adultOnly',
   'muted',
   'chatOff',
   'tooFast',
@@ -466,6 +468,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
       openWhenAway: z.boolean().optional(),
       chatEnabled: z.boolean().optional(),
       guestbookEnabled: z.boolean().optional(),
+      adult: z.boolean().optional(),
     }),
   }),
   z.object({ type: z.literal('CHAT'), text: z.string().min(1).max(LIMITS.maxChat) }),
@@ -494,6 +497,8 @@ export const roomSettingsSchema: z.ZodType<RoomSettings> = z.object({
   mutes: z.array(member).max(5000),
   // Settings from a server before the staff list: nobody on it.
   crew: z.array(member).max(500).default([]),
+  adult: z.boolean().default(false),
+  adultByStaff: z.boolean().default(false),
 });
 
 export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnion('type', [
@@ -556,7 +561,7 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('ERROR'), code: errorCode }),
   z.object({
     type: z.literal('UPLOAD_REFUSED'),
-    refusal: z.union([z.object({ code: z.literal('fileTooBig'), mb: z.number() }), z.object({ code: z.literal('storageFull'), used: z.number(), limit: z.number() })]),
+    refusal: z.union([z.object({ code: z.literal('fileTooBig'), mb: z.number() }), z.object({ code: z.literal('storageFull'), used: z.number(), limit: z.number() }), z.object({ code: z.literal('uploadLimit') })]),
   }),
   z.object({ type: z.literal('PONG'), t: z.number(), now: z.number() }),
   z.object({ type: z.literal('PLAYERS_PING'), pings: z.record(z.string().max(64), z.number().min(0).max(60_000)) }),

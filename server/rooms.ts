@@ -284,6 +284,12 @@ export class RoomRegistry {
     return out;
   }
 
+  /** Whether a running subspace heard this account say exactly this lately (a complaint's quote is real). */
+  chatSaid(authorId: string, text: string): boolean {
+    for (const live of this.rooms.values()) if (live.authority.saidLately(authorId, text)) return true;
+    return false;
+  }
+
   /** Tells the account's open tabs that a message from the staff waits for them. */
   notifyUser(userId: string): void {
     for (const live of this.rooms.values()) live.authority.notifyPlayer(userId);

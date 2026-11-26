@@ -44,6 +44,7 @@ function Subject(props: { item: ReportItem }) {
           <strong>{t('adminReportChat', { where: where(target.roomHandle, false) })}</strong> · <UserLink username={target.username} />
         </span>
         <p className="small" style={{ margin: 0 }}>{target.text}</p>
+        {target.confirmed === false && <span className="small muted">{t('adminReportUnconfirmed')}</span>}
       </div>
     );
   }

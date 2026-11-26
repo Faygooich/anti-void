@@ -14,19 +14,22 @@ import { APP_VERSION } from '../src/config/app';
 import { LOWERSPACE } from '../src/config/lowerspace';
 import { PROTOCOL_VERSION } from '../src/config/net';
 import { parseClientMessage, type ServerMessage } from '../src/network/protocol';
-import { createApi } from './api';
+import { createApi, limitKey } from './api';
 import { startAssetGc } from './assetGc';
 import { backupSettingsFromEnv, startDailyBackup } from './backup';
 import { startCereteelVisits } from './cereteelVisits';
 import { SERVER } from './config';
 import { AppDatabase } from './db';
 import { errorPage, pickLang } from './errorPages';
+import { securityHeaders } from './headers';
 import { FsAssetRepository } from './fsAssets';
 import { startImageMigration } from './imageMigration';
 import { startMusicMigration } from './musicMigration';
 import { SitePresence } from './presence';
 import { RoomRegistry } from './rooms';
 import { SAMPLE_MS, Sociology } from './sociology';
+import { clientIp } from './ip';
+import { ConnectionCounter, helloFrameOk } from './wsGuard';
 import { wsLink } from './wsLink';
 
 const MIME: Record<string, string> = {
@@ -82,7 +85,7 @@ const isFile = (file: string) => stat(file).then(
 /** An error as a page in the game's look (the browser's own plain text for HEAD). */
 function sendError(req: IncomingMessage, res: ServerResponse, status: number, missingName?: string): void {
   const html = errorPage(status, pickLang(req.headers['accept-language']), missingName);
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...securityHeaders(req, true) });
   res.end(req.method === 'HEAD' ? undefined : html);
 }
 
@@ -125,6 +128,7 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     'Content-Type': MIME[ext] ?? 'application/octet-stream',
     // Pages and the service worker are checked every time; hashed assets never change.
     'Cache-Control': ext === '.html' || rel === 'sw.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
+    ...securityHeaders(req, ext === '.html'),
   };
   let body = target;
   if (PRECOMPRESSED.has(ext)) {
@@ -175,7 +179,13 @@ const http = createServer((req, res) => {
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 8 * 1024 * 1024 });
 
-wss.on('connection', (socket) => {
+const connections = new ConnectionCounter();
+
+wss.on('connection', (socket, req) => {
+  // One address holds only so many connections: the rest are closed before anything is read from them.
+  const address = limitKey(clientIp(req, SERVER.trustProxy));
+  if (!connections.take(address)) return socket.close(1013, 'too many connections');
+  socket.once('close', () => connections.release(address));
   const link = wsLink(socket);
   // A refused HELLO ends the connection: the ERROR goes out first, then the close frame.
   const refuse = (msg: ServerMessage) => {
@@ -186,14 +196,15 @@ wss.on('connection', (socket) => {
   socket.once('close', () => clearTimeout(helloTimer));
   // Until HELLO says who this is and which room, the router owns the link.
   link.onMessage = (data) => {
-    if (typeof data !== 'string') return link.close();
+    // Nobody is known yet: a frame that can't be a HELLO is dropped unread.
+    if (!helloFrameOk(data)) return link.close();
     const msg = parseClientMessage(data);
     if (!msg || msg.type !== 'HELLO') return link.close();
     if (msg.proto !== PROTOCOL_VERSION) return refuse({ type: 'ERROR', code: 'version' });
     const user = api.userFromToken(msg.token);
     if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
     // Staff status comes from the account, never from anything the client says.
-    const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role };
+    const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role, adult: user.age === 18 };
     // Lowerspace lets in only someone a room has just seen walk far enough out into the void.
     if (msg.room === LOWERSPACE.room) {
       if (!rooms.joinLower(link, member)) return refuse({ type: 'ERROR', code: 'roomNotFound' });
@@ -235,17 +246,38 @@ http.listen(SERVER.port, SERVER.host, () => {
   startCereteelVisits(() => rooms.visitRooms());
 });
 
-// Sessions unused for SESSION_TTL_MS are signed out: now and once a day.
+// Once, with the security fixes of 2026-11: the staff signs in again (a session could have been taken through an uploaded file).
+{
+  const n = db.resetStaffSessionsOnce('security-2026-11');
+  if (n) console.log(`Signed the staff out once (${n} session(s)): security fixes 2026-11`);
+}
+
+// Sessions unused for SESSION_TTL_MS are signed out: now and once a day. Addresses not seen for 90 days are forgotten with them.
 const pruneSessions = () => {
   try {
     const n = db.pruneSessions();
     if (n) console.log(`Signed out ${n} expired session(s)`);
+    const ips = db.pruneIps();
+    if (ips) console.log(`Forgot ${ips} address(es) of accounts not seen for 90 days`);
   } catch (err) {
     console.error('Pruning sessions failed:', err);
   }
 };
 pruneSessions();
 setInterval(pruneSessions, DAY_MS).unref();
+
+// Accounts whose owners asked to delete them 30 days ago are erased: now and once a day. Their
+// subspaces go to the admin and become private; a running one is shut first.
+const purgeDeleted = () => {
+  try {
+    const gone = db.purgeDeleted(Date.now(), (id) => rooms.remove(id));
+    if (gone.length) console.log(`Erased ${gone.length} account(s) at their owners' wish`);
+  } catch (err) {
+    console.error('Erasing deleted accounts failed:', err);
+  }
+};
+purgeDeleted();
+setInterval(purgeDeleted, DAY_MS).unref();
 
 // Play history for the admin: stays a crash left open end when last confirmed; open ones are
 // confirmed every minute; stays older than 30 days are forgotten daily.
