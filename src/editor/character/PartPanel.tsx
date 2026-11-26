@@ -100,7 +100,16 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
   const accept = async (file: File, frameW: number, frameH: number, count: number) => {
     const meta = await assets.importFile(file, file.name, 'image');
-    setSprite({ assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count });
+    // A picture drawn at another resolution keeps the part's size in the room: the world size is
+    // pixels × scale, so a 2× body would otherwise come out twice as big next to the head.
+    const old = part.sprite;
+    const range = character.unlocked ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
+    const keep = Math.min(old.frameWidth / frameW, old.frameHeight / frameH);
+    const scale = frameW === old.frameWidth && frameH === old.frameHeight ? part.scale : Math.min(range.max, Math.max(range.min, part.scale * keep));
+    update((c) => ({
+      ...c,
+      parts: { ...c.parts, [partId]: { ...c.parts[partId], scale, sprite: { ...c.parts[partId].sprite, assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count } } },
+    }));
     setProblem(null);
   };
 
@@ -112,6 +121,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const uploadFile = async (picked: File) => {
     setBusy(true);
     try {
+      // Bigger than the editor's limit: shrunk to it by the longer side instead of refused.
+      const file = await shrinkToLimit(picked, PART_PIXEL_LIMITS.max);
       const info = await inspectImage(file);
       if (!info.ok) return setProblem({ reason: info.reason });
       const check = checkSheet(info.width, info.height, part.sprite.frameWidth, part.sprite.frameHeight, !!part.sprite.vertical);
@@ -121,8 +132,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       setBusy(false);
     }
   };
-      // Bigger than the editor's limit: shrunk to it by the longer side instead of refused.
-      const file = await shrinkToLimit(picked, PART_PIXEL_LIMITS.max);
 
   /** Frames side by side or top to bottom: the current image is re-split at once if it fits. */
   const setVertical = async (vertical: boolean) => {
