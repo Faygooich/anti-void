@@ -28,9 +28,9 @@ describe('linked copies', () => {
 
   it('a group or a walk under way stays with its own object', () => {
     const copy = anotherLinked(lamp);
-    const grouped = { ...lamp, group: { id: 'g', name: 'Свет' }, path: { points: [{ x: 0, z: 0 }], start: 0, speed: 1, loop: false } };
+    const grouped = { ...lamp, parent: 'g', path: { points: [{ x: 0, z: 0 }], start: 0, speed: 1, loop: false } };
     const next = followLinked(copy, grouped)!;
-    expect(next.group).toBeUndefined();
+    expect(next.parent).toBeUndefined();
     expect(next.path).toBeUndefined();
   });
 

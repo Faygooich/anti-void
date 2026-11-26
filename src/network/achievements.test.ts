@@ -12,6 +12,7 @@ import { RoomAuthority, type BoardEntry } from './authority/RoomAuthority';
 import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
 import type { ClientMessage, ServerMessage } from './protocol';
+import type { ThingObject } from '../types/subspace';
 
 class MemoryAssets implements AssetRepository {
   map = new Map<string, { mime: string; bytes: Uint8Array }>();
@@ -201,7 +202,7 @@ describe('renaming a variable', () => {
     await tick(80);
     const s = authority.state.subspace;
     expect(JSON.stringify(s.objects)).not.toContain('капучино');
-    expect(s.objects.find((o) => o.id === 'o_board')!.board!.name).toBe('cappuccinos');
+    expect((s.objects.find((o) => o.id === 'o_board') as ThingObject).board!.name).toBe('cappuccinos');
     expect(s.varDefs).toEqual([{ name: 'cappuccinos', scope: 'player', initial: 0, remember: true }]);
     expect(renamed).toEqual([['капучино', 'cappuccinos']]);
     expect(owner.all('PLAYER_VARS').at(-1)!.players['u_masha']).toEqual({ cappuccinos: 1 });

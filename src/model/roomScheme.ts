@@ -2,6 +2,7 @@ import type { Vec3 } from '../types/character';
 import type { RemovableSurface, RoomDimensions, SpawnPoint, SubspaceData } from '../types/subspace';
 import { objectFrame, surfacePoint } from './walls';
 import { nearestInside } from './roomShape';
+import { thingsAsShown } from './tree';
 
 /**
  * Another subspace drawn light, for the editor's look at where a Blinkie lands: the room's box,
@@ -31,7 +32,7 @@ const p3 = (p: Vec3): Vec3 => ({ x: r3(p.x), y: r3(p.y), z: r3(p.z) });
 /** The scheme of a room as it stands now; hidden and temporary objects stay out. */
 export function roomScheme(data: SubspaceData): RoomScheme {
   const objects: SchemeObject[] = [];
-  for (const o of data.objects) {
+  for (const o of thingsAsShown(data.objects)) {
     if (!o.visible || o.temp) continue;
     const w = o.size.w * o.scale;
     const h = o.size.h * o.scale;

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { lookAssetIds, newSign, plainWindowLook } from './look';
 import { objectSchema, subspaceSchema } from './schemas';
 import { createEmptySubspace, createSpatialObject, objectAssetIds, subspaceAssetIds } from './subspace';
+import type { ThingObject } from '../types/subspace';
 
-const parseSign = (sign: unknown) => objectSchema.parse({ ...createSpatialObject('Табличка', 0, 0), sign }).sign!;
+const parseSign = (sign: unknown) => (objectSchema.parse({ ...createSpatialObject('Табличка', 0, 0), sign }) as ThingObject).sign!;
 
 describe('a sign\'s look', () => {
   it('reads an old sign (a letter colour and a plate colour) as the same look', () => {

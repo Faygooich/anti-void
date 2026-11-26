@@ -5,6 +5,8 @@ import { objectFloorPosition, reachDistance, zoneBase } from '../../interaction/
 import { inZone } from '../../interaction/triggers';
 import type { PlayerTrigger } from '../../network/protocol';
 import type { SubspaceData, SubspaceObject } from '../../types/subspace';
+import type { InteractionRule } from '../../types/interaction';
+import { ancestors, byId } from '../../model/tree';
 
 export interface DetectedTrigger {
   objectId: string;
@@ -55,7 +57,7 @@ export class TriggerDetector {
     for (const id of nowTouching) {
       if (this.touching.has(id)) continue;
       const obj = subspace.objects.find((o) => o.id === id);
-      if (obj?.rules.some((r) => r.enabled && r.trigger.type === 'touch')) out.push({ objectId: id, trigger: 'touch' });
+      if (obj && listensUp(obj, subspace.objects, (r) => r.trigger.type === 'touch')) out.push({ objectId: id, trigger: 'touch' });
     }
     this.touching = nowTouching;
     return dedupe(out);
@@ -66,7 +68,8 @@ export class TriggerDetector {
     let best: SubspaceObject | null = null;
     let bestD: number = MOVEMENT.interactRadius;
     for (const obj of subspace.objects) {
-      if (!obj.rules.some((r) => r.enabled && r.trigger.type === 'useItem' && (!r.trigger.item.trim() || liveText.fill(r.trigger.item, obj).trim() === item))) continue;
+      if (obj.kind === 'group') continue;
+      if (!listensUp(obj, subspace.objects, (r, at) => r.trigger.type === 'useItem' && (!r.trigger.item.trim() || liveText.fill(r.trigger.item, at).trim() === item))) continue;
       const d = reachDistance(obj, subspace.room, x, y, z);
       if (d <= bestD) {
         best = obj;
@@ -82,7 +85,8 @@ export class TriggerDetector {
     let bestD: number = MOVEMENT.interactRadius;
     for (const obj of subspace.objects) {
       // A leaderboard is read with E too.
-      if (!obj.board && !npcListens(obj, 'interact') && !obj.rules.some((r) => r.enabled && r.trigger.type === 'interact')) continue;
+      if (obj.kind === 'group') continue;
+      if (!obj.board && !npcListens(obj, 'interact') && !listensUp(obj, subspace.objects, (r) => r.trigger.type === 'interact')) continue;
       const d = reachDistance(obj, subspace.room, x, y, z);
       if (d <= bestD) {
         best = obj;
@@ -91,6 +95,12 @@ export class TriggerDetector {
     }
     return best;
   }
+}
+
+/** Whether an object, or a group around it, has an enabled rule pass takes (a group hears what is done to what is in it). */
+function listensUp(obj: SubspaceObject, objects: readonly SubspaceObject[], pass: (r: InteractionRule, at: SubspaceObject) => boolean): boolean {
+  if (obj.rules.some((r) => r.enabled && pass(r, obj))) return true;
+  return ancestors(obj, byId(objects)).some((g) => g.rules.some((r) => r.enabled && pass(r, g)));
 }
 
 function dedupe(list: DetectedTrigger[]): DetectedTrigger[] {

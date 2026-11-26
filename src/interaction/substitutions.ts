@@ -18,8 +18,8 @@ export type Token =
   | { kind: 'var'; scope: VarScope; name: string };
 
 /** The word a variable's scope is written with. */
-export const SCOPE_WORD: Record<VarScope, string> = { player: 'player', subspace: 'room', local: 'object' };
-const WORD_SCOPE: Record<string, VarScope> = { player: 'player', room: 'subspace', object: 'local' };
+export const SCOPE_WORD: Record<VarScope, string> = { player: 'player', subspace: 'room', local: 'object', group: 'group' };
+const WORD_SCOPE: Record<string, VarScope> = { player: 'player', room: 'subspace', object: 'local', group: 'group' };
 
 /** What the editor offers on «{» besides the variables, in the order it shows them. */
 export const BUILTINS = ['player.nick', 'player.name', 'player.pos.x', 'player.pos.y', 'player.pos.z', 'object.pos.x', 'object.pos.y', 'object.pos.z', 'time', 'time.hours', 'time.minutes', 'date'] as const;

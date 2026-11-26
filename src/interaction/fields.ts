@@ -82,4 +82,5 @@ export const VAR_SCOPE_OPTIONS = [
   { value: 'player', label: 'scope_player' },
   { value: 'subspace', label: 'scope_subspace' },
   { value: 'local', label: 'scope_local' },
+  { value: 'group', label: 'scope_group' },
 ] as const satisfies readonly { value: string; label: MessageKey }[];

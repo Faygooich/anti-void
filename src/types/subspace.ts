@@ -95,8 +95,8 @@ interface SubspaceObjectBase {
   unbounded?: boolean;
   /** Editor only: a click in the room passes through it, and its place, turn and size stay put. */
   locked?: boolean;
-  /** The group it belongs to in the editor (every member carries the same id and name). */
-  group?: ObjectGroup;
+  /** The group it is in (a GroupObject's id); none: it stands on its own. */
+  parent?: string;
   /** The owner's labels ("столик"): rules can work on every object that carries one. */
   tags?: string[];
   /** A live sign: the object shows this text (variables filled in) instead of its picture. */
@@ -146,10 +146,6 @@ export interface ObjectLoop {
   radius: number;
 }
 
-/**
- * Objects grouped in the editor are picked, moved, hidden, copied and deleted together. A group
- * is nothing but this mark on each member: it lives as long as two or more objects carry it.
- */
 /** One of a subspace's achievements: what a player earns there and keeps in their profile. */
 export interface Achievement {
   id: string;
@@ -172,11 +168,6 @@ export interface ObjectBoard {
   top: number;
   /** 'desc': the biggest first (scores); 'asc': the smallest first (times). */
   order: 'desc' | 'asc';
-}
-
-export interface ObjectGroup {
-  id: string;
-  name: string;
 }
 
 export const GLOW_FLICKERS = ['none', 'candle', 'faulty', 'pulse'] as const;
@@ -306,12 +297,53 @@ export interface NpcObject extends Omit<SpatialObject, 'kind'> {
   npc: NpcData;
 }
 
-export type SubspaceObject = WallObject | SpatialObject | NpcObject;
+/**
+ * A group: a folder of objects with no picture of its own. Its members (and groups inside it, up to
+ * GROUP_DEPTH deep) name it as their `parent`. It is an object like any other to the rules: it has
+ * its own rules, variables and tags; a step on it acts on it whole (moves, turns, hides everything
+ * in it). Hidden or locked, it hides or locks what is inside, which keeps its own flags.
+ */
+export interface GroupObject {
+  kind: 'group';
+  id: string;
+  name: string;
+  parent?: string;
+  /**
+   * The group's own point in the world: set to the middle of its members when it is made, then it
+   * stays where it is put. Its zones are measured from it, and it turns and grows around it.
+   */
+  position: Vec3;
+  /** Degrees around the vertical that rules have turned it by (its members turned with it). */
+  rotation: number;
+  /** How many times rules have grown it (its members grew with it). */
+  scale: number;
+  visible: boolean;
+  enabled: boolean;
+  locked?: boolean;
+  rules: InteractionRule[];
+  localVars: Record<string, VarValue>;
+  tags?: string[];
+  /** Staff only: its point may go past the room's walls, as an unbounded object's. */
+  unbounded?: boolean;
+}
+
+/** Groups inside groups: at most this many levels. */
+export const GROUP_DEPTH = 5;
+
+/** Something with a picture that stands or hangs in the room: anything but a group. */
+export type ThingObject = WallObject | SpatialObject | NpcObject;
+export type SubspaceObject = ThingObject | GroupObject;
 /** An object that stands in the room at a `position`: a spatial object or an NPC. */
 export type StandingObject = SpatialObject | NpcObject;
 
 export function isStanding(o: SubspaceObject): o is StandingObject {
-  return o.kind !== 'wall';
+  return o.kind === 'spatial' || o.kind === 'npc';
+}
+export function isThing(o: SubspaceObject): o is ThingObject {
+  return o.kind !== 'group';
+}
+export function isGroup(o: SubspaceObject): o is GroupObject {
+  return o.kind === 'group';
 }
 export type ObjectKind = SubspaceObject['kind'];
 

@@ -6,6 +6,7 @@ import type { InteractionRule } from '../types/interaction';
 import type { SubspaceObject } from '../types/subspace';
 import { runLogic, type LogicWorld } from './engine';
 import { fillDeep, migrateText, parseToken, scanTokens, validVarName } from './substitutions';
+import type { ThingObject } from '../types/subspace';
 
 const guest = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false, username: 'masha', name: 'Маша' };
 const room = { width: 10, depth: 10, height: 4 };
@@ -92,11 +93,11 @@ describe('rooms from before 26w43a', () => {
     const data = createEmptySubspace('Кафе');
     const sign = createSpatialObject('Табличка', 0, 0);
     sign.localVars = { цвет: 'синий' };
-    sign.sign = { text: 'Сейчас {сейчас.время}, счёт {счёт}, {цвет}' } as SubspaceObject['sign'];
+    sign.sign = { text: 'Сейчас {сейчас.время}, счёт {счёт}, {цвет}' } as ThingObject['sign'];
     sign.rules = [rule({ actions: [{ type: 'setVar', scope: 'subspace', name: 'заказы', op: 'add', value: 1 }, { type: 'showText', text: '{заказы} для {игрок.ник}', seconds: 2 }] })];
     const raw = JSON.parse(JSON.stringify({ ...data, objects: [sign], variables: { счёт: 1 } }));
     const once = subspaceSchema.parse(raw);
-    const o = once.objects[0]!;
+    const o = once.objects[0] as ThingObject;
     expect(o.sign?.text).toBe('Сейчас {time}, счёт {room.счёт}, {object.цвет}');
     expect(o.rules[0]!.actions[1]).toMatchObject({ text: '{room.заказы} для {player.nick}' });
     // A variable's own name stays.

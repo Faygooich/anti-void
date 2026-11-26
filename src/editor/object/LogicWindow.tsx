@@ -49,7 +49,7 @@ export function LogicWindow(props: {
   const body = useRef<HTMLDivElement>(null);
   const { obj } = props;
   const objects = useRoomObjects(props.game);
-  const copies = obj.link ? linkedWith(objects, obj).filter((o) => !o.temp).length : 0;
+  const copies = linkedWith(objects, obj).filter((o) => !o.temp).length;
 
   // Bring the rule asked for into view (the log, or a sentence in the narrow panel, opened it).
   useEffect(() => {

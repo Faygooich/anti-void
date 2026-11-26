@@ -18,8 +18,10 @@ import type { Achievement } from '../types/subspace';
 import type { NpcBrain, NpcLive } from '../types/npc';
 import { standingBrain } from './npc';
 import { CAMERA_LIMITS } from './roomCamera';
-import type { AmbienceFog, AmbienceLight, AmbienceParticles, ColliderShape, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomCamera, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
-import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, ROOM_CAMERA_MODES, CAMERA_SIDES, SKY_FACES, SURFACE_IDS, WALL_IDS } from '../types/subspace';
+import type { AmbienceFog, AmbienceLight, AmbienceParticles, ColliderShape, GroupObject, Hitbox, HitRect, MusicPlayback, MusicTrack, NpcObject, ObjectGlow, RoomAmbience, RoomCamera, RoomSurfaces, SkyLook, SpatialObject, SubspaceData, SubspaceMusic, SubspaceObject, SurfaceLook, WallObject } from '../types/subspace';
+import { GLOW_FLICKERS, PARTICLE_KINDS, REMOVABLE_SURFACES, ROOM_CAMERA_MODES, CAMERA_SIDES, SKY_FACES, SURFACE_IDS, WALL_IDS, isGroup, isThing } from '../types/subspace';
+import { groupAnchor } from './groups';
+import { newGroupObject, tidyParents } from './tree';
 import { createAmbience, createFog, createLight, createParticles } from './ambience';
 import { signSchema, windowLookSchema } from './look';
 import { fontRefSchema } from './profile';
@@ -29,7 +31,9 @@ import { migrateText } from '../interaction/substitutions';
 import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
+  /** Objects with a picture (groups don't count: they have `maxGroups` of their own). */
   maxObjects: 400,
+  maxGroups: 100,
   /** NPCs one room may hold (each is drawn as a live Матия). */
   maxNpcs: 6,
   maxRules: 32,
@@ -260,7 +264,7 @@ export const triggerSchema: z.ZodType<InteractionTrigger> = z.preprocess(
     z.object({ type: z.literal('roomStart') }),
     z.object({ type: z.literal('every'), seconds: finite(1, 86_400) }),
     z.object({ type: z.literal('clock'), hour: z.number().int().min(0).max(23), minute: z.number().int().min(0).max(59) }),
-    z.object({ type: z.literal('varChanged'), scope: z.enum(['local', 'subspace', 'player']), name: z.string().min(1).max(LIMITS.maxVarName) }),
+    z.object({ type: z.literal('varChanged'), scope: z.enum(['local', 'subspace', 'player', 'group']), name: z.string().min(1).max(LIMITS.maxVarName) }),
     z.object({ type: z.literal('playerJoin') }),
     z.object({ type: z.literal('playerLeave') }),
     z.object({ type: z.literal('useItem'), item: z.string().max(LIMITS.maxItemName) }),
@@ -270,7 +274,7 @@ export const triggerSchema: z.ZodType<InteractionTrigger> = z.preprocess(
 ) as unknown as z.ZodType<InteractionTrigger>;
 
 const compareOp = z.enum(['eq', 'neq', 'gt', 'lt', 'gte', 'lte', 'contains']);
-const varScope = z.enum(['local', 'subspace', 'player']);
+const varScope = z.enum(['local', 'subspace', 'player', 'group']);
 const varRef = z.object({ scope: varScope, name: varName });
 const not = z.boolean().optional();
 
@@ -307,13 +311,17 @@ const unitRange = ex(finite(0, 1));
 const fade = ex(finite(0, 60));
 const audience = z.enum(['all', 'self']);
 
-const objectTarget: z.ZodType<ObjectTarget> = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('self') }),
-  z.object({ kind: z.literal('object'), id }),
-  z.object({ kind: z.literal('group'), id }),
-  z.object({ kind: z.literal('tag'), tag: z.string().max(LIMITS.maxTag) }),
-  z.object({ kind: z.literal('all') }),
-]);
+/** Up to 26w48a «Кому: группа» named a group mark; the mark became a group object of the same id. */
+const migrateTarget = (raw: unknown): unknown => (raw && typeof raw === 'object' && (raw as { kind?: unknown }).kind === 'group' ? { ...raw, kind: 'object' } : raw);
+const objectTarget = z.preprocess(
+  migrateTarget,
+  z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('self') }),
+    z.object({ kind: z.literal('object'), id }),
+    z.object({ kind: z.literal('tag'), tag: z.string().max(LIMITS.maxTag) }),
+    z.object({ kind: z.literal('all') }),
+  ]),
+) as unknown as z.ZodType<ObjectTarget>;
 const matiaTarget: z.ZodType<MatiaTarget> = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('trigger') }),
   z.object({ kind: z.literal('near'), radius }),
@@ -477,7 +485,7 @@ const objectBase = {
   glow: glowSchema.optional(),
   unbounded: z.boolean().optional(),
   locked: z.boolean().optional(),
-  group: z.object({ id: id, name: name }).optional(),
+  parent: id.optional(),
   tags: z.array(z.string().min(1).max(LIMITS.maxTag)).max(LIMITS.maxTags).optional(),
   sign: signSchema(LIMITS.maxText).optional(),
   loop: z.object({ assetId: assetId.nullable(), on: z.boolean(), volume: finite(0, 1), radius: finite(0.5, 60) }).optional(),
@@ -639,9 +647,26 @@ function migrateObject(raw: unknown): unknown {
   return raw;
 }
 
+export const groupObjectSchema: z.ZodType<GroupObject> = z.object({
+  kind: z.literal('group'),
+  id,
+  name,
+  parent: id.optional(),
+  position: vec3,
+  rotation: finite(-LIMITS.maxRotation, LIMITS.maxRotation),
+  scale: finite(0.05, 20),
+  visible: z.boolean(),
+  enabled: z.boolean(),
+  locked: z.boolean().optional(),
+  rules: z.array(ruleSchema).max(LIMITS.maxRules),
+  localVars: varRecord,
+  tags: z.array(z.string().min(1).max(LIMITS.maxTag)).max(LIMITS.maxTags).optional(),
+  unbounded: z.boolean().optional(),
+});
+
 export const objectSchema: z.ZodType<SubspaceObject> = z.preprocess(
   migrateObject,
-  z.union([wallObjectSchema, spatialObjectSchema, npcObjectSchema]),
+  z.union([wallObjectSchema, spatialObjectSchema, npcObjectSchema, groupObjectSchema]),
 ) as unknown as z.ZodType<SubspaceObject>;
 
 export const musicTrackSchema: z.ZodType<MusicTrack> = z.object({
@@ -800,7 +825,7 @@ function rawVarScope(o: Record<string, unknown>): string | null {
   if (typeof o.name !== 'string') return null;
   if (o.type === 'setLocalVar') return 'local';
   if (o.type === 'setSubspaceVar') return 'subspace';
-  return o.scope === 'local' || o.scope === 'subspace' || o.scope === 'player' ? o.scope : null;
+  return o.scope === 'local' || o.scope === 'subspace' || o.scope === 'player' || o.scope === 'group' ? o.scope : null;
 }
 
 /** Each string anywhere in `v` run through `fill`; `seen` hears of every {scope, name} record on the way. */
@@ -846,13 +871,70 @@ function migrateSubstitutions(raw: unknown): unknown {
   return { ...d, objects, ...(achievements !== undefined ? { achievements } : {}) };
 }
 
-export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess(migrateSubstitutions, z.object({
+/**
+ * Up to 26w48a a group was only a mark `group: { id, name }` on each of its objects (two or more).
+ * Each such group becomes a group object of the same id and name, standing where its X/Y/Z were
+ * (the middle of its members, at their lowest point), placed in the list where its first member
+ * was; its members name it as their parent. A mark left on one object alone just goes.
+ */
+function migrateGroupMarks(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const d = raw as { objects?: unknown; room?: unknown };
+  if (!Array.isArray(d.objects)) return raw;
+  const markOf = (o: unknown): { id: string; name: string } | null => {
+    const g = o && typeof o === 'object' ? (o as { group?: unknown }).group : undefined;
+    return g && typeof g === 'object' && typeof (g as { id?: unknown }).id === 'string' ? { id: (g as { id: string }).id, name: String((g as { name?: unknown }).name ?? '').slice(0, 80) || '...' } : null;
+  };
+  if (!d.objects.some((o) => o && typeof o === 'object' && 'group' in o)) return raw;
+  const members = new Map<string, unknown[]>();
+  for (const o of d.objects) {
+    const m = markOf(o);
+    if (m) members.set(m.id, [...(members.get(m.id) ?? []), o]);
+  }
+  const room = roomDimensionsSchema.safeParse(d.room);
+  const anchor = (list: unknown[]) => {
+    const things = list.map((o) => objectSchema.safeParse(o)).flatMap((p) => (p.success && isThing(p.data) ? [p.data] : []));
+    return room.success && things.length ? groupAnchor(things, room.data) : { x: 0, y: 0, z: 0 };
+  };
+  const made = new Set<string>();
+  const objects: unknown[] = [];
+  for (const o of d.objects) {
+    const m = markOf(o);
+    if (!o || typeof o !== 'object' || !('group' in o)) {
+      objects.push(o);
+      continue;
+    }
+    const rest = { ...(o as Record<string, unknown>) };
+    delete rest.group;
+    const list = m ? (members.get(m.id) ?? []) : [];
+    if (!m || list.length < 2) {
+      objects.push(rest);
+      continue;
+    }
+    if (!made.has(m.id)) {
+      made.add(m.id);
+      objects.push(newGroupObject(m.id, m.name, anchor(list)));
+    }
+    objects.push({ ...rest, parent: m.id });
+  }
+  return { ...d, objects };
+}
+
+/** A room's tree kept sound (see `tidyParents`), and no more groups and objects than it may hold. */
+const objectList = z
+  .array(objectSchema)
+  .max(LIMITS.maxObjects + LIMITS.maxGroups)
+  .transform((list) => tidyParents(list))
+  .refine((list) => list.filter(isThing).length <= LIMITS.maxObjects, { message: 'too many objects' })
+  .refine((list) => list.filter(isGroup).length <= LIMITS.maxGroups, { message: 'too many groups' });
+
+export const subspaceSchema: z.ZodType<SubspaceData> = z.preprocess((raw) => migrateGroupMarks(migrateSubstitutions(raw)), z.object({
   id: id,
   name: name,
   createdAt: iso,
   modifiedAt: iso,
   room: roomDimensionsSchema,
-  objects: z.array(objectSchema).max(LIMITS.maxObjects),
+  objects: objectList,
   variables: varRecord,
   varDefs: z.array(varDefSchema).max(LIMITS.maxVars).optional(),
   achievements: z.array(achievementSchema).max(LIMITS.maxAchievements).optional(),

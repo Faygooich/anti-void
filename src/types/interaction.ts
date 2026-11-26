@@ -72,11 +72,10 @@ export interface ExprPoint {
 
 export type TriggerType = InteractionTrigger['type'];
 
-/** Which objects an action works on. Without one: the rule's own object. */
+/** Which objects an action works on. Without one: the rule's own object. An object may be a group: the step acts on it whole. */
 export type ObjectTarget =
   | { kind: 'self' }
   | { kind: 'object'; id: string }
-  | { kind: 'group'; id: string }
   | { kind: 'tag'; tag: string }
   /** Every object in the room (signals only). */
   | { kind: 'all' };
@@ -87,7 +86,8 @@ export type MatiaTarget = { kind: 'trigger' } | { kind: 'near'; radius: number }
 /** `contains`: the text holds the other text (case does not matter). */
 export type CompareOp = 'eq' | 'neq' | 'gt' | 'lt' | 'gte' | 'lte' | 'contains';
 /** Where a variable lives: on the object (`local`), in the subspace, or on each player in the subspace. */
-export type VarScope = 'local' | 'subspace' | 'player';
+/** group: the nearest group's (a group's own rules: its own), as {group.x} in words. */
+export type VarScope = 'local' | 'subspace' | 'player' | 'group';
 
 /**
  * A variable as the owner declared it in the room's list: rules pick names from here instead of

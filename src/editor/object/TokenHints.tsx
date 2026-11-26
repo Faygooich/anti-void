@@ -15,7 +15,7 @@ import { useSubspace } from './VarsUI';
 /** One line of the «{» list: what goes in, its words, what it holds now. */
 interface Hint {
   token: string;
-  group: 'player' | 'subspace' | 'local' | 'time';
+  group: 'player' | 'subspace' | 'local' | 'group' | 'time';
   description: string;
   value: string;
 }
@@ -34,7 +34,7 @@ const BUILTIN_DESC: Record<Builtin, MessageKey> = {
   'time.minutes': 'tokDesc_minutes',
   date: 'tokDesc_date',
 };
-const GROUPS: Hint['group'][] = ['player', 'subspace', 'local', 'time'];
+const GROUPS: Hint['group'][] = ['player', 'subspace', 'local', 'group', 'time'];
 
 /**
  * The «{» list and the field checks for the editor: built from the variables the room really has
@@ -78,7 +78,8 @@ function useHints(game: GameSession, on: boolean) {
     }));
     for (const use of [...vars.values()].sort((a, b) => a.name.localeCompare(b.name))) {
       const def = defs.get(`${use.scope}:${use.name}`);
-      const held = use.scope === 'player' ? mine?.[use.name] : use.scope === 'subspace' ? s.variables[use.name] : selected?.localVars[use.name];
+      const nearest = selected ? (selected.kind === 'group' ? selected : s.objects.find((o) => o.id === selected.parent)) : undefined;
+      const held = use.scope === 'player' ? mine?.[use.name] : use.scope === 'subspace' ? s.variables[use.name] : use.scope === 'group' ? nearest?.localVars[use.name] : selected?.localVars[use.name];
       list.push({
         token: `${SCOPE_WORD[use.scope]}.${use.name}`,
         group: use.scope,

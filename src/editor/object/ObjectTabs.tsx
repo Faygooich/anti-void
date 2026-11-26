@@ -11,7 +11,7 @@ import { isFlatSurface, objectFrame, surfacePoint } from '../../model/walls';
 import { nearestInside, nearestPart, partCount, shapeOf, wallPart } from '../../model/roomShape';
 import { createSpatialObject, createWallObject } from '../../model/subspace';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BillboardMode, NpcObject, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallId, WallObject } from '../../types/subspace';
+import type { BillboardMode, NpcObject, SpatialObject, SubspaceData, SubspaceObject, SurfaceId, WallId, WallObject, ThingObject } from '../../types/subspace';
 import type { CharacterData } from '../../types/character';
 import { MatiaAvatar } from '../../ui/MatiaAvatar';
 import { NPC_SCALE } from '../../model/transform';
@@ -44,7 +44,7 @@ import { VariablesSection } from './VariablesSection';
 import { WindowSection } from './WindowSection';
 import type { EditorMode } from './editorMode';
 
-export function applyPlacement(obj: SubspaceObject, p: Placement, standUp = false): SubspaceObject {
+export function applyPlacement(obj: ThingObject, p: Placement, standUp = false): ThingObject {
   // An NPC stands on the floor and nowhere else.
   if (obj.kind === 'npc') return p.kind === 'floor' ? { ...obj, position: { ...obj.position, x: p.x, z: p.z } } : obj;
   // A poster put on the floor lies there (a rug, a hatch); a standing object stands there.
@@ -59,14 +59,14 @@ export function applyPlacement(obj: SubspaceObject, p: Placement, standUp = fals
   return { ...base, position: { ...base.position, x: p.x, z: p.z } };
 }
 
-function pickCommon(o: SubspaceObject) {
-  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded, group, tags, sign, loop } = o;
-  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(group ? { group } : {}), ...(tags ? { tags } : {}), ...(sign ? { sign } : {}), ...(loop ? { loop } : {}) };
+function pickCommon(o: ThingObject) {
+  const { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, unbounded, parent, tags, sign, loop } = o;
+  return { name, sprite, size, scale, flipX, rotation, visible, enabled, animation, rules, localVars, ...(unbounded ? { unbounded } : {}), ...(parent ? { parent } : {}), ...(tags ? { tags } : {}), ...(sign ? { sign } : {}), ...(loop ? { loop } : {}) };
 }
 
 /** The object locked or let go (an unlocked one carries no mark at all). */
-export function withLock(obj: SubspaceObject, on: boolean): SubspaceObject {
-  const next: SubspaceObject = { ...obj, locked: true };
+export function withLock<T extends SubspaceObject>(obj: T, on: boolean): T {
+  const next: T = { ...obj, locked: true };
   if (!on) delete next.locked;
   return next;
 }
@@ -98,7 +98,7 @@ export function onSurface(obj: WallObject, wallId: SurfaceId, room: SubspaceData
 }
 
 /** An object let back under the room's bounds: whatever stood outside moves to the nearest place inside. */
-export function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): SubspaceObject {
+export function intoRoom(obj: ThingObject, room: SubspaceData['room']): ThingObject {
   const back = { ...obj };
   delete back.unbounded;
   if (back.kind !== 'wall') {
@@ -121,7 +121,7 @@ export function intoRoom(obj: SubspaceObject, room: SubspaceData['room']): Subsp
  * The object's tags, typed with commas ("столик, у окна"). The text is kept as typed while the
  * field has focus; the tags themselves are cleaned up (trimmed, no repeats, at most a few).
  */
-function TagsField(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
+export function TagsField(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
   const { t } = useI18n();
   const { obj } = props;
   const objects = useRoomObjects(props.game);
@@ -168,14 +168,14 @@ function TagsField(props: { obj: SubspaceObject; set(o: SubspaceObject): void; g
 }
 
 /** Applies a change to the latest version of an object (not a copy captured before an await). */
-export type ObjectUpdate = (id: string, fn: (o: SubspaceObject) => SubspaceObject) => void;
+export type ObjectUpdate = (id: string, fn: (o: ThingObject) => ThingObject) => void;
 
 /**
  * New artwork or a new frame split. The sprite is applied at once — the object never waits for
  * the hitbox — and an AUTO hitbox is fitted afterwards and added to whatever the object is then.
  */
-async function applySprite(id: string, sprite: SpriteSheet, extra: Partial<SubspaceObject>, update: ObjectUpdate, assets: AssetStore): Promise<void> {
-  update(id, (o) => ({ ...o, ...extra, sprite, hitbox: o.hitbox.mode === 'auto' ? { mode: 'auto', rects: [] } : o.hitbox }) as SubspaceObject);
+async function applySprite(id: string, sprite: SpriteSheet, extra: Partial<ThingObject>, update: ObjectUpdate, assets: AssetStore): Promise<void> {
+  update(id, (o) => ({ ...o, ...extra, sprite, hitbox: o.hitbox.mode === 'auto' ? { mode: 'auto', rects: [] } : o.hitbox }) as ThingObject);
   const rects = await computeAutoRects(assets, sprite);
   update(id, (o) => (o.hitbox.mode === 'auto' && o.sprite.assetId === sprite.assetId && o.sprite.frameCount === sprite.frameCount ? { ...o, hitbox: { mode: 'auto', rects } } : o));
 }
@@ -186,7 +186,7 @@ function sliceSheet(width: number, height: number, count: number, vertical: bool
 }
 
 /** The picture: upload, replace, drop; in the full editor also its frame split. */
-function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; assets: AssetStore; full: boolean }) {
+function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: AssetStore; full: boolean }) {
   const { t, frames } = useI18n();
   const { obj, update, assets } = props;
   const url = useAssetUrl(assets, obj.sprite.assetId);
@@ -283,7 +283,7 @@ function SpriteSection(props: { obj: SubspaceObject; update: ObjectUpdate; asset
  * Linked copies: "Сделать шаблоном" links the object with the copies "Поставить ещё" puts beside
  * it; an edit to any of them changes all; "Отвязать" makes it an ordinary object again.
  */
-function LinkedRow(props: { obj: SubspaceObject; objects: readonly SubspaceObject[]; set(o: SubspaceObject): void; place(o: SubspaceObject): void }) {
+function LinkedRow(props: { obj: ThingObject; objects: readonly SubspaceObject[]; set(o: ThingObject): void; place(o: ThingObject): void }) {
   const { t } = useI18n();
   const { obj } = props;
   if (obj.temp) return null;
@@ -336,11 +336,11 @@ export type ObjectTab = 'look' | 'place' | 'behavior' | 'more' | 'npc';
  * The tabs a mode shows; «Ещё» (hitbox, variables, tags, linked copies) is only in the full editor.
  * An NPC has two: «Сущность» (who it is, where it stands) and «Поведение».
  */
-export const objectTabs = (mode: EditorMode, kind?: SubspaceObject['kind']): ObjectTab[] =>
+export const objectTabs = (mode: EditorMode, kind?: ThingObject['kind']): ObjectTab[] =>
   kind === 'npc' ? ['npc', 'behavior'] : mode === 'full' ? ['look', 'place', 'behavior', 'more'] : ['look', 'place', 'behavior'];
 
 /** The Матия an NPC wears: picked from the owner's own, refreshed from it, named, sized, put down. */
-function NpcResident(props: { obj: NpcObject; set(o: SubspaceObject): void; game: GameSession; assets: AssetStore; full: boolean; placing: boolean; place(): void }) {
+function NpcResident(props: { obj: NpcObject; set(o: ThingObject): void; game: GameSession; assets: AssetStore; full: boolean; placing: boolean; place(): void }) {
   const { t } = useI18n();
   const { obj, set, full } = props;
   const matias = useStore(useApp().matias);
@@ -413,13 +413,13 @@ function NpcResident(props: { obj: NpcObject; set(o: SubspaceObject): void; game
 }
 
 export function ObjectTabs(props: {
-  obj: SubspaceObject;
+  obj: ThingObject;
   tab: ObjectTab;
   mode: EditorMode;
   objects: readonly SubspaceObject[];
-  set(o: SubspaceObject): void;
+  set(o: ThingObject): void;
   update: ObjectUpdate;
-  place(o: SubspaceObject): void;
+  place(o: ThingObject): void;
   game: GameSession;
   assets: AssetStore;
   /** What the «Поведение» tab shows for rules (the simple editor puts its own card there). */
@@ -659,7 +659,7 @@ export function ObjectTabs(props: {
                   help="pushable"
                   checked={!!obj.push}
                   onChange={(on) => {
-                    const next: SubspaceObject = { ...obj, ...(on ? { push: { weight: 'light' as const } } : {}) };
+                    const next: ThingObject = { ...obj, ...(on ? { push: { weight: 'light' as const } } : {}) };
                     if (!on) delete next.push;
                     set(next);
                   }}

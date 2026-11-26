@@ -11,16 +11,17 @@ import { editorGrid, toggleEditorGrid } from '../../game/editor/editorGrid';
 import { isActionKey, keybinds, primaryLabel } from '../../game/input/keybinds';
 import { touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
+import { anotherLinked } from '../../model/linked';
 import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createNpcObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject, npcCount } from '../../model/subspace';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { SubspaceObject, WallObject } from '../../types/subspace';
-import { groupsOf } from '../../model/groups';
-import { GroupForm, GroupRows, isPicked, MemberNote, MultiPanel, pickFromList, useGroupKeys } from './GroupPanel';
+import { isGroup, type SubspaceObject, type ThingObject, type WallObject } from '../../types/subspace';
+import { ancestors, byId } from '../../model/tree';
+import { GroupView, MemberNote, MultiPanel, useGroupKeys } from './GroupPanel';
+import { ObjectTree, revealInTree } from './ObjectTree';
 import { Icon } from '../../ui/icons';
 import { MatiaAvatar } from '../../ui/MatiaAvatar';
 import { useStore } from '../../ui/hooks';
-import { useDragSort } from '../../ui/useDragSort';
 import { Button, Segmented } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { debounce } from '../../utils/timing';
@@ -37,10 +38,10 @@ import { npcLogicTab, NpcLogicWindow } from './npc/NpcLogicWindow';
 import { NpcSimpleActivity } from './npc/NpcSheets';
 import { RuleBuilder, RuleTools } from './RuleBuilder';
 import { RecordBar, recording, startRecording } from './RecordBar';
-import { anotherLinked, followLinked, linkedWith, sameLinked } from '../../model/linked';
+import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
-import { intoRoom, objectTabs, ObjectTabs, withLock, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
+import { intoRoom, objectTabs, ObjectTabs, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
 import { ColliderOverlay } from './ColliderOverlay';
 import { ColliderGizmo } from './ColliderGizmo';
 import { gizmoTarget } from './colliderTarget';
@@ -63,7 +64,7 @@ const SEND_DEBOUNCE_MS = 90;
 const LOCAL_EDIT_GRACE_MS = 600;
 
 /** Ctrl+C in the editor: an object to paste, here or in another room (for as long as the tab is open). */
-let copied: SubspaceObject | null = null;
+let copied: ThingObject | null = null;
 
 /** Keys that go to a field being typed into (its own Ctrl+Z, Backspace…), not to the editor. */
 function typingIn(target: EventTarget | null): boolean {
@@ -83,11 +84,11 @@ export async function createObjectFromImage(game: GameSession, assets: AssetStor
   const animated = await isAnimatedGif(assets, meta.id);
   const p = at ?? game.suggestPlacement('spatial');
   const name = file.name.replace(/\.[a-z0-9]{2,5}$/i, '').slice(0, 40) || meta.id.slice(0, 8);
-  const base: SubspaceObject = p.kind === 'wall' ? withPart(createWallObject(name, p.wallId, p.x, p.y), p.part) : createSpatialObject(name, p.x, p.z);
+  const base: ThingObject = p.kind === 'wall' ? withPart(createWallObject(name, p.wallId, p.x, p.y), p.part) : createSpatialObject(name, p.x, p.z);
   const sprite = { ...base.sprite, assetId: meta.id, frameWidth: info.width, frameHeight: info.height, frameCount: 1 };
   const size = { w: Number(((base.size.h * info.width) / info.height).toFixed(3)), h: base.size.h };
   const rects = await computeAutoRects(assets, sprite);
-  const obj = { ...base, sprite, size, animation: animated ? { ...base.animation, playing: true } : base.animation, hitbox: { mode: 'auto', rects } } as SubspaceObject;
+  const obj = { ...base, sprite, size, animation: animated ? { ...base.animation, playing: true } : base.animation, hitbox: { mode: 'auto', rects } } as ThingObject;
   game.session.client.createObject(obj);
   return obj.id;
 }
@@ -111,7 +112,7 @@ const KIND_TEXT: Record<NewKind, [MessageKey, MessageKey]> = {
   board: ['boardObject', 'boardObjectHint'],
 };
 
-const kindIcon = (kind: SubspaceObject['kind']) => (kind === 'wall' ? 'kindWall' : kind === 'npc' ? 'kindNpc' : 'kindSpatial');
+const kindIcon = (kind: SubspaceObject['kind']) => (kind === 'wall' ? 'kindWall' : kind === 'npc' ? 'kindNpc' : kind === 'group' ? 'folder' : 'kindSpatial');
 
 const TAB_LABEL: Record<ObjectTab, MessageKey> = { look: 'tabLook', place: 'tabPlace', behavior: 'tabBehavior', more: 'tabMore', npc: 'tabNpc' };
 
@@ -151,12 +152,12 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   const [tab, setTab] = useState<'objects' | 'room'>('objects');
   const [roomTab, setRoomTab] = useState<RoomTab>(lastRoomTab);
   const [objTab, setObjTab] = useState<ObjectTab>('look');
-  const [draft, setDraft] = useState<SubspaceObject | null>(null);
+  const [draft, setDraft] = useState<ThingObject | null>(null);
   const [objects, setObjects] = useState(() => client.state.subspace.objects);
   const depth = useStore(client.history.depth);
   const spawn = useSpawn(game);
-  const groups = useMemo(() => groupsOf(objects), [objects]);
-  const openGroup = editor.groupId ? (groups.get(editor.groupId) ?? null) : null;
+  const openFound = editor.groupId ? objects.find((o) => o.id === editor.groupId) : undefined;
+  const openGroup = openFound && isGroup(openFound) ? openFound : null;
   const multi = editor.multi ?? [];
   useGroupKeys(game, !choosing && tab === 'objects');
   const lastLocalEdit = useRef(0);
@@ -165,10 +166,13 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   // An edit to a linked object goes to its copies too, as one step of Ctrl+Z.
   const push = useMemo(
     () => (o: SubspaceObject) => {
-      const copies = linkedWith(client.state.subspace.objects, o)
-        .filter((c) => !c.temp && !sameLinked(c, o))
-        .map((c) => followLinked(c, o))
-        .filter((c): c is SubspaceObject => c !== null);
+      const copies =
+        o.kind === 'group'
+          ? []
+          : linkedWith(client.state.subspace.objects, o)
+              .filter((c) => !c.temp && !sameLinked(c, o))
+              .map((c) => followLinked(c, o))
+              .filter((c): c is ThingObject => c !== null);
       if (!copies.length) return client.updateObject(o);
       client.history.together(() => {
         client.updateObject(o);
@@ -201,6 +205,12 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     };
   }, [client, send]);
 
+  // Whatever is picked, the list's stacks open down to it (even while its form hides the list).
+  useEffect(() => {
+    const id = editor.selectedId ?? editor.groupId;
+    if (id) revealInTree(client.state.subspace.id, client.state.subspace.objects, id);
+  }, [editor.selectedId, editor.groupId, client]);
+
   // Picking an object in the world brings its card back from the room tab or the kind list.
   useEffect(() => {
     if (!editor.selectedId) return;
@@ -213,15 +223,15 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     const id = editor.selectedId;
     if (!id) return setDraft(null);
     const current = client.state.getObject(id);
-    if (!current) return setDraft(null);
+    if (!current || current.kind === 'group') return setDraft(null);
     if (draft?.id === id && Date.now() - lastLocalEdit.current < LOCAL_EDIT_GRACE_MS) return;
     setDraft(current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor.selectedId, objects, client]);
 
-  const draftRef = useRef<SubspaceObject | null>(null);
+  const draftRef = useRef<ThingObject | null>(null);
   draftRef.current = draft;
-  const set = (o: SubspaceObject) => {
+  const set = (o: ThingObject) => {
     lastLocalEdit.current = Date.now();
     draftRef.current = o;
     setDraft(o);
@@ -233,19 +243,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (current) return set(fn(current));
     // The form moved on to another object meanwhile: still finish this one's change.
     const stored = client.state.getObject(id);
-    if (stored) client.updateObject(fn(stored));
+    if (stored && stored.kind !== 'group') client.updateObject(fn(stored));
   };
-
-  // Dragging a row reorders the room's objects; later ones draw over earlier ones where they meet.
-  // The list takes the new order at once, before the authority confirms it.
-  const sort = useDragSort(objects.length, (from, to) => {
-    const moved = objects[from];
-    if (!moved) return;
-    const next = objects.filter((o) => o.id !== moved.id);
-    next.splice(to, 0, moved);
-    setObjects(next);
-    client.moveObject(moved.id, to);
-  });
 
   /** A leaderboard, ranking by the first of the room's player variables (picked again in its form). */
   const createBoard = () => {
@@ -308,9 +307,9 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     });
   };
 
-  const duplicate = (o: SubspaceObject) => {
+  const duplicate = (o: ThingObject) => {
     // A template (linked) object goes on as «Поставить ещё»: one more linked copy.
-    const copy = o.kind !== 'group' && o.link && !o.temp ? anotherLinked(o) : duplicateObject(o);
+    const copy = o.link && !o.temp ? anotherLinked(o) : duplicateObject(o);
     client.createObject(copy);
     selectWhenMade(copy.id);
   };
@@ -330,7 +329,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
       // A step over several objects (a turn of a group, a resize of a picked set) leaves them picked as they were.
       const e = game.stores.editor.get();
       const touched = client.state.getObject(done.objectId);
-      const stays = e.multi?.includes(done.objectId) || (!!e.groupId && touched?.group?.id === e.groupId);
+      const inOpen = !!e.groupId && !!touched && (touched.id === e.groupId || ancestors(touched, byId(client.state.subspace.objects)).some((g) => g.id === e.groupId));
+      const stays = e.multi?.includes(done.objectId) || inOpen;
       if (!stays) game.select(done.objectId);
     }
     else if (game.stores.editor.get().selectedId === done.objectId) game.select(null);
@@ -368,8 +368,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         if (e.repeat) return;
         // A template still in this room is pasted as «Поставить ещё», a linked copy.
         const src = copied;
-        const stillHere = src.kind !== 'group' && !!src.link && !src.temp && client.state.subspace.objects.some((o) => o.kind !== 'group' && o.link === src.link);
-        const next = src.kind !== 'group' && stillHere ? anotherLinked(src) : duplicateObject(src);
+        const stillHere = !!src.link && !src.temp && client.state.subspace.objects.some((o) => o.kind !== 'group' && o.link === src.link);
+        const next = stillHere ? anotherLinked(src) : duplicateObject(src);
         const pasted = next.unbounded ? next : intoRoom(next, client.state.subspace.room);
         // Pasting again puts the next copy a step further, not on top of this one.
         copied = pasted;
@@ -399,7 +399,9 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   };
 
   const showLogic = full && logicOpen && !!draft && !choosing && tab === 'objects' && !rec;
-  const view = choosing ? 'add' : tab === 'room' ? 'room' : draft ? 'object' : 'list';
+  const view = choosing ? 'add' : tab === 'room' ? 'room' : draft ? 'object' : openGroup && !multi.length ? 'group' : 'list';
+  // A group's rules open in the same «Логика» window as an object's.
+  const showGroupLogic = full && logicOpen && view === 'group' && !!openGroup && !rec;
 
   return (
     <>
@@ -420,6 +422,18 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
         assets={props.assets}
         onRules={(rules) => set({ ...draftRef.current!, rules })}
         onRecord={(ruleId, branch) => startRecording(game, draft.id, ruleId, branch)}
+      />
+    )}
+    {showGroupLogic && openGroup && (
+      <LogicWindow
+        obj={openGroup}
+        game={game}
+        assets={props.assets}
+        onRules={(rules) => {
+          const now = client.state.getObject(openGroup.id);
+          if (now && isGroup(now)) client.updateObject({ ...now, rules });
+        }}
+        onRecord={(ruleId, branch) => startRecording(game, openGroup.id, ruleId, branch)}
       />
     )}
     <RecordBar game={game} update={update} />
@@ -616,7 +630,18 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               <Icon name={kindIcon(draft.kind)} />
             </span>
           </div>
-          <MemberNote game={game} obj={draft} objects={objects} />
+          <MemberNote
+            game={game}
+            obj={draft}
+            objects={objects}
+            onParent={(parent) => {
+              const next = { ...draft };
+              if (parent) next.parent = parent;
+              else delete next.parent;
+              set(next);
+              send.flush();
+            }}
+          />
           <div className="editor-tabs-row">
             <Segmented<ObjectTab> value={shownTab} onChange={setObjTab} options={tabs.map((v) => ({ value: v, label: t(TAB_LABEL[v]) }))} />
           </div>
@@ -677,6 +702,8 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             </Button>
           </div>
         </div>
+      ) : view === 'group' && openGroup ? (
+        <GroupView game={game} group={openGroup} full={full} />
       ) : (
         <div className="stack-sm editor-view" data-editor-view={view}>
           <div className="row editor-tabs">
@@ -733,53 +760,10 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               </div>
               <div className="stack-sm">
                 {objects.length === 0 && <span className="small muted">{t('noObjects')}</span>}
-                <GroupRows game={game} objects={objects} />
-                {groups.size > 0 && <span className="tiny muted">{t('tabObjects')}</span>}
-                {objects.map((o, i) => (
-                  <div key={o.id} className="object-list-item object-list-row" data-picked={isPicked(editor, o) || undefined} {...sort.rowProps(i)}>
-                    <button type="button" className="object-list-pick" aria-pressed={isPicked(editor, o)} onClick={(e) => pickFromList(game, o.id, e)}>
-                      <span className="object-kind" role="img" title={t(`kind_${o.kind}`)} aria-label={t(`kind_${o.kind}`)} data-hidden={!o.visible || undefined}>
-                        <Icon name={kindIcon(o.kind)} />
-                      </span>
-                      <span className="grow">{o.name}</span>
-                      {o.group && groups.has(o.group.id) && <span className="object-group-tag tiny">{o.group.name}</span>}
-                      {o.temp && <span className="object-group-tag tiny">{t('copyTag')}</span>}
-                      {o.link && !o.temp && <span className="object-group-tag tiny" title={t('linkedHint')}>{t('linkedTag')}</span>}
-                    </button>
-                    {/* Like layers in a drawing app: faint while off, inked in while on. */}
-                    <button
-                      type="button"
-                      className="object-list-toggle"
-                      data-on={!o.visible || undefined}
-                      aria-pressed={!o.visible}
-                      aria-label={`${o.visible ? t('objectHide') : t('objectShow')}: ${o.name}`}
-                      title={o.visible ? t('objectHide') : t('objectShow')}
-                      onClick={() => toggleInList({ ...o, visible: !o.visible })}
-                    >
-                      <Icon name={o.visible ? 'eye' : 'eyeClosed'} />
-                    </button>
-                    <button
-                      type="button"
-                      className="object-list-toggle"
-                      data-on={o.locked || undefined}
-                      aria-pressed={!!o.locked}
-                      aria-label={`${o.locked ? t('objectUnlock') : t('objectLock')}: ${o.name}`}
-                      title={o.locked ? t('objectUnlock') : t('objectLock')}
-                      onClick={() => toggleInList(withLock(o, !o.locked))}
-                    >
-                      <Icon name={o.locked ? 'lock' : 'unlock'} />
-                    </button>
-                    {objects.length > 1 && (
-                      <span className="object-list-grip" title={t('objectDragHint')} {...sort.handleProps(i)}>
-                        <Icon name="grip" />
-                      </span>
-                    )}
-                  </div>
-                ))}
+                <ObjectTree game={game} objects={objects} editor={editor} toggle={toggleInList} />
                 {!openGroup && multi.length < 1 && objects.length > 0 && <span className="tiny muted">{t(editor.multiMode ? 'pickManyHintOn' : touch ? 'selectHintTouch' : 'selectHint')}</span>}
                 {!touch && !editor.multiMode && objects.length > 1 && <span className="tiny muted">{t('pickManyHint')}</span>}
               </div>
-              {openGroup && <GroupForm game={game} group={openGroup} />}
               {multi.length > 0 && <MultiPanel game={game} ids={multi} />}
             </div>
           )}

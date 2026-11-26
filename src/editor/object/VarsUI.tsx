@@ -28,7 +28,7 @@ export const EditorGameContext = createContext<GameSession | null>(null);
 /** The window with the room's variable list. */
 export const varsDialogOpen = new Store(false);
 
-const SCOPES: VarScope[] = ['player', 'subspace', 'local'];
+const SCOPES: VarScope[] = ['player', 'subspace', 'local', 'group'];
 
 /** The room's variable list, live. */
 export function useVarDefs(game: GameSession): readonly VarDef[] {
@@ -473,8 +473,9 @@ export function VarDefsDialog(props: { game: GameSession }) {
   const remove = (use: VarUse) => {
     client.setVarDefs(defs.filter((x) => !(x.scope === use.scope && x.name === use.name)));
     if (use.scope === 'subspace' && Object.hasOwn(s.variables, use.name)) client.deleteVariable(use.name);
-    if (use.scope === 'local') {
+    if (use.scope === 'local' || use.scope === 'group') {
       for (const o of s.objects) {
+        if (use.scope === 'group' && o.kind !== 'group') continue;
         if (!Object.hasOwn(o.localVars, use.name)) continue;
         client.updateObject({ ...o, localVars: Object.fromEntries(Object.entries(o.localVars).filter(([name]) => name !== use.name)) });
       }
@@ -501,7 +502,7 @@ export function VarDefsDialog(props: { game: GameSession }) {
         <Segmented<VarScope> value={scope} onChange={setScope} options={SCOPES.map((sc) => ({ value: sc, label: t(`scope_${sc}`) }))} />
         <span className="tiny muted">
           {t(`varHead_${scope}`)}
-          {scope === 'local' ? `. ${t('varPerObject')}` : ''}
+          {scope === 'local' ? `. ${t('varPerObject')}` : scope === 'group' ? `. ${t('varPerGroup')}` : ''}
         </span>
         <div className="stack-sm var-defs scroll">
           {mine.length === 0 && <span className="small muted">{t('varNoneYet')}</span>}

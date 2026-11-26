@@ -60,6 +60,7 @@ function spawnAt(a: ActionOf<'setSpawn'>, ctx: ActionContext): SpawnPoint {
 }
 
 function glide(ctx: ActionContext, seconds: number, ease: Ease): void {
+  if (ctx.object.kind === 'group') return;
   if (seconds > 0) ctx.object.glide = { seconds, ease, at: ctx.clock };
   else delete ctx.object.glide;
 }
@@ -153,6 +154,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       },
     ],
     execute: (a, ctx) => {
+      if (ctx.object.kind === 'group') return;
       const anim = ctx.object.animation;
       if (a.mode === 'once') ctx.fx.push({ kind: 'animOnce', objectId: ctx.object.id });
       else ctx.object.animation = { ...anim, playing: a.mode === 'toggle' ? !anim.playing : a.mode === 'play' };
@@ -167,6 +169,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       { key: 'frameCount', label: 'field_frameCount', kind: 'number', min: 1, max: 32, step: 1 },
     ],
     execute: (a, ctx) => {
+      if (ctx.object.kind === 'group') return;
       ctx.object.sprite = { ...ctx.object.sprite, assetId: a.assetId, frameCount: a.frameCount };
     },
   },
@@ -214,7 +217,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       const o = ctx.object;
       glide(ctx, a.seconds ?? 0, a.ease ?? 'smooth');
       // A move stops a walk: the object goes from where it is.
-      delete o.path;
+      if (o.kind !== 'group') delete o.path;
       if (o.kind === 'wall') {
         // On a surface: x runs along it, y up it (height on a wall, towards the far wall on the floor); z has no meaning.
         o.local = a.relative ? { x: inWorld(o.local.x + a.x), y: inWorld(o.local.y + a.y) } : { x: a.x, y: a.y };
@@ -233,7 +236,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
       glide(ctx, a.seconds, a.ease);
       const o = ctx.object;
       const tx = a.tiltX ?? 0, tz = a.tiltZ ?? 0, keepX = a.tiltX === undefined, keepZ = a.tiltZ === undefined;
-      if ((a.tiltX !== undefined || a.tiltZ !== undefined) && o.kind !== 'npc') {
+      if ((a.tiltX !== undefined || a.tiltZ !== undefined) && o.kind !== 'npc' && o.kind !== 'group') {
         const fold = (v: number) => (Math.abs(v) > 360 ? v % 360 : v);
         if (o.kind === 'wall') {
           const t0 = o.tilt ?? { x: 0, y: 0 };
@@ -271,6 +274,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'fadeObject', opacity: 0.3, seconds: 1, ease: 'smooth' }),
     fields: [unitField('opacity', 'field_opacity'), secondsGlide, easeField],
     execute: (a, ctx) => {
+      if (ctx.object.kind === 'group') return;
       glide(ctx, a.seconds, a.ease);
       ctx.object.opacity = a.opacity;
     },
@@ -286,7 +290,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       const o = ctx.object;
-      if (o.kind === 'wall' || !a.points.length) return;
+      if (o.kind === 'wall' || o.kind === 'group' || !a.points.length) return;
       walk(o, ctx, a.points, a.loop, a.speed);
     },
   },
@@ -302,7 +306,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     ],
     execute: (a, ctx) => {
       const o = ctx.object;
-      if (o.kind === 'wall') return;
+      if (o.kind === 'wall' || o.kind === 'group') return;
       const here = walkingFrom(o, ctx.clock);
       walk(o, ctx, [a.relative ? { x: here.x + a.x, z: here.z + a.z } : { x: a.x, z: a.z }], false, a.speed);
     },
@@ -314,7 +318,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     fields: [],
     execute: (_a, ctx) => {
       const o = ctx.object;
-      if (o.kind === 'wall' || !o.path) return;
+      if (o.kind === 'wall' || o.kind === 'group' || !o.path) return;
       const p = pathAt(o.path, ctx.clock);
       o.position = { ...o.position, x: round2(p.x), z: round2(p.z) };
       delete o.path;
@@ -718,6 +722,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'setGlow', mode: 'toggle', color: null, audience: 'all' }),
     fields: [modeField, { key: 'color', label: 'field_color', kind: 'color', auto: 'color_keep' }, audienceField],
     execute: (a, ctx) => {
+      if (ctx.object.kind === 'group') return;
       if (a.audience === 'self') {
         ctx.fx.push({ kind: 'glow', playerId: ctx.player.id, objectId: ctx.object.id, mode: a.mode, color: a.color });
         return;
@@ -829,6 +834,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'setLoopSound', mode: 'toggle' }),
     fields: [modeField],
     execute: (a, ctx) => {
+      if (ctx.object.kind === 'group') return;
       const loop = ctx.object.loop;
       if (loop) ctx.object.loop = { ...loop, on: toggle(loop.on, a.mode) };
     },
@@ -916,7 +922,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'deleteCopy' }),
     fields: [],
     execute: (_a, ctx) => {
-      if (ctx.object.temp) ctx.deletes.add(ctx.object.id);
+      if (ctx.object.kind !== 'group' && ctx.object.temp) ctx.deletes.add(ctx.object.id);
     },
   },
   sendSignal: {

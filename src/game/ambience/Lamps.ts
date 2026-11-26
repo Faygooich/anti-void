@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ToggleMode } from '../../types/interaction';
-import type { GlowFlicker, ObjectGlow, SubspaceObject } from '../../types/subspace';
+import type { GlowFlicker, ObjectGlow, SubspaceObject, ThingObject } from '../../types/subspace';
 import { graphicsPref } from '../graphics';
 import { ambienceUniforms, MAX_LAMPS, setUnlit } from './lightingChunk';
 import { SHADOW_LAMPS, type ShadowLamp } from './realShadows';
@@ -86,6 +86,7 @@ export class Lamps {
 
   /** The glow in effect for this player (the room's, or what they switched for themselves). */
   glowOf(o: SubspaceObject): ObjectGlow | null {
+    if (o.kind === 'group') return null;
     const own = this.personal.get(o.id);
     if (!o.glow && !own) return null;
     const base = o.glow ?? { on: false, color: '#ffd9a0', radius: 4, intensity: 1, flicker: 'none', unlit: true, halo: true };
@@ -106,7 +107,7 @@ export class Lamps {
    */
   update(
     dt: number,
-    objects: readonly SubspaceObject[],
+    objects: readonly ThingObject[],
     camera: THREE.Camera,
     centre: (id: string, target: THREE.Vector3) => boolean,
     mesh: (id: string) => THREE.Mesh | undefined,

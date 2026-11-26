@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { SharedSubspaceState } from '../../core/SharedSubspaceState';
 import type { WorldOp } from '../../core/ops';
-import type { SubspaceObject, SurfaceId } from '../../types/subspace';
+import { isThing, type SubspaceObject, type SurfaceId, type ThingObject } from '../../types/subspace';
+import { byId, lockedIn, shownIn, thingsAsShown } from '../../model/tree';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb, Footprint } from '../room/collision';
@@ -20,7 +21,7 @@ function footprint(b: Aabb): Footprint | undefined {
 }
 
 /** Whether two objects lie on the same surface close enough that their sprites might overlap. */
-function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
+function mayOverlap(a: ThingObject, b: ThingObject): boolean {
   // Generous reach: the full diagonal, whatever the anchor or rotation.
   const reach = Math.hypot(a.size.w, a.size.h) * a.scale + Math.hypot(b.size.w, b.size.h) * b.scale;
   if (a.kind === 'wall' && b.kind === 'wall') {
@@ -33,7 +34,7 @@ function mayOverlap(a: SubspaceObject, b: SubspaceObject): boolean {
 }
 
 /** A sprite that turns to the camera: it steps towards the viewer over the ones it overlaps. */
-function turnsToCamera(o: SubspaceObject): boolean {
+function turnsToCamera(o: ThingObject): boolean {
   return o.kind === 'npc' || (o.kind === 'spatial' && o.billboard !== 'none');
 }
 
@@ -68,7 +69,7 @@ export class ObjectLayer {
     if (v instanceof NpcObjectView) v.playEmote(emote);
   }
 
-  private create(obj: SubspaceObject): AnyView {
+  private create(obj: ThingObject): AnyView {
     const view =
       obj.kind === 'wall' ? new WallObjectView(this.textures, obj, this.state.subspace.room) : obj.kind === 'npc' ? new NpcObjectView(this.textures, obj) : new SpatialObjectView(this.textures, obj);
     view.editorMode = this.editorMode;
@@ -81,8 +82,25 @@ export class ObjectLayer {
   private rebuild(): void {
     for (const v of this.views.values()) v.dispose();
     this.views.clear();
-    for (const o of this.state.subspace.objects) this.create(o);
+    for (const o of thingsAsShown(this.state.subspace.objects)) this.create(o);
     this.restack();
+  }
+
+  /** The object as the room shows it: hidden or locked while a group around it is (groups have no view). */
+  private asShown(o: ThingObject): ThingObject {
+    if (!o.parent) return o;
+    const all = byId(this.state.subspace.objects);
+    const visible = shownIn(o, all);
+    const locked = lockedIn(o, all);
+    return visible === o.visible && locked === !!o.locked ? o : { ...o, visible, ...(locked ? { locked } : {}) };
+  }
+
+  /** A group was hidden, locked, taken apart or deleted: what is inside shows anew. */
+  private refreshShown(): void {
+    for (const o of thingsAsShown(this.state.subspace.objects)) {
+      const v = this.views.get(o.id);
+      if (v && (v.data.visible !== o.visible || !!v.data.locked !== !!o.locked)) this.showAs(o, false);
+    }
   }
 
   /**
@@ -93,8 +111,9 @@ export class ObjectLayer {
    * room stood half a metre off its spot and swung round it as the camera turned.
    */
   private restack(): void {
-    const placed: { o: SubspaceObject; layer: number; front: number }[] = [];
+    const placed: { o: ThingObject; layer: number; front: number }[] = [];
     for (const o of this.state.subspace.objects) {
+      if (!isThing(o)) continue;
       let layer = 0;
       let front = 0;
       for (const p of placed) {
@@ -110,24 +129,34 @@ export class ObjectLayer {
   private applyOp(op: WorldOp): void {
     switch (op.op) {
       case 'objectCreate':
-        this.create(op.object);
+        if (!isThing(op.object)) break;
+        this.create(this.asShown(op.object));
         this.restack();
         break;
       case 'objectUpdate': {
-        const view = this.views.get(op.object.id);
-        if (!view || view.data.kind !== op.object.kind) {
+        if (!isThing(op.object)) {
+          this.refreshShown();
+          break;
+        }
+        const object = this.asShown(op.object);
+        const view = this.views.get(object.id);
+        if (!view || view.data.kind !== object.kind) {
           view?.dispose();
-          this.create(op.object);
-        } else if (view instanceof WallObjectView && op.object.kind === 'wall') view.apply(op.object);
-        else if (view instanceof SpatialObjectView && op.object.kind === 'spatial') view.apply(op.object);
-        else if (view instanceof NpcObjectView && op.object.kind === 'npc') view.apply(op.object);
+          this.create(object);
+        } else if (view instanceof WallObjectView && object.kind === 'wall') view.apply(object);
+        else if (view instanceof SpatialObjectView && object.kind === 'spatial') view.apply(object);
+        else if (view instanceof NpcObjectView && object.kind === 'npc') view.apply(object);
         // It may have moved to another surface.
         this.restack();
         break;
       }
       case 'objectDelete': {
         const view = this.views.get(op.id);
-        if (!view) break;
+        // A group gone: what was in it may show again.
+        if (!view) {
+          this.refreshShown();
+          break;
+        }
         this.views.delete(op.id);
         view.remove(() => view.dispose());
         this.removing.add(view);
@@ -187,7 +216,8 @@ export class ObjectLayer {
    */
   preview(objects: readonly SubspaceObject[], land = false): void {
     for (const o of objects) {
-      this.showAs(o, true);
+      if (!isThing(o)) continue;
+      this.showAs(this.asShown(o), true);
       // The drag let go: the crouch of a thing put down by hand.
       if (land) this.views.get(o.id)?.land();
     }
@@ -197,7 +227,7 @@ export class ObjectLayer {
   unpreview(ids: readonly string[]): void {
     for (const id of ids) {
       const o = this.state.getObject(id);
-      if (o) this.showAs(o, true);
+      if (o && isThing(o)) this.showAs(this.asShown(o), true);
     }
   }
 
@@ -255,7 +285,7 @@ export class ObjectLayer {
     if (this.colliderCache?.objects === objects) boxes = this.colliderCache.boxes;
     else {
       const out: Aabb[] = [];
-      for (const o of objects) if (o.kind === 'spatial') out.push(...objectColliders(o));
+      for (const o of thingsAsShown(objects)) if (o.kind === 'spatial') out.push(...objectColliders(o));
       this.colliderCache = { objects, boxes: out };
       boxes = out;
     }

@@ -69,7 +69,8 @@ export function BoardCard(props: { game: GameSession; assets: AssetStore }) {
   const { game } = props;
   const id = useStore(game.stores.board);
   const boards = useStore(game.session.client.boards);
-  const obj = id ? game.session.client.state.getObject(id) : undefined;
+  const found = id ? game.session.client.state.getObject(id) : undefined;
+  const obj = found?.kind === 'group' ? undefined : found;
   useEffect(() => {
     if (!id) return;
     const close = (e: KeyboardEvent) => {

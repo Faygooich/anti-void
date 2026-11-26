@@ -165,6 +165,27 @@ html.sketchy {
 .sketchy :is(.rule, .collider-shape) {
   --sk-r: 18px;
 }
+/* The object list's stacks (ObjectTree): paper plates; the picked one, or the one a row is dropped into, lavender. */
+.sketchy :is(.stack-card, .stack-sheet) {
+  --sk-r: 10px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink-soft);
+}
+.sketchy .stack-sheet {
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .stack-open {
+  --sk-r: 12px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+.sketchy :is(.stack[data-picked] .stack-card, .stack-card[data-drop='into']) {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+.sketchy .stack-open[data-picked] {
+  --sk-stroke: var(--ink);
+}
 .sketchy .bubble {
   --sk-r: 20px;
 }

@@ -240,10 +240,11 @@ export function createRule(): InteractionRule {
   };
 }
 
-export function duplicateObject(obj: SubspaceObject): SubspaceObject {
+export function duplicateObject<T extends SubspaceObject>(obj: T): T {
   const copy = structuredClone(obj);
-  copy.id = newId('o_');
+  copy.id = newId(copy.kind === 'group' ? 'g_' : 'o_');
   copy.rules = copy.rules.map((r) => ({ ...r, id: newId('r_') }));
+  if (copy.kind === 'group') return copy;
   // A duplicate is an object of its own; "Поставить ещё" makes a linked copy.
   delete copy.link;
   if (copy.kind === 'wall') copy.local = { x: copy.local.x + 0.4, y: copy.local.y };
@@ -253,13 +254,15 @@ export function duplicateObject(obj: SubspaceObject): SubspaceObject {
 
 export function objectAssetIds(obj: SubspaceObject): string[] {
   const ids = new Set<string>();
-  if (obj.sprite.assetId) ids.add(obj.sprite.assetId);
-  if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
-  // An NPC wears a Матия: its pictures go with the world.
-  if (obj.kind === 'npc') for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
-  if (obj.kind === 'npc') for (const d of obj.npc.brain.dialogues) for (const l of d.lines) if (l.image) ids.add(l.image);
-  if (obj.loop?.assetId) ids.add(obj.loop.assetId);
-  if (obj.sign) for (const id of lookAssetIds(obj.sign.look)) ids.add(id);
+  if (obj.kind !== 'group') {
+    if (obj.sprite.assetId) ids.add(obj.sprite.assetId);
+    if (obj.kind === 'wall' && obj.cutout?.mask) ids.add(obj.cutout.mask);
+    // An NPC wears a Матия: its pictures go with the world.
+    if (obj.kind === 'npc') for (const id of characterAssetIds(obj.npc.character)) ids.add(id);
+    if (obj.kind === 'npc') for (const d of obj.npc.brain.dialogues) for (const l of d.lines) if (l.image) ids.add(l.image);
+    if (obj.loop?.assetId) ids.add(obj.loop.assetId);
+    if (obj.sign) for (const id of lookAssetIds(obj.sign.look)) ids.add(id);
+  }
   for (const rule of obj.rules) {
     for (const a of [...rule.actions, ...(rule.else ?? [])]) {
       if ((a.type === 'setSprite' || a.type === 'playSound' || a.type === 'showImage') && a.assetId) ids.add(a.assetId);

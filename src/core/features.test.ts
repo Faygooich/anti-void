@@ -13,6 +13,7 @@ import { holeAlpha, windowShapes } from '../game/room/windowHoles';
 import { surfaceFrame, surfaceLocal, surfacePoint } from '../model/walls';
 import type { MusicTrack, SpatialObject } from '../types/subspace';
 import { configureMusic, controlMusic, currentTrack, musicPosition } from './music';
+import type { ThingObject } from '../types/subspace';
 
 const tracks: MusicTrack[] = ['a', 'b', 'c'].map((id) => ({ id, name: id, source: { kind: 'url', url: `https://x/${id}.mp3` } }));
 
@@ -199,7 +200,7 @@ describe('GIF timing and old files', () => {
     s.objects = [o];
     const parsed = subspaceSchema.parse(s);
     expect(parsed.music.tracks).toEqual([]);
-    expect(parsed.objects[0]!.hitbox).toEqual({ mode: 'sprite', rects: [] });
+    expect((parsed.objects[0] as ThingObject).hitbox).toEqual({ mode: 'sprite', rects: [] });
     expect((parsed.objects[0] as SpatialObject).tilt).toEqual({ x: 0, z: 0 });
     // The white box stays white.
     expect(parsed.surfaces.floor).toEqual({ color: null, texture: null, repeat: 4, pixelArt: false });

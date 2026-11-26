@@ -19,6 +19,7 @@ import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
 import { opMessage, type ClientMessage, type PlayerSnapshot, type ServerMessage } from './protocol';
 import { RoomClient } from './RoomClient';
+import type { ThingObject } from '../types/subspace';
 
 class MemoryAssets implements AssetRepository {
   map = new Map<string, { mime: string; bytes: Uint8Array }>();
@@ -197,7 +198,7 @@ describe('room authority over loopback links', () => {
     guest.interact(obj.id, 'interact');
     await tick();
     const synced = guest.state.getObject(obj.id);
-    expect(synced?.animation.playing).toBe(true);
+    expect((synced as ThingObject | undefined)?.animation.playing).toBe(true);
     expect(synced?.kind === 'spatial' && synced.collision.enabled).toBe(false);
     expect(fx).toContain('text');
   });
@@ -1670,7 +1671,7 @@ describe('things and copies over the network', () => {
     await tick(150);
     t += 1000;
     await tick(150);
-    const copies = () => authority.state.subspace.objects.filter((o) => o.temp);
+    const copies = () => authority.state.subspace.objects.filter((o): o is ThingObject => o.kind !== 'group' && !!o.temp);
     expect(copies()).toHaveLength(1);
     expect(copies()[0]).toMatchObject({ visible: true, position: { x: 1, y: 0, z: 0 }, temp: { from: 'o_cup' } });
     t += 61_000;

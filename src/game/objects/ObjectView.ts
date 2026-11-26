@@ -3,7 +3,7 @@ import { normalizeHandle } from '../../model/handle';
 import { hitRectsContain } from '../../model/hitbox';
 import { blinkieAction } from '../../model/subspace';
 import { BLINKIE_EXIT } from '../rendering/blinkie';
-import type { SubspaceObject } from '../../types/subspace';
+import type { ThingObject } from '../../types/subspace';
 import { Spring } from '../../ui/motion/spring';
 import { bodySpring, softSpring } from '../../ui/motion/tokens';
 import { setUnlit } from '../ambience/lightingChunk';
@@ -65,7 +65,7 @@ const MAX_PRELOADED_SPRITES = 3;
  * hitbox, and the soft motion — floating in on creation, a small crouch-and-settle when moved,
  * fading on hide/delete.
  */
-export abstract class ObjectView<T extends SubspaceObject> {
+export abstract class ObjectView<T extends ThingObject> {
   readonly group = new THREE.Group();
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   /**
@@ -122,9 +122,9 @@ export abstract class ObjectView<T extends SubspaceObject> {
   protected pictureHidden = false;
 
   /** Fills a sign's text in (variables, the time): set by the game, which knows the room's values. */
-  static signText: (object: SubspaceObject) => string = (o) => o.sign?.text ?? '';
+  static signText: (object: ThingObject) => string = (o) => o.sign?.text ?? '';
   /** A leaderboard's title and rows as this player sees them (null: not a board). */
-  static boardLines: (object: SubspaceObject) => { title: string; lines: BoardLine[]; empty: string } | null = () => null;
+  static boardLines: (object: ThingObject) => { title: string; lines: BoardLine[]; empty: string } | null = () => null;
   /** Pictures and fonts of signs' looks: set by the game, which has the room's files. */
   static looks: LookResources | null = null;
 

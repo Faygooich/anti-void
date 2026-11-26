@@ -18,8 +18,6 @@ function reached(target: ObjectTarget | undefined, fallback: ObjectTarget['kind'
       return [from];
     case 'object':
       return objects.filter((o) => o.id === (target as { id: string }).id);
-    case 'group':
-      return objects.filter((o) => o.group?.id === (target as { id: string }).id);
     case 'tag': {
       const tag = (target as { tag: string }).tag;
       return tag ? objects.filter((o) => o.tags?.includes(tag)) : [];

@@ -4,6 +4,7 @@ import { createBoardObject, createEmptySubspace, createSpatialObject } from './s
 import { collectHuds, collectVars, renameVar } from './varUsage';
 import type { InteractionRule } from '../types/interaction';
 import type { SubspaceData } from '../types/subspace';
+import type { ThingObject } from '../types/subspace';
 
 const rule = (id: string, r: Partial<InteractionRule>): InteractionRule => ({ id, name: id, enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [], cooldown: 0, ...r });
 
@@ -77,7 +78,7 @@ describe('renaming a variable', () => {
     const s = cafe();
     const a = renameVar(s, 'player', 'orders', 'visits');
     expect(JSON.stringify(a.objects)).not.toMatch(/orders/);
-    expect(a.objects.find((o) => o.id === 'o_board')!.board!.name).toBe('visits');
+    expect((a.objects.find((o) => o.id === 'o_board') as ThingObject).board!.name).toBe('visits');
     expect(a.achievements![0]!.name).toBe('{player.visits} заказов');
     // Untouched objects are not sent again.
     expect(a.objects.map((o) => o.id).sort()).toEqual(['o_board', 'o_counter']);

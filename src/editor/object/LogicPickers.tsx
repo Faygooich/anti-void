@@ -5,7 +5,6 @@ import { useI18n } from '../../i18n';
 import { ACTION_SECTION, ACTION_SECTIONS, ACTIONS } from '../../interaction/actions';
 import { zoneBase } from '../../interaction/context';
 import { SIMPLE_ACTIONS } from '../../interaction/simple';
-import { groupsOf } from '../../model/groups';
 import { LIMITS } from '../../model/schemas';
 import type { ActionType, MatiaTarget, ObjectTarget } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
@@ -14,6 +13,7 @@ import { useStore } from '../../ui/hooks';
 import { usePresence } from '../../ui/motion/usePresence';
 import { Button, NumberField, Select } from '../../ui/primitives/controls';
 import { useCoordMarkers } from './useCoordMarkers';
+import { ObjectPicker } from './ObjectPicker';
 
 /** True inside the simple editor's rules: the pickers offer only what «Простой» has. */
 export const SimpleContext = createContext(false);
@@ -130,13 +130,12 @@ export function PickObjectButton(props: { game: GameSession; onPick(id: string):
 export function TargetField(props: { value: ObjectTarget | undefined; fallback: ObjectTarget; onChange(v: ObjectTarget): void; game: GameSession; obj: SubspaceObject; allowAll?: boolean }) {
   const { t } = useI18n();
   const objects = useRoomObjects(props.game);
-  const groups = useMemo(() => [...groupsOf(objects).values()], [objects]);
   const tags = useMemo(() => tagNames(objects), [objects]);
   const v = props.value ?? props.fallback;
   const others = objects.filter((o) => o.id !== props.obj.id);
 
   const simple = useContext(SimpleContext);
-  const kinds: ObjectTarget['kind'][] = simple ? ['self', 'object'] : ['self', 'object', ...(groups.length ? (['group'] as const) : []), 'tag', ...(props.allowAll ? (['all'] as const) : [])];
+  const kinds: ObjectTarget['kind'][] = simple ? ['self', 'object'] : ['self', 'object', 'tag', ...(props.allowAll ? (['all'] as const) : [])];
   const switchTo = (kind: ObjectTarget['kind']) => {
     if (kind === v.kind) return;
     switch (kind) {
@@ -144,8 +143,6 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
         return props.onChange({ kind: 'self' });
       case 'object':
         return props.onChange({ kind: 'object', id: (others[0] ?? props.obj).id });
-      case 'group':
-        return groups[0] && props.onChange({ kind: 'group', id: groups[0].id });
       case 'tag':
         return props.onChange({ kind: 'tag', tag: tags[0] ?? '' });
       case 'all':
@@ -154,7 +151,7 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
   };
 
   // The objects it reaches are ringed in the room while the step is on screen.
-  const reached = v.kind === 'object' ? objects.filter((o) => o.id === v.id) : v.kind === 'group' ? objects.filter((o) => o.group?.id === v.id) : v.kind === 'tag' && v.tag ? objects.filter((o) => o.tags?.includes(v.tag)) : [];
+  const reached = v.kind === 'object' ? objects.filter((o) => o.id === v.id) : v.kind === 'tag' && v.tag ? objects.filter((o) => o.tags?.includes(v.tag)) : [];
   useCoordMarkers(
     props.game,
     reached.filter((o) => o.id !== props.obj.id).map((o) => objectMarker(o, o.name, 'arrival')),
@@ -166,18 +163,10 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
       {v.kind === 'object' && (
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <div className="grow">
-            <Select<string>
-              label=""
-              value={objects.some((o) => o.id === v.id) ? v.id : ''}
-              options={[...(objects.some((o) => o.id === v.id) ? [] : [{ value: '', label: t('noTargetObject') }]), ...objects.map((o) => ({ value: o.id, label: o.id === props.obj.id ? `${o.name} (${t('target_self')})` : o.name }))]}
-              onChange={(id) => id && props.onChange({ kind: 'object', id })}
-            />
+            <ObjectPicker objects={objects} value={objects.some((o) => o.id === v.id) ? v.id : null} self={props.obj.id} groups={!simple} onChange={(id) => props.onChange({ kind: 'object', id })} />
           </div>
           <PickObjectButton game={props.game} onPick={(id) => props.onChange({ kind: 'object', id })} />
         </div>
-      )}
-      {v.kind === 'group' && (
-        <Select<string> label="" value={v.id} options={groups.map((g) => ({ value: g.id, label: g.name }))} onChange={(id) => props.onChange({ kind: 'group', id })} />
       )}
       {v.kind === 'tag' && <SuggestField label={t('field_tag')} value={v.tag} suggestions={tags} maxLength={LIMITS.maxTag} onChange={(tag) => props.onChange({ kind: 'tag', tag: tag.trim() })} />}
     </div>
@@ -186,22 +175,15 @@ export function TargetField(props: { value: ObjectTarget | undefined; fallback: 
 
 /** One object of the room, from the list or picked in the world with the pipette (a copy's template). */
 export function ObjectRefField(props: { label: string; value: string; onChange(id: string): void; game: GameSession }) {
-  const { t } = useI18n();
   const objects = useRoomObjects(props.game);
-  // A template is a real object: copies are not offered as templates of more copies.
-  const list = objects.filter((o) => !o.temp);
-  const known = list.some((o) => o.id === props.value);
-  const target = list.find((o) => o.id === props.value);
+  // A template is a real object: copies are not offered as templates of more copies (nor a group, yet).
+  const allow = (o: SubspaceObject) => o.kind !== 'group' && !o.temp;
+  const target = objects.find((o) => o.id === props.value && allow(o));
   useCoordMarkers(props.game, target ? [objectMarker(target, target.name, 'arrival')] : null);
   return (
     <div className="row" style={{ alignItems: 'flex-end' }}>
       <div className="grow">
-        <Select<string>
-          label={props.label}
-          value={known ? props.value : ''}
-          options={[...(known ? [] : [{ value: '', label: t('noTargetObject') }]), ...list.map((o) => ({ value: o.id, label: o.name }))]}
-          onChange={(id) => id && props.onChange(id)}
-        />
+        <ObjectPicker label={props.label} objects={objects} value={target ? target.id : null} allow={allow} onChange={props.onChange} />
       </div>
       <PickObjectButton game={props.game} onPick={props.onChange} />
     </div>

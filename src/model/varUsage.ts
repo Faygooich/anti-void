@@ -21,7 +21,7 @@ export interface VarUse {
   places: VarPlace[];
 }
 
-const SCOPES = new Set<string>(['local', 'subspace', 'player']);
+const SCOPES = new Set<string>(['local', 'subspace', 'player', 'group']);
 
 /**
  * Every variable of the room, found wherever it is used: the one source the list of variables,
@@ -57,7 +57,7 @@ export function collectVars(s: Readonly<SubspaceData>): Map<string, VarUse> {
   for (const o of s.objects) {
     for (const name of Object.keys(o.localVars)) add('local', name, { objectId: o.id, what: 'value' });
     for (const r of o.rules) walk(r, o.id, 'rule', r.id);
-    if (o.board) add('player', o.board.name, { objectId: o.id, what: 'board' });
+    if (o.kind !== 'group' && o.board) add('player', o.board.name, { objectId: o.id, what: 'board' });
     // The rest of the object: its sign, name, board title, an NPC's lines and steps.
     walk({ ...o, rules: [], localVars: {} }, o.id, 'text');
   }
@@ -103,7 +103,7 @@ export function renameVar(s: Readonly<SubspaceData>, scope: VarScope, from: stri
       const { [from]: value, ...rest } = next.localVars;
       next.localVars = { ...rest, [to]: value! };
     }
-    if (scope === 'player' && next.board?.name === from) next.board = { ...next.board, name: to };
+    if (scope === 'player' && next.kind !== 'group' && next.board?.name === from) next.board = { ...next.board, name: to };
     if (JSON.stringify(next) !== JSON.stringify(o)) objects.push(next);
   }
   const defs = s.varDefs ?? [];

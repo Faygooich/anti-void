@@ -36,7 +36,7 @@ function boolWord(v: VarValue, w: SentenceWords): string {
 }
 
 function varName(w: SentenceWords, scope: VarScope, name: string): string {
-  return w.t(scope === 'player' ? 's_varPlayer' : scope === 'local' ? 's_varLocal' : 's_varSubspace', { name: name || '?' });
+  return w.t(scope === 'player' ? 's_varPlayer' : scope === 'local' ? 's_varLocal' : scope === 'group' ? 's_varGroup' : 's_varSubspace', { name: name || '?' });
 }
 
 function valueText(v: VarValue): string {
@@ -103,8 +103,6 @@ function targetText(target: ObjectTarget | undefined, fallback: ObjectTarget['ki
   switch (target.kind) {
     case 'object':
       return `«${w.objectName(target.id) ?? '?'}»`;
-    case 'group':
-      return w.t('s_toGroup', { name: w.objectName(target.id) ?? '?' });
     case 'tag':
       return w.t('s_toTag', { tag: target.tag || '?' });
     case 'all':

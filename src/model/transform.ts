@@ -1,5 +1,5 @@
 import type { Vec3 } from '../types/character';
-import type { RoomDimensions, SubspaceObject } from '../types/subspace';
+import type { RoomDimensions, ThingObject } from '../types/subspace';
 import * as THREE from 'three';
 import type { InteractionRule } from '../types/interaction';
 import { groupAnchor, shiftMembers, worldPointOf } from './groups';
@@ -45,7 +45,7 @@ export function wrapDegrees(a: number): number {
  * With `snap` the spot the fields show (the group's anchor, an object's own spot) lands on the
  * `step` grid (0.1 m, or the editor's grid) along `axes`, the ones the drag moves; the others stay exactly as they were.
  */
-export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, room: RoomDimensions, snap: boolean, axes: readonly MoveAxis[], step: number = SNAP.move): SubspaceObject[] {
+export function moveMembers(members: readonly ThingObject[], shift: Vec3, room: RoomDimensions, snap: boolean, axes: readonly MoveAxis[], step: number = SNAP.move): ThingObject[] {
   if (!members.length) return [];
   let d = shift;
   if (snap) {
@@ -62,14 +62,14 @@ export function moveMembers(members: readonly SubspaceObject[], shift: Vec3, roo
  * after facing; a poster turns in its plane and leans out of its surface. An NPC's Матия faces the
  * camera and walks where she goes, so she only tips over (lies down, falls).
  */
-export function turnAxes(o: SubspaceObject): TurnAxis[] {
+export function turnAxes(o: ThingObject): TurnAxis[] {
   if (o.kind === 'npc') return ['tiltX', 'tiltZ'];
   if (o.kind === 'wall') return ['roll', 'tiltX', 'tiltY'];
   return o.billboard === 'none' ? ['yaw', 'tiltX', 'tiltZ'] : ['roll', 'tiltX', 'tiltZ'];
 }
 
 /** The angle a ring stands for. */
-export function turnOf(o: SubspaceObject, axis: TurnAxis): number {
+export function turnOf(o: ThingObject, axis: TurnAxis): number {
   if (o.kind === 'wall') return axis === 'tiltX' ? (o.tilt?.x ?? 0) : axis === 'tiltY' ? (o.tilt?.y ?? 0) : o.rotation;
   if (axis === 'tiltX') return o.tilt.x;
   if (axis === 'tiltZ') return o.tilt.z;
@@ -77,7 +77,7 @@ export function turnOf(o: SubspaceObject, axis: TurnAxis): number {
 }
 
 /** `start` turned by `delta` degrees around one of its rings; with `snap` onto whole 15° steps. */
-export function turned(start: SubspaceObject, axis: TurnAxis, delta: number, snap: boolean): SubspaceObject {
+export function turned(start: ThingObject, axis: TurnAxis, delta: number, snap: boolean): ThingObject {
   let a = turnOf(start, axis) + delta;
   if (snap) a = snapTo(a, SNAP.turn);
   a = tidy(wrapDegrees(a));
@@ -96,7 +96,7 @@ export function sizeAxes(full: boolean): SizeAxis[] {
 }
 
 /** `start` made `factor` times bigger (the whole of it, or only wide or tall); with `snap` onto tenths. */
-export function sized(start: SubspaceObject, axis: SizeAxis, factor: number, snap: boolean): SubspaceObject {
+export function sized(start: ThingObject, axis: SizeAxis, factor: number, snap: boolean): ThingObject {
   const f = Number.isFinite(factor) ? Math.max(0, factor) : 1;
   const step = (v: number, min: number) => (snap ? Math.max(min, snapTo(v, SNAP.scale)) : v);
   const range = start.kind === 'npc' ? NPC_SCALE : SCALE;
@@ -107,7 +107,7 @@ export function sized(start: SubspaceObject, axis: SizeAxis, factor: number, sna
 }
 
 /** The members a drag may touch: a locked one keeps its place, turn and size. */
-export function movable<T extends SubspaceObject>(members: readonly T[]): T[] {
+export function movable<T extends ThingObject>(members: readonly T[]): T[] {
   return members.filter((o) => !o.locked);
 }
 
@@ -120,7 +120,7 @@ const MANY_AXIS: Record<ManyTurn, THREE.Vector3> = { yaw: new THREE.Vector3(0, 1
 export const manyAxis = (turn: ManyTurn): THREE.Vector3 => MANY_AXIS[turn].clone();
 
 /** The one pivot of a selection: the middle of the box round where all its members stand (locked ones too). */
-export function selectionCenter(members: readonly SubspaceObject[], room: RoomDimensions): Vec3 {
+export function selectionCenter(members: readonly ThingObject[], room: RoomDimensions): Vec3 {
   const pts = members.map((o) => worldPointOf(o, room));
   const mid = (k: 'x' | 'y' | 'z') => (Math.min(...pts.map((p) => p[k])) + Math.max(...pts.map((p) => p[k]))) / 2;
   return { x: mid('x'), y: mid('y'), z: mid('z') };
@@ -129,7 +129,7 @@ export function selectionCenter(members: readonly SubspaceObject[], room: RoomDi
 const RAD = Math.PI / 180;
 
 /** A spot kept inside the room, as the object's form keeps it (an object let out of the room goes anywhere). */
-function keptIn(o: SubspaceObject, p: Vec3, room: RoomDimensions): Vec3 {
+function keptIn(o: ThingObject, p: Vec3, room: RoomDimensions): Vec3 {
   if (o.unbounded) return p;
   // On the floor plan: a room drawn from cells keeps it off its cut-out corners too.
   const q = nearestInside(room, p.x, p.z);
@@ -137,7 +137,7 @@ function keptIn(o: SubspaceObject, p: Vec3, room: RoomDimensions): Vec3 {
 }
 
 /** A wall object stays on its surface: only the part of the new spot along the surface counts. */
-function slid(o: SubspaceObject, p: Vec3, room: RoomDimensions): SubspaceObject {
+function slid(o: ThingObject, p: Vec3, room: RoomDimensions): ThingObject {
   if (o.kind !== 'wall') return { ...o, position: keptIn(o, p, room) };
   const l = surfaceLocal(objectFrame(o, room), p);
   return { ...o, local: { x: tidy(l.x), y: tidy(l.y) } };
@@ -170,17 +170,17 @@ function zonesBy(rules: InteractionRule[], deg: number, f: number): InteractionR
  * a poster stays on its surface and out of a turn. Colliders turn with their object; zones are
  * turned about y (the tips don't reach them). Locked members are the caller's to leave out.
  */
-export function turnMembers(members: readonly SubspaceObject[], turn: ManyTurn, deg: number, center: Vec3, room: RoomDimensions): SubspaceObject[] {
+export function turnMembers(members: readonly ThingObject[], turn: ManyTurn, deg: number, center: Vec3, room: RoomDimensions): ThingObject[] {
   const R = new THREE.Quaternion().setFromAxisAngle(MANY_AXIS[turn], deg * RAD);
   const c = new THREE.Vector3(center.x, center.y, center.z);
   return members.map((o) => {
     if (o.kind === 'wall') return o;
     const v = new THREE.Vector3(o.position.x, o.position.y, o.position.z).sub(c).applyQuaternion(R).add(c);
-    let next: SubspaceObject = { ...o, position: keptIn(o, { x: v.x, y: v.y, z: v.z }, room) };
+    let next: ThingObject = { ...o, position: keptIn(o, { x: v.x, y: v.y, z: v.z }, room) };
     if (o.kind === 'spatial' && o.billboard === 'none') {
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(o.tilt.x * RAD, o.rotation * RAD, o.tilt.z * RAD, 'YXZ'));
       const e = new THREE.Euler().setFromQuaternion(R.clone().multiply(q), 'YXZ');
-      next = { ...next, rotation: tidy(wrapDegrees(e.y / RAD)), tilt: { x: tidy(wrapDegrees(e.x / RAD)), z: tidy(wrapDegrees(e.z / RAD)) } } as SubspaceObject;
+      next = { ...next, rotation: tidy(wrapDegrees(e.y / RAD)), tilt: { x: tidy(wrapDegrees(e.x / RAD)), z: tidy(wrapDegrees(e.z / RAD)) } } as ThingObject;
     }
     if (turn === 'yaw') next = { ...next, rules: zonesBy(next.rules, deg, 1) };
     return next;
@@ -193,7 +193,7 @@ export function turnMembers(members: readonly SubspaceObject[], turn: ManyTurn, 
  * size allows (and onto tenths with `snap`); the one used is returned. Colliders ride with their
  * object's size, zones are scaled here (their size and spot).
  */
-export function scaleMembers(members: readonly SubspaceObject[], factor: number, center: Vec3, room: RoomDimensions, snap: boolean): { list: SubspaceObject[]; factor: number } {
+export function scaleMembers(members: readonly ThingObject[], factor: number, center: Vec3, room: RoomDimensions, snap: boolean): { list: ThingObject[]; factor: number } {
   let f = Number.isFinite(factor) ? Math.max(0, factor) : 1;
   if (snap) f = Math.max(SNAP.scale, snapTo(f, SNAP.scale));
   let lo = 0;
@@ -208,7 +208,7 @@ export function scaleMembers(members: readonly SubspaceObject[], factor: number,
     const p = worldPointOf(o, room);
     const at = { x: center.x + (p.x - center.x) * f, y: center.y + (p.y - center.y) * f, z: center.z + (p.z - center.z) * f };
     const moved = slid(o, at, room);
-    return { ...moved, scale: tidy(o.scale * f), rules: zonesBy(o.rules, 0, f) } as SubspaceObject;
+    return { ...moved, scale: tidy(o.scale * f), rules: zonesBy(o.rules, 0, f) } as ThingObject;
   });
   return { list, factor: f };
 }

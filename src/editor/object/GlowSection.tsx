@@ -1,12 +1,12 @@
 import { useI18n, type MessageKey } from '../../i18n';
 import { createGlow } from '../../model/ambience';
-import type { GlowFlicker, ObjectGlow, SubspaceObject } from '../../types/subspace';
+import type { GlowFlicker, ObjectGlow, ThingObject } from '../../types/subspace';
 import { GLOW_FLICKERS } from '../../types/subspace';
 import { Section, Select, Slider, Toggle } from '../../ui/primitives/controls';
 import { ColorField } from './FieldEditor';
 
 /** An object's own light: a pool around it in a darkened room, a halo, a flicker. */
-export function GlowSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void }) {
+export function GlowSection(props: { obj: ThingObject; set(o: ThingObject): void }) {
   const { t } = useI18n();
   const { obj } = props;
   const glow = obj.glow;

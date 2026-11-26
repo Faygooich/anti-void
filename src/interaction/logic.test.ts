@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAmbience } from '../model/ambience';
 import { ruleSchema } from '../model/schemas';
 import { createSpatialObject } from '../model/subspace';
+import { newGroupObject } from '../model/tree';
 import type { InteractionRule } from '../types/interaction';
 import type { SubspaceObject } from '../types/subspace';
 import { continueLogic, MAX_SIGNAL_DEPTH, runLogic, type LogicClock, type LogicWorld } from './engine';
@@ -35,21 +36,28 @@ describe('logic: rules beyond their own object', () => {
     expect(updated(r, counter.id)).toBeUndefined();
   });
 
-  it('reaches every object of a group and every object with a tag', () => {
+  it('reaches every object with a tag, and a group as one thing (the lamps in it keep their own flags)', () => {
     const t1 = thing('Столик 1', [], { tags: ['столик'] });
     const t2 = thing('Столик 2', [], { tags: ['столик', 'у окна'] });
-    const lamp = thing('Лампа', [], { group: { id: 'g', name: 'Свет' } });
-    const lamp2 = thing('Лампа 2', [], { group: { id: 'g', name: 'Свет' } });
+    const light = newGroupObject('g', 'Свет', { x: 0, y: 0, z: 0 });
+    const lamp = thing('Лампа', [], { parent: 'g' });
+    const lamp2 = thing('Лампа 2', [], { parent: 'g' });
     const button = thing('Кнопка', [
       rule({
         actions: [
           { type: 'setVisibility', mode: 'off', target: { kind: 'tag', tag: 'столик' } },
-          { type: 'setVisibility', mode: 'off', target: { kind: 'group', id: 'g' } },
+          { type: 'setVisibility', mode: 'off', target: { kind: 'object', id: 'g' } },
         ],
       }),
     ]);
-    const r = runLogic(world([button, t1, t2, lamp, lamp2]), [{ objectId: button.id, trigger: 'interact', player: guest, depth: 0 }], clock());
-    for (const o of [t1, t2, lamp, lamp2]) expect(updated(r, o.id)?.visible).toBe(false);
+    const r = runLogic(world([button, t1, t2, light, lamp, lamp2]), [{ objectId: button.id, trigger: 'interact', player: guest, depth: 0 }], clock());
+    for (const o of [t1, t2, light]) expect(updated(r, o.id)?.visible).toBe(false);
+    for (const o of [lamp, lamp2]) expect(updated(r, o.id)).toBeUndefined();
+  });
+
+  it('reads an old «Кому: группа» as the group itself', () => {
+    const a = ruleSchema.parse(rule({ actions: [{ type: 'setVisibility', mode: 'off', target: { kind: 'group', id: 'g' } as never }] }));
+    expect(a.actions[0]).toMatchObject({ target: { kind: 'object', id: 'g' } });
   });
 
   it('a signal sets off the receiving rules, and the player who started it comes along', () => {

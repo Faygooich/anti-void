@@ -1,5 +1,5 @@
 import type { InteractionAction, ObjectTarget } from '../types/interaction';
-import type { RoomAmbience, SubspaceObject } from '../types/subspace';
+import type { RoomAmbience, SubspaceObject, ThingObject } from '../types/subspace';
 
 /** How long a recorded move, turn or resize glides, seconds: replayed, it reads as motion, not a jump. */
 export const RECORDED_GLIDE = 0.6;
@@ -17,8 +17,18 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 export function recordedSteps(ruleObject: string, before: readonly SubspaceObject[], after: readonly SubspaceObject[], ambienceBefore: RoomAmbience, ambienceAfter: RoomAmbience): InteractionAction[] {
   const now = new Map(after.map((o) => [o.id, o]));
   const steps: InteractionAction[] = [];
+  // A group moved whole (its objects with it) is one step: its objects' same shift goes with it.
+  const groupShift = new Map<string, { x: number; y: number; z: number }>();
   for (const was of before) {
-    if (was.temp) continue;
+    const is = now.get(was.id);
+    if (was.kind === 'group' && is?.kind === 'group') groupShift.set(was.id, { x: is.position.x - was.position.x, y: is.position.y - was.position.y, z: is.position.z - was.position.z });
+  }
+  const carried = (was: SubspaceObject, d: { x: number; y: number; z: number }) => {
+    const s = was.parent ? groupShift.get(was.parent) : undefined;
+    return !!s && (s.x || s.y || s.z) && near(s.x, d.x) && near(s.y, d.y) && near(s.z, d.z);
+  };
+  for (const was of before) {
+    if (was.kind !== 'group' && was.temp) continue;
     const is = now.get(was.id);
     const target: { target?: ObjectTarget } = was.id === ruleObject ? {} : { target: { kind: 'object', id: was.id } };
     const push = (a: InteractionAction) => steps.push({ ...a, ...target } as InteractionAction);
@@ -29,16 +39,18 @@ export function recordedSteps(ruleObject: string, before: readonly SubspaceObjec
     if (was.kind !== 'wall' && is.kind !== 'wall') {
       const p = is.position;
       const q = was.position;
-      if (!near(p.x, q.x) || !near(p.y, q.y) || !near(p.z, q.z)) push({ type: 'moveObject', relative: false, x: round2(p.x), y: round2(p.y), z: round2(p.z), seconds: RECORDED_GLIDE, ease: 'smooth' });
+      const moved = !near(p.x, q.x) || !near(p.y, q.y) || !near(p.z, q.z);
+      if (moved && !carried(was, { x: p.x - q.x, y: p.y - q.y, z: p.z - q.z })) push({ type: 'moveObject', relative: false, x: round2(p.x), y: round2(p.y), z: round2(p.z), seconds: RECORDED_GLIDE, ease: 'smooth' });
     } else if (was.kind === 'wall' && is.kind === 'wall' && was.wallId === is.wallId && (was.part ?? 0) === (is.part ?? 0)) {
       if (!near(was.local.x, is.local.x) || !near(was.local.y, is.local.y)) push({ type: 'moveObject', relative: false, x: round2(is.local.x), y: round2(is.local.y), z: 0, seconds: RECORDED_GLIDE, ease: 'smooth' });
     }
     if (!near(was.rotation, is.rotation)) push({ type: 'turnObject', relative: false, degrees: round2(is.rotation), seconds: RECORDED_GLIDE, ease: 'smooth' });
     if (!near(was.scale, is.scale)) push({ type: 'resizeObject', multiply: false, scale: round2(is.scale), seconds: RECORDED_GLIDE, ease: 'smooth' });
-    if (!near(was.opacity ?? 1, is.opacity ?? 1)) push({ type: 'fadeObject', opacity: round2(is.opacity ?? 1), seconds: RECORDED_GLIDE, ease: 'smooth' });
     if (was.visible !== is.visible) push({ type: 'setVisibility', mode: is.visible ? 'on' : 'off' });
     if (was.enabled !== is.enabled) push({ type: 'setEnabled', mode: is.enabled ? 'on' : 'off' });
-    const lit = (o: SubspaceObject) => !!o.glow?.on;
+    if (was.kind === 'group' || is.kind === 'group') continue;
+    if (!near(was.opacity ?? 1, is.opacity ?? 1)) push({ type: 'fadeObject', opacity: round2(is.opacity ?? 1), seconds: RECORDED_GLIDE, ease: 'smooth' });
+    const lit = (o: ThingObject) => !!o.glow?.on;
     if (lit(was) !== lit(is) || (lit(is) && was.glow?.color !== is.glow?.color)) push({ type: 'setGlow', mode: lit(is) ? 'on' : 'off', color: lit(is) && was.glow?.color !== is.glow?.color ? is.glow!.color : null, audience: 'all' });
   }
   const fade = 1;

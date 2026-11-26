@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { newSign, type Look } from '../../model/look';
 import { LIMITS } from '../../model/schemas';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { ObjectLoop, ObjectSign, SubspaceObject } from '../../types/subspace';
+import type { ObjectLoop, ObjectSign, ThingObject } from '../../types/subspace';
 import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
 import { useLookEditing } from '../useLookEditing';
 import { Section, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
@@ -19,7 +19,7 @@ type SignTab = (typeof SIGN_TABS)[number];
  * A sign: the object shows a text (with {variables}) instead of its picture, on a plate set up
  * exactly like a profile's: background, colours, plate style and font.
  */
-export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
+export function SignSection(props: { obj: ThingObject; set(o: ThingObject): void; assets: AssetStore }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<SignTab>('background');
   const [fontField, setFontField] = useState<'font' | 'rowsFont'>('font');
@@ -28,7 +28,7 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
   const { obj } = props;
   const sign = obj.sign;
   const setSign = (next: ObjectSign | null) => {
-    const o: SubspaceObject = { ...obj, ...(next ? { sign: next } : {}) };
+    const o: ThingObject = { ...obj, ...(next ? { sign: next } : {}) };
     if (!next) delete o.sign;
     props.set(o);
   };
@@ -105,12 +105,12 @@ export function SignSection(props: { obj: SubspaceObject; set(o: SubspaceObject)
 }
 
 /** A sound playing round and round around the object, quieter with distance; rules switch it. */
-export function LoopSoundSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; assets: AssetStore }) {
+export function LoopSoundSection(props: { obj: ThingObject; set(o: ThingObject): void; assets: AssetStore }) {
   const { t } = useI18n();
   const { obj } = props;
   const loop = obj.loop;
   const setLoop = (next: ObjectLoop | null) => {
-    const o: SubspaceObject = { ...obj, ...(next ? { loop: next } : {}) };
+    const o: ThingObject = { ...obj, ...(next ? { loop: next } : {}) };
     if (!next) delete o.loop;
     props.set(o);
   };

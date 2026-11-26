@@ -250,6 +250,19 @@ const PATHS = {
       <path d="M2.8 5.4L8 8.2l5.2-2.8M8 8.2v5.4" />
     </>
   ),
+  // A group: a paper folder with its tab, shut and open.
+  folder: (
+    <>
+      <path d="M2.4 4.2h4l1.4 1.6h5.8v7.4H2.4z" />
+      <path d="M2.4 7.4h11.2" />
+    </>
+  ),
+  folderOpen: (
+    <>
+      <path d="M2.4 13V4.2h4l1.4 1.6h5v1.9" />
+      <path d="M2.4 13l2.2-5.3h9.6L12 13z" />
+    </>
+  ),
   // An NPC: one figure, a head over a body.
   kindNpc: (
     <>

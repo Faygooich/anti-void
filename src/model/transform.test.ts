@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createSpatialObject, createWallObject } from './subspace';
 import { moveMembers, movable, scaleMembers, selectionCenter, sized, turnMembers, turnAxes, turnOf, turned, wrapDegrees } from './transform';
-import type { SpatialObject, SubspaceObject, WallObject } from '../types/subspace';
+import type { SpatialObject, WallObject } from '../types/subspace';
+import type { ThingObject } from '../types/subspace';
 
 const room = { width: 8, depth: 6, height: 3 };
 
@@ -47,7 +48,7 @@ describe('the transform tool', () => {
     expect(turnAxes({ ...o, billboard: 'yaw' })).toEqual(['roll', 'tiltX', 'tiltZ']);
     expect(turnAxes({ ...o, billboard: 'full' })).toEqual(['roll', 'tiltX', 'tiltZ']);
     expect(turnAxes(createWallObject('Постер', 'east', 0, 1))).toEqual(['roll', 'tiltX', 'tiltY']);
-    expect(turnAxes({ ...o, kind: 'npc' } as unknown as SubspaceObject)).toEqual(['tiltX', 'tiltZ']);
+    expect(turnAxes({ ...o, kind: 'npc' } as unknown as ThingObject)).toEqual(['tiltX', 'tiltZ']);
   });
 
   it('a poster leans out of its wall on its own two axes and keeps its turn in the plane', () => {

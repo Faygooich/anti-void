@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { recordedSteps } from '../../interaction/recording';
 import { LIMITS } from '../../model/schemas';
 import type { InteractionRule } from '../../types/interaction';
-import type { RoomAmbience, SubspaceObject } from '../../types/subspace';
+import type { RoomAmbience, SubspaceObject, ThingObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
 import { Button } from '../../ui/primitives/controls';
 import { Store } from '../../utils/emitter';
@@ -28,7 +28,7 @@ export function startRecording(game: GameSession, objectId: string, ruleId: stri
   recording.set({ objectId, ruleId, branch, objects: structuredClone(s.objects), ambience: structuredClone(s.ambience) });
 }
 
-type ObjectUpdate = (id: string, fn: (o: SubspaceObject) => SubspaceObject) => void;
+type ObjectUpdate = (id: string, fn: (o: ThingObject) => ThingObject) => void;
 
 /**
  * The bar shown while recording, at the top of the screen. Stop: every change made since becomes a
@@ -85,8 +85,10 @@ export function RecordBar(props: { game: GameSession; update: ObjectUpdate }) {
         return { ...r, [rec.branch]: list.slice(0, LIMITS.maxActions) };
       }),
     };
-    if (client.state.getObject(was.id)) latest.current(was.id, () => done);
-    else client.createObject(done);
+    if (!client.state.getObject(was.id)) client.createObject(done);
+    // A group has no form that holds a draft: its rule goes straight to the room.
+    else if (done.kind === 'group') client.updateObject(done);
+    else latest.current(was.id, () => done);
     app.notify(cut ? 'recordCut' : 'recordDone', { n: steps.length });
   };
 

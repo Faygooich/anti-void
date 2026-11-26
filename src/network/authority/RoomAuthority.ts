@@ -30,7 +30,8 @@ import type { BadgeView } from '../../model/badges';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { Achievement, NpcObject, SpawnPoint, SubspaceData, SubspaceObject } from '../../types/subspace';
+import type { Achievement, NpcObject, SpawnPoint, SubspaceData, SubspaceObject, ThingObject } from '../../types/subspace';
+import { byId, canNest, childrenOf, shownIn } from '../../model/tree';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
@@ -504,7 +505,7 @@ export class RoomAuthority {
     if (op.op === 'roomUpdate' || op.op === 'objectDelete' || ((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind === 'spatial')) this.nav = null;
     this.broadcast(opMessage(op, v));
     // A leaderboard made, changed or taken away: counted again.
-    if (((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.board) || (op.op === 'objectDelete' && this.boards[op.id])) this.scheduleBoards();
+    if (((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind !== 'group' && op.object.board) || (op.op === 'objectDelete' && this.boards[op.id])) this.scheduleBoards();
     this.hooks.onWorldChanged?.(this.state.subspace, v);
   }
 
@@ -1225,7 +1226,7 @@ export class RoomAuthority {
       case 'interact':
         return reach <= MOVEMENT.interactRadius + REACH_SLACK;
       case 'touch':
-        return d <= (Math.max(object.size.w, object.size.h) * object.scale) / 2 + REACH_SLACK;
+        return object.kind !== 'group' && d <= (Math.max(object.size.w, object.size.h) * object.scale) / 2 + REACH_SLACK;
       case 'zone': {
         const rule = object.rules.find((r) => r.id === ruleId);
         if (rule?.trigger.type !== 'zone') return false;
@@ -1307,7 +1308,10 @@ export class RoomAuthority {
     for (const { playerId, spawn } of result.ownSpawns) this.setOwnSpawn(playerId, spawn);
     if (result.items.length) this.setItems(result.items.map((c) => [c.playerId, c.item]));
     if (result.achievements.length) this.grantAchievements(result.achievements);
-    for (const id of result.deletes) if (this.state.getObject(id)?.temp) this.commit({ op: 'objectDelete', id });
+    for (const id of result.deletes) {
+      const o = this.state.getObject(id);
+      if (o && o.kind !== 'group' && o.temp) this.commit({ op: 'objectDelete', id });
+    }
     for (const s of result.spawns) this.spawnCopy(s);
     for (const s of result.npcSignals) this.hearNpc(s.objectId, { type: 'signal', name: s.name, playerId: s.playerId });
     for (const g of result.npcGoto) this.hearNpc(g.objectId, { type: 'goto', name: g.state, playerId: g.playerId });
@@ -1412,8 +1416,8 @@ export class RoomAuthority {
   }
 
   /** Removes the temporary copies `which` picks. */
-  private dropCopies(which: (o: SubspaceObject) => boolean): void {
-    for (const o of [...this.state.subspace.objects]) if (o.temp && which(o)) this.commit({ op: 'objectDelete', id: o.id });
+  private dropCopies(which: (o: ThingObject) => boolean): void {
+    for (const o of [...this.state.subspace.objects]) if (o.kind !== 'group' && o.temp && which(o)) this.commit({ op: 'objectDelete', id: o.id });
   }
 
   /** The room holds as many NPCs as it may (LIMITS.maxNpcs). */
@@ -1424,17 +1428,18 @@ export class RoomAuthority {
   /** A rule's copy of an object, at its point, for its minutes (never more than LIMITS.maxCopies at once). */
   private spawnCopy(s: Spawn): void {
     const template = this.state.getObject(s.template);
-    if (!template) return;
+    if (!template || template.kind === 'group') return;
     const objects = this.state.subspace.objects;
-    if (objects.filter((o) => o.temp).length >= LIMITS.maxCopies || objects.length >= LIMITS.maxObjects || (template.kind === 'npc' && this.npcsFull())) {
+    const things = objects.filter((o): o is ThingObject => o.kind !== 'group');
+    if (things.filter((o) => o.temp).length >= LIMITS.maxCopies || things.length >= LIMITS.maxObjects || (template.kind === 'npc' && this.npcsFull())) {
       this.sendLog([{ objectId: template.id, ruleId: null, outcome: 'budget', trigger: 'signal', playerId: '', depth: 0 }]);
       return;
     }
-    const copy = structuredClone(template) as SubspaceObject;
+    const copy = structuredClone(template);
     copy.id = `o_${(++this.copySeq).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
     copy.visible = true;
     copy.temp = { until: this.now() + s.minutes * 60_000, from: template.id };
-    delete copy.group;
+    delete copy.parent;
     if (copy.kind !== 'wall') copy.position = { ...s.at };
     else copy.local = { x: copy.local.x + s.at.x, y: copy.local.y + s.at.y };
     this.commit({ op: 'objectCreate', object: copy });
@@ -1442,7 +1447,7 @@ export class RoomAuthority {
 
   /** Puts a walk that ends by itself on the clock (and forgets one that was replaced). */
   private trackWalk(o: SubspaceObject, player: InteractionPlayer): void {
-    if (o.kind === 'wall' || !o.path || o.path.loop) return;
+    if (o.kind === 'wall' || o.kind === 'group' || !o.path || o.path.loop) return;
     const start = o.path.start;
     if (this.arrivals.some((a) => a.objectId === o.id && a.start === start)) return;
     this.arrivals = this.arrivals.filter((a) => a.objectId !== o.id);
@@ -1458,7 +1463,7 @@ export class RoomAuthority {
     for (const a of due) {
       const o = this.state.getObject(a.objectId);
       // A walk on hold (an NPC waiting for someone) is put on the clock again when it goes on.
-      if (!o || o.kind === 'wall' || o.path?.start !== a.start || o.path.pausedAt !== undefined) continue;
+      if (!o || o.kind === 'wall' || o.kind === 'group' || o.path?.start !== a.start || o.path.pausedAt !== undefined) continue;
       const end = o.path.points[o.path.points.length - 1]!;
       const done = { ...o, position: { ...o.position, x: end.x, z: end.z } };
       delete done.path;
@@ -1479,15 +1484,16 @@ export class RoomAuthority {
    */
   private traffic(now: number): void {
     const objects = this.state.subspace.objects;
-    const walking = objects.filter((o) => o.kind === 'npc' && o.path && o.visible && (o.path.loop || o.path.pausedAt !== undefined || now < o.path.start + pathDuration(o.path)));
+    const shown = byId(objects);
+    const walking = objects.filter((o) => o.kind === 'npc' && o.path && shownIn(o, shown) && (o.path.loop || o.path.pausedAt !== undefined || now < o.path.start + pathDuration(o.path)));
     if (!walking.length) return;
     const fresh = this.nav === null;
     const grid = this.navGrid();
     const players = [...this.players.values()].filter((s) => s.state && !s.hidden).map((s) => ({ x: s.state!.position.x, z: s.state!.position.z }));
-    const npcAt = (o: SubspaceObject) => (o.kind !== 'wall' && o.path ? pathAt(o.path, now) : objectFloorPosition(o, this.state.subspace.room, now));
+    const npcAt = (o: SubspaceObject) => (o.kind !== 'wall' && o.kind !== 'group' && o.path ? pathAt(o.path, now) : objectFloorPosition(o, this.state.subspace.room, now));
     for (const o of walking) {
       if (o.kind !== 'npc' || !o.path || o.npc.live?.talk) continue;
-      const others = [...players, ...objects.filter((n) => n.kind === 'npc' && n.id !== o.id && n.visible).map(npcAt)];
+      const others = [...players, ...objects.filter((n) => n.kind === 'npc' && n.id !== o.id && shownIn(n, shown)).map(npcAt)];
       const path = o.path;
       const blocked = blockedAhead(path, now, others);
       let next: typeof path | null = null;
@@ -1734,11 +1740,27 @@ export class RoomAuthority {
     }
   }
 
+  /**
+   * Whether an object made or changed keeps the room's tree sound: no more groups than the room may
+   * hold, a group stays a group (and an object an object), and its `parent` is a group it can go into.
+   */
+  private fitsTree(object: SubspaceObject, creating: boolean): boolean {
+    const objects = this.state.subspace.objects;
+    const was = this.state.getObject(object.id);
+    if (creating && object.kind === 'group' && objects.filter((o) => o.kind === 'group').length >= LIMITS.maxGroups) return false;
+    if (was && (was.kind === 'group') !== (object.kind === 'group')) return false;
+    if (!object.parent) return true;
+    const into = this.state.getObject(object.parent);
+    // The whole room: a group moving into one of its own groups must be seen around that group.
+    return !!into && into.kind === 'group' && canNest(object, into, objects);
+  }
+
   private edit(session: Session, msg: Extract<ClientMessage, { type: 'OBJECT_CREATE' | 'OBJECT_UPDATE' | 'OBJECT_DELETE' | 'OBJECT_MOVE' | 'ROOM_UPDATE' }>): void {
     if (!this.canEdit(session)) return this.error(session, 'forbidden');
     if ((msg.type === 'OBJECT_CREATE' || msg.type === 'OBJECT_UPDATE') && msg.object.kind === 'npc' && this.state.getObject(msg.object.id)?.kind !== 'npc' && this.npcsFull()) {
       return this.error(session, 'invalid');
     }
+    if ((msg.type === 'OBJECT_CREATE' || msg.type === 'OBJECT_UPDATE') && !this.fitsTree(msg.object, msg.type === 'OBJECT_CREATE')) return this.error(session, 'invalid');
     let op: WorldOp;
     switch (msg.type) {
       case 'OBJECT_CREATE':
@@ -1749,9 +1771,20 @@ export class RoomAuthority {
         op = { op: 'objectUpdate', object: this.keepUnbounded(session, msg.object) };
         this.collect(session, objectAssetIds(msg.object));
         break;
-      case 'OBJECT_DELETE':
+      case 'OBJECT_DELETE': {
+        // A group going: whatever is still inside it goes up to the group around it, never left naming a group that is gone.
+        const gone = this.state.getObject(msg.id);
+        if (gone?.kind === 'group') {
+          for (const c of childrenOf(gone.id, this.state.subspace.objects)) {
+            const up = { ...c };
+            if (gone.parent) up.parent = gone.parent;
+            else delete up.parent;
+            this.commit({ op: 'objectUpdate', object: up });
+          }
+        }
         op = { op: 'objectDelete', id: msg.id };
         break;
+      }
       case 'OBJECT_MOVE':
         op = { op: 'objectMove', id: msg.id, index: msg.index };
         break;
@@ -1987,7 +2020,7 @@ export class RoomAuthority {
       if (!session.asGuest && keep.has(name)) this.hooks.playerVars?.save(session.info!.id, name, value);
     }
     this.sendPlayerVars();
-    const ranked = new Set(this.state.subspace.objects.flatMap((o) => (o.board ? [o.board.name] : [])));
+    const ranked = new Set(this.state.subspace.objects.flatMap((o) => (o.kind !== 'group' && o.board ? [o.board.name] : [])));
     if (changes.some(([name]) => ranked.has(name))) this.scheduleBoards();
   }
 
@@ -2041,7 +2074,7 @@ export class RoomAuthority {
    * now as they are this moment (a player testing as a guest is left out).
    */
   private async countBoards(): Promise<void> {
-    const boards = this.state.subspace.objects.flatMap((o) => (o.board ? [{ id: o.id, board: o.board }] : []));
+    const boards = this.state.subspace.objects.flatMap((o) => (o.kind !== 'group' && o.board ? [{ id: o.id, board: o.board }] : []));
     const out: Record<string, BoardRow[]> = {};
     for (const { id, board } of boards) {
       const stored = (await this.hooks.playerVars?.top?.(board.name, board.top + this.players.size, board.order)) ?? [];

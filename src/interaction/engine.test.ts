@@ -6,6 +6,7 @@ import { objectSchema, subspaceSchema } from '../model/schemas';
 import { createEmptySubspace } from '../model/subspace';
 import type { InteractionRule } from '../types/interaction';
 import { continueInteraction, MIN_RULE_COOLDOWN, runInteraction, type InteractionInput } from './engine';
+import type { ThingObject } from '../types/subspace';
 
 const room = { width: 12, depth: 12, height: 4.5 };
 const player = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
@@ -217,7 +218,7 @@ describe('interaction engine', () => {
       { id: 'l', enabled: true, trigger: { type: 'interact' }, conditions: [], actions: [{ type: 'setGlow', mode: 'toggle', color: '#ff0000', audience: 'all' }], cooldown: 0 },
     ]);
     const upd = runInteraction(input(obj)).ops[0];
-    expect(upd?.op === 'objectUpdate' && upd.object.glow).toMatchObject({ on: true, color: '#ff0000' });
+    expect(upd?.op === 'objectUpdate' && (upd.object as ThingObject).glow).toMatchObject({ on: true, color: '#ff0000' });
     expect(objectSchema.safeParse(upd?.op === 'objectUpdate' ? upd.object : null).success).toBe(true);
 
     obj.rules[0]!.actions = [{ type: 'setGlow', mode: 'off', color: null, audience: 'self' }];

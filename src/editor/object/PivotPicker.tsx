@@ -1,6 +1,6 @@
 import { useI18n } from '../../i18n';
 import type { Vec2 } from '../../types/character';
-import type { SubspaceObject } from '../../types/subspace';
+import type { ThingObject } from '../../types/subspace';
 import { Slider } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 
@@ -53,7 +53,7 @@ export function PivotPicker(props: { label: string; value: Vec2; onChange(v: Vec
  * by the same share of the size. Across the picture that is only known for a sprite that does not
  * turn to the camera; a tipped one keeps its position (its picture then shifts).
  */
-export function withAnchor(obj: SubspaceObject, next: Vec2): SubspaceObject {
+export function withAnchor(obj: ThingObject, next: Vec2): ThingObject {
   if (obj.kind === 'npc') return obj;
   if (obj.kind !== 'spatial') return { ...obj, pivot: next };
   const tipped = obj.billboard === 'none' && (obj.tilt.x % 360 !== 0 || obj.tilt.z % 360 !== 0);

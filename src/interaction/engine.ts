@@ -2,9 +2,11 @@ import { fillText } from './context';
 import { fillDeep } from './substitutions';
 import { buildNavGrid, type NavGrid } from '../model/navgrid';
 import type { Fx, WorldOp } from '../core/ops';
-import type { HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
+import type { Ease, HeldItem, InteractionAction, InteractionCondition, InteractionRule, MatiaTarget, ObjectTarget, TriggerType, VarDef, VarValue } from '../types/interaction';
 import type { RoomAmbience, RoomDimensions, SpawnPoint, SubspaceObject } from '../types/subspace';
 import { LIMITS } from '../model/schemas';
+import { scaleGroup, shiftGroup, turnGroup } from '../model/groups';
+import { thingsIn } from '../model/tree';
 import { ACTION_ADDRESSING, ACTIONS, resolveNumbers } from './actions';
 import { CONDITIONS } from './conditions';
 import { defKey, reachDistance, type ActionContext, type ConditionContext, type InteractionPlayer, type Prompt, type Spawn } from './context';
@@ -18,6 +20,9 @@ export const MIN_RULE_COOLDOWN = 0.25;
 
 /** Triggers the room sets off by itself (its clock, players coming and going, variables changing). */
 const SERVER_TRIGGERS: ReadonlySet<TriggerType> = new Set(['roomStart', 'every', 'clock', 'varChanged', 'playerJoin', 'playerLeave', 'itemDropped']);
+
+/** What a player does to an object that its groups hear as done to them as well. */
+const GROUP_TRIGGERS: ReadonlySet<TriggerType> = new Set(['click', 'interact', 'touch', 'useItem']);
 
 /** How many signals deep a chain may go (A tells B tells C...): past it the signal is dropped and logged. */
 export const MAX_SIGNAL_DEPTH = 8;
@@ -256,6 +261,72 @@ class Run {
     this.ctx.playerVars = pv.vars;
     this.ctx.changedPlayerVars = pv.changed;
     this.ctx.distance = reachDistance(object, this.world.room, player.position.x, player.position.y, player.position.z, this.ctx.clock);
+    // «Группы» variables: the nearest group's (a group's own rules: its own).
+    const group = object.kind === 'group' ? object.id : object.parent;
+    this.ctx.group = group ? this.obj(group) : undefined;
+  }
+
+  /** The room's objects as this run has them now (working copies where it changed them). */
+  private current(): SubspaceObject[] {
+    return this.world.objects.map((o) => this.work.get(o.id) ?? o);
+  }
+
+  /** Puts objects a step worked out as a whole (a group moved, turned, grown) into the run's working copies. */
+  private keep(list: readonly SubspaceObject[], glideFor: { seconds: number; ease: Ease } | null): void {
+    for (const o of list) {
+      const next = structuredClone(o);
+      if (next.kind !== 'group') {
+        // A rule's move stops a walk; the change glides on every screen as for one object.
+        if (next.kind !== 'wall') delete next.path;
+        if (glideFor && glideFor.seconds > 0) next.glide = { seconds: glideFor.seconds, ease: glideFor.ease, at: this.ctx.clock };
+        else delete next.glide;
+      }
+      this.work.set(o.id, next);
+    }
+  }
+
+  /**
+   * A step aimed at a group: it acts on the group whole. A move, a turn or a resize carries everything
+   * in it round the group's point; showing, switching, variables and its own waits are the group's
+   * own; «Сказать» and a sound come once from its point; any other step (a picture, a light, a walk...)
+   * goes to every object inside.
+   */
+  private runOnGroup(action: InteractionAction, group: SubspaceObject, player: InteractionPlayer, depth: number): void {
+    this.bind(group, player);
+    const a = settle(action, this.ctx);
+    const room = this.world.room;
+    const g = group as Extract<SubspaceObject, { kind: 'group' }>;
+    switch (a.type) {
+      case 'moveObject': {
+        const d = a.relative ? { x: a.x, y: a.y, z: a.z } : { x: a.x - g.position.x, y: a.y - g.position.y, z: a.z - g.position.z };
+        this.keep(shiftGroup(g, this.current(), d, room), { seconds: a.seconds ?? 0, ease: a.ease ?? 'smooth' });
+        return;
+      }
+      case 'turnObject':
+        this.keep(turnGroup(g, this.current(), a.relative ? a.degrees : a.degrees - g.rotation, room), { seconds: a.seconds, ease: a.ease });
+        return;
+      case 'resizeObject':
+        this.keep(scaleGroup(g, this.current(), a.multiply ? a.scale : a.scale / g.scale, room).list, { seconds: a.seconds, ease: a.ease });
+        return;
+      case 'setVisibility':
+      case 'setEnabled':
+      case 'setVar':
+      case 'cancelWaits':
+      case 'playSound':
+        this.run(action, depth);
+        return;
+      case 'showText':
+        // A group has no picture to speak over: the words hang over its point.
+        this.run(a.atPoint || action.type !== 'showText' ? action : { ...action, atPoint: true, relative: true, x: 0, y: 1.8, z: 0 }, depth);
+        return;
+      default:
+        for (const t of thingsIn(g.id, this.current())) {
+          const o = this.obj(t.id);
+          if (!o) continue;
+          this.bind(o, player);
+          this.run(action, depth);
+        }
+    }
   }
 
   push(ev: LogicEvent): void {
@@ -338,6 +409,12 @@ class Run {
       this.note(ev, rule.id, passed ? 'fired' : 'else', passed ? {} : { condition: failed });
       this.chain(rule.id, key, object.id, passed ? rule.actions : rule.else!, ev.player, ev.depth);
     }
+    // A player's click, E, touch or thing on an object counts for the group around it too (and so on
+    // up: that group's own event goes to its group in turn).
+    if (ev.depth === 0 && ev.ruleId === undefined && GROUP_TRIGGERS.has(ev.trigger) && object.parent) {
+      const around = this.obj(object.parent);
+      if (around?.kind === 'group') this.push({ ...ev, objectId: around.id });
+    }
   }
 
   /** Runs `actions` in order up to the first `wait`; whatever follows it goes to `paused`. */
@@ -392,6 +469,10 @@ class Run {
           for (const id of this.targets(target ?? { kind: 'self' }, homeId)) {
             const o = this.obj(id);
             if (!o) continue;
+            if (o.kind === 'group') {
+              this.runOnGroup(action, o, player, depth);
+              continue;
+            }
             this.bind(o, player);
             this.run(action, depth);
           }
@@ -441,8 +522,6 @@ class Run {
         return [selfId];
       case 'object':
         return this.originals.has(t.id) ? [t.id] : [];
-      case 'group':
-        return this.world.objects.filter((o) => o.group?.id === t.id).map((o) => o.id);
       case 'tag':
         return this.world.objects.filter((o) => o.tags?.includes(t.tag)).map((o) => o.id);
       case 'all':

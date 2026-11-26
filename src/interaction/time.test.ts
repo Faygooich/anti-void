@@ -6,6 +6,7 @@ import { createEmptySubspace, createSpatialObject } from '../model/subspace';
 import type { InteractionAction, InteractionRule } from '../types/interaction';
 import type { SubspaceObject } from '../types/subspace';
 import { NOBODY, runLogic, type LogicWorld } from './engine';
+import type { ThingObject } from '../types/subspace';
 
 const room = { width: 12, depth: 12, height: 4.5 };
 const guest = { id: 'p1', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false };
@@ -65,11 +66,11 @@ describe('rules without a player', () => {
   });
 
   it('switches the ambient sound', () => {
-    const o = thing([rule({ actions: [{ type: 'setLoopSound', mode: 'toggle' }] })]);
+    const o = thing([rule({ actions: [{ type: 'setLoopSound', mode: 'toggle' }] })]) as ThingObject;
     o.loop = { assetId: null, on: true, volume: 0.5, radius: 5 };
     const r = fire(o);
     const op = r.ops[0];
-    expect(op?.op === 'objectUpdate' && op.object.loop?.on).toBe(false);
+    expect(op?.op === 'objectUpdate' && (op.object as ThingObject).loop?.on).toBe(false);
   });
 });
 
@@ -86,8 +87,8 @@ describe('the format', () => {
     s.objects.push(sign);
     s.logic = { savedAt: 5, waits: [{ at: 9, key: 'k', ruleId: 'r', objectId: sign.id, actions: [say('потом')], depth: 0, player: { id: 'p', position: { x: 0, y: 0, z: 0 }, moving: false, isOwner: false } }] };
     const back = subspaceSchema.parse(JSON.parse(JSON.stringify(s)));
-    expect(back.objects[0]?.sign).toEqual(sign.sign);
-    expect(back.objects[0]?.loop).toEqual(sign.loop);
+    expect((back.objects[0] as ThingObject).sign).toEqual(sign.sign);
+    expect((back.objects[0] as ThingObject).loop).toEqual(sign.loop);
     expect(back.logic).toEqual(s.logic);
   });
 });

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { useEffect, useRef } from 'react';
 import type { GameSession } from '../../game/GameSession';
-import { groupsOf } from '../../model/groups';
+import { thingsIn } from '../../model/tree';
 import { useStore } from '../../ui/hooks';
 import { colliderEdit, colliderView } from './colliderView';
 import { frameEdges } from './colliderFrame';
@@ -33,7 +33,7 @@ export function ColliderOverlay(props: { game: GameSession }) {
       const e = game.stores.editor.get();
       const mine = new Set<string>();
       if (e.selectedId) mine.add(e.selectedId);
-      else if (e.groupId) groupsOf(state.subspace.objects).get(e.groupId)?.members.forEach((o) => mine.add(o.id));
+      else if (e.groupId) thingsIn(e.groupId, state.subspace.objects).forEach((o) => mine.add(o.id));
       const roomH = state.subspace.room.height;
       const toScreen = (x: number, y: number, z: number) => {
         tmp.set(x, y, z).project(camera);

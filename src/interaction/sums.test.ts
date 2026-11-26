@@ -8,13 +8,14 @@ import { createNpcObject, createSpatialObject } from '../model/subspace';
 import { collectVars, renameVar } from '../model/varUsage';
 import type { InteractionAction, InteractionRule, VarValue } from '../types/interaction';
 import type { NpcActivity } from '../types/npc';
-import type { NpcObject, SubspaceData, SubspaceObject } from '../types/subspace';
+import type { NpcObject, SubspaceData } from '../types/subspace';
 import { resolveNumbers } from './actions';
 import { fillText } from './context';
 import { runLogic, type LogicWorld } from './engine';
 import { evalAst, exprNames, formatNumber, parseExpr, type ExprEnv } from './expr';
 import { stepNpc, testWorld, type BrainWorld } from './npcBrain';
 import { parseSum, parseToken, renameInSum, sumVars } from './substitutions';
+import type { ThingObject } from '../types/subspace';
 
 /** A step as the editor stores it, a number field holding a sum in braces (the types say plain numbers). */
 const step = (a: Record<string, unknown>) => a as unknown as InteractionAction;
@@ -88,7 +89,7 @@ describe('sums in braces', () => {
     ]);
     expect(renameInSum('room.coins * 2 + Random(1, 3)', 'room.coins', 'room.gold')).toBe('room.gold * 2 + Random(1, 3)');
     const sign = createSpatialObject('Табличка', 0, 0);
-    sign.sign = { text: 'Итого {room.coins * 2}', color: '#000000', font: 'default', size: 1 } as unknown as SubspaceObject['sign'];
+    sign.sign = { text: 'Итого {room.coins * 2}', color: '#000000', font: 'default', size: 1 } as unknown as ThingObject['sign'];
     const s = { objects: [sign], variables: {}, achievements: [], varDefs: [] } as unknown as SubspaceData;
     expect([...collectVars(s).keys()]).toContain('subspace:coins');
     const renamed = renameVar(s, 'subspace', 'coins', 'gold');

@@ -55,6 +55,8 @@ export interface ConditionContext {
   readonly distance: number;
   /** Authority clock, ms since epoch (for {time}). */
   readonly clock: number;
+  /** The nearest group of the object (the object itself if it is a group): whose «Группы» variables the steps read and write. */
+  readonly group?: SubspaceObject;
   /** The dice of `{Random(a, b)}` (tests set their own). */
   readonly random?: () => number;
 }
@@ -164,13 +166,16 @@ function varOpResult(current: VarValue | undefined, op: VarOp, value: VarValue, 
  * from the owner's list. `local` is the object's own, `player` that of whoever the step is about.
  */
 export function readVar(ctx: ConditionContext, scope: VarScope, name: string): VarValue | undefined {
-  const store = scope === 'local' ? ctx.object.localVars : scope === 'subspace' ? ctx.vars : ctx.playerVars;
+  const store = scope === 'local' ? ctx.object.localVars : scope === 'group' ? (ctx.group?.localVars ?? {}) : scope === 'subspace' ? ctx.vars : ctx.playerVars;
   return Object.hasOwn(store, name) ? store[name] : ctx.defs.get(defKey(scope, name))?.initial;
 }
 
 export function writeVar(ctx: ActionContext, scope: VarScope, name: string, value: VarValue): void {
   if (scope === 'local') {
     ctx.object.localVars = { ...ctx.object.localVars, [name]: value };
+  } else if (scope === 'group') {
+    // Not in a group: nowhere to keep it.
+    if (ctx.group) ctx.group.localVars = { ...ctx.group.localVars, [name]: value };
   } else if (scope === 'subspace') {
     ctx.vars[name] = value;
     ctx.changedVars.add(name);
@@ -342,6 +347,7 @@ export function compareValues(a: VarValue | undefined, op: CompareOp, b: VarValu
 
 /** The object's own point in the world: a standing one's position (where its walk is now), a surface one's centre. */
 export function objectWorldPoint(object: SubspaceObject, room: RoomDimensions, now = walkClock.now()): { x: number; y: number; z: number } {
+  if (object.kind === 'group') return { ...object.position };
   if (object.kind !== 'wall') {
     if (!object.path) return { ...object.position };
     const p = pathAt(object.path, now);
@@ -362,6 +368,8 @@ export function objectSpan(object: SubspaceObject, room: RoomDimensions, now = w
     return { bottom, top: bottom + h };
   }
   const y = objectWorldPoint(object, room, now).y;
+  // A group's point is only a point: its height counts as a Матия's own.
+  if (object.kind === 'group') return { bottom: y, top: y + ZONE_BODY };
   const half = isFlatSurface(object.wallId) ? 0 : (object.size.h * object.scale) / 2;
   return { bottom: y - half, top: y + half };
 }
@@ -388,6 +396,7 @@ export function zoneBase(object: SubspaceObject): number {
 
 /** Where an object stands on the floor plan — distances and proximity are measured from here. */
 export function objectFloorPosition(object: SubspaceObject, room: RoomDimensions, now = walkClock.now()): { x: number; z: number } {
+  if (object.kind === 'group') return { x: object.position.x, z: object.position.z };
   if (object.kind !== 'wall') {
     if (!object.path) return { x: object.position.x, z: object.position.z };
     const p = pathAt(object.path, now);

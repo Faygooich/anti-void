@@ -8,7 +8,7 @@ import { CAMERA, FIRST_PERSON } from '../config/render';
 import { allowedCharacter, resolveProfile } from '../model/profiles';
 import { REDRAW } from '../config/character';
 import { normalizeHandle } from '../model/handle';
-import { groupOf, groupsOf } from '../model/groups';
+import { ancestors, byId, thingsAsShown, thingsIn } from '../model/tree';
 import { blinkieAction, createGuestbookObject } from '../model/subspace';
 import { objectFrame, surfaceFrame, surfaceLocal, surfacePoint, wallFrame } from '../model/walls';
 import { ADAPT_MARGIN, inShape, nearestInside, nearestPart, shapeOf } from '../model/roomShape';
@@ -18,7 +18,7 @@ import { isEmoteId, type Activity, type CharacterData, type EmoteId } from '../t
 import type { CameraSide, RoomAmbience, RoomCamera, RoomCameraMode, RoomDimensions, SubspaceObject, SurfaceId, WallId } from '../types/subspace';
 import { CAMERA_LIMITS as ROOM_CAMERA_LIMITS, resolveRoomCamera, viewYawFor } from '../model/roomCamera';
 import { billboardLean } from './camera/billboardLean';
-import { WALL_IDS } from '../types/subspace';
+import { WALL_IDS, isGroup } from '../types/subspace';
 import { CoordMarkers, type CoordMarker, type MarkerTone } from './editor/CoordMarkers';
 import { editorGrid, gridSnapStep, snapToStep } from './editor/editorGrid';
 import { GridLayer } from './editor/GridLayer';
@@ -93,6 +93,8 @@ const PART_REST = [0, 0.5, 0.5, 0, 0, 0, 0.4] as const;
 const DRAW_SLOTS = { start: 1, span: 8 } as const;
 /** How far past a see-through picture's edge a Матия still counts as over it (m): her body is that wide. */
 const GLASS_MARGIN = 0.5;
+/** Two clicks on one object this close together are a double click: it picks the object past its groups. */
+const DOUBLE_CLICK_MS = 450;
 /** A Матия whose feet are less than this far under a see-through picture (m) counts as standing on it. */
 const GLASS_SHALLOW = 0.06;
 
@@ -688,20 +690,29 @@ export class GameSession {
       return;
     }
     if (editor.active) {
-      this.pickInEditor(id, add);
+      // A second click on the same spot soon after: straight to the object the first one hit, past its
+      // groups (the camera turning to the group the first click picked may have put another under the spot).
+      const now = performance.now();
+      const last = this.lastEditorClick;
+      const twice = !!last && now - last.at < DOUBLE_CLICK_MS && Math.hypot(ndcX - last.x, ndcY - last.y) < 0.02;
+      this.lastEditorClick = twice ? null : id ? { id, at: now, x: ndcX, y: ndcY } : null;
+      this.pickInEditor(twice && last ? last.id : id, add, twice);
       return;
     }
     if (touchUI.get() && touchControls.get() === 'tap') {
       // On a phone a tap on the floor walks there — unless it lands on something clickable.
       const obj = id ? this.session.client.state.getObject(id) : undefined;
-      const clickable = (obj && npcListens(obj, 'click')) || (obj?.rules.some((r) => r.enabled && r.trigger.type === 'click') ?? false);
+      // A click rule of a group around it counts too.
+      const around = obj ? [obj, ...ancestors(obj, byId(this.session.client.state.subspace.objects))] : [];
+      const clickable = (obj && npcListens(obj, 'click')) || around.some((o) => o.rules.some((r) => r.enabled && r.trigger.type === 'click'));
       const spot = clickable ? null : this.placementFromRay();
       if (spot?.kind === 'floor') {
         this.walkTo(spot.x, spot.z);
         return;
       }
     }
-    if (id && this.session.client.state.getObject(id)?.board) this.openBoard(id);
+    const clicked = id ? this.session.client.state.getObject(id) : undefined;
+    if (id && clicked && clicked.kind !== 'group' && clicked.board) this.openBoard(id);
     if (id) this.report(id, 'click');
   }
 
@@ -745,7 +756,7 @@ export class GameSession {
     const usable = held ? this.detector.nearestUsable(this.session.client.state.subspace, this.player.x, this.player.z, held.name, this.player.y) : null;
     if (usable) return this.report(usable.id, 'useItem');
     const target = this.detector.nearestInteractable(this.session.client.state.subspace, this.player.x, this.player.z, this.player.y);
-    if (target?.board) this.openBoard(target.id);
+    if (target && target.kind !== 'group' && target.board) this.openBoard(target.id);
     if (target) this.report(target.id, 'interact');
   }
 
@@ -1199,7 +1210,7 @@ export class GameSession {
     this.loopClock += dt;
     if (this.loopClock > LOOP_EVERY_S) {
       this.loopClock = 0;
-      this.loops.update(state.subspace.objects, room, this.player.x, this.player.z);
+      this.loops.update(thingsAsShown(state.subspace.objects), room, this.player.x, this.player.z);
     }
 
     if (this.inputLocked) {
@@ -2054,63 +2065,84 @@ export class GameSession {
     this.stores.editor.set({ active: false, selectedId: null, placing: false, pickId: null, pickWhat: 'any' });
   }
 
+  private lastEditorClick: { id: string; at: number; x: number; y: number } | null = null;
+
   /**
-   * A click on an object in the editor. A group's member picks the whole group; a click on a
-   * member of the group already picked opens that one object. With Ctrl (or «Выбрать несколько»)
-   * it adds to what is picked or takes away from it. A click past everything lets go.
+   * What a click on `obj` in the room picks, from the outside in: the outermost group around it
+   * first, then each click one group deeper, then the object itself. `open` is what is picked now.
    */
-  pickInEditor(id: string | null, add = false): void {
+  private clickUnit(obj: SubspaceObject, open: string | null): string {
+    const chain = [...ancestors(obj, byId(this.session.client.state.subspace.objects))].reverse().map((g) => g.id);
+    const at = open ? chain.indexOf(open) : -1;
+    if (open === obj.id) return obj.id;
+    return at < 0 ? (chain[0] ?? obj.id) : (chain[at + 1] ?? obj.id);
+  }
+
+  /**
+   * A click on an object in the editor. In a group it picks the outermost group first; each next
+   * click goes one group deeper, down to the object itself (`deep`: straight to the object, a double
+   * click). With Ctrl (or «Выбрать несколько») it adds to what is picked or takes away from it. A
+   * click past everything lets go.
+   */
+  pickInEditor(id: string | null, add = false, deep = false): void {
     const editor = this.stores.editor.get();
     if (add || editor.multiMode) {
       if (id) this.togglePicked(id);
       return;
     }
     const obj = id ? this.session.client.state.getObject(id) : undefined;
-    const group = obj ? groupOf(this.session.client.state.subspace.objects, obj) : null;
-    if (group && editor.groupId !== group.id) this.selectGroup(group.id);
-    else this.select(id);
+    if (!obj) return this.select(null);
+    const unit = deep ? obj.id : this.clickUnit(obj, editor.groupId ?? editor.selectedId);
+    if (unit === obj.id && !isGroup(obj)) this.select(unit);
+    else this.selectGroup(unit);
   }
 
-  /** Adds an object (its whole group, if it is in one) to what is picked, or takes it away. */
+  /** Adds an object (or the group the click is at, from the outside in) to what is picked, or takes it away. */
   togglePicked(id: string): void {
     const state = this.session.client.state;
     const obj = state.getObject(id);
     if (!obj) return;
     const editor = this.stores.editor.get();
-    const objects = state.subspace.objects;
-    const now = new Set(editor.multi?.length ? editor.multi : editor.groupId ? (groupsOf(objects).get(editor.groupId)?.members.map((o) => o.id) ?? []) : editor.selectedId ? [editor.selectedId] : []);
-    const group = groupOf(objects, obj);
-    // A group comes and goes whole — unless the one open is this group and the click is on a member.
-    const ids = group && editor.groupId !== group.id ? group.members.map((o) => o.id) : [id];
-    const taking = ids.every((i) => now.has(i));
-    for (const i of ids) if (taking) now.delete(i);
-    else now.add(i);
+    const now = new Set(editor.multi?.length ? editor.multi : editor.groupId ? [editor.groupId] : editor.selectedId ? [editor.selectedId] : []);
+    // From the list a row is itself; in the room a click is at the group level open now.
+    const unit = isGroup(obj) || now.has(id) ? id : this.clickUnit(obj, editor.groupId ?? null);
+    if (now.has(unit)) now.delete(unit);
+    else now.add(unit);
     this.pickMany([...now], true);
   }
 
   /**
-   * Picks these objects together: none lets go, a whole group opens the group's form. One opens its
-   * form, unless `keepOne` (picking with Ctrl or «Выбрать несколько»): then it only stays picked.
+   * Picks these objects (and groups) together: none lets go. One opens its form, unless `keepOne`
+   * (picking with Ctrl or «Выбрать несколько»): then it only stays picked.
    */
   pickMany(ids: readonly string[], keepOne = false): void {
     const objects = this.session.client.state.subspace.objects;
     const list = objects.filter((o) => ids.includes(o.id)).map((o) => o.id);
-    if (list.length < (keepOne ? 1 : 2)) return this.select(list[0] ?? null);
-    const first = objects.find((o) => o.id === list[0]);
-    const group = first ? groupOf(objects, first) : null;
-    if (group && group.members.length === list.length && group.members.every((o) => list.includes(o.id))) return this.selectGroup(group.id);
-    this.objects.setSelected(list);
+    if (list.length < (keepOne ? 1 : 2)) {
+      const one = list[0] ? objects.find((o) => o.id === list[0]) : undefined;
+      return one && isGroup(one) && !keepOne ? this.selectGroup(one.id) : this.select(list[0] ?? null);
+    }
+    this.objects.setSelected(this.tinted(list));
     this.stores.editor.update((e) => ({ ...e, selectedId: null, groupId: null, multi: list }));
   }
 
-  /** Opens a group's form: all its members are tinted and the camera turns to their middle. */
+  /** The objects with a picture that stand for these ids (a group: everything in it). */
+  private tinted(ids: readonly string[]): string[] {
+    const objects = this.session.client.state.subspace.objects;
+    return ids.flatMap((id) => {
+      const o = objects.find((x) => x.id === id);
+      return !o ? [] : isGroup(o) ? thingsIn(o.id, objects).map((t) => t.id) : [o.id];
+    });
+  }
+
+  /** Opens a group's form: everything in it is tinted and the camera turns to the group's point. */
   selectGroup(groupId: string): void {
     const state = this.session.client.state;
-    const group = groupsOf(state.subspace.objects).get(groupId);
-    if (!group) return this.select(null);
-    this.objects.setSelected(group.members.map((o) => o.id));
+    const group = state.getObject(groupId);
+    if (!group || !isGroup(group)) return this.select(null);
+    this.objects.setSelected(this.tinted([groupId]));
     this.stores.editor.update((e) => ({ ...e, selectedId: null, groupId, multi: [] }));
-    const at = groupAnchor(group.members, state.subspace.room);
+    const at = group.position;
     this.cameraCtl.lookAt(at.x, Math.max(1, at.y), at.z);
   }
 
@@ -2125,19 +2157,21 @@ export class GameSession {
     if (!e.active) return;
     const objects = this.session.client.state.subspace.objects;
     if (e.groupId) {
-      const group = groupsOf(objects).get(e.groupId);
-      if (group) this.objects.setSelected(group.members.map((o) => o.id));
+      if (objects.some((o) => o.id === e.groupId)) this.objects.setSelected(this.tinted([e.groupId]));
       else this.select(null);
     } else if (e.multi?.length) {
       const left = e.multi.filter((id) => objects.some((o) => o.id === id));
       if (left.length !== e.multi.length) this.pickMany(left, true);
+      else this.objects.setSelected(this.tinted(left));
     }
   }
 
   select(id: string | null): void {
+    const picked = id ? this.session.client.state.getObject(id) : undefined;
+    if (picked && isGroup(picked)) return this.selectGroup(picked.id);
     this.objects.setSelected(id);
     this.stores.editor.update((e) => ({ ...e, selectedId: id, groupId: null, multi: [] }));
-    const obj = id ? this.session.client.state.getObject(id) : undefined;
+    const obj = picked;
     if (obj) {
       if (obj.kind !== 'wall') this.cameraCtl.lookAt(obj.position.x, 1, obj.position.z);
       else {
@@ -2192,6 +2226,8 @@ export class GameSession {
       player: { id: client.selfId, position: { x: this.player.x, y: 0, z: this.player.z }, moving: false, isOwner: false, username: me?.username, name: this.character.name },
       distance: 0,
       clock: client.authorityNow(),
+      // {group.x}: the nearest group's.
+      group: o ? (o.kind === 'group' ? o : s.objects.find((g) => g.id === o.parent)) : undefined,
     });
   }
 
@@ -2580,7 +2616,7 @@ function placementMarker(p: Placement, tone: MarkerTone): CoordMarker {
 
 /** A leaderboard's rows as they are drawn on it: "1. Фейга (@faygooich)" and the value. */
 export function boardLines(o: SubspaceObject, rows: readonly BoardRow[]): { title: string; lines: BoardLine[]; empty: string } | null {
-  if (!o.board) return null;
+  if (o.kind === 'group' || !o.board) return null;
   const ru = document.documentElement.lang !== 'en';
   const number = (v: BoardRow['value']) => (typeof v === 'number' ? v.toLocaleString(ru ? 'ru-RU' : 'en-GB', { maximumFractionDigits: 2 }) : String(v));
   return {

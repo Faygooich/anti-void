@@ -1,6 +1,6 @@
 import { objectFloorPosition } from '../../interaction/context';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { RoomDimensions, SubspaceObject } from '../../types/subspace';
+import type { RoomDimensions, ThingObject } from '../../types/subspace';
 
 interface Loop {
   assetId: string;
@@ -20,7 +20,7 @@ export class LoopSounds {
   constructor(private readonly assets: AssetStore) {}
 
   /** Call a few times a second with where the listener (the local Матия) is. */
-  update(objects: readonly SubspaceObject[], room: RoomDimensions, x: number, z: number): void {
+  update(objects: readonly ThingObject[], room: RoomDimensions, x: number, z: number): void {
     const wanted = new Set<string>();
     for (const o of objects) {
       const loop = o.loop;

@@ -4017,6 +4017,254 @@ html:not(.touch) .whats-new {
   background: var(--accent-soft);
 }
 
+/* A group's form ends in three buttons: on a narrow panel the last one goes onto a line of its own. */
+.group-foot {
+  gap: 6px;
+}
+/* Over an object's form: «В группе» and the way back to that group, on one line. */
+.member-note {
+  align-items: flex-end;
+  gap: 8px;
+}
+.member-note > .btn {
+  margin-bottom: 3px;
+}
+
+/* The object list as stacks of paper (ObjectTree): a shut group is a little stack, an open one a plate. */
+.object-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tree-tools {
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+/* The list's search: the plate of «Мои Матии»'s search, the panel's width; a cross to clear it. */
+.subs-search.tree-search {
+  flex: none;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+}
+.subs-search.tree-search input {
+  padding: 5px 0;
+  font-size: var(--text-sm);
+}
+.tree-search-clear {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tree-search-clear:hover {
+  color: var(--ink);
+}
+.tree-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.chip.tree-chip {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tree-mark {
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: inherit;
+}
+/* How many rules an object has: a grey pill by its name. */
+.tree-rules {
+  flex: none;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Picking one object (ObjectPicker): the room's stacks in a little card under the field. */
+.object-picker .action-picker-btn {
+  min-width: 0;
+}
+.pick-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-path {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.object-picker .action-picker-list {
+  gap: 4px;
+  padding: 2px 8px 2px 0;
+}
+.pick-row {
+  min-height: 30px;
+}
+.pick-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-right: 8px;
+}
+.pick-group-head.stack-card {
+  border-radius: 10px;
+}
+.pick-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.pick-group-name:disabled {
+  cursor: default;
+}
+.pick-group-head[aria-pressed='true']:not(.stack-card) {
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+.tree-chevron:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tree-chevron {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  margin: -2px 0 -2px 2px;
+  padding: 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.tree-chevron .icon {
+  transition: transform var(--dur-soft) var(--ease-soft);
+}
+.tree-chevron[data-open] .icon {
+  transform: rotate(90deg);
+}
+.tree-chevron:hover {
+  color: var(--ink);
+}
+.tree-group-name {
+  font-weight: 600;
+}
+.tree-group-name[data-hidden] {
+  opacity: 0.45;
+}
+/* A shut group: its card on top of two sheets, each a little off, like papers dropped on a pile. */
+.stack {
+  position: relative;
+  margin: 2px 7px 7px 0;
+}
+.stack-sheet {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: var(--surface-solid);
+  pointer-events: none;
+}
+.stack-sheet-1 {
+  transform: translate(3px, 3px) rotate(0.6deg);
+}
+.stack-sheet-2 {
+  transform: translate(6px, 6px) rotate(-0.5deg);
+}
+.stack-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  border-radius: 10px;
+  background: var(--surface-solid);
+  font-size: var(--text-sm);
+}
+.stack-count {
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface-solid);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* An open group: one plate round its own row and everything in it. */
+.stack-open {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px;
+  padding: 2px 2px 6px;
+  border-radius: 12px;
+  background: var(--surface-solid);
+}
+.stack-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 12px;
+}
+/* Dragging a row: it follows the pointer; where it would land is a line above or below a row, or a stack lit up. */
+[data-tree-row] {
+  position: relative;
+}
+[data-tree-dragging] {
+  z-index: 3;
+  background: var(--surface-solid);
+  opacity: 0.92;
+  cursor: grabbing;
+}
+[data-drop='before'] {
+  box-shadow: inset 0 2px 0 var(--ink);
+}
+[data-drop='after'] {
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.object-list-row[data-drop='into'] {
+  background: var(--accent-soft);
+}
+
 /* A rule's menu or question: a card of the interface at the bottom of the screen. */
 .prompt-wrap {
   position: absolute;

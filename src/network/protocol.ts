@@ -336,7 +336,7 @@ export const LOG_BATCH = 100;
 const assetId = z.string().regex(/^[0-9a-f]{64}$/);
 const version = z.number().int().min(0);
 const lowerCoord = z.number().min(-LIMITS.lowerCoord).max(LIMITS.lowerCoord);
-const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects);
+const objectIndex = z.number().int().min(0).max(LIMITS.maxObjects + LIMITS.maxGroups);
 const room = roomDimensionsSchema;
 const playerTrigger = z.enum(['click', 'interact', 'touch', 'zone', 'useItem']);
 /** The triggers a player may report; `signal` only ever comes from another rule. */

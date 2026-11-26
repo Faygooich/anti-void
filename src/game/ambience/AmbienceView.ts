@@ -5,6 +5,7 @@ import { loadImageCanvas } from '../room/imageCanvas';
 import type { RoomAmbience, RoomDimensions, SubspaceObject } from '../../types/subspace';
 import { AmbienceMixer, type PersonalAmbience } from './AmbienceMixer';
 import { Lamps } from './Lamps';
+import { thingsAsShown } from '../../model/tree';
 import type { ShadowLamp } from './realShadows';
 import { ambienceUniforms } from './lightingChunk';
 import { ParticleField } from './ParticleField';
@@ -214,7 +215,7 @@ export class AmbienceView {
     u.avFogNear.value = mix.fogNear;
     u.avFogDensity.value = mix.fogDensity;
 
-    this.lamps.update(dt, scene.objects, scene.camera, scene.centre, scene.mesh, darkness, scene.focus);
+    this.lamps.update(dt, thingsAsShown(scene.objects), scene.camera, scene.centre, scene.mesh, darkness, scene.focus);
 
     const pixelScale = particlePixelScale(scene.viewHeight, scene.camera);
     for (const f of this.fields) {

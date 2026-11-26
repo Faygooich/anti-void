@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import type { MessageKey } from '../../i18n/ru';
 import { useI18n } from '../../i18n';
-import { groupAnchor, groupsOf } from '../../model/groups';
+import { groupAnchor } from '../../model/groups';
+import { descendants, thingsOf } from '../../model/tree';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
 import { gridSnapStep } from '../../game/editor/editorGrid';
 import { manyAxis, movable, moveMembers, scaleMembers, selectionCenter, sized, sizeAxes, SNAP, turnAxes, turnMembers, turned, turnOf, type ManyTurn, type MoveAxis, type SizeAxis, type TransformMode, type TurnAxis } from '../../model/transform';
 import { objectFrame } from '../../model/walls';
-import type { SubspaceObject } from '../../types/subspace';
+import { isGroup, isThing, type GroupObject, type SubspaceObject, type ThingObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
 import type { EditorMode } from './editorMode';
 import { transformBusy, transformTool } from './transformTool';
@@ -38,28 +39,55 @@ type Handle =
 /** What the tool works on: one object, or many (a group, or the objects picked together), whose locked ones stay put. `group` is true for many. */
 interface Target {
   ids: string[];
-  members: SubspaceObject[];
+  members: ThingObject[];
   group: boolean;
+  /** The groups whose points go along (a picked group and the groups inside it). */
+  points: GroupObject[];
 }
 
 function targetOf(game: GameSession): Target | null {
   const e = game.stores.editor.get();
   const state = game.session.client.state;
+  const objects = state.subspace.objects;
+  const many = (picked: readonly SubspaceObject[]): Target | null => {
+    const members = [...new Map(picked.flatMap((o) => thingsOf(o, objects)).map((o) => [o.id, o])).values()];
+    const points = picked.filter(isGroup).flatMap((g) => [g, ...descendants(g.id, objects).filter(isGroup)]);
+    if (!members.length) return null;
+    if (members.length === 1 && !points.length) return { ids: [members[0]!.id], members, group: false, points };
+    return { ids: members.map((o) => o.id), members, group: true, points };
+  };
   if (e.selectedId) {
     const o = state.getObject(e.selectedId);
-    return o ? { ids: [o.id], members: [o], group: false } : null;
+    return o && isThing(o) ? { ids: [o.id], members: [o], group: false, points: [] } : null;
   }
-  if (e.multi?.length) {
-    const members = e.multi.map((id) => state.getObject(id)).filter((o): o is SubspaceObject => !!o);
-    if (members.length === 1) return { ids: [members[0]!.id], members, group: false };
-    if (members.length) return { ids: members.map((o) => o.id), members, group: true };
-    return null;
-  }
+  if (e.multi?.length) return many(e.multi.map((id) => state.getObject(id)).filter((o): o is SubspaceObject => !!o));
   if (e.groupId) {
-    const g = groupsOf(state.subspace.objects).get(e.groupId);
-    return g ? { ids: g.members.map((o) => o.id), members: g.members, group: true } : null;
+    const g = state.getObject(e.groupId);
+    return g ? many([g]) : null;
   }
   return null;
+}
+
+/** The groups' points carried the way the drag carried their objects: shifted, turned round the pivot, or spread from it. */
+function carriedPoints(d: Drag): GroupObject[] {
+  if (!d.points.length || !d.result) return [];
+  const first = d.start[0];
+  const after = d.result.find((o) => o.id === first?.id);
+  if (!first || !after) return [];
+  const tidy = (v: number) => Number(v.toFixed(4));
+  return d.points.map((g) => {
+    const p = new THREE.Vector3(g.position.x, g.position.y, g.position.z);
+    if (d.mode === 'move') {
+      const a = first.kind === 'wall' || after.kind === 'wall' ? null : first.position;
+      const b = after.kind === 'wall' ? null : after.position;
+      if (a && b) p.add(new THREE.Vector3(b.x - a.x, b.y - a.y, b.z - a.z));
+    } else if (d.mode === 'rotate' && d.handle.kind === 'ring') {
+      p.sub(d.center).applyAxisAngle(manyAxis(d.handle.turn as ManyTurn), (d.amount * Math.PI) / 180).add(d.center);
+    } else if (d.mode === 'scale') {
+      p.sub(d.center).multiplyScalar(d.amount || 1).add(d.center);
+    }
+    return { ...g, position: { x: tidy(p.x), y: tidy(p.y), z: tidy(p.z) } };
+  });
 }
 
 /** The world axis a direction mostly runs along: its colour and its snapping axis. */
@@ -174,7 +202,8 @@ interface Drag {
   mode: TransformMode;
   key: MoveAxis | null;
   ids: string[];
-  start: SubspaceObject[];
+  start: ThingObject[];
+  points: GroupObject[];
   mouse0: { x: number; y: number };
   /** The handles' middle on the screen and in the world when the drag began. */
   o2: { x: number; y: number };
@@ -194,7 +223,7 @@ interface Drag {
   d0: number;
   r0: number;
   sign: number;
-  result: SubspaceObject[] | null;
+  result: ThingObject[] | null;
 }
 
 const tmpV = new THREE.Vector3();
@@ -376,6 +405,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
       key,
       ids: tg.ids,
       start,
+      points: tg.points.filter((g) => !g.locked),
       mouse0: keepStart?.mouse0 ?? at,
       o2: keepStart?.o2 ?? o2,
       origin,
@@ -425,7 +455,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
   };
 
   /** The objects as the drag has them with the mouse at `at`. */
-  const follow = (d: Drag, at: { x: number; y: number }, snap: boolean): SubspaceObject[] => {
+  const follow = (d: Drag, at: { x: number; y: number }, snap: boolean): ThingObject[] => {
     const room = game.session.client.state.subspace.room;
     const h = d.handle;
     // «Притягивать к сетке»: a move steps along the grid's lines; Ctrl then takes the fine 0.1 m steps.
@@ -481,7 +511,7 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
   };
 
   /** What the pill at the top says while dragging. */
-  const describe = (d: Drag, list: SubspaceObject[]): string => {
+  const describe = (d: Drag, list: ThingObject[]): string => {
     const h = d.handle;
     const o = list[0]!;
     const room = game.session.client.state.subspace.room;
@@ -526,8 +556,10 @@ export function TransformGizmo(props: { game: GameSession; editorMode: EditorMod
     });
     game.previewObjects(d.result, changed.length > 0);
     if (!changed.length) return;
+    const points = carriedPoints(d);
     // One step of Ctrl+Z, linked copies included (they share the turn and the size, not the place).
     client.history.together(() => {
+      for (const g of points) client.updateObject(g);
       for (const o of changed) {
         client.updateObject(o);
         const copies = linkedWith(client.state.subspace.objects, o).filter((c) => !c.temp && !sameLinked(c, o) && !changed.some((x) => x.id === c.id));
@@ -727,7 +759,7 @@ const signed = (v: number) => `${v >= 0 ? '+' : '-'}${Math.abs(v).toFixed(2)}`;
  * that turn (the order is y, then x, then z, as the view applies them), and the picture's own
  * normal for a turn in its plane.
  */
-function ringNormal(turn: TurnAxis, o: SubspaceObject, q: THREE.Quaternion): THREE.Vector3 | null {
+function ringNormal(turn: TurnAxis, o: ThingObject, q: THREE.Quaternion): THREE.Vector3 | null {
   const rad = Math.PI / 180;
   if (turn === 'yaw') return WORLD.y.clone();
   if (o.kind === 'spatial' && o.billboard === 'none') {

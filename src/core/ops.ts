@@ -46,7 +46,7 @@ export const worldOpSchema: z.ZodType<WorldOp> = z.discriminatedUnion('op', [
   z.object({ op: z.literal('objectCreate'), object: objectSchema }),
   z.object({ op: z.literal('objectUpdate'), object: objectSchema }),
   z.object({ op: z.literal('objectDelete'), id: z.string().min(1).max(64) }),
-  z.object({ op: z.literal('objectMove'), id: z.string().min(1).max(64), index: z.number().int().min(0).max(LIMITS.maxObjects) }),
+  z.object({ op: z.literal('objectMove'), id: z.string().min(1).max(64), index: z.number().int().min(0).max(LIMITS.maxObjects + LIMITS.maxGroups) }),
   z.object({ op: z.literal('varSet'), name: z.string().min(1).max(LIMITS.maxVarName), value: varValueSchema }),
   z.object({ op: z.literal('varDelete'), name: z.string().min(1).max(LIMITS.maxVarName) }),
   z.object({ op: z.literal('varDefsSet'), defs: z.array(varDefSchema).max(LIMITS.maxVars) }),

@@ -1,7 +1,7 @@
 import type { GameSession } from '../../game/GameSession';
 import { useI18n } from '../../i18n';
 import { LIMITS } from '../../model/schemas';
-import type { ObjectBoard, SubspaceObject } from '../../types/subspace';
+import type { ObjectBoard, ThingObject } from '../../types/subspace';
 import { NumberField, Section, Segmented, TextField } from '../../ui/primitives/controls';
 import { EditorGameContext, VarNameField } from './VarsUI';
 
@@ -9,7 +9,7 @@ import { EditorGameContext, VarNameField } from './VarsUI';
  * A leaderboard: which player variable it ranks by, its title, how many places, and whether the
  * biggest or the smallest comes first. Players who never set the variable aren't on it.
  */
-export function BoardSection(props: { obj: SubspaceObject; set(o: SubspaceObject): void; game: GameSession }) {
+export function BoardSection(props: { obj: ThingObject; set(o: ThingObject): void; game: GameSession }) {
   const { t } = useI18n();
   const { obj } = props;
   const board = obj.board;

@@ -5,7 +5,7 @@ import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
 import { useStore } from '../../ui/hooks';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { HitboxMode, HitRect, SubspaceObject } from '../../types/subspace';
+import type { HitboxMode, HitRect, ThingObject } from '../../types/subspace';
 import { Button, Segmented } from '../../ui/primitives/controls';
 import { useAssetUrl } from '../useAssetUrl';
 import { computeAutoRects } from './hitboxCompute';
@@ -19,7 +19,7 @@ const MIN_DRAG = 6;
  * Hitbox of an object: the whole sprite, AUTO (fitted to the opaque pixels) or rectangles drawn
  * by hand over the artwork. Drag to add a rectangle, click one to remove it.
  */
-export function HitboxEditor(props: { obj: SubspaceObject; set(o: SubspaceObject): void; update: ObjectUpdate; assets: AssetStore }) {
+export function HitboxEditor(props: { obj: ThingObject; set(o: ThingObject): void; update: ObjectUpdate; assets: AssetStore }) {
   const { t } = useI18n();
   const touch = useStore(touchUI);
   const { obj, set, update, assets } = props;
