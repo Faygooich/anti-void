@@ -18,6 +18,7 @@ import { RoomAuthority } from './authority/RoomAuthority';
 import type { AssetRepository } from './assetTransfer';
 import { createLoopbackPair } from './link';
 import { opMessage, type ClientMessage, type PlayerSnapshot, type ServerMessage } from './protocol';
+import { decodeMove } from './moveCodec';
 import { RoomClient } from './RoomClient';
 import type { ThingObject } from '../types/subspace';
 
@@ -94,6 +95,11 @@ function rawPeer(authority: RoomAuthority, member: RoomMember | null) {
   const received: ServerMessage[] = [];
   c.onMessage = (d) => {
     if (typeof d === 'string') received.push(JSON.parse(d) as ServerMessage);
+    else {
+      // Moves travel as bytes (moveCodec): kept here as the message they stand for.
+      const move = decodeMove(d);
+      if (move?.playerId) received.push({ type: 'PLAYER_MOVE', playerId: move.playerId, s: move.s });
+    }
   };
   const send = (msg: ClientMessage) => c.send(JSON.stringify(msg));
   const hello = () => send({ type: 'HELLO', proto: PROTOCOL_VERSION, playerId: 'raw', token: null, room: 'test_room', password: null, character: createDefaultCharacter(member?.username ?? 'raw') });

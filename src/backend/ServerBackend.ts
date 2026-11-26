@@ -15,6 +15,7 @@ import { characterSchema, subspaceSchema } from '../model/schemas';
 import { subspaceAssetIds } from '../model/subspace';
 import { joinOverLink, RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { connectServer } from '../network/server/ServerConnection';
+import { roomCache } from '../network/roomCache';
 import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
@@ -360,10 +361,13 @@ export class ServerBackend implements Backend {
   }
 
   async enter(target: string, character: CharacterData, password: string | null): Promise<NetworkSession> {
+    // The copy of the room kept from the last visit is looked up while the link opens.
+    const kept = roomCache.find(target).catch(() => null);
     const link = await connectServer(this.url).catch(() => {
       throw new RoomJoinError('unreachable');
     });
-    return joinOverLink(link, this.assets, { playerId: this.account.id, token: this.token, room: target, password, character }, 'server', this.url);
+    const offered = await kept;
+    return joinOverLink(link, this.assets, { playerId: this.account.id, token: this.token, room: target, password, character }, 'server', this.url, { trusted: true, cache: { store: roomCache, offered } });
   }
 
   // ── account ─────────────────────────────────────────────────

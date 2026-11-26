@@ -5,12 +5,18 @@ export interface Debounced<A extends unknown[]> {
   cancel(): void;
 }
 
-/** Trailing debounce with flush — autosave calls `flush()` on `pagehide` so nothing is lost. */
-export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number): Debounced<A> {
+/**
+ * Trailing debounce with flush — autosave calls `flush()` on `pagehide` so nothing is lost.
+ * `maxWaitMs`: calls that never pause (a box pushed for a minute) still run at least this often.
+ */
+export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: number, maxWaitMs?: number): Debounced<A> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: A | null = null;
+  /** When the first call still waiting came. */
+  let since: number | null = null;
   const run = () => {
     timer = null;
+    since = null;
     if (!pending) return;
     const args = pending;
     pending = null;
@@ -19,7 +25,10 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: numb
   const d = ((...args: A) => {
     pending = args;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(run, ms);
+    const now = Date.now();
+    since ??= now;
+    const wait = maxWaitMs === undefined ? ms : Math.max(0, Math.min(ms, since + maxWaitMs - now));
+    timer = setTimeout(run, wait);
   }) as Debounced<A>;
   d.flush = () => {
     if (timer) clearTimeout(timer);
@@ -29,6 +38,7 @@ export function debounce<A extends unknown[]>(fn: (...args: A) => void, ms: numb
     if (timer) clearTimeout(timer);
     timer = null;
     pending = null;
+    since = null;
   };
   return d;
 }

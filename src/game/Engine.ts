@@ -413,7 +413,7 @@ export class Engine {
       this.time += dt;
       for (const u of this.updaters) u(dt, this.time);
       this.draw();
-      if (!this.transparent) sampleHudTone(this.renderer.domElement, this.vignette);
+      if (!this.transparent) sampleHudTone(this.renderer.domElement, this.vignette, this.renderer);
       this.tuneAuto(now);
       this.countFps(now);
     };

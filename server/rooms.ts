@@ -27,6 +27,9 @@ interface LiveRoom {
   alone: { userId: string; since: number; gone: number | null } | null;
 }
 
+/** A room changing without a pause is saved at least this often (the save waits for a pause otherwise). */
+const SAVE_MAX_WAIT_MS = 15_000;
+
 /** How long a player alone in a room can be away and still be counted as never having left. */
 const ALONE_GRACE_MS = 2 * 60_000;
 
@@ -50,6 +53,9 @@ export class RoomRegistry {
   private rooms = new Map<string, LiveRoom>();
   /** The one Lowerspace under every subspace (never loaded or unloaded: it holds nothing). */
   readonly lower: LowerspaceAuthority;
+  /** The room-cache epoch (server/roomEpoch.ts) the rooms hand to browsers; unset: they keep no copies. */
+  cacheEpoch: string | null = null;
+
   /** The New Year 2027 gift event's rules (its progress is in the database). */
   private readonly gifts: GiftEvent;
 
@@ -105,13 +111,15 @@ export class RoomRegistry {
     if (!stored) return null;
     const id = stored.id;
     // Saving reads the authority lazily: it runs only after the room exists.
-    const saveWorld = debounce(() => this.db.saveWorld(id, authority.state.subspace, authority.state.version), this.saveDebounceMs);
+    // A room that never stands still (a box pushed on and on, a crowd of rules) is still saved this often.
+    const saveWorld = debounce(() => this.db.saveWorld(id, authority.state.subspace, authority.state.version), this.saveDebounceMs, SAVE_MAX_WAIT_MS);
     const authority = new RoomAuthority({
       room: { id, handle: stored.handle, name: stored.name },
       subspace: { ...stored.subspace, id },
       version: stored.version,
       assets: this.assets,
       access: stored.accessRecord,
+      ...(this.cacheEpoch ? { cacheEpoch: this.cacheEpoch } : {}),
       hooks: {
         verifyPassword,
         hashPassword,

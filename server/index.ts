@@ -25,6 +25,7 @@ import { FsAssetRepository } from './fsAssets';
 import { startImageMigration } from './imageMigration';
 import { startMusicMigration } from './musicMigration';
 import { SitePresence } from './presence';
+import { roomCacheEpoch } from './roomEpoch';
 import { RoomRegistry } from './rooms';
 import { SAMPLE_MS, Sociology } from './sociology';
 import { wsLink } from './wsLink';
@@ -57,6 +58,9 @@ const DAY_MS = 24 * 3600_000;
 const assets = new FsAssetRepository(path.join(SERVER.dataDir, 'assets'));
 const db = new AppDatabase(path.join(SERVER.dataDir, 'anti-void.db'), SERVER.admins);
 const rooms = new RoomRegistry(db, assets, SERVER.saveDebounceMs, SERVER.idleUnloadMs, SERVER.lowerWalkMs);
+// Browsers keep the rooms they were in and get only what changed since (src/network/roomCache.ts).
+const cacheEpoch = roomCacheEpoch(db);
+rooms.cacheEpoch = cacheEpoch.epoch;
 // «На сайте» and «Социология»: who has the site on screen, and the daily totals kept forever.
 const sociology = new Sociology(db, { playingIds: () => rooms.whereIsEveryone().keys(), hereIds: (now) => presence.here(now) });
 const presence = new SitePresence(db, (userId, ms, at) => sociology.addSite(userId, ms, at));
@@ -311,6 +315,7 @@ const shutdown = () => {
   rooms.endAllStays();
   sociologyStep('roll', () => sociology.roll());
   rooms.flushAll();
+  cacheEpoch.markClean();
   db.close();
   process.exit(0);
 };
