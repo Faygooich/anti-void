@@ -8,6 +8,39 @@ export type ImageCheck =
 
 const ACCEPTED = /^image\/(png|webp|jpeg|gif|svg\+xml)$/;
 
+/**
+ * A picture with a side above `limit` is shrunk (proportionally) so its longer side is `limit`.
+ * Anything else (small enough, a GIF that a canvas would flatten, unreadable) comes back as is.
+ */
+export async function shrinkToLimit(file: File, limit: number): Promise<File> {
+  if (file.type === 'image/gif' || file.type === 'image/svg+xml' || file.size > MAX_IMAGE_BYTES) return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const longest = Math.max(bitmap.width, bitmap.height);
+    if (longest <= limit) {
+      bitmap.close();
+      return file;
+    }
+    const k = limit / longest;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * k));
+    canvas.height = Math.max(1, Math.round(bitmap.height * k));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, '') + '.png', { type: 'image/png' });
+  } catch {
+    return file;
+  }
+}
+
 /** Decodes the file and checks it can be used at all (type, bytes, pixel dimensions). */
 export async function inspectImage(file: File): Promise<{ ok: true; width: number; height: number } | { ok: false; reason: 'unreadable' | 'tooBig' | 'tooLarge' }> {
   if (file.size > MAX_IMAGE_BYTES) return { ok: false, reason: 'tooBig' };

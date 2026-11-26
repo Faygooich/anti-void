@@ -12,7 +12,7 @@ import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
-import { checkSheet, inspectImage } from '../imageValidation';
+import { checkSheet, inspectImage, shrinkToLimit } from '../imageValidation';
 import { cropPartImage, pictureTurn, turnPartImage, type ImageOpResult } from './imageOps';
 import { useAssetUrl } from '../useAssetUrl';
 
@@ -109,7 +109,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     if (file) await uploadFile(file);
   };
 
-  const uploadFile = async (file: File) => {
+  const uploadFile = async (picked: File) => {
     setBusy(true);
     try {
       const info = await inspectImage(file);
@@ -121,6 +121,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       setBusy(false);
     }
   };
+      // Bigger than the editor's limit: shrunk to it by the longer side instead of refused.
+      const file = await shrinkToLimit(picked, PART_PIXEL_LIMITS.max);
 
   /** Frames side by side or top to bottom: the current image is re-split at once if it fits. */
   const setVertical = async (vertical: boolean) => {
