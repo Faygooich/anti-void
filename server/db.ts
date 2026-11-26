@@ -750,7 +750,8 @@ export class AppDatabase {
       const renamed = new Map(done.map((d) => [d.from, d.to]));
       for (const r of this.db.prepare('SELECT id, data FROM subspaces').all() as { id: string; data: string }[]) {
         const data: unknown = JSON.parse(r.data);
-        if (retargetPortals(data, renamed)) this.stmt('UPDATE subspaces SET data = ? WHERE id = ?').run(JSON.stringify(data), r.id);
+        // A new version too: a copy of the room kept in a browser (src/network/roomCache.ts) is out of date now.
+        if (retargetPortals(data, renamed)) this.stmt('UPDATE subspaces SET data = ?, version = version + 1 WHERE id = ?').run(JSON.stringify(data), r.id);
       }
     });
     return done;
@@ -2551,12 +2552,15 @@ export class AppDatabase {
 
   /** The other half of assetTextCells: names come from sqlite_master, never from outside. */
   setTextCell(table: string, column: string, rowid: number, text: string): void {
-    this.db.prepare(`UPDATE "${table}" SET "${column}" = ? WHERE rowid = ?`).run(text, rowid);
+    // A room's data changed under its version: a new one, so a copy kept in a browser is not taken for it.
+    const bump = table === 'subspaces' && column === 'data' ? ', version = version + 1' : '';
+    this.db.prepare(`UPDATE "${table}" SET "${column}" = ?${bump} WHERE rowid = ?`).run(text, rowid);
   }
 
   /** Replaces a room's stored JSON and nothing else: for the migrations, the room is not edited by anybody. */
   setSubspaceJson(id: string, data: string): void {
-    this.stmt('UPDATE subspaces SET data = ? WHERE id = ?').run(data, id);
+    // A new version: a copy of the room kept in a browser (src/network/roomCache.ts) is out of date now.
+    this.stmt('UPDATE subspaces SET data = ?, version = version + 1 WHERE id = ?').run(data, id);
   }
 
   // ── the New Year 2027 gift event (server/ny2027.ts has the rules) ──

@@ -6,6 +6,7 @@ import { LIMITS } from '../src/model/schemas';
 import { createEmptySubspace } from '../src/model/subspace';
 import { RateLimits, type RateKind } from '../src/network/authority/rateLimit';
 import type { Link } from '../src/network/link';
+import { decodeMove } from '../src/network/moveCodec';
 import { parseClientMessage, type Announcement, type ClientMessage, type CubeletSnap, type PlayerSnapshot, type ServerMessage } from '../src/network/protocol';
 import type { CharacterData } from '../src/types/character';
 import type { PlayerInfo, PlayerState } from '../src/types/player';
@@ -147,7 +148,13 @@ export class LowerspaceAuthority {
     this.sweepTimer ??= setInterval(() => this.sweep(), NET.idleSweepMs);
     link.onMessage = (data) => {
       session.lastSeen = this.now();
-      if (typeof data !== 'string' || data.length > NET.maxMessageBytes) return this.strike(session);
+      // A move comes as bytes (src/network/moveCodec.ts); nothing else binary is wanted down here.
+      if (typeof data !== 'string') {
+        const move = decodeMove(data);
+        if (!move || move.playerId !== undefined) return this.strike(session);
+        return this.handle(session, { type: 'PLAYER_MOVE', s: move.s });
+      }
+      if (data.length > NET.maxMessageBytes) return this.strike(session);
       const msg = parseClientMessage(data);
       if (!msg) return this.strike(session);
       this.handle(session, msg);

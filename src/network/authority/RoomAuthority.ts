@@ -36,7 +36,8 @@ import { byId, canNest, childrenOf, shownIn } from '../../model/tree';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
 import type { Link } from '../link';
-import { decodeChunk, LOG_BATCH, opMessage, parseClientMessage, type PlayerTrigger, type PromptView, type AdminDestination, type AdminRequest, type Announcement, type BoardRow, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeChunk, LOG_BATCH, objectPatch, opMessage, parseClientMessage, type RoomCacheKey, type PlayerTrigger, type PromptView, type AdminDestination, type AdminRequest, type Announcement, type BoardRow, type ClientMessage, type ErrorCode, type ServerMessage } from '../protocol';
+import { decodeMove, encodeMove, isMovePacket } from '../moveCodec';
 import { addMember, admit, isMuted, mayStay, normalizeAccess, removeMember, roleOf, toSettings, type AccessRecord } from './access';
 import { RateLimits, type RateKind } from './rateLimit';
 
@@ -230,7 +231,17 @@ export interface AuthorityOptions {
   access: AccessRecord;
   hooks: AuthorityHooks;
   now?: () => number;
+  /**
+   * The server's room-cache epoch (server/roomEpoch.ts): clients may keep this room and offer the
+   * copy back on their next HELLO. Absent (P2P, the photo room): nothing is offered or kept.
+   */
+  cacheEpoch?: string;
 }
+
+/** The latest op messages a returning client may catch up with instead of the whole room. */
+const RECENT_OPS = 400;
+/** …and at most this many characters of them, so a room of big edits does not hold megabytes. */
+const RECENT_OPS_CHARS = 2_000_000;
 
 interface Session {
   link: Link;
@@ -352,7 +363,18 @@ export class RoomAuthority {
   /** When each account lately gave this room a wrong password (authority clock), by member id. */
   private readonly wrongPasswords = new Map<string, number[]>();
 
+  /** Room-cache epoch (see AuthorityOptions.cacheEpoch). */
+  private readonly cacheEpoch: string | null;
+  /** The op messages after version `recentFrom`, oldest first, exactly as they were broadcast. */
+  private recent: { version: number; text: string }[] = [];
+  private recentChars = 0;
+  private recentFrom: number;
+  /** Pushed boxes moved and the NPC floor has not heard yet (it is drawn again once they all stop). */
+  private pushedSinceNav = false;
+
   constructor(opts: AuthorityOptions) {
+    this.cacheEpoch = opts.cacheEpoch ?? null;
+    this.recentFrom = opts.version ?? 0;
     this.room = { ...opts.room };
     this.access = normalizeAccess(structuredClone(opts.access));
     this.hooks = opts.hooks;
@@ -447,6 +469,10 @@ export class RoomAuthority {
         const msg = parseClientMessage(data);
         if (!msg) return this.strike(session);
         this.handle(session, msg);
+      } else if (isMovePacket(data)) {
+        const move = decodeMove(data);
+        if (!move || move.playerId !== undefined) return this.strike(session);
+        this.handle(session, { type: 'PLAYER_MOVE', s: move.s });
       } else {
         this.detach(this.handleChunk(session, data), 'asset upload');
       }
@@ -522,13 +548,20 @@ export class RoomAuthority {
   }
 
   /** Commits an op from the authority's own side. */
-  commit(op: WorldOp): void {
+  commit(op: WorldOp, pushed = false): void {
+    const before = op.op === 'objectUpdate' ? this.state.getObject(op.object.id) : undefined;
     const v = this.state.commit(op);
     if (v === null) return;
     if (op.op === 'musicSet') this.endedVotes = null;
     // Furniture made, moved or taken away: the floor NPCs walk on is drawn again (an NPC's own step is not furniture).
-    if (op.op === 'roomUpdate' || op.op === 'objectDelete' || ((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind === 'spatial')) this.nav = null;
-    this.broadcast(opMessage(op, v));
+    // A box being pushed tells it once it stops (see physics), not ten times a second while it slides.
+    if (pushed) this.pushedSinceNav = true;
+    else if (op.op === 'roomUpdate' || op.op === 'objectDelete' || ((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind === 'spatial')) this.nav = null;
+    // A change to a few fields of a big object goes out as just those fields.
+    const msg = (before && op.op === 'objectUpdate' && objectPatch(before, op.object, v)) || opMessage(op, v);
+    const text = JSON.stringify(msg);
+    for (const s of this.players.values()) s.link.send(text);
+    this.remember(v, text);
     // A leaderboard made, changed or taken away: counted again.
     if (((op.op === 'objectCreate' || op.op === 'objectUpdate') && op.object.kind !== 'group' && op.object.board) || (op.op === 'objectDelete' && this.boards[op.id])) this.scheduleBoards();
     this.hooks.onWorldChanged?.(this.state.subspace, v);
@@ -565,6 +598,31 @@ export class RoomAuthority {
     }
   }
 
+  /** Keeps an op message for clients coming back with a copy a few versions old. */
+  private remember(version: number, text: string): void {
+    if (!this.cacheEpoch) return;
+    this.recent.push({ version, text });
+    this.recentChars += text.length;
+    while (this.recent.length > RECENT_OPS || (this.recentChars > RECENT_OPS_CHARS && this.recent.length > 1)) {
+      const old = this.recent.shift()!;
+      this.recentChars -= old.text.length;
+      this.recentFrom = old.version;
+    }
+  }
+
+  /**
+   * The op messages that bring a client's cached copy (HELLO `cache`) up to now, or null when the
+   * copy can't be used (another epoch, another room, too old, or newer than anything here).
+   */
+  private catchUp(cache: RoomCacheKey | undefined): string[] | null {
+    if (!cache || !this.cacheEpoch || cache.epoch !== this.cacheEpoch || cache.id !== this.room.id) return null;
+    const now = this.state.version;
+    if (cache.version > now || cache.version < this.recentFrom) return null;
+    const out = this.recent.filter((r) => r.version > cache.version).map((r) => r.text);
+    // Every version in between must be there.
+    return out.length === now - cache.version ? out : null;
+  }
+
   private send(session: Session, msg: ServerMessage): void {
     session.link.send(JSON.stringify(msg));
   }
@@ -576,8 +634,12 @@ export class RoomAuthority {
 
   /** News about one player: while they are invisible, only staff hear it. */
   private broadcastAbout(subject: Session, msg: ServerMessage): void {
-    const text = JSON.stringify(msg);
-    for (const s of this.players.values()) if (s !== subject && (!subject.hidden || this.seesHidden(s))) s.link.send(text);
+    this.relayAbout(subject, JSON.stringify(msg));
+  }
+
+  /** broadcastAbout for a message already encoded (a binary move). */
+  private relayAbout(subject: Session, data: string | ArrayBuffer): void {
+    for (const s of this.players.values()) if (s !== subject && (!subject.hidden || this.seesHidden(s))) s.link.send(data);
   }
 
   /** Staff see an invisible admin (with a mark); everyone else doesn't know they are there. */
@@ -637,7 +699,7 @@ export class RoomAuthority {
         // Only Lowerspace reaches past the void round a room.
         if (Math.abs(s.position.x) >= LIMITS.voidCoord || Math.abs(s.position.z) >= LIMITS.voidCoord) return;
         session.state = s;
-        this.broadcastAbout(session, { type: 'PLAYER_MOVE', playerId: info.id, s });
+        this.relayAbout(session, encodeMove(s, info.id));
         break;
       }
       case 'CHARACTER_DATA':
@@ -853,7 +915,7 @@ export class RoomAuthority {
     // An invisible visit leaves no trace in the room's visitors either.
     if (!session.hidden) this.hooks.onMemberSeen?.({ id: info.id, username: info.username || info.name });
 
-    this.sendRoomState(session);
+    this.sendRoomState(session, msg.cache);
     if (canManage(info.role)) this.sendSettings(session);
     if (this.heldItems.size) this.sendItems();
     if (!session.hidden) this.hooks.playerVars?.seen?.(info.id, info.name);
@@ -928,21 +990,25 @@ export class RoomAuthority {
     this.collect(session, subspaceAssetIds(subspace));
   }
 
-  private sendRoomState(session: Session): void {
+  private sendRoomState(session: Session, cache?: RoomCacheKey): void {
     if (!session.info) return;
     const players = [...this.players.values()]
       .filter((s) => s !== session && s.info && s.character && (!s.hidden || this.seesHidden(session)))
       .map((s) => ({ info: s.info!, character: s.character!, state: s.state }));
+    // The client still has this room: the version of its copy, then what changed since (often nothing).
+    const ops = this.catchUp(cache);
     this.send(session, {
       type: 'ROOM_STATE',
       room: this.room,
       selfId: session.info.id,
-      version: this.state.version,
-      subspace: this.state.subspace as SubspaceData,
+      version: ops ? cache!.version : this.state.version,
+      ...(ops ? {} : { subspace: this.state.subspace as SubspaceData }),
       players,
       role: session.info.role,
       now: this.now(),
+      ...(this.cacheEpoch ? { epoch: this.cacheEpoch } : {}),
     });
+    for (const text of ops ?? []) session.link.send(text);
   }
 
   private sendSettings(session: Session): void {
@@ -1640,7 +1706,12 @@ export class RoomAuthority {
       this.pushes.set(o.id, v);
       const moved = { ...o, position: { ...o.position, x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 } };
       delete moved.glide;
-      this.commit({ op: 'objectUpdate', object: moved });
+      this.commit({ op: 'objectUpdate', object: moved }, true);
+    }
+    // Everything pushed has come to rest: now the NPC floor is drawn again, once.
+    if (this.pushedSinceNav && ![...this.pushes.keys()].some((id) => this.state.getObject(id))) {
+      this.pushedSinceNav = false;
+      this.nav = null;
     }
   }
 

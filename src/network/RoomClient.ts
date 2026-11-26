@@ -18,7 +18,11 @@ import { Emitter, Store } from '../utils/emitter';
 import { AssetReceiver, sendAsset, type AssetRepository } from './assetTransfer';
 import { EditHistory } from './EditHistory';
 import type { Link } from './link';
-import { decodeChunk, messageOp, parseServerMessage, type AdminDestination, type AdminResult, type Announcement, type BoardRow, type ClientMessage, type CubeletSnap, type ErrorCode, type PlayerSnapshot, type PlayerTrigger, type PromptView, type ServerMessage } from './protocol';
+import { objectSchema } from '../model/schemas';
+import { debounce } from '../utils/timing';
+import { decodeMove, encodeMove, isMovePacket } from './moveCodec';
+import type { CachedRoom, RoomCache } from './roomCache';
+import { applyObjectPatch, decodeChunk, messageOp, parseServerMessage, parseTrustedServerMessage, type AdminDestination, type AdminResult, type Announcement, type BoardRow, type ClientMessage, type CubeletSnap, type ErrorCode, type PlayerSnapshot, type PlayerTrigger, type PromptView, type ServerMessage } from './protocol';
 
 export interface RoomClientEvents extends Record<string, unknown> {
   ready: { room: RoomInfo; role: PlayerRole; players: PlayerSnapshot[] };
@@ -93,6 +97,20 @@ export interface Hello {
 /** The admin stays invisible from room to room (a Blinkie builds a new client), until /hide again. */
 let carryHidden = false;
 
+/** How a RoomClient talks to its authority beyond the link itself. */
+export interface RoomClientOptions {
+  /** Our own server: its messages are not checked against the schemas again (see parseTrustedServerMessage). */
+  trusted?: boolean;
+  /** Where this room's copy is kept between visits, and the copy to offer now (server only). */
+  cache?: { store: RoomCache; offered: CachedRoom | null };
+}
+
+/** After the last op this long the room's copy is kept again; at the latest this long after the first. */
+const CACHE_SAVE_MS = 4000;
+const CACHE_SAVE_MAX_MS = 20_000;
+/** Fields of an OBJECT_PATCH that never bring a new picture or sound (a push, a step of a walk). */
+const PATCH_NO_ASSETS = /^(position|path|glide|rotation|npc\.live)$/;
+
 export class RoomClient {
   readonly events = new Emitter<RoomClientEvents>();
   readonly state: SharedSubspaceState;
@@ -148,14 +166,25 @@ export class RoomClient {
   private closedByUs = false;
   /** When the pending RESYNC was sent (null: none pending) — one snapshot request at a time. */
   private resyncSentAt: number | null = null;
+  private readonly trusted: boolean;
+  private readonly cache: RoomClientOptions['cache'] | null;
+  /** The server's room-cache epoch, once ROOM_STATE said it (null: keep no copy). */
+  private epoch: string | null = null;
+  private readonly saveCopy = debounce(() => this.keepCopy(), CACHE_SAVE_MS, CACHE_SAVE_MAX_MS);
 
   constructor(
     private readonly link: Link,
     private readonly assets: AssetRepository,
     private readonly hello: Hello,
     placeholder: SubspaceData,
+    options: RoomClientOptions = {},
   ) {
+    this.trusted = !!options.trusted;
+    this.cache = options.cache ?? null;
     this.state = new SharedSubspaceState(placeholder, 0);
+    this.state.events.on('op', () => {
+      if (this.epoch) this.saveCopy();
+    });
     this.history = new EditHistory(this.state, {
       createObject: (object) => this.send({ type: 'OBJECT_CREATE', object }),
       updateObject: (object) => this.send({ type: 'OBJECT_UPDATE', object }),
@@ -167,14 +196,19 @@ export class RoomClient {
     });
     link.onMessage = (data) => {
       if (typeof data === 'string') {
-        const msg = parseServerMessage(data);
+        const msg = this.trusted ? parseTrustedServerMessage(data) : parseServerMessage(data);
         if (msg) this.handle(msg);
+      } else if (isMovePacket(data)) {
+        const move = decodeMove(data);
+        if (move?.playerId) this.events.emit('playerMove', { playerId: move.playerId, state: move.s });
       } else {
         void this.handleChunk(data);
       }
     };
     link.onClose = () => {
       if (this.pingTimer) clearInterval(this.pingTimer);
+      // What we have of the room now is the copy a reconnect offers back.
+      this.saveCopy.flush();
       if (!this.closedByUs) this.events.emit('closed', undefined);
     };
   }
@@ -188,8 +222,17 @@ export class RoomClient {
     return Date.now() + this.clockOffset;
   }
 
+  /** Keeps the room as it is now, under the server's epoch, for the next visit. */
+  private keepCopy(): void {
+    const room = this.room.get();
+    if (!this.cache || !this.epoch || !room.id) return;
+    this.cache.store.save({ epoch: this.epoch, id: room.id, handle: room.handle, version: this.state.version, subspace: this.state.subspace as SubspaceData });
+  }
+
   join(): void {
-    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello, ...(carryHidden ? { hidden: true } : {}) });
+    const offered = this.cache?.offered;
+    const cache = offered ? { cache: { epoch: offered.epoch, id: offered.id, version: offered.version } } : {};
+    this.send({ type: 'HELLO', proto: PROTOCOL_VERSION, ...this.hello, ...(carryHidden ? { hidden: true } : {}), ...cache });
     this.pingTimer ??= setInterval(() => this.send({ type: 'PING', t: performance.now(), ...(this.lastRtt !== null ? { rtt: Math.round(this.lastRtt) } : {}) }), NET.pingIntervalMs);
     this.send({ type: 'PING', t: performance.now() });
   }
@@ -199,6 +242,7 @@ export class RoomClient {
   }
 
   close(): void {
+    this.saveCopy.flush();
     this.closedByUs = true;
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.link.close();
@@ -246,7 +290,7 @@ export class RoomClient {
   }
 
   sendMove(s: PlayerState): void {
-    this.send({ type: 'PLAYER_MOVE', s });
+    this.link.send(encodeMove(s));
   }
 
   updateCharacter(character: CharacterData): void {
@@ -410,7 +454,23 @@ export class RoomClient {
     RoomClient.onClock?.(this.clockOffset);
   }
 
+  /** An OBJECT_PATCH onto our copy of the object, as the objectUpdate it stands for. */
+  private applyPatch(msg: Extract<ServerMessage, { type: 'OBJECT_PATCH' }>): void {
+    if (msg.version <= this.state.version) return; // already in the snapshot
+    const was = this.state.getObject(msg.id);
+    if (!was) return this.requestResync();
+    let object = applyObjectPatch(was, msg.set, msg.unset);
+    if (!this.trusted) {
+      const r = objectSchema.safeParse(object);
+      if (!r.success) return this.requestResync();
+      object = r.data;
+    }
+    if (!this.state.applyRemote({ op: 'objectUpdate', object }, msg.version)) return this.requestResync();
+    if (Object.keys(msg.set).some((k) => !PATCH_NO_ASSETS.test(k))) void this.fetchAssets(objectAssetIds(object));
+  }
+
   private handle(msg: ServerMessage): void {
+    if (msg.type === 'OBJECT_PATCH') return this.applyPatch(msg);
     const op = messageOp(msg);
     if (op) {
       if (!this.state.applyRemote(op.op, op.version)) this.requestResync();
@@ -428,8 +488,21 @@ export class RoomClient {
         this.role.set(msg.role);
         if (this.bestRtt === Infinity) this.clockOffset = msg.now - Date.now();
         this.initialPlayers = msg.players;
-        this.state.reset(msg.subspace, msg.version);
-        const ids = subspaceAssetIds(msg.subspace);
+        // No room in it: the copy we offered was still good (its ops follow).
+        const offered = this.cache?.offered;
+        const subspace = msg.subspace ?? (offered && offered.id === msg.room.id && offered.version === msg.version ? offered.subspace : null);
+        if (!subspace) {
+          if (offered) this.cache?.store.forget(offered.id);
+          this.requestResync();
+          break;
+        }
+        // A whole room although we offered one: that copy is out of date for good.
+        if (msg.subspace && offered) this.cache?.store.forget(offered.id);
+        if (this.cache) this.cache.offered = null;
+        this.epoch = msg.epoch ?? null;
+        this.state.reset(msg.subspace ? subspace : { ...subspace }, msg.version);
+        if (msg.subspace) this.keepCopy();
+        const ids = subspaceAssetIds(subspace);
         for (const p of msg.players) ids.push(...characterAssetIds(p.character));
         void this.fetchAssets(ids);
         this.events.emit('ready', { room: msg.room, role: msg.role, players: msg.players });

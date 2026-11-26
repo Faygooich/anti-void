@@ -6,7 +6,7 @@ import { Store } from '../utils/emitter';
 import type { AssetRepository } from './assetTransfer';
 import type { Link } from './link';
 import type { ErrorCode } from './protocol';
-import { RoomClient, type Hello } from './RoomClient';
+import { RoomClient, type Hello, type RoomClientOptions } from './RoomClient';
 import type { JoinErrorCode, SignalingStatus } from './signaling/SignalingProvider';
 
 export type SessionKind = 'p2p' | 'server';
@@ -67,8 +67,8 @@ function whenReady(client: RoomClient): Promise<void> {
 }
 
 /** Says HELLO over an open link and resolves once the room's snapshot arrived. */
-export async function joinOverLink(link: Link, assets: AssetRepository, hello: Hello, kind: SessionKind, serverUrl: string | null): Promise<NetworkSession> {
-  const client = new RoomClient(link, assets, hello, emptyPlaceholder());
+export async function joinOverLink(link: Link, assets: AssetRepository, hello: Hello, kind: SessionKind, serverUrl: string | null, options: RoomClientOptions = {}): Promise<NetworkSession> {
+  const client = new RoomClient(link, assets, hello, emptyPlaceholder(), options);
   const ready = whenReady(client);
   client.join();
   try {

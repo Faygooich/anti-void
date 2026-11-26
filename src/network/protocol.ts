@@ -109,6 +109,13 @@ export interface Announcement {
   all: boolean;
 }
 
+/** A room copy kept in the client: whose epoch, which room, at which version. */
+export interface RoomCacheKey {
+  epoch: string;
+  id: string;
+  version: number;
+}
+
 /** Client → authority. */
 export type ClientMessage =
   | {
@@ -123,6 +130,11 @@ export type ClientMessage =
       character: CharacterData;
       /** The admin comes in already invisible (it stays on through a Blinkie); ignored for others. */
       hidden?: boolean;
+      /**
+       * The copy of this room the client keeps from an earlier visit (see ROOM_STATE `epoch`): when it
+       * is still current, or a few ops behind, the room is not sent again.
+       */
+      cache?: RoomCacheKey;
     }
   | { type: 'PLAYER_MOVE'; s: PlayerState }
   /** The admin's chat commands that need the authority (admins only). */
@@ -194,11 +206,17 @@ export type ServerMessage =
       room: RoomInfo;
       selfId: string;
       version: number;
-      subspace: SubspaceData;
+      /**
+       * Absent when the client's cached copy (HELLO `cache`) was good: `version` is then that copy's,
+       * and the ops after it follow as usual.
+       */
+      subspace?: SubspaceData;
       players: PlayerSnapshot[];
       role: PlayerRole;
       /** Authority clock (ms since epoch) — music playback is expressed on it. */
       now: number;
+      /** The server's room-cache epoch: a copy may be kept and offered back under it (absent: don't keep one). */
+      epoch?: string;
     }
   | { type: 'ROOM_INFO'; room: RoomInfo }
   | { type: 'SETTINGS'; settings: RoomSettings }
@@ -215,6 +233,11 @@ export type ServerMessage =
   | { type: 'CHARACTER_DATA'; playerId: string; character: CharacterData }
   | { type: 'OBJECT_CREATE'; version: number; object: SubspaceObject }
   | { type: 'OBJECT_UPDATE'; version: number; object: SubspaceObject }
+  /**
+   * An objectUpdate as only the top-level fields that changed (`unset`: the ones taken away): a
+   * pushed box or an NPC's new walk without its whole rules and brain each time.
+   */
+  | { type: 'OBJECT_PATCH'; version: number; id: string; set: Record<string, unknown>; unset?: string[] }
   | { type: 'OBJECT_DELETE'; version: number; id: string }
   | { type: 'OBJECT_MOVE'; version: number; id: string; index: number }
   | { type: 'VARS_UPDATE'; version: number; name: string; value: VarValue }
@@ -418,6 +441,7 @@ export const clientMessageSchema: z.ZodType<ClientMessage> = z.discriminatedUnio
     password: z.string().max(128).nullable(),
     character: characterSchema,
     hidden: z.boolean().optional(),
+    cache: z.object({ epoch: z.string().min(1).max(40), id: pid, version }).optional(),
   }),
   z.object({ type: z.literal('ADMIN'), cmd: adminRequestSchema }),
   z.object({ type: z.literal('CERETEEL_CATCH'), id: pid }),
@@ -507,10 +531,11 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
     room: roomInfo,
     selfId: pid,
     version,
-    subspace: subspaceSchema,
+    subspace: subspaceSchema.optional(),
     players: z.array(snapshot).max(64),
     role,
     now: z.number(),
+    epoch: z.string().min(1).max(40).optional(),
   }),
   z.object({ type: z.literal('ROOM_INFO'), room: roomInfo }),
   z.object({ type: z.literal('SETTINGS'), settings: roomSettingsSchema }),
@@ -530,6 +555,8 @@ export const serverMessageSchema: z.ZodType<ServerMessage> = z.discriminatedUnio
   z.object({ type: z.literal('CHARACTER_DATA'), playerId: pid, character: characterSchema }),
   z.object({ type: z.literal('OBJECT_CREATE'), version, object: objectSchema }),
   z.object({ type: z.literal('OBJECT_UPDATE'), version, object: objectSchema }),
+  // The fields are checked once put together with the object they change (objectSchema, by the client).
+  z.object({ type: z.literal('OBJECT_PATCH'), version, id: pid, set: z.record(z.string(), z.unknown()), unset: z.array(z.string().max(40)).max(64).optional() }),
   z.object({ type: z.literal('OBJECT_DELETE'), version, id: pid }),
   z.object({ type: z.literal('OBJECT_MOVE'), version, id: pid, index: objectIndex }),
   z.object({ type: z.literal('VARS_UPDATE'), version, name: z.string().min(1).max(40), value: varValueSchema }),
@@ -633,6 +660,26 @@ export function parseServerMessage(text: string): ServerMessage | null {
   return r.success ? r.data : null;
 }
 
+/**
+ * Our own server's message, taken as it is: the server only ever sends what it validated or made
+ * itself, so checking it again in every tab only costs frame time (a whole room on entry, every
+ * op). A P2P host is another player's browser: its messages still go through parseServerMessage.
+ */
+export function parseTrustedServerMessage(text: string): ServerMessage | null {
+  const v = parseJson(text) as { type?: unknown } | null;
+  if (!v || typeof v !== 'object' || typeof v.type !== 'string') return null;
+  // Only the big and frequent ones skip the check; the rest (characters from the database among
+  // them, which may predate a field's default) still go through the schema.
+  if (TRUSTED_FAST.has(v.type)) return v as ServerMessage;
+  const r = serverMessageSchema.safeParse(v);
+  return r.success ? r.data : null;
+}
+
+const TRUSTED_FAST = new Set<string>([
+  'ROOM_STATE', 'OBJECT_CREATE', 'OBJECT_UPDATE', 'OBJECT_PATCH', 'OBJECT_DELETE', 'OBJECT_MOVE',
+  'VARS_UPDATE', 'VARS_DELETE', 'PLAYER_MOVE', 'PLAYERS_PING', 'PONG', 'PLAYER_VARS', 'LOGIC_LOG', 'LOGIC_WAITS', 'BOARDS', 'FX',
+] satisfies ServerMessage['type'][]);
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -652,6 +699,69 @@ export function decodeChunk(buf: ArrayBuffer): { header: ChunkHeader; payload: U
   const r = chunkHeaderSchema.safeParse(parseJson(decoder.decode(new Uint8Array(buf, 4, len))));
   if (!r.success) return null;
   return { header: r.data, payload: new Uint8Array(buf, 4 + len) };
+}
+
+/** Fields an OBJECT_PATCH goes one level into (`npc.live` without the whole brain); never a map of user names. */
+const PATCH_NESTED = new Set(['npc']);
+
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * objectUpdate `after` (replacing `before`) as an OBJECT_PATCH: the fields that are not the very same
+ * value any more. Changes are made by copying (`{ ...o, position }`), so an untouched field is the
+ * same reference and comparing references is enough. Null when a patch is not worth it (most of
+ * the object changed: an edit from the editor) — then the whole object goes.
+ */
+export function objectPatch(before: SubspaceObject, after: SubspaceObject, version: number): ServerMessage | null {
+  if (before.id !== after.id || before.kind !== after.kind) return null;
+  const b = before as unknown as Record<string, unknown>;
+  const a = after as unknown as Record<string, unknown>;
+  const set: Record<string, unknown> = {};
+  const unset: string[] = [];
+  let changed = 0;
+  const keys = Object.keys(a);
+  for (const k of new Set([...Object.keys(b), ...keys])) {
+    if (!(k in a)) {
+      unset.push(k);
+      changed++;
+    } else if (b[k] !== a[k]) {
+      changed++;
+      const was = b[k];
+      const now = a[k];
+      if (PATCH_NESTED.has(k) && isPlain(was) && isPlain(now)) {
+        for (const sub of new Set([...Object.keys(was), ...Object.keys(now)])) {
+          if (!(sub in now)) unset.push(`${k}.${sub}`);
+          else if (was[sub] !== now[sub]) set[`${k}.${sub}`] = now[sub];
+        }
+      } else set[k] = now;
+    }
+  }
+  if (changed * 2 > keys.length) return null;
+  return { type: 'OBJECT_PATCH', version, id: after.id, set, ...(unset.length ? { unset } : {}) };
+}
+
+/** The object an OBJECT_PATCH makes of `object` (copied, never changed in place). */
+export function applyObjectPatch(object: SubspaceObject, set: Record<string, unknown>, unset: readonly string[] = []): SubspaceObject {
+  const out = { ...(object as unknown as Record<string, unknown>) };
+  const copied = new Set<string>();
+  const inner = (k: string): Record<string, unknown> => {
+    if (!copied.has(k)) {
+      out[k] = { ...(isPlain(out[k]) ? out[k] : {}) };
+      copied.add(k);
+    }
+    return out[k] as Record<string, unknown>;
+  };
+  for (const [path, value] of Object.entries(set)) {
+    const [k, sub] = path.split('.', 2) as [string, string | undefined];
+    if (sub !== undefined && PATCH_NESTED.has(k)) inner(k)[sub] = value;
+    else out[path] = value;
+  }
+  for (const path of unset) {
+    const [k, sub] = path.split('.', 2) as [string, string | undefined];
+    if (sub !== undefined && PATCH_NESTED.has(k)) delete inner(k)[sub];
+    else delete out[path];
+  }
+  return out as unknown as SubspaceObject;
 }
 
 /** Versioned world op → the message that announces it. */
