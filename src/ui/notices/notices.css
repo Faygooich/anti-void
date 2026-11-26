@@ -90,6 +90,8 @@ a.notice-url {
   display: flex;
   flex-direction: column;
   max-height: min(60vh, 420px);
+  /* The bar's room is kept on both sides, so the rows stay centred whether or not the bar shows. */
+  scrollbar-gutter: stable both-edges;
 }
 .notice-row {
   display: flex;
