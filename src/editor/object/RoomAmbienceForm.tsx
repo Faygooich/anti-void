@@ -55,6 +55,7 @@ function LightEditor(props: { light: AmbienceLight; onChange(light: AmbienceLigh
 
 /** Both boxes empty is the room as it always was: the field is left out, not kept as two falses. */
 function withShadeBan(a: RoomAmbience, ban: RoomShadeBan): RoomAmbience {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- taken out, the rest is kept
   const { shadeBan: _old, ...rest } = a;
   return ban.corners || ban.ssao ? { ...rest, shadeBan: ban } : rest;
 }

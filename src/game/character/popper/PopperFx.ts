@@ -47,7 +47,7 @@ const textures = new Map<string, THREE.Texture>();
 /** A picture drawn at `scale`× its own size onto a canvas (an SVG loads as small as its viewBox). */
 export function popperTexture(name: Parameters<typeof popperArtUrl>[0], scale = 4, wrap = false): THREE.Texture {
   const key = `${name}:${scale}`;
-  let tex = textures.get(key);
+  const tex = textures.get(key);
   if (tex) return tex;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 4;
