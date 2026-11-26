@@ -118,7 +118,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('.guide-bubble'), { timeout: 20000 });
   // The moment the dark stops catching clicks, before he has landed: the buttons still do nothing.
   await page.waitForFunction(() => !document.querySelector('.tut-scene[data-blocking]'), { timeout: 10000 });
-  for (const q of ['.home .stack > .btn-primary', '.home .stack > .btn:not(.btn-primary)', '.home .matia-chip']) {
+  for (const q of ['.home .stack .btn-primary', '.home .stack > .btn:not(.btn-primary)', '.home .matia-chip']) {
     const r = await app((s) => document.querySelector(s)?.getBoundingClientRect().toJSON(), q);
     if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
   }

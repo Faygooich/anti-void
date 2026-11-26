@@ -39,6 +39,8 @@ const browser = await puppeteer.launch({
 log('firefox up, pid', browser.process()?.pid);
 const errors = [];
 const page = await browser.newPage();
+// A cold dev server can take longer than the default 30 s to serve the first load.
+page.setDefaultNavigationTimeout(180000);
 page.on('pageerror', (e) => errors.push(e.message));
 await page.setViewport(PHONE ? { width: Number(process.env.VW ?? 844), height: Number(process.env.VH ?? 390), deviceScaleFactor: 2 } : { width: Number(process.env.VW ?? 1280), height: Number(process.env.VH ?? 800), deviceScaleFactor: 1 });
 const app = (fn, ...a) => page.evaluate(fn, ...a);
@@ -188,11 +190,11 @@ try {
   await listen();
   await app(() => [...document.querySelectorAll('.tut-invite button')].find((b) => b.textContent.trim() === 'Да')?.click());
   check(await hurryTo('...но меня и одного', 120000), 'through the intro and 2б');
-  check(await waitLoop('.home .stack > .btn-primary'), 'the loop goes round «Сёрфинг Сабспейсов»');
+  check(await waitLoop('.home .stack .btn-primary'), 'the loop goes round «Сёрфинг Сабспейсов»');
   await shot('1-surf', 600);
   await press('.home .stack > .btn:not(.btn-primary)');
   check((await screen()) === 'home', '«Войти по @id» does nothing meanwhile');
-  await press('.home .stack > .btn-primary');
+  await press('.home .stack .btn-primary');
   await waitScreen('worlds');
   check(await hurryTo('Тут можно заглянуть', 20000), '«Тут можно заглянуть в чужие миры.»');
   await shot('2-worlds', 500);
@@ -229,6 +231,9 @@ try {
   await sleep(400);
   await page.keyboard.type('Церетэл милашка');
   await page.keyboard.press('Enter');
+  // «Церетэл милашка» for real: an air kiss and his flattered line before «Я услышал».
+  check(await page.waitForFunction(() => window.__said.some((x) => x.startsWith('Ох, вы мне льстите')), { timeout: 15000 }).then(() => true, () => false), '«Церетэл милашка» said: «Ох, вы мне льстите...»');
+  await shot('4a-sweetie', 700);
   check(await hurryTo('Я услышал', 15000), 'something said: «Я услышал...»');
   if (PHONE) {
     check(await hurryTo('Нажмите сюда.', 30000), 'phone: «Нажмите сюда.» for the list');
@@ -308,8 +313,8 @@ try {
   check(await waitLoop('.profile-close', 8000), "the loop on the profile's cross");
   await press('.profile-close');
   await page.waitForFunction(() => !window.__antiVoid.profile.get(), { timeout: 10000 });
-  check(await waitLoop('.home .stack > .btn-primary'), 'then on «Сёрфинг Сабспейсов»');
-  await press('.home .stack > .btn-primary');
+  check(await waitLoop('.home .stack .btn-primary'), 'then on «Сёрфинг Сабспейсов»');
+  await press('.home .stack .btn-primary');
   await waitScreen('worlds');
   if (OWN) {
     // Rooms of their own already: «Мои» first (the menu opens on «Все»), then «Играть» of one of theirs.

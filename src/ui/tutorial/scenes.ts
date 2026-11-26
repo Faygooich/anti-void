@@ -6,6 +6,7 @@ import type { MessageKey } from '../../i18n';
 import type { Guide } from './Guide';
 import { tabListPinned } from '../screens/game/PlayerTabList';
 import { GUIDE_USERNAME } from '../../tutorial/kiss';
+import { isSweetie } from '../../tutorial/sweetie';
 import { setEditorMode } from '../../editor/object/editorMode';
 import { touchUI } from '../../game/input/touch';
 import type { SubspaceObject } from '../../types/subspace';
@@ -236,7 +237,7 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
   await k.until(() => !!surf());
   await g.ctrl.goTo(surf(), 0.86);
   k.point(surf);
-  k.fenceTo('.home .stack > .btn-primary');
+  k.fenceTo('.home .stack .btn-primary');
   await k.until(() => app.screen.get().name === 'worlds');
   // «Публичные», any room, «Играть». Not «Создать новый» (that is later) or the owners' @links.
   const pub = byText('.subs-tabs .subs-tab', t('tab_public'));
@@ -265,15 +266,21 @@ export async function socialScene(k: SceneKit, t: (key: MessageKey) => string): 
   await g.ctrl.goTo(above ? chat() : k.floorAt(c.left + c.width * 0.8, c.bottom + 130, 80), 0.8, 'poof');
   await k.say('social2');
   k.point(() => document.querySelector('.chat-input') ?? document.querySelector('.chat-open') ?? chat());
-  const mine = () => {
+  const myLines = () => {
     const me = app.backend.get()?.account.id;
-    return app.game?.stores.chat.get().filter((l) => l.kind === 'chat' && l.authorId === me).length ?? 0;
+    return app.game?.stores.chat.get().filter((l) => l.kind === 'chat' && l.authorId === me) ?? [];
   };
+  const mine = () => myLines().length;
   const before = mine();
   await k.sayUntil(touchUI.get() ? 'social3Touch' : 'social3', () => mine() > before);
   await k.until(() => mine() > before);
   k.point(null);
   await k.wait(500);
+  // They really called him a sweetie: an air kiss and a wink before he goes on.
+  if (myLines().slice(before).some((l) => isSweetie(l.text))) {
+    g.ctrl.emote('airKiss');
+    await k.say('sweetie');
+  }
   await k.say('social4');
   await k.say('social5');
   // Tab: the list, with him at the bottom of it; once open it stays open (pinned) while he talks.
@@ -396,7 +403,7 @@ export async function worldScene(k: SceneKit, t: (key: MessageKey) => string): P
   // «Сёрфинг Сабспейсов».
   const surf = byText('.home .btn-primary', t('mySubspaces'));
   await k.until(() => !!surf());
-  k.fenceTo('.home .stack > .btn-primary');
+  k.fenceTo('.home .stack .btn-primary');
   k.point(surf);
   await g.ctrl.goTo(surf(), 0.86, 'poof');
   await k.until(() => app.screen.get().name === 'worlds');

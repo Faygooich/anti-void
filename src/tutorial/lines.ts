@@ -39,6 +39,8 @@ const ru = {
   social2: 'Здесь можно поговорить.',
   social3: 'Нажмите Enter и скажите что-нибудь. Например, «Церетэл милашка».',
   social3Touch: 'Нажмите сюда и скажите что-нибудь. Например, «Церетэл милашка».',
+  // Only when they really wrote «Церетэл милашка» (an air kiss with it), before social4.
+  sweetie: 'Ох, вы мне льстите. Продолжайте d;) (подмигивает)',
   social4: 'Я услышал. И все в комнате тоже слышат, имейте в виду.',
   social5: 'Если написать @ и чей-то ник, получится ссылка. Нажмёте - окажетесь в профиле.\nС адресом сабспейса точно так же.',
   social6: 'Зажмите Tab.',
@@ -105,6 +107,7 @@ const en: Record<LineId, string> = {
   social2: 'Here you can talk.',
   social3: 'Press Enter and say something. For example, "Cereteel is a sweetie".',
   social3Touch: 'Tap here and say something. For example, "Cereteel is a sweetie".',
+  sweetie: 'Oh, you flatter me. Do go on d;) (winks)',
   social4: 'I heard you. And so did everyone in the room, mind you.',
   social5: "Write @ and someone's nick, and it becomes a link. Click it and you're on their profile.\nA subspace's address works the same way.",
   social6: 'Hold Tab.',
