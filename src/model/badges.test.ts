@@ -29,10 +29,10 @@ describe('badges', () => {
 
 describe('the plate', () => {
   const pin = (id: string) => ({ id, x: 50, y: 50, rot: 0 });
-  it('hangs the placed ones first, then the newest not taken off, up to 12', () => {
+  it('hangs the placed ones first, then the newest not taken off, with no count limit but the safety cap', () => {
     const board = badgeBoardSchema.parse({ pins: [pin('b'), pin('gone')], stowed: ['c'] });
     expect(hangingIds(board, ['a', 'b', 'c', 'd'])).toEqual(['b', 'a', 'd']);
     const many = Array.from({ length: 20 }, (_, i) => `x${i}`);
-    expect(hangingIds(badgeBoardSchema.parse({}), many)).toHaveLength(12);
+    expect(hangingIds(badgeBoardSchema.parse({}), many)).toHaveLength(20);
   });
 });

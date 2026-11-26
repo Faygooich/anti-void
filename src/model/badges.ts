@@ -168,8 +168,8 @@ export function autoEligible(rule: BadgeRule, stats: ProfileStats, role: 'user' 
 
 // ── the plate in the profile head ────────────────────────────────
 
-/** At most this many badges hang on a plate; the rest wait in the collection. */
-export const BADGE_PLATE_MAX = 12;
+/** Safety limit only: how many badges fit on a plate is decided by its free room (findSpot), not by this number. */
+export const BADGE_PLATE_MAX = 200;
 /** How many badges a player shows beside the name in the Tab list. */
 export const BADGE_TAB_MAX = 3;
 
@@ -193,7 +193,7 @@ export type BadgeBoard = z.infer<typeof badgeBoardSchema>;
 
 /**
  * The badges hanging on a plate: the ones the owner placed (if still had), then the newest of the
- * rest not taken off, up to 12 (a new badge hangs by itself while there is room).
+ * rest not taken off, as many as the plate has room for (a new badge hangs by itself while there is room; the cap is only a safety limit).
  * `newestFirst` are the ids the player has, newest first.
  */
 export function hangingIds(board: BadgeBoard, newestFirst: readonly string[]): string[] {
