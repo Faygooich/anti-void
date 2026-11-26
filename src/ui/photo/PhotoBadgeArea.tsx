@@ -8,6 +8,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { PhotoIcon } from './PhotoIcon';
 import { loadPhoto, openGroupPhoto, photoData } from './photoStore';
 import './photo.css';
 
@@ -60,7 +61,7 @@ export function PhotoBadgeArea(props: { assets: AssetStore; onOpen(): void }) {
           openGroupPhoto();
         }}
       >
-        <span className="photo-corner-smile">d;)</span> {t('photoTitle')}
+        <PhotoIcon width={18} /> {t('photoTitle')}
       </Button>
     </div>
   );

@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { NY2027_PHOTO } from '../../model/season';
 import { useStore } from '../hooks';
 import { CornerPill } from '../tutorial/CornerPill';
+import { PhotoIcon } from './PhotoIcon';
 import { renderFinalPhoto } from './photoFinal';
 import { loadPhoto, openGroupPhoto, photoData } from './photoStore';
 import './photo.css';
@@ -45,5 +46,5 @@ export function PhotoCorner() {
 
   const shown = (season.photo && !!data?.member) || (admin && !after);
   if (!server || !data || !shown || data.frozen) return null;
-  return <CornerPill className="photo-circle float-in" icon={<span className="photo-corner-smile">d;)</span>} label={t('photoTitle')} onClick={openGroupPhoto} />;
+  return <CornerPill className="photo-circle float-in" icon={<PhotoIcon width={22} />} label={t('photoTitle')} onClick={openGroupPhoto} />;
 }
