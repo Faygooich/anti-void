@@ -16,7 +16,9 @@ import { pathAt, pathDuration } from '../../model/path';
 import { buildNavGrid, type NavGrid } from '../../model/navgrid';
 import { RoomGifts, type GiftHooks } from './roomGifts';
 import { adaptToRoom, checkedRoom, nearestInside, randomInside, shapeOf } from '../../model/roomShape';
-import { stepPushed, type PushedBody } from '../../model/pushSim';
+import { partsOf, stepPushed, touch, type PushedBody } from '../../model/pushSim';
+import { objectColliders } from '../../game/objects/colliders';
+import { innerWalls } from '../../game/room/collision';
 import { stepNpc, type BrainEvent, type BrainWorld } from '../../interaction/npcBrain';
 import { blockedAhead, BLOCKER_RADIUS, NPC_PATIENCE, paused, rerouted, resumed, stillClear } from '../../model/npcTraffic';
 import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
@@ -1658,42 +1660,40 @@ export class RoomAuthority {
     const things: { o: SpatialObject; body: PushedBody }[] = [];
     for (const o of this.state.subspace.objects) {
       if (o.kind !== 'spatial' || !o.push || o.path) continue;
-      const r = Math.max(0.15, (o.size.w * o.scale) / 2);
+      // Its collider as the editor shows it, whether or not it blocks anything just now.
+      const solids = objectColliders({ ...o, push: undefined, visible: true, collision: { ...o.collision, enabled: true } });
+      if (!solids.length) continue;
       const v = this.pushes.get(o.id) ?? { vx: 0, vz: 0 };
       const heavy = o.push.weight === 'heavy';
       if (heavy) {
         v.vx = 0;
         v.vz = 0;
       }
+      // With no collider switched on, or hidden, a Матия can still push it, but other things pass it.
+      const body: PushedBody = { x: o.position.x, z: o.position.z, vx: 0, vz: 0, parts: partsOf(solids, o.position.x, o.position.z), solid: o.collision.enabled && o.visible, heavy, active: false };
+      const half = Math.max(...solids.map((c) => Math.min(c.maxX - c.minX, c.maxZ - c.minZ))) / 2;
       for (const b of bodies) {
-        const dx = o.position.x - b.position.x;
-        const dz = o.position.z - b.position.z;
-        const d = Math.hypot(dx, dz);
-        const reach = r + PUSH_BODY;
-        if (d >= reach || d < 1e-4) continue;
+        const hit = touch(body, b.position.x, b.position.z, PUSH_BODY);
+        if (!hit) continue;
         // Out of the Матия's way, at least as fast as it walks into it.
         const speed = Math.max(PUSH_MIN_SPEED, Math.hypot(b.velocity.x, b.velocity.z)) * (heavy ? 1 : PUSH_KICK);
-        v.vx += (dx / d) * speed * (heavy ? 1 : (reach - d) / reach + 0.5);
-        v.vz += (dz / d) * speed * (heavy ? 1 : (reach - d) / reach + 0.5);
+        const k = heavy ? 1 : (PUSH_BODY - hit.gap) / (PUSH_BODY + half) + 0.5;
+        v.vx += hit.nx * speed * k;
+        v.vz += hit.nz * speed * k;
       }
       const sp = Math.hypot(v.vx, v.vz);
       if (sp > PUSH_MAX_SPEED) {
         v.vx *= PUSH_MAX_SPEED / sp;
         v.vz *= PUSH_MAX_SPEED / sp;
       }
-      const moving = sp >= 0.02;
-      // A hidden thing is in nobody's way.
-      const h = o.size.h * o.scale;
-      const lo = o.visible ? o.position.y - o.anchor.y * h : Infinity;
-      things.push({ o, body: { x: o.position.x, z: o.position.z, vx: moving ? v.vx : 0, vz: moving ? v.vz : 0, r, lo, hi: lo + h, heavy, active: moving } });
+      if (sp >= 0.02) Object.assign(body, { vx: v.vx, vz: v.vz, active: true });
+      things.push({ o, body });
     }
     // The walls of a cut-out corner or a hole count too.
-    const keep = (x: number, z: number, r: number) =>
-      nearestInside(room, Math.min(box.maxX - r, Math.max(box.minX + r, x)), Math.min(box.maxZ - r, Math.max(box.minZ + r, z)), r);
     stepPushed(
       things.map((t) => t.body),
       dt,
-      keep,
+      { ...box, walls: partsOf(innerWalls(room), 0, 0) },
       PUSH_BOUNCE,
     );
     for (const { o, body } of things) {
