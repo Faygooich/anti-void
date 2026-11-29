@@ -16,6 +16,7 @@ import { pathAt, pathDuration } from '../../model/path';
 import { buildNavGrid, type NavGrid } from '../../model/navgrid';
 import { RoomGifts, type GiftHooks } from './roomGifts';
 import { adaptToRoom, checkedRoom, nearestInside, randomInside, shapeOf } from '../../model/roomShape';
+import { stepPushed, type PushedBody } from '../../model/pushSim';
 import { stepNpc, type BrainEvent, type BrainWorld } from '../../interaction/npcBrain';
 import { blockedAhead, BLOCKER_RADIUS, NPC_PATIENCE, paused, rerouted, resumed, stillClear } from '../../model/npcTraffic';
 import type { HeldItem, VarScope, VarValue } from '../../types/interaction';
@@ -31,7 +32,7 @@ import type { BadgeView } from '../../model/badges';
 import type { CharacterData } from '../../types/character';
 import { canManage, type PlayerInfo, type PlayerRole, type PlayerState } from '../../types/player';
 import type { GuestbookDraft, GuestbookEntry, KickReason, ModerationAction, MusicControl, RoomInfo, RoomMember, SettingsPatch } from '../../types/room';
-import type { Achievement, NpcObject, SpawnPoint, SubspaceData, SubspaceObject, ThingObject } from '../../types/subspace';
+import type { Achievement, NpcObject, SpatialObject, SpawnPoint, SubspaceData, SubspaceObject, ThingObject } from '../../types/subspace';
 import { byId, canNest, childrenOf, shownIn } from '../../model/tree';
 import { sha256Hex } from '../../utils/hash';
 import { AssetReceiver, sendAsset, type AssetRepository } from '../assetTransfer';
@@ -1644,7 +1645,8 @@ export class RoomAuthority {
 
   /**
    * Things Матии walk into are pushed: away from the Матия, as fast as it walks. A light one rolls
-   * on and slows down, a heavy one stops as soon as it is let go; both bounce off the walls.
+   * on and slows down, a heavy one stops as soon as it is let go; both bounce off the walls
+   * and off each other (model/pushSim.ts).
    */
   private physics(now: number): void {
     const dt = Math.min(0.25, Math.max(0, (now - (this.lastTick || now)) / 1000));
@@ -1653,6 +1655,7 @@ export class RoomAuthority {
     const room = this.state.subspace.room;
     const box = shapeOf(room).box;
     const bodies = [...this.players.values()].filter((s) => s.state && !s.hidden).map((s) => s.state!);
+    const things: { o: SpatialObject; body: PushedBody }[] = [];
     for (const o of this.state.subspace.objects) {
       if (o.kind !== 'spatial' || !o.push || o.path) continue;
       const r = Math.max(0.15, (o.size.w * o.scale) / 2);
@@ -1678,33 +1681,37 @@ export class RoomAuthority {
         v.vx *= PUSH_MAX_SPEED / sp;
         v.vz *= PUSH_MAX_SPEED / sp;
       }
-      if (sp < 0.02) {
+      const moving = sp >= 0.02;
+      // A hidden thing is in nobody's way.
+      const h = o.size.h * o.scale;
+      const lo = o.visible ? o.position.y - o.anchor.y * h : Infinity;
+      things.push({ o, body: { x: o.position.x, z: o.position.z, vx: moving ? v.vx : 0, vz: moving ? v.vz : 0, r, lo, hi: lo + h, heavy, active: moving } });
+    }
+    // The walls of a cut-out corner or a hole count too.
+    const keep = (x: number, z: number, r: number) =>
+      nearestInside(room, Math.min(box.maxX - r, Math.max(box.minX + r, x)), Math.min(box.maxZ - r, Math.max(box.minZ + r, z)), r);
+    stepPushed(
+      things.map((t) => t.body),
+      dt,
+      keep,
+      PUSH_BOUNCE,
+    );
+    for (const { o, body } of things) {
+      if (!body.active) {
         this.pushes.delete(o.id);
         continue;
       }
-      let x = o.position.x + v.vx * dt;
-      let z = o.position.z + v.vz * dt;
-      if (x < box.minX + r || x > box.maxX - r) {
-        x = Math.min(box.maxX - r, Math.max(box.minX + r, x));
-        v.vx = -v.vx * PUSH_BOUNCE;
-      }
-      if (z < box.minZ + r || z > box.maxZ - r) {
-        z = Math.min(box.maxZ - r, Math.max(box.minZ + r, z));
-        v.vz = -v.vz * PUSH_BOUNCE;
-      }
-      // The walls of a cut-out corner or a hole bounce it back too.
-      const inside = nearestInside(room, x, z, r);
-      if (inside.x !== x) v.vx = -v.vx * PUSH_BOUNCE;
-      if (inside.z !== z) v.vz = -v.vz * PUSH_BOUNCE;
-      x = inside.x;
-      z = inside.z;
-      if (!heavy) {
+      if (!body.heavy) {
         const f = Math.exp(-PUSH_FRICTION * dt);
-        v.vx *= f;
-        v.vz *= f;
+        body.vx *= f;
+        body.vz *= f;
       }
-      this.pushes.set(o.id, v);
-      const moved = { ...o, position: { ...o.position, x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 } };
+      // A heavy thing keeps no speed of its own: knocked aside, it stays where it got to.
+      if (!body.heavy && Math.hypot(body.vx, body.vz) >= 0.02) this.pushes.set(o.id, { vx: body.vx, vz: body.vz });
+      else this.pushes.delete(o.id);
+      const position = { ...o.position, x: Math.round(body.x * 1000) / 1000, z: Math.round(body.z * 1000) / 1000 };
+      if (position.x === o.position.x && position.z === o.position.z) continue;
+      const moved = { ...o, position };
       delete moved.glide;
       this.commit({ op: 'objectUpdate', object: moved }, true);
     }
