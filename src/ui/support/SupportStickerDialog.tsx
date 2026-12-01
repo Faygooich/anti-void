@@ -5,6 +5,7 @@ import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEdito
 import { useLeaveGuard } from '../drawing/leaveGuard';
 import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
+import { inkMask } from './inkMask';
 
 /** The support sticker's canvas as shown, px: bigger than a profile sticker's 200. */
 export const SUPPORT_STICKER_SIDE = 300;
@@ -14,6 +15,8 @@ export const SUPPORT_STICKER_SCALE = 4;
 export interface DrawnSticker {
   blob: Blob;
   style: StickerStyle;
+  /** What is drawn, for its room on the wall (inkMask); null for a paper slip: the whole square counts. */
+  mask: string | null;
 }
 
 /**
@@ -37,7 +40,7 @@ export function SupportStickerDialog(props: { open: boolean; from: DrawnSticker 
   const done = async () => {
     const blob = await pad.current?.toBlob();
     if (!blob) return setEmpty(true);
-    props.onDone({ blob, style });
+    props.onDone({ blob, style, mask: style === 'paper' ? null : await inkMask(blob).catch(() => null) });
   };
   return (
     <Dialog open={props.open} onClose={close} label={t('supportDrawTitle')} width={480}>

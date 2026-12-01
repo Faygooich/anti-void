@@ -96,7 +96,7 @@ try {
   await sleep(800);
   s = await state(page);
   const mail = await page.$eval('.sup-doc-body a[href^="mailto:"]', (a) => a.getAttribute('href')).catch(() => '');
-  check(s.doc === 'Контакты' && s.path === '/support' && mail === 'mailto:faygooich@gmail.com', `«Контакты»: the mail, no address of its own (${JSON.stringify(s)})`);
+  check(s.doc === 'Контакты' && s.path === '/support' && mail === 'mailto:faygooich@mail.ru', `«Контакты»: the mail, no address of its own (${JSON.stringify(s)})`);
   await page.screenshot({ path: `${OUT}/contacts.png` });
   await page.keyboard.press('Escape');
   await sleep(600);

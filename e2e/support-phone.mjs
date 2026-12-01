@@ -57,7 +57,8 @@ try {
   check(L.rc.l >= 0 && L.rc.r <= L.vw, `the receipt fits the phone (${Math.round(L.rc.l)}..${Math.round(L.rc.r)} of ${L.vw})`);
   const above = L.st.filter((s) => s.b <= L.rc.t + 4);
   const below = L.st.filter((s) => s.t >= L.rc.b - 30);
-  check(above.length >= 3 && above.length <= 4, `one row of stickers above the receipt (${above.length})`);
+  // By what is drawn more fit in the row than whole squares did: still one row.
+  check(above.length >= 3 && above.length <= 6 && Math.max(...above.map((s) => s.t)) - Math.min(...above.map((s) => s.t)) < 60, `one row of stickers above the receipt (${above.length})`);
   check(above.length + below.length === L.st.length, `the rest below it, none beside (${below.length} below of ${L.st.length})`);
   check(L.st.every((s) => s.l >= -4 && s.r <= L.vw + 4), 'every sticker inside the screen');
   check(L.st.every((s) => s.r - s.l < 130), `stickers about 90 px (${Math.round(L.st[0].r - L.st[0].l)} px)`);
@@ -90,6 +91,7 @@ try {
     await page.$eval('.sup-placing', (e) => e.scrollIntoView({ block: 'center' }));
     await sleep(300);
     if (typeof toY === 'function') toY = await toY();
+    toY = innerHeightGuard(toY);
     const r = await page.$eval('.sup-placing-drag', (e) => e.getBoundingClientRect().toJSON());
     await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
     await page.mouse.down();

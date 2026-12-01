@@ -19,7 +19,7 @@ describe('«Поддержать игру» orders', () => {
     const db = new AppDatabase(':memory:');
     const ann = (await db.createUser('ann', 'secret-pass'))!;
     const bob = (await db.createUser('bob', 'secret-pass'))!;
-    const a = db.supportOrderAdd(ann.id, { amount: 300, anon: false, hideAmount: false, sticker: { drawing, style: 'cut', spot: { x: 400, y: 200, rot: -4, scale: 1 }, phone: { x: -120, y: 60, rot: -4, scale: 1, zone: 'top' } } });
+    const a = db.supportOrderAdd(ann.id, { amount: 300, anon: false, hideAmount: false, sticker: { drawing, style: 'cut', spot: { x: 400, y: 200, rot: -4, scale: 1 }, phone: { x: -120, y: 60, rot: -4, scale: 1, zone: 'top' }, mask: '0f'.repeat(72) } });
     const b = db.supportOrderAdd(bob.id, { amount: 1000, anon: true, hideAmount: true, sticker: { drawing, style: 'paper', spot: { x: -400, y: 300, rot: 3, scale: 1.2 }, phone: { x: 40, y: 70, rot: 3, scale: 1, zone: 'bottom' } } });
     db.supportOrderAdd(bob.id, { amount: 50, anon: false, hideAmount: false, sticker: null });
     // Not paid yet: nothing on the wall, nobody waiting.
@@ -35,6 +35,9 @@ describe('«Поддержать игру» orders', () => {
       [null, null],
     ]);
     expect(wall[1]).toMatchObject({ x: -400, y: 300, rot: 3, scale: 1.2, style: 'paper', phone: { x: 40, y: 70, zone: 'bottom' } });
+    // The drawn shape comes back for the wall's room; a paper slip has none (its whole square counts).
+    expect(wall[0]!.mask).toBe('0f'.repeat(72));
+    expect(wall[1]!.mask ?? null).toBeNull();
     expect(db.stickerAssetIds()).toContain(drawing);
 
     // The author's list: both waiting; the badge given to bob takes him off the waiting.

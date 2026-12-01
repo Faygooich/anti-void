@@ -14,7 +14,7 @@ export interface LegalText {
 export const SELLER = {
   name: 'Бечин Максим Сергеевич',
   inn: '645007789191',
-  email: 'faygooich@gmail.com',
+  email: 'faygooich@mail.ru',
   site: 'anti-void.ru',
 };
 

@@ -37,6 +37,7 @@ import {
 import type { StickerStyle } from '../../model/stickers';
 import './support.css';
 import repairPic from './repair.webp';
+import { inkMask } from './inkMask';
 
 import { SUPPORT_MAX, SUPPORT_MIN, SUPPORT_STEP } from '../../model/support';
 const RECEIPT_WIDTH = 468;
@@ -97,6 +98,8 @@ export function SupportMenu(props: {
   const [sticker, setSticker] = useState<DrawnSticker | null>(null);
   const [drawOpen, setDrawOpen] = useState(false);
   const stickerUrl = useMemo(() => (sticker ? URL.createObjectURL(sticker.blob) : null), [sticker]);
+  /** What the player drew, for its room on the wall: only that counts, not the square round it. */
+  const myMask = sticker?.mask ?? null;
   // A drawing that went on the wall keeps its picture alive; one thrown away lets it go.
   useEffect(() => () => void (stickerUrl && !keepUrl.has(stickerUrl) && URL.revokeObjectURL(stickerUrl)), [stickerUrl]);
   const app = useApp();
@@ -131,7 +134,7 @@ export function SupportMenu(props: {
         amount: price,
         anon,
         hideAmount: noPrice,
-        sticker: !noSticker && sticker && place ? { blob: sticker.blob, style: sticker.style, ...bothSpots(place) } : null,
+        sticker: !noSticker && sticker && place ? { blob: sticker.blob, style: sticker.style, mask: sticker.mask, ...bothSpots(place) } : null,
       });
       if (r === 'redirect') return;
       if (r === 'paid') {
@@ -163,6 +166,7 @@ export function SupportMenu(props: {
           id,
           src: stickerUrl,
           style: sticker.style,
+          mask: sticker.mask,
           ...both.spot,
           phone: both.phone,
           amount: noPrice ? null : price,
@@ -198,7 +202,7 @@ export function SupportMenu(props: {
             x: p.x * k,
             y: p.y * k,
           }))
-        : wall.map((s) => ({ x: s.x, y: s.y, rot: s.rot, scale: s.scale })),
+        : wall.map((s) => ({ x: s.x, y: s.y, rot: s.rot, scale: s.scale, mask: s.mask })),
     [phone, wall, receiptH, k],
   );
   const area: WallArea = {
@@ -207,8 +211,8 @@ export function SupportMenu(props: {
     others: shown,
     base,
   };
-  const blocked = place ? blockedBy(place, area) : null;
-  const firstFree = () => (phone ? freeSpotPhone(area) : freeSpot(area));
+  const blocked = place ? blockedBy({ ...place, mask: myMask }, area) : null;
+  const firstFree = () => (phone ? freeSpotPhone(area, 1, -4, myMask) : freeSpot(area, 1, -4, myMask));
   // Turned between a phone's and a computer's layout while placing: the sticker starts again on a free spot.
   const wasPhone = useRef(phone);
   useEffect(() => {
@@ -226,19 +230,19 @@ export function SupportMenu(props: {
           receipt: { w: RECEIPT_WIDTH, top: RECEIPT_TOP, h: DESKTOP_RECEIPT_H },
           wallW: DESKTOP_WALL_W,
           others: wall,
-        }),
+        }, 1, -4, myMask),
         phone: own,
       };
     }
     const { area: pa } = phoneLayout(wall, PHONE_RECEIPT_H);
     return {
       spot: at,
-      phone: phoneZoned(freeSpotPhone(pa, 1, at.rot), PHONE_RECEIPT_H),
+      phone: phoneZoned(freeSpotPhone(pa, 1, at.rot, myMask), PHONE_RECEIPT_H),
     };
   };
   /** Step 3 begins: the sticker turns up on the first free spot, and the page scrolls to it. */
   const toWall = () => {
-    const s = place && !blockedBy(place, area) ? place : firstFree();
+    const s = place && !blockedBy({ ...place, mask: myMask }, area) ? place : firstFree();
     setPlace(s);
     setStep(3);
     requestAnimationFrame(() => {
@@ -252,6 +256,24 @@ export function SupportMenu(props: {
   };
 
   useEffect(() => (props.open ? coverScreen() : undefined), [props.open]);
+  // Cut-outs that came without their drawn shape (the demo's): read it from the picture once.
+  useEffect(() => {
+    const unread = wall.filter((s) => s.style === 'cut' && s.mask === undefined && s.src);
+    if (!unread.length) return;
+    let alive = true;
+    void Promise.all(unread.map(async (s) => [s.id, await inkMask(s.src!).catch(() => null)] as const)).then((read) => {
+      if (!alive) return;
+      const got = new Map(read);
+      setWall((w) => {
+        const next = w.map((s) => (got.has(s.id) ? { ...s, mask: got.get(s.id) } : s));
+        if (localWall === w) localWall = next;
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wall]);
   // The wall as the server has it, each time the menu opens; without a server the demo wall stays.
   useEffect(() => {
     if (!props.open) return;
@@ -542,7 +564,7 @@ export function SupportMenu(props: {
                   </span>
                 </span>
                 <span className="sup-req">
-                  <span>faygooich@gmail.com</span>
+                  <span>faygooich@mail.ru</span>
                   <span>{t('supportPayWays')}</span>
                 </span>
                 <span className="sup-links">

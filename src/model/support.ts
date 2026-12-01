@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { STICKER_STYLES, type StickerStyle } from './stickers';
-import { WALL_SCALE_MAX, WALL_SCALE_MIN, type PhoneSpot } from './supportWall';
+import { MASK_HEX, WALL_SCALE_MAX, WALL_SCALE_MIN, type PhoneSpot } from './supportWall';
 
 /**
  * «Поддержать игру»: a player pays any of the amounts below, may stick a sticker on the support wall,
@@ -51,6 +51,11 @@ export const supportOrderSchema = z.object({
       style: z.enum(STICKER_STYLES),
       spot: wallSpotSchema,
       phone: phoneSpotSchema,
+      /** What is drawn (supportWall MASK_N); null for a paper slip, whose whole square counts. */
+      mask: z
+        .string()
+        .regex(new RegExp(`^[0-9a-f]{${MASK_HEX}}$`))
+        .nullish(),
     })
     .nullable(),
 });
@@ -67,6 +72,8 @@ export interface SupportWallSticker {
   scale: number;
   /** Its spot on a phone; none on stickers stuck before phones had their own (then found by itself). */
   phone?: PhoneSpot | null;
+  /** What is drawn (supportWall MASK_N); none = the whole square. */
+  mask?: string | null;
   amount: number | null;
   nick: string | null;
 }

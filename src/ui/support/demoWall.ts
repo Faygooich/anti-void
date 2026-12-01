@@ -17,6 +17,8 @@ export interface WallSticker {
   scale: number;
   /** Its spot on a phone's wall; none: found by itself. */
   phone?: PhoneSpot | null;
+  /** What is drawn (supportWall MASK_N); none = the whole square (a paper slip, or not read yet). */
+  mask?: string | null;
   /** Null when the payer hid the amount. */
   amount: number | null;
   /** Null when anonymous. */

@@ -768,10 +768,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (draft.sticker) {
         if (!(await assets.has(draft.sticker.drawing))) throw new HttpError(400, 'invalid');
         const wall = db.supportWall();
-        if (overlapsSticker(draft.sticker.spot, wall)) throw new HttpError(409, 'spotTaken');
+        // Only what is drawn counts: see-through corners may lie on each other.
+        const mask = draft.sticker.mask ?? null;
+        if (overlapsSticker({ ...draft.sticker.spot, mask }, wall)) throw new HttpError(409, 'spotTaken');
         // On a phone's wall too, against the stickers that have a spot there.
-        const phones = wall.flatMap((s) => (s.phone ? [phoneApart(s.phone)] : []));
-        if (overlapsSticker(phoneApart(draft.sticker.phone), phones, PHONE_STICKER_WIDTH)) throw new HttpError(409, 'spotTaken');
+        const phones = wall.flatMap((s) => (s.phone ? [phoneApart(s.phone, s.mask)] : []));
+        if (overlapsSticker(phoneApart(draft.sticker.phone, mask), phones, PHONE_STICKER_WIDTH)) throw new HttpError(409, 'spotTaken');
       }
       const id = db.supportOrderAdd(user.id, draft);
       if (mode === 'demo') {

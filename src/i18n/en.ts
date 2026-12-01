@@ -1520,7 +1520,7 @@ export const en: Record<MessageKey, string> = {
   noticesSupportWaiting: 'Waiting for «Thanks»: {n}',
   supportNeedLogin: 'Sign in to support the game',
   supportLogin: 'Sign in',
-  supportPayPending: 'The payment has not come through yet. If the money was taken, the sticker and the badge will come by themselves; if not, write to faygooich@gmail.com',
+  supportPayPending: 'The payment has not come through yet. If the money was taken, the sticker and the badge will come by themselves; if not, write to faygooich@mail.ru',
   supportAgain: 'Support again',
   supportAnonymous: 'Anonymous',
   supportInfo: 'Here you can support Anti-void. For any amount you can leave your sticker on this page, and on top of that get a «Thanks» badge from the author within 2 days',

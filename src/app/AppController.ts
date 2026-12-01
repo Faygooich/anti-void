@@ -1018,11 +1018,11 @@ export class AppController {
    * «Оплатить»: the sticker's drawing stored and uploaded, the order made. 'paid' at once on a demo
    * server; on a live one the page goes to ЮKassa ('redirect') and comes back to /support?order=…
    */
-  async supportPay(o: { amount: number; anon: boolean; hideAmount: boolean; sticker: { blob: Blob; style: StickerStyle; spot: Spot; phone: PhoneSpot } | null }): Promise<'paid' | 'redirect' | 'paymentsOff' | 'spotTaken' | 'error'> {
+  async supportPay(o: { amount: number; anon: boolean; hideAmount: boolean; sticker: { blob: Blob; style: StickerStyle; mask: string | null; spot: Spot; phone: PhoneSpot } | null }): Promise<'paid' | 'redirect' | 'paymentsOff' | 'spotTaken' | 'error'> {
     const b = this.server;
     if (!b) return 'error';
     try {
-      const sticker = o.sticker ? { drawing: (await this.persistence.assets.importFile(o.sticker.blob, 'support-sticker.png', 'image')).id, style: o.sticker.style, spot: o.sticker.spot, phone: o.sticker.phone } : null;
+      const sticker = o.sticker ? { drawing: (await this.persistence.assets.importFile(o.sticker.blob, 'support-sticker.png', 'image')).id, style: o.sticker.style, spot: o.sticker.spot, phone: o.sticker.phone, mask: o.sticker.mask } : null;
       const r = await b.supportOrder({ amount: o.amount, anon: o.anon, hideAmount: o.hideAmount, sticker });
       if ('error' in r) {
         if (r.error === 'server') this.notify('somethingWrong', undefined, 'error');

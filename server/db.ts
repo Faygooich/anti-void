@@ -2296,8 +2296,8 @@ export class AppDatabase {
       d.hideAmount ? 1 : 0,
       d.sticker?.drawing ?? null,
       d.sticker?.style ?? null,
-      // The phone's spot rides in the same JSON as «phone».
-      d.sticker ? JSON.stringify({ ...d.sticker.spot, phone: d.sticker.phone }) : null,
+      // The phone's spot rides in the same JSON as «phone», the drawn shape as «mask».
+      d.sticker ? JSON.stringify({ ...d.sticker.spot, phone: d.sticker.phone, mask: d.sticker.mask ?? null }) : null,
       'pending',
       Date.now(),
     );
@@ -2327,7 +2327,7 @@ export class AppDatabase {
       `SELECT o.id, o.drawing, o.style, o.spot, o.amount, o.anon, o.hide_amount, u.username FROM support_orders o JOIN users u ON u.id = o.user_id
        WHERE o.status = 'paid' AND o.drawing IS NOT NULL AND o.sticker_removed = 0 ORDER BY o.paid_ms`,
     ).all() as { id: string; drawing: string; style: StickerStyle; spot: string; amount: number; anon: number; hide_amount: number; username: string }[];
-    return rows.map((r) => ({ id: r.id, drawing: r.drawing, style: r.style, ...(JSON.parse(r.spot) as Pick<SupportWallSticker, 'x' | 'y' | 'rot' | 'scale' | 'phone'>), amount: r.hide_amount ? null : r.amount, nick: r.anon ? null : r.username }));
+    return rows.map((r) => ({ id: r.id, drawing: r.drawing, style: r.style, ...(JSON.parse(r.spot) as Pick<SupportWallSticker, 'x' | 'y' | 'rot' | 'scale' | 'phone' | 'mask'>), amount: r.hide_amount ? null : r.amount, nick: r.anon ? null : r.username }));
   }
 
   /** The author's list: every paid order, those still waiting for the badge first, then the newest. */
