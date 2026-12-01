@@ -192,7 +192,7 @@ export function AdminScreen() {
   const app = useApp();
   const { t, lang } = useI18n();
   const backend = useStore(app.backend);
-  const [chosen, setTab] = useState<Tab>('users');
+  const [chosen, setTab] = useState<Tab>(() => (app.adminLanding.get() === 'donations' ? 'badges' : 'users'));
   const [query, setQuery] = useState('');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [history, setHistory] = useState<AdminUser | null>(null);

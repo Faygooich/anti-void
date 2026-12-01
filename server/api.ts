@@ -17,6 +17,9 @@ import { photoCameraSchema, photoPutSchema } from '../src/model/groupPhoto';
 import { GroupPhoto, PhotoError, type PhotoRefusal } from './groupPhoto';
 import { GiftError, GiftEvent, type GiftRefusal } from './ny2027';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
+import { supportOrderSchema } from '../src/model/support';
+import { overlapsSticker, PHONE_STICKER_WIDTH, phoneApart } from '../src/model/supportWall';
+import { createPayment, getPayment, paymentMode } from './yookassa';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
 import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
@@ -743,6 +746,84 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       return send(res, 200, view);
     }
 
+    // ── «Поддержать игру» ──
+    // The wall is open to anyone, signed in or not: ЮKassa's moderator looks at it too.
+    if (parts[0] === 'support' && parts[1] === 'wall' && !parts[2] && method === 'GET') {
+      return send(res, 200, { stickers: db.supportWall(), payments: paymentMode() });
+    }
+    // Staff takes a sticker off the wall (the money and the badge stay, as the offer says).
+    if (parts[0] === 'support' && parts[1] === 'wall' && parts[2] && method === 'DELETE') {
+      const staff = requireStaff(req);
+      need(staff, 'guestbook');
+      if (!db.supportStickerRemove(parts[2])) throw new HttpError(404, 'notFound');
+      db.auditAdd(staff, 'supportSticker', `@${db.user(db.supportOrderUser(parts[2]) ?? '')?.username ?? '?'}`, `sticker ${parts[2]}`);
+      return send(res, 200, { ok: true });
+    }
+    // «Оплатить»: the order, then where to pay (ЮKassa), or paid at once on a demo server.
+    if (parts[0] === 'support' && parts[1] === 'orders' && !parts[2] && method === 'POST') {
+      const user = requireUser(req);
+      const draft = await readJson(req, supportOrderSchema);
+      const mode = paymentMode();
+      if (mode === 'off') throw new HttpError(503, 'paymentsOff');
+      if (draft.sticker) {
+        if (!(await assets.has(draft.sticker.drawing))) throw new HttpError(400, 'invalid');
+        const wall = db.supportWall();
+        if (overlapsSticker(draft.sticker.spot, wall)) throw new HttpError(409, 'spotTaken');
+        // On a phone's wall too, against the stickers that have a spot there.
+        const phones = wall.flatMap((s) => (s.phone ? [phoneApart(s.phone)] : []));
+        if (overlapsSticker(phoneApart(draft.sticker.phone), phones, PHONE_STICKER_WIDTH)) throw new HttpError(409, 'spotTaken');
+      }
+      const id = db.supportOrderAdd(user.id, draft);
+      if (mode === 'demo') {
+        db.supportOrderPaid(id);
+        return send(res, 200, { id, paid: true });
+      }
+      try {
+        const payment = await createPayment({ orderId: id, amount: draft.amount, description: `Стикер поддержки Анти-пустоты, ${draft.amount} ₽`, returnUrl: `${outside.publicUrl ?? siteOrigin(req)}/support?order=${id}` });
+        db.supportOrderSetPayment(id, payment.id);
+        return send(res, 200, { id, paid: false, confirmationUrl: payment.confirmation?.confirmation_url ?? null });
+      } catch (err) {
+        console.warn('[support] payment', err);
+        db.supportOrderCancel(id);
+        throw new HttpError(502, 'paymentFailed');
+      }
+    }
+    // Back from ЮKassa: how the order stands (asked again from ЮKassa while it waits).
+    if (parts[0] === 'support' && parts[1] === 'orders' && parts[2] && method === 'GET') {
+      const user = requireUser(req);
+      if (db.supportOrderUser(parts[2]) !== user.id) throw new HttpError(404, 'notFound');
+      const order = db.supportOrders().find((o) => o.id === parts[2]);
+      return send(res, 200, { paid: !!order });
+    }
+    // ЮKassa's notification: never believed as sent, the payment is asked for again by its id.
+    if (parts[0] === 'yookassa' && method === 'POST') {
+      const body = await readJson(req, z.object({ event: z.string().max(64), object: z.object({ id: z.string().max(64) }).passthrough() }).passthrough());
+      if (paymentMode() !== 'live') return send(res, 200, { ok: true });
+      const order = db.supportOrderByPayment(body.object.id);
+      if (!order) return send(res, 200, { ok: true });
+      const payment = await getPayment(body.object.id);
+      if (payment.status === 'succeeded' && payment.metadata?.orderId === order.id && Number(payment.amount.value) === order.amount && payment.amount.currency === 'RUB') db.supportOrderPaid(order.id);
+      else if (payment.status === 'canceled') db.supportOrderCancel(order.id);
+      return send(res, 200, { ok: true });
+    }
+    // The author's list: who paid and still waits for «Благодарность».
+    if (parts[0] === 'admin' && parts[1] === 'support' && !parts[2] && method === 'GET') {
+      const staff = requireStaff(req);
+      if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+      return send(res, 200, { orders: db.supportOrders(), waiting: db.supportWaiting() });
+    }
+    // «Уже есть»: the player has the badge from before; off the waiting list without giving it again.
+    if (parts[0] === 'admin' && parts[1] === 'support' && parts[2] === 'given' && method === 'POST') {
+      const staff = requireStaff(req);
+      if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+      const body = await readJson(req, z.object({ username: z.string().max(64) }));
+      const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
+      if (!who) throw new HttpError(404, 'notFound');
+      db.supportBadgeGiven(who.id);
+      db.auditAdd(staff, 'supportBadgeGiven', `@${who.username}`, '');
+      return send(res, 200, { ok: true });
+    }
+
     // ── stickers on a profile ──
     if (parts[0] === 'users' && parts[1] && parts[2] === 'stickers') {
       const user = requireUser(req);
@@ -1180,6 +1261,8 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
           const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
           if (!who) throw new HttpError(404, 'notFound');
           const changed = body.on ? db.grantBadge(who.id, badge.id, 'admin', false, new Date(), (body.note ?? '').trim()) : db.revokeBadge(who.id, badge.id);
+          // A donation badge given takes the player off «Ждут «Благодарность»».
+          if (body.on && badge.data.rule.kind === 'donation') db.supportBadgeGiven(who.id);
           if (changed) {
             db.auditAdd(staff, body.on ? 'badgeGive' : 'badgeTake', `@${who.username}`, badge.id);
             // The player's client asks for notices and plays the award scene.

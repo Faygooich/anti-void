@@ -99,6 +99,19 @@ a.notice-url {
   align-items: flex-start;
   padding: 10px 4px;
 }
+/* A row that opens something (the admin's «Ждут «Благодарность»»): a plain button that looks like the others. */
+.notice-row-action {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.notice-row-action:hover .notice-text {
+  text-decoration: underline;
+}
 .notice-row + .notice-row {
   border-top: 1px solid var(--line);
 }

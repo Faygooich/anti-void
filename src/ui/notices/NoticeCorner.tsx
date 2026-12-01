@@ -30,6 +30,8 @@ export function NoticeCorner(props: { accountId: string }) {
   // What was new when the window opened: those keep their dot (and stay, if read-once) until it closes.
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState(Date.now);
+  /** Paid orders still waiting for the author's badge (the admin only; 0 for everyone else). */
+  const [waiting, setWaiting] = useState(0);
 
   // From the server on the home screen, again every two minutes and when the tab comes back.
   useEffect(() => {
@@ -45,6 +47,13 @@ export function NoticeCorner(props: { accountId: string }) {
       if (b instanceof ServerBackend && b.account.id === props.accountId)
         void b.notices().then(
           (list) => live && notices.set(list),
+          () => undefined,
+        );
+      // The admin: how many paid for «Поддержать игру» and wait for «Благодарность».
+      const admin = app.adminApi();
+      if (admin && admin.account.role === 'admin' && admin.account.id === props.accountId)
+        void admin.adminSupport().then(
+          (r) => live && setWaiting(r.waiting),
           () => undefined,
         );
     };
@@ -69,7 +78,8 @@ export function NoticeCorner(props: { accountId: string }) {
   }, []);
 
   const live = useMemo(() => all.filter((n) => n.expiresAt > now && !(n.dismissOnRead && read.has(n.id) && !fresh.has(n.id))), [all, now, read, fresh]);
-  const unread = live.filter((n) => !read.has(n.id)).length;
+  // Those waiting for the badge count as unread until they are answered.
+  const unread = live.filter((n) => !read.has(n.id)).length + waiting;
 
   const show = useCallback(() => {
     const ids = live.filter((n) => !read.has(n.id)).map((n) => n.id);
@@ -172,6 +182,20 @@ export function NoticeCorner(props: { accountId: string }) {
       {presence.mounted && (
         <div className={`card menu-pop notice-pop ${presence.className}`} role="dialog" aria-label={t('notices')}>
           <div className="notice-list scroll">
+            {waiting > 0 && (
+              <button
+                type="button"
+                className="notice-row notice-row-action"
+                data-new
+                onClick={() => {
+                  close();
+                  app.openAdmin('donations');
+                }}
+              >
+                <span className="notice-dot" aria-hidden />
+                <span className="notice-text grow">{t('noticesSupportWaiting', { n: waiting })}</span>
+              </button>
+            )}
             {live.map((n) => (
               <div key={n.id} className="notice-row" data-new={fresh.has(n.id) || undefined}>
                 <span className="notice-dot" aria-hidden />
@@ -183,7 +207,7 @@ export function NoticeCorner(props: { accountId: string }) {
                 </div>
               </div>
             ))}
-            {live.length === 0 && <span className="notice-empty small muted">{t('noticesEmpty')}</span>}
+            {live.length === 0 && waiting === 0 && <span className="notice-empty small muted">{t('noticesEmpty')}</span>}
           </div>
           {(push === 'on' || push === 'off' || push === 'denied') && (
             <div className="notice-push">

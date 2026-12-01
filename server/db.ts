@@ -11,6 +11,7 @@ import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
+import type { SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../src/model/support';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
@@ -267,6 +268,24 @@ CREATE TABLE IF NOT EXISTS profile_stickers (
 );
 CREATE INDEX IF NOT EXISTS stickers_owner ON profile_stickers(owner_id, hanging, created_ms);
 CREATE INDEX IF NOT EXISTS stickers_author ON profile_stickers(owner_id, author_id, created_ms);
+CREATE TABLE IF NOT EXISTS support_orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
+  anon INTEGER NOT NULL,
+  hide_amount INTEGER NOT NULL,
+  drawing TEXT,
+  style TEXT,
+  spot TEXT,
+  status TEXT NOT NULL,
+  payment_id TEXT,
+  created_ms INTEGER NOT NULL,
+  paid_ms INTEGER,
+  sticker_removed INTEGER NOT NULL DEFAULT 0,
+  badge_given_ms INTEGER
+);
+CREATE INDEX IF NOT EXISTS support_paid ON support_orders(status, paid_ms);
+CREATE INDEX IF NOT EXISTS support_payment ON support_orders(payment_id);
 CREATE TABLE IF NOT EXISTS player_achievements (
   user_id TEXT NOT NULL,
   subspace_id TEXT NOT NULL,
@@ -2261,7 +2280,92 @@ export class AppDatabase {
   }
 
   stickerAssetIds(): string[] {
-    return (this.stmt('SELECT DISTINCT drawing FROM profile_stickers').all() as { drawing: string }[]).map((r) => r.drawing);
+    // The support wall's stickers too, also those of orders not paid yet (their picture is uploaded first).
+    return (this.stmt('SELECT DISTINCT drawing FROM profile_stickers UNION SELECT DISTINCT drawing FROM support_orders WHERE drawing IS NOT NULL').all() as { drawing: string }[]).map((r) => r.drawing);
+  }
+
+  // ── «Поддержать игру» ───────────────────────────────────────
+  /** A new order, waiting for its payment. */
+  supportOrderAdd(userId: string, d: SupportOrderDraft): string {
+    const id = newServerId('so_');
+    this.stmt('INSERT INTO support_orders(id, user_id, amount, anon, hide_amount, drawing, style, spot, status, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      id,
+      userId,
+      d.amount,
+      d.anon ? 1 : 0,
+      d.hideAmount ? 1 : 0,
+      d.sticker?.drawing ?? null,
+      d.sticker?.style ?? null,
+      // The phone's spot rides in the same JSON as «phone».
+      d.sticker ? JSON.stringify({ ...d.sticker.spot, phone: d.sticker.phone }) : null,
+      'pending',
+      Date.now(),
+    );
+    return id;
+  }
+
+  supportOrderSetPayment(id: string, paymentId: string): void {
+    this.stmt('UPDATE support_orders SET payment_id = ? WHERE id = ?').run(paymentId, id);
+  }
+
+  supportOrderByPayment(paymentId: string): { id: string; status: string; amount: number } | null {
+    return (this.stmt('SELECT id, status, amount FROM support_orders WHERE payment_id = ?').get(paymentId) as { id: string; status: string; amount: number } | undefined) ?? null;
+  }
+
+  /** The payment went through: the sticker goes on the wall. Once only; true when it was this call. */
+  supportOrderPaid(id: string): boolean {
+    return Number(this.stmt("UPDATE support_orders SET status = 'paid', paid_ms = ? WHERE id = ? AND status = 'pending'").run(Date.now(), id).changes) > 0;
+  }
+
+  supportOrderCancel(id: string): void {
+    this.stmt("UPDATE support_orders SET status = 'canceled' WHERE id = ? AND status = 'pending'").run(id);
+  }
+
+  /** The wall: paid stickers not taken off, oldest first, with the nick and amount only where the payer let them show. */
+  supportWall(): SupportWallSticker[] {
+    const rows = this.stmt(
+      `SELECT o.id, o.drawing, o.style, o.spot, o.amount, o.anon, o.hide_amount, u.username FROM support_orders o JOIN users u ON u.id = o.user_id
+       WHERE o.status = 'paid' AND o.drawing IS NOT NULL AND o.sticker_removed = 0 ORDER BY o.paid_ms`,
+    ).all() as { id: string; drawing: string; style: StickerStyle; spot: string; amount: number; anon: number; hide_amount: number; username: string }[];
+    return rows.map((r) => ({ id: r.id, drawing: r.drawing, style: r.style, ...(JSON.parse(r.spot) as Pick<SupportWallSticker, 'x' | 'y' | 'rot' | 'scale' | 'phone'>), amount: r.hide_amount ? null : r.amount, nick: r.anon ? null : r.username }));
+  }
+
+  /** The author's list: every paid order, those still waiting for the badge first, then the newest. */
+  supportOrders(): SupportOrderView[] {
+    const rows = this.stmt(
+      `SELECT o.*, u.username FROM support_orders o JOIN users u ON u.id = o.user_id WHERE o.status = 'paid'
+       ORDER BY (o.badge_given_ms IS NOT NULL), o.paid_ms DESC LIMIT 500`,
+    ).all() as { id: string; username: string; amount: number; anon: number; hide_amount: number; drawing: string | null; sticker_removed: number; paid_ms: number; badge_given_ms: number | null }[];
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      amount: r.amount,
+      anon: !!r.anon,
+      hideAmount: !!r.hide_amount,
+      drawing: r.drawing,
+      stickerRemoved: !!r.sticker_removed,
+      paidAt: new Date(r.paid_ms).toISOString(),
+      badgeGivenAt: r.badge_given_ms ? new Date(r.badge_given_ms).toISOString() : null,
+    }));
+  }
+
+  /** How many paid orders still wait for the author's badge. */
+  supportWaiting(): number {
+    return (this.stmt("SELECT COUNT(*) AS n FROM support_orders WHERE status = 'paid' AND badge_given_ms IS NULL").get() as { n: number }).n;
+  }
+
+  /** The author gave the badge for these orders (all of one player's at once). */
+  supportBadgeGiven(userId: string): void {
+    this.stmt("UPDATE support_orders SET badge_given_ms = ? WHERE user_id = ? AND status = 'paid' AND badge_given_ms IS NULL").run(Date.now(), userId);
+  }
+
+  supportOrderUser(id: string): string | null {
+    return (this.stmt('SELECT user_id FROM support_orders WHERE id = ?').get(id) as { user_id: string } | undefined)?.user_id ?? null;
+  }
+
+  /** A sticker taken off the wall by staff (the money and the badge stay, as the offer says). */
+  supportStickerRemove(id: string): boolean {
+    return Number(this.stmt('UPDATE support_orders SET sticker_removed = 1 WHERE id = ? AND drawing IS NOT NULL AND sticker_removed = 0').run(id).changes) > 0;
   }
 
   // ── profiles ────────────────────────────────────────────────

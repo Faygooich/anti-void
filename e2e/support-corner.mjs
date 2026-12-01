@@ -32,9 +32,9 @@ page.on('pageerror', (e) => errors.push(e.message));
 
 const corner = () =>
   page.evaluate(() =>
-    [...document.querySelectorAll('.support-line a')].map((a) => {
+    [...document.querySelectorAll('.support-line .support-link')].map((a) => {
       const r = a.getBoundingClientRect();
-      return { href: a.href, label: a.getAttribute('aria-label'), text: a.innerText.trim(), x: r.right, y: r.bottom, w: r.width, h: r.height };
+      return { href: a.href ?? '', button: a.tagName === 'BUTTON', label: a.getAttribute('aria-label'), text: a.innerText.trim(), x: r.right, y: r.bottom, w: r.width, h: r.height };
     }),
   );
 
@@ -45,20 +45,21 @@ for (const [name, url, viewport] of [
 ]) {
   await page.setViewport(viewport);
   await page.goto(url, { waitUntil: 'load' });
-  await page.waitForSelector('.support-line a', { timeout: 30000 });
+  await page.waitForSelector('.support-line .support-link', { timeout: 30000 });
   await sleep(2500);
   const links = await corner();
   log(name, JSON.stringify(links));
   if (links.length !== 2) fail(`${name}: ${links.length} links`);
   if (!links.some((l) => l.href.startsWith('https://t.me/'))) fail(`${name}: no Telegram link`);
-  if (!links.some((l) => l.href.startsWith('https://boosty.to/'))) fail(`${name}: no donation link`);
+  // «Поддержать игру» opens the support menu now (e2e/support-menu.mjs), not Boosty.
+  if (!links.some((l) => l.button)) fail(`${name}: no support button`);
   for (const l of links) if (l.x > viewport.width - 8) fail(`${name}: ${l.label} off the screen`);
   const row = await page.evaluate(() => document.querySelector('.home .row-wrap')?.getBoundingClientRect().bottom ?? 0);
   if (links.some((l) => l.y - l.h < row - 1 || l.y - l.h > row + 12)) fail(`${name}: not right under the links row`);
   if (links.some((l) => !l.text)) fail(`${name}: label missing`);
   await page.screenshot({ path: `${OUT}/${name}.png` });
   if (name === 'pc') {
-    await page.hover('.support-line a:last-child');
+    await page.hover('.support-line .support-link:last-child');
     await sleep(500);
     await page.screenshot({ path: `${OUT}/pc-hover.png`, clip: { x: viewport.width / 2 - 200, y: links[0].y - 70, width: 400, height: 100 } });
     await page.mouse.move(10, 10);

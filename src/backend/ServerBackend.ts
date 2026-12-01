@@ -20,6 +20,7 @@ import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
+import type { SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../model/support';
 import type { SubspaceData } from '../types/subspace';
 import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../model/reports';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type LoginProvider, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
@@ -250,6 +251,12 @@ export async function fetchPasswordHint(serverUrl: string, username: string): Pr
 export async function fetchHomeGuestbook(serverUrl: string, limit: number): Promise<GuestbookEntry[]> {
   const r = await call<{ entries: GuestbookEntry[] }>(`${serverUrl}/api/guestbook?limit=${limit}`);
   return r.ok ? r.body.entries : [];
+}
+
+/** The support wall without an account (a visitor at anti-void.ru/support, ЮKassa's moderator); null when it does not come. */
+export async function fetchSupportWall(serverUrl: string): Promise<{ stickers: SupportWallSticker[]; payments: 'live' | 'demo' | 'off' } | null> {
+  const r = await call<{ stickers: SupportWallSticker[]; payments: 'live' | 'demo' | 'off' }>(`${serverUrl}/api/support/wall`);
+  return r.ok ? r.body : null;
 }
 
 /** How these players (by account id) look next to their guestbook entries; an unknown id is simply missing. */
@@ -532,6 +539,37 @@ export class ServerBackend implements Backend {
     return { error: body.error === 'closed' ? 'closed' : 'server' };
   }
 
+  /** «Поддержать игру»: the wall, and whether payments are live, a demo or off. */
+  async supportWall(): Promise<{ stickers: SupportWallSticker[]; payments: 'live' | 'demo' | 'off' }> {
+    return this.api('/support/wall');
+  }
+
+  /**
+   * «Оплатить»: the order (its sticker's drawing uploaded first). Paid at once on a demo server, or
+   * where to pay; otherwise why not: 'paymentsOff', 'spotTaken' (someone stuck theirs there meanwhile), 'server'.
+   */
+  async supportOrder(draft: SupportOrderDraft): Promise<{ id: string; paid: boolean; confirmationUrl?: string | null } | { error: 'paymentsOff' | 'spotTaken' | 'server' }> {
+    if (draft.sticker) await this.upload([draft.sticker.drawing]);
+    const r = await call<{ id: string; paid: boolean; confirmationUrl?: string | null }>(`${this.url}/api/support/orders`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    }).catch(() => null);
+    if (!r) return { error: 'server' };
+    if (r.ok) return r.body;
+    if (r.status === 401) throw new BackendError('unauthorized');
+    const e = (r.body as { error?: string }).error;
+    return { error: e === 'paymentsOff' || e === 'spotTaken' ? e : 'server' };
+  }
+
+  async supportOrderPaid(id: string): Promise<boolean> {
+    return (await this.api<{ paid: boolean }>(`/support/orders/${encodeURIComponent(id)}`)).paid;
+  }
+
+  async supportRemoveSticker(id: string): Promise<void> {
+    await this.api(`/support/wall/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   /** Your stickers taken off your profile, newest first. */
   /** Церетэл's kiss on your profile (the tutorial): the sticker, null when one of his is there already. */
   async tutorialKiss(drawing: string, lang: 'ru' | 'en'): Promise<{ sticker: Sticker | null; archived: string[] }> {
@@ -679,6 +717,16 @@ export class ServerBackend implements Backend {
   /** Gives (on) or takes a badge from a player by @name; false when nothing changed. `note`: a donation badge's thanks. */
   async adminGrantBadge(id: string, username: string, on: boolean, note?: string): Promise<boolean> {
     return (await this.api<{ changed: boolean }>(`/admin/badges/${encodeURIComponent(id)}/grant`, { method: 'POST', body: JSON.stringify({ username, on, note }) })).changed;
+  }
+
+  /** «Поддержать игру» for the author: every paid order and how many still wait for the badge. */
+  async adminSupport(): Promise<{ orders: SupportOrderView[]; waiting: number }> {
+    return this.api('/admin/support');
+  }
+
+  /** «Уже есть»: the player is taken off the waiting list without the badge given again. */
+  async adminSupportGiven(username: string): Promise<void> {
+    await this.api('/admin/support/given', { method: 'POST', body: JSON.stringify({ username }) });
   }
 
   /** Changes the thanks on a donation badge a player already has. */

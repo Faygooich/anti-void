@@ -3,7 +3,7 @@ import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
 import { LocalBackend, localAccountId } from '../backend/LocalBackend';
-import { authenticate, authenticateOutside, AuthError, fetchHomeGuestbook, fetchMe, fetchPasswordHint, googleLoginUrl, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
+import { authenticate, authenticateOutside, AuthError, fetchHomeGuestbook, fetchMe, fetchSupportWall, fetchPasswordHint, googleLoginUrl, sendAppeal, ServerBackend, type AuthErrorCode, type BanInfo } from '../backend/ServerBackend';
 import type { LoginProvider } from '../backend/types';
 
 import { startSiteBeat } from './siteBeat';
@@ -14,7 +14,9 @@ import { addressFor, linkTarget } from './links';
 import type { ProfileData, ProfileView } from '../model/profile';
 import type { ReportDraft } from '../model/reports';
 import type { RoomSchemeAnswer } from '../model/roomScheme';
-import { STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerDraft } from '../model/stickers';
+import { STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerDraft, type StickerStyle } from '../model/stickers';
+import { supportDocAt, type SupportDoc, type SupportWallSticker } from '../model/support';
+import type { PhoneSpot, Spot } from '../model/supportWall';
 import { readSubspace, SubspaceFileError, type ReadResult } from '../fileformat/readSubspace';
 import { writeSubspace } from '../fileformat/writeSubspace';
 import { FILE_EXTENSION } from '../fileformat/format';
@@ -202,6 +204,8 @@ export class AppController {
   private booting: Promise<void> | null = null;
 
   constructor() {
+    // From the start, not after booting: /support and its texts are open (and stepped back from) before the game has booted.
+    if (typeof addEventListener === 'function') addEventListener('popstate', () => this.onHistoryBack());
     // The first New Year gift's scene puts the колпак on through here.
     setKolpakWearer(() => this.wearKolpak());
     // Leaving the game in any way ends a reconnect in progress.
@@ -227,7 +231,6 @@ export class AppController {
     this.joinParam = linkTarget(location);
     // An older ?join=@name link shows as anti-void.ru/@name.
     if (this.joinParam && params.has('join') && !IS_PAGES) history.replaceState(null, '', addressFor(normalizeHandle(this.joinParam) ?? this.joinParam.replace(/^@+/, '')));
-    addEventListener('popstate', () => this.onHistoryBack());
 
     if (IS_PAGES) {
       const secret = await this.persistence.playerId();
@@ -451,8 +454,74 @@ export class AppController {
     this.screen.set({ name: 'account' });
   }
 
-  openAdmin(): void {
+  /** «Поддержать игру» is open: anti-void.ru/support opens it over whatever screen, signed in or not (the Pages edition: ?support). */
+  readonly supportOpen = new Store<boolean>(location.pathname === '/support' || !!supportDocAt() || new URLSearchParams(location.search).has('support'));
+  /** Back from ЮKassa (/support?order=…): the order to look up, taken once by the menu. */
+  readonly supportReturn = new Store<string | null>(location.pathname === '/support' ? new URLSearchParams(location.search).get('order') : null);
+  /** The menu was opened by a press here (its /support pushed onto the history), not by the address. */
+  private supportPushed = false;
+  /** The offer, refund or privacy text in a window over the receipt (anti-void.ru/oferta, /refund, /privacy). */
+  readonly supportDoc = new Store<SupportDoc | null>(supportDocAt());
+  private supportDocPushed = false;
+
+  openSupportDoc(doc: SupportDoc): void {
+    this.supportDoc.set(doc);
+    if (IS_PAGES || location.pathname === `/${doc}`) return;
+    const keep = new URLSearchParams(location.search);
+    keep.delete('order');
+    const q = keep.toString();
+    // Switching between the texts swaps the address; only the first one opened from the receipt adds a step.
+    if (supportDocAt()) history.replaceState({ support: true }, '', `/${doc}${q ? `?${q}` : ''}`);
+    else {
+      history.pushState({ support: true }, '', `/${doc}${q ? `?${q}` : ''}`);
+      this.supportDocPushed = true;
+    }
+  }
+
+  closeSupportDoc(): void {
+    if (!this.supportDoc.get()) return;
+    this.supportDoc.set(null);
+    if (IS_PAGES || !supportDocAt()) return;
+    if (this.supportDocPushed) {
+      this.supportDocPushed = false;
+      history.back();
+    } else history.replaceState({ support: true }, '', `/support${location.search}`);
+  }
+
+  openSupport(): void {
+    this.supportOpen.set(true);
+    if (!IS_PAGES && location.pathname !== '/support') {
+      // The page's other parameters stay (?server=…, ?e2e).
+      history.pushState({ support: true }, '', `/support${location.search}`);
+      this.supportPushed = true;
+    }
+  }
+
+  closeSupport(): void {
+    this.supportOpen.set(false);
+    this.supportReturn.set(null);
+    this.supportDoc.set(null);
+    const docPushed = this.supportDocPushed;
+    this.supportDocPushed = false;
+    if (IS_PAGES || (location.pathname !== '/support' && !supportDocAt())) return;
+    if (this.supportPushed) {
+      this.supportPushed = false;
+      history.go(docPushed ? -2 : -1);
+    } else history.replaceState(null, '', addressFor(this.roomHandle()));
+  }
+
+  /** Whether an order of yours went through (polled after coming back from ЮKassa). */
+  async supportOrderPaid(id: string): Promise<boolean> {
+    const b = this.server;
+    return b ? b.supportOrderPaid(id).catch(() => false) : false;
+  }
+
+  /** Where the admin screen opens when asked from elsewhere (the «#?!» row of those waiting for «Благодарность»); taken once. */
+  readonly adminLanding = new Store<'donations' | null>(null);
+
+  openAdmin(at: 'donations' | null = null): void {
     if (streamerMode.get()) return;
+    this.adminLanding.set(at);
     this.screen.set({ name: 'admin' });
   }
 
@@ -934,6 +1003,55 @@ export class AppController {
     }
   }
 
+  /**
+   * «Поддержать игру»: the wall from the server, also without an account and before the game has booted
+   * (this very site then); null without a server (the Pages edition shows its demo wall).
+   */
+  async supportWall(): Promise<{ stickers: SupportWallSticker[]; payments: 'live' | 'demo' | 'off' } | null> {
+    const b = this.server;
+    if (b) return b.supportWall().catch(() => null);
+    if (IS_PAGES) return null;
+    return fetchSupportWall(this.serverUrl.get() ?? location.origin).catch(() => null);
+  }
+
+  /**
+   * «Оплатить»: the sticker's drawing stored and uploaded, the order made. 'paid' at once on a demo
+   * server; on a live one the page goes to ЮKassa ('redirect') and comes back to /support?order=…
+   */
+  async supportPay(o: { amount: number; anon: boolean; hideAmount: boolean; sticker: { blob: Blob; style: StickerStyle; spot: Spot; phone: PhoneSpot } | null }): Promise<'paid' | 'redirect' | 'paymentsOff' | 'spotTaken' | 'error'> {
+    const b = this.server;
+    if (!b) return 'error';
+    try {
+      const sticker = o.sticker ? { drawing: (await this.persistence.assets.importFile(o.sticker.blob, 'support-sticker.png', 'image')).id, style: o.sticker.style, spot: o.sticker.spot, phone: o.sticker.phone } : null;
+      const r = await b.supportOrder({ amount: o.amount, anon: o.anon, hideAmount: o.hideAmount, sticker });
+      if ('error' in r) {
+        if (r.error === 'server') this.notify('somethingWrong', undefined, 'error');
+        return r.error === 'server' ? 'error' : r.error;
+      }
+      if (r.paid) return 'paid';
+      if (r.confirmationUrl) {
+        location.href = r.confirmationUrl;
+        return 'redirect';
+      }
+      return 'error';
+    } catch (err) {
+      this.fail(err);
+      return 'error';
+    }
+  }
+
+  async supportRemoveSticker(id: string): Promise<boolean> {
+    const b = this.server;
+    if (!b) return false;
+    try {
+      await b.supportRemoveSticker(id);
+      return true;
+    } catch (err) {
+      this.fail(err);
+      return false;
+    }
+  }
+
   /** Sticks a sticker on a player's profile: the new sticker and the ids moved to the archive, or null after a toast. */
   async postSticker(owner: string, draft: StickerDraft): Promise<{ sticker: Sticker; archived: string[] } | null> {
     const b = this.server;
@@ -1064,6 +1182,16 @@ export class AppController {
   }
 
   private onHistoryBack(): void {
+    // «Назад» in the browser from /support closes the menu (and forward opens it again).
+    const doc = IS_PAGES ? this.supportDoc.get() : supportDocAt();
+    if (doc !== this.supportDoc.get()) this.supportDoc.set(doc);
+    if (!doc) this.supportDocPushed = false;
+    const atSupport = !IS_PAGES && (location.pathname === '/support' || !!doc);
+    if (this.supportOpen.get() !== atSupport && !IS_PAGES) {
+      this.supportOpen.set(atSupport);
+      if (!atSupport) this.supportPushed = false;
+      return;
+    }
     if (!this.profile.get()) return;
     this.profile.set(null);
     this.profilePushed = false;

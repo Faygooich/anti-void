@@ -105,7 +105,7 @@ function InfoCard(props: { anchor: HTMLElement; id: string; title: string; text:
  * A help badge «i»: pressed, it shows what the thing beside it is for. The text comes from
  * `i18n/help.ts`; `title` names the thing when the help entry has no title of its own.
  */
-export function InfoTip(props: { id: HelpRef; title?: string; className?: string; more?: readonly string[] }) {
+export function InfoTip(props: { id: HelpRef; title?: string; className?: string; more?: readonly string[]; /** Shown even with the «i» badges turned off in «Настройки». */ always?: boolean }) {
   const { t, lang } = useI18n();
   const uid = useId();
   const open = useStore(openTip) === uid;
@@ -122,7 +122,7 @@ export function InfoTip(props: { id: HelpRef; title?: string; className?: string
     if (openTip.get() === uid) openTip.set(null);
   }, [uid]);
 
-  if (!shown) return null;
+  if (!shown && !props.always) return null;
   return (
     <>
       <button

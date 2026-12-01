@@ -235,7 +235,7 @@ export function HomeScreen() {
               </>
             )}
           </div>
-          <SupportLine />
+          <SupportLine onDonate={() => app.openSupport()} />
         </div>
         {!IS_PAGES && <GuestbookPreview />}
         {IS_PAGES && <span className="tiny muted" style={{ maxWidth: 380, textAlign: 'center' }}>{t('pagesNote')}</span>}
@@ -260,6 +260,7 @@ export function HomeScreen() {
       {!IS_PAGES && app.persistence && backend && <HomeCereteel assets={app.persistence.assets} username={backend.account.username} blocked={!!tutorial || !homeLive} />}
 
       <PrefsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
 
       <Dialog open={dialog?.kind === 'draft'} onClose={() => app.closeDialog()} label={t('draftFound')}>
         <div className="stack">
@@ -350,20 +351,19 @@ const CONTACTS = [
 ] as const;
 
 /** The game's Telegram and the donation page: a second line under the links row, in the same small text, with their icons. */
-function SupportLine() {
+function SupportLine(props: { onDonate(): void }) {
   const { t } = useI18n();
-  const links = [
-    { label: t('homeTelegram'), url: TELEGRAM_URL, icon: 'plane' },
-    { label: t('homeDonate'), url: DONATE_URL, icon: 'heart' },
-  ] as const;
   return (
     <nav className="support-line" aria-label={t('contacts')}>
-      {links.map((l) => (
-        <a key={l.url} className="support-link" href={l.url} target="_blank" rel="noopener noreferrer" aria-label={l.label} title={l.label}>
-          <Icon name={l.icon} className={`support-icon support-${l.icon}`} />
-          <span className="support-label">{l.label}</span>
-        </a>
-      ))}
+      <a className="support-link" href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" aria-label={t('homeTelegram')} title={t('homeTelegram')}>
+        <Icon name="plane" className="support-icon support-plane" />
+        <span className="support-label">{t('homeTelegram')}</span>
+      </a>
+      {/* «Поддержать игру» opens the support menu (the receipt), no longer Boosty. */}
+      <button type="button" className="support-link" aria-label={t('homeDonate')} title={t('homeDonate')} onClick={props.onDonate}>
+        <Icon name="heart" className="support-icon support-heart" />
+        <span className="support-label">{t('homeDonate')}</span>
+      </button>
     </nav>
   );
 }

@@ -3638,6 +3638,13 @@ html:not(.touch) .whats-new {
   text-decoration: none;
   transition: color var(--dur-soft) var(--ease-soft);
 }
+button.support-link {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
 .support-link:is(:hover, :focus-visible) {
   color: var(--ink);
 }

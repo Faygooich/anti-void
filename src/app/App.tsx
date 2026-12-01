@@ -24,6 +24,7 @@ import { EmoteAwardHost } from '../ui/badges/EmoteAward';
 import { seasonPanelWanted } from '../ui/season/seasonPanelWanted';
 import { SeasonLayer } from '../ui/season/SeasonLayer';
 import { GroupPhotoWindow } from '../ui/photo/GroupPhotoWindow';
+import { SupportHost } from '../ui/support/SupportMenu';
 import { RoomPeekDialog } from '../ui/links/RoomPeekDialog';
 import { GuideDemo } from '../ui/tutorial/GuideDemo';
 import { TutorialStage } from '../ui/tutorial/TutorialStage';
@@ -152,6 +153,8 @@ export function App() {
             <AdminConsole />
             {/* «Групповое Фото» (New Year 2027): one editor, opened from the home circle and from the badge. */}
             <GroupPhotoWindow />
+            {/* «Поддержать игру»: from the home link or by anti-void.ru/support, signed in or not. */}
+            <SupportHost />
             {/* ?guide: the tutorial's guide over any screen, with a test panel (local build only). */}
             {import.meta.env.DEV && new URLSearchParams(location.search).has('guide') && <GuideDemo />}
             {/* ?season or ?seasonAt=2026-12-29T12:00: the season's test clock (local build only, loaded lazily). */}

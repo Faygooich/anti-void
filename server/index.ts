@@ -114,6 +114,14 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     }
     rel = 'index.html';
   }
+  // anti-void.ru/support: «Поддержать игру», the game opens it (also for ЮKassa's moderator and on the way back from paying);
+  // /oferta, /refund and /privacy open its texts in a window over the receipt.
+  const supportPage = /^(support|oferta|refund|privacy)\/?$/.exec(rel);
+  if (supportPage && rel.endsWith('/')) {
+    res.writeHead(301, { Location: `/${supportPage[1]}${new URL(req.url ?? '/', 'http://x').search}` }).end();
+    return;
+  }
+  if (supportPage) rel = 'index.html';
   const file = path.resolve(SERVER.staticDir, rel);
   // Refuse anything that resolves outside the static directory.
   if (file !== SERVER.staticDir && !file.startsWith(SERVER.staticDir + path.sep)) {

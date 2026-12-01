@@ -9,6 +9,7 @@ import { Pin } from '../badges/Pin';
 import { DrawButton } from '../drawing/DrawDialog';
 import { AtLink } from '../links/AtLink';
 import { Button, Note, NumberField, Segmented, Select, TextField, Toggle } from '../primitives/controls';
+import { SupportWaiting } from '../support/SupportWaiting';
 
 /** The ways a badge can come that the admin picks from (a role sign's own rule is not one of them). */
 const RULE_KINDS = ['manual', 'role', 'stat', 'age', 'firstCreators', 'event', 'alone'] as const;
@@ -47,7 +48,12 @@ export function AdminBadges() {
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState<{ tone: 'calm' | 'error'; text: string } | null>(null);
   /** «Значки» or «За донаты»: the donation badges (one look, each owner with their own thanks) apart from the rest. */
-  const [section, setSection] = useState<'badges' | 'donations'>('badges');
+  const [section, setSection] = useState<'badges' | 'donations'>(() => {
+    // Opened from «#?!» for those waiting for «Благодарность»: straight to «За донаты».
+    const at = app.adminLanding.get();
+    app.adminLanding.set(null);
+    return at === 'donations' ? 'donations' : 'badges';
+  });
   const load = () =>
     void api?.adminBadges().then((r) => {
       setList(r.badges);
@@ -151,6 +157,7 @@ export function AdminBadges() {
     <div className="stack abadges">
       <Segmented value={section} onChange={switchTo} options={[{ value: 'badges', label: t('adminBadgeTabBadges') }, { value: 'donations', label: t('adminBadgeTabDonations') }]} className="segmented-fit" />
       {donations && <span className="tiny muted">{t('adminBadgeDonationsHint')}</span>}
+      {donations && <SupportWaiting badges={list.filter((b) => !b.archived && isDonation(b))} assets={assets} onGiven={load} />}
       {groups.map(([title, items], i) =>
         items.length || i === 0 ? (
           <section key={title} className="stack-sm">
