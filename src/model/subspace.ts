@@ -186,13 +186,16 @@ export function createLampObject(name: string, x: number, z: number, sprite: { a
   return o;
 }
 
+/** What a new leaderboard ranks by in a room that has no player variable yet. */
+export const NEW_BOARD_VAR = 'score';
+
 /** A leaderboard: a white plate that shows the top players by one of their variables. */
 export function createBoardObject(name: string, x: number, z: number, varName: string): SpatialObject {
   const o = createSpatialObject(name, x, z);
   o.size = { w: 2, h: 1.6 };
   o.collision = { enabled: true, width: 1.2, depth: 0.3 };
   o.sign = newSign('', 'left');
-  o.board = { name: varName, title: name, top: 5, order: 'desc' };
+  o.board = { name: varName || NEW_BOARD_VAR, title: name, top: 5, order: 'desc' };
   return o;
 }
 

@@ -37,6 +37,16 @@ function cafe(): SubspaceData {
   return s;
 }
 
+describe('a new leaderboard', () => {
+  // The server refuses a board that ranks by nothing, so the object was silently never made.
+  it('is a valid object even in a room with no player variable', () => {
+    const s = createEmptySubspace('Пусто');
+    s.objects = [createBoardObject('Таблица лидеров', 0, 0, '')];
+    expect(subspaceSchema.safeParse(s).error).toBeUndefined();
+    expect((s.objects[0] as ThingObject).board!.name).toBe('score');
+  });
+});
+
 const names = (s: SubspaceData) => [...collectVars(s).values()].map((u) => `${u.scope}:${u.name}`).sort();
 
 describe('the list of variables gathers itself', () => {

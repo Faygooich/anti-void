@@ -39,6 +39,7 @@ import { NpcSimpleActivity } from './npc/NpcSheets';
 import { RuleBuilder, RuleTools } from './RuleBuilder';
 import { RecordBar, recording, startRecording } from './RecordBar';
 import { followLinked, linkedWith, sameLinked } from '../../model/linked';
+import { collectVars } from '../../model/varUsage';
 import { SpawnSection, useSpawn } from './SpawnSection';
 import { editorMode, setEditorMode, type EditorMode } from './editorMode';
 import { intoRoom, objectTabs, ObjectTabs, type ObjectTab, type ObjectUpdate } from './ObjectTabs';
@@ -246,11 +247,11 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     if (stored && stored.kind !== 'group') client.updateObject(fn(stored));
   };
 
-  /** A leaderboard, ranking by the first of the room's player variables (picked again in its form). */
+  /** A leaderboard, ranking by the first player variable the room uses (picked again in its form). */
   const createBoard = () => {
     const p = game.suggestPlacement('spatial');
     const at = p.kind === 'floor' ? p : { x: 0, z: 0 };
-    const first = (client.state.subspace.varDefs ?? []).find((d) => d.scope === 'player');
+    const first = [...collectVars(client.state.subspace).values()].find((u) => u.scope === 'player');
     const obj = createBoardObject(t('boardObject'), at.x, at.z, first?.name ?? '');
     client.createObject(obj);
     setChoosing(false);
