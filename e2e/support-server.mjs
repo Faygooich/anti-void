@@ -46,7 +46,9 @@ const open = async (name) => {
   return page;
 };
 const openSupport = async (page) => {
-  await page.evaluate(() => document.querySelector('.support-line button').click());
+  await page.evaluate(() => document.querySelector('.support-pop > button').click());
+  await page.waitForSelector('.support-site', { timeout: 5000 });
+  await page.evaluate(() => document.querySelector('.support-site').click());
   await page.waitForSelector('.sup-receipt', { timeout: 10000 });
   await sleep(1800);
 };

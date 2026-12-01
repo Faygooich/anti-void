@@ -58,6 +58,16 @@ for (const [name, url, viewport] of [
   if (links.some((l) => l.y - l.h < row - 1 || l.y - l.h > row + 12)) fail(`${name}: not right under the links row`);
   if (links.some((l) => !l.text)) fail(`${name}: label missing`);
   await page.screenshot({ path: `${OUT}/${name}.png` });
+  // «Поддержать игру» drops a small menu: Boosty, or right here on the site.
+  await page.click('.support-pop > button');
+  await sleep(500);
+  const items = await page.$$eval('.support-pop [role="menuitem"]', (l) => l.map((b) => ({ text: b.textContent.trim(), r: b.getBoundingClientRect().toJSON() })));
+  log(name, 'menu', JSON.stringify(items.map((i) => i.text)));
+  if (items.map((i) => i.text).join('|') !== 'Boosty|Прямо на сайте') fail(`${name}: menu ${JSON.stringify(items.map((i) => i.text))}`);
+  if (items.some((i) => i.r.x < 0 || i.r.x + i.r.width > viewport.width || i.r.y < 0)) fail(`${name}: menu off the screen`);
+  await page.screenshot({ path: `${OUT}/${name}-menu.png`, clip: { x: Math.max(0, viewport.width / 2 - 200), y: Math.max(0, links[0].y - 160), width: Math.min(400, viewport.width), height: 190 } });
+  await page.keyboard.press('Escape');
+  await sleep(400);
   if (name === 'pc') {
     await page.hover('.support-line .support-link:last-child');
     await sleep(500);

@@ -6,9 +6,11 @@ const browser = await puppeteer.launch({ browser: 'firefox', executablePath: 'C:
 const page = await browser.newPage();
 await page.setViewport({ width: 1366, height: 1000, deviceScaleFactor: 2 });
 await page.goto('http://127.0.0.1:5213/', { waitUntil: 'load', timeout: 240000 });
-await page.waitForSelector('.support-line button', { timeout: 60000 });
+await page.waitForSelector('.support-pop > button', { timeout: 60000 });
 await sleep(2000);
-await page.click('.support-line button');
+await page.click('.support-pop > button');
+await page.waitForSelector('.support-site', { timeout: 5000 });
+await page.click('.support-site');
 await sleep(2500);
 for (const [name, sel] of [['price', '.sup-price'], ['total', '.sup-total'], ['legal', '.sup-legal'], ['head', '.sup-receipt-body']]) {
   const r = await page.evaluate((s) => document.querySelector(s).getBoundingClientRect().toJSON(), sel);

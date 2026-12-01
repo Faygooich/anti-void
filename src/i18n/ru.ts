@@ -1504,6 +1504,8 @@ export const ru = {
   contactsDonate: 'Донат',
   homeTelegram: 'ТГк игры',
   homeDonate: 'Поддержать игру',
+  homeDonateBoosty: 'Boosty',
+  homeDonateSite: 'Прямо на сайте',
   supportShop: 'Анти-пустота',
   supportReceiptNo: 'поддержать игру',
   supportDraw: 'Нарисовать стикер',

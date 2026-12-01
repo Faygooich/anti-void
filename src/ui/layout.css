@@ -3619,7 +3619,7 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
   align-items: center;
   gap: 4px;
 }
-.support-line .support-link + .support-link::before {
+.support-line > .support-pop::before {
   content: '-';
   margin: 0 12px 0 8px;
   color: var(--muted);
@@ -3627,6 +3627,15 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
 /* On a PC the "What's new" card keeps a margin to the bottom edge. */
 html:not(.touch) .whats-new {
   max-height: calc(100vh - 32px);
+}
+/* «Поддержать игру» drops its own small menu: Boosty or right here on the site. */
+.support-pop {
+  display: inline-flex;
+  align-items: center;
+}
+.support-pop .nick-menu-pop {
+  width: 150px;
+  margin-left: -75px;
 }
 .support-link {
   display: inline-flex;

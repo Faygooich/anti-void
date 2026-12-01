@@ -583,7 +583,7 @@
   animation-delay: calc(0.15s + var(--i, 0) * 0.12s), calc(0.5s + var(--i, 0) * 0.12s);
 }
 .sup-doodle path[data-fill='paper'] {
-  fill: var(--accent-soft);
+  fill: #fff;
 }
 .sup-doodle path[data-fill='ink'] {
   fill: var(--ink);
@@ -603,7 +603,7 @@
   }
 }
 .sup-pencil {
-  transform-origin: 64px 72px;
+  transform-origin: 61px 79px;
 }
 .sup-doodle:is(:hover, :focus-visible) {
   color: var(--ink);

@@ -287,7 +287,14 @@ export function HomeScreen() {
  * A small link on the main page that drops a menu of buttons; `children` gets `pick`, which closes the menu and runs the action.
  * `className` tells one such menu from the others (the tutorial points at the @nick one).
  */
-function PopMenu(props: { label: string; className?: string; children(pick: (go: () => void) => void): React.ReactNode }) {
+function PopMenu(props: {
+  label: string;
+  className?: string;
+  /** What the link shows when it is more than its label (an icon beside it), and its own class. */
+  trigger?: React.ReactNode;
+  buttonClass?: string;
+  children(pick: (go: () => void) => void): React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   const root = useRef<HTMLSpanElement>(null);
@@ -308,8 +315,8 @@ function PopMenu(props: { label: string; className?: string; children(pick: (go:
   };
   return (
     <span ref={root} className={`nick-menu ${props.className ?? ''}`}>
-      <button type="button" className="link-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {props.label}
+      <button type="button" className={props.buttonClass ?? 'link-btn'} aria-label={props.trigger ? props.label : undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {props.trigger ?? props.label}
       </button>
       {presence.mounted && (
         <div className={`card menu-pop nick-menu-pop ${presence.className}`} role="menu">
@@ -359,11 +366,29 @@ function SupportLine(props: { onDonate(): void }) {
         <Icon name="plane" className="support-icon support-plane" />
         <span className="support-label">{t('homeTelegram')}</span>
       </a>
-      {/* «Поддержать игру» opens the support menu (the receipt), no longer Boosty. */}
-      <button type="button" className="support-link" aria-label={t('homeDonate')} title={t('homeDonate')} onClick={props.onDonate}>
-        <Icon name="heart" className="support-icon support-heart" />
-        <span className="support-label">{t('homeDonate')}</span>
-      </button>
+      {/* «Поддержать игру»: Boosty, or right here on the site (the receipt). */}
+      <PopMenu
+        label={t('homeDonate')}
+        className="support-pop"
+        buttonClass="support-link"
+        trigger={
+          <>
+            <Icon name="heart" className="support-icon support-heart" />
+            <span className="support-label">{t('homeDonate')}</span>
+          </>
+        }
+      >
+        {(pick) => (
+          <>
+            <Button variant="ghost" size="sm" role="menuitem" onClick={() => pick(() => void window.open(DONATE_URL, '_blank', 'noopener,noreferrer'))}>
+              {t('homeDonateBoosty')}
+            </Button>
+            <Button variant="ghost" size="sm" role="menuitem" className="support-site" onClick={() => pick(props.onDonate)}>
+              {t('homeDonateSite')}
+            </Button>
+          </>
+        )}
+      </PopMenu>
     </nav>
   );
 }

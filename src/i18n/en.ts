@@ -1485,6 +1485,8 @@ export const en: Record<MessageKey, string> = {
   contactsDonate: 'Donate',
   homeTelegram: "The game's Telegram",
   homeDonate: 'Support the game',
+  homeDonateBoosty: 'Boosty',
+  homeDonateSite: 'Right here on the site',
   supportShop: 'Anti-void',
   supportReceiptNo: 'support the game',
   supportDraw: 'Draw a sticker',

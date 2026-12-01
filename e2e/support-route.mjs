@@ -67,7 +67,9 @@ try {
   await player.evaluate(() => document.querySelector('.baward')?.click());
   await player.keyboard.press('Escape');
   await sleep(500);
-  await player.evaluate(() => document.querySelector('.support-line button').click());
+  await player.click('.support-pop > button');
+  await player.waitForSelector('.support-site', { timeout: 5000 });
+  await player.click('.support-site');
   await sleep(1200);
   check(await player.evaluate(() => location.pathname === '/support' && !!document.querySelector('.sup')), 'the home link opens it at /support');
   await player.goBack();

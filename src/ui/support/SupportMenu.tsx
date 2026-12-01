@@ -609,12 +609,11 @@ type Pt = readonly [number, number];
 const DOODLE: readonly { pts: readonly Pt[]; soft?: boolean; fill?: 'paper' | 'ink' }[] = [
   { pts: [[12, 14], [52, 11], [88, 12], [90, 40], [91, 62], [72, 86], [40, 87], [13, 86], [11, 50], [12, 14]] },
   { pts: [[72, 86], [73, 66], [91, 62]] },
-  { pts: [[24, 32], [56, 30]], soft: true },
-  { pts: [[24, 44], [46, 43]], soft: true },
-  // The pencil, filled so the slip does not show through it, its lead inked.
-  { pts: [[64, 66], [102, 22], [111, 30], [73, 74], [62, 78], [64, 66]], fill: 'paper' },
+  // The pencil, white so the slip does not show through it: its body, the sharpened wood and the inked lead right at the point.
+  { pts: [[64, 66], [102, 22], [111, 30], [73, 74], [64, 66]], fill: 'paper' },
   { pts: [[96, 29], [105, 37]] },
-  { pts: [[62.6, 77.6], [63.6, 72], [68.4, 75.4], [62.6, 77.6]], fill: 'ink' },
+  { pts: [[64, 66], [60.6, 79.1], [73, 74]], fill: 'paper' },
+  { pts: [[62, 73.9], [60.6, 79.1], [65.6, 77.1], [62, 73.9]], fill: 'ink' },
 ];
 
 /**
@@ -634,12 +633,12 @@ function StickerDoodle(props: { label: string; onClick(): void }) {
   return (
     <button type="button" className="sup-doodle" onClick={props.onClick}>
       <svg width="124" height="96" viewBox="0 0 124 96" aria-hidden>
-        {paths.slice(0, 4).map((p, i) => (
+        {paths.slice(0, 2).map((p, i) => (
           <path key={i} d={p.d} pathLength={1} data-soft={p.soft || undefined} style={{ ['--i' as string]: i }} />
         ))}
         <g className="sup-pencil">
-          {paths.slice(4).map((p, i) => (
-            <path key={i} d={p.d} pathLength={1} data-fill={p.fill} style={{ ['--i' as string]: i + 4 }} />
+          {paths.slice(2).map((p, i) => (
+            <path key={i} d={p.d} pathLength={1} data-fill={p.fill} style={{ ['--i' as string]: i + 2 }} />
           ))}
         </g>
       </svg>

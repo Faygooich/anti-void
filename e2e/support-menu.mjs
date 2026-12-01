@@ -57,10 +57,12 @@ async function film(name, ms, slow = 12) {
 
 await page.setViewport({ width: 1366, height: 820 });
 await page.goto(BASE, { waitUntil: 'load', timeout: 240000 });
-await page.waitForSelector('.support-line button', { timeout: 60000 });
+await page.waitForSelector('.support-pop > button', { timeout: 60000 });
 await sleep(2500);
 await slowDown(12);
-await page.click('.support-line button');
+await page.click('.support-pop > button');
+await page.waitForSelector('.support-site', { timeout: 5000 });
+await page.click('.support-site');
 await film('open', 1700);
 await slowDown(1);
 await sleep(800);
@@ -269,14 +271,18 @@ await page.screenshot({ path: `${OUT}/paid.png` });
 await page.click('.sup-thanks .sup-next');
 await sleep(600);
 if (await page.$('.sup')) fail('«Готово» did not close it');
-await page.click('.support-line button');
+await page.click('.support-pop > button');
+await page.waitForSelector('.support-site', { timeout: 5000 });
+await page.click('.support-site');
 await sleep(1800);
 const again = await page.evaluate(() => ({ thanks: !!document.querySelector('.sup-thanks'), next: document.querySelector('.sup-next')?.textContent, n: document.querySelectorAll('.sup-sticker').length }));
 log('opened again:', JSON.stringify(again));
 if (again.thanks || again.n !== after) fail('opened again: not a clean receipt with the sticker kept');
 await page.keyboard.press('Escape');
 await sleep(600);
-await page.click('.support-line button');
+await page.click('.support-pop > button');
+await page.waitForSelector('.support-site', { timeout: 5000 });
+await page.click('.support-site');
 await sleep(1500);
 
 // The bottom of the receipt: the torn edge and the links.
@@ -287,7 +293,9 @@ await page.screenshot({ path: `${OUT}/receipt-bottom.png` });
 await page.keyboard.press('Escape');
 await sleep(600);
 if (await page.$('.sup')) fail('Esc did not close it');
-await page.click('.support-line button');
+await page.click('.support-pop > button');
+await page.waitForSelector('.support-site', { timeout: 5000 });
+await page.click('.support-site');
 await sleep(1500);
 await page.click('.sup-back button');
 await sleep(600);
