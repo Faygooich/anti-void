@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE } from '../../config/character';
 import { useI18n } from '../../i18n';
@@ -55,6 +55,26 @@ function AchievementRow(props: { achievement: Achievement; assets: AssetStore; o
   const { t } = useI18n();
   const { achievement: a } = props;
   const [error, setError] = useState<string | null>(null);
+  // Name and text are typed into local state and sent once, when the field is left (or the window
+  // closes), so the echo from the server never rewrites what is being typed.
+  const [name, setName] = useState(a.name);
+  const [desc, setDesc] = useState(a.description);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focused.current) {
+      setName(a.name);
+      setDesc(a.description);
+    }
+  }, [a.name, a.description]);
+  const latest = useRef({ a, name, desc, onChange: props.onChange });
+  latest.current = { a, name, desc, onChange: props.onChange };
+  const commit = () => {
+    const { a: cur, name: n, desc: d, onChange } = latest.current;
+    const nextName = n.trim() ? n : cur.name;
+    if (nextName === cur.name && d === cur.description) return;
+    onChange({ ...cur, name: nextName, description: d });
+  };
+  useEffect(() => () => commit(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const take = async (file: File) => {
     const info = await inspectImage(file);
     if (!info.ok) return setError(info.reason === 'tooBig' ? t('fileTooBig', { mb: MAX_IMAGE_BYTES / 1024 / 1024 }) : info.reason === 'tooLarge' ? t('imageTooLarge', { max: MAX_IMAGE_SIDE }) : t('imageUnreadable'));
@@ -77,20 +97,32 @@ function AchievementRow(props: { achievement: Achievement; assets: AssetStore; o
       <div className="ach-row-text">
         <input
           className="input input-compact ach-name"
-          value={a.name}
+          value={name}
           maxLength={LIMITS.maxAchievementName}
           placeholder={t('achNamePlaceholder')}
           aria-label={t('achName')}
-          onChange={(e) => props.onChange({ ...a, name: e.target.value })}
+          onFocus={() => (focused.current = true)}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => {
+            focused.current = false;
+            commit();
+            if (!name.trim()) setName(a.name);
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
         <textarea
           className="input input-compact ach-desc"
-          value={a.description}
+          value={desc}
           maxLength={LIMITS.maxAchievementText}
           rows={2}
           placeholder={t('achDescPlaceholder')}
           aria-label={t('achDesc')}
-          onChange={(e) => props.onChange({ ...a, description: e.target.value })}
+          onFocus={() => (focused.current = true)}
+          onChange={(e) => setDesc(e.target.value)}
+          onBlur={() => {
+            focused.current = false;
+            commit();
+          }}
         />
         {error && <span className="tiny ach-error">{error}</span>}
       </div>
@@ -138,19 +170,8 @@ export function AchievementsDialog(props: { game: GameSession; assets: AssetStor
   const open = useStore(achievementsDialogOpen);
   const client = props.game.session.client;
   const list = useAchievements(props.game);
-  // Typed names are kept here and sent a moment later, so a fast typist isn't fighting the echo.
-  const [draft, setDraft] = useState<Achievement[] | null>(null);
-  const shown = draft ?? list;
-  useEffect(() => {
-    if (!draft) return;
-    const timer = setTimeout(() => {
-      // A name can't be empty: an emptied one goes back to what it was.
-      client.setAchievements(draft.map((a) => (a.name.trim() ? a : { ...a, name: list.find((o) => o.id === a.id)?.name || t('achNew') })));
-      setDraft(null);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [draft, client, list, t]);
-  const save = (next: Achievement[]) => setDraft(next);
+  const shown = list;
+  const save = (next: Achievement[]) => client.setAchievements(next);
   const close = () => achievementsDialogOpen.set(false);
   return (
     <Dialog open={open} onClose={close} label={t('achWindow')} width={560}>
