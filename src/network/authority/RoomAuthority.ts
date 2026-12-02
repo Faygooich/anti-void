@@ -10,7 +10,7 @@ import { distanceOutside } from '../../game/oob/outOfBounds';
 import { defKey, fromStack, heightGap, itemStack, objectFloorPosition, reachDistance, zoneBase, type InteractionPlayer, type Prompt, type Spawn } from '../../interaction/context';
 import { validVarName } from '../../interaction/substitutions';
 import { collectVars, renameVar } from '../../model/varUsage';
-import { conditionsPass, continueLogic, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
+import { conditionsPass, continueLogic, needsPlayer, NOBODY, runLogic, runSteps, textFor, type InteractionResult, type LogEntry, type LogicClock, type LogicEvent, type LogicWorld, type PausedChain } from '../../interaction/engine';
 import { chatMatches, inZone } from '../../interaction/triggers';
 import { pathAt, pathDuration } from '../../model/path';
 import { buildNavGrid, type NavGrid } from '../../model/navgrid';
@@ -1775,7 +1775,9 @@ export class RoomAuthority {
             // Fallen behind (the clock jumped): the next one is a whole period from now, not at once again.
             const after = next + t.seconds * 1000;
             this.everyNext.set(key, after > now ? after : now + t.seconds * 1000);
-            events.push({ objectId: object.id, trigger: 'every', ruleId: rule.id, player: NOBODY, depth: 0 });
+            // Nobody sets a timer off: a rule about players runs for each one inside (for nobody if the room is empty).
+            const who = needsPlayer(rule) ? (this.clock().players ?? []).filter((p) => !this.players.get(p.id)?.hidden) : [];
+            for (const player of who.length ? who : [NOBODY]) events.push({ objectId: object.id, trigger: 'every', ruleId: rule.id, player, depth: 0 });
           }
         } else if (t.type === 'clock') {
           liveClocks.add(key);

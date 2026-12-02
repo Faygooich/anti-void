@@ -151,6 +151,25 @@ export interface InteractionResult {
  */
 export const NOBODY: InteractionPlayer = { id: '', position: { x: 1e6, y: 0, z: 1e6 }, moving: false, isOwner: false };
 
+const PLAYER_CONDITIONS: ReadonlySet<string> = new Set(['hasAchievement', 'holdsItem', 'playerState', 'distance']);
+
+/**
+ * Whether a rule has anything about a player in it: a condition on one, a step for whoever set it off,
+ * a player's variable, a {player...} word. A timer ("Каждые N секунд") runs such a rule once for each
+ * player inside, since nobody sets it off; any other rule it runs once.
+ */
+export function needsPlayer(rule: InteractionRule): boolean {
+  for (const c of rule.conditions) {
+    if (PLAYER_CONDITIONS.has(c.type) || (c.type === 'variable' && c.scope === 'player')) return true;
+  }
+  const steps = [...rule.actions, ...(rule.else ?? [])];
+  for (const a of steps) {
+    if (ACTION_ADDRESSING[a.type] === 'matia' && (a.who ?? { kind: 'trigger' }).kind === 'trigger') return true;
+    if ('scope' in a && a.scope === 'player') return true;
+  }
+  return JSON.stringify([rule.conditions, steps]).includes('{player');
+}
+
 // The registries are keyed by the discriminant, so these casts only re-join what TS splits apart.
 // Every word of a condition or a step may hold {…}: filled in for the bound object and player first.
 function evaluate(c: InteractionCondition, ctx: ConditionContext): boolean {
@@ -392,7 +411,8 @@ class Run {
       }
       const last = cooldowns.get(key);
       // The shortest pause guards against keys hammered by a player; the room's own triggers only keep the rule's.
-      const least = SERVER_TRIGGERS.has(ev.trigger) ? rule.cooldown : Math.max(MIN_RULE_COOLDOWN, rule.cooldown);
+      // A timer fires a tick late now and then: a rest as long as its period must not eat every other round.
+      const least = ev.trigger === 'every' ? Math.max(0, rule.cooldown - 0.25) : SERVER_TRIGGERS.has(ev.trigger) ? rule.cooldown : Math.max(MIN_RULE_COOLDOWN, rule.cooldown);
       if (last !== undefined && now - last < least) {
         this.note(ev, rule.id, 'cooldown');
         continue;
