@@ -165,7 +165,8 @@ export function needsPlayer(rule: InteractionRule): boolean {
   const steps = [...rule.actions, ...(rule.else ?? [])];
   for (const a of steps) {
     if (ACTION_ADDRESSING[a.type] === 'matia' && (a.who ?? { kind: 'trigger' }).kind === 'trigger') return true;
-    if ('scope' in a && a.scope === 'player') return true;
+    // A dialogue is aimed at an object, but it is told to someone.
+    if (a.type === 'startDialogue' || ('scope' in a && a.scope === 'player')) return true;
   }
   return JSON.stringify([rule.conditions, steps]).includes('{player');
 }
