@@ -224,10 +224,23 @@ export function stepNpc(npc: NpcObject, w: BrainWorld, events: readonly BrainEve
       break;
     }
     case 'follow': {
-      const target = live.by ? w.players.find((p) => p.id === live.by) : undefined;
-      if (!target) break;
       if (live.until !== undefined && w.now < live.until) break;
       const p = here();
+      // Whom it follows: the one who set it going, else the nearest it notices. Beyond `notice` it sees nobody and stops.
+      const sees = (pl: { x: number; z: number }) => a.notice === undefined || dist(pl, p) <= a.notice;
+      const owner = live.by ? w.players.find((pl) => pl.id === live.by) : undefined;
+      const target = owner && sees(owner) ? owner : [...w.players].filter(sees).sort((x, y) => dist(x, p) - dist(y, p))[0];
+      if (!target) {
+        // Nobody near: it stops where it is (a walk it was on is cut short).
+        if (o.path) {
+          const next: NpcObject = { ...o, position: { ...o.position, x: round2(p.x), z: round2(p.z) } };
+          delete next.path;
+          o = next;
+          changed = true;
+        }
+        if (live.phase !== 'rest') set({ ...live, phase: 'rest' });
+        break;
+      }
       const d = Math.hypot(target.x - p.x, target.z - p.z);
       if (d > a.distance + 0.4) {
         // To `distance` short of them, on the line from it to them.

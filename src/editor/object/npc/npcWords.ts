@@ -110,7 +110,7 @@ export function newActivity(kind: NpcActivity['kind'], at: { x: number; z: numbe
     case 'patrol':
       return { kind, stops: [], mode: 'loop', gait: 'walk' };
     case 'follow':
-      return { kind, distance: 1.2, gait: 'walk' };
+      return { kind, distance: 1.2, gait: 'walk', notice: 8 };
     case 'sit':
       return { kind, pose: 'sit', objectId: null, gait: 'walk' };
     case 'goTo':

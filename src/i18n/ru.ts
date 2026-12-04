@@ -2649,6 +2649,7 @@ export const ru = {
   npcPatrol_loop: 'по кругу',
   npcPatrol_pingpong: 'туда-обратно',
   npcDistance: 'Держится в',
+  npcNotice: 'Замечает игрока в',
   npcPose: 'Поза',
   npcPose_sit: 'сидит',
   npcPose_lie: 'лежит',

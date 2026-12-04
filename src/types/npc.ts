@@ -23,8 +23,12 @@ export type NpcActivity =
   | { kind: 'wander'; center: ExprPoint; radius: number; pauseMin: number; pauseMax: number; gait: NpcGait }
   /** Walks its stops in order, round and round or there and back. */
   | { kind: 'patrol'; stops: NpcStop[]; mode: 'loop' | 'pingpong'; gait: NpcGait }
-  /** Keeps `distance` from the player who set it going (stops when they leave). */
-  | { kind: 'follow'; distance: number; gait: NpcGait }
+  /**
+   * Keeps `distance` from a player: the one who set it going, else the nearest one it notices.
+   * `notice`: how far it sees a player (m); without it, it sees anyone in the room. It stops
+   * when nobody is within it, so it works as a starting state too.
+   */
+  | { kind: 'follow'; distance: number; gait: NpcGait; notice?: number }
   /** Sits or lies: where it is, or on an object (walking up to it first). */
   | { kind: 'sit'; pose: 'sit' | 'lie'; objectId: string | null; gait: NpcGait }
   /** Walks to one point and stays there («Дошёл» fires). A point made of sums (the player's place) is followed as it moves. */

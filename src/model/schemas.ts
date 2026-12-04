@@ -545,7 +545,7 @@ const npcActivitySchema = z.discriminatedUnion('kind', [
     mode: z.enum(['loop', 'pingpong']),
     gait,
   }),
-  z.object({ kind: z.literal('follow'), distance: finite(0.5, 10), gait }),
+  z.object({ kind: z.literal('follow'), distance: finite(0.5, 10), gait, notice: finite(1, 60).optional() }),
   z.object({ kind: z.literal('sit'), pose: z.enum(['sit', 'lie']), objectId: id.nullable(), gait }),
   z.object({ kind: z.literal('goTo'), point: exprPoint, gait }),
 ]);

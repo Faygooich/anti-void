@@ -240,6 +240,7 @@ function ActivityFields(props: { a: NpcActivity; set(a: NpcActivity): void; game
       return (
         <>
           <Slider label={t('npcDistance')} value={a.distance} min={0.5} max={5} step={0.1} format={m} onChange={(distance) => set({ ...a, distance })} />
+          <Slider label={t('npcNotice')} value={a.notice ?? 60} min={1} max={60} step={1} format={m} onChange={(notice) => set({ ...a, notice })} />
           <GaitField value={a.gait} onChange={(gait) => set({ ...a, gait })} />
         </>
       );

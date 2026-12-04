@@ -71,6 +71,34 @@ describe("an NPC's own logic", () => {
     expect(r2.o.path?.points.at(-1)?.x).toBeCloseTo(4, 1);
   });
 
+  it('as its first state, follows the nearest player it notices, with nobody having set it going', () => {
+    let o = npc([{ kind: 'follow', distance: 1, gait: 'walk', notice: 6 }]);
+    o = step(o, 0, { players: [{ id: 'far', x: 5, z: 0 }, { id: 'near', x: 3, z: 0 }] }).o;
+    o = step(o, 600, { players: [{ id: 'far', x: 5, z: 0 }, { id: 'near', x: 3, z: 0 }] }).o;
+    expect(o.path?.points.at(-1)?.x).toBeCloseTo(2, 1);
+  });
+
+  it('does not see a player beyond its notice radius, and stops when they leave it', () => {
+    let o = npc([{ kind: 'follow', distance: 1, gait: 'walk', notice: 4 }]);
+    // 5 m away: unseen, it stays.
+    o = step(o, 0, { players: [{ id: 'p', x: 5, z: 0 }] }).o;
+    o = step(o, 600, { players: [{ id: 'p', x: 5, z: 0 }] }).o;
+    expect(o.path).toBeUndefined();
+    // Within it: it goes.
+    o = step(o, 1200, { players: [{ id: 'p', x: 3, z: 0 }] }).o;
+    expect(o.path).toBeDefined();
+    // They go out of sight: it stops where it is.
+    o = step(o, 1800, { players: [{ id: 'p', x: 11, z: 0 }] }).o;
+    expect(o.path).toBeUndefined();
+  });
+
+  it('without a notice radius it sees anyone in the room (older NPCs)', () => {
+    let o = npc([{ kind: 'follow', distance: 1, gait: 'walk' }]);
+    o = step(o, 0, { players: [{ id: 'p', x: 5, z: 0 }] }).o;
+    o = step(o, 600, { players: [{ id: 'p', x: 5, z: 0 }] }).o;
+    expect(o.path?.points.at(-1)?.x).toBeCloseTo(4, 1);
+  });
+
   it('wanders inside its circle and rests between strolls', () => {
     let o = npc([{ kind: 'wander', center: { x: -2, z: 2 }, radius: 2, pauseMin: 2, pauseMax: 2, gait: 'walk' }]);
     let now = 0;

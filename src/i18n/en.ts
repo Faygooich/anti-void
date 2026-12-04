@@ -2630,6 +2630,7 @@ export const en: Record<MessageKey, string> = {
   npcPatrol_loop: 'round and round',
   npcPatrol_pingpong: 'there and back',
   npcDistance: 'Keeps at',
+  npcNotice: 'Notices a player within',
   npcPose: 'Pose',
   npcPose_sit: 'sits',
   npcPose_lie: 'lies',
