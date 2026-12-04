@@ -74,6 +74,42 @@ export function penPressure(e: { pointerType: string; pressure: number }): numbe
   return e.pressure > 0 ? e.pressure : 0.5;
 }
 
+/**
+ * A pen's pressure over one stroke. A pen says 0 when its tip lifts (every `pointerup`, and now and
+ * then the last moves before it): that is not a light touch, so the stroke keeps the pressure it
+ * last had instead of jumping to half (which left a blob at the end of a light line).
+ */
+export class PressureTracker {
+  private last: number | null = null;
+
+  /** A new stroke begins. */
+  reset(): void {
+    this.last = null;
+  }
+
+  read(e: { pointerType: string; pressure: number }): number {
+    if (e.pointerType !== 'pen') return 1;
+    if (e.pressure > 0) {
+      this.last = e.pressure;
+      return e.pressure;
+    }
+    return this.last ?? 0.5;
+  }
+}
+
+/** How close (in time and on screen) a pen's tap after a stroke counts as the tip bouncing. */
+export const BOUNCE_MS = 120;
+export const BOUNCE_PX = 6;
+
+/**
+ * True when a pen touching down is the tip bouncing off the screen right after a stroke ended
+ * (it leaves a stray dot): soon after the lift and next to where the stroke ended.
+ */
+export function isBounce(prevEnd: { x: number; y: number; at: number } | null, down: { x: number; y: number; at: number }): boolean {
+  if (!prevEnd) return false;
+  return down.at - prevEnd.at < BOUNCE_MS && Math.hypot(down.x - prevEnd.x, down.y - prevEnd.y) <= BOUNCE_PX;
+}
+
 /** A pen turned over (or its eraser button held) erases. */
 export function penErases(e: { pointerType: string; buttons: number; button: number }): boolean {
   return e.pointerType === 'pen' && ((e.buttons & 32) !== 0 || e.button === 5);

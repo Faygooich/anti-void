@@ -8,7 +8,7 @@ import { DropZone } from '../dnd';
 import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
-import { BRUSH_TOOLS, OPACITY_MIN, penErases, penPressure, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
+import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPopover } from './ColorPicker';
 import { DrawingDoc, type DrawingCarry, type StrokeStyle } from './DrawingDoc';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
@@ -125,6 +125,10 @@ export const DrawingEditor = forwardRef<
   const pinch = useRef<{ dist: number; mx: number; my: number; from: View } | null>(null);
   const afterGesture = useRef(false);
   const strokeAt = useRef(0);
+  /** The pen's pressure over the stroke under way (a lift reads 0, which isn't a light touch). */
+  const pressure = useRef(new PressureTracker()).current;
+  /** Where and when the last pen stroke ended, to tell the tip bouncing off from a new stroke. */
+  const penEnd = useRef<{ x: number; y: number; at: number } | null>(null);
   /** On a phone: the settings under «⚙» are open. */
   const [more, setMore] = useState(false);
   /** Moving the picture under the drawing instead of drawing. */
@@ -376,7 +380,7 @@ export const DrawingEditor = forwardRef<
 
   const toCanvas = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): StrokePoint => {
     const r = view.current!.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) * doc.width) / r.width, y: ((e.clientY - r.top) * doc.height) / r.height, p: penPressure(e) };
+    return { x: ((e.clientX - r.left) * doc.width) / r.width, y: ((e.clientY - r.top) * doc.height) / r.height, p: pressure.read(e) };
   };
   const styleFor = (use: ToolId): StrokeStyle => {
     const s = drawSettings.get();
@@ -398,6 +402,9 @@ export const DrawingEditor = forwardRef<
     if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || pictureMode) return;
     if (e.pointerType === 'pen') penSeen = true;
     if (e.pointerType === 'touch' && (penSeen || afterGesture.current || pinch.current)) return;
+    // The tip bouncing off the screen right after a stroke would leave a stray dot.
+    if (e.pointerType === 'pen' && isBounce(penEnd.current, { x: e.clientX, y: e.clientY, at: e.timeStamp })) return;
+    pressure.reset();
     const pt = toCanvas(e);
     const s = drawSettings.get();
     if (s.tool === 'picker' || heldRef.current.alt) {
@@ -544,6 +551,7 @@ export const DrawingEditor = forwardRef<
         onPointerUp={(e) => {
           if (e.pointerId !== pointer.current) return;
           pointer.current = null;
+          if (e.pointerType === 'pen') penEnd.current = { x: e.clientX, y: e.clientY, at: e.timeStamp };
           doc.end(toCanvas(e), e.shiftKey);
         }}
         onPointerCancel={(e) => {

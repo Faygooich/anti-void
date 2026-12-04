@@ -78,26 +78,35 @@ async function touchStroke(page, pts) {
 }
 
 /** A pen line across the canvas at one pressure (synthetic pointer events: WebDriver has no pen). Returns its thickness in canvas px. */
-async function penLine(page, v, pressure) {
-  return page.evaluate(
-    async (v, pressure) => {
+async function penLine(page, v, pressure, cols = [0.5], liftZeros = 0) {
+  const n = await page.evaluate(
+    async (v, pressure, cols, liftZeros) => {
       const c = document.querySelector('.draw-canvas');
       const r = c.getBoundingClientRect();
-      const fire = (type, u) =>
-        c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : pressure, clientX: r.x + r.width * u, clientY: r.y + r.height * v }));
+      const fire = (type, u, p = pressure) =>
+        c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 77, pointerType: 'pen', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, pressure: type === 'pointerup' ? 0 : p, clientX: r.x + r.width * u, clientY: r.y + r.height * v }));
       fire('pointerdown', 0.2);
-      for (let i = 1; i <= 20; i++) fire('pointermove', 0.2 + i * 0.03);
+      // Some pens already report 0 on the last moves before the tip leaves the screen.
+      for (let i = 1; i <= 20; i++) fire('pointermove', 0.2 + i * 0.03, i > 20 - liftZeros ? 0 : pressure);
       fire('pointerup', 0.8);
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
       const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      const x = Math.round(c.width * 0.5);
-      let n = 0;
-      for (let y = 0; y < c.height; y++) if (d[(y * c.width + x) * 4 + 3] > 128) n++;
-      return n;
+      return cols.map((u) => {
+        const x = Math.round(c.width * u);
+        // Only near this line, not the others drawn across the same column.
+        const y0 = Math.max(0, Math.round(c.height * v - c.height * 0.12));
+        const y1 = Math.min(c.height, Math.round(c.height * v + c.height * 0.12));
+        let n = 0;
+        for (let y = y0; y < y1; y++) if (d[(y * c.width + x) * 4 + 3] > 128) n++;
+        return n;
+      });
     },
     v,
     pressure,
+    cols,
+    liftZeros,
   );
+  return cols.length === 1 ? n[0] : n;
 }
 
 /** Over the whole screen and back: the drawing is the same one; Esc comes back without closing the dialog. `chat`: the room's chat button is there. */
@@ -192,6 +201,9 @@ async function exercise(page, where) {
   const light = await penLine(page, 0.3, 0.15);
   const hard = await penLine(page, 0.7, 1);
   check(hard > light && light > 0, `pen pressure: a light touch draws thinner (${light} px vs ${hard} px)`);
+  // The pen lifting reads pressure 0: the line's end must not swell into a blob (a player's report).
+  const [mid, end] = await penLine(page, 0.5, 0.05, [0.5, 0.8], 2);
+  check(end <= mid, `a light pen line ends as thin as it goes, no blob where the pen lifts (middle ${mid} px, end ${end} px)`);
   await press(page, 'Очистить');
 
   await tools(page, where);

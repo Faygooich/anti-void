@@ -3,7 +3,9 @@ import { brushFlow, brushWidth, type BrushId, type ShapeFill, type ShapeKind, ty
 import { hexToRgb, rgbToHex } from './color';
 import { floodMask, grow } from './fill';
 import { snapLine, squareUp } from './keys';
-import { SnapshotHistory } from './history';
+import { composeFrame, Scratch } from './compositor';
+import { History, HISTORY_BUDGET_PC, HISTORY_BUDGET_SMALL, type Command } from './history';
+import { DrawingModel, type LayerInfo } from './model';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
 
 export interface DrawingState {
@@ -45,11 +47,18 @@ interface Underlay extends PictureRect {
   image: ImageBitmap;
 }
 
-/** A step of the history: the paint and the picture as they were. */
-interface Snapshot {
-  art: ImageData;
-  under: Underlay | null;
+/** A rectangle of canvas pixels. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
+
+/** A small device gets half the memory for the history. */
+const smallDevice = (): boolean =>
+  (typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4) ||
+  (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
 
 /** A drawing taken out of one canvas to go into another of a different size (see `carry`, `adopt`). */
 export interface DrawingCarry {
@@ -58,9 +67,6 @@ export interface DrawingCarry {
   art: HTMLCanvasElement;
   under: Underlay | null;
 }
-
-/** Edits of the same kind this close together are one step (a slider being dragged). */
-const MERGE_MS = 1000;
 
 type Current =
   | { kind: 'brush'; style: StrokeStyle; brush: BrushId; stabilizer: Stabilizer; path: StrokePath }
@@ -86,13 +92,15 @@ function context(c: HTMLCanvasElement): CanvasRenderingContext2D {
  */
 export class DrawingDoc {
   readonly state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true, picture: null });
-  private readonly art: HTMLCanvasElement;
+  /** The layers and frames; each cel is a canvas the size of the drawing. */
+  private model: DrawingModel<HTMLCanvasElement>;
+  private readonly scratch: Scratch;
   private readonly stroke: HTMLCanvasElement;
   /** The paint with an eraser stroke under way taken out of it, for the screen. */
   private readonly work: HTMLCanvasElement;
-  private readonly history = new SnapshotHistory<Snapshot>();
-  /** The last change's kind and time, to fold a run of the same edit into one step. */
-  private lastChange: { key: string | null; at: number } = { key: null, at: 0 };
+  private readonly history = new History({ budget: smallDevice() ? HISTORY_BUDGET_SMALL : HISTORY_BUDGET_PC, minSteps: 3, maxSteps: 300 });
+  /** Where the stroke under way has painted, canvas px (for the history's patch). */
+  private dirty: Rect | null = null;
   private underlay: Underlay | null = null;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
@@ -114,9 +122,105 @@ export class DrawingDoc {
     readonly height: number,
     readonly unit = 1,
   ) {
-    this.art = canvas(width, height);
+    this.model = this.freshModel();
+    this.scratch = new Scratch(width, height);
     this.stroke = canvas(width, height);
     this.work = canvas(width, height);
+  }
+
+  private freshModel(): DrawingModel<HTMLCanvasElement> {
+    return new DrawingModel<HTMLCanvasElement>(
+      () => canvas(this.width, this.height),
+      (c) => {
+        const copy = canvas(this.width, this.height);
+        context(copy).drawImage(c, 0, 0);
+        return copy;
+      },
+    );
+  }
+
+  /** The active layer's picture in the active frame, to paint on. */
+  private get art(): HTMLCanvasElement {
+    const { layer, frame } = this.model.active;
+    return this.model.writable(layer, frame);
+  }
+
+  /** The layers, bottom to top (read only). */
+  get layers(): readonly LayerInfo[] {
+    return this.model.layers;
+  }
+
+  /** Grows the stroke's dirty rectangle by a point with a reach of `r` canvas px around it. */
+  private touch(x: number, y: number, r: number): void {
+    const x0 = Math.floor(x - r - 2);
+    const y0 = Math.floor(y - r - 2);
+    const x1 = Math.ceil(x + r + 2);
+    const y1 = Math.ceil(y + r + 2);
+    const d = this.dirty;
+    if (!d) this.dirty = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    else {
+      const nx = Math.min(d.x, x0);
+      const ny = Math.min(d.y, y0);
+      this.dirty = { x: nx, y: ny, w: Math.max(d.x + d.w, x1) - nx, h: Math.max(d.y + d.h, y1) - ny };
+    }
+  }
+
+  /** A rectangle cut to the canvas, or null when nothing of it is on it. */
+  private clip(r: Rect | null): Rect | null {
+    if (!r) return null;
+    const x = Math.max(0, r.x);
+    const y = Math.max(0, r.y);
+    const w = Math.min(this.width, r.x + r.w) - x;
+    const h = Math.min(this.height, r.y + r.h) - y;
+    return w > 0 && h > 0 ? { x, y, w, h } : null;
+  }
+
+  /**
+   * A change to the pixels of the active cel inside `rect`, as one step: the step keeps the
+   * pixels that were there, and undo and redo swap them with the ones there now.
+   */
+  private commitPaint(rect: Rect | null, change: () => void): void {
+    const r = this.clip(rect);
+    if (!r) {
+      change();
+      this.changed();
+      return;
+    }
+    const { layer, frame } = this.model.active;
+    const cel = this.model.writable(layer, frame);
+    let kept = context(cel).getImageData(r.x, r.y, r.w, r.h);
+    change();
+    const swap = () => {
+      const g = context(this.model.writable(layer, frame));
+      const now = g.getImageData(r.x, r.y, r.w, r.h);
+      g.putImageData(kept, r.x, r.y);
+      kept = now;
+      this.model.active = { layer, frame };
+    };
+    this.history.push({ bytes: r.w * r.h * 4, undo: swap, redo: swap });
+    this.changed();
+  }
+
+  /**
+   * A change to the picture under the drawing, as one step. Pushed before the change; what the
+   * picture became is read when the step is undone, so a run of changes (a slider) folds into one.
+   */
+  private commitUnder(change: () => void, key: string | null = null): void {
+    const before = this.underlay && { ...this.underlay };
+    let after: Underlay | null = null;
+    const cmd: Command = {
+      bytes: 64,
+      undo: () => {
+        after = this.underlay && { ...this.underlay };
+        this.underlay = before && { ...before };
+      },
+      redo: () => {
+        this.underlay = after && { ...after };
+      },
+    };
+    this.history.push(cmd, key);
+    change();
+    this.changed();
   }
 
   /** The canvas on screen that shows the drawing. */
@@ -134,6 +238,7 @@ export class DrawingDoc {
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.lastSample = null;
     this.dabDue = 0;
+    this.dirty = null;
     if (style.tool === 'line' || style.tool === 'shape') {
       this.current = { kind: 'drag', style, from: pt, to: pt, constrain: false };
       this.drawShape();
@@ -177,7 +282,7 @@ export class DrawingDoc {
       this.lastEnd = this.lastSample;
     }
     this.current = null;
-    this.commit(() => this.applyStroke(context(this.art), cur.style.tool === 'eraser', cur.style.opacity));
+    this.commitPaint(this.dirty, () => this.applyStroke(context(this.art), cur.style.tool === 'eraser', cur.style.opacity));
     this.lastSample = null;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
   }
@@ -214,6 +319,7 @@ export class DrawingDoc {
     const k = this.unit;
     for (const s of samples) {
       const w = brushWidth(brush, style.size, s.p) * k;
+      this.touch(s.x, s.y, brush === 'pixel' || brush === 'eraser' ? w / 2 + k * 2 : w / 2 + 1);
       if (brush === 'pixel' || (brush === 'eraser' && style.pixelEraser)) {
         // Whole pixels of the shown size: squares on a grid of `unit`.
         const n = Math.max(1, Math.round(w / k));
@@ -274,6 +380,10 @@ export class DrawingDoc {
     const g = context(this.stroke);
     const { from, style } = cur;
     const to = !cur.constrain ? cur.to : style.tool === 'line' ? snapLine(from, cur.to) : squareUp(from, cur.to);
+    const reach = style.size * this.unit;
+    this.dirty = null;
+    this.touch(from.x, from.y, reach);
+    this.touch(to.x, to.y, reach);
     g.clearRect(0, 0, this.width, this.height);
     g.fillStyle = g.strokeStyle = style.color;
     g.lineWidth = style.size * this.unit;
@@ -356,7 +466,7 @@ export class DrawingDoc {
       }
     }
     context(this.stroke).putImageData(img, 0, 0);
-    this.commit(() => this.applyStroke(context(this.art), false, opacity));
+    this.commitPaint({ x: 0, y: 0, w: this.width, h: this.height }, () => this.applyStroke(context(this.art), false, opacity));
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     return true;
   }
@@ -381,40 +491,14 @@ export class DrawingDoc {
     return rgbToHex(d[best]!, d[best + 1]!, d[best + 2]!);
   }
 
-  private snapshot(): Snapshot {
-    return { art: context(this.art).getImageData(0, 0, this.width, this.height), under: this.underlay && { ...this.underlay } };
-  }
-
-  /** Remembers how things are as one step of the history; `key` folds a quick run of the same edit into one. */
-  private remember(key: string | null = null): void {
-    const now = performance.now();
-    const same = key !== null && this.lastChange.key === key && now - this.lastChange.at < MERGE_MS;
-    if (!same) this.history.push(this.snapshot());
-    this.lastChange = { key, at: now };
-  }
-
-  /** A change to the paint or the picture, as one step of the history. */
-  private commit(change: () => void, key: string | null = null): void {
-    this.remember(key);
-    change();
-    this.changed();
-  }
-
   undo(): boolean {
-    return this.swap(this.history.undo.bind(this.history));
+    if (this.current || !this.history.undo()) return false;
+    this.changed();
+    return true;
   }
 
   redo(): boolean {
-    return this.swap(this.history.redo.bind(this.history));
-  }
-
-  private swap(step: (current: Snapshot) => Snapshot | null): boolean {
-    if (this.current) return false;
-    const next = step(this.snapshot());
-    if (!next) return false;
-    context(this.art).putImageData(next.art, 0, 0);
-    this.underlay = next.under && { ...next.under };
-    this.lastChange = { key: null, at: 0 };
+    if (this.current || !this.history.redo()) return false;
     this.changed();
     return true;
   }
@@ -422,14 +506,15 @@ export class DrawingDoc {
   /** Wipes the paint — a step that Ctrl+Z brings back. */
   clear(): void {
     if (this.current || this.paintBlank()) return;
-    this.commit(() => context(this.art).clearRect(0, 0, this.width, this.height));
+    this.commitPaint({ x: 0, y: 0, w: this.width, h: this.height }, () => context(this.art).clearRect(0, 0, this.width, this.height));
   }
 
   /** Back to a clean sheet, history and picture too (after the drawing was sent). */
   reset(): void {
     this.current = null;
     this.lastSample = null;
-    context(this.art).clearRect(0, 0, this.width, this.height);
+    this.releaseCels();
+    this.model = this.freshModel();
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.history.reset();
     this.lastEnd = null;
@@ -456,7 +541,7 @@ export class DrawingDoc {
   /** The paint and the picture as they are, to go into a canvas of another size. */
   carry(): DrawingCarry {
     const art = canvas(this.width, this.height);
-    context(art).drawImage(this.art, 0, 0);
+    composeFrame(context(art), this.model, this.model.active.frame, this.scratch);
     return { width: this.width, height: this.height, art, under: this.underlay && { ...this.underlay } };
   }
 
@@ -479,35 +564,38 @@ export class DrawingDoc {
 
   /** A picture put under the drawing (in place of any before), fitted inside: one step. */
   putPicture(image: ImageBitmap): void {
-    this.commit(() => (this.underlay = this.placed(image, 'fit', 1, true)));
+    this.commitUnder(() => (this.underlay = this.placed(image, 'fit', 1, true)));
   }
 
   /** Takes the picture away: one step. */
   removePicture(): void {
-    if (this.underlay) this.commit(() => (this.underlay = null));
+    if (this.underlay) this.commitUnder(() => (this.underlay = null));
   }
 
   /** The picture whole inside the canvas, or covering all of it: one step. */
   placePicture(how: 'fit' | 'cover'): void {
     const u = this.underlay;
-    if (u) this.commit(() => (this.underlay = this.placed(u.image, how, u.opacity, u.smooth)));
+    if (u) this.commitUnder(() => (this.underlay = this.placed(u.image, how, u.opacity, u.smooth)));
   }
 
   /** Smooth scaling of the picture, or none (pixel art): one step. */
   setPictureSmooth(smooth: boolean): void {
     const u = this.underlay;
-    if (u && u.smooth !== smooth) this.commit(() => (this.underlay = { ...u, smooth }));
+    if (u && u.smooth !== smooth) this.commitUnder(() => (this.underlay = { ...u, smooth }));
   }
 
   /** How solid the picture is (also in the PNG); a slider's run of changes is one step. */
   setPictureOpacity(opacity: number): void {
     const u = this.underlay;
-    if (u) this.commit(() => (this.underlay = { ...u, opacity: Math.min(1, Math.max(0, opacity)) }), 'picture-opacity');
+    if (u) this.commitUnder(() => (this.underlay = { ...u, opacity: Math.min(1, Math.max(0, opacity)) }), 'picture-opacity');
   }
 
   /** A drag of the picture starts: how it was becomes one step. */
   beginPictureMove(): void {
-    if (this.underlay) this.remember();
+    if (this.underlay) {
+      this.history.breakRun();
+      this.commitUnder(() => undefined, 'picture-move');
+    }
   }
 
   /** The picture moved or resized during a drag (no new step). */
@@ -519,7 +607,12 @@ export class DrawingDoc {
   }
 
   private paintBlank(): boolean {
-    return isBlank(context(this.art).getImageData(0, 0, this.width, this.height).data);
+    for (const c of this.model.pictures()) if (!isBlank(context(c).getImageData(0, 0, this.width, this.height).data)) return false;
+    return true;
+  }
+
+  private releaseCels(): void {
+    for (const c of this.model.pictures()) c.width = c.height = 0;
   }
 
   isEmpty(): boolean {
@@ -552,22 +645,29 @@ export class DrawingDoc {
       g.restore();
     }
     const cur = withStroke ? this.current : null;
-    if (cur?.style.tool === 'eraser') {
-      // The eraser shows what it takes away from the paint, not from the picture.
-      const w = context(this.work);
-      w.clearRect(0, 0, this.width, this.height);
-      w.drawImage(this.art, 0, 0);
-      this.applyStroke(w, true, cur.style.opacity);
-      g.drawImage(this.work, 0, 0);
+    const frame = this.model.active.frame;
+    if (!cur) {
+      composeFrame(g, this.model, frame, this.scratch);
       return;
     }
-    g.drawImage(this.art, 0, 0);
-    if (cur) {
+    const layers = this.model.layers;
+    const top = layers[layers.length - 1]!;
+    if (cur.style.tool !== 'eraser' && top.id === this.model.active.layer && top.blend === 'normal' && top.opacity === 1 && !top.clip) {
+      // Painting on the top plain layer: the stroke simply goes over everything.
+      composeFrame(g, this.model, frame, this.scratch);
       g.save();
       g.globalAlpha = cur.style.opacity;
       g.drawImage(this.stroke, 0, 0);
       g.restore();
+      return;
     }
+    // The stroke under way shows on its own layer: the layer's cel with the stroke laid in.
+    const w = context(this.work);
+    w.clearRect(0, 0, this.width, this.height);
+    const cel = this.model.cel(this.model.active.layer, frame);
+    if (cel) w.drawImage(cel, 0, 0);
+    this.applyStroke(w, cur.style.tool === 'eraser', cur.style.opacity);
+    composeFrame(g, this.model, frame, this.scratch, { layer: this.model.active.layer, canvas: this.work });
   }
 
   render(): void {
@@ -585,5 +685,8 @@ export class DrawingDoc {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.view = null;
+    // The cels are left to the garbage collector: React may attach this doc again (strict mode),
+    // so they can't be emptied here.
+    this.scratch.dispose();
   }
 }

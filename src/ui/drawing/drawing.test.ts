@@ -1,50 +1,125 @@
 import { describe, expect, it } from 'vitest';
-import { brushFlow, brushWidth, penErases, penPressure, TOOLS } from './brushes';
+import { brushFlow, brushWidth, isBounce, penErases, penPressure, PressureTracker, TOOLS } from './brushes';
 import { digitOpacity, snapLine, squareUp, stepSize, TOOL_KEYS, toolKeyLabel } from './keys';
 import { clampView, zoomAt } from './zoom';
 import { hexToHsv, hsvToHex, parseHex } from './color';
 import { floodMask, grow } from './fill';
-import { SnapshotHistory } from './history';
+import { History } from './history';
+import { BLEND_MODES, BLEND_OP, buildGroups, DrawingModel, newLayer } from './model';
 import { isBlank, Stabilizer, StrokePath, type StrokePoint } from './stroke';
 
 const pt = (x: number, y: number, p = 1): StrokePoint => ({ x, y, p });
 
-describe('SnapshotHistory', () => {
+/** A history over a number: each step sets it, and undo puts the old value back. */
+function counter(h: History) {
+  const box = { v: 0 };
+  const set = (to: number, key: string | null = null, at = 0, bytes = 10) => {
+    const from = box.v;
+    box.v = to;
+    h.push({ bytes, undo: () => (box.v = from), redo: () => (box.v = to) }, key, at);
+  };
+  return { box, set };
+}
+
+describe('History', () => {
   it('undoes and redoes in order', () => {
-    const h = new SnapshotHistory<number>(30);
-    let v = 0;
-    for (let i = 1; i <= 3; i++) {
-      h.push(v);
-      v = i;
-    }
-    v = h.undo(v)!;
-    expect(v).toBe(2);
-    v = h.undo(v)!;
-    expect(v).toBe(1);
-    v = h.redo(v)!;
-    expect(v).toBe(2);
+    const h = new History();
+    const { box, set } = counter(h);
+    set(1);
+    set(2);
+    set(3);
+    h.undo();
+    expect(box.v).toBe(2);
+    h.undo();
+    expect(box.v).toBe(1);
+    h.redo();
+    expect(box.v).toBe(2);
     expect(h.canRedo).toBe(true);
   });
 
   it('forgets what was undone once something new is done', () => {
-    const h = new SnapshotHistory<number>(30);
-    h.push(0);
-    h.undo(1);
-    h.push(0);
+    const h = new History();
+    const { set } = counter(h);
+    set(1);
+    h.undo();
+    set(5);
     expect(h.canRedo).toBe(false);
   });
 
-  it('keeps only the last `limit` steps', () => {
-    const h = new SnapshotHistory<number>(30);
-    for (let i = 0; i < 40; i++) h.push(i);
-    let v = 40;
-    let steps = 0;
-    for (let next = h.undo(v); next !== null; next = h.undo(v)) {
-      v = next;
-      steps++;
-    }
-    expect(steps).toBe(30);
-    expect(v).toBe(10);
+  it('drops the oldest steps past its memory, keeping a few last ones', () => {
+    const h = new History({ budget: 100, minSteps: 3, maxSteps: 300 });
+    const { set } = counter(h);
+    for (let i = 1; i <= 40; i++) set(i);
+    expect(h.steps).toBe(10);
+    expect(h.bytes).toBeLessThanOrEqual(100);
+    const big = new History({ budget: 100, minSteps: 3, maxSteps: 300 });
+    const b = counter(big);
+    for (let i = 1; i <= 5; i++) b.set(i, null, 0, 1000);
+    expect(big.steps).toBe(3);
+  });
+
+  it('folds a quick run of the same edit into one step', () => {
+    const h = new History();
+    const { box, set } = counter(h);
+    set(1, 'slider', 0);
+    set(2, 'slider', 400);
+    set(3, 'slider', 800);
+    set(4, 'slider', 2500);
+    expect(h.steps).toBe(2);
+    h.undo();
+    h.undo();
+    expect(box.v).toBe(0);
+  });
+});
+
+describe('layers', () => {
+  const fake = () => {
+    let n = 0;
+    return new DrawingModel<{ n: number }>(
+      () => ({ n: ++n }),
+      (c) => ({ n: c.n + 1000 }),
+    );
+  };
+
+  it('gathers clipped layers onto the one under them', () => {
+    const ls = [newLayer('a', { clip: true }), newLayer('b'), newLayer('c', { clip: true }), newLayer('d', { clip: true }), newLayer('e')];
+    const g = buildGroups(ls);
+    expect(g.map((x) => [x.base.name, x.clipped.map((c) => c.name)])).toEqual([
+      ['a', []],
+      ['b', ['c', 'd']],
+      ['e', []],
+    ]);
+  });
+
+  it('knows a canvas operation for every blend mode', () => {
+    for (const m of BLEND_MODES) expect(BLEND_OP[m]).toBeTruthy();
+    expect(BLEND_OP.add).toBe('lighter');
+  });
+
+  it('makes a cel only when painted, and a duplicated frame shares it until painted', () => {
+    const m = fake();
+    const { layer, frame } = m.active;
+    expect(m.cel(layer, frame)).toBeNull();
+    const c = m.writable(layer, frame);
+    const copy = m.duplicateFrame(frame)!;
+    expect(m.cel(layer, copy)).toBe(c);
+    const own = m.writable(layer, copy);
+    expect(own).not.toBe(c);
+    expect(m.writable(layer, frame)).toBe(c);
+  });
+
+  it('takes a layer out with its cels and puts it back', () => {
+    const m = fake();
+    const first = m.active.layer;
+    const top = newLayer('top');
+    m.insertLayer(top, 1);
+    const c = m.writable(top.id, m.active.frame);
+    const r = m.removeLayer(top.id)!;
+    expect(m.layers.map((l) => l.id)).toEqual([first]);
+    expect(m.removeLayer(first)).toBeNull();
+    m.restoreLayer(r);
+    expect(m.layers.map((l) => l.name)).toEqual(['Layer 1', 'top']);
+    expect(m.cel(top.id, m.active.frame)).toBe(c);
   });
 });
 
@@ -63,6 +138,15 @@ describe('Stabilizer', () => {
     expect(a.x).toBeGreaterThan(0);
     expect(a.x).toBeLessThan(10);
     expect(s.finish(pt(10, 0))).toEqual(pt(10, 0));
+  });
+
+  it('keeps the pressure it had when the light line catches up at the lift', () => {
+    const s = new Stabilizer('light', 5);
+    s.start(pt(0, 0, 0.2));
+    s.add(pt(10, 0, 0.2));
+    const end = s.finish(pt(12, 0, 0.5))!;
+    expect(end.x).toBe(12);
+    expect(end.p).toBeCloseTo(0.2);
   });
 
   it('holds still on the rope until the pointer pulls it', () => {
@@ -125,6 +209,24 @@ describe('brushes', () => {
     expect(brushWidth('soft', 10, 0)).toBeLessThan(10);
     expect(brushFlow('soft', 0.1)).toBeLessThan(brushFlow('soft', 1));
     expect(brushFlow('pencil', 0.1)).toBe(1);
+  });
+
+  it('a pen lifting (pressure 0) keeps the stroke’s last pressure', () => {
+    const t = new PressureTracker();
+    expect(t.read({ pointerType: 'pen', pressure: 0 })).toBe(0.5);
+    expect(t.read({ pointerType: 'pen', pressure: 0.2 })).toBe(0.2);
+    expect(t.read({ pointerType: 'pen', pressure: 0 })).toBe(0.2);
+    expect(t.read({ pointerType: 'mouse', pressure: 0 })).toBe(1);
+    t.reset();
+    expect(t.read({ pointerType: 'pen', pressure: 0 })).toBe(0.5);
+  });
+
+  it('a tap right where a stroke just ended is the pen bouncing', () => {
+    const end = { x: 10, y: 10, at: 1000 };
+    expect(isBounce(end, { x: 12, y: 11, at: 1050 })).toBe(true);
+    expect(isBounce(end, { x: 40, y: 10, at: 1050 })).toBe(false);
+    expect(isBounce(end, { x: 10, y: 10, at: 1400 })).toBe(false);
+    expect(isBounce(null, { x: 10, y: 10, at: 1050 })).toBe(false);
   });
 
   it('the eraser end of a pen erases', () => {

@@ -55,8 +55,9 @@ export class Stabilizer {
   /** Where the line ends when the pointer lifts: a light line catches up, a roped one stays. */
   finish(pt: StrokePoint): StrokePoint | null {
     if (this.mode !== 'light' || !this.at) return null;
-    this.at = { ...pt };
-    return { ...pt };
+    // Only where it ends: the lift says nothing about how hard the pen pressed.
+    this.at = { x: pt.x, y: pt.y, p: this.at.p };
+    return { ...this.at };
   }
 }
 
