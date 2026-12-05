@@ -35,7 +35,8 @@ function drag(e: React.PointerEvent<HTMLElement>, onMove: (u: number, v: number)
  * #hex field. `onChange` follows every move; `onPick` says the colour was chosen (the pointer
  * lifted, or a valid hex was typed) — that is when it joins the recent colours.
  */
-export function ColorPicker(props: { color: string; onChange(hex: string): void; onPick(hex: string): void; onClose(): void }) {
+/** `inline`: laid in a panel (the PC's dock), not a menu - no «Готово», nothing to close. */
+export function ColorPicker(props: { color: string; onChange(hex: string): void; onPick(hex: string): void; onClose(): void; inline?: boolean }) {
   const { t } = useI18n();
   // Kept as HSV, so a hue survives dragging the square to black or grey.
   const [hsv, setHsv] = useState<Hsv>(() => hexToHsv(props.color));
@@ -60,7 +61,7 @@ export function ColorPicker(props: { color: string; onChange(hex: string): void;
   const pick = () => props.onPick(own.current);
 
   return (
-    <div className="draw-picker">
+    <div className={props.inline ? 'draw-picker draw-picker-inline' : 'draw-picker'}>
       <div
         className="draw-picker-sv"
         style={{ backgroundColor: `hsl(${hsv.h} 100% 50%)` }}
@@ -111,9 +112,11 @@ export function ColorPicker(props: { color: string; onChange(hex: string): void;
           }}
         />
         <span className="grow" />
-        <Button size="sm" variant="ghost" onClick={props.onClose}>
-          {t('done')}
-        </Button>
+        {!props.inline && (
+          <Button size="sm" variant="ghost" onClick={props.onClose}>
+            {t('done')}
+          </Button>
+        )}
       </div>
     </div>
   );

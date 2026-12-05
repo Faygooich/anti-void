@@ -9,8 +9,10 @@ import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/control
 import { InfoTip } from '../primitives/InfoTip';
 import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
-import { ColorPopover } from './ColorPicker';
+import { ColorPicker, ColorPopover } from './ColorPicker';
 import { DrawingDoc, type DrawingCarry, type StrokeStyle } from './DrawingDoc';
+import { LayersPanel } from './LayersPanel';
+import { usePresence } from '../motion/usePresence';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
 import { discardAsked } from './leaveGuard';
 import { PictureFrame } from './PictureFrame';
@@ -45,6 +47,22 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
 };
 
 const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
+/** A phone-sized screen: the whole-screen editor is laid out as in ibisPaint (bars, sliders, sheets). */
+const PHONE_QUERY = '(max-width: 720px)';
+
+function usePhone(): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(PHONE_QUERY);
+    const change = () => setOn(mq.matches);
+    mq.addEventListener('change', change);
+    return () => mq.removeEventListener('change', change);
+  }, []);
+  return on;
+}
+
+type Sheet = 'tools' | 'color' | 'layers' | 'picture';
 /** A stroke this young when a second finger comes down was the start of a pinch, not a line: it is dropped. */
 const PINCH_GRACE_MS = 300;
 
@@ -94,7 +112,7 @@ export const DrawingEditor = forwardRef<
   const { t } = useI18n();
   const [doc] = useState(() => {
     const scale = props.scale ?? DRAWING_SCALE;
-    const d = new DrawingDoc(W * scale, H * scale, scale);
+    const d = new DrawingDoc(W * scale, H * scale, scale, (n) => t('drawLayerName', { n }));
     if (props.from) d.adopt(props.from.carry, props.from.how);
     return d;
   });
@@ -129,8 +147,13 @@ export const DrawingEditor = forwardRef<
   const pressure = useRef(new PressureTracker()).current;
   /** Where and when the last pen stroke ended, to tell the tip bouncing off from a new stroke. */
   const penEnd = useRef<{ x: number; y: number; at: number } | null>(null);
-  /** On a phone: the settings under «⚙» are open. */
-  const [more, setMore] = useState(false);
+  const phone = usePhone();
+  /** On a phone: the sheet open over the bottom bar, and whether the size and opacity sliders are put away. */
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const sheetShown = usePresence(sheet !== null);
+  const lastSheet = useRef<Sheet>('tools');
+  if (sheet) lastSheet.current = sheet;
+  const [slidersAway, setSlidersAway] = useState(false);
   /** Moving the picture under the drawing instead of drawing. */
   const [pictureMode, setPictureMode] = useState(false);
   const [pictureBad, setPictureBad] = useState(false);
@@ -247,18 +270,19 @@ export const DrawingEditor = forwardRef<
 
   // Esc closes the colour menu, then leaves the whole screen — before the dialog under it hears it.
   useEffect(() => {
-    if (!expanded && !pickerAt && !pictureMode) return;
+    if (!expanded && !pickerAt && !pictureMode && !sheet) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target) || discardAsked()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (pickerAt) setPickerAt(null);
       else if (pictureMode) setPictureMode(false);
+      else if (sheet) setSheet(null);
       else setExpanded(false);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [expanded, pickerAt, pictureMode]);
+  }, [expanded, pickerAt, pictureMode, sheet]);
 
   const addPictureRef = useRef(addPicture);
   addPictureRef.current = addPicture;
@@ -303,6 +327,11 @@ export const DrawingEditor = forwardRef<
     }
     if (e.repeat && code !== 'BracketLeft' && code !== 'BracketRight') return !!TOOL_KEYS[code];
     const s = drawSettings.get();
+    if (code === 'KeyN' && e.shiftKey) {
+      // Layers are a whole-screen thing.
+      if (expanded) doc.addLayer();
+      return true;
+    }
     const toolFor = TOOL_KEYS[code];
     if (toolFor && !e.shiftKey) {
       // U again switches the shape between a rectangle and an oval.
@@ -566,6 +595,11 @@ export const DrawingEditor = forwardRef<
       {ring && sizeShown > 0 && !held.space && !pictureMode && effective !== 'picker' && (
         <span className="draw-ring" data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
       )}
+      {!expanded && (
+        <Button variant="ghost" className="btn-icon draw-expand" onClick={() => setExpanded(true)} title={t('drawExpand')} aria-label={t('drawExpand')}>
+          <Icon name="expand" />
+        </Button>
+      )}
     </div>
   );
 
@@ -606,13 +640,13 @@ export const DrawingEditor = forwardRef<
     </div>
   );
 
-  // In the form the tools stand in a column left of the canvas: as many columns as its height needs.
+  // In the form the tools stand left of the canvas in two columns (as in the layout), three if it is low.
   const cell = touch ? TOOL_CELL_TOUCH : TOOL_CELL;
   // As few columns as fit beside the canvas's height. Worked out from the whole row's width (not
   // the canvas's, which the columns themselves narrow — that would feed on itself).
   const toolsHigh = (cols: number) => Math.ceil(TOOLS.length / cols) * (cell + TOOL_GAP) - TOOL_GAP + 6;
   const canvasHigh = (cols: number) => (Math.min(row.stageMax, row.width - cols * (cell + TOOL_GAP) - 16) * H) / W;
-  const cols = row.width ? ([1, 2, 3].find((c) => toolsHigh(c) <= canvasHigh(c)) ?? 3) : 2;
+  const cols = row.width ? ([2, 3].find((c) => toolsHigh(c) <= canvasHigh(c)) ?? 3) : 2;
   const rows = Math.ceil(TOOLS.length / cols);
   const tools = (
     <div
@@ -632,6 +666,8 @@ export const DrawingEditor = forwardRef<
     </div>
   );
 
+  const manyLayers = state.layers.length > 1;
+  const activeLayer = state.layers.find((l) => l.id === state.activeLayer) ?? state.layers[0]!;
   const history = (
     <div className="draw-history">
       <Button variant="ghost" className="btn-icon" disabled={!state.canUndo} onClick={() => doc.undo()} title={t('drawUndo', { mod: MOD_KEY })} aria-label={t('drawUndo', { mod: MOD_KEY })}>
@@ -640,14 +676,10 @@ export const DrawingEditor = forwardRef<
       <Button variant="ghost" className="btn-icon" disabled={!state.canRedo} onClick={() => doc.redo()} title={t('drawRedo', { mod: MOD_KEY })} aria-label={t('drawRedo', { mod: MOD_KEY })}>
         <Icon name="redo" />
       </Button>
-      <Button size="sm" variant="ghost" disabled={state.empty} onClick={() => doc.clear()} title={t('drawClearKey')}>
-        {t('drawClear')}
+      <Button size="sm" variant="ghost" className="draw-clear" disabled={state.layerEmpty} onClick={() => doc.clear()} title={t('drawClearKey')} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
+        <Icon name="trash" className="draw-clear-icon" />
+        <span className="draw-clear-label">{manyLayers ? t('drawClearLayer') : t('drawClear')}</span>
       </Button>
-      {!expanded && (
-        <Button variant="ghost" className="btn-icon draw-expand" onClick={() => setExpanded(true)} title={t('drawExpand')} aria-label={t('drawExpand')}>
-          <Icon name="expand" />
-        </Button>
-      )}
     </div>
   );
 
@@ -676,12 +708,6 @@ export const DrawingEditor = forwardRef<
         <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
       ))}
     </div>
-  );
-  const palette = (
-    <>
-      {colors}
-      {recent}
-    </>
   );
 
   const opacity = settings.tools[tool].opacity;
@@ -774,7 +800,8 @@ export const DrawingEditor = forwardRef<
 
   if (props.hidden) return null;
 
-  if (expanded) {
+  if (expanded && !phone) {
+    const t1 = t(`drawTool_${tool}`);
     return (
       <>
         <div className="draw stack-sm">
@@ -787,21 +814,121 @@ export const DrawingEditor = forwardRef<
         </div>
         {createPortal(
           <DropZone className="draw-full" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
-            <div className="draw draw-full-top">
+            {/* One row: the tool and its options, then undo, zoom and «Свернуть». */}
+            <div className="draw draw-full-top draw-optbar">
               {props.fullscreenExtra}
+              <span className="draw-optbar-tool" title={t1}>
+                <Icon name={TOOL_ICONS[tool]} />
+                <span className="small">{t1.split(' - ')[0]}</span>
+              </span>
+              <div className="draw-optbar-scroll">{options}</div>
+              <div className="draw-optbar-end">
+                {history}
+                <span className="draw-sep" aria-hidden />
+                <button type="button" className="draw-zoom-chip small" disabled={z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_VIEW)} title={`${t('drawZoomReset')} (${MOD_KEY}+0)`}>
+                  {Math.round(z * 100)}%
+                </button>
+                <Button variant="primary" size="sm" className="draw-collapse" onClick={() => setExpanded(false)} aria-label={t('drawCollapse')} title={`${t('drawCollapse')} (F, Esc)`}>
+                  <Icon name="collapse" /> <span className="draw-collapse-label">{t('drawCollapse')}</span>
+                </Button>
+              </div>
+            </div>
+            <div className="draw draw-full-main">
+              <aside className="draw-full-tools">
+                {tools}
+                <button
+                  type="button"
+                  className="draw-color-chip"
+                  style={{ ['--chip-color' as string]: settings.color }}
+                  aria-expanded={!!pickerAt}
+                  title={t('drawAnyColor')}
+                  aria-label={t('drawAnyColor')}
+                  onClick={(e) => setPickerAt(pickerAt ? null : e.currentTarget)}
+                />
+              </aside>
+              <div className="draw-full-center">
+                <div
+                className="draw-full-stage"
+                ref={stageRef}
+                data-panning={held.space || !!pan.current || undefined}
+                onPointerDown={onStageDown}
+                onPointerDownCapture={onStageDownCapture}
+                onPointerMove={onStageMove}
+                onPointerUp={onStageUp}
+                onPointerCancel={onStageUp}
+                onAuxClick={(e) => e.preventDefault()}
+              >
+                {canvas}
+              </div>
+                <div className="draw-status tiny muted">
+                  <span>
+                    {W}×{H}
+                  </span>
+                  <span>{t('drawStatusLayer', { name: activeLayer.name })}</span>
+                  <span className="grow" />
+                  <span>{Math.round(z * 100)}%</span>
+                </div>
+              </div>
+              <aside className="draw-full-side draw-dock">
+                <section className="card draw-dock-panel">
+                  <h3 className="draw-dock-head">{t('drawColorTitle')}</h3>
+                  <ColorPicker inline color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => undefined} />
+                  <div className="draw-full-quick">{colors}</div>
+                  {recent}
+                </section>
+                <section className="card draw-dock-panel">
+                  <h3 className="draw-dock-head">{t('drawPictureTitle')}</h3>
+                  {picturePanel}
+                </section>
+                <section className="card draw-dock-panel draw-dock-layers">
+                  <h3 className="draw-dock-head">{t('drawLayers')}</h3>
+                  <LayersPanel doc={doc} state={state} />
+                </section>
+              </aside>
+            </div>
+            {popover}
+          </DropZone>,
+          document.body,
+        )}
+      </>
+    );
+  }
+
+  if (expanded) {
+    const size = settings.tools[tool].size;
+    const step = (v: number, d: number, min: number, max: number) => Math.min(max, Math.max(min, v + d));
+    const sheetTitle: Record<Sheet, string> = { tools: t('drawToolsTitle'), color: t('drawColorTitle'), layers: t('drawLayers'), picture: t('drawPictureTitle') };
+    const open = (which: Sheet) => setSheet(sheet === which ? null : which);
+    const shown = sheet ?? lastSheet.current;
+    return (
+      <>
+        <div className="draw stack-sm">
+          <div className="draw-away small muted" style={{ aspectRatio: `${W} / ${H}` }}>
+            <span>{t('drawOpenFull')}</span>
+            <Button size="sm" onClick={() => setExpanded(false)}>
+              {t('drawCollapse')}
+            </Button>
+          </div>
+        </div>
+        {createPortal(
+          <DropZone className="draw-full draw-full-phone" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
+            <div className="draw draw-full-top">
+              <Button variant="ghost" className="btn-icon draw-round" disabled={!state.canUndo} onClick={() => doc.undo()} aria-label={t('drawUndo', { mod: MOD_KEY })}>
+                <Icon name="undo" />
+              </Button>
+              <Button variant="ghost" className="btn-icon draw-round" disabled={!state.canRedo} onClick={() => doc.redo()} aria-label={t('drawRedo', { mod: MOD_KEY })}>
+                <Icon name="redo" />
+              </Button>
+              <Button size="sm" variant="ghost" className="draw-pill" disabled={state.layerEmpty} onClick={() => doc.clear()} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
+                {manyLayers ? t('drawClearLayer') : t('drawClear')}
+              </Button>
               <span className="grow" />
-              {history}
-              <Button variant="primary" className="draw-collapse" onClick={() => setExpanded(false)} aria-label={t('drawCollapse')} title={`${t('drawCollapse')} (F, Esc)`}>
-                <Icon name="collapse" /> <span className="draw-collapse-label">{t('drawCollapse')}</span>
+              {props.fullscreenExtra}
+              <Button variant="ghost" className="btn-icon draw-round" data-sheet="picture" aria-pressed={sheet === 'picture'} onClick={() => open('picture')} aria-label={t('drawPictureTitle')}>
+                <Icon name="image" />
               </Button>
             </div>
             <div className="draw draw-full-main">
-              <aside className="card draw-full-tools">
-                {tools}
-                <button type="button" className="btn btn-icon draw-more-btn" aria-expanded={more} onClick={() => setMore(!more)} title={t('drawMore')} aria-label={t('drawMore')}>
-                  <Icon name="settings" />
-                </button>
-              </aside>
               <div
                 className="draw-full-stage"
                 ref={stageRef}
@@ -815,17 +942,6 @@ export const DrawingEditor = forwardRef<
               >
                 {canvas}
               </div>
-              {/* On a phone: one panel under the canvas — the tools, the colours and «⚙» for the rest. */}
-              <aside className="card draw-full-side" data-more={more || undefined}>
-                <div className="sk-scroll draw-full-side-body">
-                  <div className="draw-full-quick">{colors}</div>
-                  <div className="draw-full-more">
-                    {recent}
-                    {options}
-                    {picturePanel}
-                  </div>
-                </div>
-              </aside>
             </div>
             {z !== 1 && (
               <div className="draw-zoom">
@@ -833,6 +949,90 @@ export const DrawingEditor = forwardRef<
                 <Button size="sm" variant="ghost" onClick={() => setZoom(NO_VIEW)} title={`${MOD_KEY}+0`}>
                   {t('drawZoomReset')}
                 </Button>
+              </div>
+            )}
+            <div className="draw draw-phone-low">
+              {!slidersAway && (
+                <div className="draw-phone-sliders">
+                  {toolHasSize(tool) && (
+                    <div className="draw-phone-slider draw-slider">
+                      <span className="small draw-value">{size}</span>
+                      <button type="button" className="draw-step" aria-label={t('drawSizeLess')} onClick={() => setToolSetting(tool, { size: step(size, -1, SIZE_MIN, SIZE_MAX) })}>
+                        <span aria-hidden>−</span>
+                      </button>
+                      <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={size} onChange={(v) => setToolSetting(tool, { size: v })} />
+                      <button type="button" className="draw-step" aria-label={t('drawSizeMore')} onClick={() => setToolSetting(tool, { size: step(size, 1, SIZE_MIN, SIZE_MAX) })}>
+                        <span aria-hidden>+</span>
+                      </button>
+                    </div>
+                  )}
+                  {toolHasOpacity(tool) && (
+                    <div className="draw-phone-slider draw-slider">
+                      <span className="small draw-value">{Math.round(opacity * 100)}</span>
+                      <button type="button" className="draw-step" aria-label={t('drawOpacityLess')} onClick={() => setToolSetting(tool, { opacity: step(opacity, -0.05, OPACITY_MIN, 1) })}>
+                        <span aria-hidden>−</span>
+                      </button>
+                      <RangeBar label={t('drawOpacity')} min={Math.round(OPACITY_MIN * 100)} max={100} value={Math.round(opacity * 100)} onChange={(v) => setToolSetting(tool, { opacity: v / 100 })} />
+                      <button type="button" className="draw-step" aria-label={t('drawOpacityMore')} onClick={() => setToolSetting(tool, { opacity: step(opacity, 0.05, OPACITY_MIN, 1) })}>
+                        <span aria-hidden>+</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+              <nav className="draw-phone-bar" aria-label={t('drawToolsTitle')}>
+                <button type="button" className="draw-bar-btn" data-sheet="tools" aria-pressed={sheet === 'tools'} onClick={() => open('tools')} aria-label={t('drawToolsTitle')} title={t(`drawTool_${tool}`)}>
+                  <Icon name={TOOL_ICONS[tool]} />
+                </button>
+                <button type="button" className="draw-bar-btn draw-bar-size" onClick={() => open('tools')} aria-label={t('brushSize')}>
+                  {toolHasSize(tool) ? size : '-'}
+                </button>
+                <button
+                  type="button"
+                  className="draw-bar-btn draw-bar-color"
+                  data-sheet="color"
+                  aria-pressed={sheet === 'color'}
+                  onClick={() => open('color')}
+                  aria-label={t('drawColorTitle')}
+                >
+                  <span style={{ background: settings.color }} />
+                </button>
+                <button type="button" className="draw-bar-btn" aria-pressed={slidersAway} onClick={() => setSlidersAway(!slidersAway)} aria-label={slidersAway ? t('drawShowPanels') : t('drawHidePanels')}>
+                  <Icon name={slidersAway ? 'up' : 'down'} />
+                </button>
+                <button type="button" className="draw-bar-btn draw-bar-layers" data-sheet="layers" aria-pressed={sheet === 'layers'} onClick={() => open('layers')} aria-label={t('drawLayers')}>
+                  <span>{state.layers.length}</span>
+                </button>
+                <button type="button" className="draw-bar-btn draw-collapse" onClick={() => setExpanded(false)} aria-label={t('drawCollapse')}>
+                  <Icon name="left" />
+                </button>
+              </nav>
+            </div>
+            {sheetShown.mounted && (
+              <div className={`card draw draw-sheet ${sheetShown.className}`} role="dialog" aria-label={sheetTitle[shown]} data-sheet={sheet ?? undefined}>
+                <div className="draw-sheet-head">
+                  <h3 className="draw-dock-head">{sheetTitle[shown]}</h3>
+                  <span className="grow" />
+                  <button type="button" className="draw-step draw-sheet-close" onClick={() => setSheet(null)} aria-label={t('close')}>
+                    <Icon name="close" />
+                  </button>
+                </div>
+                <div className="sk-scroll draw-sheet-body">
+                  {shown === 'tools' && (
+                    <>
+                      {tools}
+                      {options}
+                    </>
+                  )}
+                  {shown === 'color' && (
+                    <>
+                      <div className="draw-full-quick">{colors}</div>
+                      {recent}
+                    </>
+                  )}
+                  {shown === 'layers' && <LayersPanel doc={doc} state={state} />}
+                  {shown === 'picture' && picturePanel}
+                </div>
               </div>
             )}
             {popover}
@@ -849,8 +1049,19 @@ export const DrawingEditor = forwardRef<
         {tools}
         {canvas}
       </div>
-      <div className="draw-bar">{history}</div>
-      {palette}
+      {manyLayers && (
+        <div className="draw-layer-chip tiny">
+          <span>{t('drawLayerChip', { name: activeLayer.name, index: state.layers.indexOf(activeLayer) + 1, count: state.layers.length })}</span>
+          <span className="grow" />
+          <span className="muted">{t('drawLayersOnlyFull')}</span>
+        </div>
+      )}
+      <div className="draw-bar draw-form-row">
+        {history}
+        <span className="draw-sep" aria-hidden />
+        {colors}
+      </div>
+      {recent}
       {options}
       {picturePanel}
       {popover}

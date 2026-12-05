@@ -49,6 +49,7 @@ const DRAW_KEYS = [
   { id: 'undo', keys: `${MOD}+Z` },
   { id: 'redo', keys: `${MOD}+Y · ${MOD}+Shift+Z` },
   { id: 'clear', keys: 'Del · Backspace' },
+  { id: 'layer', keys: 'Shift+N' },
   { id: 'full', keys: 'F' },
   { id: 'zoom', keys: `{wheel} · ${MOD}+0` },
   { id: 'pan', keys: '{space}' },

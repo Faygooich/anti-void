@@ -23,6 +23,8 @@ const browser = await puppeteer.launch({
   headless: process.env.HEADED !== '1',
   protocol: 'webDriverBiDi',
   args: ['-remote-allow-system-access'],
+  timeout: 400000,
+  protocolTimeout: 400000,
 });
 
 let failures = 0;
@@ -35,8 +37,59 @@ const check = (cond, what) => {
 };
 const waitScreen = (page, name, timeout = 40000) => page.waitForFunction((n) => window.__antiVoid?.screen.get().name === n, { timeout }, name);
 
+/** On a phone the colours, the tools' options and the picture are in sheets over the bottom bar. */
+const SHEET_OF = (sel) =>
+  /draw-picture|draw-frame/.test(sel) ? 'picture' : /draw-tool|draw-options|draw-value|draw-preview|draw-shape|segmented/.test(sel) ? 'tools' : /draw-colors|draw-any|draw-recent|swatch/.test(sel) ? 'color' : null;
+/** Opens the sheet that holds `sel` if it isn't on screen (a phone only). */
+async function phoneSheet(page, sel) {
+  if (!MOBILE || typeof sel !== 'string') return;
+  const which = SHEET_OF(sel);
+  if (!which) return;
+  const opened = await page.evaluate(
+    (sel, which) => {
+      const full = document.querySelector('.draw-full-phone');
+      if (!full || document.querySelector(sel)) return false;
+      full.querySelector(`[data-sheet="${which}"]:not(.draw-sheet)`)?.click();
+      return true;
+    },
+    sel,
+    which,
+  );
+  if (opened) await sleep(350);
+}
+/** «Оставить стикер»: on a phone it is behind the profile's «...». */
+async function stickerButton(page) {
+  // Wait for the profile first: before it shows, neither the button nor «...» is there.
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Оставить стикер') || document.querySelector('.pf-more button'), { timeout: 15000 });
+  const inMore = await page.evaluate(() => ![...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Оставить стикер') && !!document.querySelector('.pf-more button'));
+  if (inMore) {
+    await page.$eval('.pf-more button', (b) => b.click());
+    await sleep(300);
+  }
+  await clickText(page, 'Оставить стикер');
+}
+
+/** Clicks the i-th ready colour (opening the colours' sheet on a phone). */
+async function swatch(page, i) {
+  await phoneSheet(page, '.draw-colors > .swatch');
+  await page.evaluate((i) => [...document.querySelectorAll('.draw-colors > .swatch')][i].click(), i);
+}
+/** Puts the phone's sheet away (it covers the canvas's lower part). */
+async function noSheet(page) {
+  if (!MOBILE) return;
+  const had = await page.evaluate(() => {
+    const b = document.querySelector('.draw-sheet:not(.float-out) .draw-sheet-close');
+    b?.click();
+    return !!b;
+  });
+  if (had) await sleep(350);
+}
+
 async function clickText(page, text, selector = 'button') {
-  await page.waitForFunction((t, s) => [...document.querySelectorAll(s)].some((e) => e.textContent.trim().includes(t) && !e.disabled), { timeout: 15000 }, text, selector);
+  await phoneSheet(page, selector);
+  await page.waitForFunction((t, s) => [...document.querySelectorAll(s)].some((e) => e.textContent.trim().includes(t) && !e.disabled), { timeout: 15000 }, text, selector).catch((e) => {
+    throw new Error(`no «${text}» in ${selector}: ${e.message}`);
+  });
   await page.evaluate(
     (t, s) => [...document.querySelectorAll(s)].filter((e) => e.textContent.trim().includes(t) && !e.disabled).sort((a, b) => a.textContent.length - b.textContent.length)[0].click(),
     text,
@@ -44,6 +97,15 @@ async function clickText(page, text, selector = 'button') {
   );
   await sleep(300);
 }
+
+/** The zoom shown: the plate on a phone, the top bar's chip on a PC; null at 100 %. */
+const zoomLabel = (page) =>
+  page.evaluate(() => {
+    const plate = document.querySelector('.draw-zoom');
+    if (plate) return plate.textContent;
+    const chip = document.querySelector('.draw-zoom-chip');
+    return chip && !chip.disabled ? chip.textContent : null;
+  });
 
 /** Visible pixels on the editor's canvas. */
 const inked = (page) =>
@@ -59,6 +121,7 @@ const button = (page, label) => page.evaluate((l) => { const b = document.queryS
 const press = (page, label) => page.evaluate((l) => (document.querySelector(`.draw [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button')].find((e) => e.textContent.trim() === l)).click(), label);
 
 async function mouseStroke(page, pts) {
+  await noSheet(page);
   const b = await box(page);
   const at = ([u, v]) => [b.x + b.w * u, b.y + b.h * v];
   await page.mouse.move(...at(pts[0]));
@@ -69,6 +132,7 @@ async function mouseStroke(page, pts) {
 }
 
 async function touchStroke(page, pts) {
+  await noSheet(page);
   const b = await box(page);
   const at = ([u, v]) => [b.x + b.w * u, b.y + b.h * v];
   await page.touchscreen.touchStart(...at(pts[0]));
@@ -79,6 +143,7 @@ async function touchStroke(page, pts) {
 
 /** A pen line across the canvas at one pressure (synthetic pointer events: WebDriver has no pen). Returns its thickness in canvas px. */
 async function penLine(page, v, pressure, cols = [0.5], liftZeros = 0) {
+  await noSheet(page);
   const n = await page.evaluate(
     async (v, pressure, cols, liftZeros) => {
       const c = document.querySelector('.draw-canvas');
@@ -214,7 +279,11 @@ async function exercise(page, where) {
 }
 
 /** Fingers as pointer events (WebDriver has no multi-touch): `steps` of [x, y] shares of the canvas per finger. */
-const fingersOn = (page, id, events) =>
+const fingersOn = async (page, id, events) => {
+  await noSheet(page);
+  return fingersNow(page, id, events);
+};
+const fingersNow = (page, id, events) =>
   page.evaluate(
     async (id, events) => {
       const c = document.querySelector('.draw-canvas');
@@ -246,7 +315,7 @@ async function gestures(page, where) {
   await fingersOn(page, 100, pinch);
   await sleep(150);
   const after = await box(page);
-  const label = await page.$eval('.draw-zoom', (e) => e.textContent).catch(() => null);
+  const label = await zoomLabel(page);
   check(after.w > before.w * 1.5 && !!label, `two fingers apart zoom in (${Math.round(before.w)} → ${Math.round(after.w)} px, «${label}»)`);
   check((await inked(page)) === 0, 'the stroke the first finger began is dropped');
   // Two fingers moved together: the canvas moves.
@@ -260,7 +329,8 @@ async function gestures(page, where) {
   check(moved.x > x0 + 10 && Math.abs(moved.w - after.w) < 3, `two fingers together move the canvas (${Math.round(moved.x - x0)} px right)`);
   check((await inked(page)) === 0, '…and draw nothing');
   await page.screenshot({ path: `${OUT}/${where}-pinch.png` });
-  await clickText(page, 'Сбросить', '.draw-zoom button');
+  if (await page.$('.draw-zoom')) await clickText(page, 'Сбросить', '.draw-zoom button');
+  else await page.$eval('.draw-zoom-chip', (b) => b.click());
 
   // The pen-pressure check above has drawn with a pen on this page (fingers drew before it): now a finger
   // (or a palm) draws nothing, the pen still does.
@@ -271,22 +341,31 @@ async function gestures(page, where) {
   await press(page, 'Очистить');
 
   if (MOBILE) {
-    // A phone: the tools in one row, the colours and «⚙» under the canvas; «⚙» opens the rest.
+    // A phone, as in ibisPaint: round buttons on top, the canvas, the size and opacity sliders, the bottom bar;
+    // tools, colours and layers come up as a sheet over the bar.
+    await noSheet(page);
     const layout = await page.evaluate(() => {
-      const tools = [...document.querySelectorAll('.draw-full-tools .draw-tool')].map((b) => Math.round(b.getBoundingClientRect().top));
       const canvas = document.querySelector('.draw-canvas').getBoundingClientRect();
-      const quick = document.querySelector('.draw-full-quick').getBoundingClientRect();
-      const sw = document.querySelector('.draw-colors > .swatch').getBoundingClientRect();
-      return { oneRow: new Set(tools).size === 1, below: quick.top >= canvas.bottom, canvasW: canvas.width, hidden: getComputedStyle(document.querySelector('.draw-full-more')).display === 'none', page: document.documentElement.scrollWidth <= innerWidth, swatch: [Math.round(sw.width), Math.round(sw.height)] };
+      const bar = document.querySelector('.draw-phone-bar').getBoundingClientRect();
+      const sliders = [...document.querySelectorAll('.draw-phone-slider')].map((e) => e.getBoundingClientRect());
+      return {
+        barLow: bar.bottom <= innerHeight + 1 && bar.top >= canvas.bottom - 1,
+        sliders: sliders.length === 2 && sliders.every((r) => r.top >= canvas.bottom - 1 && r.bottom <= bar.top + 1),
+        canvasW: canvas.width,
+        page: document.documentElement.scrollWidth <= innerWidth,
+      };
     });
-    check(layout.oneRow && layout.below && layout.hidden && layout.page, `a phone: tools in one row and colours under the canvas (${Math.round(layout.canvasW)} px wide), the rest behind «⚙», no sideways scroll`);
-    check(layout.swatch[0] === layout.swatch[1] && layout.swatch[0] >= 20, `the colours are round and big enough for a finger (${layout.swatch.join('×')} px)`);
+    check(layout.barLow && layout.sliders && layout.page, `a phone: the canvas (${Math.round(layout.canvasW)} px wide), two sliders under it, the bar at the bottom, no sideways scroll`);
     await page.screenshot({ path: `${OUT}/${where}-phone.png` });
-    await page.$eval('.draw-more-btn', (b) => b.click());
-    await sleep(200);
-    check(await page.$eval('.draw-full-more', (e) => getComputedStyle(e).display !== 'none' && !!e.querySelector('.draw-slider')), '«⚙» opens size, opacity and the picture');
-    await page.screenshot({ path: `${OUT}/${where}-phone-more.png` });
-    await page.$eval('.draw-more-btn', (b) => b.click());
+    await page.$eval('.draw-colors > .swatch', () => undefined);
+    const sw = await page.$eval('.draw-colors > .swatch', (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    check(sw[0] === sw[1] && sw[0] >= 20, `the colours come up as a sheet, round and big enough for a finger (${sw.join('×')} px)`);
+    await page.screenshot({ path: `${OUT}/${where}-phone-colors.png` });
+    await page.$eval('[data-sheet="layers"]:not(.draw-sheet)', (b) => b.click());
+    await sleep(350);
+    check(!!(await page.$('.draw-sheet[data-sheet="layers"] .draw-layer')), 'the layers button opens the layers as a sheet');
+    await page.screenshot({ path: `${OUT}/${where}-phone-layers.png` });
+    await noSheet(page);
   }
   if (!MOBILE) await page.keyboard.press('Escape');
   await sleep(300);
@@ -402,7 +481,7 @@ async function picture(page, where) {
   // A drop on the canvas, framed, for the screenshot; then a clean sheet.
   // Dropped on the editor's panel, not the canvas: anywhere on the editor (the whole screen when it is open) takes it.
   await makePicture(page, 120, 160, '#5aa9e6');
-  await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-side' : '.draw-colors');
+  await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-top' : '.draw-colors');
   await page.waitForSelector('.draw-frame', { timeout: 5000 });
   check((await pixelAt(page, 0.5, 0.5))[2] > 200, 'a picture dropped anywhere on the editor goes under the drawing');
   await page.$eval('.draw', (e) => e.scrollIntoView({ block: 'center' }));
@@ -498,9 +577,9 @@ async function keys(page, where) {
   }
 
   // Alt held: a colour from the drawing, the tool stays.
-  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][3].click());
+  await swatch(page, 3);
   await mouseStroke(page, [[0.1, 0.8], [0.4, 0.8]]);
-  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][0].click());
+  await swatch(page, 0);
   const b = await box(page);
   await page.keyboard.down('AltLeft');
   await sleep(100);
@@ -532,9 +611,9 @@ async function keys(page, where) {
   await page.waitForSelector('.draw-full');
   await page.waitForFunction(() => !document.querySelector('.draw-full').getAnimations().length, { timeout: 5000 });
   const full = await box(page);
-  const vh = await page.evaluate(() => innerHeight);
+  const area = await page.$eval('.draw-full-stage', (e) => { const r = e.getBoundingClientRect(); return { mid: r.y + r.height / 2, h: r.height, w: r.width }; });
   const mid = full.y + full.h / 2;
-  check(Math.abs(mid - vh / 2) < 6, `F opens the whole screen; the canvas stands in the middle of the screen (centre ${Math.round(mid)} of ${vh})`);
+  check(Math.abs(mid - area.mid) < 6 && (full.h > area.h * 0.9 || full.w > area.w * 0.9), `F opens the whole screen; the canvas fills its area, in the middle (centre ${Math.round(mid)} of ${Math.round(area.mid)})`);
   check((await page.$eval('.draw-canvas', (c) => getComputedStyle(c).imageRendering)) === 'pixelated', 'over the whole screen the canvas shows its pixels sharp');
   await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
   const dotBefore = await pixelAt(page, 0.5, 0.5);
@@ -545,7 +624,7 @@ async function keys(page, where) {
   }
   await sleep(200);
   const zoomed = await page.$eval('.draw-canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
-  const label = await page.$eval('.draw-zoom', (e) => e.textContent).catch(() => null);
+  const label = await zoomLabel(page);
   check(zoomed.w > full.w * 2 && !!label, `the wheel zooms in (${Math.round(full.w)} → ${Math.round(zoomed.w)} px, «${label}»)`);
   const underPointer = (full.x + full.w * 0.75 - zoomed.x) / zoomed.w;
   check(Math.abs(underPointer - 0.75) < 0.02, `…around the pointer (the spot under it stays at ${underPointer.toFixed(3)})`);
@@ -567,7 +646,7 @@ async function keys(page, where) {
   await page.screenshot({ path: `${OUT}/${where}-zoom.png` });
   await key('ControlLeft', 'Digit0');
   const reset = await box(page);
-  check(Math.abs(reset.w - full.w) < 2 && !(await page.$('.draw-zoom')), 'Ctrl+0 fits it back');
+  check(Math.abs(reset.w - full.w) < 2 && !(await zoomLabel(page)), 'Ctrl+0 fits it back');
   check(inkAfterPan === (await inked(page)), 'panning with Space draws nothing');
   await key('KeyF');
   check(!(await page.$('.draw-full')), 'F again goes back to the form');
@@ -634,13 +713,13 @@ async function tools(page, where) {
   await press(page, 'Очистить');
 
   // A red frame with the shape tool, then the bucket inside it.
-  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][3].click());
+  await swatch(page, 3);
   await tool(page, 'shape');
   check(!!(await page.$('.draw [aria-label="Прямоугольник"]')), 'the shape tool offers a rectangle and an oval');
   await mouseStroke(page, [[0.25, 0.25], [0.75, 0.75]]);
   const frame = await inked(page);
   check(frame > 50 && (await pixelAt(page, 0.5, 0.5))[3] === 0, `an outlined rectangle (${frame} px), empty inside`);
-  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][9].click());
+  await swatch(page, 9);
   await tool(page, 'fill');
   await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
   const inside = await pixelAt(page, 0.5, 0.5);
@@ -658,11 +737,12 @@ async function tools(page, where) {
 
   // Any colour, typed; it joins the recent ones. The menu floats: nothing under it moves.
   const optionsAt = () => page.$eval('.draw-options', (e) => Math.round(e.getBoundingClientRect().top));
-  const before = await optionsAt();
+  // (On a phone the colours' sheet takes the tools' place: only the floating is checked there.)
+  const before = MOBILE ? null : await optionsAt();
   await page.$eval('.draw-any', (b) => b.click());
   await page.waitForSelector('.draw-picker-hex');
   const floating = await page.$eval('.draw-popover', (e) => getComputedStyle(e).position === 'fixed' && !e.closest('.draw-stage'));
-  check(floating && (await optionsAt()) === before, 'the colour menu floats over the editor and moves nothing');
+  check(floating && (MOBILE || (await optionsAt()) === before), 'the colour menu floats over the editor and moves nothing');
   await page.$eval('.draw-picker-hex', (i) => i.select());
   await page.type('.draw-picker-hex', '#123456');
   await page.$eval('.draw-picker-hex', (i) => i.blur());
@@ -704,7 +784,7 @@ async function tools(page, where) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '4');
     r.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.evaluate(() => [...document.querySelectorAll('.draw-colors > .swatch')][0].click());
+  await swatch(page, 0);
   await sleep(150);
 
   // Pixel edges: the eraser and the bucket keep a pixel drawing crisp.
@@ -741,7 +821,7 @@ async function tools(page, where) {
   check(oneLine && !!(await page.$('.draw-recent .swatch')), 'the 12 colours and «any colour» fit on one line, the recent ones on a line of their own');
 
   // A showcase of every tool for the screenshot.
-  const color = (i) => page.evaluate((i) => [...document.querySelectorAll('.draw-colors > .swatch')][i].click(), i);
+  const color = (i) => swatch(page, i);
   await color(5);
   await tool(page, 'shape');
   await page.$eval('.draw [aria-label="Овал"]', (b) => b.click());
@@ -777,6 +857,16 @@ async function newPlayer(ctx) {
   await page.setViewport(VIEW);
   page.on('pageerror', (e) => log('PAGEERROR', e.message));
   await page.goto(`${BASE}?e2e=1${MOBILE ? '&touch' : ''}`);
+  if (MOBILE) {
+    // The phone keeps colours, options and the picture in sheets: open the one a selector needs first.
+    for (const m of ['$', '$$', '$eval', '$$eval', 'waitForSelector']) {
+      const orig = page[m].bind(page);
+      page[m] = async (sel, ...rest) => {
+        await phoneSheet(page, sel);
+        return orig(sel, ...rest);
+      };
+    }
+  }
   await waitScreen(page, 'auth');
   const r = await page.evaluate((u) => window.__antiVoid.authenticate('register', u, 'secret-pass'), `draw_${tag}_${Math.random().toString(36).slice(2, 5)}`);
   if (r) throw new Error(`register: ${JSON.stringify(r)}`);
@@ -969,7 +1059,7 @@ async function sticker() {
   const page = await newPlayer(ctx);
   const me = await page.evaluate(() => window.__antiVoid.backend.get().account.username);
   await page.evaluate((u) => window.__antiVoid.openProfile(u), me);
-  await clickText(page, 'Оставить стикер');
+  await stickerButton(page);
   await page.waitForFunction(() => document.querySelector('.pf-sticker-composer') && document.querySelector('.draw-canvas'), { timeout: 5000 });
   await sleep(700);
   await exercise(page, 'sticker');
@@ -1004,7 +1094,7 @@ async function sticker() {
   // A new sticker, then leaving it: «Отмена» and Esc ask first.
   await page.keyboard.press('Escape');
   await sleep(500);
-  await clickText(page, 'Оставить стикер');
+  await stickerButton(page);
   await page.waitForFunction(() => document.querySelector('.pf-sticker-composer') && document.querySelector('.draw-canvas'), { timeout: 5000 });
   await sleep(500);
   let tries = 0;

@@ -5,7 +5,7 @@ import { floodMask, grow } from './fill';
 import { snapLine, squareUp } from './keys';
 import { composeFrame, Scratch } from './compositor';
 import { History, HISTORY_BUDGET_PC, HISTORY_BUDGET_SMALL, type Command } from './history';
-import { DrawingModel, type LayerInfo } from './model';
+import { BLEND_OP, DrawingModel, newLayer, type LayerInfo } from './model';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
 
 export interface DrawingState {
@@ -15,7 +15,17 @@ export interface DrawingState {
   empty: boolean;
   /** Where the picture under the drawing is (canvas px) and how solid, or null without one. */
   picture: PictureRect | null;
+  /** The layers, bottom to top, and the one painted on. */
+  layers: readonly LayerInfo[];
+  activeLayer: string;
+  /** Nothing on the active layer (in this frame). */
+  layerEmpty: boolean;
+  /** Bumped on every change of pixels or layers (for thumbnails). */
+  rev: number;
 }
+
+/** How many layers a drawing may have. */
+export const LAYER_MAX = 8;
 
 export interface PictureRect {
   x: number;
@@ -91,7 +101,9 @@ function context(c: HTMLCanvasElement): CanvasRenderingContext2D {
  * snapshots of the paint and of where the picture was.
  */
 export class DrawingDoc {
-  readonly state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true, picture: null });
+  readonly state: Store<DrawingState>;
+  /** How many layers were ever made, for the next one's name. */
+  private serial = 1;
   /** The layers and frames; each cel is a canvas the size of the drawing. */
   private model: DrawingModel<HTMLCanvasElement>;
   private readonly scratch: Scratch;
@@ -121,8 +133,11 @@ export class DrawingDoc {
     readonly width: number,
     readonly height: number,
     readonly unit = 1,
+    /** A new layer's name by its number («Слой 2»). */
+    private readonly layerName: (n: number) => string = (n) => `Layer ${n}`,
   ) {
     this.model = this.freshModel();
+    this.state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true, picture: null, layers: this.model.layers, activeLayer: this.model.active.layer, layerEmpty: true, rev: 0 });
     this.scratch = new Scratch(width, height);
     this.stroke = canvas(width, height);
     this.work = canvas(width, height);
@@ -136,7 +151,198 @@ export class DrawingDoc {
         context(copy).drawImage(c, 0, 0);
         return copy;
       },
+      this.layerName(1),
     );
+  }
+
+  // ---- layers ----
+
+  /** One step that changes the layers; `undo` and `redo` keep the active layer where it was then. */
+  private commitLayers(cmd: { bytes?: number; undo(): void; redo(): void }, key: string | null = null): void {
+    const before = { ...this.model.active };
+    cmd.redo();
+    const after = { ...this.model.active };
+    this.history.push(
+      {
+        bytes: cmd.bytes ?? 256,
+        undo: () => {
+          cmd.undo();
+          if (this.model.layer(before.layer)) this.model.active = before;
+        },
+        redo: () => {
+          cmd.redo();
+          if (this.model.layer(after.layer)) this.model.active = after;
+        },
+      },
+      key,
+    );
+    this.changed();
+  }
+
+  get canAddLayer(): boolean {
+    return this.model.layers.length < LAYER_MAX;
+  }
+
+  /** The layer painted on from now (not a step of the history). */
+  selectLayer(id: string): void {
+    if (this.current || !this.model.layer(id) || this.model.active.layer === id) return;
+    this.model.active = { ...this.model.active, layer: id };
+    this.history.breakRun();
+    this.changed();
+  }
+
+  /** A clear layer right above the active one, made active: one step. */
+  addLayer(): void {
+    if (this.current || !this.canAddLayer) return;
+    const info = newLayer(this.layerName(++this.serial));
+    const index = this.model.layers.findIndex((l) => l.id === this.model.active.layer) + 1;
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
+    this.commitLayers({
+      redo: () => {
+        if (removed) this.model.restoreLayer(removed);
+        else this.model.insertLayer(info, index);
+        this.model.active = { ...this.model.active, layer: info.id };
+      },
+      undo: () => {
+        removed = this.model.removeLayer(info.id);
+      },
+    });
+  }
+
+  /** Takes a layer away with its paint (never the last one): one step. */
+  removeLayer(id: string): void {
+    if (this.current || this.model.layers.length < 2 || !this.model.layer(id)) return;
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
+    this.commitLayers({
+      bytes: 1024,
+      redo: () => {
+        removed = this.model.removeLayer(id);
+      },
+      undo: () => {
+        if (removed) this.model.restoreLayer(removed);
+      },
+    });
+  }
+
+  /** A copy of the layer right above it, made active: one step. */
+  duplicateLayer(id: string): void {
+    const src = this.model.layer(id);
+    if (this.current || !src || !this.canAddLayer) return;
+    let info: LayerInfo | null = null;
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
+    this.commitLayers({
+      redo: () => {
+        if (removed) this.model.restoreLayer(removed);
+        else info = this.model.duplicateLayer(id, `${src.name} 2`);
+        if (info) this.model.active = { ...this.model.active, layer: info.id };
+      },
+      undo: () => {
+        if (info) removed = this.model.removeLayer(info.id);
+      },
+    });
+  }
+
+  /** Puts a layer at `to` (0 = bottom): one step. */
+  moveLayer(id: string, to: number): void {
+    const from = this.model.layers.findIndex((l) => l.id === id);
+    const dest = Math.max(0, Math.min(this.model.layers.length - 1, to));
+    if (this.current || from < 0 || from === dest) return;
+    this.commitLayers({ redo: () => this.model.moveLayer(id, dest), undo: () => this.model.moveLayer(id, from) });
+  }
+
+  /** Shows or hides a layer: not a step of the history (as in ibis). */
+  setLayerVisible(id: string, visible: boolean): void {
+    if (!this.model.layer(id)) return;
+    this.model.setLayer(id, { visible });
+    this.changed();
+  }
+
+  /** Name, opacity, blend mode or clipping of a layer: one step (a slider's run folds into one). */
+  setLayerProps(id: string, props: Partial<Pick<LayerInfo, 'name' | 'opacity' | 'blend' | 'clip'>>): void {
+    const l = this.model.layer(id);
+    if (this.current || !l) return;
+    const old: typeof props = {};
+    for (const k of Object.keys(props) as (keyof typeof props)[]) (old as Record<string, unknown>)[k] = l[k];
+    if (Object.keys(props).every((k) => (old as Record<string, unknown>)[k] === (props as Record<string, unknown>)[k])) return;
+    // A folded run keeps its first «before» and must still land on the last value: redo reads it then.
+    let to = props;
+    const key = 'opacity' in props && Object.keys(props).length === 1 ? `layer-opacity:${id}` : null;
+    const cmd: Command = {
+      bytes: 64,
+      undo: () => {
+        const now = this.model.layer(id);
+        if (now && 'opacity' in to) to = { ...to, opacity: now.opacity };
+        this.model.setLayer(id, old);
+      },
+      redo: () => this.model.setLayer(id, to),
+    };
+    this.model.setLayer(id, props);
+    this.history.push(cmd, key);
+    this.changed();
+  }
+
+  /** The layer laid onto the one under it, as it shows, and taken away: one step. */
+  mergeDown(id: string): void {
+    const i = this.model.layers.findIndex((l) => l.id === id);
+    if (this.current || i < 1) return;
+    const upper = this.model.layers[i]!;
+    const lower = this.model.layers[i - 1]!;
+    // A clipped layer shows only over its base (the nearest unclipped layer below).
+    let baseIdx = i;
+    while (baseIdx > 0 && this.model.layers[baseIdx]!.clip) baseIdx--;
+    const base = this.model.layers[baseIdx]!;
+    const kept = new Map<string, HTMLCanvasElement | null>();
+    for (const f of this.model.frames) kept.set(f, this.model.cel(lower.id, f));
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
+    const merged = new Map<string, HTMLCanvasElement | null>();
+    let done = false;
+    this.commitLayers({
+      bytes: this.width * this.height * 4 * this.model.frames.length,
+      redo: () => {
+        if (!done) {
+          for (const f of this.model.frames) {
+            const up = this.model.cel(upper.id, f);
+            if (!up || !upper.visible) {
+              merged.set(f, this.model.cel(lower.id, f));
+              continue;
+            }
+            const out = canvas(this.width, this.height);
+            const g = context(out);
+            const low = this.model.cel(lower.id, f);
+            if (low) g.drawImage(low, 0, 0);
+            let src: HTMLCanvasElement = up;
+            if (upper.clip && base.id !== upper.id) {
+              const baseCel = this.model.cel(base.id, f);
+              src = canvas(this.width, this.height);
+              const sg = context(src);
+              sg.drawImage(up, 0, 0);
+              sg.globalCompositeOperation = 'destination-in';
+              if (baseCel) sg.drawImage(baseCel, 0, 0);
+              else sg.clearRect(0, 0, this.width, this.height);
+            }
+            g.globalAlpha = upper.opacity;
+            g.globalCompositeOperation = BLEND_OP[upper.blend];
+            g.drawImage(src, 0, 0);
+            // The lower layer keeps its own see-through parts: a blend mustn't paint where it was clear
+            // only if it was clipped; otherwise what the upper layer had shows.
+            merged.set(f, out);
+          }
+          done = true;
+        }
+        for (const [f, c] of merged) this.model.setCel(lower.id, f, c);
+        removed = this.model.removeLayer(upper.id);
+        this.model.active = { ...this.model.active, layer: lower.id };
+      },
+      undo: () => {
+        if (removed) this.model.restoreLayer(removed);
+        for (const [f, c] of kept) this.model.setCel(lower.id, f, c);
+      },
+    });
+  }
+
+  /** The active frame's picture of a layer (to draw its thumbnail from), or null when clear. */
+  layerPicture(id: string): HTMLCanvasElement | null {
+    return this.model.cel(id, this.model.active.frame);
   }
 
   /** The active layer's picture in the active frame, to paint on. */
@@ -503,9 +709,9 @@ export class DrawingDoc {
     return true;
   }
 
-  /** Wipes the paint — a step that Ctrl+Z brings back. */
+  /** Wipes the active layer — a step that Ctrl+Z brings back. */
   clear(): void {
-    if (this.current || this.paintBlank()) return;
+    if (this.current || this.layerBlank()) return;
     this.commitPaint({ x: 0, y: 0, w: this.width, h: this.height }, () => context(this.art).clearRect(0, 0, this.width, this.height));
   }
 
@@ -515,6 +721,7 @@ export class DrawingDoc {
     this.lastSample = null;
     this.releaseCels();
     this.model = this.freshModel();
+    this.serial = 1;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.history.reset();
     this.lastEnd = null;
@@ -611,6 +818,11 @@ export class DrawingDoc {
     return true;
   }
 
+  private layerBlank(): boolean {
+    const c = this.model.cel(this.model.active.layer, this.model.active.frame);
+    return !c || isBlank(context(c).getImageData(0, 0, this.width, this.height).data);
+  }
+
   private releaseCels(): void {
     for (const c of this.model.pictures()) c.width = c.height = 0;
   }
@@ -621,7 +833,16 @@ export class DrawingDoc {
 
   private changed(): void {
     const u = this.underlay;
-    this.state.set({ canUndo: this.history.canUndo, canRedo: this.history.canRedo, empty: this.isEmpty(), picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity, smooth: u.smooth } });
+    this.state.set({
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+      empty: this.isEmpty(),
+      picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity, smooth: u.smooth },
+      layers: [...this.model.layers],
+      activeLayer: this.model.active.layer,
+      layerEmpty: this.layerBlank(),
+      rev: this.state.get().rev + 1,
+    });
     this.render();
   }
 
