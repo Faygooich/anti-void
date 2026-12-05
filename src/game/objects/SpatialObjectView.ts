@@ -2,7 +2,6 @@ import { castRealShadow, setShadowBias } from '../ambience/realShadows';
 import * as THREE from 'three';
 import { DEFAULT_SHADOW } from '../../model/subspace';
 import type { SpatialObject } from '../../types/subspace';
-import { withAmbience } from '../ambience/lightingChunk';
 import type { TextureCache } from '../rendering/TextureCache';
 import { LAYER_GAP, ObjectView, STACK_GAP } from './ObjectView';
 import { pathAt } from '../../model/path';
@@ -17,7 +16,10 @@ const SURFACE_BIAS = 0.05;
 
 export class SpatialObjectView extends ObjectView<SpatialObject> {
   private readonly pivot = new THREE.Group();
-  private readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Where the soft blot under it lies (drawn with all the others at once, see BlobShadows). */
+  private readonly shadow = new THREE.Object3D();
+  /** How dark that blot is this frame (0: none). */
+  private blobAlpha = 0;
   private readonly tmp = new THREE.Vector3();
   private readonly tip = new THREE.Quaternion();
   private readonly tipEuler = new THREE.Euler();
@@ -27,12 +29,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.group.remove(this.mesh);
     this.group.add(this.pivot);
     this.pivot.add(this.mesh);
-    this.shadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      withAmbience(new THREE.MeshBasicMaterial({ map: textures.shadowTexture(), transparent: true, depthWrite: false, opacity: 0 })),
-    );
     this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.renderOrder = -0.5;
     this.group.add(this.shadow);
     // «Реалистичный свет»: the picture casts; a billboard is turned to each lamp round its foot.
     castRealShadow(this.mesh, () => (this.object.billboard === 'none' ? null : this.group));
@@ -107,8 +104,7 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     this.pivot.position.y = y - rise;
     this.shadow.position.y = 0.01 + this.stack * 0.0005;
     const sh = o.shadow ?? DEFAULT_SHADOW;
-    this.shadow.material.opacity = sh.on ? this.mesh.material.opacity * sh.opacity * Math.max(0, 1 - y / 1.5) : 0;
-    this.shadow.visible = this.shadow.material.opacity > 0.005;
+    this.blobAlpha = sh.on ? this.mesh.material.opacity * sh.opacity * Math.max(0, 1 - y / 1.5) : 0;
 
     const rad = Math.PI / 180;
     if (o.billboard === 'none') {
@@ -129,9 +125,15 @@ export class SpatialObjectView extends ObjectView<SpatialObject> {
     else this.mesh.rotation.z = 0;
   }
 
-  override dispose(): void {
-    this.shadow.geometry.dispose();
-    this.shadow.material.dispose();
-    super.dispose();
+  /**
+   * The blot under it this frame, for BlobShadows: its place in the object layer into `out` and how
+   * dark it is; 0 when it has none (then `out` is left as it was).
+   */
+  blobInto(out: THREE.Matrix4): number {
+    if (this.blobAlpha <= 0.005 || !this.group.visible) return 0;
+    this.group.updateMatrix();
+    this.shadow.updateMatrix();
+    out.multiplyMatrices(this.group.matrix, this.shadow.matrix);
+    return this.blobAlpha;
   }
 }

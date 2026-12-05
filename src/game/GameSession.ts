@@ -1658,7 +1658,10 @@ export class GameSession {
     objectDist.clear();
     for (const v of this.objects.drawables()) {
       if (!(v instanceof SpatialObjectView)) continue;
-      const dist = v.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam);
+      // Where it was drawn the frame before: a frame late is nothing for an order, and asking for the
+      // world position now worked every parent's matrix out again, for each object, every frame.
+      const e = v.mesh.matrixWorld.elements;
+      const dist = (e[12]! - cam.x) ** 2 + (e[13]! - cam.y) ** 2 + (e[14]! - cam.z) ** 2;
       objectDist.set(v.id, dist);
       items.push({ dist, set: (start, width) => v.setDrawOrder(start, width), glass: v.seeThrough ? v : undefined });
     }
@@ -1684,12 +1687,24 @@ export class GameSession {
     const gift = this.giftView;
     if (gift) items.push({ dist: gift.mesh.getWorldPosition(this.drawPoint).distanceToSquared(cam), set: (start, width) => (gift.mesh.renderOrder = start + width / 2) });
     for (const v of this.objects.drawables()) if (v instanceof SpatialObjectView) v.setUnderSeat(seats.has(v.id));
+    // Nothing moved since the last frame (the camera, the Матии, the objects, which of them are
+    // see-through): the order is the same, and what was set then still holds.
+    if (this.sameOrderAsBefore(items)) return;
     // A big see-through picture (water, a glass floor or pane) against a Матия over or behind it: its
     // middle may be anywhere, so the side of its plane decides. The camera's side draws after it.
     for (const g of items) {
       if (!g.glass) continue;
+      // The picture's own axes in the world (its matrix columns): a Матия well off its edges is
+      // neither over nor behind it, found without turning the matrix round for every pair.
+      const ge = g.glass.mesh.matrixWorld.elements;
+      const sx = Math.hypot(ge[0]!, ge[1]!, ge[2]!) || 1;
+      const sy = Math.hypot(ge[4]!, ge[5]!, ge[6]!) || 1;
       for (const f of items) {
         if (!f.feet) continue;
+        const dx = f.feet.x - ge[12]!, dy = f.feet.y - ge[13]!, dz = f.feet.z - ge[14]!;
+        const u = Math.abs(dx * ge[0]! + dy * ge[1]! + dz * ge[2]!) / sx;
+        const w = Math.abs(dx * ge[4]! + dy * ge[5]! + dz * ge[6]!) / sy;
+        if (u > 2 * sx + GLASS_MARGIN || w > 2 * sy + GLASS_MARGIN) continue;
         let side = g.glass.sideOf(f.feet, cam, GLASS_MARGIN);
         // Hardly under it (a soft picture laid a little over the floor she stands on): over it.
         const plane = side < 0 ? g.glass.planeOf(cam, this.glassPlane) : null;
@@ -1711,6 +1726,24 @@ export class GameSession {
   private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean; glassPlane?: THREE.Plane }[] = [];
   private readonly glassPlane = new THREE.Plane();
   private readonly drawObjectDist = new Map<string, number>();
+  /** What the last order was worked out from: each item's distance, glass and feet, in list order. */
+  private drawSeen: number[] = [];
+  private drawNow: number[] = [];
+
+  /** Whether the items stand exactly as they stood when the order was last worked out (then it is kept). */
+  private sameOrderAsBefore(items: readonly { dist: number; glass?: unknown; feet?: THREE.Vector3 }[]): boolean {
+    const now = this.drawNow;
+    now.length = 0;
+    for (const it of items) {
+      now.push(it.dist, it.glass ? 1 : 0);
+      if (it.feet) now.push(it.feet.x, it.feet.y, it.feet.z);
+    }
+    const seen = this.drawSeen;
+    const same = seen.length === now.length && now.every((v, i) => v === seen[i]);
+    this.drawNow = seen;
+    this.drawSeen = now;
+    return same;
+  }
   private readonly drawSeats = new Set<string>();
   private readonly drawPoint = new THREE.Vector3();
 

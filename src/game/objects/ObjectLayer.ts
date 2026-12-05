@@ -6,6 +6,7 @@ import { byId, lockedIn, shownIn, thingsAsShown } from '../../model/tree';
 import { objectColliders } from './colliders';
 import type { TextureCache } from '../rendering/TextureCache';
 import type { Aabb, Footprint } from '../room/collision';
+import { BlobShadows } from './BlobShadows';
 import { NpcObjectView } from './NpcObjectView';
 import { SpatialObjectView } from './SpatialObjectView';
 import { WallObjectView } from './WallObjectView';
@@ -49,10 +50,16 @@ export class ObjectLayer {
   private editorMode = false;
   private selected = new Set<string>();
 
+  /** The blots under all the objects, one draw for the lot. */
+  private readonly blobs: BlobShadows;
+  private readonly blobMatrix = new THREE.Matrix4();
+
   constructor(
     private readonly textures: TextureCache,
     private readonly state: SharedSubspaceState,
   ) {
+    this.blobs = new BlobShadows(textures.shadowTexture());
+    this.group.add(this.blobs.mesh);
     this.rebuild();
     this.unsubs.push(
       state.events.on('reset', () => this.rebuild()),
@@ -186,6 +193,13 @@ export class ObjectLayer {
       v.update(dt, camera, fadeOf(v));
       if (!v.group.parent) this.removing.delete(v);
     }
+    this.blobs.begin();
+    for (const v of this.drawables()) {
+      if (!(v instanceof SpatialObjectView)) continue;
+      const alpha = v.blobInto(this.blobMatrix);
+      if (alpha > 0) this.blobs.add(this.blobMatrix, alpha);
+    }
+    this.blobs.end();
   }
 
   /** The pictures hung on a surface, with that surface (the camera's fader treats them as part of it). */
@@ -360,6 +374,7 @@ export class ObjectLayer {
     for (const v of this.views.values()) v.dispose();
     for (const v of this.removing) v.dispose();
     this.views.clear();
+    this.blobs.dispose();
     this.group.removeFromParent();
   }
 }

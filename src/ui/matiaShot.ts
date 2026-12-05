@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { SpriteCharacterRenderer } from '../game/character/SpriteCharacterRenderer';
+import { syncAmbienceBlock } from '../game/ambience/lightingChunk';
 import { TextureCache } from '../game/rendering/TextureCache';
 import { characterAssetIds } from '../model/character';
 import type { AssetStore } from '../storage/AssetStore';
@@ -78,6 +79,8 @@ async function shoot(character: CharacterData, assets: AssetStore): Promise<stri
     st.camera.position.set(cx, h * 0.5 + Math.sin(PITCH) * dist, Math.cos(PITCH) * dist);
     st.camera.lookAt(cx, h * 0.5, 0);
     st.camera.updateProjectionMatrix();
+    // Its own renderer: the room's light and fog are copied into the shared block for it too.
+    syncAmbienceBlock();
     st.gl.render(st.scene, st.camera);
     const blob = await new Promise<Blob | null>((res) => st.gl.domElement.toBlob(res, 'image/png'));
     return blob ? URL.createObjectURL(blob) : null;

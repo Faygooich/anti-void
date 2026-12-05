@@ -108,27 +108,63 @@ vec3 avSnowOn(vec3 c, float alpha) {
 }
 `;
 
-/** Declarations and helpers of the fragment side; also used by the particles' own shader. */
-export const AMBIENCE_FRAGMENT_PARS = /* glsl */ `
-#define AV_MAX_LAMPS ${MAX_LAMPS}
-uniform vec3 avAmbient;
-uniform int avLampCount;
-uniform vec3 avLampPos[AV_MAX_LAMPS];
-uniform vec3 avLampColor[AV_MAX_LAMPS];
-uniform float avLampRadius[AV_MAX_LAMPS];
-uniform int avFogMode;
-uniform vec3 avFogColor;
-uniform vec3 avFogCenter;
-uniform float avFogNear;
-uniform float avFogDensity;
-varying vec3 vAvWorld;
+/**
+ * The room's light and fog as one uniform block, shared by every lit material (withAmbience). As plain
+ * uniforms they went up again for every object drawn (a picture's material is its own, so the lamps'
+ * arrays were sent anew each time): thousands of calls a frame in a room of a few hundred objects. The
+ * block is filled once a frame (syncAmbienceBlock) from `ambienceUniforms`, which stay the one place
+ * the game writes to. Packed by hand in std140 (three.js lays arrays in a block out wrongly):
+ * 8 × (lamp xyz, radius), 8 × (lamp colour, -), (ambient rgb, lamp count), (fog colour, fog mode),
+ * (fog centre, near), (density, -, -, -).
+ */
+const BLOCK_FLOATS = MAX_LAMPS * 8 + 16;
+const blockData = new Float32Array(BLOCK_FLOATS);
+const ambienceBlock = new THREE.UniformsGroup();
+ambienceBlock.setName('AvAmbience');
+ambienceBlock.add(new THREE.Uniform(blockData));
 
+/** Copies the room's light and fog into the shared block: once a frame, before the room is drawn. */
+export function syncAmbienceBlock(): void {
+  const u = ambienceUniforms;
+  const d = blockData;
+  for (let i = 0; i < MAX_LAMPS; i++) {
+    const p = u.avLampPos.value[i]!;
+    const c = u.avLampColor.value[i]!;
+    d[i * 4] = p.x;
+    d[i * 4 + 1] = p.y;
+    d[i * 4 + 2] = p.z;
+    d[i * 4 + 3] = u.avLampRadius.value[i]!;
+    const o = MAX_LAMPS * 4 + i * 4;
+    d[o] = c.r;
+    d[o + 1] = c.g;
+    d[o + 2] = c.b;
+  }
+  const o = MAX_LAMPS * 8;
+  d[o] = u.avAmbient.value.r;
+  d[o + 1] = u.avAmbient.value.g;
+  d[o + 2] = u.avAmbient.value.b;
+  d[o + 3] = u.avLampCount.value;
+  d[o + 4] = u.avFogColor.value.r;
+  d[o + 5] = u.avFogColor.value.g;
+  d[o + 6] = u.avFogColor.value.b;
+  d[o + 7] = u.avFogMode.value;
+  d[o + 8] = u.avFogCenter.value.x;
+  d[o + 9] = u.avFogCenter.value.y;
+  d[o + 10] = u.avFogCenter.value.z;
+  d[o + 11] = u.avFogNear.value;
+  d[o + 12] = u.avFogDensity.value;
+}
+// Filled from the start: a picture drawn before any room (a Матия's snapshot) is in plain light, not black.
+syncAmbienceBlock();
+
+/** The functions of light and fog; they read lamps through AV_LAMP_POS/COLOR/RADIUS (plain or block). */
+const AMBIENCE_FUNCTIONS = /* glsl */ `
 vec3 avLight(vec3 p) {
   vec3 l = avAmbient;
   for (int i = 0; i < AV_MAX_LAMPS; i++) {
     if (i >= avLampCount) break;
-    float k = clamp(1.0 - distance(p, avLampPos[i]) / avLampRadius[i], 0.0, 1.0);
-    l += avLampColor[i] * (k * k);
+    float k = clamp(1.0 - distance(p, AV_LAMP_POS(i)) / AV_LAMP_RADIUS(i), 0.0, 1.0);
+    l += AV_LAMP_COLOR(i) * (k * k);
   }
   // Lamps never push the painted white past white.
   return min(l, vec3(1.0));
@@ -146,6 +182,49 @@ float avFog(vec3 p) {
   return 1.0 - exp(-k * k);
 }
 `;
+
+/** Declarations and helpers of the fragment side as plain uniforms: the particles' own shader. */
+export const AMBIENCE_FRAGMENT_PARS = /* glsl */ `
+#define AV_MAX_LAMPS ${MAX_LAMPS}
+uniform vec3 avAmbient;
+uniform int avLampCount;
+uniform vec3 avLampPos[AV_MAX_LAMPS];
+uniform vec3 avLampColor[AV_MAX_LAMPS];
+uniform float avLampRadius[AV_MAX_LAMPS];
+uniform int avFogMode;
+uniform vec3 avFogColor;
+uniform vec3 avFogCenter;
+uniform float avFogNear;
+uniform float avFogDensity;
+varying vec3 vAvWorld;
+#define AV_LAMP_POS(i) avLampPos[i]
+#define AV_LAMP_COLOR(i) avLampColor[i]
+#define AV_LAMP_RADIUS(i) avLampRadius[i]
+${AMBIENCE_FUNCTIONS}`;
+
+/** The same from the shared block (see ambienceBlock): every withAmbience material. */
+const AMBIENCE_BLOCK_PARS = /* glsl */ `
+#define AV_MAX_LAMPS ${MAX_LAMPS}
+layout(std140) uniform AvAmbience {
+  vec4 avBlockLamp[AV_MAX_LAMPS];
+  vec4 avBlockLampColor[AV_MAX_LAMPS];
+  vec4 avBlockAmbient;
+  vec4 avBlockFogColor;
+  vec4 avBlockFogCenter;
+  vec4 avBlockFogDensity;
+};
+#define avAmbient (avBlockAmbient.rgb)
+#define avLampCount int(avBlockAmbient.w + 0.5)
+#define avFogColor (avBlockFogColor.rgb)
+#define avFogMode int(avBlockFogColor.w + 0.5)
+#define avFogCenter (avBlockFogCenter.xyz)
+#define avFogNear (avBlockFogCenter.w)
+#define avFogDensity (avBlockFogDensity.x)
+varying vec3 vAvWorld;
+#define AV_LAMP_POS(i) (avBlockLamp[i].xyz)
+#define AV_LAMP_COLOR(i) (avBlockLampColor[i].rgb)
+#define AV_LAMP_RADIUS(i) (avBlockLamp[i].w)
+${AMBIENCE_FUNCTIONS}`;
 
 export const AMBIENCE_VERTEX_PARS = /* glsl */ `
 varying vec3 vAvWorld;
@@ -223,10 +302,12 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
   // «Реалистичный свет»: how far in front of itself this picture ignores shadow (see setShadowBias).
   const shadowBias = { value: SURFACE_SHADOW_BIAS };
   material.userData.avShadowBias = shadowBias;
-  material.customProgramCacheKey = () => `${realShadowsKey()}|snow${snowKind}`;
+  material.customProgramCacheKey = () => `${realShadowsKey()}|snow${snowKind}|block`;
+  // The room's light and fog come from the shared block; only the snow stays a uniform of its own.
+  (material as THREE.Material & { uniformsGroups?: THREE.UniformsGroup[] }).uniformsGroups = [ambienceBlock];
   material.onBeforeCompile = (shader, renderer) => {
     extra?.(shader);
-    Object.assign(shader.uniforms, ambienceUniforms, { avUnlit: unlit, avPx: px, avPxRepeat: pxRepeat });
+    Object.assign(shader.uniforms, { avSnow: ambienceUniforms.avSnow, avUnlit: unlit, avPx: px, avPxRepeat: pxRepeat });
     const real = realShadowsFor(renderer);
     if (real) Object.assign(shader.uniforms, realShadowUniforms, { avShadowBias: shadowBias });
     if (material.map) {
@@ -238,7 +319,7 @@ export function withAmbience<M extends THREE.MeshBasicMaterial>(material: M, ext
       .replace('#include <common>', `#include <common>\n${AMBIENCE_VERTEX_PARS}`)
       .replace('#include <project_vertex>', '#include <project_vertex>\nvAvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${AMBIENCE_FRAGMENT_PARS}\nuniform float avUnlit;${real ? `\n${REAL_SHADOW_GLSL}\n${REAL_SHADOW_LIGHT}` : ''}`)
+      .replace('#include <common>', `#include <common>\n${AMBIENCE_BLOCK_PARS}\nuniform float avUnlit;${real ? `\n${REAL_SHADOW_GLSL}\n${REAL_SHADOW_LIGHT}` : ''}`)
       .replace('#include <map_pars_fragment>', `#include <map_pars_fragment>\n#define AV_SNOW_KIND ${snowKind}\n${SNOW_GLSL}`)
       .replace(
         '#include <opaque_fragment>',

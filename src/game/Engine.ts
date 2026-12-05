@@ -5,6 +5,7 @@ import { ROOM_MASK_GLSL, roomMask } from './room/roomMask';
 import { sampleHudTone } from './hudTone';
 import { Store } from '../utils/emitter';
 import { depthStencilTexture, softDepth } from './ambience/softParticles';
+import { syncAmbienceBlock } from './ambience/lightingChunk';
 import { BeautyPass, type BeautyOptions } from './beauty';
 import { autoQualityScale, COVERED_FPS, FROZEN_FPS, graphics, graphicsPref, roomFps, screenCovered, SHARPNESS, textureLimits } from './graphics';
 
@@ -443,6 +444,7 @@ export class Engine {
 
   private draw(): void {
     if (this.hold) return;
+    syncAmbienceBlock();
     // A see-through layer stays sharp at mosaic 1: on a phone (pixel ratio 2) the pass would
     // otherwise run every frame for nothing.
     const block = this.transparent && this.mosaic <= 1 ? 1 : Math.max(1, Math.round(this.mosaic * this.renderer.getPixelRatio()));
@@ -637,6 +639,7 @@ export class Engine {
    */
   capture(width: number, height: number, into?: HTMLCanvasElement, dof?: BeautyOptions['dof']): HTMLCanvasElement {
     const out = into ?? document.createElement('canvas');
+    syncAmbienceBlock();
     if (out.width !== width) out.width = width;
     if (out.height !== height) out.height = height;
     // Read back when a GIF frame is taken from it.

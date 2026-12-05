@@ -98,14 +98,14 @@ vec3 avLightShadowed(vec3 p) {
   vec3 l = avAmbient;
   for (int i = 0; i < AV_MAX_LAMPS; i++) {
     if (i >= avLampCount) break;
-    float k = clamp(1.0 - distance(p, avLampPos[i]) / avLampRadius[i], 0.0, 1.0);
+    float k = clamp(1.0 - distance(p, AV_LAMP_POS(i)) / AV_LAMP_RADIUS(i), 0.0, 1.0);
     if (k <= 0.0) continue;
     float v = 1.0;
-    if (i == 0) v = avShadowSample(avShadowMap0, avShadowInfo[0], avLampPos[0], p);
-    else if (i == 1) v = avShadowSample(avShadowMap1, avShadowInfo[1], avLampPos[1], p);
-    else if (i == 2) v = avShadowSample(avShadowMap2, avShadowInfo[2], avLampPos[2], p);
-    else if (i == 3) v = avShadowSample(avShadowMap3, avShadowInfo[3], avLampPos[3], p);
-    l += avLampColor[i] * (k * k * v);
+    if (i == 0) v = avShadowSample(avShadowMap0, avShadowInfo[0], AV_LAMP_POS(0), p);
+    else if (i == 1) v = avShadowSample(avShadowMap1, avShadowInfo[1], AV_LAMP_POS(1), p);
+    else if (i == 2) v = avShadowSample(avShadowMap2, avShadowInfo[2], AV_LAMP_POS(2), p);
+    else if (i == 3) v = avShadowSample(avShadowMap3, avShadowInfo[3], AV_LAMP_POS(3), p);
+    l += AV_LAMP_COLOR(i) * (k * k * v);
   }
   return min(l, vec3(1.0));
 }
