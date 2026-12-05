@@ -1059,11 +1059,12 @@ export class GameSession {
         this.player.sit(fx.y ?? 0, fx.over ?? null);
         this.detector.unsettle();
         if (fx.facing === 1 || fx.facing === -1) this.player.facing = fx.facing;
-        if (isEmoteId(fx.emote)) this.emote(fx.emote);
+        this.afterFall = null;
+        if (isEmoteId(fx.emote)) this.avatar.playEmote(fx.emote, true);
         break;
       case 'emote':
         if (fx.activity) this.ruleActivity = { kind: fx.activity, until: performance.now() + fx.seconds * 1000 };
-        else if (isEmoteId(fx.emote)) this.emote(fx.emote);
+        else if (isEmoteId(fx.emote)) this.ruleEmote(fx.emote);
         break;
       case 'freeze':
         this.stopWalking();
@@ -1076,7 +1077,24 @@ export class GameSession {
   }
 
   emote(id: EmoteId): void {
+    this.afterFall = null;
     this.avatar.playEmote(id);
+  }
+
+  /** A rule's emote waiting for the Матия to get down off a raised seat. */
+  private afterFall: EmoteId | null = null;
+
+  /** A rule's emote ends any loop. Off a raised seat she first comes down: a fall would cut it short. */
+  private ruleEmote(id: EmoteId): void {
+    const seat = this.player.seat;
+    if (seat && seat.y > 0 && id !== 'sitDown' && id !== 'lieDown') {
+      this.player.seat = null;
+      this.avatar.stopEmote();
+      this.afterFall = id;
+      return;
+    }
+    this.afterFall = null;
+    this.avatar.playEmote(id, true);
   }
 
   private readonly busyCount = new Map<Activity, number>();
@@ -1145,7 +1163,12 @@ export class GameSession {
     this.music.setDuck(this.oob.music);
     this.stores.voidLight.value = 1 - this.oob.dark;
     const ground = this.player.groundY;
+    if (this.afterFall && this.player.grounded) {
+      this.avatar.playEmote(this.afterFall, true);
+      this.afterFall = null;
+    }
     this.player.emote = this.avatar.emote;
+    this.player.solo = this.avatar.soloEmote;
     const activity = this.currentActivity();
     this.player.activity = activity;
     this.avatar.setActivity(activity);

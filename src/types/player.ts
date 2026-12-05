@@ -10,6 +10,8 @@ export interface PlayerState {
   facing: 1 | -1;
   motion: MotionState;
   emote: EmoteId | null;
+  /** The emote is a rule's: no loop is held under it. */
+  solo?: boolean;
   /** The admin's /size: how many times bigger the Матия is drawn (absent = 1). */
   scale?: number;
   /** What the player is busy with in the interface (absent = nothing): the Матия plays its loop for it. */

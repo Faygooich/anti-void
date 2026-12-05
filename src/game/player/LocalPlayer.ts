@@ -28,6 +28,8 @@ export class LocalPlayer {
   running = false;
   enabled = true;
   emote: EmoteId | null = null;
+  /** The emote is a rule's (PlayerState.solo). */
+  solo = false;
   /** What the player is busy with in the interface (sent along, so everyone sees the Матия's loop). */
   activity: Activity | null = null;
   /** Object ids the Матия bumped into or stands on this frame (for "touch" triggers). */
@@ -331,6 +333,7 @@ export class LocalPlayer {
       facing: this.facing,
       motion: this.motion,
       emote: this.emote,
+      ...(this.emote && this.solo ? { solo: true } : {}),
       ...(this.scale !== 1 ? { scale: this.scale } : {}),
       ...(this.activity ? { activity: this.activity } : {}),
       ...(this.seat?.over ? { over: this.seat.over } : {}),

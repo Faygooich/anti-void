@@ -187,7 +187,8 @@ export class NpcObjectView extends ObjectView<NpcObject> {
 
   /** Plays an emote (a rule's «Эмоция NPC»). */
   playEmote(id: string): void {
-    this.figure.playEmote(id as EmoteId);
+    // A rule's emote ends the loop an earlier one left; the seat of the NPC's own state stays under it.
+    this.figure.playEmote(id as EmoteId, !this.shownPose);
   }
 
   override dispose(): void {

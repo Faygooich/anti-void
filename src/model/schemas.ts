@@ -954,6 +954,7 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   facing: z.union([z.literal(1), z.literal(-1)]),
   motion: z.enum(['idle', 'walk', 'run', 'jump']),
   emote: z.enum(EMOTE_IDS).nullable(),
+  solo: z.boolean().optional().catch(undefined),
   scale: z.number().min(0.3).max(4).optional(),
   // An activity this build doesn't know (a newer peer's) is dropped, not the whole move.
   activity: z.enum(ACTIVITIES).optional().catch(undefined),

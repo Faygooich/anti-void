@@ -591,8 +591,8 @@ export class SpriteCharacterRenderer {
   }
   private behindGlass = false;
 
-  playEmote(id: EmoteId): void {
-    this.animator.playEmote(id);
+  playEmote(id: EmoteId, solo = false): void {
+    this.animator.playEmote(id, solo);
   }
 
   /** What its player is busy with: the temperament's loop for it plays meanwhile (null = nothing). */
@@ -886,6 +886,10 @@ export class SpriteCharacterRenderer {
 
   get emote(): EmoteId | null {
     return this.animator.currentEmote;
+  }
+
+  get soloEmote(): boolean {
+    return this.animator.soloEmote;
   }
 
   /**

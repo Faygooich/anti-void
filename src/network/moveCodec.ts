@@ -23,6 +23,7 @@ const HAS_SCALE = 4;
 const HAS_ACTIVITY = 8;
 const HAS_OVER = 16;
 const HAS_PLAYER = 32;
+const SOLO = 64;
 const FIXED = 5 + 6 * 4;
 const ID_MAX = 64;
 
@@ -43,7 +44,7 @@ export function encodeMove(s: PlayerState, playerId?: string): ArrayBuffer {
   const size = FIXED + (scale ? 4 : 0) + (over ? 1 + over.length : 0) + (pid ? 1 + pid.length : 0);
   const out = new ArrayBuffer(size);
   const v = new DataView(out);
-  const flags = (s.facing === -1 ? FACING_LEFT : 0) | (emote >= 0 ? HAS_EMOTE : 0) | (scale ? HAS_SCALE : 0) | (activity >= 0 ? HAS_ACTIVITY : 0) | (over ? HAS_OVER : 0) | (pid ? HAS_PLAYER : 0);
+  const flags = (s.facing === -1 ? FACING_LEFT : 0) | (emote >= 0 ? HAS_EMOTE : 0) | (scale ? HAS_SCALE : 0) | (activity >= 0 ? HAS_ACTIVITY : 0) | (over ? HAS_OVER : 0) | (pid ? HAS_PLAYER : 0) | (s.solo && emote >= 0 ? SOLO : 0);
   v.setUint8(0, MOVE_TAG);
   v.setUint8(1, flags);
   v.setUint8(2, Math.max(0, MOTIONS.indexOf(s.motion)));
@@ -97,6 +98,7 @@ export function decodeMove(buf: ArrayBuffer): { s: PlayerState; playerId?: strin
     motion,
     emote,
   };
+  if (flags & SOLO) s.solo = true;
   if (flags & HAS_SCALE) {
     if (at + 4 > buf.byteLength) return null;
     const scale = v.getFloat32(at, true);

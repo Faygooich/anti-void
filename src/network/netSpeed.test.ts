@@ -75,7 +75,7 @@ function connect(authority: RoomAuthority, member: RoomMember, cache?: { store: 
 }
 
 describe('moves as bytes', () => {
-  const s: PlayerState = { position: { x: 1.5, y: 0, z: -4250.25 }, velocity: { x: 0.5, y: -2, z: 0 }, facing: -1, motion: 'run', emote: 'wave', scale: 2, activity: 'type', over: 'o_chair' };
+  const s: PlayerState = { position: { x: 1.5, y: 0, z: -4250.25 }, velocity: { x: 0.5, y: -2, z: 0 }, facing: -1, motion: 'run', emote: 'wave', scale: 2, activity: 'type', over: 'o_chair', solo: true };
 
   it('reads back what was written, the player id only from the authority', () => {
     const plain = decodeMove(encodeMove(s));

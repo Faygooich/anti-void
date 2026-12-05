@@ -232,7 +232,7 @@ export class CharacterAnimator {
   private landT = 99;
   private settle = 0;
   private runLinger = 0;
-  private emote: { id: EmoteId; t: number; prevT: number; fade: number | null } | null = null;
+  private emote: { id: EmoteId; t: number; prevT: number; fade: number | null; solo?: boolean } | null = null;
   /** A loop held under a short emote played over it (see playEmote). */
   private under: { id: EmoteId; t: number; prevT: number } | null = null;
   private activityKind: Activity | null = null;
@@ -315,15 +315,19 @@ export class CharacterAnimator {
     return { idleT: this.idleT, phase: this.phase, emote: this.emote?.id ?? null, emoteT: this.emote?.t ?? 0 };
   }
 
-  playEmote(id: EmoteId): void {
+  /** `solo`: a rule's emote - it ends whatever loop was going, nothing waits under it. */
+  playEmote(id: EmoteId, solo = false): void {
     const cur = this.emote;
     // The same loop again (a remote Матия hearing it once more): it goes on, not from the start.
-    if (cur && cur.fade === null && cur.id === id && this.emotes[id]?.loop) return;
+    if (cur && cur.fade === null && cur.id === id && this.emotes[id]?.loop) {
+      if (solo) cur.solo = true;
+      return;
+    }
     // A short emote over a held loop (a sip while sitting): the loop stays under it and goes on after.
     const curDef = cur && cur.fade === null ? this.emotes[cur.id] : undefined;
     const def = this.emotes[id];
-    this.under = curDef?.loop && def && !def.loop ? { id: cur!.id, t: cur!.t, prevT: cur!.prevT } : null;
-    this.emote = { id, t: 0, prevT: -1, fade: null };
+    this.under = !solo && curDef?.loop && def && !def.loop ? { id: cur!.id, t: cur!.t, prevT: cur!.prevT } : null;
+    this.emote = { id, t: 0, prevT: -1, fade: null, solo };
   }
 
   /** Softly ends the current emote (a loop keeps going otherwise). */
@@ -334,6 +338,11 @@ export class CharacterAnimator {
   /** The emote being shown; a fading-out one already counts as finished. */
   get currentEmote(): EmoteId | null {
     return this.emote && this.emote.fade === null ? this.emote.id : null;
+  }
+
+  /** Whether the emote being shown came from a rule (sent along, so everyone drops the loop). */
+  get soloEmote(): boolean {
+    return this.emote !== null && this.emote.fade === null && this.emote.solo === true;
   }
 
   /**

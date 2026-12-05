@@ -59,6 +59,17 @@ describe('temperaments', () => {
     expect(a.currentEmote).toBe(null);
   });
 
+  it("a short emote keeps the loop under it by a key, and ends it when a rule plays it", () => {
+    for (const solo of [false, true]) {
+      const a = new CharacterAnimator({ ...BUILTIN_PROFILES[0]!, idleEmoteChance: 0 });
+      a.playEmote('sitDown');
+      for (let i = 0; i < 60; i++) a.step(1 / 30, idle);
+      a.playEmote('wave', solo);
+      for (let i = 0; i < 600; i++) a.step(1 / 30, idle);
+      expect(a.currentEmote).toBe(solo ? null : 'sitDown');
+    }
+  });
+
   it('a jump in place ends a loop emote too (a seat), not only walking', () => {
     const a = new CharacterAnimator({ ...BUILTIN_PROFILES[0]!, idleEmoteChance: 0 });
     a.playEmote('sweep');

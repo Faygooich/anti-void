@@ -15,6 +15,7 @@ export interface RemoteAvatar {
   buffer: InterpolationBuffer;
   /** Last emote seen in the stream, so each one plays once. */
   lastEmote: string | null;
+  lastSolo?: boolean;
 }
 
 /** Other people's Матии: interpolated positions, same renderer as the local one. */
@@ -66,8 +67,11 @@ export class RemotePlayers {
     const a = this.avatars.get(id);
     if (!a) return;
     a.buffer.push(state, performance.now());
-    if (state.emote && state.emote !== a.lastEmote) a.renderer.playEmote(state.emote);
+    // A rule's emote is heard even when it is the one already shown: the loop under it goes.
+    const solo = state.solo === true;
+    if (state.emote && (state.emote !== a.lastEmote || (solo && !a.lastSolo))) a.renderer.playEmote(state.emote, solo);
     a.lastEmote = state.emote;
+    a.lastSolo = solo;
   }
 
   remove(id: string): void {
