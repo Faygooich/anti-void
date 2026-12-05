@@ -8,6 +8,17 @@ export const DRAW_COLORS = ['#2c2a27', '#8a857c', '#ffffff', '#e8594a', '#f08c3a
 /** How many colours picked by hand (or with the pipette) the editor remembers. */
 export const RECENT_MAX = 8;
 
+/**
+ * What lies under the drawing. `white` and `black` go into the picture; the see-through ones
+ * only show while drawing, the file stays clear there.
+ */
+export const DRAW_BACKGROUNDS = ['white', 'clearWhite', 'black', 'clearBlack', 'checkLight', 'checkDark'] as const;
+export type DrawBackground = (typeof DRAW_BACKGROUNDS)[number];
+/** The colour a solid background puts into the picture, or null for a see-through one. */
+export function backgroundFill(bg: DrawBackground): string | null {
+  return bg === 'white' ? '#ffffff' : bg === 'black' ? '#000000' : null;
+}
+
 /** The editor as it was left, on this device: the same in the guestbook and in stickers. */
 export interface DrawSettings {
   tool: ToolId;
@@ -23,12 +34,13 @@ export interface DrawSettings {
   fillPixels: boolean;
   /** Newest first. */
   recent: string[];
+  background: DrawBackground;
 }
 
 const KEY = 'anti-void.drawing';
 
 function defaults(): DrawSettings {
-  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', eraserPixels: false, fillPixels: false, recent: [] };
+  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', eraserPixels: false, fillPixels: false, recent: [], background: 'clearWhite' };
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
@@ -50,6 +62,7 @@ function load(): DrawSettings {
       shapeFill: saved.shapeFill === 'filled' ? 'filled' : 'outline',
       eraserPixels: saved.eraserPixels === true,
       fillPixels: saved.fillPixels === true,
+      background: DRAW_BACKGROUNDS.includes(saved.background as DrawBackground) ? (saved.background as DrawBackground) : d.background,
       recent: Array.isArray(saved.recent) ? saved.recent.filter((c): c is string => typeof c === 'string' && HEX.test(c)).slice(0, RECENT_MAX) : [],
     };
   } catch {

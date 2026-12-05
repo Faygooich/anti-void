@@ -81,6 +81,7 @@ export function BackgroundControls<T extends LookParts>(props: LookProps<T>) {
               {bg.asset ? t('profileReplacePicture') : t('profilePickPicture')}
             </Button>
             <DrawButton
+              smallAs="file"
               disabled={editing.uploading}
               base={editing.assets ? { assets: editing.assets, assetId: bg.asset } : undefined}
               onFile={async (file) => {
@@ -215,6 +216,7 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
           {img.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
         <DrawButton
+          smallAs="file"
           disabled={editing.uploading}
           base={editing.assets ? { assets: editing.assets, assetId: img.asset } : undefined}
           onFile={async (file) => {

@@ -185,6 +185,17 @@ export class DrawingModel<C> {
     return [...this.refs.keys()];
   }
 
+  /** Every cel's picture as it is now, by key (to swap them all back later). */
+  snapshotCels(): Map<string, C> {
+    return new Map(this.cels);
+  }
+
+  /** Puts back the cels a snapshot holds, and only those. */
+  restoreCels(m: ReadonlyMap<string, C>): void {
+    for (const k of [...this.cels.keys()]) this.drop(k);
+    for (const [k, c] of m) this.put(k, c);
+  }
+
   /** All cels, by key, as they are now. */
   allCels(): IterableIterator<[string, C]> {
     return this.cels.entries();

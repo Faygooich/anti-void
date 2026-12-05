@@ -847,7 +847,7 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))}>
           {profile.avatar.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
-        <DrawButton disabled={editing.uploading} base={base(profile.avatar.asset)} onFile={draw(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))} />
+        <DrawButton smallAs="file" disabled={editing.uploading} base={base(profile.avatar.asset)} onFile={draw(({ id, pixelated }) => patch('avatar', { asset: id, zoom: 1, x: 0, y: 0, pixelated }))} />
         {profile.avatar.asset && (
           <Button size="sm" variant="ghost" onClick={() => patch('avatar', { asset: null })}>
             {t('profileUseMatia')}
@@ -878,7 +878,7 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))}>
           {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
-        <DrawButton disabled={editing.uploading} base={base(profile.frame.asset)} onFile={draw(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))} />
+        <DrawButton smallAs="file" disabled={editing.uploading} base={base(profile.frame.asset)} onFile={draw(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))} />
         {profile.frame.asset && (
           <Button size="sm" variant="ghost" onClick={() => patch('frame', { asset: null })}>
             {t('remove')}
@@ -1742,6 +1742,7 @@ function ImagesBlockView(props: BlocksProps & { block: ImagesBlock }) {
               + {t('profileImageAdd')}
             </button>
             <DrawButton
+              smallAs="file"
               disabled={editing.uploading}
               onFile={async (file) => {
                 const picked = await editing.takeImage(file);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { frameRect, setFrameUV, sheetSize } from '../game/rendering/sprite';
 import { checkObjectSheet, checkSheet } from './imageValidation';
+import { MAX_SHEET_FRAMES } from '../config/character';
 
 describe('sprite sheet validation', () => {
   it('accepts one frame of the declared size', () => {
@@ -15,7 +16,8 @@ describe('sprite sheet validation', () => {
     expect(checkSheet(100, 32, 32, 32)).toMatchObject({ ok: false, reason: 'wrongSize' });
   });
   it('limits the number of frames', () => {
-    expect(checkSheet(32 * 40, 32, 32, 32)).toMatchObject({ ok: false, reason: 'tooManyFrames' });
+    expect(checkSheet(32 * (MAX_SHEET_FRAMES + 1), 32, 32, 32)).toMatchObject({ ok: false, reason: 'tooManyFrames' });
+    expect(checkSheet(32 * MAX_SHEET_FRAMES, 32, 32, 32)).toMatchObject({ ok: true, frames: MAX_SHEET_FRAMES });
   });
   it('splits object sheets into equal columns', () => {
     expect(checkObjectSheet(300, 100, 3)).toMatchObject({ ok: true, frames: 3 });

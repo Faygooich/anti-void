@@ -150,7 +150,7 @@ export const spriteSheetSchema: z.ZodType<SpriteSheet> = z.object({
   vertical: z.boolean().optional(),
 });
 
-const frameList = z.array(z.number().int().min(0).max(MAX_SHEET_FRAMES - 1)).max(64);
+const frameList = z.array(z.number().int().min(0).max(MAX_SHEET_FRAMES - 1)).max(MAX_SHEET_FRAMES);
 
 export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
   id: z.enum(BODY_PART_IDS),

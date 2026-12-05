@@ -279,7 +279,7 @@ function BadgeEditor(props: {
           <Button size="sm" onClick={() => void pickPicture()}>
             {t('adminBadgePicture')}
           </Button>
-          <DrawButton fixed={{ w: 512, h: 512 }} onFile={props.onPicture} />
+          <DrawButton fixed={{ w: 512, h: 512 }} lockAspect onFile={props.onPicture} />
         </div>
         <div className="row-wrap abadges-buttons">
           <Button size="sm" onClick={() => void pickBack()}>

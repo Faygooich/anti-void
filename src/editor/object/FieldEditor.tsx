@@ -76,7 +76,7 @@ function AssetField(props: { label: string; value: string | null; accept: 'image
         <Button size="sm" onClick={() => void choose()}>
           {t('chooseFile')}
         </Button>
-        {props.accept === 'image' && <DrawButton base={{ assets: props.assets, assetId: props.value }} onFile={(f) => void take(f)} />}
+        {props.accept === 'image' && <DrawButton smallAs={props.onPixelArt ? 'file' : 'upscale'} base={{ assets: props.assets, assetId: props.value }} onFile={(f) => void take(f)} />}
         {props.value && (
           <Button size="sm" variant="ghost" onClick={() => props.onChange(null)}>
             <Icon name="close" />

@@ -118,16 +118,19 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     if (file) await uploadFile(file);
   };
 
-  const uploadFile = async (picked: File) => {
+  /** `drawn`: the frame size of a drawing from the editor (its canvas may differ from the part's frame). */
+  const uploadFile = async (picked: File, drawn?: { w: number; h: number }) => {
     setBusy(true);
     try {
       // Bigger than the editor's limit: shrunk to it by the longer side instead of refused.
       const file = await shrinkToLimit(picked, PART_PIXEL_LIMITS.max);
       const info = await inspectImage(file);
       if (!info.ok) return setProblem({ reason: info.reason });
-      const check = checkSheet(info.width, info.height, part.sprite.frameWidth, part.sprite.frameHeight, !!part.sprite.vertical);
+      const fw = drawn?.w ?? part.sprite.frameWidth;
+      const fh = drawn?.h ?? part.sprite.frameHeight;
+      const check = checkSheet(info.width, info.height, fw, fh, !!part.sprite.vertical);
       if (!check.ok) return setProblem(check.reason === 'wrongSize' || check.reason === 'tooManyFrames' ? { reason: check.reason, width: info.width, height: info.height, file } : { reason: 'unreadable' });
-      await accept(file, part.sprite.frameWidth, part.sprite.frameHeight, check.frames);
+      await accept(file, fw, fh, check.frames);
     } finally {
       setBusy(false);
     }
@@ -255,8 +258,18 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 <DrawButton
                   disabled={busy}
                   fixed={{ w: part.sprite.frameWidth, h: part.sprite.frameHeight }}
+                  canvasMax={PART_PIXEL_LIMITS.max}
+                  smallAs="file"
+                  animation={{ kind: 'sheet', vertical: !!part.sprite.vertical }}
                   base={{ assets, assetId: part.sprite.frameCount === 1 ? part.sprite.assetId : null }}
-                  onFile={(f) => void uploadFile(f)}
+                  onFile={(f, r) =>
+                    void uploadFile(f, { w: r.width, h: r.height }).then(() =>
+                      setSprite({
+                        ...(r.frames > 1 ? { fps: Math.min(SHEET_FPS_RANGE.max, Math.max(SHEET_FPS_RANGE.min, r.fps)) } : {}),
+                        ...(r.pixelated ? { pixelArt: true } : {}),
+                      }),
+                    )
+                  }
                 />
                 {part.sprite.assetId && (
                   <Button size="sm" variant="ghost" onClick={() => setSprite({ assetId: null, frameCount: 1 })}>

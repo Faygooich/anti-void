@@ -208,7 +208,8 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
     if (file) await uploadFile(file);
   };
 
-  const uploadFile = async (file: File) => {
+  /** `drawn`: frames drawn in the editor as a strip, taken as they are. */
+  const uploadFile = async (file: File, drawn?: { frames: number; fps: number; pixelated: boolean }) => {
     setBusy(true);
     try {
       const info = await inspectImage(file);
@@ -217,9 +218,11 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
       const animated = await isAnimatedGif(assets, meta.id);
       // A GIF animates by itself; anything else keeps the chosen frame split when it fits.
       const vertical = !!obj.sprite.vertical;
-      const count = animated ? 1 : checkObjectSheet(info.width, info.height, obj.sprite.frameCount, vertical).ok ? obj.sprite.frameCount : 1;
+      const strip = drawn && drawn.frames > 1 ? drawn : null;
+      const want = strip ? strip.frames : obj.sprite.frameCount;
+      const count = animated ? 1 : checkObjectSheet(info.width, info.height, want, vertical).ok ? want : 1;
       const frame = sliceSheet(info.width, info.height, count, vertical);
-      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: frame.w, frameHeight: frame.h, frameCount: count };
+      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: frame.w, frameHeight: frame.h, frameCount: count, ...(strip && count > 1 ? { fps: strip.fps } : {}), ...(drawn?.pixelated ? { pixelArt: true } : {}) };
       // Keep the chosen height, derive the width from the frame's proportions.
       const size = { w: Number(((obj.size.h * frame.w) / frame.h).toFixed(3)), h: obj.size.h };
       const animation = animated || count > 1 ? { ...obj.animation, playing: true } : obj.animation;
@@ -258,7 +261,13 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
               {busy ? t('imageProcessing') : obj.sprite.assetId ? t('replaceImage') : t('uploadImage')}
             </Button>
-            <DrawButton disabled={busy} base={{ assets, assetId: obj.sprite.assetId }} onFile={(f) => void uploadFile(f)} />
+            <DrawButton
+              disabled={busy}
+              base={{ assets, assetId: obj.sprite.assetId }}
+              smallAs="file"
+              animation={{ kind: 'sheet', vertical: !!obj.sprite.vertical }}
+              onFile={(f, r) => void uploadFile(f, r)}
+            />
             {obj.sprite.assetId && !busy && (
               <Button size="sm" variant="ghost" onClick={() => void applySprite(obj.id, { ...obj.sprite, assetId: null, frameCount: 1 }, {}, update, assets)}>
                 {t('removeImage')}

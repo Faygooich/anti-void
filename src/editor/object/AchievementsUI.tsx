@@ -92,7 +92,7 @@ function AchievementRow(props: { achievement: Achievement; assets: AssetStore; o
         <button type="button" className="ach-badge-btn" title={t('achPickImage')} aria-label={t('achPickImage')} onClick={() => void choose()}>
           <AchievementBadge assets={props.assets} achievement={a} size={48} />
         </button>
-        <DrawButton base={{ assets: props.assets, assetId: a.image }} onFile={(f) => void take(f)} />
+        <DrawButton smallAs="file" base={{ assets: props.assets, assetId: a.image }} onFile={(f) => void take(f)} />
       </DropZone>
       <div className="ach-row-text">
         <input

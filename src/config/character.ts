@@ -10,9 +10,9 @@ export const DEFAULT_PIXELS_PER_UNIT = 400;
 export const PIXELS_PER_UNIT_RANGE = { min: 50, max: 2000 } as const;
 
 /** Source frame size limits (one frame, in px). */
-export const PART_PIXEL_LIMITS = { min: 4, max: 2048 } as const;
+export const PART_PIXEL_LIMITS = { min: 2, max: 2048 } as const;
 /** Maximum frames in one horizontal sprite sheet. */
-export const MAX_SHEET_FRAMES = 32;
+export const MAX_SHEET_FRAMES = 128;
 /** Maximum uploaded image dimension on either side. */
 export const MAX_IMAGE_SIDE = 8192;
 /** Largest uploadable image. */

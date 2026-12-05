@@ -7,19 +7,33 @@ import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
 import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
-import { pickFile } from '../../utils/download';
 import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPicker, ColorPopover } from './ColorPicker';
 import { DrawingDoc, type DrawingCarry, type StrokeStyle } from './DrawingDoc';
 import { LayersPanel } from './LayersPanel';
+import { FramesBar } from './FramesBar';
+import { FPS_RANGE, upscaled } from './exportFrames';
+import { CanvasSize, type CanvasRules } from './CanvasSize';
 import { usePresence } from '../motion/usePresence';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
 import { discardAsked } from './leaveGuard';
 import { PictureFrame } from './PictureFrame';
-import { DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting } from './settings';
+import { backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting, type DrawBackground } from './settings';
+import { Dropdown } from '../primitives/Dropdown';
+import type { MessageKey } from '../../i18n/ru';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
 import { clampView, zoomAt, type View } from './zoom';
 import './drawing.css';
+
+/** The background list's names. */
+const BG_LABEL: Record<DrawBackground, MessageKey> = {
+  white: 'drawBgWhite',
+  clearWhite: 'drawBgClearWhite',
+  black: 'drawBgBlack',
+  clearBlack: 'drawBgClearBlack',
+  checkLight: 'drawBgCheckLight',
+  checkDark: 'drawBgCheckDark',
+};
 
 /** ⌘ on a Mac, Ctrl elsewhere. */
 export const MOD_KEY = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
@@ -79,6 +93,14 @@ export interface DrawingEditorHandle {
   edited(): boolean;
   /** The drawing as it is, to go on in an editor of another size (`from`). */
   carry(): DrawingCarry;
+  /** How many frames the drawing has (1 without animation). */
+  frameCount(): number;
+  /** Every frame as it shows, first to last. */
+  frameCanvases(): HTMLCanvasElement[];
+  /** The speed chosen for the frames, per second. */
+  fps(): number;
+  /** The canvas was made smaller than it started (pixel art). */
+  pixelated(): boolean;
 }
 
 /**
@@ -105,6 +127,17 @@ export const DrawingEditor = forwardRef<
     fullscreenExtra?: ReactNode;
     /** Put away (the drawing and its history are kept): nothing on screen, no keys. */
     hidden?: boolean;
+    /** Frame by frame animation (over the whole screen): not in the guestbook or a sticker. */
+    frames?: boolean;
+    /** «Холст»: the biggest side, px (the size it starts at by default), and whether the shape is the place's. */
+    canvasMax?: number;
+    lockAspect?: boolean;
+    /**
+     * A picture made smaller than it started: `upscale` (a place that shows pictures at its own size,
+     * smooth) gets it enlarged by whole pixels back to about that size, crisp; `file` (a place that
+     * knows pixel art) gets the small file as it is.
+     */
+    smallAs?: 'file' | 'upscale';
     onEmptyChange?(empty: boolean): void;
   }
 >(function DrawingEditor(props, ref) {
@@ -182,7 +215,8 @@ export const DrawingEditor = forwardRef<
       doc.dispose();
     };
   }, [doc]);
-  const scale = shownWidth / W;
+  /** Screen px per brush unit (the brush ring's size). */
+  const scale = (shownWidth * doc.unit) / doc.width;
   /** The form's row (tools + canvas): its width and how wide the canvas may get in it. */
   const [row, setRow] = useState({ width: 0, stageMax: Infinity });
   const rowObserver = useRef<ResizeObserver | null>(null);
@@ -206,9 +240,49 @@ export const DrawingEditor = forwardRef<
   onEmptyChange.current = props.onEmptyChange;
   useEffect(() => onEmptyChange.current?.(state.empty), [state.empty]);
 
+  useEffect(() => doc.setBackground(backgroundFill(settings.background)), [doc, settings.background]);
+  /** The size it started at, px: «Холст» goes up to it (or the place's own limit). */
+  const startLong = Math.max(W, H) * (props.scale ?? DRAWING_SCALE);
+  const rules: CanvasRules = { max: props.canvasMax ?? startLong, lockAspect: props.lockAspect ?? true };
+  const reduced = () => Math.max(doc.width, doc.height) < startLong;
+  /** A small picture enlarged by whole pixels to about the size it started at (see smallAs). */
+  const enlarge = (c: HTMLCanvasElement): HTMLCanvasElement => (props.smallAs === 'file' || !reduced() ? c : upscaled(c, Math.max(1, Math.floor(startLong / Math.max(c.width, c.height)))));
+  /** What the handle below needs of this render (it is made once per doc). */
+  const out = useRef({ enlarge, reduced, smallAs: props.smallAs });
+  out.current = { enlarge, reduced, smallAs: props.smallAs };
+  const [fps, setFps] = useState<number>(FPS_RANGE.start);
+  const fpsRef = useRef(fps);
+  fpsRef.current = fps;
+  const [playing, setPlaying] = useState(false);
+  // Playing: the frames come round one after another at the chosen speed; nothing is drawn meanwhile.
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      const st = doc.state.get();
+      if (st.frames.length < 2) return setPlaying(false);
+      doc.selectFrame(st.frames[(st.frames.indexOf(st.activeFrame) + 1) % st.frames.length]!);
+    }, 1000 / fps);
+    return () => clearInterval(id);
+  }, [playing, fps, doc]);
   useImperativeHandle(
     ref,
-    () => ({ toBlob: () => doc.toBlob(), reset: () => doc.reset(), isEmpty: () => doc.isEmpty(), edited: () => doc.state.get().canUndo || doc.state.get().canRedo, carry: () => doc.carry() }),
+    () => ({
+      toBlob: () => {
+        const o = out.current;
+        if (!o.reduced() || o.smallAs === 'file' || doc.isEmpty()) return doc.toBlob();
+        const st = doc.state.get();
+        const big = o.enlarge(doc.frameCanvases()[st.frames.indexOf(st.activeFrame)]!);
+        return new Promise<Blob | null>((resolve) => big.toBlob(resolve, 'image/png'));
+      },
+      reset: () => doc.reset(),
+      isEmpty: () => doc.isEmpty(),
+      edited: () => doc.state.get().canUndo || doc.state.get().canRedo,
+      carry: () => doc.carry(),
+      frameCount: () => doc.frameCount,
+      frameCanvases: () => doc.frameCanvases().map((c) => out.current.enlarge(c)),
+      fps: () => fpsRef.current,
+      pixelated: () => out.current.reduced(),
+    }),
     [doc],
   );
 
@@ -327,6 +401,18 @@ export const DrawingEditor = forwardRef<
     }
     if (e.repeat && code !== 'BracketLeft' && code !== 'BracketRight') return !!TOOL_KEYS[code];
     const s = drawSettings.get();
+    if (props.frames && expanded && (code === 'Comma' || code === 'Period')) {
+      // , and . : the frame before or after (round the ends).
+      const st = doc.state.get();
+      const i = st.frames.indexOf(st.activeFrame) + (code === 'Period' ? 1 : -1);
+      setPlaying(false);
+      doc.selectFrame(st.frames[(i + st.frames.length) % st.frames.length]!);
+      return true;
+    }
+    if (props.frames && expanded && code === 'KeyO') {
+      doc.setOnion(!doc.state.get().onion);
+      return true;
+    }
     if (code === 'KeyN' && e.shiftKey) {
       // Layers are a whole-screen thing.
       if (expanded) doc.addLayer();
@@ -427,6 +513,7 @@ export const DrawingEditor = forwardRef<
   };
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (playing) setPlaying(false);
     // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
     if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || pictureMode) return;
     if (e.pointerType === 'pen') penSeen = true;
@@ -551,18 +638,18 @@ export const DrawingEditor = forwardRef<
       className="draw-stage"
       style={
         expanded
-          ? { width: `min(100cqw, calc(100cqh * ${W} / ${H}))`, transform: z !== 1 || zoom.x || zoom.y ? `translate(${zoom.x}px, ${zoom.y}px) scale(${z})` : undefined }
+          ? { width: `min(100cqw, calc(100cqh * ${doc.width} / ${doc.height}))`, transform: z !== 1 || zoom.x || zoom.y ? `translate(${zoom.x}px, ${zoom.y}px) scale(${z})` : undefined }
           : undefined
       }
     >
       <canvas
         ref={attachView}
-        width={doc.width}
-        height={doc.height}
+        data-small={reduced() || undefined}
         className={`drawing-pad draw-canvas ${props.className ?? ''}`}
         data-tool={pictureMode ? 'picture' : effective}
+        data-bg={settings.background}
         data-zoomed={z > 1 || undefined}
-        style={{ aspectRatio: `${W} / ${H}` }}
+        style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={onDown}
         onPointerMove={(e) => {
@@ -604,12 +691,24 @@ export const DrawingEditor = forwardRef<
   );
 
   const picture = state.picture;
+  const backgroundPick = (
+    <Dropdown<DrawBackground>
+      className="draw-bg-pick dd-sketch"
+      aria-label={t('drawBackground')}
+      value={settings.background}
+      options={DRAW_BACKGROUNDS.map((b) => ({ value: b, label: t(BG_LABEL[b]) }))}
+      onChange={(background) => setDrawSettings({ background })}
+    />
+  );
+  // «Фон»: what lies under the drawing; a picture put under it (dropped or pasted) is set here too.
   const picturePanel = (
     <div className="draw-picture stack-sm">
+      <div className="draw-bg-row">
+        <span className="draw-bg-label small muted">{t('drawBackground')}</span>
+        {backgroundPick}
+      </div>
+      <CanvasSize doc={doc} state={state} rules={rules} />
       <div className="draw-bar">
-        <Button size="sm" variant="ghost" onClick={() => void pickFile('image/png,image/webp,image/jpeg,image/gif').then((f) => f && addPicture(f))} title={t('drawPictureAddHint')}>
-          <Icon name="image" /> {picture ? t('drawPictureReplace') : t('drawPictureAdd')}
-        </Button>
         {picture && (
           <>
             <Button size="sm" variant={pictureMode ? 'accent' : 'default'} aria-pressed={pictureMode} onClick={() => setPictureMode(!pictureMode)}>
@@ -645,7 +744,7 @@ export const DrawingEditor = forwardRef<
   // As few columns as fit beside the canvas's height. Worked out from the whole row's width (not
   // the canvas's, which the columns themselves narrow — that would feed on itself).
   const toolsHigh = (cols: number) => Math.ceil(TOOLS.length / cols) * (cell + TOOL_GAP) - TOOL_GAP + 6;
-  const canvasHigh = (cols: number) => (Math.min(row.stageMax, row.width - cols * (cell + TOOL_GAP) - 16) * H) / W;
+  const canvasHigh = (cols: number) => (Math.min(row.stageMax, row.width - cols * (cell + TOOL_GAP) - 16) * doc.height) / doc.width;
   const cols = row.width ? ([2, 3].find((c) => toolsHigh(c) <= canvasHigh(c)) ?? 3) : 2;
   const rows = Math.ceil(TOOLS.length / cols);
   const tools = (
@@ -667,6 +766,8 @@ export const DrawingEditor = forwardRef<
   );
 
   const manyLayers = state.layers.length > 1;
+  const manyFrames = state.frames.length > 1;
+  const framesBar = props.frames && <FramesBar doc={doc} state={state} fps={fps} onFps={setFps} playing={playing} onPlay={setPlaying} />;
   const activeLayer = state.layers.find((l) => l.id === state.activeLayer) ?? state.layers[0]!;
   const history = (
     <div className="draw-history">
@@ -805,7 +906,7 @@ export const DrawingEditor = forwardRef<
     return (
       <>
         <div className="draw stack-sm">
-          <div className="draw-away small muted" style={{ aspectRatio: `${W} / ${H}` }}>
+          <div className="draw-away small muted" style={{ aspectRatio: `${doc.width} / ${doc.height}` }}>
             <span>{t('drawOpenFull')}</span>
             <Button size="sm" onClick={() => setExpanded(false)}>
               {t('drawCollapse')}
@@ -836,17 +937,9 @@ export const DrawingEditor = forwardRef<
             <div className="draw draw-full-main">
               <aside className="draw-full-tools">
                 {tools}
-                <button
-                  type="button"
-                  className="draw-color-chip"
-                  style={{ ['--chip-color' as string]: settings.color }}
-                  aria-expanded={!!pickerAt}
-                  title={t('drawAnyColor')}
-                  aria-label={t('drawAnyColor')}
-                  onClick={(e) => setPickerAt(pickerAt ? null : e.currentTarget)}
-                />
               </aside>
               <div className="draw-full-center">
+                {framesBar}
                 <div
                 className="draw-full-stage"
                 ref={stageRef}
@@ -862,7 +955,7 @@ export const DrawingEditor = forwardRef<
               </div>
                 <div className="draw-status tiny muted">
                   <span>
-                    {W}×{H}
+                    {doc.width}×{doc.height}
                   </span>
                   <span>{t('drawStatusLayer', { name: activeLayer.name })}</span>
                   <span className="grow" />
@@ -877,7 +970,7 @@ export const DrawingEditor = forwardRef<
                   {recent}
                 </section>
                 <section className="card draw-dock-panel">
-                  <h3 className="draw-dock-head">{t('drawPictureTitle')}</h3>
+                  <h3 className="draw-dock-head">{t('drawBgCanvas')}</h3>
                   {picturePanel}
                 </section>
                 <section className="card draw-dock-panel draw-dock-layers">
@@ -897,13 +990,13 @@ export const DrawingEditor = forwardRef<
   if (expanded) {
     const size = settings.tools[tool].size;
     const step = (v: number, d: number, min: number, max: number) => Math.min(max, Math.max(min, v + d));
-    const sheetTitle: Record<Sheet, string> = { tools: t('drawToolsTitle'), color: t('drawColorTitle'), layers: t('drawLayers'), picture: t('drawPictureTitle') };
+    const sheetTitle: Record<Sheet, string> = { tools: t('drawToolsTitle'), color: t('drawColorTitle'), layers: t('drawLayers'), picture: t('drawBgCanvas') };
     const open = (which: Sheet) => setSheet(sheet === which ? null : which);
     const shown = sheet ?? lastSheet.current;
     return (
       <>
         <div className="draw stack-sm">
-          <div className="draw-away small muted" style={{ aspectRatio: `${W} / ${H}` }}>
+          <div className="draw-away small muted" style={{ aspectRatio: `${doc.width} / ${doc.height}` }}>
             <span>{t('drawOpenFull')}</span>
             <Button size="sm" onClick={() => setExpanded(false)}>
               {t('drawCollapse')}
@@ -924,7 +1017,7 @@ export const DrawingEditor = forwardRef<
               </Button>
               <span className="grow" />
               {props.fullscreenExtra}
-              <Button variant="ghost" className="btn-icon draw-round" data-sheet="picture" aria-pressed={sheet === 'picture'} onClick={() => open('picture')} aria-label={t('drawPictureTitle')}>
+              <Button variant="ghost" className="btn-icon draw-round" data-sheet="picture" aria-pressed={sheet === 'picture'} onClick={() => open('picture')} aria-label={t('drawBgCanvas')}>
                 <Icon name="image" />
               </Button>
             </div>
@@ -952,6 +1045,7 @@ export const DrawingEditor = forwardRef<
               </div>
             )}
             <div className="draw draw-phone-low">
+              {framesBar}
               {!slidersAway && (
                 <div className="draw-phone-sliders">
                   {toolHasSize(tool) && (
@@ -1049,11 +1143,18 @@ export const DrawingEditor = forwardRef<
         {tools}
         {canvas}
       </div>
-      {manyLayers && (
+      {(manyLayers || manyFrames) && (
         <div className="draw-layer-chip tiny">
-          <span>{t('drawLayerChip', { name: activeLayer.name, index: state.layers.indexOf(activeLayer) + 1, count: state.layers.length })}</span>
+          <span>
+            {[
+              manyLayers && t('drawLayerChip', { name: activeLayer.name, index: state.layers.indexOf(activeLayer) + 1, count: state.layers.length }),
+              manyFrames && t('drawFrameChip', { index: state.frames.indexOf(state.activeFrame) + 1, count: state.frames.length }),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
           <span className="grow" />
-          <span className="muted">{t('drawLayersOnlyFull')}</span>
+          <span className="muted">{t(manyFrames ? 'drawFramesOnlyFull' : 'drawLayersOnlyFull')}</span>
         </div>
       )}
       <div className="draw-bar draw-form-row">

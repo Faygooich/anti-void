@@ -1,25 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import { Icon } from '../icons';
-import { Button, Note, NumberField, Segmented } from '../primitives/controls';
+import { Button, Note } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
-import type { DrawingCarry } from './DrawingDoc';
+import { encodeGif, packSheet, sheetOf } from './exportFrames';
+import { MAX_IMAGE_SIDE } from '../../config/character';
 import { DrawingEditor, type DrawingEditorHandle } from './DrawingEditor';
-import { askingNow, useLeaveGuard } from './leaveGuard';
+import { useLeaveGuard } from './leaveGuard';
 
-type SizeKind = 'square' | 'wide' | 'tall' | 'own';
+/** A new drawing's canvas, px, and the biggest side «Холст» allows. */
+const START = { w: 400, h: 400 };
+const FREE_MAX = 1024;
 
-/** The ready sizes, px as shown (the PNG is twice that: see DRAWING_SCALE). */
-const SIZES: Record<Exclude<SizeKind, 'own'>, { w: number; h: number }> = {
-  square: { w: 200, h: 200 },
-  wide: { w: 400, h: 200 },
-  tall: { w: 200, h: 400 },
-};
-/** The smallest and the biggest side of an own size, px as shown. */
-const OWN_MIN = 16;
-const OWN_MAX = 512;
+/**
+ * What a place does with frames: `gif` (anything without a sheet: an avatar, an achievement…)
+ * gets an animated GIF; `sheet` (an object, a Матия's part) a PNG strip of the frames, side by
+ * side or top to bottom, as its sheets are.
+ */
+export type DrawAnimation = { kind: 'gif' } | { kind: 'sheet'; vertical: boolean };
+
+/** What «Готово» hands over: the file, its frames (how many, how big, how fast) and whether it is pixel art. */
+export interface DrawResult {
+  file: File;
+  frames: number;
+  fps: number;
+  /** One frame's size in the file, px. */
+  width: number;
+  height: number;
+  /** Made smaller than it started (and kept small, see `smallAs`): show it by whole pixels. */
+  pixelated: boolean;
+}
+
+/** How a place takes a drawing (see DrawButton). */
+export interface DrawPlace {
+  base?: DrawBase;
+  /** The canvas starts at this size, px, and has it at most (unless `canvasMax`). */
+  fixed?: { w: number; h: number };
+  canvasMax?: number;
+  /** The place keeps the shape (an admin's badge): «Холст» only scales. */
+  lockAspect?: boolean;
+  /** `file`: the place knows pixel art and takes a small picture as it is; `upscale` (default): it gets one enlarged by whole pixels. */
+  smallAs?: 'file' | 'upscale';
+  animation?: DrawAnimation;
+}
 
 /** Where a place's picture comes from when the drawing is to start on it. */
 export interface DrawBase {
@@ -30,29 +54,22 @@ export interface DrawBase {
 /**
  * The drawing editor in a window of its own, for a place that otherwise takes a picture file:
  * the player draws one instead. The place's picture lies under the drawing to draw over (or to
- * take away). The canvas is one of the ready sizes or the player's own; changing it over a drawing
- * asks whether to stretch the drawing or cut it. `fixed` is a size the place takes and no other
- * (a Матия's part: its frame) — no choice then, and the PNG is exactly that big. «Готово» hands
- * the PNG over as a file, the same way a chosen file would come.
+ * take away). The canvas's size is set in «Фон и Холст» (from 2 px up to the place's limit);
+ * `fixed` is the size a place starts at (a Матия's part: its frame). «Готово» hands the picture
+ * over as a file, the same way a chosen file would come.
  */
-export function DrawDialog(props: { open: boolean; onClose(): void; onDone(file: File): void; base?: DrawBase; fixed?: { w: number; h: number } }) {
+export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; onDone(file: File, result: DrawResult): void }) {
   const { t } = useI18n();
   const pad = useRef<DrawingEditorHandle>(null);
-  const [kind, setKind] = useState<SizeKind>('square');
-  const [own, setOwn] = useState(SIZES.square);
-  const [from, setFrom] = useState<{ carry: DrawingCarry; how: 'stretch' | 'crop' } | undefined>();
-  const [asking, setAsking] = useState<{ kind: SizeKind; own: { w: number; h: number } } | null>(null);
   const [base, setBase] = useState<Blob | null>(null);
   const [empty, setEmpty] = useState(false);
-  /** A new editor each time the window opens or the size changes. */
+  const [tooLong, setTooLong] = useState(false);
+  const animation = props.animation ?? { kind: 'gif' };
+  /** A new editor each time the window opens. */
   const [round, setRound] = useState(0);
 
   useEffect(() => {
     if (!props.open) return;
-    setKind('square');
-    setOwn(SIZES.square);
-    setFrom(undefined);
-    setAsking(null);
     setEmpty(false);
     setRound((r) => r + 1);
     setBase(null);
@@ -67,40 +84,41 @@ export function DrawDialog(props: { open: boolean; onClose(): void; onDone(file:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.open]);
 
-  const size = props.fixed ?? (kind === 'own' ? own : SIZES[kind]);
-  /** Something is drawn: in this editor, or carried over from one of another size. */
-  const drawn = () => !!from || !!pad.current?.edited();
-
-  /** A new size: at once over a clean canvas, or after asking what to do with the drawing. */
-  const resize = (nextKind: SizeKind, nextOwn: { w: number; h: number }) => {
-    const next = nextKind === 'own' ? nextOwn : SIZES[nextKind];
-    const same = next.w === size.w && next.h === size.h;
-    if (same || !drawn()) {
-      setKind(nextKind);
-      setOwn(nextOwn);
-      if (same) return;
-      setFrom(undefined);
-      setRound((r) => r + 1);
-      return;
-    }
-    setAsking({ kind: nextKind, own: nextOwn });
-  };
-  const answer = (how: 'stretch' | 'crop' | null) => {
-    const a = asking;
-    setAsking(null);
-    if (!a || !how || !pad.current) return;
-    setFrom({ carry: pad.current.carry(), how });
-    setKind(a.kind);
-    setOwn(a.own);
-    setRound((r) => r + 1);
-  };
+  const size = props.fixed ?? START;
+  /** Something is drawn in this editor. */
+  const drawn = () => !!pad.current?.edited();
 
   const guard = useLeaveGuard(() => (drawn() ? 'drawing' : null));
   const close = () => guard.leave(props.onClose);
   const done = async () => {
-    const blob = await pad.current?.toBlob();
-    if (!blob) return setEmpty(true);
-    props.onDone(new File([blob], 'drawing.png', { type: 'image/png' }));
+    const p = pad.current;
+    if (!p || p.isEmpty()) return setEmpty(true);
+    const n = p.frameCount();
+    let file: File;
+    let frameSize: { w: number; h: number };
+    if (n < 2) {
+      const blob = await p.toBlob();
+      if (!blob) return setEmpty(true);
+      file = new File([blob], 'drawing.png', { type: 'image/png' });
+      const bmp = await createImageBitmap(blob);
+      frameSize = { w: bmp.width, h: bmp.height };
+      bmp.close();
+    } else {
+      const frames = p.frameCanvases();
+      frameSize = { w: frames[0]!.width, h: frames[0]!.height };
+      if (animation.kind === 'sheet') {
+        // The strip must stay within the game's biggest picture side.
+        const sheet = sheetOf(n, frames[0]!.width, frames[0]!.height, animation.vertical);
+        if (Math.max(sheet.w, sheet.h) > MAX_IMAGE_SIDE) return setTooLong(true);
+        const blob = await packSheet(frames, animation.vertical);
+        if (!blob) return setEmpty(true);
+        file = new File([blob], 'drawing.png', { type: 'image/png' });
+      } else {
+        file = new File([encodeGif(frames, p.fps())], 'drawing.gif', { type: 'image/gif' });
+      }
+      for (const f of frames) f.width = f.height = 0;
+    }
+    props.onDone(file, { file, frames: n, fps: p.fps(), width: frameSize.w, height: frameSize.h, pixelated: p.pixelated() && props.smallAs === 'file' });
     props.onClose();
   };
 
@@ -108,33 +126,29 @@ export function DrawDialog(props: { open: boolean; onClose(): void; onDone(file:
     <Dialog open={props.open} onClose={close} label={t('drawDialogTitle')} width={560}>
       <div className="stack draw-dialog">
         <span className="h3">{t('drawDialogTitle')}</span>
-        {!props.fixed && (
-          <div className="row-wrap draw-dialog-size">
-            <Segmented<SizeKind>
-              value={kind}
-              options={[
-                { value: 'square', label: t('drawSize_square') },
-                { value: 'wide', label: t('drawSize_wide') },
-                { value: 'tall', label: t('drawSize_tall') },
-                { value: 'own', label: t('drawSize_own') },
-              ]}
-              onChange={(k) => resize(k, k === 'own' ? size : own)}
-            />
-            {kind === 'own' && (
-              <div className="row draw-dialog-own">
-                <NumberField label={t('drawSizeW')} value={own.w} min={OWN_MIN} max={OWN_MAX} step={1} onChange={(w) => resize('own', { ...own, w: Math.round(w) })} />
-                <span className="muted">×</span>
-                <NumberField label={t('drawSizeH')} value={own.h} min={OWN_MIN} max={OWN_MAX} step={1} onChange={(h) => resize('own', { ...own, h: Math.round(h) })} />
-              </div>
-            )}
-          </div>
-        )}
-        <div onPointerDown={() => setEmpty(false)}>
+        <div
+          onPointerDown={() => {
+            setEmpty(false);
+            setTooLong(false);
+          }}
+        >
           {props.open && (
-            <DrawingEditor key={round} ref={pad} width={size.w} height={size.h} scale={props.fixed ? 1 : undefined} base={from ? null : base} from={from} />
+            <DrawingEditor
+              key={round}
+              ref={pad}
+              width={props.fixed ? size.w : size.w / 2}
+              height={props.fixed ? size.h : size.h / 2}
+              scale={props.fixed ? 1 : 2}
+              base={base}
+              frames
+              canvasMax={props.canvasMax ?? (props.fixed ? Math.max(size.w, size.h) : FREE_MAX)}
+              lockAspect={props.lockAspect ?? false}
+              smallAs={props.smallAs ?? 'upscale'}
+            />
           )}
         </div>
         {empty && <Note tone="error">{t('stickerEmpty')}</Note>}
+        {tooLong && <Note tone="error">{t('drawSheetTooLong', { max: MAX_IMAGE_SIDE })}</Note>}
         <div className="row" style={{ gap: 8 }}>
           <Button variant="primary" onClick={() => void done()}>
             {t('drawDialogDone')}
@@ -144,58 +158,8 @@ export function DrawDialog(props: { open: boolean; onClose(): void; onDone(file:
           </Button>
         </div>
       </div>
-      {asking && <ResizeQuestion onAnswer={answer} />}
       {guard.dialog}
     </Dialog>
-  );
-}
-
-/** «Что сделать с рисунком?» over everything: stretch it, cut it, or keep the size as it was (Esc too). */
-function ResizeQuestion(props: { onAnswer(how: 'stretch' | 'crop' | null): void }) {
-  const { t } = useI18n();
-  const first = useRef<HTMLButtonElement>(null);
-  const answer = useRef(props.onAnswer);
-  answer.current = props.onAnswer;
-  useEffect(() => {
-    const release = askingNow();
-    first.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      answer.current(null);
-    };
-    addEventListener('keydown', onKey, true);
-    return () => {
-      release();
-      removeEventListener('keydown', onKey, true);
-    };
-  }, []);
-  return createPortal(
-    <div
-      className="dialog-backdrop draw-discard"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) props.onAnswer(null);
-      }}
-    >
-      <div className="card dialog float-in" role="alertdialog" aria-modal="true" aria-labelledby="draw-resize-title" style={{ width: 'min(360px, 100%)' }}>
-        <div className="dialog-body stack">
-          <h2 className="h2" id="draw-resize-title">
-            {t('drawResizeTitle')}
-          </h2>
-          <div className="row-wrap" style={{ gap: 8 }}>
-            <button type="button" className="btn btn-primary" ref={first} onClick={() => props.onAnswer('stretch')}>
-              {t('drawResizeStretch')}
-            </button>
-            <Button onClick={() => props.onAnswer('crop')}>{t('drawResizeCrop')}</Button>
-            <Button variant="ghost" onClick={() => props.onAnswer(null)}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }
 
@@ -203,7 +167,7 @@ function ResizeQuestion(props: { onAnswer(how: 'stretch' | 'crop' | null): void 
  * The pencil beside a place's «Загрузить»: opens the drawing editor, and the drawing comes to
  * `onFile` as if the player had chosen it as a file.
  */
-export function DrawButton(props: { onFile(file: File): void; base?: DrawBase; fixed?: { w: number; h: number }; disabled?: boolean; size?: 'sm' | 'md' }) {
+export function DrawButton(props: DrawPlace & { onFile(file: File, result: DrawResult): void; disabled?: boolean; size?: 'sm' | 'md' }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
@@ -223,7 +187,17 @@ export function DrawButton(props: { onFile(file: File): void; base?: DrawBase; f
       >
         <Icon name="crayon" />
       </Button>
-      <DrawDialog open={open} onClose={() => setOpen(false)} onDone={props.onFile} base={props.base} fixed={props.fixed} />
+      <DrawDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        onDone={props.onFile}
+        base={props.base}
+        fixed={props.fixed}
+        canvasMax={props.canvasMax}
+        lockAspect={props.lockAspect}
+        smallAs={props.smallAs}
+        animation={props.animation}
+      />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { gifDelay, sheetCell, sheetOf } from './exportFrames';
 import { describe, expect, it } from 'vitest';
 import { brushFlow, brushWidth, isBounce, penErases, penPressure, PressureTracker, TOOLS } from './brushes';
 import { digitOpacity, snapLine, squareUp, stepSize, TOOL_KEYS, toolKeyLabel } from './keys';
@@ -341,5 +342,21 @@ describe('zoom', () => {
     expect(zoomAt({ zoom: 6, x: 0, y: 0 }, 4, 0, 0).zoom).toBe(8);
     expect(clampView(zoomAt({ zoom: 2, x: 30, y: 30 }, 0.1, 0, 0), 100, 100)).toEqual({ zoom: 1, x: 0, y: 0 });
     expect(clampView({ zoom: 2, x: 500, y: -500 }, 100, 60)).toEqual({ zoom: 2, x: 100, y: -60 });
+  });
+});
+
+describe('frames out', () => {
+  it('a GIF frame lasts 1/fps, in whole hundredths, never under 20 ms', () => {
+    expect(gifDelay(8)).toBe(130);
+    expect(gifDelay(10)).toBe(100);
+    expect(gifDelay(30)).toBe(30);
+    expect(gifDelay(100)).toBe(20);
+    expect(gifDelay(0)).toBe(1000);
+  });
+  it('a strip of frames lies side by side or top to bottom', () => {
+    expect(sheetOf(4, 50, 30, false)).toEqual({ w: 200, h: 30 });
+    expect(sheetOf(4, 50, 30, true)).toEqual({ w: 50, h: 120 });
+    expect(sheetCell(2, 50, 30, false)).toEqual({ x: 100, y: 0 });
+    expect(sheetCell(2, 50, 30, true)).toEqual({ x: 0, y: 60 });
   });
 });

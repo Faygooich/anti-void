@@ -156,7 +156,8 @@ check(c && c.w === 400 && c.h === 400 && c.inked === 0, `a clean 200×200 (PNG 4
 await stroke();
 await shot('04-object-drawing');
 await clickText('Готово', '.draw-dialog button');
-await sleep(1500);
+await page.waitForFunction((id) => !!window.__antiVoid.screen.get().session.client.state.subspace.objects.find((x) => x.id === id)?.sprite.assetId, { timeout: 20000 }, id).catch(() => null);
+await sleep(300);
 const sprite = await page.evaluate(async (id) => {
   const o = window.__antiVoid.screen.get().session.client.state.subspace.objects.find((x) => x.id === id);
   const m = o.sprite.assetId ? await window.__antiVoid.persistence.assets.getMeta(o.sprite.assetId) : null;
@@ -170,55 +171,54 @@ await openPencil('.object-panel');
 c = await canvasInfo();
 await shot('05b-reopened');
 check(c && c.inked > 0, `the object's picture lies under the drawing (${c?.inked} px)`);
-await clickText('Широкий', '.draw-dialog-size button');
-await sleep(600);
+/** «Размер» in the window's form: the two numbers, then «Изменить». */
+async function pixels(w, h) {
+  for (const [label, v] of [['Ширина', w], ['Высота', h]]) {
+    const sel = `.draw-dialog .draw-canvas-size input[aria-label="${label}"]`;
+    await page.$eval(sel, (i) => i.select());
+    await page.type(sel, String(v));
+    await page.$eval(sel, (i) => i.blur());
+  }
+  await sleep(150);
+  await page.evaluate(() => [...document.querySelectorAll('.draw-dialog .draw-canvas-size button')].find((b) => b.textContent.trim() === 'Изменить').click());
+  await sleep(600);
+}
+check(!(await page.$('.draw-dialog-size')), 'no ready sizes over the canvas: the size is in «Размер»');
+await pixels(800, 400);
 check(!(await resizeAsked()), 'no question when nothing was drawn yet');
 c = await canvasInfo();
-check(c && c.w === 800 && c.h === 400 && c.inked > 0, `«Широкий» = 800×400 with the picture fitted in ${JSON.stringify(c)}`);
+check(c && c.w === 800 && c.h === 400 && c.inked > 0, `800×400 with the picture fitted in ${JSON.stringify(c)}`);
 await stroke();
-await clickText('Высокий', '.draw-dialog-size button');
-await sleep(400);
+await pixels(400, 800);
 check(await resizeAsked(), '«Что сделать с рисунком?» after drawing');
+await clickText('Обрезать или расширить', '[role="alertdialog"] button');
+await sleep(200);
 await shot('06-resize-question');
-await clickText('Обрезать', '[role="alertdialog"] button');
+await clickText('Изменить', '[role="alertdialog"] button');
 await sleep(800);
 c = await canvasInfo();
-check(c && c.w === 400 && c.h === 800 && c.inked > 0, `«Обрезать» → 400×800, the drawing kept ${JSON.stringify(c)}`);
+check(c && c.w === 400 && c.h === 800 && c.inked > 0, `«Обрезать или расширить» → 400×800, the drawing kept ${JSON.stringify(c)}`);
 await shot('07-cropped');
 await stroke();
-await clickText('Квадрат', '.draw-dialog-size button');
-await clickText('Растянуть', '[role="alertdialog"] button');
+await pixels(400, 400);
+await clickText('Изменить', '[role="alertdialog"] button');
 await sleep(800);
 c = await canvasInfo();
 check(c && c.w === 400 && c.h === 400 && c.inked > 0, `«Растянуть» → 400×400 ${JSON.stringify(c)}`);
 await shot('08-stretched');
-// Own size, and Esc on the question keeps the size as it was.
-await clickText('Свой', '.draw-dialog-size button');
+// Esc on the question keeps the size as it was.
+await pixels(300, 400);
+check(await resizeAsked(), 'a new width asks too');
+await page.keyboard.press('Escape');
 await sleep(400);
-const ownAsked = await resizeAsked();
-if (ownAsked) await clickText('Растянуть', '[role="alertdialog"] button');
-const ownFields = await page.$$('.draw-dialog-own input');
-check(ownFields.length === 2, 'width and height fields for an own size');
-if (ownFields.length === 2) {
-  await ownFields[0].click({ clickCount: 3 });
-  await ownFields[0].type('300');
-  await page.keyboard.press('Tab');
-  await sleep(400);
-  check(await resizeAsked(), 'a new own width asks too');
-  await page.keyboard.press('Escape');
-  await sleep(400);
-  c = await canvasInfo();
-  check(!(await resizeAsked()) && (await dialogOpen()) && c.w === 400, `Esc keeps the size and the window ${JSON.stringify(c)}`);
-  await ownFields[1].click({ clickCount: 3 });
-  await ownFields[1].type('900');
-  await page.keyboard.press('Tab');
-  await sleep(300);
-  await clickText('Обрезать', '[role="alertdialog"] button');
-  await sleep(800);
-  c = await canvasInfo();
-  check(c && c.h === 1024, `an own side stops at 512 (PNG 1024) ${JSON.stringify(c)}`);
-  await shot('09-own-size');
-}
+c = await canvasInfo();
+check(!(await resizeAsked()) && (await dialogOpen()) && c.w === 400, `Esc keeps the size and the window ${JSON.stringify(c)}`);
+await pixels(400, 2000);
+await clickText('Изменить', '[role="alertdialog"] button');
+await sleep(800);
+c = await canvasInfo();
+check(c && c.h === 1024, `a side stops at 1024 ${JSON.stringify(c)}`);
+await shot('09-own-size');
 // Leaving with a drawing asks first.
 await clickText('Отмена', '.draw-dialog button');
 await sleep(400);

@@ -556,15 +556,6 @@
   width: 34px;
   height: 34px;
 }
-.draw-color-chip {
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 7px;
-  border: 1.5px solid var(--ink);
-  box-shadow: inset 0 0 0 2px #fff;
-  cursor: pointer;
-}
 .draw-full-center {
   flex: 1;
   min-width: 0;
@@ -1007,14 +998,6 @@ html.sketchy {
   --sk-r: 18px;
 }
 /* The colour under the tools: a hand-drawn blob of the colour itself. */
-.sketchy .draw-color-chip {
-  --sk-r: 9px;
-  --sk-fill: var(--chip-color, var(--ink));
-  --sk-stroke: var(--ink);
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-}
 /* The canvas: its edge drawn by hand over the paper, not a grey box. */
 .sketchy :is(.draw-full, .draw-main) .draw-stage {
   --sk-r: 6px;
@@ -1092,4 +1075,200 @@ html.sketchy {
 }
 .draw-drop-all > .draw-options .draw-slider input {
   width: 84px;
+}
+
+/* ── Frames: tabs over the canvas (the whole screen), the onion and the play button beside them ── */
+.draw-frames {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 3px 10px;
+}
+.sketchy .draw-full:not(.draw-full-phone) .draw-frames {
+  background: var(--wave-rule-x) repeat-x left bottom / 40px 4px;
+}
+.draw-frames-tabs {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-right: 6px;
+}
+.draw-frame-tab {
+  flex: none;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.draw-frame-tab:hover {
+  color: var(--ink);
+}
+/* Dragging a frame: the others make room, the one in hand lifts. */
+.draw-frame-tab {
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.draw-frames-tabs[data-dragging] {
+  cursor: grabbing;
+}
+.draw-frames-tabs[data-dragging] .draw-frame-tab {
+  cursor: grabbing;
+}
+.draw-frame-tab[data-drop='before'] {
+  box-shadow: -3px 0 0 -1px var(--ink);
+}
+.draw-frame-tab[data-drop='after'] {
+  box-shadow: 3px 0 0 -1px var(--ink);
+}
+.draw-frame-tab[data-dragged] {
+  translate: 0 -2px;
+  color: var(--ink);
+}
+.sketchy .draw-frame-tab[data-dragged] {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+.sketchy .draw-frame-tab {
+  --sk-r: 9px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.sketchy .draw-frame-tab[aria-selected='true'] {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+  color: var(--ink);
+}
+.draw-onion {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.draw-onion:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.sketchy .draw-onion {
+  --sk-r: 13px;
+  --sk-fill: transparent;
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .draw-onion[aria-pressed='true'] {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+  color: var(--ink);
+}
+.draw-fps {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+.draw-fps .muted {
+  white-space: nowrap;
+}
+.draw-frames .draw-fps-input {
+  width: 52px;
+  height: 26px;
+  min-height: 0;
+  padding: 0 4px 0 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* A phone: the frames' row over the sliders, scrolling sideways when long. */
+.draw-full-phone .draw-frames {
+  padding: 2px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.draw-full-phone .draw-frames-tabs {
+  flex: none;
+  overflow: visible;
+}
+.draw-full-phone .draw-frames > * {
+  flex-shrink: 0;
+}
+
+/* ── «Фон»: what shows under the drawing. White and black go into the picture, the rest only show. ── */
+.drawing-pad.draw-canvas[data-bg='white'],
+.drawing-pad.draw-canvas[data-bg='clearWhite'] {
+  background: #fff;
+}
+.drawing-pad.draw-canvas[data-bg='black'],
+.drawing-pad.draw-canvas[data-bg='clearBlack'] {
+  background: #000;
+}
+.drawing-pad.draw-canvas[data-bg='checkLight'] {
+  background: repeating-conic-gradient(#e4e2dd 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+}
+.drawing-pad.draw-canvas[data-bg='checkDark'] {
+  background: repeating-conic-gradient(#2b2a28 0 25%, #3d3b38 0 50%) 0 0 / 16px 16px;
+}
+.sketchy :is(.draw-full, .draw-main) .draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'], [data-bg='checkDark'])) {
+  --sk-fill: #000;
+}
+.draw-bg-pick {
+  width: 100%;
+}
+.draw-bg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+/* The form: «Фон» and a list as wide as its names. Over the whole screen the panel's title says it. */
+.draw-drop-all > .draw-picture .draw-bg-pick {
+  width: 220px;
+}
+.draw-full .draw-bg-label {
+  display: none;
+}
+
+/* ── «Холст»: the picture's pixels ── */
+.draw-canvas[data-small] {
+  image-rendering: pixelated;
+}
+.draw-canvas-size-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.draw-canvas-size .draw-px {
+  width: 52px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 8px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.draw-resize-anchor {
+  align-items: center;
+  gap: 12px;
+}
+/* The form: the canvas's size in one line beside the background. */
+/* The form: «Размер» and the numbers on one line. */
+.draw-drop-all > .draw-picture .draw-canvas-size {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.draw-drop-all > .draw-picture .draw-canvas-size-row .grow {
+  display: none;
 }

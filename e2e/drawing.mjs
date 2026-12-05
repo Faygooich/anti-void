@@ -402,7 +402,7 @@ const frameBox = (page) => page.$eval('.draw-frame', (e) => { const r = e.getBou
 async function picture(page, where) {
   log('  picture');
   await press(page, 'Очистить');
-  check(!!(await page.$('.draw-picture button')) && (await page.evaluate(() => [...document.querySelectorAll('.draw-picture button')].some((b) => b.textContent.includes('Картинка...')))), '«Картинка…» is in the editor');
+  check(!!(await page.$('.draw-picture .draw-bg-pick')), '«Фон» is in the editor (the picture goes under by paste or drop)');
   // A wide red picture: it fits across the canvas, in the middle.
   await makePicture(page, 400, 100, '#e8594a');
   // Firefox hands a synthetic paste an empty clipboard, so a drop stands in for Ctrl+V here.
@@ -562,7 +562,7 @@ async function keys(page, where) {
   check(wiped === 0 && (await inked(page)) === drawn, 'Delete clears, Ctrl+Z brings it back');
 
   // Keys typed into a text field stay the field's.
-  const field = await page.$('textarea, .pf-sticker-composer input.input');
+  const field = await page.$('textarea, .pf-sticker-composer input.input:not(.draw-px)');
   if (field) {
     await field.click();
     await page.keyboard.type('beb');
@@ -1107,7 +1107,7 @@ async function sticker() {
       await sleep(300);
     },
     async () => !(await page.$('.pf-sticker-composer')),
-    '.pf-sticker-composer input.input',
+    '.pf-sticker-composer input.input:not(.draw-px)',
     'Выбросить стикер?',
   );
   await ctx.close();

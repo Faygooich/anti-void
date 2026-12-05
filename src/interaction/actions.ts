@@ -1,3 +1,4 @@
+import { MAX_SHEET_FRAMES } from '../config/character';
 import { planWalk } from '../model/navgrid';
 import type { MessageKey } from '../i18n/ru';
 import type { ActionType, Audience, Ease, FloorPoint, HeldItem, InteractionAction, ToggleMode } from '../types/interaction';
@@ -166,7 +167,7 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
     create: () => ({ type: 'setSprite', assetId: null, frameCount: 1 }),
     fields: [
       { key: 'assetId', label: 'field_asset', kind: 'asset', accept: 'image' },
-      { key: 'frameCount', label: 'field_frameCount', kind: 'number', min: 1, max: 32, step: 1 },
+      { key: 'frameCount', label: 'field_frameCount', kind: 'number', min: 1, max: MAX_SHEET_FRAMES, step: 1 },
     ],
     execute: (a, ctx) => {
       if (ctx.object.kind === 'group') return;

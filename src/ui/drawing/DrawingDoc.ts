@@ -1,3 +1,4 @@
+import { MAX_SHEET_FRAMES } from '../../config/character';
 import { Store } from '../../utils/emitter';
 import { brushFlow, brushWidth, type BrushId, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { hexToRgb, rgbToHex } from './color';
@@ -5,7 +6,7 @@ import { floodMask, grow } from './fill';
 import { snapLine, squareUp } from './keys';
 import { composeFrame, Scratch } from './compositor';
 import { History, HISTORY_BUDGET_PC, HISTORY_BUDGET_SMALL, type Command } from './history';
-import { BLEND_OP, DrawingModel, newLayer, type LayerInfo } from './model';
+import { BLEND_OP, DrawingModel, newId, newLayer, type LayerInfo } from './model';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
 
 export interface DrawingState {
@@ -22,10 +23,20 @@ export interface DrawingState {
   layerEmpty: boolean;
   /** Bumped on every change of pixels or layers (for thumbnails). */
   rev: number;
+  /** The frames in order, and the one shown and painted on. */
+  frames: readonly string[];
+  activeFrame: string;
+  /** The previous frame shows under this one, grey and faint (on screen only). */
+  onion: boolean;
+  /** The canvas's real pixels (they change with «Холст»). */
+  width: number;
+  height: number;
 }
 
 /** How many layers a drawing may have. */
 export const LAYER_MAX = 8;
+/** How many frames a drawing may have (as many as a sheet in the game). */
+export { MAX_SHEET_FRAMES as FRAME_MAX } from '../../config/character';
 
 export interface PictureRect {
   x: number;
@@ -74,7 +85,8 @@ const smallDevice = (): boolean =>
 export interface DrawingCarry {
   width: number;
   height: number;
-  art: HTMLCanvasElement;
+  /** Each frame's paint, its layers laid together, first to last. */
+  arts: HTMLCanvasElement[];
   under: Underlay | null;
 }
 
@@ -106,7 +118,7 @@ export class DrawingDoc {
   private serial = 1;
   /** The layers and frames; each cel is a canvas the size of the drawing. */
   private model: DrawingModel<HTMLCanvasElement>;
-  private readonly scratch: Scratch;
+  private scratch: Scratch;
   private readonly stroke: HTMLCanvasElement;
   /** The paint with an eraser stroke under way taken out of it, for the screen. */
   private readonly work: HTMLCanvasElement;
@@ -116,6 +128,11 @@ export class DrawingDoc {
   private underlay: Underlay | null = null;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
+  private onion = false;
+  /** A solid background put into the picture (white or black), or null. */
+  private fill: string | null = null;
+  /** The previous frame as it shows, kept until something changes (see onionOf). */
+  private onionCache: { key: string; canvas: HTMLCanvasElement } | null = null;
   private current: Current | null = null;
   /** The last sample drawn of the stroke under way. */
   private lastSample: StrokePoint | null = null;
@@ -129,18 +146,98 @@ export class DrawingDoc {
    * of the size the editor talks in (brush sizes, the pixel pencil's grid) — the drawing is kept
    * at twice its shown size so it stays sharp when shown larger or on a dense screen.
    */
+  /** The size the drawing started at, and its unit (see resize). */
+  private readonly start: { w: number; h: number; unit: number };
+
   constructor(
-    readonly width: number,
-    readonly height: number,
-    readonly unit = 1,
+    public width: number,
+    public height: number,
+    public unit = 1,
     /** A new layer's name by its number («Слой 2»). */
     private readonly layerName: (n: number) => string = (n) => `Layer ${n}`,
   ) {
     this.model = this.freshModel();
-    this.state = new Store<DrawingState>({ canUndo: false, canRedo: false, empty: true, picture: null, layers: this.model.layers, activeLayer: this.model.active.layer, layerEmpty: true, rev: 0 });
+    this.state = new Store<DrawingState>({
+      canUndo: false,
+      canRedo: false,
+      empty: true,
+      picture: null,
+      layers: this.model.layers,
+      activeLayer: this.model.active.layer,
+      layerEmpty: true,
+      rev: 0,
+      frames: this.model.frames,
+      activeFrame: this.model.active.frame,
+      onion: false,
+      width,
+      height,
+    });
     this.scratch = new Scratch(width, height);
     this.stroke = canvas(width, height);
     this.work = canvas(width, height);
+    this.start = { w: width, h: height, unit };
+  }
+
+  // ---- the canvas's size ----
+
+  /**
+   * The canvas becomes `w` × `h` px, every layer and frame with it: the drawing `stretch`ed to the
+   * new size, or kept as it is and cut or given room around `anchor` (0…1 across, 0…1 down; ½ ½ =
+   * the middle). Smaller than it started, a brush's size counts in whole pixels. One step.
+   */
+  resize(w: number, h: number, how: 'stretch' | 'crop', anchor: { x: number; y: number }): void {
+    w = Math.max(1, Math.round(w));
+    h = Math.max(1, Math.round(h));
+    if (this.current || (w === this.width && h === this.height)) return;
+    const from = { w: this.width, h: this.height, unit: this.unit, under: this.underlay };
+    const kx = w / from.w;
+    const ky = h / from.h;
+    const dx = Math.round((w - from.w) * anchor.x);
+    const dy = Math.round((h - from.h) * anchor.y);
+    // A detailed drawing scales smoothly; a small one (pixel art) by whole pixels.
+    const smooth = how === 'stretch' && Math.max(from.w, from.h) > 256 && Math.max(w, h) > 256;
+    const old = this.model.snapshotCels();
+    const made = new Map<HTMLCanvasElement, HTMLCanvasElement>();
+    const next = new Map<string, HTMLCanvasElement>();
+    for (const [k, c] of old) {
+      let n = made.get(c);
+      if (!n) {
+        n = canvas(w, h);
+        const g = context(n);
+        g.imageSmoothingEnabled = smooth;
+        g.imageSmoothingQuality = 'high';
+        if (how === 'stretch') g.drawImage(c, 0, 0, w, h);
+        else g.drawImage(c, dx, dy);
+        made.set(c, n);
+      }
+      next.set(k, n);
+    }
+    const u = from.under;
+    const under: Underlay | null = u && (how === 'stretch' ? { ...u, x: u.x * kx, y: u.y * ky, w: u.w * kx, h: u.h * ky } : { ...u, x: u.x + dx, y: u.y + dy });
+    const to = { w, h, unit: Math.max(w, h) < Math.max(this.start.w, this.start.h) ? 1 : this.start.unit, under };
+    const apply = (size: { w: number; h: number; unit: number; under: Underlay | null }, cels: ReadonlyMap<string, HTMLCanvasElement>) => {
+      this.width = size.w;
+      this.height = size.h;
+      this.unit = size.unit;
+      this.underlay = size.under;
+      this.model.restoreCels(cels);
+      for (const c of [this.stroke, this.work]) {
+        c.width = size.w;
+        c.height = size.h;
+      }
+      this.scratch = new Scratch(size.w, size.h);
+      this.onionCache = null;
+      this.lastEnd = null;
+      if (this.view) {
+        this.view.width = size.w;
+        this.view.height = size.h;
+      }
+    };
+    this.commitLayers({
+      bytes: (from.w * from.h + w * h) * 4 * Math.max(1, made.size),
+      redo: () => apply(to, next),
+      undo: () => apply(from, old),
+    });
   }
 
   private freshModel(): DrawingModel<HTMLCanvasElement> {
@@ -167,16 +264,125 @@ export class DrawingDoc {
         bytes: cmd.bytes ?? 256,
         undo: () => {
           cmd.undo();
-          if (this.model.layer(before.layer)) this.model.active = before;
+          this.restoreActive(before);
         },
         redo: () => {
           cmd.redo();
-          if (this.model.layer(after.layer)) this.model.active = after;
+          this.restoreActive(after);
         },
       },
       key,
     );
     this.changed();
+  }
+
+  /** Back to the layer and frame there were, as far as they still exist. */
+  private restoreActive(a: { layer: string; frame: string }): void {
+    this.model.active = {
+      layer: this.model.layer(a.layer) ? a.layer : this.model.active.layer,
+      frame: this.model.frames.includes(a.frame) ? a.frame : this.model.active.frame,
+    };
+  }
+
+  /** A solid colour under the drawing, in the picture too; null = clear. Not a step of the history. */
+  setBackground(fill: string | null): void {
+    if (this.fill === fill) return;
+    this.fill = fill;
+    this.render();
+  }
+
+  // ---- frames ----
+
+  get canAddFrame(): boolean {
+    return this.model.frames.length < MAX_SHEET_FRAMES;
+  }
+
+  get frameCount(): number {
+    return this.model.frames.length;
+  }
+
+  /** The frame shown and painted on from now (not a step of the history). */
+  selectFrame(id: string): void {
+    if (this.current || !this.model.frames.includes(id) || this.model.active.frame === id) return;
+    this.model.active = { ...this.model.active, frame: id };
+    this.history.breakRun();
+    this.changed();
+  }
+
+  /** A clear frame right after the active one (`copy`: a copy of it), made active: one step. */
+  addFrame(copy = false): void {
+    if (this.current || !this.canAddFrame) return;
+    const at = this.model.frames.indexOf(this.model.active.frame);
+    let id: string | null = null;
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeFrame']> = null;
+    this.commitLayers({
+      redo: () => {
+        if (removed) this.model.restoreFrame(removed);
+        else if (copy) id = this.model.duplicateFrame(this.model.active.frame);
+        else {
+          id = newId('f');
+          this.model.insertFrame(id, at + 1);
+        }
+        if (id) this.model.active = { ...this.model.active, frame: id };
+      },
+      undo: () => {
+        if (id) removed = this.model.removeFrame(id);
+      },
+    });
+  }
+
+  /** Takes a frame away with its paint (never the last one): one step. */
+  removeFrame(id: string): void {
+    if (this.current || this.model.frames.length < 2 || !this.model.frames.includes(id)) return;
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeFrame']> = null;
+    this.commitLayers({
+      bytes: 1024,
+      redo: () => {
+        removed = this.model.removeFrame(id);
+      },
+      undo: () => {
+        if (removed) this.model.restoreFrame(removed);
+      },
+    });
+  }
+
+  /** Puts a frame at `to` (0 = first): one step. */
+  moveFrame(id: string, to: number): void {
+    const from = this.model.frames.indexOf(id);
+    const dest = Math.max(0, Math.min(this.model.frames.length - 1, to));
+    if (this.current || from < 0 || from === dest) return;
+    this.commitLayers({ redo: () => this.model.moveFrame(id, dest), undo: () => this.model.moveFrame(id, from) });
+  }
+
+  /** The previous frame under this one, or not: not a step of the history. */
+  setOnion(on: boolean): void {
+    if (this.onion === on) return;
+    this.onion = on;
+    this.changed();
+  }
+
+  /** Every frame as it shows (the picture under the drawing too), first to last. */
+  frameCanvases(): HTMLCanvasElement[] {
+    return this.model.frames.map((f) => {
+      const out = canvas(this.width, this.height);
+      this.compose(context(out), false, f);
+      return out;
+    });
+  }
+
+  /** The previous frame as it shows, grey (the onion skin), or null on the first frame. */
+  private onionOf(frame: string): HTMLCanvasElement | null {
+    const i = this.model.frames.indexOf(frame);
+    if (!this.onion || i < 1) return null;
+    const prev = this.model.frames[i - 1]!;
+    const key = `${prev}:${this.state.get().rev}`;
+    if (this.onionCache?.key === key) return this.onionCache.canvas;
+    const c = this.onionCache?.canvas ?? canvas(this.width, this.height);
+    const g = context(c);
+    g.clearRect(0, 0, this.width, this.height);
+    composeFrame(g, this.model, prev, this.scratch);
+    this.onionCache = { key, canvas: c };
+    return c;
   }
 
   get canAddLayer(): boolean {
@@ -432,6 +638,11 @@ export class DrawingDoc {
   /** The canvas on screen that shows the drawing. */
   attach(view: HTMLCanvasElement | null): void {
     this.view = view;
+    // The doc owns the canvas's size (it changes with «Холст»), not the page.
+    if (view && (view.width !== this.width || view.height !== this.height)) {
+      view.width = this.width;
+      view.height = this.height;
+    }
     this.render();
   }
 
@@ -724,6 +935,7 @@ export class DrawingDoc {
     this.serial = 1;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.history.reset();
+    this.onionCache = null;
     this.lastEnd = null;
     this.underlay = null;
     this.changed();
@@ -747,9 +959,12 @@ export class DrawingDoc {
 
   /** The paint and the picture as they are, to go into a canvas of another size. */
   carry(): DrawingCarry {
-    const art = canvas(this.width, this.height);
-    composeFrame(context(art), this.model, this.model.active.frame, this.scratch);
-    return { width: this.width, height: this.height, art, under: this.underlay && { ...this.underlay } };
+    const arts = this.model.frames.map((f) => {
+      const art = canvas(this.width, this.height);
+      composeFrame(context(art), this.model, f, this.scratch);
+      return art;
+    });
+    return { width: this.width, height: this.height, arts, under: this.underlay && { ...this.underlay } };
   }
 
   /**
@@ -761,9 +976,18 @@ export class DrawingDoc {
     const ky = how === 'stretch' ? this.height / from.height : 1;
     const dx = how === 'stretch' ? 0 : (this.width - from.width) / 2;
     const dy = how === 'stretch' ? 0 : (this.height - from.height) / 2;
-    const g = context(this.art);
-    g.clearRect(0, 0, this.width, this.height);
-    g.drawImage(from.art, dx, dy, from.width * kx, from.height * ky);
+    from.arts.slice(0, MAX_SHEET_FRAMES).forEach((art, i) => {
+      // Every frame comes along: the first into the frame there is, the rest after it.
+      if (i > 0) {
+        const id = newId('f');
+        this.model.insertFrame(id, i);
+        this.model.active = { ...this.model.active, frame: id };
+      }
+      const g = context(this.art);
+      g.clearRect(0, 0, this.width, this.height);
+      g.drawImage(art, dx, dy, from.width * kx, from.height * ky);
+    });
+    this.model.active = { ...this.model.active, frame: this.model.frames[0]! };
     const u = from.under;
     this.underlay = u && { ...u, x: u.x * kx + dx, y: u.y * ky + dy, w: u.w * kx, h: u.h * ky };
     this.changed();
@@ -831,6 +1055,11 @@ export class DrawingDoc {
     return !this.underlay && this.paintBlank();
   }
 
+  /** Nothing painted on any layer or frame (a picture under it may be there). */
+  paintEmpty(): boolean {
+    return this.paintBlank();
+  }
+
   private changed(): void {
     const u = this.underlay;
     this.state.set({
@@ -842,6 +1071,11 @@ export class DrawingDoc {
       activeLayer: this.model.active.layer,
       layerEmpty: this.layerBlank(),
       rev: this.state.get().rev + 1,
+      frames: [...this.model.frames],
+      activeFrame: this.model.active.frame,
+      onion: this.onion,
+      width: this.width,
+      height: this.height,
     });
     this.render();
   }
@@ -855,8 +1089,12 @@ export class DrawingDoc {
   }
 
   /** The picture, the paint and (on screen) the stroke under way, all onto `g`. */
-  private compose(g: CanvasRenderingContext2D, withStroke: boolean): void {
+  private compose(g: CanvasRenderingContext2D, withStroke: boolean, frameId?: string): void {
     g.clearRect(0, 0, this.width, this.height);
+    if (this.fill) {
+      g.fillStyle = this.fill;
+      g.fillRect(0, 0, this.width, this.height);
+    }
     const u = this.underlay;
     if (u) {
       g.save();
@@ -866,7 +1104,16 @@ export class DrawingDoc {
       g.restore();
     }
     const cur = withStroke ? this.current : null;
-    const frame = this.model.active.frame;
+    const frame = frameId ?? this.model.active.frame;
+    // The onion skin: on screen only, never in the PNG or under the pipette.
+    const onion = withStroke ? this.onionOf(frame) : null;
+    if (onion) {
+      g.save();
+      g.globalAlpha = 0.3;
+      g.filter = 'grayscale(1)';
+      g.drawImage(onion, 0, 0);
+      g.restore();
+    }
     if (!cur) {
       composeFrame(g, this.model, frame, this.scratch);
       return;

@@ -50,8 +50,9 @@ export const SURFACES = [
   '.stack-card',
   '.stack-sheet',
   '.stack-open',
-  '.draw-color-chip',
   '.draw-full .draw-stage',
   '.draw-main .draw-stage',
   '.draw-layer',
+  '.draw-frame-tab',
+  '.draw-onion',
 ].join(',');
