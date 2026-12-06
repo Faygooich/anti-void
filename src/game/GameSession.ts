@@ -1042,11 +1042,10 @@ export class GameSession {
     const room = this.session.client.state.subspace.room;
     const p = nearestInside(room, x, z, MOVEMENT.radius);
     this.player.teleport(p.x, p.z);
-    // Set up high: she comes out there and falls (a move with no height keeps hers).
-    if (y !== undefined) {
-      this.player.y = Math.min(Math.max(0, y), room.height);
-      this.player.vy = 0;
-    }
+    // Set up high: she comes out there and falls. With no height (or 0) she stands at once on what she
+    // would have landed on from her own height: the floor, or what stands under the point (a raised floor).
+    this.player.y = y !== undefined ? Math.min(Math.max(0, y), room.height) : groundAt(p.x, p.z, this.player.y, MOVEMENT.radius, this.objects.colliders()).y;
+    this.player.vy = 0;
   }
 
   /** A rule did something to this player's Матия: sat it down, played an emote, froze it, turned the camera. */
@@ -1667,7 +1666,7 @@ export class GameSession {
       const e = v.mesh.matrixWorld.elements;
       const dist = (e[12]! - cam.x) ** 2 + (e[13]! - cam.y) ** 2 + (e[14]! - cam.z) ** 2;
       objectDist.set(v.id, dist);
-      items.push({ dist, set: (start, width) => v.setDrawOrder(start, width), glass: v.seeThrough ? v : undefined });
+      items.push({ dist, set: (start, width) => v.setDrawOrder(start, width), glass: v.seeThrough ? v : undefined, view: v });
     }
     // A Матия sitting on an object (a rule's seat) draws right after it, whatever is nearer the camera.
     const seated = (dist: number, over: string | null | undefined) => {
@@ -1677,12 +1676,12 @@ export class GameSession {
     const seats = this.drawSeats;
     seats.clear();
     if (this.player.seat?.over) seats.add(this.player.seat.over);
-    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width), feet: this.avatar.root.position, figure: this.avatar, behind: false });
+    items.push({ dist: seated(this.avatar.root.position.distanceToSquared(cam), this.player.seat?.over), set: (start, width) => this.avatar.setDrawOrder(start, width), feet: this.avatar.root.position, figure: this.avatar, behind: false, seatOf: this.player.seat?.over ?? undefined });
     for (const a of this.remotes.avatars.values()) {
       const r = a.renderer;
       const over = a.buffer.latest?.over;
       if (over) seats.add(over);
-      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false });
+      items.push({ dist: seated(r.root.position.distanceToSquared(cam), over), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false, seatOf: over ?? undefined });
     }
     // The group photo's Матии are ordered like the players.
     for (const r of this.photoFigures) items.push({ dist: r.root.position.distanceToSquared(cam), set: (start, width) => r.setDrawOrder(start, width), feet: r.root.position, figure: r, behind: false });
@@ -1723,11 +1722,24 @@ export class GameSession {
       }
     }
     for (const f of items) if (f.figure) f.figure.setBehindGlass(f.behind && f.glassPlane ? f.glassPlane : null);
+    // A seat and its sitters go together, at the nearest of them (a sitter brought over a soft floor
+    // picture brings her seat along, or the picture is painted over the seat, which writes no depth),
+    // and the seat's depth right after them.
+    for (const id of seats) {
+      const seat = items.find((i) => i.view?.id === id);
+      if (!seat?.view) continue;
+      let d = seat.dist;
+      for (const f of items) if (f.seatOf === id) d = Math.min(d, f.dist);
+      seat.dist = d;
+      for (const f of items) if (f.seatOf === id) f.dist = d - 1e-6;
+      const view = seat.view;
+      items.push({ dist: d - 2e-6, set: (start, width) => view.setSeatDepthOrder(start + width / 2) });
+    }
     items.sort((a, b) => b.dist - a.dist);
     const width = DRAW_SLOTS.span / Math.max(1, items.length);
     items.forEach((item, i) => item.set(DRAW_SLOTS.start + i * width, width));
   }
-  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean; glassPlane?: THREE.Plane }[] = [];
+  private readonly drawItems: { dist: number; set(start: number, width: number): void; glass?: SpatialObjectView; view?: SpatialObjectView; feet?: THREE.Vector3; figure?: SpriteCharacterRenderer; behind?: boolean; glassPlane?: THREE.Plane; seatOf?: string }[] = [];
   private readonly glassPlane = new THREE.Plane();
   private readonly drawObjectDist = new Map<string, number>();
   /** What the last order was worked out from: each item's distance, glass and feet, in list order. */

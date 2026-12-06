@@ -75,6 +75,12 @@ export abstract class ObjectView<T extends ThingObject> {
    */
   private readonly soft: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private softPass = false;
+  /**
+   * Its depth alone, written after the Матия sitting on it «Поверх объекта» (see setUnderSeat): kept out
+   * of the depth buffer, the seat was painted over by whatever came after it, such as a big soft
+   * picture lying on the floor whose middle is nearer the camera.
+   */
+  private readonly seatDepth: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   /** Pixel art shown texel for texel: its edges are cut, never blended, so it may draw early. */
   private hardEdges = false;
   /** Render orders this object draws in (see GameSession.orderDrawing); surface objects keep 0. */
@@ -140,6 +146,9 @@ export abstract class ObjectView<T extends ThingObject> {
     this.soft.material.depthWrite = false;
     this.soft.visible = false;
     this.mesh.add(this.soft);
+    this.seatDepth = new THREE.Mesh(this.mesh.geometry, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, side: THREE.DoubleSide }));
+    this.seatDepth.visible = false;
+    this.mesh.add(this.seatDepth);
     this.appear.target = 1;
   }
 
@@ -160,7 +169,7 @@ export abstract class ObjectView<T extends ThingObject> {
 
   /** Lets a sprite lying flat on a wall or floor show over it (and over the ones under it) without a gap. */
   protected biasDepth(on: boolean): void {
-    for (const m of [this.mesh.material, this.soft.material]) {
+    for (const m of [this.mesh.material, this.soft.material, this.seatDepth.material]) {
       m.polygonOffset = on;
       m.polygonOffsetFactor = -1;
       m.polygonOffsetUnits = -(DEPTH_BIAS.base + DEPTH_BIAS.step * this.layer);
@@ -198,7 +207,6 @@ export abstract class ObjectView<T extends ThingObject> {
     return out;
   }
 
-
   /** Standing objects are depth-sorted with the Матии each frame; each gets a slot of orders. */
   setDrawOrder(start: number, width: number): void {
     this.drawSlot = { start, width };
@@ -206,10 +214,15 @@ export abstract class ObjectView<T extends ThingObject> {
 
   /**
    * A Матия sits on it «Поверх объекта»: it keeps out of the depth buffer, so the sitter (drawn right
-   * after it) shows whole instead of losing the half behind its picture.
+   * after it) shows whole instead of losing the half behind its picture. Its depth is written after
+   * her (setSeatDepthOrder), so what is drawn later still goes behind it.
    */
   setUnderSeat(on: boolean): void {
     this.underSeat = on;
+  }
+  /** When its depth is written while it is a seat: right after the Матии sitting on it. */
+  setSeatDepthOrder(order: number): void {
+    this.seatDepth.renderOrder = order;
   }
   private underSeat = false;
 
@@ -353,6 +366,7 @@ export abstract class ObjectView<T extends ThingObject> {
     m.depthWrite = m.opacity > SOLID_ALPHA && !this.underSeat;
     // A see-through picture: the main pass keeps only its solid texels, the soft pass the rest.
     m.alphaTest = this.softPass ? SOLID_ALPHA : 0.02;
+    this.seatDepth.material.alphaTest = m.alphaTest;
     // Faded with its wall: drawn after the wall so the room behind shows through both.
     const faded = fade < 0.985;
     // Solid texels with no blended edge (the soft pass has them, or pixel art has none) go first.
@@ -366,6 +380,7 @@ export abstract class ObjectView<T extends ThingObject> {
     this.soft.renderOrder = (faded ? FADED_ORDER : this.drawSlot.start) + this.drawSlot.width / 2;
     sm.opacity = m.opacity;
     sm.color.copy(m.color);
+    this.seatDepth.visible = this.underSeat && this.mesh.visible && m.opacity > SOLID_ALPHA && !faded;
     setUnlit(sm, (m.userData.avUnlit as { value: number } | undefined)?.value === 1);
 
     const sq = this.squash.update(dt);
@@ -539,7 +554,7 @@ export abstract class ObjectView<T extends ThingObject> {
   }
 
   private setMap(t: THREE.Texture): void {
-    for (const m of [this.mesh.material, this.soft.material]) {
+    for (const m of [this.mesh.material, this.soft.material, this.seatDepth.material]) {
       m.map = t;
       m.needsUpdate = true;
     }
@@ -557,6 +572,7 @@ export abstract class ObjectView<T extends ThingObject> {
     this.mesh.geometry.dispose();
     this.mesh.material.dispose();
     this.soft.material.dispose();
+    this.seatDepth.material.dispose();
     this.group.removeFromParent();
   }
 }
