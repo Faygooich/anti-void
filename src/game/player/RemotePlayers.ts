@@ -107,6 +107,8 @@ export class RemotePlayers {
         cameraYaw,
         cameraPos,
         lift: s.y - ground,
+        // Sat by a rule (over its object, or up on a seat): the hips rest on the seat, as on her own screen.
+        ...(latest.emote === 'sitDown' && (latest.over || s.y - ground > 0.01) ? { seat: Math.max(0, s.y - ground) } : {}),
       });
     }
   }

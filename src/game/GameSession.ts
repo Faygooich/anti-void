@@ -1197,8 +1197,11 @@ export class GameSession {
     }
     this.snocubes?.update(dt, performance.now() / 1000, this.engine.camera, this.tmp.set(this.player.x, this.player.y + this.avatar.height * 0.5, this.player.z), this.engine.renderer.getDrawingBufferSize(this.bufferSize), this.engine.renderer.getPixelRatio());
 
-    // Root (and contact shadow) on the surface underfoot; the jump itself is the lift.
-    this.avatar.root.position.set(this.player.x, ground, this.player.z);
+    // Root (and contact shadow) on the surface underfoot; the jump itself is the lift. On a rule's
+    // seat, on the floor under it, as everyone else draws her: what hangs below the seat shows.
+    const seat = this.player.seat;
+    const under = seat ? Math.min(this.player.y, groundAt(this.player.x, this.player.z, this.player.y, MOVEMENT.radius, colliders).y) : ground;
+    this.avatar.root.position.set(this.player.x, under, this.player.z);
     this.avatar.update(dt, {
       speed: this.player.speed,
       walkSpeed: MOVEMENT.walkSpeed * profile.walkSpeed,
@@ -1207,7 +1210,8 @@ export class GameSession {
       facing: this.player.facing,
       cameraYaw: cam.viewYaw,
       cameraPos: this.engine.camera.position,
-      lift: this.player.y - ground,
+      lift: this.player.y - under,
+      ...(seat ? { seat: Math.max(0, this.player.y - under) } : {}),
     });
     this.remotes.update(dt, cam.viewYaw, (x, z, y) => groundAt(x, z, y, MOVEMENT.radius, colliders).y, this.engine.camera.position);
     if (this.giftView) {

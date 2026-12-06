@@ -105,8 +105,8 @@ describe('the Матия and NPCs', () => {
     const kinds = fire(chair).fx.map((f) => f.kind);
     // Not an NPC: no NPC emote.
     expect(kinds).toEqual(['pose', 'emote', 'freeze', 'lookAt']);
-    // Older steps have no layer: the Матия draws over its chair.
-    expect(fire(chair).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 2, z: -1, facing: -1, over: chair.id });
+    // Older steps have no layer: the Матия draws over its chair. The seat is halfway up the chair's picture.
+    expect(fire(chair).fx[0]).toEqual({ kind: 'pose', playerId: 'p1', emote: 'sitDown', x: 2, y: (chair.size.h * chair.scale) / 2, z: -1, facing: -1, over: chair.id });
   });
 
   it('sits at its own point (from the object, Y the seat height), drawn over the stool or by distance; the format keeps it', () => {

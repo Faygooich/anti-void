@@ -81,6 +81,8 @@ export interface MotionInput {
   grounded: boolean;
   /** Screen-space facing: +1 right, -1 left. */
   facing: 1 | -1;
+  /** Sat by a rule onto a seat: its height above the floor under the feet, metres (sitDown rests the hips on it). */
+  seat?: number;
 }
 
 /** What a motion style sees each frame. */
@@ -138,6 +140,8 @@ export interface EmoteCtx {
   fx(ev: CharacterFxEvent): void;
   /** Activity loops with an `outro` only: seconds into their own way out (undefined while they play). */
   out?: number;
+  /** Sat by a rule: the seat's height above the floor, metres (see MotionInput.seat). */
+  seat?: number;
 }
 
 export interface EmoteDef {
@@ -250,6 +254,8 @@ export class CharacterAnimator {
   private holdK = 0;
   /** The current emote's envelope after the last step (0 when none plays). */
   emoteK = 0;
+  /** The rule's seat under her this frame (MotionInput.seat). */
+  private seat: number | undefined;
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -372,6 +378,7 @@ export class CharacterAnimator {
     const A = p.amplitude;
     const F = this.forward;
     const style = p.style ? (this.styles[p.style] ?? null) : null;
+    this.seat = input.seat;
     this.frameClock += dt;
     this.idleT += dt * p.idleSpeed;
     if (this.pin?.idleT !== undefined) this.idleT = this.pin.idleT;
@@ -510,7 +517,7 @@ export class CharacterAnimator {
     u.t += dt;
     const k = emoteEnvelope(def, u.t);
     const fx = this.fx;
-    return { def, ctx: { t: u.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: (time) => u.prevT < time && u.t >= time, fx: (ev) => fx.push(ev) } };
+    return { def, ctx: { t: u.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, seat: this.seat, at: (time) => u.prevT < time && u.t >= time, fx: (ev) => fx.push(ev) } };
   }
 
   /** Moves the emote's clock on; what to apply this frame (its weight is `ctx.k`), or null. */
@@ -558,6 +565,7 @@ export class CharacterAnimator {
         A: this.profile.amplitude,
         F: this.forward,
         rig: this.rig,
+        seat: this.seat,
         at: (time) => e.fade === null && e.prevT < time && e.t >= time,
         fx: (ev) => fx.push(ev),
       },

@@ -2345,8 +2345,14 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       const down = seg(t, 0.12, 0.6);
       const antic = hump(t, 0, 0.15);
       const settle = KS.settle(t, 0.6, 0.35, 10);
-      const legLen = r.legL.length * (r.scale ?? 1);
-      p.figureY += (-0.48 * legLen * down - 0.02 * antic + 0.012 * settle) * e.k;
+      // The hips come down until the underside of the thighs (level, forward) rests on the seat: a
+      // rule's seat is at the feet (it lifted them there), sat anywhere else an invisible chair about
+      // knee high. Every Матия the same, whatever its drawing: its legs' place and thickness count.
+      const s = r.scale ?? 1;
+      const thighs = Math.min(...[r.legL, r.legR].map((l) => l.y - (l.width ?? 0.3 * (l.end ?? l.length)) / 2));
+      const hips = ((r.hipY ?? r.legL.length) + thighs) * s;
+      const drop = Math.max(0, hips - (e.seat !== undefined ? 0 : 0.45 * r.legL.length * s));
+      p.figureY += (-drop * down - 0.02 * antic + 0.012 * settle) * e.k;
       // Thighs forward, the strip curling down at the far end: feet under the knees.
       for (const leg of ['legL', 'legR'] as const) {
         p[leg] = mix(p[leg], F * 1.55, e.k * down);

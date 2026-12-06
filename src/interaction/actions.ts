@@ -11,7 +11,7 @@ import { createGlow } from '../model/ambience';
 import { withCamera } from '../model/roomCamera';
 import { normalizeHandle } from '../model/handle';
 import { LIMITS } from '../model/schemas';
-import { applyVarOp, fillText, fromStack, hasAchievement, heldBy, itemStack, objectFloorPosition, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
+import { applyVarOp, fillText, fromStack, hasAchievement, heldBy, itemStack, objectFloorPosition, objectSpan, objectWorldPoint, readVar, writeVar, type ActionContext } from './context';
 import { AUDIENCE_OPTIONS, TOGGLE_OPTIONS, VAR_OP_OPTIONS, VAR_SCOPE_OPTIONS, type FieldSpec } from './fields';
 import { varToken } from './substitutions';
 import { evalNumber } from '../utils/mathExpr';
@@ -404,8 +404,10 @@ export const ACTIONS: { [K in ActionType]: ActionHandler<K> } = {
         const base = a.relative !== false ? objectWorldPoint(ctx.object, ctx.room, ctx.clock) : { x: 0, y: 0, z: 0 };
         at = { x: base.x + (a.x ?? 0), y: Math.max(0, base.y + (a.y ?? 0)), z: base.z + (a.z ?? 0) };
       } else {
+        // On the object itself: the seat is halfway up its picture.
         const p = objectFloorPosition(ctx.object, ctx.room, ctx.clock);
-        at = { x: p.x, y: 0, z: p.z };
+        const span = objectSpan(ctx.object, ctx.room, ctx.clock);
+        at = { x: p.x, y: Math.max(0, (span.bottom + span.top) / 2), z: p.z };
       }
       ctx.fx.push({
         kind: 'pose',
