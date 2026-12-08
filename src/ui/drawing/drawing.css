@@ -1210,18 +1210,32 @@ html.sketchy {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* A phone: the frames' row over the sliders, scrolling sideways when long. */
+/* On a PC the buttons stand in the tabs' row. */
+.draw-frames-acts {
+  display: contents;
+}
+/* A phone: the frames' numbers on a row of their own (scrolling sideways when many), the buttons under them (scrolling if narrow). */
 .draw-full-phone .draw-frames {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
   padding: 2px 6px;
+}
+.draw-full-phone .draw-frames-tabs {
+  margin-right: 0;
+}
+.draw-full-phone .draw-frames-acts {
+  display: flex;
+  align-items: center;
+  gap: 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.draw-full-phone .draw-frames-tabs {
-  flex: none;
-  overflow: visible;
-}
-.draw-full-phone .draw-frames > * {
+.draw-full-phone .draw-frames-acts > * {
   flex-shrink: 0;
+}
+.draw-full-phone .draw-frames .draw-fps-input {
+  width: 42px;
 }
 
 /* ── «Фон»: what shows under the drawing. White and black go into the picture, the rest only show. ── */
@@ -1479,7 +1493,8 @@ html.sketchy {
   --sk-stroke: transparent;
 }
 /* A phone: the tools as one row over the sliders (no sheet); their choices after them, scrolling sideways. */
-.draw-phone-toolrow {
+.draw-phone-toolrow,
+.draw-phone-selrow {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1488,15 +1503,20 @@ html.sketchy {
   overflow-y: hidden;
   scrollbar-width: none;
 }
-.sketchy .draw-phone-toolrow {
+.sketchy .draw-phone-toolrow,
+.sketchy .draw-phone-selrow {
   background: var(--wave-rule-x) repeat-x left top / 40px 4px;
 }
-.draw-phone-toolrow > * {
+.draw-phone-toolrow > *,
+.draw-phone-selrow > *,
+.draw-phone-selrow .draw-bar > * {
   flex: none;
 }
 .draw-phone-toolrow .draw-tools,
 .draw-phone-toolrow .draw-bar,
-.draw-phone-toolrow .row {
+.draw-phone-toolrow .row,
+.draw-phone-selrow .draw-tools,
+.draw-phone-selrow .draw-bar {
   flex-wrap: nowrap;
 }
 /* A sheet closes with the site's plain grey ×, as a window does. */
@@ -1515,6 +1535,11 @@ html.sketchy {
 .draw-sheet-close:hover {
   color: var(--ink);
 }
+/* A phone: room round the canvas for the transform frame's handles, which stand half outside the
+   picture (a picture as wide as the canvas had its corners cut off by the stage's edge). */
+.draw-full-phone .draw-full-stage {
+  padding: 12px;
+}
 /* A phone's transform row: the two answers alike, the same room between everything. Above the
    buttons: 10px under the pencil's wave (4px of it); below: 10px to the bottom bar, the block's
    own gap (8px) counted in. */
@@ -1528,3 +1553,58 @@ html.sketchy {
 .draw-full-phone .draw-tf-bar > .draw-tf-cancel {
   margin-right: 6px;
 }
+
+/* ── The selection: marching ants over the canvas, its options and actions ── */
+.draw-ants {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.draw-ants path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1px;
+  shape-rendering: crispEdges;
+}
+.draw-ants-under {
+  stroke: #fff;
+}
+.draw-ants-over {
+  stroke: #000;
+  stroke-dasharray: 4 4;
+  animation: draw-ants 0.6s linear infinite;
+}
+@keyframes draw-ants {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw-ants-over {
+    animation: none;
+  }
+}
+.draw-select-bar,
+.draw-sel-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.draw-optbar-scroll .draw-select-bar,
+.draw-optbar-scroll .draw-sel-actions {
+  flex-wrap: nowrap;
+}
+.draw-sel-actions .btn .icon {
+  margin-right: 4px;
+}
+.draw-wand-tol .draw-value {
+  width: 26px;
+}
+.draw-full-phone .draw-phone-selrow {
+  gap: 10px;
+}
+

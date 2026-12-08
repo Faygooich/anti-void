@@ -35,7 +35,13 @@ export function drawPlaced(g: CanvasRenderingContext2D, src: CanvasImageSource &
   g.save();
   g.imageSmoothingEnabled = smooth;
   g.imageSmoothingQuality = 'high';
-  g.translate(pl.cx, pl.cy);
+  // Only moved (upright, its own whole size): it lands on whole pixels, not blurred by half of one.
+  let { cx, cy } = pl;
+  if (pl.angle === 0 && Number.isInteger(pl.w) && Number.isInteger(pl.h)) {
+    cx = Math.round(cx - pl.w / 2) + pl.w / 2;
+    cy = Math.round(cy - pl.h / 2) + pl.h / 2;
+  }
+  g.translate(cx, cy);
   g.rotate(pl.angle);
   g.scale(pl.flipX ? -1 : 1, pl.flipY ? -1 : 1);
   g.drawImage(src, -pl.w / 2, -pl.h / 2, pl.w, pl.h);

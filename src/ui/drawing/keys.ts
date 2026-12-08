@@ -12,6 +12,7 @@ export const TOOL_KEYS: Readonly<Record<string, ToolId>> = {
   KeyU: 'shape',
   KeyG: 'fill',
   KeyI: 'picker',
+  KeyW: 'select',
 };
 
 /** The letter shown for a tool's key. */

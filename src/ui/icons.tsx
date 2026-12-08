@@ -235,6 +235,20 @@ const PATHS = {
       <path d="M8.2 3.9l3.9 3.9M10.8 6.5l-6 6-2.3.6.6-2.3 6-6" />
     </>
   ),
+  // The drawing editor's selection: a dashed frame, a lasso's dashed loop with its rope, a magic wand with a spark.
+  selRect: <path d="M2.8 3.8h10.4v8.4H2.8z" strokeDasharray="2.4 1.9" />,
+  lasso: (
+    <>
+      <path d="M8 2.8c3 0 5.4 1.4 5.4 3.4S11 9.6 8 9.6 2.6 8.2 2.6 6.2 5 2.8 8 2.8z" strokeDasharray="2.2 1.8" />
+      <path d="M5.2 9.2c-.9.9-.8 2.3.3 2.8.9.4 1 1.3.3 2.1" />
+    </>
+  ),
+  wand: (
+    <>
+      <path d="M2.8 13.2l7-7" />
+      <path d="M11.8 2v1.8M11.8 6.6v1.8M8.6 5.2h1.8M13.2 5.2h1.8" />
+    </>
+  ),
   check: <path d="M3.5 8.5l3 3 6-7" />,
   // Kinds of object in the editor's list: a picture hung on a nail (wall), a box standing in the room (spatial).
   kindWall: (

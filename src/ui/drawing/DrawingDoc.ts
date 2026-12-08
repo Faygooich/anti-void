@@ -8,6 +8,7 @@ import { composeFrame, Scratch } from './compositor';
 import { History, HISTORY_BUDGET_PC, HISTORY_BUDGET_SMALL, type Command } from './history';
 import { BLEND_OP, DrawingModel, newId, newLayer, type LayerInfo } from './model';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
+import { combine, invert, maskBounds, outlinePath, wandMask, type SelectMode } from './selection';
 import { drawPlaced, paintBounds, placeIn, type Placement } from './transform';
 
 /**
@@ -24,6 +25,8 @@ interface TransformSession {
   made: { id: string; activeBefore: string } | null;
   /** The frames there were before (a GIF brought in may add some). */
   framesBefore: string[];
+  /** The selection the piece was cut out by: it goes on «Применить» (in the same step). */
+  selBefore: Uint8Array | null;
   /** What each frame looks like now, kept until the place changes. */
   shown: Map<string, HTMLCanvasElement>;
   version: number;
@@ -51,6 +54,8 @@ export interface DrawingState {
   /** The canvas's real pixels (they change with «Холст»). */
   width: number;
   height: number;
+  /** What is selected: its outline (an SVG path in canvas px, for the marching ants) and its box; null = nothing. */
+  selection: { path: string; box: Rect } | null;
 }
 
 /** How many layers a drawing may have. */
@@ -122,6 +127,12 @@ export class DrawingDoc {
   /** Where the stroke under way has painted, canvas px (for the history's patch). */
   private dirty: Rect | null = null;
   private tf: TransformSession | null = null;
+  /** The selection: 1 where a pixel is selected, or null; the same as a canvas (opaque where selected) to cut strokes with. */
+  private sel: Uint8Array | null = null;
+  private selCanvas: HTMLCanvasElement | null = null;
+  private selInfo: DrawingState['selection'] = null;
+  /** The stroke under way cut to the selection. */
+  private readonly masked: HTMLCanvasElement;
   private tfVersion = 0;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
@@ -168,10 +179,12 @@ export class DrawingDoc {
       onion: false,
       width,
       height,
+      selection: null,
     });
     this.scratch = new Scratch(width, height);
     this.stroke = canvas(width, height);
     this.work = canvas(width, height);
+    this.masked = canvas(width, height);
     this.start = { w: width, h: height, unit };
   }
 
@@ -213,13 +226,15 @@ export class DrawingDoc {
       this.height = size.h;
       this.unit = size.unit;
       this.model.restoreCels(cels);
-      for (const c of [this.stroke, this.work]) {
+      for (const c of [this.stroke, this.work, this.masked]) {
         c.width = size.w;
         c.height = size.h;
       }
       this.scratch = new Scratch(size.w, size.h);
       this.onionCache = null;
       this.lastEnd = null;
+      // A selection is the old canvas's size: it goes.
+      this.setSel(null);
       if (this.view) {
         this.view.width = size.w;
         this.view.height = size.h;
@@ -800,8 +815,21 @@ export class DrawingDoc {
     g.save();
     g.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
     g.globalAlpha = opacity;
-    g.drawImage(this.stroke, 0, 0);
+    g.drawImage(this.strokeShown(), 0, 0);
     g.restore();
+  }
+
+  /** The stroke under way, cut to the selection when there is one (brushes, shapes and the bucket paint only inside it). */
+  private strokeShown(): HTMLCanvasElement {
+    if (!this.selCanvas) return this.stroke;
+    const g = context(this.masked);
+    g.save();
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(this.stroke, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(this.selCanvas, 0, 0);
+    g.restore();
+    return this.masked;
   }
 
   /** What is on screen (picture and paint), as pixels. */
@@ -896,9 +924,20 @@ export class DrawingDoc {
     return true;
   }
 
-  /** Wipes the active layer — a step that Ctrl+Z brings back. */
+  /** Wipes the active layer (only what is selected, when something is) — a step that Ctrl+Z brings back. */
   clear(): void {
-    if (this.current || this.layerBlank()) return;
+    if (this.current || this.tf || this.layerBlank()) return;
+    const sel = this.selCanvas;
+    if (sel) {
+      this.commitPaint(this.selInfo!.box, () => {
+        const g = context(this.art);
+        g.save();
+        g.globalCompositeOperation = 'destination-out';
+        g.drawImage(sel, 0, 0);
+        g.restore();
+      });
+      return;
+    }
     this.commitPaint({ x: 0, y: 0, w: this.width, h: this.height }, () => context(this.art).clearRect(0, 0, this.width, this.height));
   }
 
@@ -914,6 +953,7 @@ export class DrawingDoc {
     this.onionCache = null;
     this.lastEnd = null;
     this.tf = null;
+    this.setSel(null);
     this.changed();
   }
 
@@ -948,13 +988,17 @@ export class DrawingDoc {
     const { layer, frame } = this.model.active;
     const cel = this.model.cel(layer, frame);
     if (!cel) return false;
-    const box = paintBounds(context(cel).getImageData(0, 0, this.width, this.height).data, this.width, this.height);
+    // Over a selection only the selected piece comes loose; the rest of the layer stays.
+    const piece = this.selCanvas ? this.cut(cel, 'destination-in') : cel;
+    const rest = this.selCanvas ? this.cut(cel, 'destination-out') : null;
+    const box = paintBounds(context(piece).getImageData(0, 0, this.width, this.height).data, this.width, this.height);
     if (!box) return false;
     const source = canvas(box.w, box.h);
-    context(source).drawImage(cel, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    context(source).drawImage(piece, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
     this.tf = {
       layer,
-      cels: new Map([[frame, { before: cel, rest: null, source }]]),
+      selBefore: this.sel,
+      cels: new Map([[frame, { before: cel, rest, source }]]),
       place: { cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h, angle: 0, flipX: false, flipY: false },
       smooth: true,
       made: null,
@@ -972,7 +1016,7 @@ export class DrawingDoc {
    * active one, at its own size (fitted if bigger), ready to be placed. With every layer used it
    * goes onto the active layer instead. Lands on «Применить» as one step.
    */
-  importPicture(frames: readonly (CanvasImageSource & { width: number; height: number })[]): void {
+  importPicture(frames: readonly (CanvasImageSource & { width: number; height: number })[], at?: { x: number; y: number }): void {
     if (this.current || !frames.length) return;
     if (this.tf) this.applyTransform();
     const first = frames[0]!;
@@ -1004,10 +1048,12 @@ export class DrawingDoc {
     this.tf = {
       layer,
       cels,
-      place: placeIn(first.width, first.height, this.width, this.height, 'natural'),
+      // A piece copied here goes back where it was cut from; anything else in the middle.
+      place: at ? { cx: at.x + first.width / 2, cy: at.y + first.height / 2, w: first.width, h: first.height, angle: 0, flipX: false, flipY: false } : placeIn(first.width, first.height, this.width, this.height, 'natural'),
       smooth: true,
       made,
       framesBefore,
+      selBefore: null,
       shown: new Map(),
       version: ++this.tfVersion,
     };
@@ -1088,9 +1134,11 @@ export class DrawingDoc {
         first = false;
         for (const [f, c] of after) this.model.setCel(tf.layer, f, c);
         this.model.active = { ...this.model.active, layer: tf.layer };
+        if (tf.selBefore) this.setSel(null);
       },
       undo: () => {
         for (const [f, c] of tf.cels) this.model.setCel(tf.layer, f, c.before);
+        if (tf.selBefore) this.setSel(tf.selBefore);
         if (made) {
           removed = this.model.removeLayer(made.id);
           this.model.active = { ...this.model.active, layer: made.activeBefore };
@@ -1116,6 +1164,116 @@ export class DrawingDoc {
     for (const f of this.model.frames.filter((x) => !tf.framesBefore.includes(x))) this.model.removeFrame(f);
     if (!this.model.frames.includes(this.model.active.frame)) this.model.active = { ...this.model.active, frame: tf.framesBefore[0]! };
     this.changed();
+  }
+
+  // ---- the selection ----
+
+  /** `cel` cut by the selection: what is inside it (`destination-in`) or what is left outside (`destination-out`). */
+  private cut(cel: HTMLCanvasElement, op: 'destination-in' | 'destination-out'): HTMLCanvasElement {
+    const out = canvas(this.width, this.height);
+    const g = context(out);
+    g.drawImage(cel, 0, 0);
+    g.globalCompositeOperation = op;
+    g.drawImage(this.selCanvas!, 0, 0);
+    return out;
+  }
+
+  /** The selection becomes `mask` (not a step by itself): its canvas and outline with it. */
+  private setSel(mask: Uint8Array | null): void {
+    this.sel = mask;
+    const box = mask && maskBounds(mask, this.width, this.height);
+    if (!mask || !box) {
+      this.sel = null;
+      this.selCanvas = null;
+      this.selInfo = null;
+      return;
+    }
+    const img = new ImageData(this.width, this.height);
+    for (let i = 0; i < mask.length; i++) if (mask[i]) img.data[i * 4 + 3] = 255;
+    const c = canvas(this.width, this.height);
+    context(c).putImageData(img, 0, 0);
+    this.selCanvas = c;
+    this.selInfo = { path: outlinePath(mask, this.width, this.height), box };
+  }
+
+  /** A new selection as one step of the history. */
+  private commitSel(next: Uint8Array | null): void {
+    const prev = this.sel;
+    if (prev === next || (!prev && !next)) return;
+    this.commitLayers({ bytes: this.width * this.height * (prev && next ? 2 : 1), redo: () => this.setSel(next), undo: () => this.setSel(prev) });
+  }
+
+  /** A mask freshly made by a tool joins the selection as `mode` says. */
+  private select(made: Uint8Array, mode: SelectMode): void {
+    if (this.current || this.tf) return;
+    this.commitSel(combine(this.sel, made, mode));
+  }
+
+  get hasSelection(): boolean {
+    return !!this.sel;
+  }
+
+  /** The rectangle from one corner to the other (canvas px; whole pixels it touches). */
+  selectRect(a: { x: number; y: number }, b: { x: number; y: number }, mode: SelectMode): void {
+    const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x)));
+    const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y)));
+    const x1 = Math.min(this.width, Math.ceil(Math.max(a.x, b.x)));
+    const y1 = Math.min(this.height, Math.ceil(Math.max(a.y, b.y)));
+    const made = new Uint8Array(this.width * this.height);
+    for (let y = y0; y < y1; y++) made.fill(1, y * this.width + x0, y * this.width + Math.max(x0, x1));
+    this.select(made, mode);
+  }
+
+  /** The lasso: the shape drawn round by hand, closed back to where it began. */
+  selectLasso(pts: readonly { x: number; y: number }[], mode: SelectMode): void {
+    if (pts.length < 3) return;
+    const c = canvas(this.width, this.height);
+    const g = context(c);
+    g.beginPath();
+    g.moveTo(pts[0]!.x, pts[0]!.y);
+    for (const p of pts.slice(1)) g.lineTo(p.x, p.y);
+    g.closePath();
+    g.fill();
+    const data = g.getImageData(0, 0, this.width, this.height).data;
+    const made = new Uint8Array(this.width * this.height);
+    for (let i = 0; i < made.length; i++) made[i] = data[i * 4 + 3]! >= 128 ? 1 : 0;
+    this.select(made, mode);
+  }
+
+  /** The magic wand: what looks like the pixel under the point on the active layer (`contiguous`: only the area round it). */
+  selectWand(pt: { x: number; y: number }, tolerance: number, contiguous: boolean, mode: SelectMode): void {
+    const cel = this.model.cel(this.model.active.layer, this.model.active.frame);
+    const data = cel ? context(cel).getImageData(0, 0, this.width, this.height).data : new Uint8ClampedArray(this.width * this.height * 4);
+    this.select(wandMask(data, this.width, this.height, pt.x, pt.y, tolerance, contiguous), mode);
+  }
+
+  selectAll(): void {
+    if (this.current || this.tf) return;
+    this.commitSel(new Uint8Array(this.width * this.height).fill(1));
+  }
+
+  /** Ctrl+D: nothing selected (a step, so Ctrl+Z brings it back). */
+  deselect(): void {
+    if (this.current || this.tf) return;
+    this.commitSel(null);
+  }
+
+  /** Ctrl+Shift+I: everything that wasn't selected. */
+  invertSelection(): void {
+    if (this.current || this.tf || !this.sel) return;
+    this.commitSel(invert(this.sel, this.width * this.height));
+  }
+
+  /** What is selected on the active layer, cut out to its box (null when nothing is painted there): for the clipboard. */
+  copySelection(): { canvas: HTMLCanvasElement; x: number; y: number } | null {
+    const cel = this.model.cel(this.model.active.layer, this.model.active.frame);
+    if (!cel || !this.selCanvas) return null;
+    const piece = this.cut(cel, 'destination-in');
+    const box = paintBounds(context(piece).getImageData(0, 0, this.width, this.height).data, this.width, this.height);
+    if (!box) return null;
+    const out = canvas(box.w, box.h);
+    context(out).drawImage(piece, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    return { canvas: out, x: box.x, y: box.y };
   }
 
   private paintBlank(): boolean {
@@ -1157,6 +1315,7 @@ export class DrawingDoc {
       onion: this.onion,
       width: this.width,
       height: this.height,
+      selection: this.selInfo,
     });
     this.render();
   }
@@ -1199,7 +1358,7 @@ export class DrawingDoc {
       composeFrame(g, this.model, frame, this.scratch);
       g.save();
       g.globalAlpha = cur.style.opacity;
-      g.drawImage(this.stroke, 0, 0);
+      g.drawImage(this.strokeShown(), 0, 0);
       g.restore();
       return;
     }

@@ -36,6 +36,18 @@ export function FramesBar(props: { doc: DrawingDoc; state: DrawingState; fps: nu
   const press = useRef<{ id: string; x: number; y: number; pointer: number; ready: boolean; timer: number } | null>(null);
   /** A drag just ended: the click that follows is not a pick. */
   const dragged = useRef(false);
+  // The frame picked (a new one, one played) is always in sight, however many there are.
+  useEffect(() => {
+    if (dragRef.current) return;
+    tabsRef.current?.querySelector<HTMLElement>(`[data-frame="${state.activeFrame}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [state.activeFrame, n]);
+  /** «Кадры/сек» while being typed. */
+  const [fpsDraft, setFpsDraft] = useState<string | null>(null);
+  const setFps = (text: string) => {
+    const v = Math.round(Number(text));
+    if (text !== '' && Number.isFinite(v)) props.onFps(Math.min(FPS_RANGE.max, Math.max(FPS_RANGE.min, v)));
+    setFpsDraft(null);
+  };
 
   // While a finger drags, the row must not scroll (touch-action can't change mid-gesture).
   useEffect(() => {
@@ -151,43 +163,49 @@ export function FramesBar(props: { doc: DrawingDoc; state: DrawingState; fps: nu
           </button>
         ))}
       </div>
-      <Button variant="ghost" className="btn-icon" disabled={full || busy} onClick={() => doc.addFrame()} title={full ? t('drawFrameLimit', { max: FRAME_MAX }) : t('drawFrameAdd')} aria-label={t('drawFrameAdd')}>
-        <Icon name="plus" />
-      </Button>
-      <Button variant="ghost" className="btn-icon" disabled={full || busy} onClick={() => doc.addFrame(true)} title={t('drawFrameCopy')} aria-label={t('drawFrameCopy')}>
-        <Icon name="copy" />
-      </Button>
-      <Button variant="ghost" className="btn-icon" disabled={at < 1 || busy} onClick={() => doc.moveFrame(state.activeFrame, at - 1)} title={t('drawFrameLeft')} aria-label={t('drawFrameLeft')}>
-        <Icon name="left" />
-      </Button>
-      <Button variant="ghost" className="btn-icon" disabled={at >= n - 1 || busy} onClick={() => doc.moveFrame(state.activeFrame, at + 1)} title={t('drawFrameRight')} aria-label={t('drawFrameRight')}>
-        <Icon name="right" />
-      </Button>
-      <Button variant="ghost" className="btn-icon btn-quiet-danger" disabled={n < 2 || busy} onClick={() => doc.removeFrame(state.activeFrame)} title={t('drawFrameDelete')} aria-label={t('drawFrameDelete')}>
-        <Icon name="trash" />
-      </Button>
-      <span className="draw-sep" aria-hidden />
-      <button type="button" className="draw-onion small" aria-pressed={state.onion} disabled={n < 2} onClick={() => doc.setOnion(!state.onion)} title={t('drawOnionHint')}>
-        {t('drawOnion')}
-      </button>
-      <Button variant="ghost" className="btn-icon draw-play" disabled={n < 2} onClick={() => props.onPlay(!props.playing)} title={props.playing ? t('drawPause') : t('drawPlay')} aria-label={props.playing ? t('drawPause') : t('drawPlay')}>
-        <Icon name={props.playing ? 'pause' : 'play'} />
-      </Button>
-      <label className="draw-fps small" title={t('drawFpsHint')}>
-        <input
-          type="number"
-          className="input draw-fps-input"
-          min={FPS_RANGE.min}
-          max={FPS_RANGE.max}
-          step={1}
-          value={props.fps}
-          onChange={(e) => {
-            const v = Math.round(Number(e.target.value));
-            if (Number.isFinite(v)) props.onFps(Math.min(FPS_RANGE.max, Math.max(FPS_RANGE.min, v)));
-          }}
-        />
-        <span className="muted">{t('drawFps')}</span>
-      </label>
+      {/* The buttons: beside the tabs on a PC, on a row of their own under them on a phone. */}
+      <div className="draw-frames-acts">
+        <Button variant="ghost" className="btn-icon" disabled={full || busy} onClick={() => doc.addFrame()} title={full ? t('drawFrameLimit', { max: FRAME_MAX }) : t('drawFrameAdd')} aria-label={t('drawFrameAdd')}>
+          <Icon name="plus" />
+        </Button>
+        <Button variant="ghost" className="btn-icon" disabled={full || busy} onClick={() => doc.addFrame(true)} title={t('drawFrameCopy')} aria-label={t('drawFrameCopy')}>
+          <Icon name="copy" />
+        </Button>
+        <Button variant="ghost" className="btn-icon" disabled={at < 1 || busy} onClick={() => doc.moveFrame(state.activeFrame, at - 1)} title={t('drawFrameLeft')} aria-label={t('drawFrameLeft')}>
+          <Icon name="left" />
+        </Button>
+        <Button variant="ghost" className="btn-icon" disabled={at >= n - 1 || busy} onClick={() => doc.moveFrame(state.activeFrame, at + 1)} title={t('drawFrameRight')} aria-label={t('drawFrameRight')}>
+          <Icon name="right" />
+        </Button>
+        <Button variant="ghost" className="btn-icon btn-quiet-danger" disabled={n < 2 || busy} onClick={() => doc.removeFrame(state.activeFrame)} title={t('drawFrameDelete')} aria-label={t('drawFrameDelete')}>
+          <Icon name="trash" />
+        </Button>
+        <span className="draw-sep" aria-hidden />
+        <button type="button" className="draw-onion small" aria-pressed={state.onion} disabled={n < 2} onClick={() => doc.setOnion(!state.onion)} title={t('drawOnionHint')}>
+          {t('drawOnion')}
+        </button>
+        <Button variant="ghost" className="btn-icon draw-play" disabled={n < 2} onClick={() => props.onPlay(!props.playing)} title={props.playing ? t('drawPause') : t('drawPlay')} aria-label={props.playing ? t('drawPause') : t('drawPlay')}>
+          <Icon name={props.playing ? 'pause' : 'play'} />
+        </Button>
+        <label className="draw-fps small" title={t('drawFpsHint')}>
+          {/* Plain text (no spinner arrows), as every number field in the game: typed, then kept on Enter or leaving it. */}
+          <input
+            className="input draw-fps-input"
+            inputMode="numeric"
+            value={fpsDraft ?? String(props.fps)}
+            onChange={(e) => setFpsDraft(e.target.value.replace(/\D/g, ''))}
+            onBlur={(e) => setFps(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') setFps(e.currentTarget.value);
+              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                e.preventDefault();
+                setFps(String(props.fps + (e.key === 'ArrowUp' ? 1 : -1)));
+              }
+            }}
+          />
+          <span className="muted">{t('drawFps')}</span>
+        </label>
+      </div>
     </div>
   );
 }

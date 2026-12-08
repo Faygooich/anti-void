@@ -1,6 +1,7 @@
 import { Store } from '../../utils/emitter';
 import { OPACITY_MIN, SIZE_MAX, SIZE_MIN, TOOL_DEFAULTS, TOOLS, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { HEX } from './color';
+import { SELECT_KINDS, WAND_MAX, WAND_TOLERANCE, type SelectKind } from './selection';
 import { SMOOTHINGS, type Smoothing } from './stroke';
 
 /** The ready palette: dark, grey, white and nine colours. */
@@ -35,12 +36,17 @@ export interface DrawSettings {
   /** Newest first. */
   recent: string[];
   background: DrawBackground;
+  /** The selection tool's way: a rectangle, a lasso or the magic wand (W again goes round them). */
+  selectKind: SelectKind;
+  /** The wand: how far a colour may be from the clicked one, and whether only the area round the click. */
+  wandTolerance: number;
+  wandContiguous: boolean;
 }
 
 const KEY = 'anti-void.drawing';
 
 function defaults(): DrawSettings {
-  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', eraserPixels: false, fillPixels: false, recent: [], background: 'clearWhite' };
+  return { tool: 'pencil', color: DRAW_COLORS[0], tools: structuredClone(TOOL_DEFAULTS), smoothing: 'light', shape: 'rect', shapeFill: 'outline', eraserPixels: false, fillPixels: false, recent: [], background: 'clearWhite', selectKind: 'rect', wandTolerance: WAND_TOLERANCE, wandContiguous: true };
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number) => (typeof v === 'number' && v >= min && v <= max ? v : fallback);
@@ -62,6 +68,9 @@ function load(): DrawSettings {
       shapeFill: saved.shapeFill === 'filled' ? 'filled' : 'outline',
       eraserPixels: saved.eraserPixels === true,
       fillPixels: saved.fillPixels === true,
+      selectKind: SELECT_KINDS.includes(saved.selectKind as SelectKind) ? (saved.selectKind as SelectKind) : d.selectKind,
+      wandTolerance: num(saved.wandTolerance, 0, WAND_MAX, d.wandTolerance),
+      wandContiguous: saved.wandContiguous !== false,
       background: DRAW_BACKGROUNDS.includes(saved.background as DrawBackground) ? (saved.background as DrawBackground) : d.background,
       recent: Array.isArray(saved.recent) ? saved.recent.filter((c): c is string => typeof c === 'string' && HEX.test(c)).slice(0, RECENT_MAX) : [],
     };

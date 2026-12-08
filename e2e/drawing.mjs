@@ -398,7 +398,8 @@ const dropPicture = (page, selector) =>
   }, selector);
 const frameBox = (page) => page.$eval('.draw-tf', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).catch(() => null);
 /** More than one layer: rows over the whole screen, the chip in the form. */
-const manyLayers = (page) => page.evaluate(() => document.querySelectorAll('.draw-layer').length > 1 || !!document.querySelector('.draw-layer-chip'));
+const manyLayers = (page) =>
+  page.evaluate(() => document.querySelectorAll('.draw-layer').length > 1 || !!document.querySelector('.draw-layer-chip') || Number(document.querySelector('.draw-bar-layers > span')?.textContent) > 1);
 const undoEnabled = (page) => page.evaluate(() => { const b = document.querySelector('.draw [aria-label^="Отменить"]'); return !!b && !b.disabled; });
 
 /**
@@ -646,7 +647,12 @@ async function keys(page, where) {
   await key('Delete');
 }
 
-const tool = (page, id) => page.$eval(`.draw-tool[data-tool="${id}"]`, (b) => b.click()).then(() => sleep(100));
+/** Picks a tool (on a phone its row opens first: picking one closes it). */
+async function tool(page, id) {
+  await phoneSheet(page, `.draw-tool[data-tool="${id}"]`);
+  await page.$eval(`.draw-tool[data-tool="${id}"]`, (b) => b.click());
+  await sleep(100);
+}
 /** Alpha values on the canvas: how many are see-through, solid and in between. */
 const alphas = (page) =>
   page.evaluate(() => {
@@ -670,7 +676,7 @@ const settings = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('
 
 /** Every tool once: marker, pixel pencil, soft brush, eraser, line, shape + fill, pipette, any colour. */
 async function tools(page, where) {
-  check((await page.$$('.draw-tools .draw-tool[data-tool]')).length === 9, 'nine tools in the bar');
+  check((await page.$$('.draw-tools .draw-tool[data-tool]')).length === 10, 'ten tools in the bar');
 
   await tool(page, 'marker');
   await mouseStroke(page, [[0.1, 0.5], [0.9, 0.5]]);
@@ -708,7 +714,8 @@ async function tools(page, where) {
   // A red frame with the shape tool, then the bucket inside it.
   await swatch(page, 3);
   await tool(page, 'shape');
-  check(!!(await page.$('.draw [aria-label="Прямоугольник"]')), 'the shape tool offers a rectangle and an oval');
+  await phoneSheet(page, '.draw-tools [aria-label="Прямоугольник"]');
+  check(!!(await page.$('.draw-tools [aria-label="Прямоугольник"]')), 'the shape tool offers a rectangle and an oval');
   await mouseStroke(page, [[0.25, 0.25], [0.75, 0.75]]);
   const frame = await inked(page);
   check(frame > 50 && (await pixelAt(page, 0.5, 0.5))[3] === 0, `an outlined rectangle (${frame} px), empty inside`);
@@ -817,11 +824,13 @@ async function tools(page, where) {
   const color = (i) => swatch(page, i);
   await color(5);
   await tool(page, 'shape');
-  await page.$eval('.draw [aria-label="Овал"]', (b) => b.click());
+  await phoneSheet(page, '.draw-tools [aria-label="Овал"]');
+  await page.$eval('.draw-tools [aria-label="Овал"]', (b) => b.click());
   await clickText(page, 'заливка', '.draw .segmented button');
   await mouseStroke(page, [[0.62, 0.08], [0.95, 0.62]]);
   await clickText(page, 'контур', '.draw .segmented button');
-  await page.$eval('.draw [aria-label="Прямоугольник"]', (b) => b.click());
+  await phoneSheet(page, '.draw-tools [aria-label="Прямоугольник"]');
+  await page.$eval('.draw-tools [aria-label="Прямоугольник"]', (b) => b.click());
   await color(0);
   await tool(page, 'pencil');
   await mouseStroke(page, [[0.05, 0.3], [0.2, 0.12], [0.35, 0.3], [0.5, 0.12]]);

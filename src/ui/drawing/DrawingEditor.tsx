@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
-import { Button, Note, RangeBar, Segmented } from '../primitives/controls';
+import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPicker, ColorPopover } from './ColorPicker';
@@ -19,6 +19,8 @@ import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, ty
 import { discardAsked } from './leaveGuard';
 import { TransformFrame } from './TransformFrame';
 import { TransformBar } from './TransformBar';
+import { lassoPath, rectPath, SelectionAnts } from './SelectionAnts';
+import { SELECT_KINDS, SELECT_MODES, WAND_MAX, type SelectKind, type SelectMode } from './selection';
 import { decodeGifAsync, isGif } from '../../game/rendering/gif';
 import { backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting, type DrawBackground } from './settings';
 import { Dropdown } from '../primitives/Dropdown';
@@ -60,7 +62,13 @@ const TOOL_ICONS: Record<ToolId, IconName> = {
   shape: 'shapes',
   fill: 'bucket',
   picker: 'pipette',
+  select: 'selRect',
 };
+/** The selection tool's button shows the way it selects now. */
+const SELECT_ICONS: Record<SelectKind, IconName> = { rect: 'selRect', lasso: 'lasso', wand: 'wand' };
+
+/** The last piece copied (Ctrl+C / Ctrl+X) and where it was cut from: pasted back in place, also when the system clipboard refused it. */
+let copied: { canvas: HTMLCanvasElement; x: number; y: number } | null = null;
 
 const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
 /** A phone-sized screen: the whole-screen editor is laid out as in ibisPaint (bars, sliders, sheets). */
@@ -198,6 +206,12 @@ export const DrawingEditor = forwardRef<
   /** What waits while a transform is under way. */
   const lock = tfOn ? ({ inert: '' } as Record<string, string>) : {};
   const stageBox = useRef<HTMLDivElement | null>(null);
+  /** How a new selection joins the old one («Новое | Добавить | Вычесть»; Shift and Alt for one go). */
+  const [selMode, setSelMode] = useState<SelectMode>('new');
+  /** A rectangle or a lasso being dragged out, and its outline on screen. */
+  const selDrag = useRef<{ kind: 'rect' | 'lasso'; mode: SelectMode; pts: StrokePoint[] } | null>(null);
+  const [selDraft, setSelDraft] = useState<string | null>(null);
+  const iconOf = (id: ToolId): IconName => (id === 'select' ? SELECT_ICONS[settings.selectKind] : TOOL_ICONS[id]);
 
   // The canvas on screen changes between the form and the whole screen; the drawing follows it.
   const resize = useRef<ResizeObserver | null>(null);
@@ -294,7 +308,7 @@ export const DrawingEditor = forwardRef<
 
   /** A picture (a file, a drop, a paste) comes in on a new layer with the transform frame round it; a GIF as its frames. */
   const addPicture = useCallback(
-    (file: Blob) => {
+    (file: Blob, pasted = false) => {
       setPictureBad(false);
       void (async () => {
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -312,7 +326,10 @@ export const DrawingEditor = forwardRef<
             return;
           }
         }
-        doc.importPicture([await createImageBitmap(file)]);
+        const bmp = await createImageBitmap(file);
+        // Our own piece coming back from the clipboard lands where it was cut from.
+        const own = pasted && copied && copied.canvas.width === bmp.width && copied.canvas.height === bmp.height ? { x: copied.x, y: copied.y } : undefined;
+        doc.importPicture([bmp], own);
       })().catch(() => setPictureBad(true));
     },
     [doc, props.frames],
@@ -375,6 +392,21 @@ export const DrawingEditor = forwardRef<
 
   const addPictureRef = useRef(addPicture);
   addPictureRef.current = addPicture;
+  const docRef = useRef(doc);
+
+  /** Ctrl+C / Ctrl+X: what is selected on the layer goes to the clipboard (and, cut, off the layer). */
+  const copyOut = (cut: boolean) => {
+    const piece = doc.copySelection();
+    if (!piece) return;
+    copied = piece;
+    try {
+      const blob = new Promise<Blob>((resolve, reject) => piece.canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no png'))), 'image/png'));
+      void navigator.clipboard?.write?.([new ClipboardItem({ 'image/png': blob })]).catch(() => undefined);
+    } catch {
+      // No image clipboard here: Ctrl+V pastes our own copy.
+    }
+    if (cut) doc.clear();
+  };
 
   const chooseTool = (next: ToolId) => {
     // The phone's row of tools goes once one is picked.
@@ -411,6 +443,24 @@ export const DrawingEditor = forwardRef<
         setZoom(NO_VIEW);
         return true;
       }
+      if (e.repeat && (code === 'KeyD' || code === 'KeyA' || code === 'KeyI' || code === 'KeyC' || code === 'KeyX')) return true;
+      if (code === 'KeyD') {
+        doc.deselect();
+        return true;
+      }
+      if (code === 'KeyA') {
+        doc.selectAll();
+        return true;
+      }
+      if (code === 'KeyI' && e.shiftKey) {
+        doc.invertSelection();
+        return true;
+      }
+      if ((code === 'KeyC' || code === 'KeyX') && doc.hasSelection) {
+        copyOut(code === 'KeyX');
+        return true;
+      }
+      // Ctrl+V goes on to the browser: the paste comes back as a 'paste' event (see below).
       return false;
     }
     if (code === 'AltLeft' || code === 'AltRight') {
@@ -448,8 +498,9 @@ export const DrawingEditor = forwardRef<
     }
     const toolFor = TOOL_KEYS[code];
     if (toolFor && !e.shiftKey) {
-      // U again switches the shape between a rectangle and an oval.
+      // U again switches the shape between a rectangle and an oval; W again goes round the ways to select.
       if (toolFor === 'shape' && s.tool === 'shape') setDrawSettings({ shape: s.shape === 'rect' ? 'ellipse' : 'rect' });
+      else if (toolFor === 'select' && s.tool === 'select') setDrawSettings({ selectKind: SELECT_KINDS[(SELECT_KINDS.indexOf(s.selectKind) + 1) % SELECT_KINDS.length]! });
       else chooseTool(toolFor);
       return true;
     }
@@ -499,10 +550,18 @@ export const DrawingEditor = forwardRef<
       if (!hasKeys(claim.id) || typingIn(e.target)) return;
       const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
       const file = item?.getAsFile();
-      if (!file) return;
+      if (!file) {
+        // The system clipboard didn't take our piece: it comes from our own copy, as a new layer in place.
+        const text = e.clipboardData?.getData('text/plain');
+        if (!copied || text) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        docRef.current.importPicture([copied.canvas], { x: copied.x, y: copied.y });
+        return;
+      }
       e.preventDefault();
       e.stopImmediatePropagation();
-      addPictureRef.current(file);
+      addPictureRef.current(file, true);
     };
     window.addEventListener('paste', paste, true);
     window.addEventListener('keydown', down, true);
@@ -551,7 +610,7 @@ export const DrawingEditor = forwardRef<
     pressure.reset();
     const pt = toCanvas(e);
     const s = drawSettings.get();
-    if (s.tool === 'picker' || heldRef.current.alt) {
+    if (s.tool === 'picker' || (heldRef.current.alt && s.tool !== 'select')) {
       const c = doc.colorAt(pt);
       if (c) pickColor(c, true);
       if (s.tool === 'picker') setDrawSettings({ tool: lastPainter.current });
@@ -559,6 +618,24 @@ export const DrawingEditor = forwardRef<
     }
     if (s.tool === 'fill') {
       doc.fillAt(pt, s.color, s.tools.fill.opacity, s.fillPixels);
+      return;
+    }
+    if (s.tool === 'select') {
+      // Shift adds to the selection, Alt takes from it, for this one go.
+      const mode: SelectMode = e.shiftKey ? 'add' : e.altKey || heldRef.current.alt ? 'sub' : selMode;
+      if (s.selectKind === 'wand') {
+        doc.selectWand(pt, s.wandTolerance, s.wandContiguous, mode);
+        return;
+      }
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Followed without capture.
+      }
+      pointer.current = e.pointerId;
+      strokeAt.current = performance.now();
+      selDrag.current = { kind: s.selectKind, mode, pts: [pt] };
+      setSelDraft(null);
       return;
     }
     const use = penErases(e) ? 'eraser' : s.tool;
@@ -571,6 +648,26 @@ export const DrawingEditor = forwardRef<
     pointer.current = e.pointerId;
     strokeAt.current = performance.now();
     doc.begin(pt, styleFor(use));
+  };
+
+  /** A rectangle or lasso let go: it joins the selection; a mere click (no drag) clears a fresh one. */
+  const finishSel = (end: StrokePoint | null) => {
+    const d = selDrag.current;
+    selDrag.current = null;
+    setSelDraft(null);
+    if (!d || !end) return;
+    if (d.kind === 'rect') d.pts = [d.pts[0]!, end];
+    else d.pts.push(end);
+    const r = view.current!.getBoundingClientRect();
+    const xs = d.pts.map((p) => p.x);
+    const ys = d.pts.map((p) => p.y);
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * (r.width / doc.width);
+    if (span < 3) {
+      if (d.mode === 'new') doc.deselect();
+      return;
+    }
+    if (d.kind === 'rect') doc.selectRect(d.pts[0]!, d.pts[1]!, d.mode);
+    else doc.selectLasso(d.pts, d.mode);
   };
 
   // The wheel zooms around the pointer over the whole screen (a listener of its own: React's can't stop the page).
@@ -624,6 +721,8 @@ export const DrawingEditor = forwardRef<
         if (performance.now() - strokeAt.current < PINCH_GRACE_MS) doc.cancel();
         else doc.end(null);
         pointer.current = null;
+        selDrag.current = null;
+        setSelDraft(null);
       }
       pan.current = null;
       pinch.current = { ...fingers(), from: zoomRef.current };
@@ -659,7 +758,7 @@ export const DrawingEditor = forwardRef<
 
   const sizeShown = toolHasSize(tool) ? settings.tools[tool].size * scale : 0;
   const z = expanded ? zoom.zoom : 1;
-  const effective = held.alt ? 'picker' : tool;
+  const effective = held.alt && tool !== 'select' ? 'picker' : tool;
 
   const canvas = (
     <div
@@ -689,21 +788,32 @@ export const DrawingEditor = forwardRef<
           if (e.pointerId !== pointer.current) return;
           // Every point the device reported since the last frame, not just the latest.
           const events = e.nativeEvent.getCoalescedEvents?.() ?? [];
-          doc.move((events.length ? events : [e.nativeEvent]).map(toCanvas), e.shiftKey);
+          const pts = (events.length ? events : [e.nativeEvent]).map(toCanvas);
+          const d = selDrag.current;
+          if (d) {
+            if (d.kind === 'rect') d.pts = [d.pts[0]!, pts[pts.length - 1]!];
+            else d.pts.push(...pts);
+            setSelDraft(d.kind === 'rect' ? rectPath(d.pts[0]!, d.pts[1]!) : lassoPath(d.pts));
+            return;
+          }
+          doc.move(pts, e.shiftKey);
         }}
         onPointerLeave={() => setRing(null)}
         onPointerUp={(e) => {
           if (e.pointerId !== pointer.current) return;
           pointer.current = null;
+          if (selDrag.current) return finishSel(toCanvas(e));
           if (e.pointerType === 'pen') penEnd.current = { x: e.clientX, y: e.clientY, at: e.timeStamp };
           doc.end(toCanvas(e), e.shiftKey);
         }}
         onPointerCancel={(e) => {
           if (e.pointerId !== pointer.current) return;
           pointer.current = null;
+          if (selDrag.current) return finishSel(null);
           doc.end(null);
         }}
       />
+      {!tfOn && <SelectionAnts path={state.selection?.path ?? null} draft={selDraft} width={doc.width} height={doc.height} />}
       {state.transform && <TransformFrame place={state.transform.place} width={doc.width} height={doc.height} keep={tfKeep} onChange={(pl) => doc.setPlacement(pl)} />}
       {ring && sizeShown > 0 && !held.space && !tfOn && effective !== 'picker' && (
         <span className="draw-ring" data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
@@ -756,7 +866,7 @@ export const DrawingEditor = forwardRef<
         const label = `${t(`drawTool_${id}`)} (${toolKeyLabel(id)})`;
         return (
           <button key={id} type="button" className="draw-tool" data-tool={id} aria-pressed={tool === id} title={label} aria-label={t(`drawTool_${id}`)} onClick={() => chooseTool(id)}>
-            <Icon name={TOOL_ICONS[id]} />
+            <Icon name={iconOf(id)} />
           </button>
         );
       })}
@@ -857,8 +967,48 @@ export const DrawingEditor = forwardRef<
       <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
     </div>
   );
+  // The selection: how it is made (in the selection tool's options), and what to do with it (while something is selected, whatever the tool).
+  const selectChoice = tool === 'select' && (
+    <div className="draw-bar draw-select-bar">
+      <div className="draw-tools" role="group" aria-label={t('drawTool_select')}>
+        {SELECT_KINDS.map((k) => (
+          <button key={k} type="button" className="draw-tool" data-kind={k} aria-pressed={settings.selectKind === k} title={t(`drawSelect_${k}`)} aria-label={t(`drawSelect_${k}`)} onClick={() => setDrawSettings({ selectKind: k })}>
+            <Icon name={SELECT_ICONS[k]} />
+          </button>
+        ))}
+      </div>
+      <span className="draw-sel-mode" title={t('drawSelModeHint')}>
+        <Segmented<SelectMode> value={selMode} options={SELECT_MODES.map((m) => ({ value: m, label: t(`drawSelMode_${m}`) }))} onChange={setSelMode} />
+      </span>
+      {settings.selectKind === 'wand' && (
+        <>
+          <label className="draw-slider draw-wand-tol">
+            <span className="tiny muted">{t('drawWandTolerance')}</span>
+            <RangeBar label={t('drawWandTolerance')} min={0} max={WAND_MAX} value={settings.wandTolerance} onChange={(wandTolerance) => setDrawSettings({ wandTolerance })} />
+            <span className="tiny draw-value">{settings.wandTolerance}</span>
+          </label>
+          <Toggle label={t('drawWandContiguous')} checked={settings.wandContiguous} onChange={(wandContiguous) => setDrawSettings({ wandContiguous })} />
+        </>
+      )}
+    </div>
+  );
+  const selActions = state.selection && !tfOn && (
+    <div className="draw-bar draw-sel-actions" role="group" aria-label={t('drawTool_select')}>
+      <Button size="sm" variant="ghost" onClick={() => doc.deselect()} title={t('drawSelNoneHint', { mod: MOD_KEY })}>
+        {t('drawSelNone')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => doc.invertSelection()} title={t('drawSelInvertHint', { mod: MOD_KEY })}>
+        {t('drawSelInvert')}
+      </Button>
+      <Button size="sm" variant="ghost" disabled={state.layerEmpty} onClick={() => doc.clear()} title={t('drawSelEraseHint')}>
+        <Icon name="trash" /> {t('drawSelErase')}
+      </Button>
+    </div>
+  );
   const options = (
     <>
+      {selectChoice}
+      {selActions}
       {(toolHasSize(tool) || toolHasOpacity(tool) || tool === 'shape') && (
         <div className="draw-bar draw-options">
           {toolHasSize(tool) && (
@@ -926,7 +1076,7 @@ export const DrawingEditor = forwardRef<
             <div className="draw draw-full-top draw-optbar">
               {props.fullscreenExtra}
               <span className="draw-optbar-tool" title={tfOn ? t('drawTfTitle') : t1}>
-                <Icon name={tfOn ? 'transform' : TOOL_ICONS[tool]} />
+                <Icon name={tfOn ? 'transform' : iconOf(tool)} />
                 <span className="small">{tfOn ? t('drawTfTitle') : t1.split(' - ')[0]}</span>
               </span>
               <div className="draw-optbar-scroll">{tfBar ?? options}</div>
@@ -1062,7 +1212,10 @@ export const DrawingEditor = forwardRef<
                 </div>
               )}
               {!tfOn && sheet !== 'tools' && framesBar}
-              {!slidersAway && !tfOn && (
+              {/* The selection's own row (how to select), and its actions on a row of their own while something is selected. */}
+              {!tfOn && sheet !== 'tools' && selectChoice && <div className="draw-phone-selrow sk-scroll">{selectChoice}</div>}
+              {!tfOn && sheet !== 'tools' && selActions && <div className="draw-phone-selrow sk-scroll">{selActions}</div>}
+              {!slidersAway && !tfOn && (toolHasSize(tool) || toolHasOpacity(tool)) && (
                 <div className="draw-phone-sliders">
                   {toolHasSize(tool) && (
                     <div className="draw-phone-slider draw-slider">
@@ -1092,7 +1245,7 @@ export const DrawingEditor = forwardRef<
               )}
               <nav className="draw-phone-bar" aria-label={t('drawToolsTitle')} {...lock}>
                 <button type="button" className="draw-bar-btn" data-sheet="tools" aria-pressed={sheet === 'tools'} onClick={() => open('tools')} aria-label={t('drawToolsTitle')} title={t(`drawTool_${tool}`)}>
-                  <Icon name={TOOL_ICONS[tool]} />
+                  <Icon name={iconOf(tool)} />
                 </button>
                 <button type="button" className="draw-bar-btn draw-bar-size" onClick={() => open('tools')} aria-label={t('brushSize')}>
                   {toolHasSize(tool) ? size : '-'}

@@ -1,5 +1,5 @@
 /** The editor's tools, in the order the bar shows them. */
-export const TOOLS = ['pencil', 'pixel', 'marker', 'soft', 'eraser', 'line', 'shape', 'fill', 'picker'] as const;
+export const TOOLS = ['pencil', 'pixel', 'marker', 'soft', 'eraser', 'line', 'shape', 'fill', 'picker', 'select'] as const;
 export type ToolId = (typeof TOOLS)[number];
 
 /** Tools that leave paint along the pointer's way. */
@@ -15,12 +15,12 @@ export const SIZE_MIN = 1;
 export const SIZE_MAX = 40;
 export const OPACITY_MIN = 0.05;
 
-/** What a tool can be set to: some have no size (fill, picker), the picker has no opacity. */
+/** What a tool can be set to: some have no size (fill, picker, selection), the picker and the selection have no opacity. */
 export function toolHasSize(tool: ToolId): boolean {
-  return tool !== 'fill' && tool !== 'picker';
+  return tool !== 'fill' && tool !== 'picker' && tool !== 'select';
 }
 export function toolHasOpacity(tool: ToolId): boolean {
-  return tool !== 'picker';
+  return tool !== 'picker' && tool !== 'select';
 }
 /** Smoothing matters only to a line drawn by hand. */
 export function toolSmooths(tool: ToolId): boolean {
@@ -38,6 +38,7 @@ export const TOOL_DEFAULTS: Record<ToolId, { size: number; opacity: number }> = 
   shape: { size: 3, opacity: 1 },
   fill: { size: 1, opacity: 1 },
   picker: { size: 1, opacity: 1 },
+  select: { size: 1, opacity: 1 },
 };
 
 /**
