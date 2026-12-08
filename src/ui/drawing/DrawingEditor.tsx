@@ -5,11 +5,11 @@ import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon, type IconName } from '../icons';
 import { DropZone } from '../dnd';
-import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
+import { Button, Note, RangeBar, Segmented } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { ColorPicker, ColorPopover } from './ColorPicker';
-import { DrawingDoc, type DrawingCarry, type StrokeStyle } from './DrawingDoc';
+import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
 import { LayersPanel } from './LayersPanel';
 import { FramesBar } from './FramesBar';
 import { FPS_RANGE, upscaled } from './exportFrames';
@@ -17,7 +17,9 @@ import { CanvasSize, type CanvasRules } from './CanvasSize';
 import { usePresence } from '../motion/usePresence';
 import { claimKeys, digitOpacity, hasKeys, stepSize, TOOL_KEYS, toolKeyLabel, typingIn } from './keys';
 import { discardAsked } from './leaveGuard';
-import { PictureFrame } from './PictureFrame';
+import { TransformFrame } from './TransformFrame';
+import { TransformBar } from './TransformBar';
+import { decodeGifAsync, isGif } from '../../game/rendering/gif';
 import { backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting, type DrawBackground } from './settings';
 import { Dropdown } from '../primitives/Dropdown';
 import type { MessageKey } from '../../i18n/ru';
@@ -91,8 +93,6 @@ export interface DrawingEditorHandle {
   isEmpty(): boolean;
   /** Something was done since it opened (the picture it started with doesn't count). */
   edited(): boolean;
-  /** The drawing as it is, to go on in an editor of another size (`from`). */
-  carry(): DrawingCarry;
   /** How many frames the drawing has (1 without animation). */
   frameCount(): number;
   /** Every frame as it shows, first to last. */
@@ -119,8 +119,6 @@ export const DrawingEditor = forwardRef<
     image?: File | null;
     /** The picture it starts with under the drawing (where the history starts; the frame doesn't come up). */
     base?: Blob | null;
-    /** A drawing from an editor of another size, stretched or cut to this one. */
-    from?: { carry: DrawingCarry; how: 'stretch' | 'crop' };
     /** How many canvas pixels make one shown pixel (DRAWING_SCALE unless the PNG must be exactly the shown size). */
     scale?: number;
     className?: string;
@@ -146,7 +144,6 @@ export const DrawingEditor = forwardRef<
   const [doc] = useState(() => {
     const scale = props.scale ?? DRAWING_SCALE;
     const d = new DrawingDoc(W * scale, H * scale, scale, (n) => t('drawLayerName', { n }));
-    if (props.from) d.adopt(props.from.carry, props.from.how);
     return d;
   });
   const state = useStore(doc.state);
@@ -173,7 +170,12 @@ export const DrawingEditor = forwardRef<
   const pan = useRef<{ id: number; x: number; y: number; from: View } | null>(null);
   /** Fingers on the whole-screen stage, a pinch under way, and whether fingers are still down after one. */
   const touches = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ dist: number; mx: number; my: number; from: View } | null>(null);
+  const pinch = useRef<{
+    dist: number;
+    mx: number;
+    my: number;
+    from: View;
+  } | null>(null);
   const afterGesture = useRef(false);
   const strokeAt = useRef(0);
   /** The pen's pressure over the stroke under way (a lift reads 0, which isn't a light touch). */
@@ -188,8 +190,13 @@ export const DrawingEditor = forwardRef<
   if (sheet) lastSheet.current = sheet;
   const [slidersAway, setSlidersAway] = useState(false);
   /** Moving the picture under the drawing instead of drawing. */
-  const [pictureMode, setPictureMode] = useState(false);
   const [pictureBad, setPictureBad] = useState(false);
+  /** A transform under way (T, or a picture brought in): the panels wait, the frame is on the canvas. */
+  const tfOn = !!state.transform;
+  /** The corners keep the picture's shape (Shift: the other way round). */
+  const [tfKeep, setTfKeep] = useState(true);
+  /** What waits while a transform is under way. */
+  const lock = tfOn ? ({ inert: '' } as Record<string, string>) : {};
   const stageBox = useRef<HTMLDivElement | null>(null);
 
   // The canvas on screen changes between the form and the whole screen; the drawing follows it.
@@ -277,7 +284,6 @@ export const DrawingEditor = forwardRef<
       reset: () => doc.reset(),
       isEmpty: () => doc.isEmpty(),
       edited: () => doc.state.get().canUndo || doc.state.get().canRedo,
-      carry: () => doc.carry(),
       frameCount: () => doc.frameCount,
       frameCanvases: () => doc.frameCanvases().map((c) => out.current.enlarge(c)),
       fps: () => fpsRef.current,
@@ -286,36 +292,45 @@ export const DrawingEditor = forwardRef<
     [doc],
   );
 
-  /** A picture (a file, a drop, a paste) goes under the drawing, and the frame comes up to place it. */
+  /** A picture (a file, a drop, a paste) comes in on a new layer with the transform frame round it; a GIF as its frames. */
   const addPicture = useCallback(
     (file: Blob) => {
       setPictureBad(false);
-      void createImageBitmap(file)
-        .then((bmp) => {
-          doc.putPicture(bmp);
-          setPictureMode(true);
-        })
-        .catch(() => setPictureBad(true));
+      void (async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (isGif(bytes)) {
+          const gif = await decodeGifAsync(bytes);
+          if (gif && gif.frames.length > 1) {
+            const frames = gif.frames.map((px) => {
+              const c = document.createElement('canvas');
+              c.width = gif.width;
+              c.height = gif.height;
+              c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), gif.width, gif.height), 0, 0);
+              return c;
+            });
+            doc.importPicture(props.frames ? frames : frames.slice(0, 1));
+            return;
+          }
+        }
+        doc.importPicture([await createImageBitmap(file)]);
+      })().catch(() => setPictureBad(true));
     },
-    [doc],
+    [doc, props.frames],
   );
   useEffect(() => {
     if (props.image) addPicture(props.image);
   }, [props.image, addPicture]);
+  const baseName = useRef(t('drawBaseLayer'));
   useEffect(() => {
     if (!props.base) return;
     let alive = true;
     void createImageBitmap(props.base)
-      .then((bmp) => alive && doc.putBase(bmp))
+      .then((bmp) => alive && doc.putBase(bmp, baseName.current))
       .catch(() => alive && setPictureBad(true));
     return () => {
       alive = false;
     };
   }, [props.base, doc]);
-  // The frame goes when the picture does (undone, taken away).
-  useEffect(() => {
-    if (!state.picture) setPictureMode(false);
-  }, [state.picture]);
 
   // The on-screen keyboard: the whole-screen editor keeps to what is visible above it.
   useEffect(() => {
@@ -344,25 +359,26 @@ export const DrawingEditor = forwardRef<
 
   // Esc closes the colour menu, then leaves the whole screen — before the dialog under it hears it.
   useEffect(() => {
-    if (!expanded && !pickerAt && !pictureMode && !sheet) return;
+    if (!expanded && !pickerAt && !tfOn && !sheet) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || typingIn(e.target) || discardAsked()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (pickerAt) setPickerAt(null);
-      else if (pictureMode) setPictureMode(false);
+      else if (doc.transforming) doc.cancelTransform();
       else if (sheet) setSheet(null);
       else setExpanded(false);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [expanded, pickerAt, pictureMode, sheet]);
+  }, [expanded, pickerAt, tfOn, sheet, doc]);
 
   const addPictureRef = useRef(addPicture);
   addPictureRef.current = addPicture;
 
   const chooseTool = (next: ToolId) => {
-    setPictureMode(false);
+    // The phone's row of tools goes once one is picked.
+    if (sheet === 'tools') setSheet(null);
     if (next !== 'picker') lastPainter.current = next;
     setDrawSettings({ tool: next });
   };
@@ -379,6 +395,13 @@ export const DrawingEditor = forwardRef<
   onKeyRef.current = (e) => {
     const mod = e.ctrlKey || e.metaKey;
     const code = e.code;
+    // A transform under way has the keys: Enter lands it, Ctrl+Z (or Esc) calls it off.
+    if (doc.transforming) {
+      if (e.repeat) return true;
+      if (code === 'Enter' || code === 'NumpadEnter') doc.applyTransform();
+      else if (mod && code === 'KeyZ') doc.cancelTransform();
+      return true;
+    }
     if (mod && !e.altKey) {
       if (code === 'KeyZ' || code === 'KeyY') {
         if (!e.repeat) void (code === 'KeyY' || e.shiftKey ? doc.redo() : doc.undo());
@@ -411,6 +434,11 @@ export const DrawingEditor = forwardRef<
     }
     if (props.frames && expanded && code === 'KeyO') {
       doc.setOnion(!doc.state.get().onion);
+      return true;
+    }
+    if (code === 'KeyT' && !e.shiftKey) {
+      setPlaying(false);
+      doc.beginTransform();
       return true;
     }
     if (code === 'KeyN' && e.shiftKey) {
@@ -515,7 +543,7 @@ export const DrawingEditor = forwardRef<
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (playing) setPlaying(false);
     // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
-    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || pictureMode) return;
+    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || doc.transforming) return;
     if (e.pointerType === 'pen') penSeen = true;
     if (e.pointerType === 'touch' && (penSeen || afterGesture.current || pinch.current)) return;
     // The tip bouncing off the screen right after a stroke would leave a stray dot.
@@ -646,7 +674,7 @@ export const DrawingEditor = forwardRef<
         ref={attachView}
         data-small={reduced() || undefined}
         className={`drawing-pad draw-canvas ${props.className ?? ''}`}
-        data-tool={pictureMode ? 'picture' : effective}
+        data-tool={tfOn ? 'transform' : effective}
         data-bg={settings.background}
         data-zoomed={z > 1 || undefined}
         style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
@@ -676,10 +704,8 @@ export const DrawingEditor = forwardRef<
           doc.end(null);
         }}
       />
-      {pictureMode && state.picture && (
-        <PictureFrame picture={state.picture} width={doc.width} height={doc.height} onBegin={() => doc.beginPictureMove()} onChange={(r) => doc.movePicture(r)} />
-      )}
-      {ring && sizeShown > 0 && !held.space && !pictureMode && effective !== 'picker' && (
+      {state.transform && <TransformFrame place={state.transform.place} width={doc.width} height={doc.height} keep={tfKeep} onChange={(pl) => doc.setPlacement(pl)} />}
+      {ring && sizeShown > 0 && !held.space && !tfOn && effective !== 'picker' && (
         <span className="draw-ring" data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
       )}
       {!expanded && (
@@ -690,7 +716,6 @@ export const DrawingEditor = forwardRef<
     </div>
   );
 
-  const picture = state.picture;
   const backgroundPick = (
     <Dropdown<DrawBackground>
       className="draw-bg-pick dd-sketch"
@@ -700,7 +725,7 @@ export const DrawingEditor = forwardRef<
       onChange={(background) => setDrawSettings({ background })}
     />
   );
-  // «Фон»: what lies under the drawing; a picture put under it (dropped or pasted) is set here too.
+  // «Фон и Холст»: what lies under the drawing and its size.
   const picturePanel = (
     <div className="draw-picture stack-sm">
       <div className="draw-bg-row">
@@ -708,33 +733,6 @@ export const DrawingEditor = forwardRef<
         {backgroundPick}
       </div>
       <CanvasSize doc={doc} state={state} rules={rules} />
-      <div className="draw-bar">
-        {picture && (
-          <>
-            <Button size="sm" variant={pictureMode ? 'accent' : 'default'} aria-pressed={pictureMode} onClick={() => setPictureMode(!pictureMode)}>
-              {pictureMode ? t('drawPictureDone') : t('drawPictureMove')}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => doc.placePicture('fit')}>
-              {t('drawPictureFit')}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => doc.placePicture('cover')}>
-              {t('drawPictureCover')}
-            </Button>
-            <button type="button" className="link-btn small btn-quiet-danger" onClick={() => doc.removePicture()}>
-              {t('drawPictureRemove')}
-            </button>
-          </>
-        )}
-      </div>
-      {picture && (
-        <label className="draw-slider">
-          <span className="tiny muted">{t('drawPictureOpacity')}</span>
-          <RangeBar label={t('drawPictureOpacity')} min={0} max={100} value={Math.round(picture.opacity * 100)} onChange={(v) => doc.setPictureOpacity(v / 100)} />
-          <span className="tiny draw-value">{Math.round(picture.opacity * 100)}%</span>
-        </label>
-      )}
-      {picture && <Toggle label={t('drawPicturePixelArt')} checked={!picture.smooth} onChange={(v) => doc.setPictureSmooth(!v)} />}
-      {pictureMode && <span className="tiny muted">{t(touch ? 'drawPictureHintTouch' : 'drawPictureHint')}</span>}
       {pictureBad && <Note tone="error">{t('imageUnreadable')}</Note>}
     </div>
   );
@@ -767,7 +765,12 @@ export const DrawingEditor = forwardRef<
 
   const manyLayers = state.layers.length > 1;
   const manyFrames = state.frames.length > 1;
-  const framesBar = props.frames && <FramesBar doc={doc} state={state} fps={fps} onFps={setFps} playing={playing} onPlay={setPlaying} />;
+  const framesBar = props.frames && (
+    <div className="draw-frames-wrap" {...lock}>
+      <FramesBar doc={doc} state={state} fps={fps} onFps={setFps} playing={playing} onPlay={setPlaying} />
+    </div>
+  );
+  const tfBar = state.transform && <TransformBar doc={doc} place={state.transform.place} smooth={state.transform.smooth} keep={tfKeep} onKeep={setTfKeep} />;
   const activeLayer = state.layers.find((l) => l.id === state.activeLayer) ?? state.layers[0]!;
   const history = (
     <div className="draw-history">
@@ -812,6 +815,48 @@ export const DrawingEditor = forwardRef<
   );
 
   const opacity = settings.tools[tool].opacity;
+  // The tool's own choices (in the options, and in the phone's row of tools).
+  const shapeChoice = tool === 'shape' && (
+    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <div className="draw-tools" role="group">
+        {(['rect', 'ellipse'] as ShapeKind[]).map((k) => (
+          <button key={k} type="button" className="draw-tool" aria-pressed={settings.shape === k} title={t(`drawShape_${k}`)} aria-label={t(`drawShape_${k}`)} onClick={() => setDrawSettings({ shape: k })}>
+            <Icon name={k} />
+          </button>
+        ))}
+      </div>
+      <Segmented<ShapeFill>
+        value={settings.shapeFill}
+        options={(['outline', 'filled'] as ShapeFill[]).map((f) => ({ value: f, label: t(`drawShape_${f}`) }))}
+        onChange={(shapeFill) => setDrawSettings({ shapeFill })}
+      />
+    </div>
+  );
+  const edgesChoice = (tool === 'eraser' || tool === 'fill') && (
+    <div className="draw-bar">
+      <span className="tiny muted field-label">
+        {t('drawEdges')}
+        <InfoTip id="drawEdges" title={t('drawEdges')} />
+      </span>
+      <Segmented<'smooth' | 'pixels'>
+        value={(tool === 'eraser' ? settings.eraserPixels : settings.fillPixels) ? 'pixels' : 'smooth'}
+        options={[
+          { value: 'smooth', label: t('drawEdges_smooth') },
+          { value: 'pixels', label: t('drawEdges_pixels') },
+        ]}
+        onChange={(v) => setDrawSettings(tool === 'eraser' ? { eraserPixels: v === 'pixels' } : { fillPixels: v === 'pixels' })}
+      />
+    </div>
+  );
+  const smoothChoice = toolSmooths(tool) && tool !== 'pixel' && !(tool === 'eraser' && settings.eraserPixels) && (
+    <div className="draw-bar">
+      <span className="tiny muted field-label">
+        {t('drawSmoothing')}
+        <InfoTip id="drawSmoothing" title={t('drawSmoothing')} />
+      </span>
+      <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
+    </div>
+  );
   const options = (
     <>
       {(toolHasSize(tool) || toolHasOpacity(tool) || tool === 'shape') && (
@@ -849,49 +894,11 @@ export const DrawingEditor = forwardRef<
               <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
             </label>
           )}
-          {tool === 'shape' && (
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <div className="draw-tools" role="group">
-                {(['rect', 'ellipse'] as ShapeKind[]).map((k) => (
-                  <button key={k} type="button" className="draw-tool" aria-pressed={settings.shape === k} title={t(`drawShape_${k}`)} aria-label={t(`drawShape_${k}`)} onClick={() => setDrawSettings({ shape: k })}>
-                    <Icon name={k} />
-                  </button>
-                ))}
-              </div>
-              <Segmented<ShapeFill>
-                value={settings.shapeFill}
-                options={(['outline', 'filled'] as ShapeFill[]).map((f) => ({ value: f, label: t(`drawShape_${f}`) }))}
-                onChange={(shapeFill) => setDrawSettings({ shapeFill })}
-              />
-            </div>
-          )}
+          {shapeChoice}
         </div>
       )}
-      {(tool === 'eraser' || tool === 'fill') && (
-        <div className="draw-bar">
-          <span className="tiny muted field-label">
-            {t('drawEdges')}
-            <InfoTip id="drawEdges" title={t('drawEdges')} />
-          </span>
-          <Segmented<'smooth' | 'pixels'>
-            value={(tool === 'eraser' ? settings.eraserPixels : settings.fillPixels) ? 'pixels' : 'smooth'}
-            options={[
-              { value: 'smooth', label: t('drawEdges_smooth') },
-              { value: 'pixels', label: t('drawEdges_pixels') },
-            ]}
-            onChange={(v) => setDrawSettings(tool === 'eraser' ? { eraserPixels: v === 'pixels' } : { fillPixels: v === 'pixels' })}
-          />
-        </div>
-      )}
-      {toolSmooths(tool) && tool !== 'pixel' && !(tool === 'eraser' && settings.eraserPixels) && (
-        <div className="draw-bar">
-          <span className="tiny muted field-label">
-            {t('drawSmoothing')}
-            <InfoTip id="drawSmoothing" title={t('drawSmoothing')} />
-          </span>
-          <Segmented value={settings.smoothing} options={SMOOTHINGS.map((s) => ({ value: s, label: t(`drawSmoothing_${s}`) }))} onChange={(smoothing) => setDrawSettings({ smoothing })} />
-        </div>
-      )}
+      {edgesChoice}
+      {smoothChoice}
     </>
   );
 
@@ -918,11 +925,11 @@ export const DrawingEditor = forwardRef<
             {/* One row: the tool and its options, then undo, zoom and «Свернуть». */}
             <div className="draw draw-full-top draw-optbar">
               {props.fullscreenExtra}
-              <span className="draw-optbar-tool" title={t1}>
-                <Icon name={TOOL_ICONS[tool]} />
-                <span className="small">{t1.split(' - ')[0]}</span>
+              <span className="draw-optbar-tool" title={tfOn ? t('drawTfTitle') : t1}>
+                <Icon name={tfOn ? 'transform' : TOOL_ICONS[tool]} />
+                <span className="small">{tfOn ? t('drawTfTitle') : t1.split(' - ')[0]}</span>
               </span>
-              <div className="draw-optbar-scroll">{options}</div>
+              <div className="draw-optbar-scroll">{tfBar ?? options}</div>
               <div className="draw-optbar-end">
                 {history}
                 <span className="draw-sep" aria-hidden />
@@ -935,7 +942,7 @@ export const DrawingEditor = forwardRef<
               </div>
             </div>
             <div className="draw draw-full-main">
-              <aside className="draw-full-tools">
+              <aside className="draw-full-tools" {...lock}>
                 {tools}
               </aside>
               <div className="draw-full-center">
@@ -962,7 +969,7 @@ export const DrawingEditor = forwardRef<
                   <span>{Math.round(z * 100)}%</span>
                 </div>
               </div>
-              <aside className="draw-full-side draw-dock">
+              <aside className="draw-full-side draw-dock" {...lock}>
                 <section className="card draw-dock-panel">
                   <h3 className="draw-dock-head">{t('drawColorTitle')}</h3>
                   <ColorPicker inline color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => undefined} />
@@ -1045,8 +1052,17 @@ export const DrawingEditor = forwardRef<
               </div>
             )}
             <div className="draw draw-phone-low">
-              {framesBar}
-              {!slidersAway && (
+              {tfBar}
+              {sheet === 'tools' && !tfOn && (
+                <div className="draw-phone-toolrow sk-scroll" role="group" aria-label={t('drawToolsTitle')}>
+                  {tools}
+                  {shapeChoice}
+                  {edgesChoice}
+                  {smoothChoice}
+                </div>
+              )}
+              {!tfOn && sheet !== 'tools' && framesBar}
+              {!slidersAway && !tfOn && (
                 <div className="draw-phone-sliders">
                   {toolHasSize(tool) && (
                     <div className="draw-phone-slider draw-slider">
@@ -1074,7 +1090,7 @@ export const DrawingEditor = forwardRef<
                   )}
                 </div>
               )}
-              <nav className="draw-phone-bar" aria-label={t('drawToolsTitle')}>
+              <nav className="draw-phone-bar" aria-label={t('drawToolsTitle')} {...lock}>
                 <button type="button" className="draw-bar-btn" data-sheet="tools" aria-pressed={sheet === 'tools'} onClick={() => open('tools')} aria-label={t('drawToolsTitle')} title={t(`drawTool_${tool}`)}>
                   <Icon name={TOOL_ICONS[tool]} />
                 </button>
@@ -1089,12 +1105,13 @@ export const DrawingEditor = forwardRef<
                   onClick={() => open('color')}
                   aria-label={t('drawColorTitle')}
                 >
-                  <span style={{ background: settings.color }} />
+                  <span style={{ ['--chip-color' as string]: settings.color }} />
                 </button>
                 <button type="button" className="draw-bar-btn" aria-pressed={slidersAway} onClick={() => setSlidersAway(!slidersAway)} aria-label={slidersAway ? t('drawShowPanels') : t('drawHidePanels')}>
                   <Icon name={slidersAway ? 'up' : 'down'} />
                 </button>
                 <button type="button" className="draw-bar-btn draw-bar-layers" data-sheet="layers" aria-pressed={sheet === 'layers'} onClick={() => open('layers')} aria-label={t('drawLayers')}>
+                  <i className="draw-bar-layers-back" aria-hidden />
                   <span>{state.layers.length}</span>
                 </button>
                 <button type="button" className="draw-bar-btn draw-collapse" onClick={() => setExpanded(false)} aria-label={t('drawCollapse')}>
@@ -1102,22 +1119,16 @@ export const DrawingEditor = forwardRef<
                 </button>
               </nav>
             </div>
-            {sheetShown.mounted && (
+            {sheetShown.mounted && shown !== 'tools' && (
               <div className={`card draw draw-sheet ${sheetShown.className}`} role="dialog" aria-label={sheetTitle[shown]} data-sheet={sheet ?? undefined}>
                 <div className="draw-sheet-head">
                   <h3 className="draw-dock-head">{sheetTitle[shown]}</h3>
                   <span className="grow" />
-                  <button type="button" className="draw-step draw-sheet-close" onClick={() => setSheet(null)} aria-label={t('close')}>
+                  <button type="button" className="draw-sheet-close" onClick={() => setSheet(null)} aria-label={t('close')}>
                     <Icon name="close" />
                   </button>
                 </div>
                 <div className="sk-scroll draw-sheet-body">
-                  {shown === 'tools' && (
-                    <>
-                      {tools}
-                      {options}
-                    </>
-                  )}
                   {shown === 'color' && (
                     <>
                       <div className="draw-full-quick">{colors}</div>
@@ -1163,7 +1174,7 @@ export const DrawingEditor = forwardRef<
         {colors}
       </div>
       {recent}
-      {options}
+      {tfBar ?? options}
       {picturePanel}
       {popover}
     </DropZone>

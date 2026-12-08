@@ -232,9 +232,12 @@ await page.waitForSelector('.draw-full-phone');
 await page.$eval('[data-sheet="layers"]:not(.draw-sheet)', (b) => b.click());
 await sleep(400);
 check(!!(await page.$('.draw-sheet .draw-layers')), 'the layers button opens the layers as a sheet');
+// (Reopened, the place's picture is a layer of its own, «Картинка», under a clear one.)
+const barBefore = Number(await page.$eval('.draw-bar-layers', (b) => b.textContent.trim()));
 await page.$eval('.draw-sheet [aria-label="Новый слой (Shift+N)"]', (b) => b.click());
 await sleep(200);
-check((await page.$eval('.draw-bar-layers', (b) => b.textContent.trim())) === '2', 'the bar counts the layers');
+const barCount = await page.$eval('.draw-bar-layers', (b) => b.textContent.trim());
+check(barCount === String(barBefore + 1), `the bar counts the layers (${barBefore} → ${barCount})`);
 await page.screenshot({ path: `${OUT}/05-phone-sheet.png` });
 await page.keyboard.press('Escape');
 await sleep(400);

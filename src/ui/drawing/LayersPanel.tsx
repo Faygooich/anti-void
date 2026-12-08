@@ -174,6 +174,9 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
         <Button variant="ghost" className="btn-icon" disabled={activeIndex === 0} onClick={() => doc.mergeDown(active.id)} title={t('drawLayerMerge')} aria-label={t('drawLayerMerge')}>
           <Icon name="down" />
         </Button>
+        <Button variant="ghost" className="btn-icon" disabled={state.layerEmpty} onClick={() => doc.beginTransform()} title={`${t('drawTfTitle')} (T)`} aria-label={t('drawTfTitle')}>
+          <Icon name="transform" />
+        </Button>
         <span className="tiny muted draw-layers-count">
           {n}/{LAYER_MAX}
         </span>

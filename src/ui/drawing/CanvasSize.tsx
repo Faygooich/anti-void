@@ -35,7 +35,6 @@ export function CanvasSize(props: { doc: DrawingDoc; state: DrawingState; rules:
     // Nothing drawn: nothing to ask about; a picture under it is fitted into the new canvas.
     if (!doc.paintEmpty()) return setAsking(true);
     doc.resize(want.w, want.h, 'crop', { x: 0.5, y: 0.5 });
-    if (state.picture) doc.placePicture('fit');
   };
   return (
     <div className="draw-canvas-size stack-sm">

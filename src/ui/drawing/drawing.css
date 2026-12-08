@@ -894,6 +894,7 @@
   height: 30px;
   border-radius: 8px;
   border: 1.5px solid var(--ink);
+  background: var(--chip-color);
   box-shadow: inset 0 0 0 2px #fff;
 }
 /* Layers: two sheets of paper with the count on the front one. */
@@ -907,7 +908,25 @@
   border: 1.5px solid var(--ink);
   border-radius: 5px;
   background: var(--surface-solid);
-  box-shadow: 4px 4px 0 -1.5px var(--surface-solid), 4px 4px 0 0 var(--ink);
+}
+.draw-bar-layers {
+  position: relative;
+}
+/* The sheet behind, peeking out down and to the right. */
+.draw-bar-layers-back {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  transform: translate(2px, 2px);
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--surface-solid);
+}
+.draw-bar-layers > span {
+  z-index: 1;
 }
 .card.draw-sheet {
   position: absolute;
@@ -1271,4 +1290,241 @@ html.sketchy {
 }
 .draw-drop-all > .draw-picture .draw-canvas-size-row .grow {
   display: none;
+}
+
+/* ── Transform: a frame round the picture, handles, a knob to turn it ── */
+.draw-tf-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+  cursor: default;
+}
+.draw-tf {
+  position: absolute;
+  outline: 1.5px dashed var(--ink);
+  outline-offset: 0;
+  box-shadow: 0 0 0 2.5px rgb(255 255 255 / 0.7);
+  cursor: move;
+  touch-action: none;
+}
+.draw-tf-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: #fff;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.draw-tf-handle[data-side] {
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 3px;
+  cursor: move;
+}
+.draw-tf-stem {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 0;
+  height: 22px;
+  border-left: 1.5px solid var(--ink);
+  pointer-events: none;
+}
+.draw-tf-turn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 22px);
+  width: 14px;
+  height: 14px;
+  margin: 0 0 -7px -7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  cursor: grab;
+  touch-action: none;
+}
+/* Fingers need bigger handles. */
+@media (pointer: coarse) {
+  .draw-tf-handle {
+    width: 20px;
+    height: 20px;
+    margin: -10px 0 0 -10px;
+  }
+  .draw-tf-handle[data-side] {
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+  }
+  .draw-tf-turn {
+    width: 22px;
+    height: 22px;
+    margin: 0 0 -11px -11px;
+  }
+}
+.draw-tf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.draw-optbar-scroll > .draw-tf-bar {
+  flex-wrap: nowrap;
+}
+.draw-tf-glyph {
+  min-width: 32px;
+  font-size: 16px;
+  line-height: 1;
+}
+.draw-full-phone .draw-tf-bar {
+  padding: 4px 8px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+.draw-full-phone .draw-tf-bar > * {
+  flex-shrink: 0;
+}
+/* While a transform is under way the panels wait (they are inert). */
+:is(.draw-full-tools, .draw-dock, .draw-frames-wrap, .draw-phone-bar)[inert] {
+  opacity: 0.55;
+}
+/* A phone: «Применить» and «Отмена» first, where the thumb finds them; the rest scrolls after. */
+.draw-full-phone .draw-tf-bar > .draw-tf-apply {
+  order: -2;
+}
+.draw-full-phone .draw-tf-bar > .draw-tf-cancel {
+  order: -1;
+}
+.draw-full-phone .draw-tf-bar > .grow {
+  display: none;
+}
+
+/* ── A phone: every button, the bottom bar and its chips drawn by hand like the rest of the site ── */
+.sketchy .btn.draw-round,
+.sketchy .btn.draw-pill {
+  --sk-r: 20px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink);
+}
+.sketchy .btn.draw-round[aria-pressed='true'] {
+  --sk-fill: var(--accent-soft);
+}
+.sketchy .draw-step {
+  --sk-r: 16px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink);
+}
+.sketchy .draw-bar-btn {
+  --sk-r: 12px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+  box-shadow: none;
+}
+.sketchy .draw-bar-btn[aria-pressed='true'] {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+  box-shadow: none;
+}
+.sketchy .draw-bar-btn.draw-bar-size {
+  --sk-r: 20px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink);
+}
+.sketchy .draw-bar-color > span {
+  --sk-r: 8px;
+  --sk-fill: var(--chip-color);
+  --sk-stroke: var(--ink);
+  box-shadow: none;
+}
+.sketchy :is(.draw-bar-layers > span, .draw-bar-layers-back) {
+  --sk-r: 5px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink);
+}
+.sketchy .draw-phone-bar {
+  border-top: 0;
+  background:
+    var(--wave-rule-x) repeat-x left top / 40px 4px,
+    var(--surface-solid);
+}
+/* The sheet's head: a pencil's wave under it, not a ruler's line. */
+.sketchy .draw-full-phone .draw-tf-bar {
+  background: var(--wave-rule-x) repeat-x left top / 40px 4px;
+}
+/* The tools: the picked one on a hand-drawn paper circle; their strip and the brush's sample are
+   pencil-edged patches, not ruler-round ones. */
+.sketchy .draw-tool {
+  --sk-r: 15px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.sketchy .draw-tool[aria-pressed='true'] {
+  --sk-fill: #fff;
+  --sk-stroke: var(--ink);
+}
+.sketchy :is(.draw-sheet, .draw-main) .draw-tools {
+  --sk-r: 18px;
+  --sk-fill: var(--surface-sunk);
+  --sk-stroke: transparent;
+}
+.sketchy .draw-preview {
+  --sk-r: 10px;
+  --sk-fill: var(--surface-sunk);
+  --sk-stroke: transparent;
+}
+/* A phone: the tools as one row over the sliders (no sheet); their choices after them, scrolling sideways. */
+.draw-phone-toolrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.sketchy .draw-phone-toolrow {
+  background: var(--wave-rule-x) repeat-x left top / 40px 4px;
+}
+.draw-phone-toolrow > * {
+  flex: none;
+}
+.draw-phone-toolrow .draw-tools,
+.draw-phone-toolrow .draw-bar,
+.draw-phone-toolrow .row {
+  flex-wrap: nowrap;
+}
+/* A sheet closes with the site's plain grey ×, as a window does. */
+.draw-sheet-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.draw-sheet-close:hover {
+  color: var(--ink);
+}
+/* A phone's transform row: the two answers alike, the same room between everything. Above the
+   buttons: 10px under the pencil's wave (4px of it); below: 10px to the bottom bar, the block's
+   own gap (8px) counted in. */
+.draw-full-phone .draw-tf-bar {
+  gap: 8px;
+  padding: 14px 8px 2px;
+}
+.draw-full-phone .draw-tf-bar > .draw-sep {
+  display: none;
+}
+.draw-full-phone .draw-tf-bar > .draw-tf-cancel {
+  margin-right: 6px;
 }

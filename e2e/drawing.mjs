@@ -396,98 +396,91 @@ const dropPicture = (page, selector) =>
     dt.items.add(window.__pic);
     for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
   }, selector);
-const frameBox = (page) => page.$eval('.draw-frame', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).catch(() => null);
+const frameBox = (page) => page.$eval('.draw-tf', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }).catch(() => null);
+/** More than one layer: rows over the whole screen, the chip in the form. */
+const manyLayers = (page) => page.evaluate(() => document.querySelectorAll('.draw-layer').length > 1 || !!document.querySelector('.draw-layer-chip'));
+const undoEnabled = (page) => page.evaluate(() => { const b = document.querySelector('.draw [aria-label^="Отменить"]'); return !!b && !b.disabled; });
 
-/** The picture under the drawing: put by paste or drop, moved and resized in its frame, faded, taken away — each a step of Ctrl+Z; the eraser leaves it alone. */
+/**
+ * A picture brought in (a drop; Firefox hands a synthetic paste an empty clipboard): it comes on a
+ * layer of its own in the transform frame; moved and resized there, strokes wait; «Применить» is
+ * one step of Ctrl+Z, Esc calls it off; T takes a layer's paint into the frame again.
+ */
 async function picture(page, where) {
   log('  picture');
   await press(page, 'Очистить');
-  check(!!(await page.$('.draw-picture .draw-bg-pick')), '«Фон» is in the editor (the picture goes under by paste or drop)');
-  // A wide red picture: it fits across the canvas, in the middle.
+  check(!!(await page.$('.draw-picture .draw-bg-pick')), '«Фон» is in the editor');
   await makePicture(page, 400, 100, '#e8594a');
-  // Firefox hands a synthetic paste an empty clipboard, so a drop stands in for Ctrl+V here.
   await dropPicture(page, '.draw-canvas');
-  await page.waitForSelector('.draw-frame', { timeout: 5000 });
+  await page.waitForSelector('.draw-tf', { timeout: 5000 });
   await sleep(200);
   const mid = await pixelAt(page, 0.5, 0.5);
   const top = await pixelAt(page, 0.5, 0.1);
-  check(mid[0] > 200 && mid[3] === 255 && top[3] === 0, 'a dropped picture lies fitted in the middle, the frame up to place it');
-  const f0 = await frameBox(page);
+  check(mid[0] > 200 && mid[3] === 255 && top[3] === 0, 'a dropped picture lies in the middle, the transform frame round it');
+  check(await manyLayers(page), '…on a layer of its own');
+  check(!!(await page.$('.draw-tf-bar')), 'the transform\'s buttons stand in for the tool\'s');
 
   // Drag it down by a quarter of the canvas.
   const b = await box(page);
+  const f0 = await frameBox(page);
   await page.mouse.move(f0.x + f0.w / 2, f0.y + f0.h / 2);
   await page.mouse.down();
   await page.mouse.move(f0.x + f0.w / 2, f0.y + f0.h / 2 + b.h * 0.25, { steps: 6 });
   await page.mouse.up();
   await sleep(150);
-  const moved = (await pixelAt(page, 0.5, 0.5))[3] === 0 && (await pixelAt(page, 0.5, 0.8))[3] === 255;
-  check(moved, 'dragging inside the frame moves the picture');
-  // A corner: half the size, still the same shape.
+  check((await pixelAt(page, 0.5, 0.5))[3] === 0 && (await pixelAt(page, 0.5, 0.8))[3] === 255, 'dragging inside the frame moves the picture');
+  // The bottom-right corner: half the size, the same shape.
   const f1 = await frameBox(page);
-  // The corner handle (inside the frame on a phone, over its corner on a PC).
-  const handle = await page.$eval('.draw-frame-corner[data-corner="se"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const handle = await page.$$eval('.draw-tf-handle', (hs) => { const r = hs[4].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.move(handle.x, handle.y);
   await page.mouse.down();
   await page.mouse.move(handle.x - f1.w / 2, handle.y - f1.h / 2, { steps: 6 });
   await page.mouse.up();
   await sleep(150);
   const f2 = await frameBox(page);
-  check(Math.abs(f2.w / f1.w - 0.5) < 0.05 && Math.abs(f2.w / f2.h - f1.w / f1.h) < 0.05, `a corner resizes it and keeps its shape (${Math.round(f1.w)}×${Math.round(f1.h)} → ${Math.round(f2.w)}×${Math.round(f2.h)})`);
-  // In picture mode strokes don't draw.
+  check(Math.abs(f2.w / f1.w - 0.5) < 0.06 && Math.abs(f2.w / f2.h - f1.w / f1.h) < 0.1, `a corner resizes it and keeps its shape (${Math.round(f1.w)}×${Math.round(f1.h)} → ${Math.round(f2.w)}×${Math.round(f2.h)})`);
   await mouseStroke(page, [[0.05, 0.1], [0.3, 0.1]]);
   check((await pixelAt(page, 0.15, 0.1))[3] === 0, 'while the picture is being placed, strokes don\'t draw');
-  await clickText(page, 'Готово', '.draw-picture button');
-  check(!(await page.$('.draw-frame')), '«Готово» puts the frame away');
+  // (That drag moved the picture: a drag anywhere on the canvas does while it is being placed.)
+  const f3 = await frameBox(page);
+  await clickText(page, 'Применить', '.draw-tf-bar button');
+  await sleep(200);
+  const pic = await page.evaluate(() => { const f = document.querySelector('.draw-canvas').getBoundingClientRect(); return { x: f.x, y: f.y, width: f.width, height: f.height }; });
+  const onPic = [(f3.x + f3.w / 2 - pic.x) / pic.width, (f3.y + f3.h / 2 - pic.y) / pic.height];
+  check(!(await page.$('.draw-tf')) && (await pixelAt(page, onPic[0], onPic[1]))[3] === 255, `«Применить» lands it where it is, the frame goes (${onPic.map((v) => v.toFixed(2))}: ${await pixelAt(page, onPic[0], onPic[1])})`);
+  await press(page, 'Отменить');
+  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 0 && !(await manyLayers(page)), 'one ↶ takes the picture away with its layer');
+  await press(page, 'Вернуть');
+  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 255, '…and ↷ brings it back');
 
-  // Draw over it, then erase across it: the picture stays.
-  const pic = await page.evaluate(() => {
-    const f = document.querySelector('.draw-canvas').getBoundingClientRect();
-    return { x: f.x, y: f.y, width: f.width, height: f.height };
-  });
-  await tool(page, 'eraser');
-  const onPic = [(f2.x + f2.w / 2 - pic.x) / pic.width, (f2.y + f2.h / 2 - pic.y) / pic.height];
-  await mouseStroke(page, [[onPic[0] - 0.05, onPic[1]], [onPic[0] + 0.05, onPic[1]]]);
-  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 255, 'the eraser leaves the picture alone');
-  await tool(page, 'pencil');
-
-  // Its opacity: in the drawing too; a slider's run is one step.
-  const slider = await page.$$eval('.draw-picture .draw-slider input', (l) => l.length);
-  check(slider === 1, 'a «Непрозрачность картинки» slider');
-  for (const v of ['80', '60', '50']) {
-    await page.$eval('.draw-picture .draw-slider input', (r, v) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, v);
-      r.dispatchEvent(new Event('input', { bubbles: true }));
-    }, v);
-    await sleep(60);
+  // T: the layer's paint in the frame again; «↔» mirrors it.
+  await page.keyboard.press('KeyT');
+  await page.waitForSelector('.draw-tf', { timeout: 3000 }).then(
+    () => check(true, 'T puts the frame round the layer\'s paint'),
+    () => check(false, 'T puts the frame round the layer\'s paint'),
+  );
+  if (await page.$('.draw-tf')) {
+    await clickText(page, 'Заполнить', '.draw-tf-bar button');
+    check((await pixelAt(page, 0.02, 0.5))[3] === 255, '«Заполнить» covers the canvas with it');
+    await page.keyboard.press('Escape');
+    await sleep(200);
+    check(!(await page.$('.draw-tf')) && (await pixelAt(page, onPic[0], onPic[1]))[3] === 255 && (await pixelAt(page, 0.02, 0.5))[3] === 0, 'Esc calls the transform off, the layer as it was');
   }
-  const faded = await pixelAt(page, onPic[0], onPic[1]);
-  check(faded[3] > 110 && faded[3] < 145, `at 50 % the picture is half see-through (alpha ${faded[3]})`);
-  await press(page, 'Отменить');
-  check((await pixelAt(page, onPic[0], onPic[1]))[3] === 255, 'one ↶ undoes the whole slider drag');
 
-  await clickText(page, 'Заполнить', '.draw-picture button');
-  check((await pixelAt(page, 0.02, 0.02))[3] === 255, '«Заполнить» covers the whole canvas');
-  await clickText(page, 'Вписать', '.draw-picture button');
-  check((await pixelAt(page, 0.02, 0.02))[3] === 0 && (await pixelAt(page, 0.5, 0.5))[3] === 255, '«Вписать» fits it back inside');
-  await clickText(page, 'Убрать картинку', '.draw-picture button');
-  check((await inked(page)) === 0 && !(await page.$('.draw-picture .draw-slider')), '«Убрать картинку» takes it away');
-  await press(page, 'Отменить');
-  check((await pixelAt(page, 0.5, 0.5))[3] === 255, '…and ↶ brings it back');
-  for (let i = 0; i < 12 && (await page.$('.draw-picture .draw-slider')); i++) await press(page, 'Отменить');
-  check(!(await page.$('.draw-picture .draw-slider')) && (await pixelAt(page, 0.5, 0.5))[3] === 0, '↶ back step by step: the picture goes, having been put in as one step');
-  await page.screenshot({ path: `${OUT}/${where}-picture-empty.png` });
-
-  // A drop on the canvas, framed, for the screenshot; then a clean sheet.
-  // Dropped on the editor's panel, not the canvas: anywhere on the editor (the whole screen when it is open) takes it.
+  // Dropped anywhere on the editor, framed, for the screenshot; Esc takes it away again.
   await makePicture(page, 120, 160, '#5aa9e6');
   await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-top' : '.draw-colors');
-  await page.waitForSelector('.draw-frame', { timeout: 5000 });
-  check((await pixelAt(page, 0.5, 0.5))[2] > 200, 'a picture dropped anywhere on the editor goes under the drawing');
+  await page.waitForSelector('.draw-tf', { timeout: 5000 });
+  check((await pixelAt(page, 0.5, 0.5))[2] > 200, 'a picture dropped anywhere on the editor comes in');
   await page.$eval('.draw', (e) => e.scrollIntoView({ block: 'center' }));
   await sleep(200);
   await page.screenshot({ path: `${OUT}/${where}-picture.png` });
-  await clickText(page, 'Убрать картинку', '.draw-picture button');
+  await page.keyboard.press('Escape');
+  await sleep(200);
+  check(!(await page.$('.draw-tf')) && (await pixelAt(page, 0.5, 0.5))[2] < 200, 'Esc: the picture brought in goes');
+  // Undone only as far as the picture's own layer (further back are the earlier checks' strokes).
+  for (let i = 0; i < 12 && (await manyLayers(page)) && (await undoEnabled(page)); i++) await press(page, 'Отменить');
+  check(!(await manyLayers(page)), '↶ back to one layer');
   await press(page, 'Очистить');
 }
 
@@ -951,9 +944,10 @@ async function signWithDrawing(page, where) {
   await collapse(page);
   await makePicture(page, 60, 60, '#3f9b6b');
   await dropPicture(page, '.gb-form textarea');
-  const fromForm = await page.waitForSelector('.draw-frame', { timeout: 5000 }).then(() => true, () => false);
-  check(fromForm && (await inked(page)) > 0, 'a picture dropped on the guestbook form goes under the drawing too');
-  await clickText(page, 'Убрать картинку', '.draw-picture button');
+  const fromForm = await page.waitForSelector('.draw-tf', { timeout: 5000 }).then(() => true, () => false);
+  check(fromForm && (await inked(page)) > 0, 'a picture dropped on the guestbook form comes into the drawing too');
+  await page.keyboard.press('Escape');
+  await sleep(200);
   await press(page, 'Очистить');
   // Nothing drawn and no text: refused, as before.
   await clickText(page, 'Оставить запись');

@@ -52,6 +52,8 @@ const DRAW_KEYS = [
   { id: 'layer', keys: 'Shift+N' },
   { id: 'frames', keys: ', .' },
   { id: 'onion', keys: 'O' },
+  { id: 'transform', keys: 'T' },
+  { id: 'tfApply', keys: 'Enter · Esc' },
   { id: 'full', keys: 'F' },
   { id: 'zoom', keys: `{wheel} · ${MOD}+0` },
   { id: 'pan', keys: '{space}' },

@@ -8,14 +8,34 @@ import { composeFrame, Scratch } from './compositor';
 import { History, HISTORY_BUDGET_PC, HISTORY_BUDGET_SMALL, type Command } from './history';
 import { BLEND_OP, DrawingModel, newId, newLayer, type LayerInfo } from './model';
 import { isBlank, Stabilizer, StrokePath, type Smoothing, type StrokePoint } from './stroke';
+import { drawPlaced, paintBounds, placeIn, type Placement } from './transform';
+
+/**
+ * A picture being transformed onto a layer: per frame, the cel as it was (to put back on «Отмена»),
+ * what stays in place (null: the whole layer moves) and the picture that moves. It is drawn where
+ * `place` says on every render, so the layer itself changes only on «Применить».
+ */
+interface TransformSession {
+  layer: string;
+  cels: Map<string, { before: HTMLCanvasElement | null; rest: HTMLCanvasElement | null; source: HTMLCanvasElement }>;
+  place: Placement;
+  smooth: boolean;
+  /** The layer made for a picture brought in (taken away again on «Отмена»), and the layer active before. */
+  made: { id: string; activeBefore: string } | null;
+  /** The frames there were before (a GIF brought in may add some). */
+  framesBefore: string[];
+  /** What each frame looks like now, kept until the place changes. */
+  shown: Map<string, HTMLCanvasElement>;
+  version: number;
+}
 
 export interface DrawingState {
   canUndo: boolean;
   canRedo: boolean;
-  /** Nothing drawn and no picture under it: the drawing is null. */
+  /** Nothing drawn: the drawing is null. */
   empty: boolean;
-  /** Where the picture under the drawing is (canvas px) and how solid, or null without one. */
-  picture: PictureRect | null;
+  /** A picture being moved, turned or stretched (see beginTransform), or null. */
+  transform: { place: Placement; smooth: boolean } | null;
   /** The layers, bottom to top, and the one painted on. */
   layers: readonly LayerInfo[];
   activeLayer: string;
@@ -38,16 +58,6 @@ export const LAYER_MAX = 8;
 /** How many frames a drawing may have (as many as a sheet in the game). */
 export { MAX_SHEET_FRAMES as FRAME_MAX } from '../../config/character';
 
-export interface PictureRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  opacity: number;
-  /** False for pixel art: the picture is scaled without smoothing. */
-  smooth: boolean;
-}
-
 /** Everything a stroke needs to know about the tool it is drawn with. */
 export interface StrokeStyle {
   tool: ToolId;
@@ -63,11 +73,6 @@ export interface StrokeStyle {
   pixelEraser?: boolean;
 }
 
-/** The picture under the drawing: where it sits (canvas px) and how solid it is. */
-interface Underlay extends PictureRect {
-  image: ImageBitmap;
-}
-
 /** A rectangle of canvas pixels. */
 export interface Rect {
   x: number;
@@ -80,15 +85,6 @@ export interface Rect {
 const smallDevice = (): boolean =>
   (typeof navigator !== 'undefined' && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) <= 4) ||
   (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
-
-/** A drawing taken out of one canvas to go into another of a different size (see `carry`, `adopt`). */
-export interface DrawingCarry {
-  width: number;
-  height: number;
-  /** Each frame's paint, its layers laid together, first to last. */
-  arts: HTMLCanvasElement[];
-  under: Underlay | null;
-}
 
 type Current =
   | { kind: 'brush'; style: StrokeStyle; brush: BrushId; stabilizer: Stabilizer; path: StrokePath }
@@ -125,7 +121,8 @@ export class DrawingDoc {
   private readonly history = new History({ budget: smallDevice() ? HISTORY_BUDGET_SMALL : HISTORY_BUDGET_PC, minSteps: 3, maxSteps: 300 });
   /** Where the stroke under way has painted, canvas px (for the history's patch). */
   private dirty: Rect | null = null;
-  private underlay: Underlay | null = null;
+  private tf: TransformSession | null = null;
+  private tfVersion = 0;
   private view: HTMLCanvasElement | null = null;
   private frame = 0;
   private onion = false;
@@ -161,7 +158,7 @@ export class DrawingDoc {
       canUndo: false,
       canRedo: false,
       empty: true,
-      picture: null,
+      transform: null,
       layers: this.model.layers,
       activeLayer: this.model.active.layer,
       layerEmpty: true,
@@ -189,9 +186,7 @@ export class DrawingDoc {
     w = Math.max(1, Math.round(w));
     h = Math.max(1, Math.round(h));
     if (this.current || (w === this.width && h === this.height)) return;
-    const from = { w: this.width, h: this.height, unit: this.unit, under: this.underlay };
-    const kx = w / from.w;
-    const ky = h / from.h;
+    const from = { w: this.width, h: this.height, unit: this.unit };
     const dx = Math.round((w - from.w) * anchor.x);
     const dy = Math.round((h - from.h) * anchor.y);
     // A detailed drawing scales smoothly; a small one (pixel art) by whole pixels.
@@ -212,14 +207,11 @@ export class DrawingDoc {
       }
       next.set(k, n);
     }
-    const u = from.under;
-    const under: Underlay | null = u && (how === 'stretch' ? { ...u, x: u.x * kx, y: u.y * ky, w: u.w * kx, h: u.h * ky } : { ...u, x: u.x + dx, y: u.y + dy });
-    const to = { w, h, unit: Math.max(w, h) < Math.max(this.start.w, this.start.h) ? 1 : this.start.unit, under };
-    const apply = (size: { w: number; h: number; unit: number; under: Underlay | null }, cels: ReadonlyMap<string, HTMLCanvasElement>) => {
+    const to = { w, h, unit: Math.max(w, h) < Math.max(this.start.w, this.start.h) ? 1 : this.start.unit };
+    const apply = (size: { w: number; h: number; unit: number }, cels: ReadonlyMap<string, HTMLCanvasElement>) => {
       this.width = size.w;
       this.height = size.h;
       this.unit = size.unit;
-      this.underlay = size.under;
       this.model.restoreCels(cels);
       for (const c of [this.stroke, this.work]) {
         c.width = size.w;
@@ -613,28 +605,6 @@ export class DrawingDoc {
     this.changed();
   }
 
-  /**
-   * A change to the picture under the drawing, as one step. Pushed before the change; what the
-   * picture became is read when the step is undone, so a run of changes (a slider) folds into one.
-   */
-  private commitUnder(change: () => void, key: string | null = null): void {
-    const before = this.underlay && { ...this.underlay };
-    let after: Underlay | null = null;
-    const cmd: Command = {
-      bytes: 64,
-      undo: () => {
-        after = this.underlay && { ...this.underlay };
-        this.underlay = before && { ...before };
-      },
-      redo: () => {
-        this.underlay = after && { ...after };
-      },
-    };
-    this.history.push(cmd, key);
-    change();
-    this.changed();
-  }
-
   /** The canvas on screen that shows the drawing. */
   attach(view: HTMLCanvasElement | null): void {
     this.view = view;
@@ -652,6 +622,7 @@ export class DrawingDoc {
 
   /** A stroke or a shape starts (not the fill or the pipette: see `fillAt`, `colorAt`). */
   begin(pt: StrokePoint, style: StrokeStyle): void {
+    if (this.tf) return;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.lastSample = null;
     this.dabDue = 0;
@@ -909,13 +880,18 @@ export class DrawingDoc {
   }
 
   undo(): boolean {
+    // Ctrl+Z over a transform under way just calls it off.
+    if (this.tf) {
+      this.cancelTransform();
+      return true;
+    }
     if (this.current || !this.history.undo()) return false;
     this.changed();
     return true;
   }
 
   redo(): boolean {
-    if (this.current || !this.history.redo()) return false;
+    if (this.current || this.tf || !this.history.redo()) return false;
     this.changed();
     return true;
   }
@@ -937,103 +913,208 @@ export class DrawingDoc {
     this.history.reset();
     this.onionCache = null;
     this.lastEnd = null;
-    this.underlay = null;
+    this.tf = null;
     this.changed();
   }
 
-  /** The picture placed in the middle, whole inside the canvas (`fit`) or covering all of it (`cover`). */
-  private placed(image: ImageBitmap, how: 'fit' | 'cover', opacity: number, smooth: boolean): Underlay {
-    const kx = this.width / image.width;
-    const ky = this.height / image.height;
-    const k = how === 'fit' ? Math.min(kx, ky) : Math.max(kx, ky);
-    const w = image.width * k;
-    const h = image.height * k;
-    return { image, x: (this.width - w) / 2, y: (this.height - h) / 2, w, h, opacity, smooth };
-  }
+  // ---- the place's picture, pictures brought in, transform ----
 
-  /** The picture there was before the drawing began, fitted inside: where the history starts, not a step of it. */
-  putBase(image: ImageBitmap): void {
-    this.underlay = this.placed(image, 'fit', 1, true);
+  /**
+   * The place's own picture (what it shows now), fitted into the bottom layer named `name` with a
+   * clear layer over it to draw on: where the history starts, not a step of it.
+   */
+  putBase(image: ImageBitmap, name: string): void {
+    const bottom = this.model.layers[0]!;
+    const frame = this.model.frames[0]!;
+    const g = context(this.model.writable(bottom.id, frame));
+    drawPlaced(g, image, placeIn(image.width, image.height, this.width, this.height, 'fit'), true);
+    this.model.setLayer(bottom.id, { name });
+    const top = newLayer(this.layerName(1));
+    this.model.insertLayer(top, 1);
+    this.model.active = { layer: top.id, frame };
     this.changed();
   }
 
-  /** The paint and the picture as they are, to go into a canvas of another size. */
-  carry(): DrawingCarry {
-    const arts = this.model.frames.map((f) => {
-      const art = canvas(this.width, this.height);
-      composeFrame(context(art), this.model, f, this.scratch);
-      return art;
-    });
-    return { width: this.width, height: this.height, arts, under: this.underlay && { ...this.underlay } };
+  get transforming(): boolean {
+    return !!this.tf;
   }
 
   /**
-   * Takes in a drawing from a canvas of another size: stretched to this one, or kept as it was
-   * and cut down (or given room) evenly on every side. Where the history starts, not a step of it.
+   * T: the active layer's paint (in this frame) comes loose to be moved, turned or stretched; it
+   * lands on «Применить» (one step). Nothing happens on a clear layer.
    */
-  adopt(from: DrawingCarry, how: 'stretch' | 'crop'): void {
-    const kx = how === 'stretch' ? this.width / from.width : 1;
-    const ky = how === 'stretch' ? this.height / from.height : 1;
-    const dx = how === 'stretch' ? 0 : (this.width - from.width) / 2;
-    const dy = how === 'stretch' ? 0 : (this.height - from.height) / 2;
-    from.arts.slice(0, MAX_SHEET_FRAMES).forEach((art, i) => {
-      // Every frame comes along: the first into the frame there is, the rest after it.
-      if (i > 0) {
-        const id = newId('f');
-        this.model.insertFrame(id, i);
-        this.model.active = { ...this.model.active, frame: id };
+  beginTransform(): boolean {
+    if (this.current || this.tf) return false;
+    const { layer, frame } = this.model.active;
+    const cel = this.model.cel(layer, frame);
+    if (!cel) return false;
+    const box = paintBounds(context(cel).getImageData(0, 0, this.width, this.height).data, this.width, this.height);
+    if (!box) return false;
+    const source = canvas(box.w, box.h);
+    context(source).drawImage(cel, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+    this.tf = {
+      layer,
+      cels: new Map([[frame, { before: cel, rest: null, source }]]),
+      place: { cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h, angle: 0, flipX: false, flipY: false },
+      smooth: true,
+      made: null,
+      framesBefore: [...this.model.frames],
+      shown: new Map(),
+      version: ++this.tfVersion,
+    };
+    this.history.breakRun();
+    this.changed();
+    return true;
+  }
+
+  /**
+   * A picture brought in (a file, a drop, a paste; a GIF as its frames) on a new layer over the
+   * active one, at its own size (fitted if bigger), ready to be placed. With every layer used it
+   * goes onto the active layer instead. Lands on «Применить» as one step.
+   */
+  importPicture(frames: readonly (CanvasImageSource & { width: number; height: number })[]): void {
+    if (this.current || !frames.length) return;
+    if (this.tf) this.applyTransform();
+    const first = frames[0]!;
+    const activeBefore = this.model.active.layer;
+    const framesBefore = [...this.model.frames];
+    let layer = activeBefore;
+    let made: TransformSession['made'] = null;
+    if (this.canAddLayer) {
+      const info = newLayer(this.layerName(++this.serial));
+      this.model.insertLayer(info, this.model.layers.findIndex((l) => l.id === activeBefore) + 1);
+      layer = info.id;
+      made = { id: info.id, activeBefore };
+    }
+    // A GIF's frames go into the frames from the active one on, new ones made after the last.
+    const start = this.model.frames.indexOf(this.model.active.frame);
+    const cels: TransformSession['cels'] = new Map();
+    frames.slice(0, MAX_SHEET_FRAMES - start).forEach((img, i) => {
+      let f = this.model.frames[start + i];
+      if (!f) {
+        f = newId('f');
+        this.model.insertFrame(f, this.model.frames.length);
       }
-      const g = context(this.art);
-      g.clearRect(0, 0, this.width, this.height);
-      g.drawImage(art, dx, dy, from.width * kx, from.height * ky);
+      const source = canvas(img.width, img.height);
+      context(source).drawImage(img, 0, 0);
+      const before = this.model.cel(layer, f);
+      cels.set(f, { before, rest: before, source });
     });
-    this.model.active = { ...this.model.active, frame: this.model.frames[0]! };
-    const u = from.under;
-    this.underlay = u && { ...u, x: u.x * kx + dx, y: u.y * ky + dy, w: u.w * kx, h: u.h * ky };
+    this.model.active = { ...this.model.active, layer };
+    this.tf = {
+      layer,
+      cels,
+      place: placeIn(first.width, first.height, this.width, this.height, 'natural'),
+      smooth: true,
+      made,
+      framesBefore,
+      shown: new Map(),
+      version: ++this.tfVersion,
+    };
+    this.history.breakRun();
     this.changed();
   }
 
-  /** A picture put under the drawing (in place of any before), fitted inside: one step. */
-  putPicture(image: ImageBitmap): void {
-    this.commitUnder(() => (this.underlay = this.placed(image, 'fit', 1, true)));
+  /** Where the picture being transformed lies now (a drag of a handle): not a step by itself. */
+  setPlacement(place: Placement): void {
+    const tf = this.tf;
+    if (!tf) return;
+    tf.place = { ...place };
+    tf.version = ++this.tfVersion;
+    this.changed();
   }
 
-  /** Takes the picture away: one step. */
-  removePicture(): void {
-    if (this.underlay) this.commitUnder(() => (this.underlay = null));
+  /** Smooth scaling, or whole pixels (pixel art). */
+  setTransformSmooth(smooth: boolean): void {
+    const tf = this.tf;
+    if (!tf || tf.smooth === smooth) return;
+    tf.smooth = smooth;
+    tf.version = ++this.tfVersion;
+    this.changed();
   }
 
-  /** The picture whole inside the canvas, or covering all of it: one step. */
-  placePicture(how: 'fit' | 'cover'): void {
-    const u = this.underlay;
-    if (u) this.commitUnder(() => (this.underlay = this.placed(u.image, how, u.opacity, u.smooth)));
+  /** «Вписать» / «Заполнить»: the picture whole inside the canvas, or covering all of it, upright. */
+  placeTransform(how: 'fit' | 'cover'): void {
+    const tf = this.tf;
+    if (!tf) return;
+    const src = [...tf.cels.values()][0]!.source;
+    const p = placeIn(src.width, src.height, this.width, this.height, how);
+    this.setPlacement({ ...p, flipX: tf.place.flipX, flipY: tf.place.flipY });
   }
 
-  /** Smooth scaling of the picture, or none (pixel art): one step. */
-  setPictureSmooth(smooth: boolean): void {
-    const u = this.underlay;
-    if (u && u.smooth !== smooth) this.commitUnder(() => (this.underlay = { ...u, smooth }));
+  /** The picture being transformed as it shows in `frame`, or null when it isn't in it. */
+  private tfShown(frame: string): HTMLCanvasElement | null {
+    const tf = this.tf;
+    const c = tf?.cels.get(frame);
+    if (!tf || !c) return null;
+    let out = tf.shown.get(frame);
+    if (out && out.dataset.v === String(tf.version) && out.width === this.width && out.height === this.height) return out;
+    out ??= canvas(this.width, this.height);
+    out.width = this.width;
+    out.height = this.height;
+    const g = context(out);
+    g.clearRect(0, 0, this.width, this.height);
+    if (c.rest) g.drawImage(c.rest, 0, 0);
+    drawPlaced(g, c.source, tf.place, tf.smooth);
+    out.dataset.v = String(tf.version);
+    tf.shown.set(frame, out);
+    return out;
   }
 
-  /** How solid the picture is (also in the PNG); a slider's run of changes is one step. */
-  setPictureOpacity(opacity: number): void {
-    const u = this.underlay;
-    if (u) this.commitUnder(() => (this.underlay = { ...u, opacity: Math.min(1, Math.max(0, opacity)) }), 'picture-opacity');
-  }
-
-  /** A drag of the picture starts: how it was becomes one step. */
-  beginPictureMove(): void {
-    if (this.underlay) {
-      this.history.breakRun();
-      this.commitUnder(() => undefined, 'picture-move');
+  /** «Применить»: the picture lands where it is, as one step (a new layer and frames with it). */
+  applyTransform(): void {
+    const tf = this.tf;
+    if (!tf) return;
+    const after = new Map<string, HTMLCanvasElement>();
+    for (const f of tf.cels.keys()) {
+      const out = canvas(this.width, this.height);
+      context(out).drawImage(this.tfShown(f)!, 0, 0);
+      after.set(f, out);
     }
+    this.tf = null;
+    const made = tf.made;
+    const addedFrames = this.model.frames.filter((f) => !tf.framesBefore.includes(f));
+    let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
+    const removedFrames: NonNullable<ReturnType<DrawingModel<HTMLCanvasElement>['removeFrame']>>[] = [];
+    let first = true;
+    this.commitLayers({
+      bytes: this.width * this.height * 4 * after.size * 2,
+      redo: () => {
+        if (!first) {
+          for (const r of [...removedFrames].reverse()) this.model.restoreFrame(r);
+          removedFrames.length = 0;
+          if (removed) this.model.restoreLayer(removed);
+        }
+        first = false;
+        for (const [f, c] of after) this.model.setCel(tf.layer, f, c);
+        this.model.active = { ...this.model.active, layer: tf.layer };
+      },
+      undo: () => {
+        for (const [f, c] of tf.cels) this.model.setCel(tf.layer, f, c.before);
+        if (made) {
+          removed = this.model.removeLayer(made.id);
+          this.model.active = { ...this.model.active, layer: made.activeBefore };
+        }
+        for (const f of addedFrames) {
+          const r = this.model.removeFrame(f);
+          if (r) removedFrames.push(r);
+        }
+        if (!this.model.frames.includes(this.model.active.frame)) this.model.active = { ...this.model.active, frame: tf.framesBefore[0]! };
+      },
+    });
   }
 
-  /** The picture moved or resized during a drag (no new step). */
-  movePicture(r: { x: number; y: number; w: number; h: number }): void {
-    const u = this.underlay;
-    if (!u) return;
-    this.underlay = { ...u, ...r };
+  /** «Отмена»: everything as before the transform; a picture brought in goes, with its new layer and frames. */
+  cancelTransform(): void {
+    const tf = this.tf;
+    if (!tf) return;
+    this.tf = null;
+    if (tf.made) {
+      this.model.removeLayer(tf.made.id);
+      this.model.active = { ...this.model.active, layer: tf.made.activeBefore };
+    }
+    for (const f of this.model.frames.filter((x) => !tf.framesBefore.includes(x))) this.model.removeFrame(f);
+    if (!this.model.frames.includes(this.model.active.frame)) this.model.active = { ...this.model.active, frame: tf.framesBefore[0]! };
     this.changed();
   }
 
@@ -1052,7 +1133,7 @@ export class DrawingDoc {
   }
 
   isEmpty(): boolean {
-    return !this.underlay && this.paintBlank();
+    return !this.tf && this.paintBlank();
   }
 
   /** Nothing painted on any layer or frame (a picture under it may be there). */
@@ -1061,12 +1142,12 @@ export class DrawingDoc {
   }
 
   private changed(): void {
-    const u = this.underlay;
+    const tf = this.tf;
     this.state.set({
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
       empty: this.isEmpty(),
-      picture: u && { x: u.x, y: u.y, w: u.w, h: u.h, opacity: u.opacity, smooth: u.smooth },
+      transform: tf && { place: { ...tf.place }, smooth: tf.smooth },
       layers: [...this.model.layers],
       activeLayer: this.model.active.layer,
       layerEmpty: this.layerBlank(),
@@ -1095,14 +1176,6 @@ export class DrawingDoc {
       g.fillStyle = this.fill;
       g.fillRect(0, 0, this.width, this.height);
     }
-    const u = this.underlay;
-    if (u) {
-      g.save();
-      g.globalAlpha = u.opacity;
-      g.imageSmoothingEnabled = u.smooth;
-      g.drawImage(u.image, u.x, u.y, u.w, u.h);
-      g.restore();
-    }
     const cur = withStroke ? this.current : null;
     const frame = frameId ?? this.model.active.frame;
     // The onion skin: on screen only, never in the PNG or under the pipette.
@@ -1115,7 +1188,8 @@ export class DrawingDoc {
       g.restore();
     }
     if (!cur) {
-      composeFrame(g, this.model, frame, this.scratch);
+      const shown = this.tfShown(frame);
+      composeFrame(g, this.model, frame, this.scratch, shown ? { layer: this.tf!.layer, canvas: shown } : undefined);
       return;
     }
     const layers = this.model.layers;

@@ -184,10 +184,14 @@ async function pixels(w, h) {
   await sleep(600);
 }
 check(!(await page.$('.draw-dialog-size')), 'no ready sizes over the canvas: the size is in «Размер»');
+// The place's picture is a layer now («Картинка»): a new size asks what to do with it too.
 await pixels(800, 400);
-check(!(await resizeAsked()), 'no question when nothing was drawn yet');
+check(await resizeAsked(), 'the picture counts as drawn: a new size asks');
+await clickText('Обрезать или расширить', '[role="alertdialog"] button');
+await clickText('Изменить', '[role="alertdialog"] button');
+await sleep(800);
 c = await canvasInfo();
-check(c && c.w === 800 && c.h === 400 && c.inked > 0, `800×400 with the picture fitted in ${JSON.stringify(c)}`);
+check(c && c.w === 800 && c.h === 400 && c.inked > 0, `800×400 with the picture kept in the middle ${JSON.stringify(c)}`);
 await stroke();
 await pixels(400, 800);
 check(await resizeAsked(), '«Что сделать с рисунком?» after drawing');
