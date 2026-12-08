@@ -2103,6 +2103,7 @@ export const en: Record<MessageKey, string> = {
   drawKey_frames: 'Frame before / after',
   drawKey_onion: 'Onion: the previous frame under this one',
   drawSheetTooLong: 'Too many frames for this size: the sheet comes out longer than {max} px. Take some frames away or draw smaller.',
+  drawOpenedSmaller: 'The picture is bigger than the editor takes: it opened smaller, {max} px on the long side.',
   drawFrameDragHint: 'Frame {n}. Drag to move it',
   drawBackground: 'Background',
   drawBgWhite: 'White',

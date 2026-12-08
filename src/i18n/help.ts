@@ -190,6 +190,7 @@ const ru = {
   emotes: { title: 'Эмоции', text: 'Эмоции, которые Матия покажет в игре по колесу эмоций или по клавишам.' },
   drawEdges: { text: 'Гладкие края - мягкие, как у кисти. Пиксели - чёткие, без полупрозрачных краёв, для пиксель-арта.' },
   drawSmoothing: { text: 'Насколько сглаживать дрожание руки. Больше - ровнее линия, но она чуть отстаёт от курсора.' },
+  drawLayersKept: { text: 'Слои и кадры рисунка хранятся только в этом браузере. Карандаш у этой картинки откроет их снова. На другом устройстве или после очистки браузера откроется уже готовая картинка, одним слоем.' },
   stickers: { title: 'Стикеры', text: 'Закрепи любимые стикеры (нажми на стикер при правке), и новые их не вытеснят. Остальные по очереди уходят в «Архив», откуда их можно вернуть. Всего на профиле может висеть не больше 20.' },
 
   // ── «Когда» ──
@@ -403,6 +404,7 @@ const en: Record<HelpId, HelpEntry> = {
   emotes: { title: 'Emotes', text: 'The emotes the Matia shows in the game from the emote wheel or by keys.' },
   drawEdges: { text: 'Smooth edges are soft, like a brush. Pixels are crisp, with no half-transparent edges, for pixel art.' },
   drawSmoothing: { text: 'How much to smooth out a shaky hand. More makes a steadier line that trails the cursor a little.' },
+  drawLayersKept: { text: "A drawing's layers and frames are kept in this browser only. The pencil by this picture opens them again. On another device, or after the browser is cleared, the finished picture opens instead, as one layer." },
   stickers: { title: 'Stickers', text: 'Pin your favourite stickers (click a sticker while editing) and new ones will not push them out. The rest go to the «Archive» one by one, and you can bring them back from there. No more than 20 can hang on a profile.' },
 
   t_click: { text: 'Someone clicked the object with the mouse or tapped it.' },

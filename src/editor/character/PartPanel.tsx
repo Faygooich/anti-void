@@ -261,7 +261,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                   canvasMax={PART_PIXEL_LIMITS.max}
                   smallAs="file"
                   animation={{ kind: 'sheet', vertical: !!part.sprite.vertical }}
-                  base={{ assets, assetId: part.sprite.frameCount === 1 ? part.sprite.assetId : null }}
+                  base={{ assets, assetId: part.sprite.assetId, sheet: { count: part.sprite.frameCount, vertical: !!part.sprite.vertical, fps: part.sprite.fps } }}
                   onFile={(f, r) =>
                     void uploadFile(f, { w: r.width, h: r.height }).then(() =>
                       setSprite({

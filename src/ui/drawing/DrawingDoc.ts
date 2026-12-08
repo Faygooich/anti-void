@@ -222,29 +222,34 @@ export class DrawingDoc {
     }
     const to = { w, h, unit: Math.max(w, h) < Math.max(this.start.w, this.start.h) ? 1 : this.start.unit };
     const apply = (size: { w: number; h: number; unit: number }, cels: ReadonlyMap<string, HTMLCanvasElement>) => {
-      this.width = size.w;
-      this.height = size.h;
-      this.unit = size.unit;
+      this.sizeTo(size);
       this.model.restoreCels(cels);
-      for (const c of [this.stroke, this.work, this.masked]) {
-        c.width = size.w;
-        c.height = size.h;
-      }
-      this.scratch = new Scratch(size.w, size.h);
-      this.onionCache = null;
-      this.lastEnd = null;
-      // A selection is the old canvas's size: it goes.
-      this.setSel(null);
-      if (this.view) {
-        this.view.width = size.w;
-        this.view.height = size.h;
-      }
     };
     this.commitLayers({
       bytes: (from.w * from.h + w * h) * 4 * Math.max(1, made.size),
       redo: () => apply(to, next),
       undo: () => apply(from, old),
     });
+  }
+
+  /** The canvas and everything kept at its size become `size` (the cels are the caller's). */
+  private sizeTo(size: { w: number; h: number; unit: number }): void {
+    this.width = size.w;
+    this.height = size.h;
+    this.unit = size.unit;
+    for (const c of [this.stroke, this.work, this.masked]) {
+      c.width = size.w;
+      c.height = size.h;
+    }
+    this.scratch = new Scratch(size.w, size.h);
+    this.onionCache = null;
+    this.lastEnd = null;
+    // A selection is the old canvas's size: it goes.
+    this.setSel(null);
+    if (this.view) {
+      this.view.width = size.w;
+      this.view.height = size.h;
+    }
   }
 
   private freshModel(): DrawingModel<HTMLCanvasElement> {
@@ -972,6 +977,69 @@ export class DrawingDoc {
     const top = newLayer(this.layerName(1));
     this.model.insertLayer(top, 1);
     this.model.active = { layer: top.id, frame };
+    this.changed();
+  }
+
+  /**
+   * The place's picture as frames (an old sheet cut up, a GIF): each filling its frame (fitted when
+   * its size differs) in the bottom layer named `name`, frames made as needed, a clear layer over them to draw on.
+   * Where the history starts, not a step of it.
+   */
+  putBaseFrames(images: readonly (CanvasImageSource & { width: number; height: number })[], name: string): void {
+    const bottom = this.model.layers[0]!;
+    images.slice(0, MAX_SHEET_FRAMES).forEach((img, i) => {
+      let f = this.model.frames[i];
+      if (!f) {
+        f = newId('f');
+        this.model.insertFrame(f, i);
+      }
+      const g = context(this.model.writable(bottom.id, f));
+      if (img.width === this.width && img.height === this.height) g.drawImage(img, 0, 0);
+      else drawPlaced(g, img, placeIn(img.width, img.height, this.width, this.height, 'fit'), true);
+    });
+    this.model.setLayer(bottom.id, { name });
+    const top = newLayer(this.layerName(1));
+    this.model.insertLayer(top, 1);
+    this.model.active = { layer: top.id, frame: this.model.frames[0]! };
+    this.changed();
+  }
+
+  /** The drawing as it is, to keep (see sources.ts): its size, layers, and each cel's canvas (null where clear). */
+  snapshot(): { w: number; h: number; unit: number; start: { w: number; h: number; unit: number }; layers: LayerInfo[]; frames: number; cels: (HTMLCanvasElement | null)[] } {
+    const { layers, frames } = this.model;
+    return {
+      w: this.width,
+      h: this.height,
+      unit: this.unit,
+      start: { ...this.start },
+      layers: layers.map((l) => ({ ...l })),
+      frames: frames.length,
+      cels: layers.flatMap((l) => frames.map((f) => this.model.cel(l.id, f))),
+    };
+  }
+
+  /**
+   * A drawing kept before (see snapshot) in place of this one, history and all: its size, its
+   * layers (as they were named, blended, hidden) and frames. Where the history starts.
+   */
+  restore(src: { w: number; h: number; unit: number; layers: readonly LayerInfo[]; frames: number; cels: readonly (CanvasImageSource | null)[] }): void {
+    if (this.current || this.tf || !src.layers.length || src.frames < 1) return;
+    this.releaseCels();
+    this.sizeTo(src);
+    this.model = this.freshModel();
+    const frames = Array.from({ length: Math.min(src.frames, MAX_SHEET_FRAMES) }, (_, i) => this.model.frames[i] ?? newId('f'));
+    this.model.layers = src.layers.map((l) => ({ ...l }));
+    this.model.frames = frames;
+    this.model.structure++;
+    src.layers.forEach((l, li) =>
+      frames.forEach((f, fi) => {
+        const img = src.cels[li * src.frames + fi];
+        if (img) context(this.model.writable(l.id, f)).drawImage(img, 0, 0);
+      }),
+    );
+    this.model.active = { layer: src.layers[src.layers.length - 1]!.id, frame: frames[0]! };
+    this.serial = src.layers.length;
+    this.history.reset();
     this.changed();
   }
 

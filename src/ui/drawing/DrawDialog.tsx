@@ -5,9 +5,12 @@ import { Icon } from '../icons';
 import { Button, Note } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { encodeGif, packSheet, sheetOf } from './exportFrames';
-import { MAX_IMAGE_SIDE } from '../../config/character';
-import { DrawingEditor, type DrawingEditorHandle } from './DrawingEditor';
+import { MAX_IMAGE_SIDE, MAX_SHEET_FRAMES } from '../../config/character';
+import { decodeGifAsync, isGif } from '../../game/rendering/gif';
+import { frameRect } from '../../game/rendering/sprite';
+import { DrawingEditor, type DrawingEditorHandle, type DrawOpening } from './DrawingEditor';
 import { useLeaveGuard } from './leaveGuard';
+import { handOver, sourcesOf, type DrawingSource } from './sources';
 
 /** A new drawing's canvas, px, and the biggest side «Холст» allows. */
 const START = { w: 400, h: 400 };
@@ -49,6 +52,87 @@ export interface DrawPlace {
 export interface DrawBase {
   assets: AssetStore;
   assetId: string | null;
+  /** The picture is a sheet of `count` frames (an object's, a Матия's part): it opens cut into them. */
+  sheet?: { count: number; vertical: boolean; fps?: number };
+}
+
+/** What the editor opens with, and at what size: the canvas it starts at (px and unit), the frames' speed. */
+interface Prepared {
+  opening: DrawOpening;
+  start: { w: number; h: number; unit: number };
+  fps?: number;
+  /** The picture was bigger than the editor takes: it opened made smaller. */
+  shrunk: boolean;
+}
+
+/** A picture's frames: a GIF's, a sheet's cut apart, or the picture alone. */
+async function framesOf(blob: Blob, sheet: DrawBase['sheet']): Promise<{ frames: (CanvasImageSource & { width: number; height: number })[]; fps?: number }> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (isGif(bytes)) {
+    const gif = await decodeGifAsync(bytes);
+    if (gif && gif.frames.length > 1) {
+      const frames = gif.frames.slice(0, MAX_SHEET_FRAMES).map((px) => {
+        const c = document.createElement('canvas');
+        c.width = gif.width;
+        c.height = gif.height;
+        c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), gif.width, gif.height), 0, 0);
+        return c;
+      });
+      const ms = gif.delays.reduce((a, b) => a + b, 0) / Math.max(1, gif.delays.length);
+      return { frames, fps: ms > 0 ? 1000 / ms : undefined };
+    }
+  }
+  const bmp = await createImageBitmap(blob);
+  const count = Math.min(MAX_SHEET_FRAMES, Math.max(1, Math.floor(sheet?.count ?? 1)));
+  if (count < 2) return { frames: [bmp], fps: sheet?.fps };
+  const frames = Array.from({ length: count }, (_, i) => {
+    const r = frameRect(sheet!.vertical, i, count, bmp.width, bmp.height);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(r.w));
+    c.height = Math.max(1, Math.round(r.h));
+    c.getContext('2d')!.drawImage(bmp, Math.round(r.x), Math.round(r.y), c.width, c.height, 0, 0, c.width, c.height);
+    return c;
+  });
+  bmp.close();
+  return { frames, fps: sheet?.fps };
+}
+
+/**
+ * What the pencil at a place's picture opens: the drawing kept on this device with its layers
+ * and frames, or else the picture itself (as frames when it has them) at its own size, made
+ * smaller only past the editor's limit (a place with a set size keeps its size).
+ */
+async function prepare(base: DrawBase, place: { fixed?: { w: number; h: number }; max: number }): Promise<Prepared | null> {
+  if (!base.assetId) return null;
+  const src = await sourcesOf(base.assets).load(base.assetId);
+  if (src) {
+    const cels = await Promise.all(src.cels.map((c) => (c ? createImageBitmap(c).catch(() => null) : null)));
+    return { opening: { kind: 'source', src: { ...src, cels } }, start: src.start, fps: src.fps, shrunk: false };
+  }
+  await base.assets.ensure([base.assetId]).catch(() => undefined);
+  const blob = await base.assets.getBlob(base.assetId);
+  if (!blob) return null;
+  const { frames, fps } = await framesOf(blob, base.sheet);
+  const first = frames[0]!;
+  if (place.fixed) return { opening: { kind: 'frames', frames }, start: { ...place.fixed, unit: 1 }, fps, shrunk: false };
+  const k = Math.min(1, place.max / Math.max(first.width, first.height));
+  const w = Math.max(1, Math.round(first.width * k));
+  const h = Math.max(1, Math.round(first.height * k));
+  // A big picture keeps the editor's usual brush sizes; a small one (pixel art) counts in whole pixels.
+  const unit = Math.max(w, h) >= START.w ? 2 : 1;
+  return { opening: { kind: 'frames', frames }, start: { w, h, unit }, fps, shrunk: k < 1 };
+}
+
+/** The drawing's cels as PNGs, to keep (see sources.ts). Read at once: the editor may go right after. */
+function keepOf(snap: ReturnType<DrawingEditorHandle['snapshot']>, fps: number): Promise<DrawingSource | null> {
+  const made = new Map<HTMLCanvasElement, Promise<Blob | null>>();
+  const png = (c: HTMLCanvasElement) => {
+    let p = made.get(c);
+    if (!p) made.set(c, (p = new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/png'))));
+    return p;
+  };
+  const cels = snap.cels.map((c) => (c ? png(c) : Promise.resolve(null)));
+  return Promise.all(cels).then((blobs) => ({ w: snap.w, h: snap.h, unit: snap.unit, start: snap.start, fps, layers: snap.layers, frames: snap.frames, cels: blobs }));
 }
 
 /**
@@ -61,7 +145,8 @@ export interface DrawBase {
 export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; onDone(file: File, result: DrawResult): void }) {
   const { t } = useI18n();
   const pad = useRef<DrawingEditorHandle>(null);
-  const [base, setBase] = useState<Blob | null>(null);
+  /** What it opens with; undefined while it is being read. */
+  const [prepared, setPrepared] = useState<Prepared | null | undefined>(undefined);
   const [empty, setEmpty] = useState(false);
   const [tooLong, setTooLong] = useState(false);
   const animation = props.animation ?? { kind: 'gif' };
@@ -72,11 +157,13 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
     if (!props.open) return;
     setEmpty(false);
     setRound((r) => r + 1);
-    setBase(null);
+    setPrepared(undefined);
     const b = props.base;
-    if (!b?.assetId) return;
+    if (!b?.assetId) return setPrepared(null);
     let alive = true;
-    void b.assets.getBlob(b.assetId).then((blob) => alive && setBase(blob));
+    void prepare(b, { fixed: props.fixed, max: props.canvasMax ?? (props.fixed ? Math.max(props.fixed.w, props.fixed.h) : FREE_MAX) })
+      .catch(() => null)
+      .then((p) => alive && setPrepared(p));
     return () => {
       alive = false;
     };
@@ -94,6 +181,8 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
     const p = pad.current;
     if (!p || p.isEmpty()) return setEmpty(true);
     const n = p.frameCount();
+    // The layers, to open again from this picture (on this device). Read now, kept once the place imports the file.
+    const keep = props.base ? keepOf(p.snapshot(), p.fps()).catch(() => null) : null;
     let file: File;
     let frameSize: { w: number; h: number };
     if (n < 2) {
@@ -118,6 +207,10 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
       }
       for (const f of frames) f.width = f.height = 0;
     }
+    if (keep && props.base) {
+      sourcesOf(props.base.assets);
+      handOver(file, keep);
+    }
     props.onDone(file, { file, frames: n, fps: p.fps(), width: frameSize.w, height: frameSize.h, pixelated: p.pixelated() && props.smallAs === 'file' });
     props.onClose();
   };
@@ -132,14 +225,17 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
             setTooLong(false);
           }}
         >
-          {props.open && (
+          {props.open && prepared === undefined && <div className="draw-dialog-wait small muted">{t('loading')}</div>}
+          {props.open && prepared !== undefined && (
             <DrawingEditor
               key={round}
               ref={pad}
-              width={props.fixed ? size.w : size.w / 2}
-              height={props.fixed ? size.h : size.h / 2}
-              scale={props.fixed ? 1 : 2}
-              base={base}
+              width={prepared ? prepared.start.w / prepared.start.unit : props.fixed ? size.w : size.w / 2}
+              height={prepared ? prepared.start.h / prepared.start.unit : props.fixed ? size.h : size.h / 2}
+              scale={prepared ? prepared.start.unit : props.fixed ? 1 : 2}
+              opening={prepared?.opening}
+              startFps={prepared?.fps}
+              keepsLayers={!!props.base}
               frames
               canvasMax={props.canvasMax ?? (props.fixed ? Math.max(size.w, size.h) : FREE_MAX)}
               lockAspect={props.lockAspect ?? false}
@@ -147,6 +243,7 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
             />
           )}
         </div>
+        {prepared?.shrunk && <Note>{t('drawOpenedSmaller', { max: props.canvasMax ?? FREE_MAX })}</Note>}
         {empty && <Note tone="error">{t('stickerEmpty')}</Note>}
         {tooLong && <Note tone="error">{t('drawSheetTooLong', { max: MAX_IMAGE_SIDE })}</Note>}
         <div className="row" style={{ gap: 8 }}>

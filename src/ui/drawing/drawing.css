@@ -616,6 +616,9 @@
   flex: 1 0 auto;
 }
 .draw-dock-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   font-family: var(--font-heading);
   font-weight: normal;

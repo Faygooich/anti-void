@@ -182,8 +182,8 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
         </span>
         <span className="grow" />
         {props.onClear && (
-          <Button size="sm" variant="ghost" disabled={state.layerEmpty} onClick={props.onClear} aria-label={t('drawClearLayer')} title={t('drawClearKey')}>
-            {t('drawClearLayer')}
+          <Button variant="ghost" className="btn-icon draw-layers-clear" disabled={state.layerEmpty} onClick={props.onClear} aria-label={t('drawClearLayer')} title={t('drawClearKey')}>
+            <Icon name="eraser" />
           </Button>
         )}
         <Button variant="ghost" className="btn-icon btn-quiet-danger" disabled={n < 2} onClick={() => doc.removeLayer(active.id)} title={t('drawLayerDelete')} aria-label={t('drawLayerDelete')}>

@@ -16,6 +16,8 @@ interface StoredAsset {
 
 interface AssetEvents extends Record<string, unknown> {
   added: string;
+  /** A user file went in (new or already there): the blob it was given and the asset it became. */
+  imported: { source: Blob; id: string };
 }
 
 type RemoteFetch = (id: string) => Promise<{ mime: string; bytes: Uint8Array } | null>;
@@ -78,7 +80,8 @@ export class AssetStore implements AssetRepository {
   private trimming: Promise<void> | null = null;
 
   constructor(
-    private readonly kv: Kv,
+    /** Where the assets live (IndexedDB, or memory): others may keep their own records beside them. */
+    readonly kv: Kv,
     cache: Partial<CacheOptions> = {},
   ) {
     this.cache = { ...ASSET_CACHE, ...cache };
@@ -192,12 +195,14 @@ export class AssetStore implements AssetRepository {
     const existing = await this.getMeta(id);
     if (existing) {
       this.touch(id, existing.size);
+      this.events.emit('imported', { source, id });
       return existing;
     }
     const size = kind === 'image' ? await imageSize(file) : { width: 0, height: 0 };
     const mime = uploadMime(kind, file.type, name, bytes);
     const meta: SpriteAsset = { id, kind, mime, size: bytes.length, ...size, name };
     await this.save({ meta, blob: file.type === mime ? file : new Blob([bytes], { type: mime }) });
+    this.events.emit('imported', { source, id });
     return meta;
   }
 

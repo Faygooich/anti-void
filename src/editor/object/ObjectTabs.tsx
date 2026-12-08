@@ -263,7 +263,7 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
             </Button>
             <DrawButton
               disabled={busy}
-              base={{ assets, assetId: obj.sprite.assetId }}
+              base={{ assets, assetId: obj.sprite.assetId, sheet: { count: obj.sprite.frameCount, vertical: !!obj.sprite.vertical, fps: obj.sprite.fps } }}
               smallAs="file"
               animation={{ kind: 'sheet', vertical: !!obj.sprite.vertical }}
               onFile={(f, r) => void uploadFile(f, r)}

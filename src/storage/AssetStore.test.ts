@@ -130,3 +130,20 @@ describe('AssetStore cache trimming', () => {
     expect(await store.has('b')).toBe(true);
   });
 });
+
+describe('AssetStore.importFile', () => {
+  it('says which blob became which asset, new or already there', async () => {
+    const { store } = setup({ budgetBytes: 1e9 });
+    const seen: { source: Blob; id: string }[] = [];
+    store.events.on('imported', (e) => seen.push(e));
+    const first = new Blob([bytes(20)], { type: 'audio/mpeg' });
+    const again = new Blob([bytes(20)], { type: 'audio/mpeg' });
+    const a = await store.importFile(first, 'a.mp3', 'audio');
+    const b = await store.importFile(again, 'b.mp3', 'audio');
+    expect(b.id).toBe(a.id);
+    expect(seen).toEqual([
+      { source: first, id: a.id },
+      { source: again, id: a.id },
+    ]);
+  });
+});

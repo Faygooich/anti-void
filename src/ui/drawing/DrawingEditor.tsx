@@ -109,7 +109,15 @@ export interface DrawingEditorHandle {
   fps(): number;
   /** The canvas was made smaller than it started (pixel art). */
   pixelated(): boolean;
+  /** The drawing as it is, layers and frames (to keep on this device, see sources.ts). */
+  snapshot(): ReturnType<DrawingDoc['snapshot']>;
 }
+
+/**
+ * What the editor opens with in place of a clean sheet: a drawing kept on this device (its layers
+ * and frames), or the place's picture as frames (a sheet cut up, a GIF; one for a still picture).
+ */
+export type DrawOpening = { kind: 'source'; src: Parameters<DrawingDoc['restore']>[0] } | { kind: 'frames'; frames: (CanvasImageSource & { width: number; height: number })[] };
 
 /**
  * The game's drawing editor — one for every place a player draws (a guestbook entry, a sticker).
@@ -127,6 +135,12 @@ export const DrawingEditor = forwardRef<
     image?: File | null;
     /** The picture it starts with under the drawing (where the history starts; the frame doesn't come up). */
     base?: Blob | null;
+    /** Opens with this instead of a clean sheet (see DrawOpening); read once. */
+    opening?: DrawOpening | null;
+    /** The frames' speed it starts with, per second. */
+    startFps?: number;
+    /** The drawing is kept with its layers on this device: «Слои» says so. */
+    keepsLayers?: boolean;
     /** How many canvas pixels make one shown pixel (DRAWING_SCALE unless the PNG must be exactly the shown size). */
     scale?: number;
     className?: string;
@@ -271,7 +285,7 @@ export const DrawingEditor = forwardRef<
   /** What the handle below needs of this render (it is made once per doc). */
   const out = useRef({ enlarge, reduced, smallAs: props.smallAs });
   out.current = { enlarge, reduced, smallAs: props.smallAs };
-  const [fps, setFps] = useState<number>(FPS_RANGE.start);
+  const [fps, setFps] = useState<number>(() => Math.min(FPS_RANGE.max, Math.max(FPS_RANGE.min, Math.round(props.startFps ?? FPS_RANGE.start))));
   const fpsRef = useRef(fps);
   fpsRef.current = fps;
   const [playing, setPlaying] = useState(false);
@@ -302,6 +316,7 @@ export const DrawingEditor = forwardRef<
       frameCanvases: () => doc.frameCanvases().map((c) => out.current.enlarge(c)),
       fps: () => fpsRef.current,
       pixelated: () => out.current.reduced(),
+      snapshot: () => doc.snapshot(),
     }),
     [doc],
   );
@@ -348,6 +363,15 @@ export const DrawingEditor = forwardRef<
       alive = false;
     };
   }, [props.base, doc]);
+  const opening = useRef(props.opening);
+  useEffect(() => {
+    const o = opening.current;
+    if (!o) return;
+    // Once (an effect may run twice in development): a second time would lay the picture again.
+    opening.current = null;
+    if (o.kind === 'source') doc.restore(o.src);
+    else doc.putBaseFrames(o.frames, baseName.current);
+  }, [doc]);
 
   // The on-screen keyboard: the whole-screen editor keeps to what is visible above it.
   useEffect(() => {
@@ -873,6 +897,8 @@ export const DrawingEditor = forwardRef<
     </div>
   );
 
+  /** Where the layers are kept (only on this device), by «Слои». */
+  const layersTip = props.keepsLayers && <InfoTip id="drawLayersKept" title={t('drawLayers')} />;
   const manyLayers = state.layers.length > 1;
   const manyFrames = state.frames.length > 1;
   const framesBar = props.frames && (
@@ -1131,8 +1157,11 @@ export const DrawingEditor = forwardRef<
                   {picturePanel}
                 </section>
                 <section className="card draw-dock-panel draw-dock-layers">
-                  <h3 className="draw-dock-head">{t('drawLayers')}</h3>
-                  <LayersPanel doc={doc} state={state} />
+                  <h3 className="draw-dock-head">
+                    {t('drawLayers')}
+                    {layersTip}
+                  </h3>
+                  <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} />
                 </section>
               </aside>
             </div>
@@ -1275,7 +1304,10 @@ export const DrawingEditor = forwardRef<
             {sheetShown.mounted && shown !== 'tools' && (
               <div className={`card draw draw-sheet ${sheetShown.className}`} role="dialog" aria-label={sheetTitle[shown]} data-sheet={sheet ?? undefined}>
                 <div className="draw-sheet-head">
-                  <h3 className="draw-dock-head">{sheetTitle[shown]}</h3>
+                  <h3 className="draw-dock-head">
+                    {sheetTitle[shown]}
+                    {shown === 'layers' && layersTip}
+                  </h3>
                   <span className="grow" />
                   <button type="button" className="draw-sheet-close" onClick={() => setSheet(null)} aria-label={t('close')}>
                     <Icon name="close" />
@@ -1288,7 +1320,7 @@ export const DrawingEditor = forwardRef<
                       {recent}
                     </>
                   )}
-                  {shown === 'layers' && <LayersPanel doc={doc} state={state} />}
+                  {shown === 'layers' && <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} />}
                   {shown === 'picture' && picturePanel}
                 </div>
               </div>

@@ -1,6 +1,6 @@
 // A picture brought in (26w49a step 5a): a GIF comes in as frames on a layer of its own, in the
-// transform frame; «Применить» is one step that undoes with its frames; the place's own picture
-// becomes the bottom layer «Картинка» with a clear layer over it. Uses the Pages edition:
+// transform frame; «Применить» is one step that undoes with its frames; a drawing made here
+// opens again with its layers (a picture from elsewhere: «Картинка»). Uses the Pages edition:
 //   npx vite --mode pages --host 127.0.0.1 --port 5231
 //   BASE=http://127.0.0.1:5231/ node e2e/drawing-import.mjs          HEADED=1 to watch
 import { mkdirSync } from 'node:fs';
@@ -153,7 +153,10 @@ await sleep(300);
 check(!(await page.$('.draw-tf')) && red(await pixel(0.5, 0.5)), 'Enter lands it');
 await page.screenshot({ path: `${OUT}/02-turned.png` });
 
-log('the place\'s picture is the bottom layer');
+// A drawing made here opens again with its own layers (kept on this device, see drawing-reopen.mjs);
+// a picture from elsewhere opens as «Картинка» (checked there).
+log('the drawing opens again with its layers');
+const drawnNames = await layerNames();
 await page.$eval('.draw-collapse', (b) => b.click());
 await sleep(300);
 await page.evaluate(() => [...document.querySelectorAll('.draw-dialog button')].find((b) => b.textContent.trim() === 'Готово').click());
@@ -166,7 +169,7 @@ await page.$eval('.draw-expand', (b) => b.click());
 await page.waitForSelector('.draw-full .draw-layer');
 await sleep(800);
 const names = await layerNames();
-check(JSON.stringify(names) === '["Слой 1","Картинка"]', `«Картинка» under a clear «Слой 1» (top first: ${names})`);
+check(JSON.stringify(names) === JSON.stringify(drawnNames) && !names.includes('Картинка'), `its own layers, no «Картинка» (top first: ${names} = ${drawnNames})`);
 check(red(await pixel(0.5, 0.5)), 'the picture shows');
 await page.screenshot({ path: `${OUT}/03-base.png` });
 
