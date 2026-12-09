@@ -17,7 +17,7 @@ import { MatiaAvatar } from '../../ui/MatiaAvatar';
 import { NPC_SCALE } from '../../model/transform';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
-import { DrawButton } from '../../ui/drawing/DrawDialog';
+import { DrawButton, type DrawResult } from '../../ui/drawing/DrawDialog';
 import { AnimationButton } from '../../ui/anim/AnimationDialog';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
@@ -236,6 +236,13 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
     }
   };
 
+  /** The drawing editor on this picture: from the pencil and from «Анимация...». */
+  const draw = {
+    base: { assets, assetId: obj.sprite.assetId, sheet: { count: obj.sprite.frameCount, vertical: !!obj.sprite.vertical, fps: obj.sprite.fps } },
+    smallAs: 'file' as const,
+    animation: { kind: 'sheet' as const, vertical: !!obj.sprite.vertical },
+    onFile: (f: File, r: DrawResult) => void uploadFile(f, r),
+  };
   return (
     <div className="stack-sm">
       <DropZone className="row" kinds={['image']} disabled={busy} hint={t('dropImage')} onFiles={([f]) => void uploadFile(f!)} onReject={() => setProblem(t('imageUnreadable'))}>
@@ -249,14 +256,9 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
             <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
               {busy ? t('imageProcessing') : obj.sprite.assetId ? t('replaceImage') : t('uploadImage')}
             </Button>
-            <DrawButton
-              disabled={busy}
-              base={{ assets, assetId: obj.sprite.assetId, sheet: { count: obj.sprite.frameCount, vertical: !!obj.sprite.vertical, fps: obj.sprite.fps } }}
-              smallAs="file"
-              animation={{ kind: 'sheet', vertical: !!obj.sprite.vertical }}
-              onFile={(f, r) => void uploadFile(f, r)}
-            />
+            <DrawButton disabled={busy} {...draw} />
             <AnimationButton
+              draw={draw}
               full={props.full}
               disabled={busy}
               assets={assets}

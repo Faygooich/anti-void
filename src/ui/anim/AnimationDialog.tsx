@@ -5,7 +5,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { FrameState } from '../../types/character';
 import { pickFile } from '../../utils/download';
-import { framesOf, type DrawBase } from '../drawing/DrawDialog';
+import { DrawDialog, framesOf, type DrawBase, type DrawPlace, type DrawResult } from '../drawing/DrawDialog';
 import { FPS_RANGE, packSheet } from '../drawing/exportFrames';
 import { Icon } from '../icons';
 import { Button, Note, NumberField, Segmented, Slider, Toggle } from '../primitives/controls';
@@ -40,6 +40,8 @@ export interface AnimationProps {
   onApply(result: AnimationResult): void;
   /** The full editor: picking many frames and acting on them, frame by frame stepping, sizes in px. */
   full?: boolean;
+  /** Opens the drawing editor on this picture (the window closes first, asking if something was changed). */
+  onDraw?(): void;
 }
 
 /** How long a finger holds a frame before it starts picking many, ms. */
@@ -473,13 +475,19 @@ export function AnimationDialog(props: AnimationProps) {
         </div>
         {mixed && <Note tone="calm">{t('animMixed')}</Note>}
         {problem && <Note tone="error">{problem}</Note>}
-        <div className="row" style={{ gap: 8 }}>
+        <div className="row anim-foot">
           <Button variant="primary" disabled={!n} onClick={() => void done()}>
             {t('animDone')}
           </Button>
           <Button variant="ghost" onClick={close}>
             {t('animCancel')}
           </Button>
+          {props.onDraw && (
+            <Button className="anim-draw" onClick={() => guard.leave(() => (props.onClose(), props.onDraw!()))} title={t('animDrawHint')}>
+              <Icon name="crayon" />
+              {t('animDraw')}
+            </Button>
+          )}
         </div>
       </div>
       {guard.dialog}
@@ -487,16 +495,34 @@ export function AnimationDialog(props: AnimationProps) {
   );
 }
 
-/** The button that opens the dialog, in a slot's panel. */
-export function AnimationButton(props: Omit<AnimationProps, 'open' | 'onClose'> & { disabled?: boolean }) {
+/** The button that opens the dialog, in a slot's panel. With `draw`, the dialog has a way into the drawing editor of the same slot. */
+export function AnimationButton(
+  props: Omit<AnimationProps, 'open' | 'onClose' | 'onDraw'> & { disabled?: boolean; draw?: DrawPlace & { onFile(file: File, result: DrawResult): void } },
+) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const { draw, ...rest } = props;
   return (
     <>
       <Button size="sm" disabled={props.disabled} onClick={() => setOpen(true)}>
         {t('animOpen')}
       </Button>
-      <AnimationDialog {...props} open={open} onClose={() => setOpen(false)} />
+      <AnimationDialog {...rest} open={open} onClose={() => setOpen(false)} onDraw={draw ? () => setDrawing(true) : undefined} />
+      {draw && (
+        <DrawDialog
+          open={drawing}
+          startExpanded
+          onClose={() => setDrawing(false)}
+          onDone={draw.onFile}
+          base={draw.base}
+          fixed={draw.fixed}
+          canvasMax={draw.canvasMax}
+          lockAspect={draw.lockAspect}
+          smallAs={draw.smallAs}
+          animation={draw.animation}
+        />
+      )}
     </>
   );
 }

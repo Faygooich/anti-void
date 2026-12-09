@@ -144,6 +144,8 @@ export const ru = {
   animAddShort: 'Добавить',
   animDragHint: 'Перетаскивай кадры, чтобы поменять порядок',
   animCancel: 'Отмена',
+  animDraw: 'Рисовать кадры',
+  animDrawHint: 'Открыть рисовалку на весь экран: там можно рисовать каждый кадр анимации',
   state_idle: 'стоит',
   state_walk: 'идёт',
   state_run: 'бежит',

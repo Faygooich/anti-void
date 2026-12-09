@@ -135,6 +135,8 @@ export const en: Record<MessageKey, string> = {
   animAddShort: 'Add',
   animDragHint: 'Drag frames to change their order',
   animCancel: 'Cancel',
+  animDraw: 'Draw frames',
+  animDrawHint: 'Open the full-screen drawing editor: you can draw every frame of the animation there',
   state_idle: 'standing',
   state_walk: 'walking',
   state_run: 'running',

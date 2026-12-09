@@ -8,7 +8,7 @@ import type { SpriteSheet } from '../../types/assets';
 import type { BodyPartData, BodyPartId, CharacterData } from '../../types/character';
 import { DropZone } from '../../ui/dnd';
 import { AnimationButton } from '../../ui/anim/AnimationDialog';
-import { DrawButton } from '../../ui/drawing/DrawDialog';
+import { DrawButton, type DrawResult } from '../../ui/drawing/DrawDialog';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { pickFile } from '../../utils/download';
@@ -164,6 +164,21 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   const anchorRange = open ? UNLOCKED_ANCHOR_RANGE : ANCHOR_RANGE;
   const pivot = part.pivot ?? part.anchor;
   const px = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v)} px`;
+  /** The drawing editor on this part's picture: from the pencil and from «Анимация...». */
+  const draw = {
+    fixed: { w: part.sprite.frameWidth, h: part.sprite.frameHeight },
+    canvasMax: PART_PIXEL_LIMITS.max,
+    smallAs: 'file' as const,
+    animation: { kind: 'sheet' as const, vertical: !!part.sprite.vertical },
+    base: { assets, assetId: part.sprite.assetId, sheet: { count: part.sprite.frameCount, vertical: !!part.sprite.vertical, fps: part.sprite.fps } },
+    onFile: (f: File, r: DrawResult) =>
+      void uploadFile(f, { w: r.width, h: r.height }).then(() =>
+        setSprite({
+          ...(r.frames > 1 ? { fps: Math.min(SHEET_FPS_RANGE.max, Math.max(SHEET_FPS_RANGE.min, r.fps)) } : {}),
+          ...(r.pixelated ? { pixelArt: true } : {}),
+        }),
+      ),
+  };
 
   return (
     <div className="stack">
@@ -219,23 +234,9 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                 <Button size="sm" variant="primary" disabled={busy} onClick={() => void upload()}>
                   {part.sprite.assetId ? t('replaceImage') : t('uploadImage')}
                 </Button>
-                <DrawButton
-                  disabled={busy}
-                  fixed={{ w: part.sprite.frameWidth, h: part.sprite.frameHeight }}
-                  canvasMax={PART_PIXEL_LIMITS.max}
-                  smallAs="file"
-                  animation={{ kind: 'sheet', vertical: !!part.sprite.vertical }}
-                  base={{ assets, assetId: part.sprite.assetId, sheet: { count: part.sprite.frameCount, vertical: !!part.sprite.vertical, fps: part.sprite.fps } }}
-                  onFile={(f, r) =>
-                    void uploadFile(f, { w: r.width, h: r.height }).then(() =>
-                      setSprite({
-                        ...(r.frames > 1 ? { fps: Math.min(SHEET_FPS_RANGE.max, Math.max(SHEET_FPS_RANGE.min, r.fps)) } : {}),
-                        ...(r.pixelated ? { pixelArt: true } : {}),
-                      }),
-                    )
-                  }
-                />
+                <DrawButton disabled={busy} {...draw} />
                 <AnimationButton
+                  draw={draw}
                   full
                   disabled={busy}
                   assets={assets}

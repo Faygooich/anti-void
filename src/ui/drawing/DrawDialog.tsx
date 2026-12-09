@@ -142,7 +142,7 @@ function keepOf(snap: ReturnType<DrawingEditorHandle['snapshot']>, fps: number):
  * `fixed` is the size a place starts at (a Матия's part: its frame). «Готово» hands the picture
  * over as a file, the same way a chosen file would come.
  */
-export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; onDone(file: File, result: DrawResult): void }) {
+export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; onDone(file: File, result: DrawResult): void; /** Opens over the whole screen. */ startExpanded?: boolean }) {
   const { t } = useI18n();
   const pad = useRef<DrawingEditorHandle>(null);
   /** What it opens with; undefined while it is being read. */
@@ -237,6 +237,7 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
               startFps={prepared?.fps}
               keepsLayers={!!props.base}
               frames
+              startExpanded={props.startExpanded}
               canvasMax={props.canvasMax ?? (props.fixed ? Math.max(size.w, size.h) : FREE_MAX)}
               lockAspect={props.lockAspect ?? false}
               smallAs={props.smallAs ?? 'upscale'}

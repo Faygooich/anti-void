@@ -52,6 +52,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* «Готово», «Отмена», and on the right the way into the drawing editor. */
+.anim-foot {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.anim-draw {
+  margin-left: auto;
+  gap: 6px;
+}
+
 /* The preview: plays the frames; ▶/❚❚ sits on its corner. */
 .anim-preview {
   --sk-r: 14px;
@@ -62,7 +72,8 @@
   place-items: center;
   width: 168px;
   height: 168px;
-  padding: 12px;
+  --anim-pad: 12px;
+  padding: var(--anim-pad);
   border-radius: 14px;
   background: var(--anim-check);
   box-shadow: inset 0 0 0 1.5px var(--ink);
@@ -76,8 +87,12 @@
   text-align: center;
 }
 .anim-preview-canvas {
-  max-width: 100%;
-  max-height: 100%;
+  /* Pinned inside the padding: a tall or wide picture is fitted whole, a small one stays its size. */
+  position: absolute;
+  inset: var(--anim-pad);
+  width: calc(100% - 2 * var(--anim-pad));
+  height: calc(100% - 2 * var(--anim-pad));
+  object-fit: scale-down;
   image-rendering: pixelated;
 }
 .anim-play {
@@ -139,7 +154,8 @@
 }
 .anim-strip[data-density='small'] .anim-card {
   --sk-r: 8px;
-  padding: 6px;
+  --anim-pad: 6px;
+  padding: var(--anim-pad);
   border-radius: 8px;
 }
 .anim-strip[data-density='small'] .anim-card-n {
@@ -158,7 +174,10 @@
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  padding: 10px;
+  min-width: 0;
+  min-height: 0;
+  --anim-pad: 10px;
+  padding: var(--anim-pad);
   border: 0;
   border-radius: 12px;
   background: var(--anim-check);
@@ -218,8 +237,11 @@
   }
 }
 .anim-thumb-canvas {
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: var(--anim-pad);
+  width: calc(100% - 2 * var(--anim-pad));
+  height: calc(100% - 2 * var(--anim-pad));
+  object-fit: scale-down;
   image-rendering: pixelated;
   pointer-events: none;
 }

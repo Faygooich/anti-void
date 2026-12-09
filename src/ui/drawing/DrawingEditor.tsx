@@ -152,6 +152,8 @@ export const DrawingEditor = forwardRef<
     hidden?: boolean;
     /** Frame by frame animation (over the whole screen): not in the guestbook or a sticker. */
     frames?: boolean;
+    /** Opens straight over the whole screen (on a PC too): from «Анимация...» → «Рисовать кадры». */
+    startExpanded?: boolean;
     /** «Холст»: the biggest side, px (the size it starts at by default), and whether the shape is the place's. */
     canvasMax?: number;
     lockAspect?: boolean;
@@ -187,7 +189,7 @@ export const DrawingEditor = forwardRef<
   const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
   const [shownWidth, setShownWidth] = useState(W);
   // On a phone the form is too small to draw in: straight to the whole screen.
-  const [expanded, setExpanded] = useState(() => touchUI.get());
+  const [expanded, setExpanded] = useState(() => !!props.startExpanded || touchUI.get());
   // The PC form starts on «Кисть: Карандаш» (the author's pick); the whole screen and a phone keep the last tool.
   useEffect(() => {
     if (!touchUI.get()) setDrawSettings({ tool: 'brush', preset: 'pencil' });
@@ -641,8 +643,8 @@ export const DrawingEditor = forwardRef<
   }, [props.hidden]);
   // Put away, it isn't open over the whole screen either; brought back on a phone, it opens there again.
   useEffect(() => {
-    setExpanded(!props.hidden && touchUI.get());
-  }, [props.hidden]);
+    setExpanded(!props.hidden && (!!props.startExpanded || touchUI.get()));
+  }, [props.hidden, props.startExpanded]);
 
   const toCanvas = (e: { clientX: number; clientY: number; pointerType: string; pressure: number }): StrokePoint => {
     const r = view.current!.getBoundingClientRect();
