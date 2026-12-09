@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { objectFloorPosition } from '../../interaction/context';
 import { objectMarker, tagNames, useRoomObjects, zoneMarkers } from './LogicPickers';
 import { useApp } from '../../app/App';
-import { MAX_IMAGE_BYTES, MAX_SHEET_FRAMES } from '../../config/character';
+import { MAX_IMAGE_BYTES } from '../../config/character';
 import type { SpriteSheet } from '../../types/assets';
 import type { GameSession, Placement } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -18,6 +18,7 @@ import { NPC_SCALE } from '../../model/transform';
 import { SURFACE_IDS } from '../../types/subspace';
 import { DropZone } from '../../ui/dnd';
 import { DrawButton } from '../../ui/drawing/DrawDialog';
+import { AnimationButton } from '../../ui/anim/AnimationDialog';
 import { Icon } from '../../ui/icons';
 import { useStore } from '../../ui/hooks';
 import { Button, Note, NumberField, Section, Select, Segmented, Slider, TextField, Toggle } from '../../ui/primitives/controls';
@@ -208,8 +209,8 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
     if (file) await uploadFile(file);
   };
 
-  /** `drawn`: frames drawn in the editor as a strip, taken as they are. */
-  const uploadFile = async (file: File, drawn?: { frames: number; fps: number; pixelated: boolean }) => {
+  /** `drawn`: frames drawn in the editor (or set up in «Анимация») as a strip, taken as they are. */
+  const uploadFile = async (file: File, drawn?: { frames: number; fps: number; pixelated: boolean; vertical?: boolean }) => {
     setBusy(true);
     try {
       const info = await inspectImage(file);
@@ -217,12 +218,12 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
       const meta = await assets.importFile(file, file.name, 'image');
       const animated = await isAnimatedGif(assets, meta.id);
       // A GIF animates by itself; anything else keeps the chosen frame split when it fits.
-      const vertical = !!obj.sprite.vertical;
+      const vertical = drawn?.vertical ?? !!obj.sprite.vertical;
       const strip = drawn && drawn.frames > 1 ? drawn : null;
-      const want = strip ? strip.frames : obj.sprite.frameCount;
+      const want = drawn ? drawn.frames : obj.sprite.frameCount;
       const count = animated ? 1 : checkObjectSheet(info.width, info.height, want, vertical).ok ? want : 1;
       const frame = sliceSheet(info.width, info.height, count, vertical);
-      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: frame.w, frameHeight: frame.h, frameCount: count, ...(strip && count > 1 ? { fps: strip.fps } : {}), ...(drawn?.pixelated ? { pixelArt: true } : {}) };
+      const sprite = { ...obj.sprite, assetId: meta.id, frameWidth: frame.w, frameHeight: frame.h, frameCount: count, vertical, ...(strip && count > 1 ? { fps: strip.fps } : {}), ...(drawn?.pixelated ? { pixelArt: true } : {}) };
       // Keep the chosen height, derive the width from the frame's proportions.
       const size = { w: Number(((obj.size.h * frame.w) / frame.h).toFixed(3)), h: obj.size.h };
       const animation = animated || count > 1 ? { ...obj.animation, playing: true } : obj.animation;
@@ -233,19 +234,6 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
     } finally {
       setBusy(false);
     }
-  };
-
-  /** Re-slices the current image right away: a new frame count or direction. */
-  const reslice = async (count: number, vertical: boolean) => {
-    const meta = obj.sprite.assetId ? await assets.getMeta(obj.sprite.assetId) : null;
-    if (!meta) return update(obj.id, (o) => ({ ...o, sprite: { ...o.sprite, frameCount: count, vertical } }));
-    const check = checkObjectSheet(meta.width, meta.height, count, vertical);
-    if (!check.ok) return setProblem(vertical ? t('sheetDoesNotSplitV', { h: meta.height, n: count }) : t('sheetDoesNotSplit', { w: meta.width, n: count }));
-    setProblem(null);
-    const frame = sliceSheet(meta.width, meta.height, count, vertical);
-    const sprite = { ...obj.sprite, frameWidth: frame.w, frameHeight: frame.h, frameCount: count, vertical };
-    const size = { w: Number(((obj.size.h * frame.w) / frame.h).toFixed(3)), h: obj.size.h };
-    await applySprite(obj.id, sprite, { size, animation: count > 1 ? { ...obj.animation, playing: true } : obj.animation }, update, assets);
   };
 
   return (
@@ -268,6 +256,14 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
               animation={{ kind: 'sheet', vertical: !!obj.sprite.vertical }}
               onFile={(f, r) => void uploadFile(f, r)}
             />
+            <AnimationButton
+              full={props.full}
+              disabled={busy}
+              assets={assets}
+              assetId={obj.sprite.assetId}
+              sheet={{ count: obj.sprite.frameCount, vertical: !!obj.sprite.vertical, fps: obj.sprite.fps }}
+              onApply={(r) => void uploadFile(r.file, { frames: r.frames, fps: r.fps, pixelated: false, vertical: r.vertical })}
+            />
             {obj.sprite.assetId && !busy && (
               <Button size="sm" variant="ghost" onClick={() => void applySprite(obj.id, { ...obj.sprite, assetId: null, frameCount: 1 }, {}, update, assets)}>
                 {t('removeImage')}
@@ -277,12 +273,6 @@ function SpriteSection(props: { obj: ThingObject; update: ObjectUpdate; assets: 
           <span className="tiny muted">{t('orDragHere')}</span>
         </div>
       </DropZone>
-      {props.full && !gif && (
-        <>
-          <NumberField label={t('sheetFrames')} help="sheetFrames" value={obj.sprite.frameCount} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => void reslice(Math.round(v), !!obj.sprite.vertical)} />
-          <Toggle label={t('sheetVertical')} help="sheetVertical" checked={!!obj.sprite.vertical} onChange={(v) => void reslice(obj.sprite.frameCount, v)} />
-        </>
-      )}
       {problem && <Note tone="error">{problem}</Note>}
     </div>
   );
@@ -499,9 +489,6 @@ export function ObjectTabs(props: {
           {full && (
             <>
               <Toggle label={t('animation')} help="animation" checked={obj.animation.playing} onChange={(playing) => set({ ...obj, animation: { ...obj.animation, playing } })} />
-              {obj.sprite.frameCount > 1 && (
-                <Slider label={t('fps')} help="fps" value={obj.sprite.fps} min={1} max={30} step={1} format={String} onChange={(fps) => set({ ...obj, sprite: { ...obj.sprite, fps } })} />
-              )}
             </>
           )}
         </Group>

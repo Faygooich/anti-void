@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n';
 import { Button } from '../primitives/controls';
 
-/** What would be lost: a drawing (or a picture under it), a guestbook entry's text, a sticker's caption. */
-export type Unsent = 'drawing' | 'entry' | 'sticker';
+/** What would be lost: a drawing (or a picture under it), a guestbook entry's text, a sticker's caption, the frames set up in «Анимация». */
+export type Unsent = 'drawing' | 'entry' | 'sticker' | 'animation';
 
 /** How many "throw it away?" questions are open: the editors behind leave the keys alone meanwhile. */
 let asking = 0;

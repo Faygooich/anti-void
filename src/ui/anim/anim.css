@@ -1,0 +1,373 @@
+/* «Анимация»: the preview on a chequered plate, the speed, then the frames as a strip of cards.
+   Plates and cards take the hand-drawn outline (surfaceList.ts); their chequered ground is the
+   outline's own fill, so nothing square shows past the line. */
+.anim-dialog {
+  --anim-check: repeating-conic-gradient(#e4e2dd 0 25%, #fff 0 50%) 0 0 / 12px 12px;
+}
+.anim-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+.anim-preview-col {
+  flex: none;
+  align-items: center;
+}
+.anim-transport {
+  gap: 4px;
+}
+.anim-now,
+.anim-info {
+  font-variant-numeric: tabular-nums;
+}
+.anim-now {
+  min-width: 92px;
+  margin-left: 4px;
+}
+.anim-controls {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.anim-cut {
+  align-items: flex-end;
+  gap: 8px;
+}
+.anim-cut .btn {
+  margin-bottom: 4px;
+}
+.anim-ms {
+  margin-top: -4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The preview: plays the frames; ▶/❚❚ sits on its corner. */
+.anim-preview {
+  --sk-r: 14px;
+  --sk-fill: var(--anim-check);
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 168px;
+  height: 168px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--anim-check);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.sketchy .anim-preview {
+  box-shadow: none;
+}
+.anim-preview[data-empty] {
+  --sk-fill: var(--surface-sunk);
+  background: var(--surface-sunk);
+  text-align: center;
+}
+.anim-preview-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+}
+.anim-play {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 34px;
+  min-height: 34px;
+}
+
+.anim-states .segmented {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.anim-strip-head {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.anim-selbar {
+  align-items: center;
+  gap: 2px;
+}
+.anim-selcount {
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.anim-strip-label {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The frames: cards that wrap, dragged into another order. */
+.anim-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+  max-height: min(300px, 40vh);
+  padding: 6px 4px 8px;
+  overflow-y: auto;
+  transition: opacity var(--dur-soft) var(--ease-soft);
+}
+/* The full editor: cards as big as the count allows, from a few frames to a hundred. */
+.anim-strip[data-density='big'] {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+.anim-strip[data-density='mid'] {
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 8px;
+}
+.anim-strip[data-density='small'] {
+  grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
+  gap: 6px;
+  max-height: min(360px, 46vh);
+}
+.anim-strip[data-density='small'] .anim-card {
+  --sk-r: 8px;
+  padding: 6px;
+  border-radius: 8px;
+}
+.anim-strip[data-density='small'] .anim-card-n {
+  left: 4px;
+  top: 1px;
+  font-size: 10px;
+}
+.anim-strip[data-loading] {
+  opacity: 0.45;
+}
+.anim-card {
+  --sk-r: 12px;
+  --sk-fill: var(--anim-check);
+  --sk-stroke: var(--line-strong, var(--muted));
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--anim-check);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font: inherit;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: scale var(--dur-quick) var(--ease-soft);
+}
+.sketchy .anim-card {
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .anim-card:hover {
+    --sk-stroke: var(--ink);
+  }
+}
+.anim-card[data-pickable] {
+  cursor: pointer;
+}
+.anim-card[data-picked] {
+  --sk-stroke: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.sketchy .anim-card[data-picked] {
+  box-shadow: none;
+}
+/* Picked frames (full editor): lavender, as a picked layer; the frame the preview shows: its number inked. */
+.anim-dialog[data-full] .anim-card[data-picked] {
+  --sk-fill: linear-gradient(color-mix(in srgb, var(--accent-soft) 75%, transparent), color-mix(in srgb, var(--accent-soft) 75%, transparent)), var(--anim-check);
+  background: linear-gradient(color-mix(in srgb, var(--accent-soft) 75%, transparent), color-mix(in srgb, var(--accent-soft) 75%, transparent)), var(--anim-check);
+}
+.anim-card[data-playing] .anim-card-n {
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface-solid);
+  text-shadow: none;
+}
+.anim-card[data-sort-dragging] {
+  z-index: 2;
+  cursor: grabbing;
+  scale: 1.04;
+}
+/* A frame just added (or a copy) drops into place. */
+.anim-card[data-new] {
+  animation: anim-card-in 220ms var(--ease-soft) both;
+}
+@keyframes anim-card-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+.anim-thumb-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.anim-card-n {
+  position: absolute;
+  left: 7px;
+  top: 5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+  pointer-events: none;
+}
+.anim-card-pick {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--surface-solid);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: anim-pick-in 160ms var(--ease-soft) both;
+}
+@keyframes anim-pick-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+/* Copy and take away: shown under the mouse; always there for a finger. */
+.anim-card-ops {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  translate: 0 2px;
+  transition:
+    opacity var(--dur-quick) var(--ease-soft),
+    translate var(--dur-quick) var(--ease-soft);
+}
+.anim-card:hover .anim-card-ops,
+.anim-card:focus-within .anim-card-ops {
+  opacity: 1;
+  translate: 0 0;
+}
+.anim-op {
+  --sk-r: 8px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  cursor: pointer;
+  transition: scale 100ms var(--ease-soft);
+}
+.anim-op:active:not(:disabled) {
+  scale: 0.95;
+}
+.anim-op:hover {
+  --sk-fill: var(--accent-soft);
+  background: var(--accent-soft);
+}
+/* The grip: a finger drags a frame from here (a mouse drags the whole card). */
+.anim-grip {
+  display: none;
+  touch-action: none;
+  cursor: grab;
+}
+.anim-op-danger:hover {
+  --sk-fill: var(--calm-error-soft);
+  background: var(--calm-error-soft);
+  color: var(--calm-error);
+}
+.anim-op:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.anim-op svg {
+  width: 14px;
+  height: 14px;
+}
+.anim-add {
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--muted);
+  gap: 2px;
+  align-content: center;
+  background: var(--surface-solid);
+  color: var(--muted);
+  cursor: pointer;
+}
+.anim-add-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Small cards: the plus alone, the words would not fit inside the outline. */
+.anim-strip[data-density='small'] .anim-add-label,
+.anim-strip[data-density='mid'] .anim-add-label {
+  display: none;
+}
+.anim-strip[data-density='mid'] .anim-add {
+  padding: 6px;
+}
+.anim-add:hover:not(:disabled) {
+  --sk-fill: var(--accent-soft);
+  color: var(--ink);
+}
+.anim-add:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: none) {
+  .anim-grip {
+    display: grid;
+  }
+  .anim-card-ops {
+    opacity: 1;
+    translate: 0 0;
+  }
+  .anim-op {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 520px) {
+  .anim-preview {
+    width: 100%;
+    height: 180px;
+  }
+  .anim-strip,
+  .anim-strip[data-density='big'] {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  }
+  .anim-strip[data-density='mid'] {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  }
+  .anim-strip[data-density='small'] {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-card[data-new],
+  .anim-card-pick {
+    animation: none;
+  }
+  .anim-card,
+  .anim-card-ops {
+    transition: none;
+  }
+}

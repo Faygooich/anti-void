@@ -77,4 +77,7 @@ export const SURFACES = [
   '.draw-preset-pick',
   '.draw-preset-field',
   '.draw-phone-deck',
+  '.anim-preview',
+  '.anim-card',
+  '.anim-op',
 ].join(',');

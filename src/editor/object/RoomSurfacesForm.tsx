@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { MAX_SHEET_FRAMES } from '../../config/character';
 import { SURFACE } from '../../config/render';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { RemovableSurface, RoomSurfaces, SkyFace, SkyLook, SurfaceLook, WallId } from '../../types/subspace';
 import { WALL_IDS } from '../../types/subspace';
-import { Button, NumberField, Section, Segmented, Slider, Toggle } from '../../ui/primitives/controls';
+import { Button, Section, Segmented, Slider, Toggle } from '../../ui/primitives/controls';
 import { debounce } from '../../utils/timing';
 import { isAnimatedGif } from './hitboxCompute';
 import { ImagePicker } from './ImagePicker';
+import { AnimationButton } from '../../ui/anim/AnimationDialog';
 
 /** Same pacing as object edits: sliders stream, remote echoes of our own edits don't jump back. */
 const SEND_DEBOUNCE_MS = 90;
@@ -68,20 +68,27 @@ function FramesEditor(props: { look: SurfaceLook; onChange(look: SurfaceLook): v
     };
   }, [props.assets, look.texture]);
 
-  if (gif) return <span className="tiny muted">{t('gifAnimated')}</span>;
-  const frames = look.frames ?? 1;
-  return (
-    <>
-      <NumberField label={t('sheetFrames')} value={frames} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => onChange({ ...look, frames: Math.round(v) })} />
-      {frames > 1 && (
-        <>
-          <Toggle label={t('sheetVertical')} checked={!!look.vertical} onChange={(vertical) => onChange({ ...look, vertical })} />
-          <Slider label={t('fps')} value={look.fps ?? SURFACE.defaultFps} min={1} max={30} step={1} format={String} onChange={(fps) => onChange({ ...look, fps })} />
-        </>
-      )}
-      <span className="tiny muted">{t('surfaceFramesHint')}</span>
-    </>
+  const animation = (
+    <div className="row-wrap">
+      <AnimationButton
+        full
+        assets={props.assets}
+        assetId={look.texture}
+        sheet={{ count: look.frames ?? 1, vertical: !!look.vertical, fps: look.fps ?? SURFACE.defaultFps }}
+        onApply={(r) =>
+          void props.assets.importFile(r.file, r.file.name, 'image').then((meta) => onChange({ ...look, texture: meta.id, frames: r.frames, vertical: r.vertical, fps: r.fps }))
+        }
+      />
+    </div>
   );
+  if (gif)
+    return (
+      <>
+        <span className="tiny muted">{t('gifAnimated')}</span>
+        {animation}
+      </>
+    );
+  return animation;
 }
 
 /** Cube faces in the order people think of them: up, around, down. */

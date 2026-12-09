@@ -272,9 +272,19 @@ async function serverScenario() {
   await waitText(host, 'Анимированный GIF');
   await clickText(host, 'Новый объект');
   await clickText(host, 'Пространственный', '.profile-card');
-  await waitText(host, 'Кадров в листе');
+  await waitText(host, 'Загрузить картинку');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'lamp-sheet.png'));
-  await typeInto(host, 'Кадров в листе', '2');
+  // «Кадров в листе» lives in «Анимация...» now: cut the strip in two there.
+  await clickText(host, 'Анимация...');
+  await host.waitForSelector('.anim-cut input', { timeout: 20000 });
+  await host.click('.anim-cut input');
+  await host.keyboard.down('Control');
+  await host.keyboard.press('KeyA');
+  await host.keyboard.up('Control');
+  await host.keyboard.type('2');
+  await host.keyboard.press('Enter');
+  await clickText(host, 'Разрезать', '.anim-dialog button');
+  await clickText(host, 'Готово', '.anim-dialog button');
   await sleep(800);
   await clickText(host, 'Взаимодействие', '.section > button');
   await clickText(host, 'Добавить правило');
@@ -289,7 +299,7 @@ async function serverScenario() {
   await sleep(600);
   await clickText(host, 'Новый объект');
   await clickText(host, 'Пространственный', '.profile-card');
-  await waitText(host, 'Кадров в листе');
+  await waitText(host, 'Загрузить картинку');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'arch.png'));
   await sleep(1200);
   await clickText(host, 'Хитбокс', '.section > button');
@@ -301,7 +311,7 @@ async function serverScenario() {
   const poster = st.objects.find((o) => o.kind === 'wall');
   const [lamp, arch] = st.objects.filter((o) => o.kind === 'spatial');
   check(poster?.asset && poster.frames === 1 && poster.playing, `GIF poster placed and playing (${JSON.stringify(poster)})`);
-  check(lamp?.frames === 2 && lamp.fw === 200 && lamp.playing && lamp.rules === 1, `"Кадров в листе" re-splits the uploaded sheet at once (frames ${lamp?.frames}, frame ${lamp?.fw}px)`);
+  check(lamp?.frames === 2 && lamp.fw === 200 && lamp.playing && lamp.rules === 1, `«Анимация...» «Кадров в листе» re-splits the uploaded sheet (frames ${lamp?.frames}, frame ${lamp?.fw}px)`);
   check(arch?.hitbox.mode === 'auto' && arch.hitbox.rects.length >= 2, `AUTO hitbox fitted to the arch: ${arch?.hitbox.rects.length} rectangles`);
   await host.screenshot({ path: `${OUT}/05-room-objects.png` });
 

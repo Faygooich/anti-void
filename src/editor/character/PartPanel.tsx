@@ -5,9 +5,9 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { SpriteSheet } from '../../types/assets';
-import type { BodyPartData, BodyPartId, CharacterData, FrameState } from '../../types/character';
-import { FRAME_STATES } from '../../types/character';
+import type { BodyPartData, BodyPartId, CharacterData } from '../../types/character';
 import { DropZone } from '../../ui/dnd';
+import { AnimationButton } from '../../ui/anim/AnimationDialog';
 import { DrawButton } from '../../ui/drawing/DrawDialog';
 import { Button, Note, NumberField, Section, Slider, Toggle } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
@@ -22,33 +22,6 @@ type UploadProblem =
   | { reason: 'wrongSize' | 'tooManyFrames'; width: number; height: number; file: File }
   | { reason: 'noSplit'; vertical: boolean }
   | { reason: 'unreadable' | 'tooBig' | 'tooLarge' };
-
-function parseFrames(text: string): number[] {
-  return text
-    .split(/[,\s]+/)
-    .map((s) => Number(s))
-    .filter((n) => Number.isInteger(n) && n >= 0 && n < MAX_SHEET_FRAMES);
-}
-
-/** Frame list typed as "0, 1, 2" — parsed when the field loses focus, so commas can be typed. */
-function FramesField(props: { label: string; value: number[]; placeholder: string; onCommit(list: number[]): void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  return (
-    <label className="field">
-      <span>{props.label}</span>
-      <input
-        className="input"
-        value={draft ?? props.value.join(', ')}
-        placeholder={props.placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft !== null) props.onCommit(parseFrames(draft));
-          setDraft(null);
-        }}
-      />
-    </label>
-  );
-}
 
 /** Settings of one body part: pixel size, image upload with validation, mirroring, fine tuning. */
 export function PartPanel(props: { character: CharacterData; partId: BodyPartId; update: CharacterUpdate; assets: AssetStore }) {
@@ -98,7 +71,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       return { ...c, parts };
     });
 
-  const accept = async (file: File, frameW: number, frameH: number, count: number) => {
+  const accept = async (file: File, frameW: number, frameH: number, count: number, vertical = !!part.sprite.vertical) => {
     const meta = await assets.importFile(file, file.name, 'image');
     // A picture drawn at another resolution keeps the part's size in the room: the world size is
     // pixels × scale, so a 2× body would otherwise come out twice as big next to the head.
@@ -108,7 +81,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     const scale = frameW === old.frameWidth && frameH === old.frameHeight ? part.scale : Math.min(range.max, Math.max(range.min, part.scale * keep));
     update((c) => ({
       ...c,
-      parts: { ...c.parts, [partId]: { ...c.parts[partId], scale, sprite: { ...c.parts[partId].sprite, assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count } } },
+      parts: { ...c.parts, [partId]: { ...c.parts[partId], scale, sprite: { ...c.parts[partId].sprite, assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count, vertical } } },
     }));
     setProblem(null);
   };
@@ -119,7 +92,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   };
 
   /** `drawn`: the frame size of a drawing from the editor (its canvas may differ from the part's frame). */
-  const uploadFile = async (picked: File, drawn?: { w: number; h: number }) => {
+  const uploadFile = async (picked: File, drawn?: { w: number; h: number; vertical?: boolean }) => {
     setBusy(true);
     try {
       // Bigger than the editor's limit: shrunk to it by the longer side instead of refused.
@@ -128,22 +101,13 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       if (!info.ok) return setProblem({ reason: info.reason });
       const fw = drawn?.w ?? part.sprite.frameWidth;
       const fh = drawn?.h ?? part.sprite.frameHeight;
-      const check = checkSheet(info.width, info.height, fw, fh, !!part.sprite.vertical);
+      const vertical = drawn?.vertical ?? !!part.sprite.vertical;
+      const check = checkSheet(info.width, info.height, fw, fh, vertical);
       if (!check.ok) return setProblem(check.reason === 'wrongSize' || check.reason === 'tooManyFrames' ? { reason: check.reason, width: info.width, height: info.height, file } : { reason: 'unreadable' });
-      await accept(file, fw, fh, check.frames);
+      await accept(file, fw, fh, check.frames, vertical);
     } finally {
       setBusy(false);
     }
-  };
-
-  /** Frames side by side or top to bottom: the current image is re-split at once if it fits. */
-  const setVertical = async (vertical: boolean) => {
-    const meta = part.sprite.assetId ? await assets.getMeta(part.sprite.assetId) : null;
-    if (!meta || !meta.width) return setSprite({ vertical });
-    const check = checkSheet(meta.width, meta.height, part.sprite.frameWidth, part.sprite.frameHeight, vertical);
-    if (!check.ok) return setProblem({ reason: 'noSplit', vertical });
-    setProblem(null);
-    setSprite({ vertical, frameCount: check.frames });
   };
 
   /** Turning or cropping writes a new picture; the part keeps its place. */
@@ -271,6 +235,20 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                     )
                   }
                 />
+                <AnimationButton
+                  full
+                  disabled={busy}
+                  assets={assets}
+                  assetId={part.sprite.assetId}
+                  sheet={{ count: part.sprite.frameCount, vertical: !!part.sprite.vertical, fps: part.sprite.fps }}
+                  states={mirrored ? undefined : part.frames}
+                  onApply={(r) =>
+                    void uploadFile(r.file, { w: r.width, h: r.height, vertical: r.vertical }).then(() => {
+                      setSprite({ fps: Math.min(SHEET_FPS_RANGE.max, Math.max(SHEET_FPS_RANGE.min, r.fps)) });
+                      if (r.states) setPart({ frames: r.states });
+                    })
+                  }
+                />
                 {part.sprite.assetId && (
                   <Button size="sm" variant="ghost" onClick={() => setSprite({ assetId: null, frameCount: 1 })}>
                     {t('removeImage')}
@@ -312,10 +290,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
             </div>
           )}
 
-          {part.sprite.frameCount > 1 && (
-            <Slider label={t('fps')} value={part.sprite.fps} min={SHEET_FPS_RANGE.min} max={SHEET_FPS_RANGE.max} step={1} format={(v) => String(v)} onChange={(v) => setSprite({ fps: v })} />
-          )}
-          <Toggle label={t('sheetVertical')} checked={!!part.sprite.vertical} onChange={(v) => void setVertical(v)} />
           <Toggle label={t('flipX')} checked={part.flipX} onChange={(v) => setPart({ flipX: v })} />
           <Toggle label={t('pixelArt')} checked={part.sprite.pixelArt} onChange={(v) => setSprite({ pixelArt: v })} />
         </>
@@ -364,20 +338,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
           <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
         </div>
         <Slider label={t('scale')} value={part.scale} min={scaleRange.min} max={scaleRange.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
-        {!mirrored && part.sprite.frameCount > 1 && (
-          <div className="stack-sm">
-            {FRAME_STATES.map((s: FrameState) => (
-              <FramesField
-                key={s}
-                label={t('framesFor', { state: t(`state_${s}` as MessageKey) })}
-                value={part.frames[s]}
-                placeholder={`0-${part.sprite.frameCount - 1}`}
-                onCommit={(list) => setPart({ frames: { ...part.frames, [s]: list } })}
-              />
-            ))}
-            <span className="tiny muted">{t('framesHint')}</span>
-          </div>
-        )}
       </Section>
     </div>
   );

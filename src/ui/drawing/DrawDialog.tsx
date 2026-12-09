@@ -66,7 +66,7 @@ interface Prepared {
 }
 
 /** A picture's frames: a GIF's, a sheet's cut apart, or the picture alone. */
-async function framesOf(blob: Blob, sheet: DrawBase['sheet']): Promise<{ frames: (CanvasImageSource & { width: number; height: number })[]; fps?: number }> {
+export async function framesOf(blob: Blob, sheet: DrawBase['sheet']): Promise<{ frames: (CanvasImageSource & { width: number; height: number })[]; fps?: number }> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (isGif(bytes)) {
     const gif = await decodeGifAsync(bytes);
