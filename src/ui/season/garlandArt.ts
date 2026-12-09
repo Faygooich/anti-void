@@ -25,6 +25,8 @@ export interface Bulb {
   /** The glass's radius, px. */
   r: number;
   colour: 0 | 1 | 2;
+  /** Its light's colour when it isn't one of the pencil's three (the author's drawn garland). */
+  glow?: string;
   /** Where it hangs on the cord (for the author's bulb drawing, hung by its top). */
   hx: number;
   hy: number;
@@ -42,6 +44,8 @@ export interface GarlandArt {
   top: number;
   width: number;
   height: number;
+  /** The picture's own width when the box cuts it (the drawn PC garland on a narrow window). */
+  picWidth?: number;
   bulbs: Bulb[];
   /** Glass size, px (the glow is sized from it). */
   glass: number;

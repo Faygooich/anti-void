@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { prefersReducedMotion } from '../motion/spring';
 import { BULB_COLOURS, BULB_NAMES, BULB_TALL, garlandArt, type GarlandArt } from './garlandArt';
+import { drawnGarland } from './drawnGarland';
 import { seasonArt } from './seasonArt';
 
 /**
@@ -11,7 +12,9 @@ import { seasonArt } from './seasonArt';
  * paper) and the lights shimmer out of step, and very seldom one of a few bulbs goes out for a
  * moment, light and all. Never takes a click.
  *
- * The author's bulbs (`decor/bulb-pink|white|violet.png`, 60×100, hung by the top middle) replace the
+ * The author's whole garland (`decor/garland-pc|phone.png`, drawnGarland.ts, 2026-12-09) takes the
+ * pencil's place: then only the light is code, laid over the drawn glass.
+ * Without it, the author's bulbs (`decor/bulb-pink|white|violet.png`, 60×100, hung by the top middle) replace the
  * pencil's one colour at a time; the cord and the paper circles stay drawn, the cord bends to every
  * window's size.
  */
@@ -84,7 +87,7 @@ function fill(box: HTMLElement, art: GarlandArt, urls: (string | null)[], lit: b
   img.src = art.url;
   img.alt = '';
   img.className = 'ny-garland-art';
-  img.width = art.width;
+  img.width = art.picWidth ?? art.width;
   img.height = art.height;
   box.append(img);
   art.bulbs.forEach((b) => {
@@ -115,7 +118,7 @@ function fill(box: HTMLElement, art: GarlandArt, urls: (string | null)[], lit: b
   const go = over.getContext('2d');
   if (!gu || !go) return () => undefined;
   const rhythms = art.bulbs.map((_, i) => rhythm(i));
-  const at = art.bulbs.map((b) => ({ x: b.x - art.left + SPILL, y: b.y - art.top + SPILL, c: BULB_COLOURS[b.colour].glow }));
+  const at = art.bulbs.map((b) => ({ x: b.x - art.left + SPILL, y: b.y - art.top + SPILL, c: b.glow ?? BULB_COLOURS[b.colour].glow }));
   const light = 70 * Math.SQRT2;
   const halo = art.glass * 1.6 * Math.SQRT2;
   const core = art.glass * 0.65 * Math.SQRT2;
@@ -190,6 +193,9 @@ export function HomeGarland(props: { phone: boolean; lit: boolean }) {
   }, []);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const art = useMemo(() => {
+    // the author's drawn garland (decor/garland-pc|phone.png) if it's there, else the pencil's
+    const drawn = drawnGarland(size, props.phone, seasonArt(`decor/garland-${props.phone ? 'phone' : 'pc'}`));
+    if (drawn) return { art: drawn, urls: [] as (string | null)[] };
     const own = ownBulbs();
     return { art: garlandArt(size, 1312, props.phone, own.set), urls: own.urls };
   }, [size, props.phone]);
