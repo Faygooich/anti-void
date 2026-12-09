@@ -708,6 +708,15 @@
     opacity: 1;
   }
 }
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .object-list-toggle {
+  margin: -6px -4px;
+  padding: 8px 6px;
+  opacity: 0.55;
+}
+html.touch .object-list-toggle[data-on] {
+  opacity: 1;
+}
 /* A locked object's place, turn and size: greyed out, as one block. */
 .locked-fields {
   min-width: 0;
@@ -2914,6 +2923,10 @@ textarea.input.input-compact.ach-desc {
     opacity: 0.8;
   }
 }
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .mats-grip {
+  opacity: 0.8;
+}
 /* The showcase: the chosen one alive (ShowcaseMatia) over her name, her marks and her buttons. */
 .mats-pv {
   display: flex;
@@ -3446,6 +3459,10 @@ body[data-drag-sort] [data-sort-row]:not([data-sort-dragging]):hover:not([aria-p
     opacity: 0.8;
   }
 }
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .object-list-grip {
+  opacity: 0.8;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-sort-row] {
     transition: none;
@@ -3738,8 +3755,7 @@ button.support-link {
   bottom: auto;
 }
 
-/* In the subspace: corners hug the screen edges (and the notch), the chat moves up top so the
-   bottom-left is free for the thumb, keyboard hints disappear. */
+/* In the subspace: corners hug the screen edges (and the notch), keyboard hints disappear. */
 .touch .game {
   overscroll-behavior: none;
   -webkit-user-select: none;
@@ -3761,12 +3777,17 @@ button.support-link {
 .touch .hud-tl {
   top: max(10px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
-  gap: 4px;
-  /* «Ваша Матия» and the room's chip side by side: the chat starts right under them. */
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  max-width: 58vw;
+}
+/* Standing up: «Ваша Матия» and the room's chip side by side, the chat starts right under them.
+   On its side the screen keeps the PC's column (compactHud in game/input/touch.ts). */
+@media (orientation: portrait) {
+  .touch .hud-tl {
+    gap: 4px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: 58vw;
+  }
 }
 .touch .hud-tr {
   top: max(10px, env(safe-area-inset-top));
@@ -3788,15 +3809,34 @@ button.support-link {
   background: var(--surface-solid);
 }
 .touch .chat {
-  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
-  bottom: auto;
   left: max(12px, env(safe-area-inset-left));
-  width: min(300px, 42vw);
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* On its side, as on a PC: bottom-left. The joystick rests there, so the chat stands over it. */
+.touch:has(.joy-zone) .chat {
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 132px);
 }
 .touch .chat-log {
-  max-height: 76px;
   padding: 6px 20px 6px 9px;
   font-size: var(--text-sm);
+}
+/* A low screen (a phone on its side): the log keeps to a few lines. */
+@media (max-height: 540px) {
+  .touch .chat-log {
+    max-height: 76px;
+  }
+}
+/* Standing up the chat moves up top, so the bottom-left is free for the thumb. */
+@media (orientation: portrait) {
+  .touch .chat,
+  .touch:has(.joy-zone) .chat {
+    top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+    bottom: auto;
+    width: min(300px, 42vw);
+  }
+  .touch .chat-log {
+    max-height: 76px;
+  }
 }
 .touch .chat-open {
   padding: 6px 14px;

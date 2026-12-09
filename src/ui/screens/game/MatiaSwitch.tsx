@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../../app/App';
 import { isActionKey } from '../../../game/input/keybinds';
-import { touchUI } from '../../../game/input/touch';
+import { compactHud } from '../../../game/input/touch';
 import { useI18n } from '../../../i18n';
 import { temperamentName } from '../../../model/profiles';
 import type { CharacterData } from '../../../types/character';
@@ -25,7 +25,7 @@ export function MatiaSwitch(props: { fallback: CharacterData }) {
   const { t, lang } = useI18n();
   const list = useStore(app.matias);
   const current = useStore(app.character) ?? props.fallback;
-  const touch = useStore(touchUI);
+  const touch = useStore(compactHud);
   const [open, setOpen] = useState(false);
   const presence = usePresence(open);
   const box = useRef<HTMLDivElement>(null);

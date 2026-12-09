@@ -28,6 +28,38 @@ import { tutorialRun } from '../../tutorial/startTutorial';
 import { homeMatiaLive } from '../../game/graphics';
 import { AgeAsk } from './AgeAsk';
 
+/**
+ * A screen on its side (a phone, a tablet, a short window) that is lower than the column: the whole
+ * column shrinks to fit the height instead of scrolling, the way it looks on a PC, only smaller.
+ * Standing up it scrolls as before. The Матия follows: she is framed by her stage's box on screen.
+ */
+function useFitHeight(ref: React.RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const home = ref.current;
+    const screen = home?.parentElement;
+    if (!home || !screen) return;
+    let zoom = 1;
+    const fit = () => {
+      const pad = parseFloat(getComputedStyle(screen).paddingTop) + parseFloat(getComputedStyle(screen).paddingBottom);
+      const room = screen.clientHeight - pad;
+      // Its own height at 1:1: the box on screen is already zoomed.
+      const natural = home.getBoundingClientRect().height / zoom;
+      const next = innerWidth > innerHeight && natural > room ? Math.max(0.4, Math.floor((room / natural) * 100) / 100) : 1;
+      if (Math.abs(next - zoom) < 0.01) return;
+      zoom = next;
+      home.style.zoom = zoom === 1 ? '' : String(zoom);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(home);
+    ro.observe(screen);
+    return () => {
+      ro.disconnect();
+      home.style.zoom = '';
+    };
+  }, [ref]);
+}
+
 /** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
   const app = useApp();
@@ -172,6 +204,8 @@ export function HomeScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // «Сёрфинг Сабспейсов»: the New Year gifts jump into it
   const surfRef = useRef<HTMLSpanElement>(null);
+  const homeRef = useRef<HTMLDivElement>(null);
+  useFitHeight(homeRef);
   const phone = useStore(touchUI);
   // On a phone the card would cover the home screen, so a fresh update waits behind the «Что нового» button.
   const [newsOpen, setNewsOpen] = useState(() => !phone && latest !== undefined && changelogSeen() !== latest);
@@ -189,7 +223,7 @@ export function HomeScreen() {
   return (
     <div className="screen">
       <AgeAsk />
-      <div className="home stack-lg center stagger">
+      <div ref={homeRef} className="home stack-lg center stagger">
         {app.persistence && character && <HomeMatia className="home-stage" character={character} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
         <HomeTitle text={t('appName')} />
 

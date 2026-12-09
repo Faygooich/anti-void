@@ -17,7 +17,7 @@ import { FpsCounter } from './game/FpsCounter';
 import { VignetteOverlay } from './game/VignetteOverlay';
 import { coverScreen } from '../../game/graphics';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
-import { setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
+import { compactHud, setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { resolveProfile } from '../../model/profiles';
@@ -218,6 +218,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const music = useStore(game.music.status);
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
+  const compact = useStore(compactHud);
   const contrast = useStore(chatContrast);
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
@@ -640,10 +641,12 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         )}
 
-        {/* On a PC the controls line is long: it waits at the top, clear of the buttons and the chat below. */}
-        {!touch && showControls && !editor.active && !firstPerson && (
+        {/* On a PC (and a phone or tablet on its side) the controls line is long: it waits at the top, clear of the buttons and the chat below. */}
+        {!compact && showControls && !editor.active && !firstPerson && (
           <div className="hud-tc">
-            <div className="hint-pill float-in tiny muted">{t('controlsHint', { walk: walkLabel(lang, binds), run: keyOf('run'), jump: keyOf('jump'), interact: keyOf('interact') })}</div>
+            <div className="hint-pill float-in tiny muted">
+              {touch ? t(touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick') : t('controlsHint', { walk: walkLabel(lang, binds), run: keyOf('run'), jump: keyOf('jump'), interact: keyOf('interact') })}
+            </div>
           </div>
         )}
 
@@ -671,7 +674,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </div>
             )
           ) : (
-            touch &&
+            compact &&
             showControls &&
             !editor.active && <div className="hint-pill float-in tiny muted">{t(touchMode === 'tap' ? 'controlsHintTap' : 'controlsHintJoystick')}</div>
           )}

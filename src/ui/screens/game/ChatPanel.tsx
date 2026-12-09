@@ -6,7 +6,7 @@ import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { isActionKey, keybinds, primaryLabel } from '../../../game/input/keybinds';
-import { touchUI } from '../../../game/input/touch';
+import { compactHud, touchUI } from '../../../game/input/touch';
 import { Icon } from '../../icons';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
@@ -33,6 +33,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const lines = useStore(game.stores.chat);
   const mutes = useStore(game.stores.chatMutes);
   const touch = useStore(touchUI);
+  const compact = useStore(compactHud);
   const contrast = useStore(chatContrast);
   const hideTracks = useStore(hideTrackNames);
   const binds = useStore(keybinds);
@@ -169,8 +170,8 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
         </label>
       ) : (
         props.enabled && (
-          // On a phone there is no key to show, so the word alone needs a plate to read as a button.
-          <button type="button" className={touch ? 'chat-open chip' : 'chat-open tiny'} title={chatKey ? `${t('chatOpen')} (${chatKey})` : undefined} onClick={() => setOpen(true)}>
+          // Standing up, with no key to show, the word alone needs a plate to read as a button up top.
+          <button type="button" className={compact ? 'chat-open chip' : 'chat-open tiny'} title={chatKey ? `${t('chatOpen')} (${chatKey})` : undefined} onClick={() => setOpen(true)}>
             <Icon name="chat" /> {t('chatOpen')}
           </button>
         )

@@ -38,8 +38,8 @@ import { guideSticker } from '../../tutorial/startTutorial';
 
 type Loaded = { username: string; view: ProfileView | null | 'error' };
 
-/** As in profile-phone.css: the profile is a page of its own and laid out for a finger. */
-const PHONE_QUERY = '(max-width: 760px)';
+/** As in profile-phone.css: a phone standing up gets a page of its own laid out for a finger; on its side, the PC window. */
+const PHONE_QUERY = '(max-width: 760px) and (orientation: portrait)';
 function usePhone(): boolean {
   const [phone, setPhone] = useState(() => matchMedia(PHONE_QUERY).matches);
   useEffect(() => {

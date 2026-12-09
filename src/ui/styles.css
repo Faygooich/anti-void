@@ -933,7 +933,7 @@ input[type='range']:hover::-moz-range-thumb {
 }
 /* Not while editing: the save bar sits at the bottom. Not on a phone either: the profile is the
    whole screen there, nothing to fade into. */
-@media (min-width: 761px) {
+@media (min-width: 761px), (orientation: landscape) {
   .dialog:has(.profile-close) > .dialog-body[data-more]:not(:has(.pf-savebar)) {
     --pf-fade: 56px;
   }
@@ -1144,7 +1144,7 @@ input[type='range']:hover::-moz-range-thumb {
   overflow-wrap: anywhere;
   line-height: 1.6;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   /* On a phone the profile is the whole screen. */
   .dialog:has(.profile-close) {
     width: 100% !important;
@@ -1282,7 +1282,7 @@ input[type='range']:hover::-moz-range-thumb {
 .pf-theme:has(+ .pf-savebar) {
   padding-bottom: 76px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   .pf-savebar {
     border-radius: var(--radius);
     flex-wrap: wrap;
@@ -1444,6 +1444,10 @@ input.pf-inline {
   .pf-font-chip {
     opacity: 0.9;
   }
+}
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .pf-font-chip {
+  opacity: 0.9;
 }
 .pf-theme .profile-actions .btn {
   font-family: var(--pf-font-buttons, var(--font));
@@ -1659,6 +1663,10 @@ input.pf-inline {
   .pf-block-tools {
     opacity: 1;
   }
+}
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .pf-block-tools {
+  opacity: 1;
 }
 .pf-block-tool {
   width: 26px;
@@ -1962,6 +1970,10 @@ input.pf-inline {
   .pf-stage-tools {
     opacity: 1;
   }
+}
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .pf-stage-tools {
+  opacity: 1;
 }
 .pf-stage-add {
   display: flex;

@@ -359,6 +359,18 @@
     height: 28px;
   }
 }
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .anim-grip {
+  display: grid;
+}
+html.touch .anim-card-ops {
+  opacity: 1;
+  translate: 0 0;
+}
+html.touch .anim-op {
+  width: 28px;
+  height: 28px;
+}
 @media (max-width: 520px) {
   .anim-preview {
     width: 100%;

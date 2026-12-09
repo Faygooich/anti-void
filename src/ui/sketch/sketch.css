@@ -670,6 +670,29 @@ html.sketchy {
     margin-bottom: 24px;
   }
 }
+/*
+ * A phone on its side: the column is shrunk to the screen's height (useFitHeight in HomeScreen).
+ * So that it does not get too small for a finger, the guestbook card steps out to the right of the
+ * buttons, level with their bottom, and the Матия's stage is a little lower.
+ */
+@media (orientation: landscape) and (max-height: 540px) {
+  .sketchy .home {
+    position: relative;
+  }
+  .sketchy .home-stage {
+    height: 150px;
+    margin-bottom: 12px;
+  }
+  .sketchy .home > .gb-preview {
+    position: absolute;
+    left: calc(50% + 184px);
+    bottom: 0;
+    margin: 0;
+  }
+  .touch .screen {
+    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  }
+}
 
 /* The guestbook card: a title in the middle at the top, the entries below it. */
 .sketchy .gb-preview {

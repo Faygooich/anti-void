@@ -16,7 +16,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 760px) and (orientation: portrait) {
   /* ── the page: all of it inside the screen, its round drawn outline whole on every side ── */
   html .dialog-backdrop:has(.profile-close) {
     grid-template-rows: minmax(0, 1fr);

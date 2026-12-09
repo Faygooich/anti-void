@@ -1576,6 +1576,22 @@ html.sketchy {
     margin: 0 0 -11px -11px;
   }
 }
+/* The same for a finger on a device that says it can hover (a tablet with a pen): see game/input/touch.ts. */
+html.touch .draw-tf-handle {
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+}
+html.touch .draw-tf-handle[data-side] {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+}
+html.touch .draw-tf-turn {
+  width: 22px;
+  height: 22px;
+  margin: 0 0 -11px -11px;
+}
 .draw-tf-bar {
   display: flex;
   flex-wrap: wrap;

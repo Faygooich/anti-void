@@ -5,17 +5,20 @@ import { nyDecorOn, seasonStore, setNyDecorOn } from '../app/season';
 import { setStreamerMode, streamerMode } from '../app/streamerMode';
 import { useApp } from '../app/App';
 import { IS_PAGES } from '../config/target';
-import { touchUI } from '../game/input/touch';
+import { inputMode, setInputMode, touchUI, type InputMode } from '../game/input/touch';
 import { useI18n, type Lang } from '../i18n';
 import { useStore } from './hooks';
 import { ColorRow } from './primitives/ColorRow';
-import { Button, Select, Toggle } from './primitives/controls';
+import { Button, Segmented, Select, Toggle } from './primitives/controls';
 import { Dialog } from './primitives/Dialog';
 import { GraphicsPage } from './GraphicsDialog';
 import { helpBadgesShown, setHelpBadgesShown } from './primitives/InfoTip';
 import { LANGS } from './primitives/LangMenu';
 import { KeysPage } from './KeysDialog';
 import { DEFAULT_UI_COLORS, setUiColors, UI_ACCENT_SWATCHES, UI_INK_SWATCHES, uiColors, type UiColors } from './uiColors';
+
+/** «Устройство»: guessed, or a phone/tablet, or a computer whatever the guess. */
+const INPUT_MODES: readonly InputMode[] = ['auto', 'touch', 'mouse'];
 
 /** Which page «Настройки» shows: its own, or one opened from it like a tab. */
 type PrefsPage = 'main' | 'keys' | 'graphics';
@@ -28,6 +31,7 @@ type PrefsPage = 'main' | 'keys' | 'graphics';
 export function PrefsDialog(props: { open: boolean; onClose(): void; /** The page it opens on (the graphics key opens «Графика...» straight away). */ startOn?: 'graphics' }) {
   const { t, lang, setLang } = useI18n();
   const touch = useStore(touchUI);
+  const mode = useStore(inputMode);
   const preload = useStore(preloadEnabled);
   const decorOn = useStore(nyDecorOn);
   const season = useStore(seasonStore);
@@ -67,6 +71,11 @@ export function PrefsDialog(props: { open: boolean; onClose(): void; /** The pag
           <div className="stack">
             <h2 className="h2">{t('settings')}</h2>
             <Select<Lang> label={t('language')} value={lang} options={LANGS.map((l) => ({ value: l.value, label: l.name }))} onChange={setLang} />
+            <div className="stack-sm">
+              <span className="h3">{t('inputMode')}</span>
+              <Segmented<InputMode> value={mode} options={INPUT_MODES.map((m) => ({ value: m, label: t(`inputMode_${m}`) }))} onChange={setInputMode} />
+              <span className="tiny muted">{t('inputModeHint')}</span>
+            </div>
             <hr className="divider" />
             <div className="stack-sm prefs-colors">
               <span className="h3">{t('uiColors')}</span>

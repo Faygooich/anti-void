@@ -3,7 +3,7 @@ import { useApp } from '../../../app/App';
 import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { PlayerListItem } from '../../../game/GameStores';
-import { touchUI } from '../../../game/input/touch';
+import { compactHud, touchUI } from '../../../game/input/touch';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { canManage } from '../../../types/player';
 import { useStore } from '../../hooks';
@@ -29,8 +29,9 @@ export function PlayersPanel(props: { game: GameSession }) {
   const [open, setOpen] = useState<string | null>(null);
   const [banning, setBanning] = useState<PlayerListItem | null>(null);
   const isManager = canManage(role);
-  // Phones keep the list folded behind one chip; it would cover half a landscape screen.
-  const touch = useStore(touchUI);
+  // A screen standing up keeps the list folded behind one chip; on its side it is open as on a PC.
+  const touch = useStore(compactHud);
+  const finger = useStore(touchUI);
   const [listOpen, setListOpen] = useState(false);
 
   const label = (p: PlayerListItem) => (p.username ? `@${p.username}` : p.name);
@@ -49,9 +50,17 @@ export function PlayersPanel(props: { game: GameSession }) {
           </button>
         </div>
       ) : (
-        <span className="tiny muted">
-          {t('playersInRoom')} · {players.length}
-        </span>
+        <div className="row" style={{ gap: 6 }}>
+          <span className="tiny muted">
+            {t('playersInRoom')} · {players.length}
+          </span>
+          {/* No Tab key under a finger: the Tab list has its button here. */}
+          {finger && (
+            <button type="button" className="chip" aria-label={t('tabListTitle')} title={t('tabListTitle')} onClick={() => tabListPinned.set(true)}>
+              <Icon name="list" />
+            </button>
+          )}
+        </div>
       )}
       {(!touch || listOpen) && (
         <div className="players stagger">
