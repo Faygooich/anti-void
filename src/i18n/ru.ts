@@ -126,7 +126,6 @@ export const ru = {
   animDone: 'Готово',
   animCut: 'Разрезать',
   animCutHint: 'Разрезать картинку на столько кадров поровну. Кадры в окне начнутся заново',
-  animFrameOf: 'Кадр {n} из {total}',
   animPrev: 'Предыдущий кадр (←)',
   animNext: 'Следующий кадр (→)',
   animInfo: 'Кадр {w}×{h} px · лист {sw}×{sh} px · круг {sec} с',

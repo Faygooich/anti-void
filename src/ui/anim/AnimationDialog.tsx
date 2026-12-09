@@ -338,25 +338,29 @@ export function AnimationDialog(props: AnimationProps) {
                 <Button size="sm" variant="ghost" className="btn-icon" disabled={n < 2} onClick={() => step(1)} aria-label={t('animNext')} title={t('animNext')}>
                   <Icon name="right" />
                 </Button>
-                <span className="small anim-now">{t('animFrameOf', { n: shown + 1, total: n })}</span>
               </div>
             )}
           </div>
           <div className="stack-sm anim-controls">
             <Slider label={t('fps')} value={fps} min={FPS_RANGE.min} max={FPS_RANGE.max} step={1} format={String} onChange={(v) => (setTouched(true), setFps(Math.round(v)))} />
             <span className="tiny muted anim-ms">{t('animMsPerFrame', { ms })}</span>
-            <Toggle label={t('sheetVertical')} checked={vertical} onChange={(v) => (setTouched(true), setVertical(v))} />
-            {source && (
-              <div className="row anim-cut">
-                <NumberField label={t('sheetFrames')} help="sheetFrames" value={cutN} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => setCutN(Math.round(v))} />
-                <Button size="sm" onClick={() => void cut()} title={t('animCutHint')}>
-                  {t('animCut')}
-                </Button>
+            {/* The author's layout: direction (and the sizes in «Полный») on the left, the sheet cut in its own little column on the right. */}
+            <div className="anim-opts">
+              <div className="stack-sm anim-dir">
+                <Toggle label={t('sheetVertical')} checked={vertical} onChange={(v) => (setTouched(true), setVertical(v))} />
+                {full && size && sheet && (
+                  <span className="tiny muted anim-info">{t('animInfo', { w: size.w, h: size.h, sw: sheet.w, sh: sheet.h, sec: loop })}</span>
+                )}
               </div>
-            )}
-            {full && size && sheet && (
-              <span className="tiny muted anim-info">{t('animInfo', { w: size.w, h: size.h, sw: sheet.w, sh: sheet.h, sec: loop })}</span>
-            )}
+              {source && (
+                <div className="stack-sm anim-cut">
+                  <NumberField label={t('sheetFrames')} help="sheetFrames" value={cutN} min={1} max={MAX_SHEET_FRAMES} step={1} onChange={(v) => setCutN(Math.round(v))} />
+                  <Button size="sm" onClick={() => void cut()} title={t('animCutHint')}>
+                    {t('animCut')}
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         {hasStates && (full || state) && (

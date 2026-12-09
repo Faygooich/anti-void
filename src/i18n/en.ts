@@ -117,7 +117,6 @@ export const en: Record<MessageKey, string> = {
   animDone: 'Done',
   animCut: 'Cut',
   animCutHint: 'Cut the picture into this many equal frames. The frames here start over',
-  animFrameOf: 'Frame {n} of {total}',
   animPrev: 'Previous frame (←)',
   animNext: 'Next frame (→)',
   animInfo: 'Frame {w}×{h} px · sheet {sw}×{sh} px · loop {sec} s',

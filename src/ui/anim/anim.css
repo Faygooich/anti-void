@@ -14,27 +14,38 @@
   flex: none;
   align-items: center;
 }
+/* «Полный»: a wider column, the preview and its ← ▶ → centred in it, as in the author's layout. */
+.anim-dialog[data-full] .anim-preview-col {
+  min-width: 226px;
+}
 .anim-transport {
   gap: 4px;
 }
-.anim-now,
 .anim-info {
   font-variant-numeric: tabular-nums;
-}
-.anim-now {
-  min-width: 92px;
-  margin-left: 4px;
 }
 .anim-controls {
   flex: 1 1 220px;
   min-width: 0;
 }
-.anim-cut {
-  align-items: flex-end;
-  gap: 8px;
+/* Under the speed: the direction on the left (its switch right by the words), the cut on the right. */
+.anim-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
-.anim-cut .btn {
-  margin-bottom: 4px;
+.anim-dir {
+  flex: 1 1 0;
+  min-width: 150px;
+}
+.anim-dir .toggle {
+  justify-content: flex-start;
+}
+.anim-cut {
+  flex: none;
+  align-items: flex-start;
 }
 .anim-ms {
   margin-top: -4px;
@@ -75,6 +86,9 @@
   bottom: -8px;
   width: 34px;
   min-height: 34px;
+  /* Its own paper: inside the preview it would take the checker from the preview's --sk-fill. */
+  --sk-fill: var(--surface-solid);
+  background: var(--surface-solid);
 }
 
 .anim-states .segmented {
