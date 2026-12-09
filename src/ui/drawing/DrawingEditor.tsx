@@ -27,6 +27,7 @@ import { activePreset, backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettin
 import { Dropdown } from '../primitives/Dropdown';
 import type { MessageKey } from '../../i18n/ru';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
+import { ValueEdit } from './ValueEdit';
 import { checkSize, clampView, gridShown, zoomAt, zoomMax, type View } from './zoom';
 import './drawing.css';
 
@@ -1183,7 +1184,7 @@ export const DrawingEditor = forwardRef<
           <label className="draw-slider draw-wand-tol">
             <span className="tiny muted">{t('drawWandTolerance')}</span>
             <RangeBar label={t('drawWandTolerance')} min={0} max={WAND_MAX} value={settings.wandTolerance} onChange={(wandTolerance) => setDrawSettings({ wandTolerance })} />
-            <span className="tiny draw-value">{settings.wandTolerance}</span>
+            <ValueEdit className="tiny draw-value" label={t('drawWandTolerance')} min={0} max={WAND_MAX} value={settings.wandTolerance} onChange={(wandTolerance) => setDrawSettings({ wandTolerance })} />
           </label>
           <Toggle label={t('drawWandContiguous')} checked={settings.wandContiguous} onChange={(wandContiguous) => setDrawSettings({ wandContiguous })} />
         </>
@@ -1241,7 +1242,7 @@ export const DrawingEditor = forwardRef<
       <label className="draw-slider" title={t('drawSizeKeys')}>
         <span className="tiny muted">{t('brushSize')}</span>
         <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
-        <span className="tiny draw-value">{settings.tools[tool].size}</span>
+        <ValueEdit className="tiny draw-value" label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
       </label>
     </>
   );
@@ -1255,7 +1256,7 @@ export const DrawingEditor = forwardRef<
         value={Math.round(opacity * 100)}
         onChange={(v) => setToolSetting(tool, { opacity: v / 100 })}
       />
-      <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
+      <ValueEdit className="tiny draw-value" label={t('drawOpacity')} suffix="%" min={Math.round(OPACITY_MIN * 100)} max={100} value={Math.round(opacity * 100)} onChange={(v) => setToolSetting(tool, { opacity: v / 100 })} />
     </label>
   );
   const options = (
@@ -1519,7 +1520,7 @@ export const DrawingEditor = forwardRef<
                   <div className="draw-phone-sliders">
                     {toolHasSize(tool) && (
                       <div className="draw-phone-slider draw-slider">
-                        <span className="small draw-value">{size}</span>
+                        <ValueEdit className="small draw-value" label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={size} onChange={(v) => setToolSetting(tool, { size: v })} />
                         <button type="button" className="draw-step" aria-label={t('drawSizeLess')} onClick={() => setToolSetting(tool, { size: step(size, -1, SIZE_MIN, SIZE_MAX) })}>
                           <span aria-hidden>−</span>
                         </button>
@@ -1531,7 +1532,7 @@ export const DrawingEditor = forwardRef<
                     )}
                     {toolHasOpacity(tool) && (
                       <div className="draw-phone-slider draw-slider">
-                        <span className="small draw-value">{Math.round(opacity * 100)}</span>
+                        <ValueEdit className="small draw-value" label={t('drawOpacity')} min={Math.round(OPACITY_MIN * 100)} max={100} value={Math.round(opacity * 100)} onChange={(v) => setToolSetting(tool, { opacity: v / 100 })} />
                         <button type="button" className="draw-step" aria-label={t('drawOpacityLess')} onClick={() => setToolSetting(tool, { opacity: step(opacity, -0.05, OPACITY_MIN, 1) })}>
                           <span aria-hidden>−</span>
                         </button>

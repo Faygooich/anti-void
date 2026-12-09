@@ -170,6 +170,20 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft);
 }
+/* The number is typed into in place: the same text, a text caret, a thin underline while the caret is in. */
+.draw-value-edit {
+  cursor: text;
+  border-radius: 3px;
+  outline: none;
+  white-space: nowrap;
+}
+.draw-value-edit:hover {
+  color: var(--ink);
+}
+.draw-value-edit:focus {
+  color: var(--ink);
+  box-shadow: 0 1px 0 var(--ink);
+}
 /* Any colour: a menu floating by its button, over everything (dialogs, the whole-screen editor). */
 .card.draw-popover {
   position: fixed;

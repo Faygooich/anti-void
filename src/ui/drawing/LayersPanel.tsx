@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ValueEdit } from './ValueEdit';
 import { useI18n } from '../../i18n';
 import { Icon } from '../icons';
 import { Dropdown } from '../primitives/Dropdown';
@@ -154,7 +155,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
         <Dropdown<BlendMode> className="draw-layers-blend dd-sketch" aria-label={t('drawLayerBlend')} value={active.blend} options={blendOptions} onChange={(blend) => doc.setLayerProps(active.id, { blend })} />
         <label className="draw-slider draw-layers-opacity" title={t('drawLayerOpacity')}>
           <RangeBar label={t('drawLayerOpacity')} min={0} max={100} value={Math.round(active.opacity * 100)} onChange={(v) => doc.setLayerProps(active.id, { opacity: v / 100 })} />
-          <span className="tiny draw-value">{Math.round(active.opacity * 100)}%</span>
+          <ValueEdit className="tiny draw-value" label={t('drawLayerOpacity')} suffix="%" min={0} max={100} value={Math.round(active.opacity * 100)} onChange={(v) => doc.setLayerProps(active.id, { opacity: v / 100 })} />
         </label>
         <Toggle label={t('drawLayerClip')} checked={active.clip} disabled={activeIndex === 0} onChange={(clip) => doc.setLayerProps(active.id, { clip })} />
       </div>

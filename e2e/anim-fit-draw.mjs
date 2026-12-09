@@ -135,6 +135,44 @@ await sleep(2500);
 check(!(await page.$('.anim-dialog')), 'the animation window closed');
 check(!!(await page.$('.draw-dialog, .drawing-editor, [class*="draw-"]')), 'the drawing editor opened');
 await shot('04-draw');
+// The numbers beside the sliders are typed into in place.
+const sizeValue = () => page.evaluate(() => {
+  const l = [...document.querySelectorAll('.draw-slider')].find((x) => x.textContent.includes('Толщина'));
+  return { text: l.querySelector('.draw-value-edit').textContent, range: l.querySelector('input[type=range]').value };
+});
+const before = await sizeValue();
+const box = await page.evaluate(() => {
+  const l = [...document.querySelectorAll('.draw-slider')].find((x) => x.textContent.includes('Толщина'));
+  const r = l.querySelector('.draw-value-edit').getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+});
+await page.mouse.click(box.x, box.y);
+await sleep(300);
+check(await page.evaluate(() => document.activeElement?.classList.contains('draw-value-edit')), 'a click puts the caret into the number');
+await page.keyboard.type('25');
+await shot('05-typing');
+await page.keyboard.press('Enter');
+await sleep(400);
+const after = await sizeValue();
+check(after.text === '25' && after.range === '25', `typed 25: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+// Opacity with its %: 40, then Esc keeps it.
+const op = await page.evaluate(() => {
+  const l = [...document.querySelectorAll('.draw-slider')].find((x) => x.textContent.includes('Непрозрачность'));
+  const r = l.querySelector('.draw-value-edit').getBoundingClientRect();
+  return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+});
+await page.mouse.click(op.x, op.y);
+await page.keyboard.type('40');
+await page.keyboard.press('Enter');
+await sleep(300);
+await page.mouse.click(op.x, op.y);
+await page.keyboard.type('7');
+await page.keyboard.press('Escape');
+await sleep(300);
+const opText = await page.evaluate(() => [...document.querySelectorAll('.draw-slider')].find((x) => x.textContent.includes('Непрозрачность')).querySelector('.draw-value-edit').textContent);
+check(opText === '40%', `opacity typed 40, Esc kept it: ${opText}`);
+check(!!(await page.$('.draw-full, .draw-dock, .draw-full-side')), 'Esc in the number did not close the whole-screen editor');
+await shot('06-typed');
 check(!errors.length, `no page errors ${JSON.stringify(errors)}`);
 log(failures ? `${failures} FAILED` : 'all good');
 await browser.close();

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ValueEdit } from './ValueEdit';
 import { useI18n } from '../../i18n';
 import { useStore } from '../hooks';
 import { Icon } from '../icons';
@@ -33,7 +34,7 @@ function DynamicsFields(props: { which: 'brush' | 'eraser'; d: BrushDynamics; re
           <label key={f} className="draw-slider draw-brush-slider">
             <span className="tiny muted">{t(`drawDyn_${f as Slider}`)}</span>
             <RangeBar label={t(`drawDyn_${f as Slider}`)} min={f === 'spacing' ? 5 : 0} max={100} value={Math.round(d[f as Slider] * 100)} onChange={(v) => setBrushDynamics(props.which, { [f]: v / 100 })} />
-            <span className="tiny draw-value">{Math.round(d[f as Slider] * 100)}</span>
+            <ValueEdit className="tiny draw-value" label={t(`drawDyn_${f as Slider}`)} min={f === 'spacing' ? 5 : 0} max={100} value={Math.round(d[f as Slider] * 100)} onChange={(v) => setBrushDynamics(props.which, { [f]: v / 100 })} />
           </label>
         ),
       )}
