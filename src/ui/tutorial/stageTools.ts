@@ -95,6 +95,9 @@ export function fence(allowed: string, except?: string): () => void {
   const ok = (t: EventTarget | null) => {
     if (!(t instanceof Element)) return false;
     if (t.closest(ALWAYS)) return true;
+    // The hidden file input pickFile() puts on <body> and clicks after an allowed press (an avatar, a font): the press
+    // that led here has passed already, and the user cannot reach a hidden input themselves.
+    if (t instanceof HTMLInputElement && t.type === 'file') return true;
     return !!t.closest(allowed) && !(except && t.closest(except));
   };
   const stop = (e: Event) => {
