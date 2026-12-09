@@ -24,6 +24,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'Переделал маленькую рисовалку на ПК: слева пять основных инструментов, справа текущий цвет и последние цвета, холст стал шире. Остальное открывается на весь экран. По умолчанию теперь карандаш.',
         'В гостевой вместо переключателя теперь кнопка «Нарисовать рисунок» рядом с «Оставить запись», а крестик убирает рисовалку.',
+        'Подстроил игру под телефоны и планшеты в горизонтали: теперь там почти всё как на ПК. Главное меню больше не прокручивается, а целиком влезает в экран, профиль открывается окном как на компе, а в комнате чат, список игроков и подсказка стоят на своих местах с ПК (джойстик и кнопки бега и прыжка никуда не делись).',
+        'Ещё некоторые планшеты (например, Galaxy Tab с пером) сайт принимал за компьютер, и там не было джойстика. Починил, а если сайт всё равно ошибётся, в «Настройках» теперь можно выбрать устройство вручную.',
       ],
     },
     en: {
@@ -31,6 +33,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       paragraphs: [
         'I redid the small drawing editor on PC: five main tools on the left, the current and recent colours on the right, and a wider canvas. Everything else opens over the whole screen. The pencil is the default now.',
         'In the guestbook the toggle is now a «Draw a picture» button next to «Sign the guestbook», and the cross puts the drawing away.',
+        'I fitted the game to phones and tablets held sideways: it is now almost the same as on PC there. The main menu no longer scrolls and fits the screen whole, the profile opens as a window like on a computer, and in a room the chat, the player list and the hint stay where they are on PC (the joystick and the run and jump buttons are still there).',
+        'Also the site took some tablets (a Galaxy Tab with a pen, for one) for a computer, so they got no joystick. Fixed that, and if the site still gets it wrong, you can now pick the device yourself in «Settings».',
       ],
     },
   },
