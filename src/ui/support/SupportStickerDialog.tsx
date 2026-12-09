@@ -46,6 +46,7 @@ export function SupportStickerDialog(props: { open: boolean; from: DrawnSticker 
     <Dialog open={props.open} onClose={close} label={t('supportDrawTitle')} width={480}>
       <div className="stack pf-sticker-composer sup-draw">
         <span className="h3">{t('supportDrawTitle')}</span>
+        <Note>{t('supportDrawRules')}</Note>
         <Segmented<StickerStyle>
           value={style}
           options={[

@@ -1524,6 +1524,7 @@ export const en: Record<MessageKey, string> = {
   supportReceiptNo: 'support the game',
   supportDraw: 'Draw a sticker',
   supportDrawTitle: 'Support sticker',
+  supportDrawRules: 'Everyone will see your sticker, so it must follow the rules of the offer: no gore, no ethnic hatred, no insults. A sticker that breaks the rules is taken off the wall. The money for it is not refunded, and your «Thanks» badge stays with you.',
   supportRedraw: 'Redraw',
   supportToWall: 'Next: on the wall',
   supportLater: 'This step is still in the works',
