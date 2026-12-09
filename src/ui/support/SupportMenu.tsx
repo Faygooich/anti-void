@@ -120,12 +120,29 @@ export function SupportMenu(props: {
     setPlace(null);
     setPaid('no');
     setFresh(null);
+    // A given sticker is used up: the receipt asks again (the author may have given another).
+    loadGrant();
+  };
+  /**
+   * A sticker the author gave by hand (the money came, the sticker did not): the receipt is paid
+   * already, its amount fixed, «Оплатить» becomes «Поставить стикер».
+   */
+  const [grant, setGrant] = useState<{ id: string; amount: number } | null>(null);
+  const loadGrant = () => {
+    if (!props.signedIn || IS_PAGES) return setGrant(null);
+    void app.supportGrant().then((g) => {
+      setGrant(g);
+      if (g) {
+        setPrice(g.amount);
+        setNoSticker(false);
+      }
+    });
   };
   /** Why «Оплатить» did not go through, said under the button. */
   const [payNote, setPayNote] = useState<'soon' | 'pending' | null>(null);
   const pay = async () => {
-    // Payments not on yet: the stub at once, nothing uploaded.
-    if (payments === 'off') return setPayNote('soon');
+    // Payments not on yet: the stub at once, nothing uploaded (a sticker given by the author goes on anyway).
+    if (payments === 'off' && !grant) return setPayNote('soon');
     setPaid('paying');
     setPayNote(null);
     if (payments) {
@@ -135,6 +152,7 @@ export function SupportMenu(props: {
         anon,
         hideAmount: noPrice,
         sticker: !noSticker && sticker && place ? { blob: sticker.blob, style: sticker.style, mask: sticker.mask, ...bothSpots(place) } : null,
+        ...(grant ? { grant: grant.id } : {}),
       });
       if (r === 'redirect') return;
       if (r === 'paid') {
@@ -283,10 +301,12 @@ export function SupportMenu(props: {
       setWall(r.stickers);
       setPayments(r.payments);
     });
+    loadGrant();
     return () => {
       alive = false;
     };
-  }, [props.open, app]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.open, props.signedIn, app]);
   // «Оферта», «Возврат», «Конфиденциальность» (each at its own address) and «Контакты» in a window over the receipt.
   const doc = useStore(app.supportDoc);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -416,11 +436,17 @@ export function SupportMenu(props: {
                 <span className="sup-price" key={price}>
                   {price} <Rub />
                 </span>
-                <RangeBar value={price} min={SUPPORT_MIN} max={SUPPORT_MAX} step={SUPPORT_STEP} label={t('supportPrice')} onChange={setPrice} />
-                <span className="sup-scale tiny muted">
-                  <span>{SUPPORT_MIN} ₽</span>
-                  <span>{SUPPORT_MAX} ₽</span>
-                </span>
+                {grant ? (
+                  <span className="small sup-grant">{t('supportGrantNote')}</span>
+                ) : (
+                  <>
+                    <RangeBar value={price} min={SUPPORT_MIN} max={SUPPORT_MAX} step={SUPPORT_STEP} label={t('supportPrice')} onChange={setPrice} />
+                    <span className="sup-scale tiny muted">
+                      <span>{SUPPORT_MIN} ₽</span>
+                      <span>{SUPPORT_MAX} ₽</span>
+                    </span>
+                  </>
+                )}
               </Line>
               <Rule i={2} seed="r0" />
               <Line i={2} className="sup-rows">
@@ -431,7 +457,7 @@ export function SupportMenu(props: {
               <Line i={4} className="sup-rows">
                 <Check checked={anon} onChange={setAnon} label={t('supportAnon')} hint={t('supportAnonHint')} seed="c1" />
                 <Check checked={noPrice} onChange={setNoPrice} label={t('supportNoPrice')} hint={t('supportNoPriceHint')} seed="c2" />
-                <Check checked={noSticker} onChange={setNoSticker} label={t('supportNoSticker')} hint={t('supportNoStickerHint')} seed="c3" />
+                {!grant && <Check checked={noSticker} onChange={setNoSticker} label={t('supportNoSticker')} hint={t('supportNoStickerHint')} seed="c3" />}
               </Line>
               <Rule i={5} seed="r4" />
               <Line i={5} className="sup-rows">
@@ -509,7 +535,7 @@ export function SupportMenu(props: {
               {stage === 'pay' && paid !== 'paid' && (
                 <div className="sup-section" key="pay">
                   <Button variant="primary" size="big" className="sup-next" disabled={paid === 'paying'} onClick={() => void pay()}>
-                    {paid === 'paying' ? t('supportPaying') : t('supportPay', { sum: price })}
+                    {paid === 'paying' ? t(grant ? 'supportGrantPutting' : 'supportPaying') : grant ? t('supportGrantPut') : t('supportPay', { sum: price })}
                   </Button>
                   {payNote === 'soon' && (
                     // Payments not switched on yet (waiting for ЮKassa): the author's picture of a repair.
@@ -529,12 +555,14 @@ export function SupportMenu(props: {
                       of: noSticker ? 2 : 4,
                     })}
                   </span>
-                  <span className="tiny muted">
-                    {t('supportOfferAgree')}{' '}
-                    <button type="button" className="link-btn tiny" onClick={() => pickLegal('oferta')}>
-                      {t('supportOfferLink')}
-                    </button>
-                  </span>
+                  {!grant && (
+                    <span className="tiny muted">
+                      {t('supportOfferAgree')}{' '}
+                      <button type="button" className="link-btn tiny" onClick={() => pickLegal('oferta')}>
+                        {t('supportOfferLink')}
+                      </button>
+                    </span>
+                  )}
                   {paid === 'no' && (
                     <button type="button" className="link-btn small" onClick={() => setStep(noSticker ? 1 : 3)}>
                       {noSticker ? t('back') : t('supportBackToPlace')}

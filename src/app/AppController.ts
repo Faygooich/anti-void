@@ -510,6 +510,12 @@ export class AppController {
     } else history.replaceState(null, '', addressFor(this.roomHandle()));
   }
 
+  /** A sticker the author gave you (the money came, the sticker did not): put on at /support without paying. */
+  async supportGrant(): Promise<{ id: string; amount: number } | null> {
+    const b = this.server;
+    return b ? b.supportGrant().catch(() => null) : null;
+  }
+
   /** Whether an order of yours went through (polled after coming back from ЮKassa). */
   async supportOrderPaid(id: string): Promise<boolean> {
     const b = this.server;
@@ -1018,12 +1024,12 @@ export class AppController {
    * «Оплатить»: the sticker's drawing stored and uploaded, the order made. 'paid' at once on a demo
    * server; on a live one the page goes to ЮKassa ('redirect') and comes back to /support?order=…
    */
-  async supportPay(o: { amount: number; anon: boolean; hideAmount: boolean; sticker: { blob: Blob; style: StickerStyle; mask: string | null; spot: Spot; phone: PhoneSpot } | null }): Promise<'paid' | 'redirect' | 'paymentsOff' | 'spotTaken' | 'error'> {
+  async supportPay(o: { amount: number; anon: boolean; hideAmount: boolean; sticker: { blob: Blob; style: StickerStyle; mask: string | null; spot: Spot; phone: PhoneSpot } | null; grant?: string }): Promise<'paid' | 'redirect' | 'paymentsOff' | 'spotTaken' | 'error'> {
     const b = this.server;
     if (!b) return 'error';
     try {
       const sticker = o.sticker ? { drawing: (await this.persistence.assets.importFile(o.sticker.blob, 'support-sticker.png', 'image')).id, style: o.sticker.style, spot: o.sticker.spot, phone: o.sticker.phone, mask: o.sticker.mask } : null;
-      const r = await b.supportOrder({ amount: o.amount, anon: o.anon, hideAmount: o.hideAmount, sticker });
+      const r = await b.supportOrder({ amount: o.amount, anon: o.anon, hideAmount: o.hideAmount, sticker, ...(o.grant ? { grant: o.grant } : {}) });
       if ('error' in r) {
         if (r.error === 'server') this.notify('somethingWrong', undefined, 'error');
         return r.error === 'server' ? 'error' : r.error;

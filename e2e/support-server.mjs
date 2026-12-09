@@ -188,6 +188,44 @@ try {
   left = await boss.$$eval('.sup-wait-row', (l) => l.map((e) => e.textContent));
   check(!left.some((n) => n.includes('guestlis')), '«Уже есть» takes guestlis off too');
   await boss.screenshot({ path: `${OUT}/waiting-done.png` });
+
+  // «Выдать стикер»: the money came, the sticker did not; guestlis puts one on without paying.
+  await boss.$eval('.sup-grant-form input[placeholder="@"]', (el) => el.focus());
+  await boss.keyboard.type('@guestlis');
+  await boss.evaluate(() => [...document.querySelectorAll('.sup-wait button')].find((b) => b.textContent.trim() === 'Выдать стикер').click());
+  await sleep(1200);
+  const given = await boss.$$eval('.sup-wait .stack-sm', (l) => l.map((e) => e.textContent).join(' '));
+  check(given.includes('guestlis') && given.includes('Выдано'), 'the admin sees the sticker given and not put on yet');
+  await guest.keyboard.press('Escape');
+  await sleep(600);
+  await openSupport(guest);
+  check(!!(await guest.$('.sup-grant')) && !(await guest.$('.sup-price-row input[type=range]')), 'the receipt says the sticker is paid already, no slider');
+  await guest.click('.sup-next');
+  await sleep(1200);
+  await guest.click('.sup-doodle');
+  await guest.waitForSelector('.sup-draw canvas.drawing-pad', { timeout: 10000 });
+  await sleep(800);
+  const gc = await guest.$eval('.sup-draw canvas.drawing-pad', (el) => el.getBoundingClientRect().toJSON());
+  await guest.mouse.move(gc.x + gc.width * 0.3, gc.y + gc.height * 0.3);
+  await guest.mouse.down();
+  for (let k = 1; k <= 10; k++) await guest.mouse.move(gc.x + gc.width * (0.3 + k * 0.04), gc.y + gc.height * (0.3 + k * 0.04));
+  await guest.mouse.up();
+  await guest.$$eval('.sup-draw .btn-primary', (b) => b[0].click());
+  await sleep(800);
+  await guest.click('.sup-next'); // на стену
+  await sleep(900);
+  await guest.click('.sup-next'); // дальше
+  await sleep(500);
+  const putLabel = await guest.$eval('.sup-next', (b) => b.textContent.trim());
+  check(putLabel === 'Поставить стикер', `the button puts it on instead of paying (${putLabel})`);
+  await guest.evaluate(() => document.querySelector('.sup-next').click());
+  await guest.waitForSelector('.sup-thanks', { timeout: 20000 });
+  await sleep(800);
+  const after = (await (await fetch(new URL('api/support/wall', BASE))).json()).stickers;
+  check(after.some((s) => s.nick === 'guestlis' && s.amount === 300), `the given sticker is on the wall with its amount (${JSON.stringify(after.map((s) => [s.nick, s.amount]))})`);
+  await guest.screenshot({ path: `${OUT}/grant-put.png` });
+  const again = await guest.evaluate(async () => (await fetch('/api/support/grant', { headers: { Authorization: `Bearer ${window.__antiVoid.backend.get().token}` } })).json());
+  check(again.grant === null, 'used once only');
 } catch (e) {
   failures++;
   log('ERROR', e.message);

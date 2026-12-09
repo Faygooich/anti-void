@@ -3,10 +3,10 @@ import { useApp } from '../../app/App';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
 import { BADGE_NOTE_MAX, badgeName, type BadgeDef } from '../../model/badges';
-import type { SupportOrderView } from '../../model/support';
+import { SUPPORT_MAX, SUPPORT_MIN, SUPPORT_STEP, type SupportGrant, type SupportOrderView } from '../../model/support';
 import type { AssetStore } from '../../storage/AssetStore';
 import { UserLink } from '../profile/UserLink';
-import { Button, Note, Select, TextField } from '../primitives/controls';
+import { Button, Note, NumberField, Select, TextField, Toggle } from '../primitives/controls';
 import './support.css';
 
 /** The author promises the badge within this many days (the «i» of the receipt says so). */
@@ -50,7 +50,15 @@ export function SupportWaiting(props: { badges: BadgeDef[]; assets: AssetStore |
   const { t } = useI18n();
   const api = app.adminApi();
   const [orders, setOrders] = useState<SupportOrderView[] | null>(null);
-  const load = () => void api?.adminSupport().then((r) => setOrders(r.orders), () => setOrders([]));
+  const [grants, setGrants] = useState<SupportGrant[]>([]);
+  const load = () =>
+    void api?.adminSupport().then(
+      (r) => {
+        setOrders(r.orders);
+        setGrants(r.grants ?? []);
+      },
+      () => setOrders([]),
+    );
   useEffect(load, [api]);
   const rows = useMemo(() => waitingRows(orders ?? []), [orders]);
   const preferred = props.badges.find((b) => /благодар/i.test(badgeName(b.data, 'ru'))) ?? props.badges[0] ?? null;
@@ -85,7 +93,90 @@ export function SupportWaiting(props: { badges: BadgeDef[]; assets: AssetStore |
           ))}
         </>
       )}
+      <GrantSticker
+        grants={grants}
+        onGrant={async (username, amount, badge) => {
+          await api.adminSupportGrant(username, amount, badge);
+          load();
+        }}
+        onRevoke={async (id) => {
+          await api.adminSupportGrantRevoke(id);
+          load();
+        }}
+      />
     </section>
+  );
+}
+
+/**
+ * «Выдать стикер»: the money came but the sticker did not get on the wall (ticked «Без стикера» by
+ * mistake, a payment that never reached the server). The player then opens /support and puts one on
+ * without paying, the amount under it as given here. Below, those given and not put on yet.
+ */
+function GrantSticker(props: { grants: SupportGrant[]; onGrant(username: string, amount: number, badge: boolean): Promise<void>; onRevoke(id: string): Promise<void> }) {
+  const { t } = useI18n();
+  const [nick, setNick] = useState('');
+  const [amount, setAmount] = useState(300);
+  const [badge, setBadge] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(false);
+    try {
+      await fn();
+      return true;
+    } catch {
+      setError(true);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const name = nick.trim().replace(/^@+/, '');
+  return (
+    <div className="stack-sm">
+      <span className="h3">{t('supportGrantTitle')}</span>
+      <span className="tiny muted">{t('supportGrantHelp')}</span>
+      <div className="sup-grant-form">
+        <div className="grow">
+          <TextField label={t('supportGrantNick')} value={nick} maxLength={64} placeholder="@" onChange={setNick} />
+        </div>
+        <NumberField label={t('supportGrantAmount')} value={amount} min={SUPPORT_MIN} max={SUPPORT_MAX} step={SUPPORT_STEP} onChange={setAmount} />
+      </div>
+      <Toggle label={t('supportGrantBadge')} checked={badge} onChange={setBadge} />
+      <div className="row" style={{ gap: 10, alignItems: 'baseline' }}>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy || !name}
+          onClick={() =>
+            void run(() => props.onGrant(name, amount, badge)).then((ok) => {
+              if (ok) setNick('');
+            })
+          }
+        >
+          {t('supportGrantGive')}
+        </Button>
+        {error && <span className="tiny sup-wait-days">{t('supportGrantFailed')}</span>}
+      </div>
+      {props.grants.length > 0 && (
+        <div className="stack-sm">
+          <span className="small muted">{t('supportGrantOpen', { n: props.grants.length })}</span>
+          {props.grants.map((g) => (
+            <div key={g.id} className="row" style={{ gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              <UserLink username={g.username} />
+              <strong className="small">{g.amount} ₽</strong>
+              {g.badge && <span className="tiny muted">{t('supportGrantWithBadge')}</span>}
+              <span className="tiny muted grow">{new Date(g.createdAt).toLocaleDateString()}</span>
+              <button type="button" className="link-btn small" disabled={busy} onClick={() => void run(() => props.onRevoke(g.id))}>
+                {t('supportGrantRevoke')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -11,7 +11,7 @@ import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
-import type { SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../src/model/support';
+import type { SupportGrant, SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../src/model/support';
 import type { AccessRecord } from '../src/network/authority/access';
 import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
@@ -286,6 +286,16 @@ CREATE TABLE IF NOT EXISTS support_orders (
 );
 CREATE INDEX IF NOT EXISTS support_paid ON support_orders(status, paid_ms);
 CREATE INDEX IF NOT EXISTS support_payment ON support_orders(payment_id);
+CREATE TABLE IF NOT EXISTS support_grants (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount INTEGER NOT NULL,
+  badge INTEGER NOT NULL DEFAULT 0,
+  created_ms INTEGER NOT NULL,
+  used_ms INTEGER,
+  order_id TEXT
+);
+CREATE INDEX IF NOT EXISTS support_grants_user ON support_grants(user_id, used_ms);
 CREATE TABLE IF NOT EXISTS player_achievements (
   user_id TEXT NOT NULL,
   subspace_id TEXT NOT NULL,
@@ -2361,6 +2371,43 @@ export class AppDatabase {
 
   supportOrderUser(id: string): string | null {
     return (this.stmt('SELECT user_id FROM support_orders WHERE id = ?').get(id) as { user_id: string } | undefined)?.user_id ?? null;
+  }
+
+  /** The author gives a player a sticker to put on without paying (the money came, the sticker did not). */
+  supportGrantAdd(userId: string, amount: number, badge: boolean): string {
+    const id = newServerId('sg_');
+    this.stmt('INSERT INTO support_grants(id, user_id, amount, badge, created_ms) VALUES (?, ?, ?, ?, ?)').run(id, userId, amount, badge ? 1 : 0, Date.now());
+    return id;
+  }
+
+  /** Grants not used yet: all of them (the author's list), or one player's oldest. */
+  supportGrants(userId?: string): SupportGrant[] {
+    const rows = this.stmt(
+      `SELECT g.id, g.amount, g.badge, g.created_ms, u.username FROM support_grants g JOIN users u ON u.id = g.user_id
+       WHERE g.used_ms IS NULL ${userId ? 'AND g.user_id = ?' : ''} ORDER BY g.created_ms`,
+    ).all(...(userId ? [userId] : [])) as { id: string; amount: number; badge: number; created_ms: number; username: string }[];
+    return rows.map((r) => ({ id: r.id, username: r.username, amount: r.amount, badge: !!r.badge, createdAt: new Date(r.created_ms).toISOString() }));
+  }
+
+  /** Taken back before it was used; true when it was there. */
+  supportGrantRevoke(id: string): boolean {
+    return Number(this.stmt('DELETE FROM support_grants WHERE id = ? AND used_ms IS NULL').run(id).changes) > 0;
+  }
+
+  /**
+   * The grant used: the order made and paid at once, its sticker on the wall. Null when the grant is
+   * not the player's or used already. Without the grant's «badge» the order does not wait for «Благодарность».
+   */
+  supportGrantUse(grantId: string, userId: string, d: SupportOrderDraft): string | null {
+    const g = this.stmt('SELECT amount, badge FROM support_grants WHERE id = ? AND user_id = ? AND used_ms IS NULL').get(grantId, userId) as { amount: number; badge: number } | undefined;
+    if (!g || !d.sticker) return null;
+    const now = Date.now();
+    if (!Number(this.stmt('UPDATE support_grants SET used_ms = ? WHERE id = ? AND used_ms IS NULL').run(now, grantId).changes)) return null;
+    const id = this.supportOrderAdd(userId, { ...d, amount: g.amount, grant: undefined });
+    this.supportOrderPaid(id);
+    if (!g.badge) this.stmt('UPDATE support_orders SET badge_given_ms = ? WHERE id = ?').run(now, id);
+    this.stmt('UPDATE support_grants SET order_id = ? WHERE id = ?').run(id, grantId);
+    return id;
   }
 
   /** A sticker taken off the wall by staff (the money and the badge stay, as the offer says). */

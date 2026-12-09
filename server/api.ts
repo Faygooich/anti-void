@@ -764,7 +764,9 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       const user = requireUser(req);
       const draft = await readJson(req, supportOrderSchema);
       const mode = paymentMode();
-      if (mode === 'off') throw new HttpError(503, 'paymentsOff');
+      // A sticker the author gave: paid already, so it goes on whatever the payments are.
+      if (draft.grant && !draft.sticker) throw new HttpError(400, 'invalid');
+      if (mode === 'off' && !draft.grant) throw new HttpError(503, 'paymentsOff');
       if (draft.sticker) {
         if (!(await assets.has(draft.sticker.drawing))) throw new HttpError(400, 'invalid');
         const wall = db.supportWall();
@@ -774,6 +776,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         // On a phone's wall too, against the stickers that have a spot there.
         const phones = wall.flatMap((s) => (s.phone ? [phoneApart(s.phone, s.mask)] : []));
         if (overlapsSticker(phoneApart(draft.sticker.phone, mask), phones, PHONE_STICKER_WIDTH)) throw new HttpError(409, 'spotTaken');
+      }
+      if (draft.grant) {
+        const id = db.supportGrantUse(draft.grant, user.id, draft);
+        if (!id) throw new HttpError(404, 'notFound');
+        return send(res, 200, { id, paid: true });
       }
       const id = db.supportOrderAdd(user.id, draft);
       if (mode === 'demo') {
@@ -789,6 +796,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         db.supportOrderCancel(id);
         throw new HttpError(502, 'paymentFailed');
       }
+    }
+    // A sticker the author gave you, waiting to be put on the wall (the oldest, if several).
+    if (parts[0] === 'support' && parts[1] === 'grant' && !parts[2] && method === 'GET') {
+      const user = requireUser(req);
+      const g = db.supportGrants(user.id)[0];
+      return send(res, 200, { grant: g ? { id: g.id, amount: g.amount } : null });
     }
     // Back from ЮKassa: how the order stands (asked again from ЮKassa while it waits).
     if (parts[0] === 'support' && parts[1] === 'orders' && parts[2] && method === 'GET') {
@@ -812,7 +825,7 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     if (parts[0] === 'admin' && parts[1] === 'support' && !parts[2] && method === 'GET') {
       const staff = requireStaff(req);
       if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
-      return send(res, 200, { orders: db.supportOrders(), waiting: db.supportWaiting() });
+      return send(res, 200, { orders: db.supportOrders(), waiting: db.supportWaiting(), grants: db.supportGrants() });
     }
     // «Уже есть»: the player has the badge from before; off the waiting list without giving it again.
     if (parts[0] === 'admin' && parts[1] === 'support' && parts[2] === 'given' && method === 'POST') {
@@ -823,6 +836,26 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (!who) throw new HttpError(404, 'notFound');
       db.supportBadgeGiven(who.id);
       db.auditAdd(staff, 'supportBadgeGiven', `@${who.username}`, '');
+      return send(res, 200, { ok: true });
+    }
+
+    // «Выдать стикер»: the money came but the sticker did not (a slip, a lost payment); the player puts it on at /support.
+    if (parts[0] === 'admin' && parts[1] === 'support' && parts[2] === 'grants' && !parts[3] && method === 'POST') {
+      const staff = requireStaff(req);
+      if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+      const body = await readJson(req, z.object({ username: z.string().max(64), amount: supportOrderSchema.shape.amount, badge: z.boolean() }));
+      const who = db.userByName(body.username.replace(/^@+/, '').toLowerCase());
+      if (!who) throw new HttpError(404, 'notFound');
+      const id = db.supportGrantAdd(who.id, body.amount, body.badge);
+      db.auditAdd(staff, 'supportGrant', `@${who.username}`, `${body.amount} ₽${body.badge ? ', +badge' : ''}`);
+      return send(res, 200, { id });
+    }
+    if (parts[0] === 'admin' && parts[1] === 'support' && parts[2] === 'grants' && parts[3] && method === 'DELETE') {
+      const staff = requireStaff(req);
+      if (staff.role !== 'admin') throw new HttpError(403, 'forbidden');
+      const g = db.supportGrants().find((x) => x.id === parts[3]);
+      if (!g || !db.supportGrantRevoke(g.id)) throw new HttpError(404, 'notFound');
+      db.auditAdd(staff, 'supportGrantRevoke', `@${g.username}`, `${g.amount} ₽`);
       return send(res, 200, { ok: true });
     }
 

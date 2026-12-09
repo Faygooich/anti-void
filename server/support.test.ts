@@ -53,6 +53,41 @@ describe('«Поддержать игру» orders', () => {
     db.close();
   });
 
+  it('let the author give a sticker: put on once, without paying, waiting for the badge only when asked', async () => {
+    const db = new AppDatabase(':memory:');
+    const ann = (await db.createUser('ann', 'secret-pass'))!;
+    const bob = (await db.createUser('bob', 'secret-pass'))!;
+    const draft = { amount: 50, anon: false, hideAmount: false, sticker: { drawing, style: 'cut' as const, spot: { x: 0, y: 100, rot: 0, scale: 1 }, phone: { x: 0, y: 60, rot: 0, scale: 1, zone: 'top' as const } } };
+    const g1 = db.supportGrantAdd(ann.id, 500, false);
+    const g2 = db.supportGrantAdd(ann.id, 300, true);
+    expect(db.supportGrants(ann.id).map((g) => [g.amount, g.badge])).toEqual([
+      [500, false],
+      [300, true],
+    ]);
+    expect(db.supportGrants(bob.id)).toEqual([]);
+    // Not bob's, and never without a sticker.
+    expect(db.supportGrantUse(g1, bob.id, draft)).toBeNull();
+    expect(db.supportGrantUse(g1, ann.id, { ...draft, sticker: null })).toBeNull();
+
+    const o1 = db.supportGrantUse(g1, ann.id, draft)!;
+    expect(o1).toBeTruthy();
+    expect(db.supportGrantUse(g1, ann.id, draft)).toBeNull(); // once only
+    // On the wall with the grant's amount, not the receipt's; not on the badge's waiting list.
+    expect(db.supportWall().map((s) => [s.id, s.amount, s.nick])).toEqual([[o1, 500, 'ann']]);
+    expect(db.supportWaiting()).toBe(0);
+
+    const o2 = db.supportGrantUse(g2, ann.id, { ...draft, sticker: { ...draft.sticker, spot: { ...draft.sticker.spot, x: 600 } } })!;
+    expect(db.supportOrders().find((o) => o.id === o2)).toMatchObject({ amount: 300, badgeGivenAt: null });
+    expect(db.supportWaiting()).toBe(1);
+    expect(db.supportGrants()).toEqual([]);
+
+    // Taken back before it was used.
+    const g3 = db.supportGrantAdd(bob.id, 100, false);
+    expect(db.supportGrantRevoke(g3)).toBe(true);
+    expect(db.supportGrantUse(g3, bob.id, draft)).toBeNull();
+    db.close();
+  });
+
   it('pays for real only with both ЮKassa keys; a demo only by its flag', () => {
     expect(paymentMode({})).toBe('off');
     expect(paymentMode({ SUPPORT_DEMO: '1' })).toBe('demo');

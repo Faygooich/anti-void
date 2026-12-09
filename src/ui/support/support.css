@@ -141,6 +141,11 @@
   display: flex;
   justify-content: space-between;
 }
+/* A sticker the author gave: no slider, the amount is the one paid already. */
+.sup-grant {
+  align-self: center;
+  text-align: center;
+}
 
 /* Rows: text on one baseline, the dots sitting on it, the same height whether a box leads or not. */
 .sup-rows {
@@ -707,4 +712,14 @@
 }
 .sup-doc-list li::marker {
   content: '- ';
+}
+/* «Выдать стикер»: the author's form and the stickers given but not put on yet. */
+.sup-grant-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.sup-grant-form > .grow {
+  min-width: 160px;
 }

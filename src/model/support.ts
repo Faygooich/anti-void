@@ -58,6 +58,8 @@ export const supportOrderSchema = z.object({
         .nullish(),
     })
     .nullable(),
+  /** A sticker the author gave by hand (the money came, the sticker did not): no paying, the grant's amount. */
+  grant: z.string().max(40).optional(),
 });
 export type SupportOrderDraft = z.infer<typeof supportOrderSchema>;
 
@@ -89,4 +91,18 @@ export interface SupportOrderView {
   stickerRemoved: boolean;
   paidAt: string;
   badgeGivenAt: string | null;
+}
+
+/**
+ * A sticker the author gave by hand: the player paid, but the sticker did not get on the wall (a slip
+ * on the receipt, a payment that never reached the server). On /support it is put on without paying.
+ */
+export interface SupportGrant {
+  id: string;
+  username: string;
+  /** What the money was: shown under the sticker as if paid on the receipt. */
+  amount: number;
+  /** The order it makes waits for «Благодарность» too (the money never reached the list). */
+  badge: boolean;
+  createdAt: string;
 }

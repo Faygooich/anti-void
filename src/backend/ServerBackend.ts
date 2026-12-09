@@ -20,7 +20,7 @@ import type { AssetStore } from '../storage/AssetStore';
 import type { CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
-import type { SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../model/support';
+import type { SupportGrant, SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../model/support';
 import type { SubspaceData } from '../types/subspace';
 import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../model/reports';
 import { BackendError, type Account, type Backend, type BackendErrorCode, type LoginProvider, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
@@ -562,6 +562,11 @@ export class ServerBackend implements Backend {
     return { error: e === 'paymentsOff' || e === 'spotTaken' ? e : 'server' };
   }
 
+  /** A sticker the author gave you to put on without paying, or null. */
+  async supportGrant(): Promise<{ id: string; amount: number } | null> {
+    return (await this.api<{ grant: { id: string; amount: number } | null }>('/support/grant')).grant;
+  }
+
   async supportOrderPaid(id: string): Promise<boolean> {
     return (await this.api<{ paid: boolean }>(`/support/orders/${encodeURIComponent(id)}`)).paid;
   }
@@ -720,8 +725,17 @@ export class ServerBackend implements Backend {
   }
 
   /** «Поддержать игру» for the author: every paid order and how many still wait for the badge. */
-  async adminSupport(): Promise<{ orders: SupportOrderView[]; waiting: number }> {
+  async adminSupport(): Promise<{ orders: SupportOrderView[]; waiting: number; grants: SupportGrant[] }> {
     return this.api('/admin/support');
+  }
+
+  /** «Выдать стикер»: the player puts a sticker on the wall without paying (the money came, the sticker did not). */
+  async adminSupportGrant(username: string, amount: number, badge: boolean): Promise<void> {
+    await this.api('/admin/support/grants', { method: 'POST', body: JSON.stringify({ username, amount, badge }) });
+  }
+
+  async adminSupportGrantRevoke(id: string): Promise<void> {
+    await this.api(`/admin/support/grants/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   /** «Уже есть»: the player is taken off the waiting list without the badge given again. */
