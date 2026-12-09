@@ -70,6 +70,30 @@ export function giftArtReady(art: GiftArt): Promise<void> {
   return Promise.all([...art.values()].map(one)).then(() => undefined);
 }
 
+const mips = new WeakMap<HTMLImageElement, CanvasImageSource[]>();
+
+/** The picture halved step by step while it still stays at least as big as it is drawn (`on` = screen px per source px). */
+function mip(img: HTMLImageElement, on: number): CanvasImageSource {
+  if (on >= 0.5) return img;
+  let levels = mips.get(img);
+  if (!levels) mips.set(img, (levels = [img]));
+  let level = 0;
+  while (on * 2 ** (level + 1) <= 1 && level < 6) level++;
+  for (let i = levels.length; i <= level; i++) {
+    const prev = levels[i - 1]!;
+    const w = Math.max(1, Math.round(img.naturalWidth / 2 ** i));
+    const h = Math.max(1, Math.round(img.naturalHeight / 2 ** i));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d')!;
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(prev, 0, 0, w, h);
+    levels[i] = c;
+  }
+  return levels[level]!;
+}
+
 /** Draws one part hung by its pivot at the current origin; `sx`, `sy` scale it (1 = its rig size). */
 function part(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName, sx = 1, sy = 1): void {
   const img = art.get(name);
@@ -78,7 +102,11 @@ function part(ctx: CanvasRenderingContext2D, art: GiftArt, name: GiftPartName, s
   const k = 1 / PX_PER_UNIT;
   ctx.save();
   ctx.scale(sx * k, sy * k);
-  ctx.drawImage(img, -p.pivot[0], -p.pivot[1], p.w, p.h);
+  // The drawings are big (1280 px sheets): one jump down to a 60 px box makes the pencil line grainy.
+  // So it is halved step by step first (a mipmap), as far as the screen needs.
+  const m = ctx.getTransform();
+  const on = Math.hypot(m.a, m.b) || 1;
+  ctx.drawImage(mip(img, on), -p.pivot[0], -p.pivot[1], p.w, p.h);
   ctx.restore();
 }
 
