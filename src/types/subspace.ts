@@ -493,9 +493,9 @@ export interface RoomShadeBan {
 
 /**
  * How players look at the room: «обычная» is the game's own orbit camera; the others are set by the
- * room's author (true isometry, a fixed view, a free camera, side-on like 2D, from above like a map).
+ * room's author (true isometry, a fixed view, a free camera, side-on like 2D, from above like a map, only out of the Матия's eyes).
  */
-export const ROOM_CAMERA_MODES = ['normal', 'iso', 'fixed', 'free', 'side', 'top'] as const;
+export const ROOM_CAMERA_MODES = ['normal', 'iso', 'fixed', 'free', 'side', 'top', 'first'] as const;
 export type RoomCameraMode = (typeof ROOM_CAMERA_MODES)[number];
 
 /** Which way an isometric view looks: towards the far (north) wall, the right (east) one and so on. */

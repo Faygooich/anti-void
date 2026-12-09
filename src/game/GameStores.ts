@@ -191,6 +191,8 @@ export class GameStores {
   readonly lowerspace = new Store(false);
   /** Looking out of the Матия's eyes, and whether the mouse is held for looking around. */
   readonly firstPerson = new Store(false);
+  /** The room's camera is «от первого лица»: there is no stepping out of the eyes. */
+  readonly firstPersonOnly = new Store(false);
   /** The room's camera is «свободная»: the HUD shows «К Матии». */
   readonly freeCamera = new Store(false);
   readonly pointerLocked = new Store(false);

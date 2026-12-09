@@ -69,7 +69,7 @@ export function resolveRoomCamera(c: RoomCamera | undefined): ResolvedCamera {
     tilt: Math.min(t.max, Math.max(t.min, c?.tilt ?? t.default)),
     turn: c?.turn ?? true,
     zoom: c?.zoom ?? { ...DEFAULT_ZOOM },
-    firstPerson: c?.firstPerson ?? true,
+    firstPerson: mode === 'first' || (c?.firstPerson ?? true),
   };
 }
 

@@ -170,6 +170,8 @@ export class IsoCameraController {
     const was = this.room;
     this.room = next;
     if (!this.playing) return;
+    // Out of «от первого лица»: the eyes were the room's doing, so the orbit comes back.
+    if (was.mode === 'first' && next.mode !== 'first') this.setFirstPerson(false, instant);
     if (next.mode === 'fixed' && (was.mode !== 'fixed' || was.distance !== next.distance)) this.userDistance = next.distance;
     this.applyRoom(instant || was.mode !== next.mode || was.side !== next.side, instant);
   }
@@ -205,6 +207,13 @@ export class IsoCameraController {
         this.fz.snap(this.fz.target);
       }
     }
+    // «От первого лица»: the player is in the eyes at once and cannot step out.
+    if (r.mode === 'first') this.setFirstPerson(true, instant);
+  }
+
+  /** The room lets players look only out of the eyes now. */
+  get firstPersonOnly(): boolean {
+    return this.mode === 'follow' && this.room.mode === 'first';
   }
 
   /** Turns the orbit to `yaw` the nearest way round (the editor showing an isometric side, a room's side). */
@@ -461,6 +470,7 @@ export class IsoCameraController {
   private overscrolled(steps: number): boolean {
     if (this.mode !== 'follow') return false;
     if (this.firstPersonOn) {
+      if (this.firstPersonOnly) return true;
       this.overscroll = steps > 0 ? this.overscroll + steps : 0;
       if (this.overscroll >= FIRST_PERSON.enterOverscroll) this.setFirstPerson(false);
       return true;

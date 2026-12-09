@@ -209,7 +209,7 @@ function CameraFields(props: { game: GameSession; camera: RoomCamera; preview: b
         </>
       )}
       {camera.mode === 'fixed' && <FixedEditor game={props.game} camera={camera} preview={props.preview} onChange={props.onChange} />}
-      <ZoomEditor camera={camera} onChange={props.onChange} />
+      {camera.mode !== 'first' && <ZoomEditor camera={camera} onChange={props.onChange} />}
     </>
   );
 }

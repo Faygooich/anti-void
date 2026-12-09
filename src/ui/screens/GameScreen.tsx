@@ -223,6 +223,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
   const freeCamera = useStore(game.stores.freeCamera);
+  const firstPersonOnly = useStore(game.stores.firstPersonOnly);
   const pointerLocked = useStore(game.stores.pointerLocked);
   const adminModes = [...useStore(game.stores.adminModes), ...(useStore(game.session.client.hidden) ? (['hide'] as const) : [])];
   const [firstPersonHint, setFirstPersonHint] = useState(false);
@@ -670,7 +671,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           ) : firstPerson ? (
             firstPersonHint && (
               <div className="hint-pill float-in tiny muted" key={pointerLocked ? 'locked' : 'free'}>
-                {t(touch ? 'firstPersonTouch' : pointerLocked ? 'firstPersonLocked' : 'firstPersonClick')}
+                {t(touch ? (firstPersonOnly ? 'firstPersonOnlyTouch' : 'firstPersonTouch') : pointerLocked ? (firstPersonOnly ? 'firstPersonOnlyLocked' : 'firstPersonLocked') : firstPersonOnly ? 'firstPersonOnlyClick' : 'firstPersonClick')}
               </div>
             )
           ) : (

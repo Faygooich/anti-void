@@ -2366,6 +2366,7 @@ export class GameSession {
     const camera = resolveRoomCamera(this.lower ? undefined : own);
     this.cameraCtl.setRoomCamera(camera, instant);
     this.stores.freeCamera.set(camera.mode === 'free');
+    this.stores.firstPersonOnly.set(camera.mode === 'first');
   }
 
   /** This player's own camera from a rule (undefined: none, the room's). */
