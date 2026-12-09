@@ -31,7 +31,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: {
       title: 'Drawing editor V2',
       paragraphs: [
-        'I redid the drawing editor a lot. It now has layers, the ability to make animations, a choice of background and canvas size. Pictures finally paste in properly. Added different brushes with settings, merging layers and a ton of other stuff. Guestbook drawings can now be any shape, and «Animation...» in the editor opens a sheet's frames in a separate window.',
+        'I redid the drawing editor a lot. It now has layers, the ability to make animations, a choice of background and canvas size. Pictures finally paste in properly. Added different brushes with settings, merging layers and a ton of other stuff. Guestbook drawings can now be any shape, and «Animation...» in the editor opens the sheet’s frames in a separate window.',
         'In the guestbook the toggle is now a «Draw a picture» button.',
         'I fitted the game to phones and tablets held sideways: it is now almost the same as on PC there. The main menu no longer scrolls and fits the screen whole, the profile opens as a window like on a computer, and in a room the chat, the player list and the hint stay where they are on PC (the joystick and the run and jump buttons are still there).',
         'Also the site took some tablets for a computer, so they got no joystick. Fixed that, and if the site still gets it wrong, you can now pick the device yourself in «Settings».',
