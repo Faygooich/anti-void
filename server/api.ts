@@ -685,16 +685,16 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (!parts[3] && method === 'GET') {
         const raw = url.searchParams.get('since');
         const since = raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
-        const state = photo.state(user.id, since);
+        const state = photo.state(user.id, since, user.role === 'admin');
         return send(res, 200, state ?? { same: true, rev: since });
       }
       if (parts[3] === 'me' && !parts[4] && method === 'PUT') {
         const body = await readJson(req, photoPutSchema);
-        const version = photoDo(() => photo.put(user.id, body));
+        const version = photoDo(() => photo.put(user.id, body, user.role === 'admin'));
         return send(res, 200, { version });
       }
       if (parts[3] === 'me' && !parts[4] && method === 'DELETE') {
-        photoDo(() => photo.remove(user.id));
+        photoDo(() => photo.remove(user.id, user.role === 'admin'));
         return send(res, 200, { ok: true });
       }
       // The admin's: the copy of the room, the camera, the final picture.

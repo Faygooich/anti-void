@@ -51,34 +51,37 @@ export class GroupPhoto {
   }
 
   /** The photo as the player sees it; `since` = the rev they have (answers null when nothing changed). */
-  state(userId: string, since: number | null): PhotoState | null {
+  state(userId: string, since: number | null, admin = false): PhotoState | null {
     this.tick();
     const rev = this.db.photoRev();
     if (since !== null && since === rev) return null;
     const final = this.db.photoFinal();
     const t = this.now();
+    const open = photoOpenAt(t);
     return {
       rev,
       frozen: !!final,
-      open: !final && photoOpenAt(t),
-      member: this.db.hasEventBadge(userId, 'ny2027'),
+      // The admin may place a test Матия before the opening and without the badge; it is seen by the admin only until then.
+      open: !final && (open || admin),
+      member: admin || this.db.hasEventBadge(userId, 'ny2027'),
       scene: final ? final.scene : this.db.photoScene(),
-      entries: final ? final.entries : this.db.photoEntries(),
+      entries: final ? final.entries : open || admin ? this.db.photoEntries() : [],
       finalImage: final?.image ?? null,
       now: t,
     };
   }
 
-  private writable(userId: string): void {
+  private writable(userId: string, admin: boolean): void {
     this.tick();
     if (this.db.photoFinal()) throw new PhotoError('frozen');
+    if (admin) return; // the admin's test placing: not bound to the opening or the badge
     if (!photoOpenAt(this.now())) throw new PhotoError('closed');
     if (!this.db.hasEventBadge(userId, 'ny2027')) throw new PhotoError('notMember');
   }
 
   /** Puts or moves the player's own Матия. Returns her new version. */
-  put(userId: string, body: PhotoPut): number {
-    this.writable(userId);
+  put(userId: string, body: PhotoPut, admin = false): number {
+    this.writable(userId, admin);
     const scene = this.db.photoScene();
     if (!scene) throw new PhotoError('noScene');
     const matia = this.db.listMatias(userId).find((m) => m.character.id === body.characterId);
@@ -90,8 +93,8 @@ export class GroupPhoto {
     return r.version;
   }
 
-  remove(userId: string): void {
-    this.writable(userId);
+  remove(userId: string, admin = false): void {
+    this.writable(userId, admin);
     this.db.deletePhotoEntry(userId);
   }
 

@@ -124,3 +124,21 @@ describe('the group photo', () => {
     db.close();
   });
 });
+
+describe('the admin\'s test placing', () => {
+  it('puts a Матия before the opening without the badge, seen by the admin only', async () => {
+    const { photo, player, put, db } = await setup(moscowMidnight('2026-12-20'));
+    const adm = await player('boss', false);
+    const a = await player('alice');
+    photo.takeScene();
+    expect(refused(() => photo.put(adm.id, put(adm)))).toBe('closed');
+    expect(photo.put(adm.id, put(adm), true)).toBe(1);
+    const s = photo.state(adm.id, null, true)!;
+    expect(s.open && s.member).toBe(true);
+    expect(s.entries.map((e) => e.username)).toEqual(['boss']);
+    expect(photo.state(a.id, null)!.entries).toEqual([]);
+    photo.remove(adm.id, true);
+    expect(db.photoEntries()).toHaveLength(0);
+    db.close();
+  });
+});
