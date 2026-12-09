@@ -1269,7 +1269,8 @@ export class GameSession {
     const cam = this.cameraCtl;
     const camera = this.engine.camera;
     const focus = this.tmp.copy(cam.focus).lerp(camera.position, cam.firstPersonBlend);
-    const frame = this.ambience.update(dt, {
+    // On the group photo time stands in the air: the snow hangs where it is.
+    const frame = this.ambience.update(this.photo ? 0 : dt, {
       room: this.session.client.state.subspace.room,
       objects: this.session.client.state.subspace.objects,
       camera,

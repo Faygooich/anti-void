@@ -63,13 +63,16 @@ export class PhotoStage {
     /** What is scaled when the view is pinched. */
     private readonly zoomed: HTMLElement,
     private readonly assets: AssetStore,
-    /** Her draft changed by the player's hand (save it). */
-    private readonly onEdit: (d: PhotoDraft) => void,
+    /** Her draft changed by the player's hand (save it); set by whoever holds the stage now. */
+    public onEdit: (d: PhotoDraft) => void = () => undefined,
   ) {}
 
-  /** Opens the copy of the room. `camera` null = the admin's free camera (choosing it). */
-  async open(scene: PhotoScene, host: CharacterData, camera: PhotoCamera | null): Promise<void> {
-    const session = await hostPhotoRoom(scene.subspace, this.assets, host);
+  /**
+   * Opens the copy of the room. `camera` null = the admin's free camera (choosing it); `cull`: load only
+   * what that camera's frame shows (never with a free camera).
+   */
+  async open(scene: PhotoScene, host: CharacterData, camera: PhotoCamera | null, cull = false): Promise<void> {
+    const session = await hostPhotoRoom(scene.subspace, this.assets, host, cull ? camera : null);
     if (this.disposed) {
       session.close();
       return;
@@ -355,6 +358,11 @@ export class PhotoStage {
     if (!this.mine) return;
     this.mine.pose = restPhotoPose();
     this.onEdit(this.mine);
+  }
+
+  /** Hidden stage: drawn only now and then (pictures still arriving show up), time stands. Shown: as usual. */
+  setHidden(hidden: boolean): void {
+    if (this.game) this.game.engine.frozen = hidden;
   }
 
   /** Every figure's pictures have come. */

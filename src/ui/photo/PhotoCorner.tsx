@@ -10,6 +10,7 @@ import { CornerPill } from '../tutorial/CornerPill';
 import { PhotoIcon } from './PhotoIcon';
 import { renderFinalPhoto } from './photoFinal';
 import { loadPhoto, openGroupPhoto, photoData } from './photoStore';
+import { dropWarm, warmPhoto } from './photoWarm';
 import './photo.css';
 
 /**
@@ -27,6 +28,7 @@ export function PhotoCorner() {
   const data = useStore(photoData);
   const admin = backend?.account.role === 'admin';
   const drawing = useRef(false);
+  const character = useStore(app.character);
 
   // Asked while it is open; on the admin's home screen at any time (before: the room and the camera; after: the final picture).
   const after = serverNow() >= NY2027_PHOTO.to;
@@ -34,6 +36,16 @@ export function PhotoCorner() {
     if (!server || !(season.photo || admin)) return;
     void loadPhoto(server).catch(() => undefined);
   }, [server, season.photo, admin, after]);
+
+  // The room is made ready behind the circle, so the window opens at once with every picture in it.
+  const shownNow = !!server && !!data && !data.frozen && ((season.photo && data.member) || (admin && !after));
+  const host = character ?? data?.entries[0]?.character ?? null;
+  useEffect(() => {
+    if (!server || !app.persistence || !shownNow) return;
+    warmPhoto(app.persistence.assets, host, server.account.username, admin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server, shownNow, data?.scene?.takenMs, JSON.stringify(data?.scene?.camera ?? null), !!host, admin]);
+  useEffect(() => () => dropWarm(), []);
 
   useEffect(() => {
     if (!server || !admin || !data?.frozen || data.finalImage || drawing.current || !app.persistence) return;
