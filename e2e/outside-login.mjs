@@ -96,6 +96,8 @@ try {
   // ── the sign-in screen offers both ways ──
   await open();
   await page.waitForSelector('.login-outside', { timeout: 60000 });
+  check(!(await page.$('.login-outside button[data-login]')), 'Google and Telegram are hidden until «Я не из России»');
+  await page.click('.login-outside [data-act="login-abroad"]');
   await sleep(800);
   await shot('01-auth-screen');
   const offered = await page.evaluate(() => [...document.querySelectorAll('.login-outside button')].map((b) => b.dataset.login));
@@ -152,6 +154,8 @@ try {
   // ── signing in with Google, then with Telegram ──
   await page.evaluate(() => window.__antiVoid.logout());
   await waitScreen('auth');
+  await page.waitForSelector('.login-outside [data-act="login-abroad"]', { timeout: 20000 });
+  await page.click('.login-outside [data-act="login-abroad"]');
   await page.waitForSelector('.login-outside button[data-login="google"]', { timeout: 20000 });
   await Promise.all([page.waitForNavigation({ timeout: 60000 }).catch(() => undefined), page.click('.login-outside button[data-login="google"]')]);
   await page.waitForFunction(() => !location.search.includes('login='), { timeout: 60000 }).catch(() => undefined);
@@ -164,6 +168,8 @@ try {
 
   await page.evaluate(() => window.__antiVoid.logout());
   await waitScreen('auth');
+  await page.waitForSelector('.login-outside [data-act="login-abroad"]', { timeout: 20000 });
+  await page.click('.login-outside [data-act="login-abroad"]');
   await page.waitForSelector('.login-outside button[data-login="telegram"]', { timeout: 20000 });
   await fakeTelegram(tg);
   await page.click('.login-outside button[data-login="telegram"]');

@@ -3189,6 +3189,7 @@ export const en: Record<MessageKey, string> = {
   loginLinked: 'Done, you can sign in this way now.',
   loginUnlinked: 'Unlinked.',
   loginOr: 'or sign in with',
+  loginAbroad: "I'm not from Russia",
   auth_notLinked: "This account isn't linked to anyone yet. Sign in with your nick and password and link it in «Account».",
   auth_loginFailed: "Couldn't sign in. Try again.",
   auth_loginTaken: 'This account is already linked to another player.',

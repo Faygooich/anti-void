@@ -5068,6 +5068,15 @@ html.calm *::after {
 .login-state {
   flex: 1;
 }
+.login-abroad {
+  background: none;
+  border: 0;
+  padding: 4px 8px;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .login-confirm {
   display: grid;
   gap: 8px;

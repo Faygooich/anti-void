@@ -100,11 +100,17 @@ export function OutsideLogin(props: { onResult(error: MessageKey | null): void }
   const { t, lang } = useI18n();
   const busy = useStore(app.busy);
   const options = useLoginOptions();
+  // Google and Telegram are tucked away: only a player who says they are not from Russia sees them.
+  const [shown, setShown] = useState(false);
   if (!options || (!options.telegram && !options.google)) return null;
   const telegram = options.telegram;
   return (
     <div className="stack-sm login-outside">
-      <span className="tiny muted center">{t('loginOr')}</span>
+      <button type="button" className="tiny muted center login-abroad" data-act="login-abroad" aria-expanded={shown} onClick={() => setShown((v) => !v)}>
+        {t('loginAbroad')}
+      </button>
+      {shown && <span className="tiny muted center">{t('loginOr')}</span>}
+      {shown && (
       <div className="row-wrap" style={{ justifyContent: 'center' }}>
         {telegram && (
           <Button
@@ -127,6 +133,7 @@ export function OutsideLogin(props: { onResult(error: MessageKey | null): void }
           </Button>
         )}
       </div>
+      )}
     </div>
   );
 }
