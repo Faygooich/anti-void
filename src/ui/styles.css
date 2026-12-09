@@ -2503,6 +2503,7 @@ div.pf-image-frame {
   pointer-events: auto;
   width: min(460px, 100%);
   max-height: calc(100% - 20px);
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2516,8 +2517,16 @@ div.pf-image-frame {
   gap: 8px;
   padding: 0 4px 6px;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+/* Never a word per line: the small head texts keep to one line, only the room name gives way. */
+.tab-list-head > :not(.tab-list-room):not(.grow) {
+  flex: none;
+  white-space: nowrap;
 }
 .tab-list-room {
+  min-width: 0;
+  flex: 0 1 auto;
   font-size: var(--text-md);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2537,9 +2546,14 @@ div.pf-image-frame {
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  min-height: 0;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.tab-list-rows > li {
+  flex: none;
 }
 .tab-row {
   width: 100%;
@@ -2638,6 +2652,7 @@ div.pf-image-frame {
   background: var(--ink);
 }
 .tab-list-hint {
+  flex: none;
   padding: 2px 4px 0;
 }
 
