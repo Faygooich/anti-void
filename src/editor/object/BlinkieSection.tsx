@@ -8,8 +8,7 @@ import type { GameSession } from '../../game/GameSession';
 import type { SubspaceObject } from '../../types/subspace';
 import { Note, NumberField, Section, Segmented, TextField, Toggle } from '../../ui/primitives/controls';
 import { ArrivalScheme } from './ArrivalScheme';
-import { round } from './SpawnSection';
-import { PickButton, useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
+import { useArrivalLabel, useCoordMarkers } from './useCoordMarkers';
 
 type GoTo = Extract<InteractionAction, { type: 'goToSubspace' }>;
 
@@ -66,12 +65,11 @@ export function BlinkieSection(props: { obj: SubspaceObject; set(o: SubspaceObje
           <Toggle label={t('field_customArrival')} checked={action.customArrival} onChange={(customArrival) => edit({ customArrival })} />
           {action.customArrival && (
             <>
-              <PickButton game={props.game} what="floor" tone="arrival" onPick={(p) => p.kind === 'floor' && edit({ x: round(p.x), z: round(p.z) })} />
               <div className="grid-2">
                 <NumberField label="X" value={action.x} min={-50} max={50} step={0.1} onChange={(x) => edit({ x })} />
                 <NumberField label="Z" value={action.z} min={-50} max={50} step={0.1} onChange={(z) => edit({ z })} />
               </div>
-              {arrival.elsewhere && <ArrivalScheme handle={action.handle} x={action.x} z={action.z} onChange={edit} />}
+              <ArrivalScheme handle={action.handle} x={action.x} z={action.z} onChange={edit} />
             </>
           )}
         </>
