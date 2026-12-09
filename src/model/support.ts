@@ -10,8 +10,8 @@ export const SUPPORT_MIN = 50;
 export const SUPPORT_MAX = 2000;
 export const SUPPORT_STEP = 50;
 
-/** The receipt's texts, each with its own address: anti-void.ru/oferta, /refund, /privacy. */
-export const SUPPORT_DOCS = ['oferta', 'refund', 'privacy'] as const;
+/** The site's texts, each with its own address: anti-void.ru/oferta, /refund, /privacy, /rules, /consent. */
+export const SUPPORT_DOCS = ['oferta', 'refund', 'privacy', 'rules', 'consent'] as const;
 export type SupportDoc = (typeof SUPPORT_DOCS)[number];
 
 /** Which of them the address names (/oferta or /oferta/), or null. */

@@ -114,7 +114,7 @@ try {
     const matia = await page.evaluate(() => window.__antiVoid.character.get());
 
     // A second player through the API, with the badge and a Матия on the photo.
-    let bob = await call('/auth/register', { method: 'POST', body: JSON.stringify({ username: 'photo_bob', password: 'secret-pass' }) });
+    let bob = await call('/auth/register', { method: 'POST', body: JSON.stringify({ consent: 1, username: 'photo_bob', password: 'secret-pass' }) });
     if (bob.status !== 200) bob = await call('/auth/login', { method: 'POST', body: JSON.stringify({ username: 'photo_bob', password: 'secret-pass' }) });
     const bt = bob.body.token;
     const bobMatia = { ...matia, id: 'm_bob_1', name: 'Боб' };

@@ -1,4 +1,5 @@
 import type { UploadRefusal } from '../network/protocol';
+import { CONSENT_VERSION } from '../model/consent';
 import type { StaffNotice } from '../model/sanctions';
 import { streamerMode } from './streamerMode';
 import { queueAwards } from '../ui/badges/awards';
@@ -65,6 +66,8 @@ export type Screen =
   | { name: 'boot' }
   | { name: 'server' }
   | { name: 'auth' }
+  /** «Правила» + «Согласие» not accepted in this edition (model/consent.ts): nothing else until they are. */
+  | { name: 'consent' }
   | { name: 'home' }
   | { name: 'account' }
   | { name: 'admin' }
@@ -315,12 +318,12 @@ export class AppController {
   }
 
   /** Returns an error message key (and, for a banned account, the ban), or null on success. */
-  async authenticate(mode: 'login' | 'register', username: string, password: string, age?: 14 | 18): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
+  async authenticate(mode: 'login' | 'register', username: string, password: string, age?: 14 | 18, consent = false): Promise<{ error: MessageKey; ban: BanInfo | null } | null> {
     const url = this.serverUrl.get();
     if (!url) return { error: 'serverBad', ban: null };
     this.busy.set(true);
     try {
-      const { token, user, restored } = await authenticate(url, mode, username, password, age);
+      const { token, user, restored } = await authenticate(url, mode, username, password, age, consent);
       await this.persistence.kv.put('meta', tokenKey(url), token);
       await this.signedIn(new ServerBackend(url, token, user, this.persistence.assets));
       // Signing in within the 30 days took the wish to delete the account back.
@@ -564,6 +567,11 @@ export class AppController {
 
   private async signedIn(backend: Backend): Promise<void> {
     this.backend.set(backend);
+    // Not accepted «Правила» + «Согласие» of this edition: the consent window first, the rest after «Принимаю».
+    if (backend instanceof ServerBackend && (backend.account.consent ?? 0) < CONSENT_VERSION) {
+      this.screen.set({ name: 'consent' });
+      return;
+    }
     await this.refreshMatias().catch(() => this.notify('serverBad', undefined, 'error'));
     const join = this.joinParam;
     this.joinParam = null;
@@ -579,11 +587,50 @@ export class AppController {
     }
   }
 
+  /** «Принимаю» in the consent window: then on into the game as after any sign-in. Error key or null. */
+  async acceptConsent(): Promise<MessageKey | null> {
+    const backend = this.server;
+    if (!backend) return 'somethingWrong';
+    this.busy.set(true);
+    try {
+      await backend.acceptConsent();
+    } catch (err) {
+      if (err instanceof BackendError && err.code === 'unauthorized') {
+        void this.logout();
+        return null;
+      }
+      return 'somethingWrong';
+    } finally {
+      this.busy.set(false);
+    }
+    await this.signedIn(backend);
+    return null;
+  }
+
+  /** The server wants the consent again (its edition was raised while the game was open): out of everything to the window. */
+  private askConsent(): void {
+    const backend = this.server;
+    if (!backend || this.screen.get().name === 'consent') return;
+    backend.account.consent = 0;
+    this.stopRejoin();
+    if (this.noticeTimer) clearInterval(this.noticeTimer);
+    this.noticeTimer = null;
+    this.stopSiteBeat?.();
+    this.stopSiteBeat = null;
+    this.dialog.set(null);
+    const s = this.screen.get();
+    if (s.name === 'game') s.session.close();
+    this.screen.set({ name: 'consent' });
+  }
+
   /** Asks the server what waits for the player: moved subspaces, messages from the staff, a name to choose. */
   async checkNotices(): Promise<void> {
     const backend = this.server;
     if (!backend) return;
-    const notices = await backend.takeNotices().catch(() => null);
+    const notices = await backend.takeNotices().catch((err: unknown) => {
+      if (err instanceof BackendError && err.code === 'consentNeeded') this.askConsent();
+      return null;
+    });
     if (!notices) return;
     for (const r of notices.renamed) this.notify('handleRenamedNotice', { from: r.from, to: r.to });
     if (notices.username !== backend.account.username) {
@@ -625,6 +672,10 @@ export class AppController {
     const code = err instanceof BackendError ? err.code : 'server';
     if (code === 'unauthorized' && !IS_PAGES) {
       void this.logout();
+      return;
+    }
+    if (code === 'consentNeeded') {
+      this.askConsent();
       return;
     }
     if (err instanceof BackendError && err.refusal) {

@@ -3,6 +3,7 @@
  * folder, the real `createApi` behind a real HTTP server. Nothing here touches server-data/.
  */
 import { createHash } from 'node:crypto';
+import { CONSENT_VERSION } from '../src/model/consent';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -47,6 +48,8 @@ export async function startTestServer(admins: readonly string[] = ['boss']): Pro
     async account(username, password = 'Long-enough-pass-7') {
       const user = await db.createUser(username, password);
       if (!user) throw new Error(`could not create ${username}`);
+      // As if both ticks of the registration were set (model/consent.ts); a test of the consent takes it back.
+      db.acceptConsent(user.id, CONSENT_VERSION);
       return { id: user.id, token: db.createSession(user.id) };
     },
     async call(method, route, opts = {}) {

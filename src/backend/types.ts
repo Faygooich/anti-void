@@ -58,6 +58,8 @@ export interface Account {
   age?: 14 | 18 | null;
   /** Telegram / Google tied to the account for signing in (server only). */
   logins?: LoginProvider[];
+  /** The edition of «Правила» + «Согласие» the account accepted (server only; model/consent.ts). */
+  consent?: number;
 }
 
 /** Outside ways to sign in, tied in «Аккаунт». */
@@ -69,6 +71,7 @@ export type BackendErrorCode =
   | 'uploadLimit'
   | 'unreachable'
   | 'unauthorized'
+  | 'consentNeeded'
   | 'handleTaken'
   | 'badHandle'
   | 'tooManySubspaces'

@@ -1,0 +1,24 @@
+/* The two ticks of «Правила» + «Согласие» (registration form, consent window): the receipt's hand-drawn box, the text in lines beside it. */
+.consent-tick {
+  align-items: flex-start;
+  min-height: 0;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+}
+.consent-tick input {
+  top: 0;
+  bottom: auto;
+}
+.consent-tick .sup-check-box {
+  margin-top: -1px;
+}
+.sup-check.consent-tick .consent-link {
+  display: inline;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  vertical-align: baseline;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

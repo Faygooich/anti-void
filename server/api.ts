@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { CONSENT_VERSION } from '../src/model/consent';
 import { createReadStream, existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -160,7 +161,8 @@ export function limitKey(ip: string): string {
 }
 
 const ageSchema = z.union([z.literal(14), z.literal(18)]);
-const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200), age: ageSchema.optional() });
+// `consent`: the edition of «Правила» + «Согласие» ticked on the registration form (model/consent.ts).
+const credentials = z.object({ username: z.string().max(64), password: z.string().min(1).max(200), age: ageSchema.optional(), consent: z.number().int().min(0).max(1_000_000).optional() });
 const HOME_BOOK = 'home';
 /** How many public subspaces a list shows (the best ones by the chosen order). */
 const PUBLIC_LIST_SIZE = 100;
@@ -205,9 +207,14 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
     return h.startsWith('Bearer ') ? h.slice(7).trim() : null;
   };
 
-  const requireUser = (req: IncomingMessage): User => {
+  /**
+   * The signed-in account. Until it has accepted this edition of «Правила» + «Согласие» (model/consent.ts) it may
+   * do nothing but read itself, accept, sign out or delete itself (`beforeConsent`): everything else is 403 consentNeeded.
+   */
+  const requireUser = (req: IncomingMessage, beforeConsent = false): User => {
     const user = userFromToken(bearer(req));
     if (!user) throw new HttpError(401, 'unauthorized');
+    if (!beforeConsent && (user.consent ?? 0) < CONSENT_VERSION) throw new HttpError(403, 'consentNeeded');
     return user;
   };
 
@@ -420,8 +427,11 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
         if (passwordLevel(body.password, username) === 'weak') throw new HttpError(400, 'weakPassword');
         const ipBan = db.ipBan(ip);
         if (ipBan) throw new HttpError(403, 'accountBanned', banInfo(ipBan));
+        // The two ticks of the form: no account is made without them.
+        if (body.consent !== CONSENT_VERSION) throw new HttpError(400, 'consentNeeded');
         const user = await db.createUser(username, body.password);
         if (!user) throw new HttpError(409, 'usernameTaken');
+        db.acceptConsent(user.id, CONSENT_VERSION);
         db.recordIp(user.id, ip);
         // «Мне есть 14 / мне есть 18» of the registration form.
         if (body.age) db.setAge(user.id, body.age);
@@ -450,8 +460,17 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
 
     // ── me ──
     if (parts[0] === 'me') {
-      const user = requireUser(req);
+      // Before the consent: only who you are, the consent itself and deleting the account (withdrawing it).
+      const early = (method === 'GET' && !parts[1]) || (method === 'POST' && (parts[1] === 'consent' || parts[1] === 'delete') && !parts[2]);
+      const user = requireUser(req, early);
       if (method === 'GET' && !parts[1]) return send(res, 200, { user: withPerms(user) });
+      // «Принимаю» in the consent window: this edition of «Правила» + «Согласие».
+      if (method === 'POST' && parts[1] === 'consent' && !parts[2]) {
+        const body = await readJson(req, z.object({ version: z.number().int() }));
+        if (body.version !== CONSENT_VERSION) throw new HttpError(409, 'consentOld');
+        db.acceptConsent(user.id, CONSENT_VERSION);
+        return send(res, 200, { user: withPerms(db.user(user.id)!) });
+      }
       if (parts[1] === 'stickers') {
         if (method === 'GET' && parts[2] === 'archive') return send(res, 200, { stickers: db.stickerArchive(user.id) });
         if (method === 'PUT' && !parts[2]) {

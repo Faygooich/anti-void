@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { CONSENT_VERSION } from '../src/model/consent';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -229,10 +230,49 @@ describe('«Удалить аккаунт»', () => {
   });
 });
 
+describe('«Правила» + «Согласие»', () => {
+  it('no account is made without both ticks; the one made has them', async () => {
+    const s = await start();
+    const bare = await s.call('POST', '/api/auth/register', { body: { username: 'noticks', password: 'Right-pass-2026', age: 14 } });
+    expect(bare.status).toBe(400);
+    expect(bare.body.error).toBe('consentNeeded');
+    expect(s.db.userByName('noticks')).toBeNull();
+    const old = await s.call('POST', '/api/auth/register', { body: { username: 'noticks', password: 'Right-pass-2026', age: 14, consent: CONSENT_VERSION - 1 } });
+    expect(old.status).toBe(400);
+    const reg = await s.call('POST', '/api/auth/register', { body: { username: 'noticks', password: 'Right-pass-2026', age: 14, consent: CONSENT_VERSION } });
+    expect(reg.status).toBe(200);
+    expect((reg.body.user as { consent?: number }).consent).toBe(CONSENT_VERSION);
+    expect((await s.call('GET', '/api/matias', { token: reg.body.token as string })).status).toBe(200);
+  });
+
+  it('an account without it may only read itself, accept, sign out or delete itself', async () => {
+    const s = await start();
+    const me = await s.account('oldtimer', 'Right-pass-2026');
+    s.db.acceptConsent(me.id, 0);
+    expect(((await s.call('GET', '/api/me', { token: me.token })).body.user as { consent?: number }).consent).toBe(0);
+    const shut = await s.call('GET', '/api/matias', { token: me.token });
+    expect(shut.status).toBe(403);
+    expect(shut.body.error).toBe('consentNeeded');
+    expect((await s.call('GET', '/api/me/notices', { token: me.token })).status).toBe(403);
+    expect((await s.call('POST', '/api/me/consent', { token: me.token, body: { version: CONSENT_VERSION - 1 } })).status).toBe(409);
+    const ok = await s.call('POST', '/api/me/consent', { token: me.token, body: { version: CONSENT_VERSION } });
+    expect(ok.status).toBe(200);
+    expect((ok.body.user as { consent?: number }).consent).toBe(CONSENT_VERSION);
+    expect((await s.call('GET', '/api/matias', { token: me.token })).status).toBe(200);
+  });
+
+  it('withdrawing it = deleting the account, which works before it too', async () => {
+    const s = await start();
+    const me = await s.account('leaving', 'Right-pass-2026');
+    s.db.acceptConsent(me.id, 0);
+    expect((await s.call('POST', '/api/me/delete', { token: me.token, body: { password: 'Right-pass-2026' } })).status).toBe(200);
+  });
+});
+
 describe('age and 18+', () => {
   it('the age is the player\'s own word, said at registration or later', async () => {
     const s = await start();
-    const reg = await s.call('POST', '/api/auth/register', { body: { username: 'newbie', password: 'Right-pass-2026', age: 18 } });
+    const reg = await s.call('POST', '/api/auth/register', { body: { username: 'newbie', password: 'Right-pass-2026', age: 18, consent: CONSENT_VERSION } });
     expect(reg.status).toBe(200);
     expect((reg.body.user as { age?: number }).age).toBe(18);
     const me = await s.account('silent');

@@ -4,6 +4,7 @@
  *  2. keeps accounts, every player's Матии and every subspace in a SQLite database (DATA_DIR);
  *  3. runs the rooms: a subspace's authority lives in this process while anyone is inside.
  */
+import { CONSENT_VERSION } from '../src/model/consent';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -115,8 +116,8 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     rel = 'index.html';
   }
   // anti-void.ru/support: «Поддержать игру», the game opens it (also for ЮKassa's moderator and on the way back from paying);
-  // /oferta, /refund and /privacy open its texts in a window over the receipt.
-  const supportPage = /^(support|oferta|refund|privacy)\/?$/.exec(rel);
+  // /oferta, /refund, /privacy, /rules and /consent open the site's texts in a window over the receipt.
+  const supportPage = /^(support|oferta|refund|privacy|rules|consent)\/?$/.exec(rel);
   if (supportPage && rel.endsWith('/')) {
     res.writeHead(301, { Location: `/${supportPage[1]}${new URL(req.url ?? '/', 'http://x').search}` }).end();
     return;
@@ -215,6 +216,8 @@ wss.on('connection', (socket, req) => {
     if (msg.proto !== PROTOCOL_VERSION) return refuse({ type: 'ERROR', code: 'version' });
     const user = api.userFromToken(msg.token);
     if (!user) return refuse({ type: 'ERROR', code: 'unauthorized' });
+    // No room before «Правила» + «Согласие» of this edition are accepted (the client asks for them first).
+    if ((user.consent ?? 0) < CONSENT_VERSION) return refuse({ type: 'ERROR', code: 'forbidden' });
     // Staff status comes from the account, never from anything the client says.
     const member = { id: user.id, username: user.username, staff: user.role !== 'user', rank: user.role === 'user' ? undefined : user.role, adult: user.age === 18 };
     // Lowerspace lets in only someone a room has just seen walk far enough out into the void.

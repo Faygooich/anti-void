@@ -26,7 +26,7 @@ const tag = Math.random().toString(36).slice(2, 6);
 const name = `acct_${tag}`;
 const password = 'Secret-pass-24';
 // An account from before the age was asked: registered without it.
-const reg = await api('POST', '/auth/register', null, { username: name, password });
+const reg = await api('POST', '/auth/register', null, { consent: 1, username: name, password });
 check(reg.status === 200 && reg.body.user.age === null, `an account without an age: ${reg.status} age=${reg.body.user?.age}`);
 
 const browser = await puppeteer.launch({
@@ -196,11 +196,11 @@ try {
     const marked = await page.evaluate(() => window.__antiVoid.screen.get().session.client.settings.get()?.adult);
     check(marked === true, `the owner marks the room 18+${toggle.opened ? ' with the switch in its settings' : ' (through the client)'}`);
   }
-  const young = await api('POST', '/auth/register', null, { username: `kid_${tag}`, password, age: 14 });
+  const young = await api('POST', '/auth/register', null, { consent: 1, username: `kid_${tag}`, password, age: 14 });
   const list = await api('GET', '/subspaces', young.body.token);
   const sees = (list.body.public ?? []).some((s) => s.handle === handle);
   check(inRoom && !sees, `an account of 14 does not see the 18+ room in the list (${sees})`);
-  const grown = await api('POST', '/auth/register', null, { username: `big_${tag}`, password, age: 18 });
+  const grown = await api('POST', '/auth/register', null, { consent: 1, username: `big_${tag}`, password, age: 18 });
   const seesIt = ((await api('GET', '/subspaces', grown.body.token)).body.public ?? []).some((s) => s.handle === handle);
   check(seesIt, `an account of 18 sees it (${seesIt})`);
 

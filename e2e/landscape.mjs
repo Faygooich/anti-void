@@ -36,7 +36,7 @@ const launch = (touch) =>
     protocolTimeout: 400000,
   });
 
-const r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: USER, password: PASSWORD }) });
+const r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: USER, password: PASSWORD }) });
 log('registered', USER, r.status);
 
 for (const touch of [true, false]) {

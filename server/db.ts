@@ -55,6 +55,8 @@ export interface User {
   age?: 14 | 18 | null;
   /** Outside sign-ins tied to the account (Telegram, Google). */
   logins?: LoginProvider[];
+  /** The edition of «Правила» + «Согласие» the account accepted (model/consent.ts); 0 = none yet. */
+  consent?: number;
 }
 
 export interface AccountBan {
@@ -543,6 +545,9 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'delete_at', 'INTEGER'],
   // The player's own word about their age: 14 or 18 (null: not asked yet, treated as under 18).
   ['users', 'age', 'INTEGER'],
+  // The edition of «Правила», «Конфиденциальность», «Оферта» and «Согласие» the account accepted (model/consent.ts), and when.
+  ['users', 'consent_version', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'consent_ms', 'INTEGER'],
   // 18+ subspace: 0 no, 1 marked by its owner, 2 marked by the site's staff.
   ['subspaces', 'adult', 'INTEGER NOT NULL DEFAULT 0'],
 ];
@@ -863,11 +868,21 @@ export class AppDatabase {
   }
 
   user(id: string): User | null {
-    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at, age FROM users WHERE id = ?').get(id) as
-      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null; age: number | null }
+    const r = this.stmt('SELECT id, username, active_matia, created_at, role, delete_at, age, consent_version FROM users WHERE id = ?').get(id) as
+      | { id: string; username: string; active_matia: string | null; created_at: string; role: string; delete_at: number | null; age: number | null; consent_version: number }
       | undefined;
     return r
-      ? { id: r.id, username: r.username, activeMatiaId: r.active_matia, createdAt: r.created_at, role: this.roleFor(r.username, r.role, r.id), deleteAt: r.delete_at ?? null, age: r.age === 18 ? 18 : r.age === 14 ? 14 : null, logins: this.loginsOf(r.id) }
+      ? {
+          id: r.id,
+          username: r.username,
+          activeMatiaId: r.active_matia,
+          createdAt: r.created_at,
+          role: this.roleFor(r.username, r.role, r.id),
+          deleteAt: r.delete_at ?? null,
+          age: r.age === 18 ? 18 : r.age === 14 ? 14 : null,
+          logins: this.loginsOf(r.id),
+          consent: r.consent_version ?? 0,
+        }
       : null;
   }
 
@@ -913,6 +928,11 @@ export class AppDatabase {
   }
 
   /** The player's own word about their age: «мне есть 14» or «мне есть 18». */
+  /** The player ticked «Правила» + «Согласие» of this edition (at registration or in the consent window). */
+  acceptConsent(userId: string, version: number): void {
+    this.stmt('UPDATE users SET consent_version = ?, consent_ms = ? WHERE id = ?').run(version, Date.now(), userId);
+  }
+
   setAge(userId: string, age: 14 | 18): void {
     this.stmt('UPDATE users SET age = ? WHERE id = ?').run(age, userId);
   }

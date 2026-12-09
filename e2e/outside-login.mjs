@@ -61,7 +61,7 @@ const tg = telegramData();
 
 const name = `out_${tag}`;
 const password = 'Secret-pass-24';
-const reg = await api('POST', '/auth/register', null, { username: name, password, age: 18 });
+const reg = await api('POST', '/auth/register', null, { consent: 1, username: name, password, age: 18 });
 check(reg.status === 200, `an account: ${reg.status}`);
 await api('POST', '/tutorial/done', reg.body.token);
 

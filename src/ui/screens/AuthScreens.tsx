@@ -13,6 +13,7 @@ import { banUntilText } from './AdminScreen';
 import { ServerField } from './ServerField';
 import { AgePick } from './AccountScreen';
 import { OutsideLogin } from './LoginWays';
+import { ConsentTicks, type ConsentState } from './Consent';
 
 const SERVER_RETRY_MS = 2500;
 /** How long the typed name rests before its password hint is asked for. */
@@ -89,6 +90,8 @@ export function AuthScreen() {
   const [repeat, setRepeat] = useState('');
   // «Мне есть 14 / мне есть 18»: said once when the account is made.
   const [age, setAge] = useState<14 | 18 | null>(null);
+  // «Правила» + «Согласие»: both ticked, or no account is made (the server checks it too).
+  const [consent, setConsent] = useState<ConsentState>({ rules: false, data: false });
   const [error, setError] = useState<MessageKey | null>(null);
   const [ban, setBan] = useState<BanInfo | null>(null);
   // The appeal of the ban: its text while the window is open, null when closed.
@@ -114,14 +117,15 @@ export function AuthScreen() {
 
   const submit = async () => {
     if (mode === 'register' && password !== repeat) return setError('auth_mismatch');
-    const result = await app.authenticate(mode, username, password, mode === 'register' && age ? age : undefined);
+    const result = await app.authenticate(mode, username, password, mode === 'register' && age ? age : undefined, mode === 'register' && consent.rules && consent.data);
     setError(result?.error ?? null);
     setBan(result?.ban ?? null);
   };
   const weak = mode === 'register' && passwordLevel(password, username) === 'weak';
   const noAge = mode === 'register' && age === null;
+  const noConsent = mode === 'register' && !(consent.rules && consent.data);
   const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !weak && !noAge) void submit();
+    if (e.key === 'Enter' && !weak && !noAge && !noConsent) void submit();
   };
 
   return (
@@ -190,7 +194,8 @@ export function AuthScreen() {
               <span className="tiny muted">{t('ageNote')}</span>
             </div>
           )}
-          <Button variant="primary" size="big" disabled={busy || !username.trim() || !password || weak || noAge} onClick={() => void submit()}>
+          {mode === 'register' && <ConsentTicks value={consent} onChange={setConsent} />}
+          <Button variant="primary" size="big" disabled={busy || !username.trim() || !password || weak || noAge || noConsent} onClick={() => void submit()}>
             {mode === 'login' ? t('login') : t('register')}
           </Button>
           {mode === 'login' && (

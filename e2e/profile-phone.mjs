@@ -42,7 +42,7 @@ await page.setViewport({ width: 360, height: 740 });
 page.on('pageerror', (e) => e.message.includes('setPointerCapture') || log('  PAGE ERROR', e.message)); // our taps are synthetic: no real pointer to capture
 
 const register = async (username) => {
-  const r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: PASSWORD }) });
+  const r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username, password: PASSWORD }) });
   check(r.ok, `registered @${username}`);
   return r.json();
 };

@@ -21,7 +21,7 @@ const check = (cond, what) => {
 
 const name = `blink${Math.random().toString(36).slice(2, 6)}`;
 const PASSWORD = 'secret-pass-1';
-await fetch(`${API}api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, password: PASSWORD }) });
+await fetch(`${API}api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: 1, username: name, password: PASSWORD }) });
 
 const browser = await puppeteer.launch({
   browser: 'firefox',

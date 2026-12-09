@@ -23,7 +23,7 @@ const check = (ok, what) => {
 // The server's own answer for a fresh account.
 const name = `mem_${Math.random().toString(36).slice(2, 6)}`;
 const password = 'Secret-pass-24';
-const reg = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, password }) }).then((r) => r.json());
+const reg = await fetch(`${API}/api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: 1, username: name, password }) }).then((r) => r.json());
 const token = reg.token ?? reg.session?.token;
 const real = await fetch(`${API}/api/me/storage`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json());
 check(real.used === 0 && real.limit === 300 * MB, `GET /api/me/storage for a new player: ${JSON.stringify(real)}`);

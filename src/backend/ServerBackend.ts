@@ -1,4 +1,5 @@
 import { ownNick, setEarnedEmotes } from '../app/earnedEmotes';
+import { CONSENT_VERSION } from '../model/consent';
 import { ownsKolpak } from '../app/kolpak';
 import { learnFromHttp, learnServerShift } from '../app/serverClock';
 import type { UploadRefusal } from '../network/protocol';
@@ -40,6 +41,8 @@ export interface ServerUser {
   /** It wears the New Year колпак (model/kolpak.ts). */
   kolpak?: boolean;
   age?: 14 | 18 | null;
+  /** The edition of «Правила» + «Согласие» the account accepted (model/consent.ts); 0 = none yet. */
+  consent?: number;
   logins?: LoginProvider[];
 }
 
@@ -63,6 +66,7 @@ export type AuthErrorCode =
   | 'tooMany'
   | 'tooFast'
   | 'registrationClosed'
+  | 'consentNeeded'
   | 'accountBanned'
   | 'invalid'
   | 'forbidden'
@@ -171,13 +175,21 @@ async function call<T>(url: string, init: RequestInit = {}): Promise<{ ok: boole
 }
 
 /** Registration and login: returns a session token and the account. */
-export async function authenticate(serverUrl: string, mode: 'login' | 'register', username: string, password: string, age?: 14 | 18): Promise<{ token: string; user: ServerUser; restored?: boolean }> {
+/** `consent`: the registration form's «Правила» + «Согласие» were both ticked (sent as their edition). */
+export async function authenticate(
+  serverUrl: string,
+  mode: 'login' | 'register',
+  username: string,
+  password: string,
+  age?: 14 | 18,
+  consent = false,
+): Promise<{ token: string; user: ServerUser; restored?: boolean }> {
   let r;
   try {
     r = await call<{ token: string; user: ServerUser; restored?: boolean }>(`${serverUrl}/api/auth/${mode}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, ...(mode === 'register' && age ? { age } : {}) }),
+      body: JSON.stringify({ username, password, ...(mode === 'register' && age ? { age } : {}), ...(mode === 'register' && consent ? { consent: CONSENT_VERSION } : {}) }),
     });
   } catch {
     throw new AuthError('unreachable');
@@ -295,7 +307,7 @@ export class ServerBackend implements Backend {
     user: ServerUser,
     private readonly assets: AssetStore,
   ) {
-    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}), age: user.age ?? null, logins: user.logins ?? [] };
+    this.account = { id: user.id, username: user.username, role: user.role ?? 'user', ...(user.perms ? { perms: user.perms } : {}), age: user.age ?? null, logins: user.logins ?? [], consent: user.consent ?? 0 };
     this.activeId = user.activeMatiaId;
     setEarnedEmotes(user.emotes);
     ownsKolpak.set(user.kolpak === true);
@@ -670,6 +682,12 @@ export class ServerBackend implements Backend {
     await this.api('/event/ny2027/photo/final', { method: 'PUT', body: JSON.stringify({ image: id }) });
   }
 
+  /** «Принимаю» in the consent window: this edition of «Правила» + «Согласие» (model/consent.ts). */
+  async acceptConsent(): Promise<void> {
+    const r = await this.api<{ user: ServerUser }>('/me/consent', { method: 'POST', body: JSON.stringify({ version: CONSENT_VERSION }) });
+    this.account.consent = r.user.consent ?? CONSENT_VERSION;
+  }
+
   /** Things the server tells the account once, e.g. its subspaces moved to a new @id. */
   async takeNotices(): Promise<{ renamed: { from: string; to: string; name: string }[]; staff: StaffNotice[]; mustRename: boolean; badges?: BadgeView[]; username: string; now?: number; seasonShift?: number }> {
     const sentAt = Date.now();
@@ -941,7 +959,7 @@ export class ServerBackend implements Backend {
 }
 
 function errorCode(status: number, error: string | undefined): BackendErrorCode {
-  const known: BackendErrorCode[] = ['storageFull', 'fileTooBig', 'uploadLimit', 'handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'sanctioned', 'unauthorized'];
+  const known: BackendErrorCode[] = ['storageFull', 'fileTooBig', 'uploadLimit', 'handleTaken', 'badHandle', 'tooManySubspaces', 'tooManyMatias', 'roomNotFound', 'forbidden', 'sanctioned', 'unauthorized', 'consentNeeded'];
   if (error && (known as string[]).includes(error)) return error as BackendErrorCode;
   if (status === 401) return 'unauthorized';
   return 'server';

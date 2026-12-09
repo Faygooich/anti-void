@@ -15,7 +15,7 @@ const check = (c, w) => (c ? log('  ok', w) : (failures++, log('  FAIL', w)));
 const PASS = 'secret-pass-123';
 
 const account = async (name) => {
-  let r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: name, password: PASS }) });
+  let r = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: name, password: PASS }) });
   if (!r.ok) r = await fetch(`${BASE}api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: name, password: PASS }) });
   return r.json();
 };

@@ -36,7 +36,7 @@ async function api(token, method, path, body) {
 const tokens = {};
 const ids = {};
 for (const [who, name] of Object.entries(names)) {
-  let r = await api(null, 'POST', '/auth/register', { username: name, password: PASSWORD });
+  let r = await api(null, 'POST', '/auth/register', { consent: 1, username: name, password: PASSWORD });
   if (r.status !== 200) r = await api(null, 'POST', '/auth/login', { username: name, password: PASSWORD });
   tokens[who] = r.body.token;
   ids[who] = r.body.user.id;

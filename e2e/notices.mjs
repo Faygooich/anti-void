@@ -24,7 +24,7 @@ const page = await browser.newPage();
 await page.setViewport({ width: 1366, height: 800 });
 
 const user = `ntc_${Math.random().toString(36).slice(2, 7)}`;
-const reg = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: 'secret-pass-123' }) });
+const reg = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: user, password: 'secret-pass-123' }) });
 const session = await reg.json();
 check(reg.ok, `registered @${user}`);
 const URL_ = `${BASE}?e2e=1&notices=demo`;

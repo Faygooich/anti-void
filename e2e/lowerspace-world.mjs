@@ -23,7 +23,7 @@ const check = (cond, what) => {
 
 const name = `lw${Math.random().toString(36).slice(2, 7)}`;
 const PASSWORD = 'secret-pass-1';
-const reg = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, password: PASSWORD }) });
+const reg = await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: 1, username: name, password: PASSWORD }) });
 if (!reg.ok) throw new Error(`register: ${reg.status}`);
 
 const browser = await puppeteer.launch({

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { useI18n } from '../../i18n';
+import { CONSENT_DOCS } from '../../model/consent';
 import type { SupportDoc } from '../../model/support';
 import { Button, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
@@ -46,12 +47,26 @@ function Paragraphs(props: { lines: string[] }) {
   return <>{out}</>;
 }
 
+/** The receipt's tabs; the registration and the consent window show CONSENT_DOCS instead. */
+const RECEIPT_PAGES: readonly SupportPage[] = ['oferta', 'refund', 'privacy', 'contacts'];
+
 /**
- * «Оферта», «Возврат», «Конфиденциальность» and «Контакты» from the receipt: one window over it, the texts
- * switched at its top; the first three have their own addresses (/oferta, /refund, /privacy).
+ * «Оферта», «Возврат», «Конфиденциальность» and «Контакты» from the receipt, or «Правила», «Конфиденциальность»,
+ * «Согласие» and «Оферта» from the registration (`pages`): one window, the texts switched at its top; each text
+ * has its own address (/oferta, /refund, /privacy, /rules, /consent).
  */
-export function SupportLegalDialog(props: { page: SupportPage | null; onPick(p: SupportPage): void; onClose(): void }) {
+export function SupportLegalDialog(props: { page: SupportPage | null; pages?: readonly SupportPage[]; onPick(p: SupportPage): void; onClose(): void }) {
   const { t } = useI18n();
+  const labels: Record<SupportPage, string> = {
+    oferta: t('supportOffer'),
+    refund: t('supportRefund'),
+    privacy: t('supportPrivacy'),
+    rules: t('consentDocRules'),
+    consent: t('consentDocConsent'),
+    contacts: t('contacts'),
+  };
+  // /rules or /consent opened over the receipt get the registration's tabs, so the text shown is among them.
+  const pages = props.pages ?? (props.page === 'rules' || props.page === 'consent' ? CONSENT_DOCS : RECEIPT_PAGES);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => body.current?.scrollTo({ top: 0 }), [props.page]);
   const page = props.page;
@@ -61,12 +76,7 @@ export function SupportLegalDialog(props: { page: SupportPage | null; onPick(p: 
       <div className="stack sup-doc">
         <Segmented<SupportPage>
           value={page ?? 'oferta'}
-          options={[
-            { value: 'oferta', label: t('supportOffer') },
-            { value: 'refund', label: t('supportRefund') },
-            { value: 'privacy', label: t('supportPrivacy') },
-            { value: 'contacts', label: t('contacts') },
-          ]}
+          options={pages.map((p) => ({ value: p, label: labels[p] }))}
           onChange={props.onPick}
         />
         <div className="sk-scroll sup-doc-body" ref={body}>

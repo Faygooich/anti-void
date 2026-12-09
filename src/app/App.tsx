@@ -6,6 +6,7 @@ import { AppController } from './AppController';
 import { HomeScreen } from '../ui/screens/HomeScreen';
 import { MatiaChoiceScreen } from '../ui/screens/MatiaChoiceScreen';
 import { AuthScreen, ServerScreen } from '../ui/screens/AuthScreens';
+import { ConsentScreen } from '../ui/screens/Consent';
 import { MatiasScreen } from '../ui/screens/MatiasScreen';
 import { AccountScreen } from '../ui/screens/AccountScreen';
 import { AdminScreen } from '../ui/screens/AdminScreen';
@@ -99,6 +100,8 @@ function Screens({ app }: { app: AppController }) {
       return <ServerScreen />;
     case 'auth':
       return <AuthScreen />;
+    case 'consent':
+      return <ConsentScreen />;
     case 'home':
       return <HomeScreen />;
     case 'account':
