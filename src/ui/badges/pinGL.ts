@@ -8,7 +8,7 @@ import { useEffect, useState, type RefObject } from 'react';
  * the same ink disc behind. The turn is read each frame from .bpin-tilt (its transition, the mouse,
  * the award scene's spin), so all of that works as before; the glint and the back stay CSS over the
  * canvas. What doesn't move with the turn (filters, grain) is painted into the picture once; what
- * does (the holo film, the riso pass's offset, the velvet sheen) is worked out per pixel here.
+ * does (the holo film, the riso pass's offset, the velvet sheen, the glitter's flakes) is worked out per pixel here.
  */
 
 /** As in Pin.tsx and badges.css (in pin diameters / shares of the radius). */
@@ -36,8 +36,10 @@ uniform mat4 uM;
 uniform vec2 uHalf;
 uniform float uP;
 uniform float uShrink;
+uniform mat3 uR;
 varying vec2 vUv;
 varying float vT;
+varying vec3 vN;
 void main() {
   // shrunk back by as much as the perspective enlarges it at its height (the rings' scale in Pin.tsx)
   vec4 p = uM * vec4(aPos.xy * (1.0 - uShrink * aPos.z), aPos.z, 1.0);
@@ -46,6 +48,12 @@ void main() {
   gl_Position = vec4(p.x / uHalf.x, -p.y / uHalf.y, (-p.z / (uP * 0.25)) * w, w);
   vUv = aUv;
   vT = aPos.z / ${(1 + CROWN).toFixed(2)};
+  // the dome's normal where it is (its slope in the pin's units: the height is ${DEPTH} of the diameter), turned as the pin
+  float r = length(aPos.xy);
+  float c = clamp((r - ${FLAT.toFixed(2)}) / ${(1 - FLAT).toFixed(2)}, 0.0, 0.999);
+  float dh = r <= ${FLAT.toFixed(2)} ? -${CROWN.toFixed(2)} * 2.0 * r / ${(FLAT * FLAT).toFixed(4)} : -c / sqrt(1.0 - c * c) / ${(1 - FLAT).toFixed(2)};
+  float k = max(dh * ${(DEPTH * 2).toFixed(2)}, -8.0);
+  vN = normalize(uR * normalize(vec3(r > 0.0 ? -k * aPos.xy / r : vec2(0.0), 1.0)));
 }`;
 const FRAG = `
 #define RINGS ${RING_RADII.length}
@@ -66,8 +74,25 @@ uniform vec2 uVelC;
 uniform float uVelR;
 uniform float uVelA;
 uniform float uRings[RINGS];
+uniform float uTime;
 varying vec2 vUv;
 varying float vT;
+varying vec3 vN;
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h22(vec2 p) { float n = h21(p); return vec2(n, h21(p + n + 17.0)); }
+// the nearest of scattered points: its distance and two numbers of its own
+vec3 flake(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0;
+  vec2 id = vec2(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y));
+    vec2 q = g + h22(i + g) * 0.85 - f;
+    float d = dot(q, q);
+    if (d < d1) { d1 = d; id = i + g; }
+  }
+  return vec3(sqrt(d1), h21(id), h21(id + 3.1));
+}
 vec3 unpre(vec4 c) { return c.a > 0.0 ? c.rgb / c.a : vec3(0.0); }
 vec3 hue(float f) {
   // the film's colours round the cone (badges.css: #ff6fae #ffe36f #6fffc3 #6fb4ff #c46fff)
@@ -117,6 +142,17 @@ void main() {
       vec3 cs = unpre(r);
       o = over(t, cs, 0.5 * r.a, c * cs);
     }
+  } else if (uFin > 3.5) {
+    // glitter: a flake per cell, each tipped its own way off the dome, flashing when it turns the lamp
+    // to the eye (a fixed lamp up left) and breathing a little on its own; gold, silver, pink, violet
+    vec3 v = flake((vUv - 0.5) * 84.0);
+    vec3 ng = normalize(normalize(vN) + vec3(v.y - 0.5, v.z - 0.5, 0.0) * 1.3);
+    float g = pow(max(dot(reflect(vec3(0.0, 0.0, -1.0), ng), normalize(vec3(-0.45, -0.6, 1.0))), 0.0), 50.0);
+    float tw = 0.55 + 0.45 * sin(uTime * 2.2 + v.y * 60.0);
+    vec3 fc = v.z < 0.35 ? vec3(1.0, 0.83, 0.45) : v.z < 0.65 ? vec3(0.92, 0.96, 1.0) : v.z < 0.85 ? vec3(1.0, 0.6, 0.85) : vec3(0.75, 0.62, 1.0);
+    float pt = smoothstep(0.42, 0.18, v.x);
+    vec3 cg = min(c * 0.92 + fc * c * 0.14 + fc * g * pt * 2.4 * tw, vec3(1.0));
+    o = vec4(cg * t.a, t.a);
   } else if (uFin > 2.5) {
     // velvet: a pale sheen round the edge, stronger as the pin leans
     float g = length(vUv - uVelC) / uVelR;
@@ -181,7 +217,7 @@ function load(src: string): Promise<HTMLImageElement> {
 }
 
 const num = (v: string) => parseFloat(v) || 0;
-const FIN: Record<string, number> = { holo: 1, riso: 2, velvet: 3 };
+const FIN: Record<string, number> = { holo: 1, riso: 2, velvet: 3, glitter: 4 };
 
 /** The picture as object-fit: cover lays it, with a CSS filter. */
 function cover(g: CanvasRenderingContext2D, T: number, pic: HTMLImageElement, filter: string) {
@@ -314,6 +350,8 @@ export function usePinGL(pinRef: RefObject<HTMLElement | null>, canvasRef: RefOb
       velR: u('uVelR'),
       velA: u('uVelA'),
       rings: u('uRings'),
+      R: u('uR'),
+      time: u('uTime'),
     };
     const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
     const upload = (t: WebGLTexture | null, c: HTMLCanvasElement) => {
@@ -353,7 +391,8 @@ export function usePinGL(pinRef: RefObject<HTMLElement | null>, canvasRef: RefOb
       const v = { rx: num(ps.getPropertyValue('--rx')), ry: num(ps.getPropertyValue('--ry')), tx: num(ps.getPropertyValue('--tx')), ty: num(ps.getPropertyValue('--ty')), lean: num(ps.getPropertyValue('--lean')) };
       const m = getComputedStyle(tilt).transform;
       const faceKey = `${s}|${dpr}`;
-      const key = `${faceKey}|${m}|${W}x${H}|${v.rx}|${v.ry}|${v.tx}|${v.ty}|${v.lean}`;
+      // glitter breathes on its own: drawn every frame
+      const key = `${faceKey}|${m}|${W}x${H}|${v.rx}|${v.ry}|${v.tx}|${v.ty}|${v.lean}${fin === 'glitter' ? `|${performance.now()}` : ''}`;
       if (key === lastKey) return;
       lastKey = key;
       if (canvas.width !== W || canvas.height !== H) {
@@ -420,6 +459,11 @@ export function usePinGL(pinRef: RefObject<HTMLElement | null>, canvasRef: RefOb
       gl.uniform1f(U.velR, Math.max(Math.hypot(vx, vy), Math.hypot(1 - vx, vy), Math.hypot(vx, 1 - vy), Math.hypot(1 - vx, 1 - vy)));
       gl.uniform1f(U.velA, 0.25 + v.lean * 0.75);
       gl.uniform1fv(U.rings, RING_RADII);
+      // the turn alone (the matrix's axes without their scale), for the glitter's flakes
+      const ax = (i: number) => Math.hypot(M[i]!, M[i + 1]!, M[i + 2]!) || 1;
+      const [a0, a1, a2] = [ax(0), ax(4), ax(8)];
+      gl.uniformMatrix3fv(U.R, false, [M[0]! / a0, M[1]! / a0, M[2]! / a0, M[4]! / a1, M[5]! / a1, M[6]! / a1, M[8]! / a2, M[9]! / a2, M[10]! / a2]);
+      gl.uniform1f(U.time, performance.now() / 1000);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, tex2);
       gl.uniform1i(U.tex2, 1);

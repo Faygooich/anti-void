@@ -2212,6 +2212,13 @@ export class AppDatabase {
       this.stmt('INSERT OR IGNORE INTO badge_defs(id, data, sort, archived, created_ms) VALUES (?, ?, ?, 0, ?)').run(b.id, JSON.stringify(badgeDataSchema.parse(b.data)), sort, Date.now());
       this.stmt('INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)').run(key, '1');
     }
+    // «2027» was written with the holo film; once, it takes the glitter made for it (unless an admin chose another finish).
+    if (!this.stmt("SELECT 1 FROM meta WHERE key = 'badge:ny2027:glitter'").get()) {
+      const r = this.stmt("SELECT data FROM badge_defs WHERE id = 'ny2027'").get() as { data: string } | undefined;
+      const d = r ? (JSON.parse(r.data) as { finish?: string }) : null;
+      if (d && d.finish === 'holo') this.stmt("UPDATE badge_defs SET data = ? WHERE id = 'ny2027'").run(JSON.stringify({ ...d, finish: 'glitter' }));
+      this.stmt("INSERT OR REPLACE INTO meta(key, value) VALUES ('badge:ny2027:glitter', '1')").run();
+    }
   }
 
   /**

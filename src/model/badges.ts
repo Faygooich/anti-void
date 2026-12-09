@@ -24,9 +24,10 @@ export const emptyStats = (): ProfileStats => ({ rooms: 0, guests: 0, drawings: 
 
 /**
  * How the pin's face is finished: a drawn glint (gloss), a fine grain (matte), a rainbow film (holo),
- * a riso print whose colour layers part as it turns (riso), a soft sheen round the edge when tilted (velvet).
+ * a riso print whose colour layers part as it turns (riso), a soft sheen round the edge when tilted (velvet),
+ * fine glitter, each flake catching the lamp at its own angle (glitter; first worn by «2027»).
  */
-export const BADGE_FINISHES = ['gloss', 'matte', 'holo', 'riso', 'velvet'] as const;
+export const BADGE_FINISHES = ['gloss', 'matte', 'holo', 'riso', 'velvet', 'glitter'] as const;
 export type BadgeFinish = (typeof BADGE_FINISHES)[number];
 
 /** Where the award scene plays: at once wherever the player is, on the main menu, or nowhere. */
@@ -252,7 +253,7 @@ export const BUILTIN_BADGES: Seed[] = [
     data: { name: { ru: 'Первопроходец', en: 'Pioneer' }, desc: { ru: 'Один из первых ста, кто построил свой сабспейс в Анти-пустоте.', en: 'One of the first hundred to build a subspace in the Anti-void.' }, rim: '#d9b45a', scene: 'menu', rule: { kind: 'firstCreators', n: 100 }, fallback: fb('#2f5d4e', '#ffe9a3', 'flag', 'ПЕРВЫЕ СТО · ПЕРВЫЕ СТО · ') },
   },
   // Only a name, no words under it; a black placeholder until the admin puts the real picture on.
-  { id: 'ny2027', data: { name: { ru: '2027', en: '2027' }, desc: { ru: 'С новым годом d;)', en: 'Happy New Year d;)' }, finish: 'holo', scene: 'room', rule: { kind: 'event', event: 'ny2027' }, fallback: fb('#1f3550', '#f4f3f0', 'star', '2027 · 2027 · 2027 · 2027 · ') } },
+  { id: 'ny2027', data: { name: { ru: '2027', en: '2027' }, desc: { ru: 'С новым годом d;)', en: 'Happy New Year d;)' }, finish: 'glitter', scene: 'room', rule: { kind: 'event', event: 'ny2027' }, fallback: fb('#1f3550', '#f4f3f0', 'star', '2027 · 2027 · 2027 · 2027 · ') } },
   { id: 'darkness', data: { name: { ru: 'Тьма', en: 'Darkness' }, scene: 'menu', rule: { kind: 'event', event: 'darkness' }, fallback: fb('#000000', '#000000', 'star', '') } },
   { id: 'sign-owner', data: { name: { ru: 'Владелец сабспейса', en: 'Subspace owner' }, scene: 'silent', rule: { kind: 'roleSign', sign: 'owner' }, fallback: fb('#ffe27a', '#2c2a27', 'crown', '') } },
   { id: 'sign-editor', data: { name: { ru: 'Соредактор', en: 'Co-editor' }, finish: 'matte', scene: 'silent', rule: { kind: 'roleSign', sign: 'editor' }, fallback: fb('#ffffff', '#2c2a27', 'pencil', '') } },

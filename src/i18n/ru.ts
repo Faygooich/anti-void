@@ -1090,6 +1090,7 @@ export const ru = {
   adminBadgeFinish_holo: 'Голография',
   adminBadgeFinish_riso: 'Ризограф',
   adminBadgeFinish_velvet: 'Бархат',
+  adminBadgeFinish_glitter: 'Блёстки',
   adminBadgeRule: 'Как его получить',
   adminBadgeRule_manual: 'Только от админа',
   adminBadgeRule_role: 'Роль на сайте',

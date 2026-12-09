@@ -1072,6 +1072,7 @@ export const en: Record<MessageKey, string> = {
   adminBadgeFinish_holo: 'Holo',
   adminBadgeFinish_riso: 'Riso',
   adminBadgeFinish_velvet: 'Velvet',
+  adminBadgeFinish_glitter: 'Glitter',
   adminBadgeRule: 'How it is earned',
   adminBadgeRule_manual: 'Only from the admin',
   adminBadgeRule_role: 'A staff role',
