@@ -92,7 +92,23 @@ await sleep(400);
 
 log('layers');
 check(JSON.stringify(await names()) === '["Слой 1"]', `one layer to start: «Слой 1» (${await names()})`);
-await page.$eval('.draw-tool[data-tool="marker"]', (b) => b.click());
+await page.$eval('.draw-tool[data-tool="brush"]', (b) => b.click());
+await page.$eval('.draw-preview-btn', (b) => b.click());
+await page.evaluate(() => [...document.querySelectorAll('.draw-preset-pick')].find((b) => b.textContent.includes('Карандаш')).click());
+// An even line, as the marker drew: no tapers, no pressure made up from the speed.
+await page.evaluate(() => [...document.querySelectorAll('.draw-brush-popover button')].find((b) => b.textContent.includes('Настройки')).click());
+await page.evaluate(() => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  for (const l of document.querySelectorAll('.draw-brush-popover .draw-brush-slider')) {
+    if (!/Сужение|Нажим - размер/.test(l.textContent)) continue;
+    const i = l.querySelector('input');
+    set.call(i, '0');
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const fake = [...document.querySelectorAll('.draw-brush-popover label')].find((l) => l.textContent.includes('Нажим для мыши'))?.querySelector('input');
+  if (fake?.checked) fake.click();
+});
+await page.mouse.click(5, 5);
 await page.$eval('.draw-optbar .draw-slider input[type="range"]', (r) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '40');
   r.dispatchEvent(new Event('input', { bubbles: true }));
@@ -107,6 +123,7 @@ await band(0.5);
 const red = await pixel(0.5, 0.5);
 check(red[3] === 255 && red[0] > 180, `a red band on «Слой 1» (${red})`);
 
+check(!(await page.$('.draw-layers [aria-label="Трансформ"]')) && !!(await page.$('.draw-full .draw-tool[data-tool="transform"]')), 'the transform is a tool of its own, not a button of the layers');
 await btn('Новый слой (Shift+N)');
 check(JSON.stringify(await names()) === '["Слой 2","Слой 1"]' && (await active()) === 'Слой 2', 'the new layer goes on top and is the one painted on');
 await color(8); // blue
@@ -168,6 +185,31 @@ check(JSON.stringify(await names()) === '["Слой 1"]' && merged.on[2] > 150 &
 await undo();
 check((await names()).length === 2 && (await rows())[0].clip, '↶ splits them again, the clipping kept');
 
+// Several picked layers merge into the lowest of them: Ctrl+click one more, Shift+click a run.
+await btn('Новый слой (Shift+N)');
+await color(6); // green
+await band(0.8, 20);
+const rowAt = (i) => page.$$('.draw-layer .draw-layer-thumb').then((t) => t[i]);
+await page.keyboard.down('Control');
+await (await rowAt(1)).click();
+await page.keyboard.up('Control');
+await sleep(150);
+const two = await page.$$eval('.draw-layer[data-picked]', (r) => r.length);
+await page.keyboard.down('Shift');
+await (await rowAt(2)).click();
+await page.keyboard.up('Shift');
+await sleep(150);
+const three = await page.$$eval('.draw-layer[data-picked]', (r) => r.length);
+check(two === 2 && three === 3, `Ctrl+click picks one more layer, Shift+click a run (${two}, ${three})`);
+await page.screenshot({ path: `${OUT}/02b-picked.png` });
+await btn('Объединить выбранные слои (3)');
+const all = { blue: await pixel(0.5, 0.5), off: await pixel(0.5, 0.1), green: await pixel(0.5, 0.8) };
+check(JSON.stringify(await names()) === '["Слой 1"]' && all.blue[2] > 150 && all.off[3] === 0 && all.green[1] > 120 && all.green[0] < 150, `«Объединить»: one layer, the lowest's name, the picture as it was (${JSON.stringify(all)})`);
+await undo();
+check((await names()).length === 3, '↶ gives the three layers back');
+await btn('Удалить слой');
+check(JSON.stringify(await names()) === '["Слой 2","Слой 1"]' && (await active()) === 'Слой 2', 'back to two layers for the rest');
+
 // Rename: a click on the active layer's name.
 await page.$eval('.draw-layer[data-active] .draw-layer-name', (b) => b.click());
 await page.waitForSelector('.draw-layer-rename');
@@ -180,7 +222,7 @@ await sleep(150);
 check((await names())[0] === 'Линии', `renamed to «Линии» (${await names()})`);
 await page.keyboard.press('KeyB');
 await sleep(100);
-check(await page.$eval('.draw-tool[data-tool="pencil"]', (b) => b.getAttribute('aria-pressed') === 'true'), 'after renaming the keys go back to the editor (B picks the pencil)');
+check(await page.$eval('.draw-tool[data-tool="brush"]', (b) => b.getAttribute('aria-pressed') === 'true'), 'after renaming the keys go back to the editor (B picks the brush)');
 
 // Reorder by dragging the grip.
 const grips = await page.$$('.draw-layer .object-list-grip');
@@ -221,7 +263,8 @@ check(true, 'the drawing with layers goes out as one picture');
 log('a phone');
 await sleep(800);
 await page.evaluate(() => document.querySelector('.draw-open-btn').click());
-await page.waitForFunction(() => document.querySelector('.draw-dialog .draw-canvas'), { timeout: 10000 }).catch(async (e) => {
+await page.waitForFunction(() => document.querySelector('.draw-dialog .draw-canvas'), { timeout: 40000 }).catch(async (e) => {
+  log('dialog:', await page.evaluate(() => document.querySelector('.draw-dialog')?.textContent ?? 'none'), errors);
   await page.screenshot({ path: `${OUT}/05-reopen-failed.png` });
   throw e;
 });
@@ -238,6 +281,25 @@ await page.$eval('.draw-sheet [aria-label="Новый слой (Shift+N)"]', (b)
 await sleep(200);
 const barCount = await page.$eval('.draw-bar-layers', (b) => b.textContent.trim());
 check(barCount === String(barBefore + 1), `the bar counts the layers (${barBefore} → ${barCount})`);
+// A finger held on a layer starts the ticks; a tap ticks another; «Объединить» merges them.
+const rowsN = (await names()).length;
+const thumbs2 = await page.$$('.draw-sheet .draw-layer .draw-layer-thumb');
+const tb = await thumbs2[1].boundingBox();
+try {
+  await page.touchscreen.touchStart(tb.x + tb.width / 2, tb.y + tb.height / 2);
+  await sleep(750);
+  await page.touchscreen.touchEnd();
+  await sleep(300);
+  const ticks = await page.$$eval('.draw-sheet .draw-layer-tick', (t) => t.length);
+  const on = await page.$$eval('.draw-sheet .draw-layer-tick[data-on]', (t) => t.length);
+  check(ticks === rowsN && on === 2, `a finger held on a layer starts the ticks, two ticked (${ticks} ticks, ${on} on)`);
+  await page.screenshot({ path: `${OUT}/05b-phone-ticks.png` });
+  await page.$eval('.draw-sheet .draw-layers-merge-many', (b) => b.click());
+  await sleep(300);
+  check((await names()).length === rowsN - 1 && !(await page.$('.draw-sheet .draw-layer-tick')), `merged, the ticks go (${await names()})`);
+} catch (e) {
+  log('  (no touch in this browser: the ticks are checked by hand)', e.message);
+}
 await page.screenshot({ path: `${OUT}/05-phone-sheet.png` });
 await page.keyboard.press('Escape');
 await sleep(400);

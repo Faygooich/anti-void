@@ -195,6 +195,35 @@ const PATHS = {
       <path d="M9.5 13.5h4" />
     </>
   ),
+  // Icons to pick for a brush of one's own: an ink drop, a pen nib, a feather, a roller, a sparkle.
+  brushInk: (
+    <>
+      <path d="M8 2.5c-1.8 2.8-3.8 5-3.8 7.2A3.8 3.8 0 0 0 8 13.5a3.8 3.8 0 0 0 3.8-3.8c0-2.2-2-4.4-3.8-7.2z" />
+      <path d="M6.3 10a1.8 1.8 0 0 0 1.4 1.6" />
+    </>
+  ),
+  brushNib: (
+    <>
+      <path d="M8 2.5l3.5 4.5L8 13.5 4.5 7z" />
+      <path d="M8 13.5V9" />
+      <circle cx="8" cy="7.6" r=".9" />
+    </>
+  ),
+  brushFeather: (
+    <>
+      <path d="M3 13.5L11 5.5" />
+      <path d="M4.6 11.9c-.6-3.6 1.6-7.6 8.9-9.4-1 6.9-5 9.6-8.9 9.4z" />
+      <path d="M7.4 9.6l2.3.4M9.3 7.4l2 .2" />
+    </>
+  ),
+  brushRoller: (
+    <>
+      <path d="M3 3.5h8.5v3H3z" />
+      <path d="M11.5 5h1.5v3H7.5v2.5" />
+      <path d="M6.5 10.5h2v3h-2z" />
+    </>
+  ),
+  brushSparkle: <path d="M8 2.5c.5 3 2 4.5 5 5-3 .5-4.5 2-5 5-.5-3-2-4.5-5-5 3-.5 4.5-2 5-5z" />,
   softBrush: (
     <>
       <path d="M13.5 2.5L8.5 7.5" />

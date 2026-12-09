@@ -40,7 +40,8 @@ const EDITOR_KEYS = [
 
 /** The drawing editor's keys (guestbook, stickers): fixed, shown for reference. Letters are the keys' places, whatever the layout. */
 const DRAW_KEYS = [
-  { id: 'tools', keys: 'B N M S E L U G I' },
+  { id: 'tools', keys: 'B N E L U G I' },
+  { id: 'preset', keys: 'B B' },
   { id: 'shape', keys: 'U U' },
   { id: 'pick', keys: 'Alt' },
   { id: 'size', keys: '[ ]' },

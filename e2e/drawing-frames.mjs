@@ -55,7 +55,7 @@ const pixel = (u, v) =>
 async function color(rgb) {
   await page.evaluate((want) => {
     const d = (s) => {
-      const m = getComputedStyle(s).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+      const m = s.style.backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
       return Math.hypot(m[0] - want[0], m[1] - want[1], m[2] - want[2]);
     };
     [...document.querySelectorAll('.draw-dock .draw-colors > .swatch:not(.swatch-own)')].sort((a, b) => d(a) - d(b))[0].click();
@@ -93,7 +93,23 @@ await sleep(400);
 
 log('frames');
 check(JSON.stringify(await tabs()) === '[{"n":"1","on":true}]', 'one frame to start');
-await page.$eval('.draw-tool[data-tool="marker"]', (b) => b.click());
+await page.$eval('.draw-tool[data-tool="brush"]', (b) => b.click());
+await page.$eval('.draw-preview-btn', (b) => b.click());
+await page.evaluate(() => [...document.querySelectorAll('.draw-preset-pick')].find((b) => b.textContent.includes('Карандаш')).click());
+// An even line, as the marker drew: no tapers, no pressure made up from the speed.
+await page.evaluate(() => [...document.querySelectorAll('.draw-brush-popover button')].find((b) => b.textContent.includes('Настройки')).click());
+await page.evaluate(() => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  for (const l of document.querySelectorAll('.draw-brush-popover .draw-brush-slider')) {
+    if (!/Сужение|Нажим - размер/.test(l.textContent)) continue;
+    const i = l.querySelector('input');
+    set.call(i, '0');
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const fake = [...document.querySelectorAll('.draw-brush-popover label')].find((l) => l.textContent.includes('Нажим для мыши'))?.querySelector('input');
+  if (fake?.checked) fake.click();
+});
+await page.mouse.click(5, 5);
 await page.evaluate(() => {
   const r = document.querySelector('.draw-optbar .draw-slider input[type="range"]');
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;

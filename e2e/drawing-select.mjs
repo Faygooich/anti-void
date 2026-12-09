@@ -50,7 +50,7 @@ const pixel = (u, v) =>
 async function color(rgb) {
   await page.evaluate((want) => {
     const d = (s) => {
-      const m = getComputedStyle(s).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+      const m = s.style.backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
       return Math.hypot(m[0] - want[0], m[1] - want[1], m[2] - want[2]);
     };
     [...document.querySelectorAll('.draw-dock .draw-colors > .swatch:not(.swatch-own)')].sort((a, b) => d(a) - d(b))[0].click();
@@ -117,7 +117,7 @@ await tool('fill');
 await clickAt(0.8, 0.8);
 check(red(await pixel(0.35, 0.35)) && clear(await pixel(0.8, 0.8)) && clear(await pixel(0.15, 0.35)), 'the bucket fills only the selection');
 await color([90, 169, 230]);
-await tool('pencil');
+await tool('brush');
 await drag(0.05, 0.3, 0.95, 0.3);
 check(blue(await pixel(0.35, 0.3)) && clear(await pixel(0.1, 0.3)) && clear(await pixel(0.7, 0.3)), 'a stroke across paints only inside');
 await page.screenshot({ path: `${OUT}/01-rect.png` });
@@ -187,6 +187,8 @@ await sleep(300);
 check(clear(await pixel(0.35, 0.4)) && red(await pixel(0.75, 0.8)), 'only the selected piece moved');
 check((await ants()) === 0, 'and the selection went with it');
 await page.screenshot({ path: `${OUT}/03-moved.png` });
+await page.keyboard.press('KeyW');
+await sleep(300);
 await page.keyboard.down('Control');
 await page.keyboard.press('KeyZ');
 await page.keyboard.up('Control');
@@ -218,7 +220,7 @@ await kind('lasso');
 await lasso([[0.6, 0.1], [0.9, 0.1], [0.9, 0.4], [0.6, 0.4]]);
 check((await ants()) === 2, 'the lasso closes into a selection');
 await color([90, 169, 230]);
-await tool('pencil');
+await tool('brush');
 await drag(0.55, 0.25, 0.95, 0.25);
 check(blue(await pixel(0.75, 0.25)) && clear(await pixel(0.57, 0.25)), 'a stroke stays inside the lasso');
 await page.screenshot({ path: `${OUT}/04-lasso.png` });

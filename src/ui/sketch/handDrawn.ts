@@ -72,6 +72,8 @@ export interface OutlineOptions {
   /** Corner radius, like border-radius; clamped so a big value makes a pill. */
   radius: number;
   seed: string | number;
+  /** How far the line may wander, 1 as usual: the canvas's edge wanders less, so less of the picture hides under it. */
+  wander?: number;
 }
 
 /** A point on the perimeter and the way out from the shape there. */
@@ -89,7 +91,7 @@ interface Spot {
 export function outlinePath(o: OutlineOptions): string {
   const rnd = rng(typeof o.seed === 'number' ? o.seed : hashSeed(o.seed));
   // How far an edge may wander: a thin pill about a pixel, a tall card more, and every shape its own.
-  const amp = (0.7 + Math.min(o.h, 200) * 0.005) * (0.7 + 0.8 * rnd());
+  const amp = (0.7 + Math.min(o.h, 200) * 0.005) * (0.7 + 0.8 * rnd()) * (o.wander ?? 1);
   const inset = amp + 0.5;
   const x0 = inset;
   const y0 = inset;

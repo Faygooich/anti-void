@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
@@ -8,7 +8,8 @@ import { DropZone } from '../dnd';
 import { Button, Note, RangeBar, Segmented, Toggle } from '../primitives/controls';
 import { InfoTip } from '../primitives/InfoTip';
 import { BRUSH_TOOLS, isBounce, OPACITY_MIN, penErases, PressureTracker, SIZE_MAX, SIZE_MIN, toolHasOpacity, toolHasSize, TOOLS, toolSmooths, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
-import { ColorPicker, ColorPopover } from './ColorPicker';
+import { BrushCard } from './BrushPanel';
+import { ColorPicker, ColorPopover, DrawPopover } from './ColorPicker';
 import { DrawingDoc, type StrokeStyle } from './DrawingDoc';
 import { LayersPanel } from './LayersPanel';
 import { FramesBar } from './FramesBar';
@@ -22,11 +23,11 @@ import { TransformBar } from './TransformBar';
 import { lassoPath, rectPath, SelectionAnts } from './SelectionAnts';
 import { SELECT_KINDS, SELECT_MODES, WAND_MAX, type SelectKind, type SelectMode } from './selection';
 import { decodeGifAsync, isGif } from '../../game/rendering/gif';
-import { backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettings, pickColor, setDrawSettings, setToolSetting, type DrawBackground } from './settings';
+import { activePreset, backgroundFill, DRAW_BACKGROUNDS, DRAW_COLORS, drawSettings, nextPreset, pickColor, setDrawSettings, setToolSetting, type DrawBackground } from './settings';
 import { Dropdown } from '../primitives/Dropdown';
 import type { MessageKey } from '../../i18n/ru';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
-import { clampView, zoomAt, type View } from './zoom';
+import { checkSize, clampView, gridShown, zoomAt, zoomMax, type View } from './zoom';
 import './drawing.css';
 
 /** The background list's names. */
@@ -53,16 +54,15 @@ const TOOL_CELL_TOUCH = 40;
 const TOOL_GAP = 2;
 
 const TOOL_ICONS: Record<ToolId, IconName> = {
-  pencil: 'crayon',
+  brush: 'crayon',
   pixel: 'pixelPen',
-  marker: 'marker',
-  soft: 'softBrush',
   eraser: 'eraser',
   line: 'line',
   shape: 'shapes',
   fill: 'bucket',
   picker: 'pipette',
   select: 'selRect',
+  transform: 'transform',
 };
 /** The selection tool's button shows the way it selects now. */
 const SELECT_ICONS: Record<SelectKind, IconName> = { rect: 'selRect', lasso: 'lasso', wand: 'wand' };
@@ -71,6 +71,7 @@ const SELECT_ICONS: Record<SelectKind, IconName> = { rect: 'selRect', lasso: 'la
 let copied: { canvas: HTMLCanvasElement; x: number; y: number } | null = null;
 
 const NO_VIEW: View = { zoom: 1, x: 0, y: 0 };
+
 /** A phone-sized screen: the whole-screen editor is laid out as in ibisPaint (bars, sliders, sheets). */
 const PHONE_QUERY = '(max-width: 720px)';
 
@@ -86,7 +87,7 @@ function usePhone(): boolean {
   return on;
 }
 
-type Sheet = 'tools' | 'color' | 'layers' | 'picture';
+type Sheet = 'tools' | 'color' | 'layers' | 'picture' | 'brush';
 /** A stroke this young when a second finger comes down was the start of a pinch, not a line: it is dropped. */
 const PINCH_GRACE_MS = 300;
 
@@ -175,8 +176,10 @@ export const DrawingEditor = forwardRef<
   const view = useRef<HTMLCanvasElement | null>(null);
   const pointer = useRef<number | null>(null);
   /** The tool to go back to after the pipette. */
-  const lastPainter = useRef<ToolId>(tool === 'picker' ? 'pencil' : tool);
+  const lastPainter = useRef<ToolId>(tool === 'picker' ? 'brush' : tool);
   const [pickerAt, setPickerAt] = useState<HTMLElement | null>(null);
+  /** The ⚙ button whose brush card is open. */
+  const [brushAt, setBrushAt] = useState<HTMLElement | null>(null);
   const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
   const [shownWidth, setShownWidth] = useState(W);
   // On a phone the form is too small to draw in: straight to the whole screen.
@@ -217,15 +220,24 @@ export const DrawingEditor = forwardRef<
   const tfOn = !!state.transform;
   /** The corners keep the picture's shape (Shift: the other way round). */
   const [tfKeep, setTfKeep] = useState(true);
-  /** What waits while a transform is under way. */
-  const lock = tfOn ? ({ inert: '' } as Record<string, string>) : {};
+  /**
+   * What waits while a transform is under way: a picture brought in, or T's frame from another tool.
+   * The transform tool's own frame doesn't hold the panels: pressing one first lands what was moved.
+   */
+  const tfLock = tfOn && tool !== 'transform';
+  const lock = tfLock ? ({ inert: '' } as Record<string, string>) : tfOn ? { onPointerDownCapture: () => doc.settleTransform() } : {};
   const stageBox = useRef<HTMLDivElement | null>(null);
   /** How a new selection joins the old one («Новое | Добавить | Вычесть»; Shift and Alt for one go). */
   const [selMode, setSelMode] = useState<SelectMode>('new');
   /** A rectangle or a lasso being dragged out, and its outline on screen. */
   const selDrag = useRef<{ kind: 'rect' | 'lasso'; mode: SelectMode; pts: StrokePoint[] } | null>(null);
   const [selDraft, setSelDraft] = useState<string | null>(null);
-  const iconOf = (id: ToolId): IconName => (id === 'select' ? SELECT_ICONS[settings.selectKind] : TOOL_ICONS[id]);
+  const preset = activePreset(settings);
+  /** «Кисть»'s preset in use, by its name. */
+  const presetName = preset.name ?? t(`drawTool_${preset.id as 'pen' | 'pencil' | 'soft'}`);
+  const iconOf = (id: ToolId): IconName => (id === 'select' ? SELECT_ICONS[settings.selectKind] : id === 'brush' ? preset.icon : TOOL_ICONS[id]);
+  /** A tool's name; «Кисть» with its preset's. */
+  const toolName = (id: ToolId) => (id === 'brush' ? `${t('drawTool_brush')}: ${presetName}` : t(`drawTool_${id}`));
 
   // The canvas on screen changes between the form and the whole screen; the drawing follows it.
   const resize = useRef<ResizeObserver | null>(null);
@@ -406,13 +418,26 @@ export const DrawingEditor = forwardRef<
       e.preventDefault();
       e.stopImmediatePropagation();
       if (pickerAt) setPickerAt(null);
-      else if (doc.transforming) doc.cancelTransform();
+      // The transform tool's frame, unmoved, lets Esc go on (to the sheet, out of the whole screen).
+      else if (doc.transforming && (drawSettings.get().tool !== 'transform' || doc.transformChanged)) doc.cancelTransform();
       else if (sheet) setSheet(null);
       else setExpanded(false);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [expanded, pickerAt, tfOn, sheet, doc]);
+
+  // The transform tool: the frame is on the active layer (or the selected piece) whenever there is
+  // paint there; after «Применить», a layer or a frame picked, a step undone, it comes back.
+  useEffect(() => {
+    if (props.hidden || tool !== 'transform' || state.transform || state.layerEmpty || playing) return;
+    doc.beginTransform();
+  }, [props.hidden, tool, state, playing, doc]);
+
+  // A phone's small form is not drawn in: a picture brought in to be placed opens the whole screen.
+  useEffect(() => {
+    if (phone && !expanded && !props.hidden && state.transform) setExpanded(true);
+  }, [phone, expanded, props.hidden, state.transform]);
 
   const addPictureRef = useRef(addPicture);
   addPictureRef.current = addPicture;
@@ -433,6 +458,8 @@ export const DrawingEditor = forwardRef<
   };
 
   const chooseTool = (next: ToolId) => {
+    // Leaving the transform tool lands what was moved.
+    if (next !== 'transform' && doc.transforming) doc.settleTransform();
     // The phone's row of tools goes once one is picked.
     if (sheet === 'tools') setSheet(null);
     if (next !== 'picker') lastPainter.current = next;
@@ -442,7 +469,7 @@ export const DrawingEditor = forwardRef<
   const chooseColor = (c: string, remember: boolean) => {
     pickColor(c, remember);
     const now = drawSettings.get().tool;
-    if (now === 'eraser' || now === 'picker') setDrawSettings({ tool: lastPainter.current === 'eraser' ? 'pencil' : lastPainter.current });
+    if (now === 'eraser' || now === 'picker') setDrawSettings({ tool: lastPainter.current === 'eraser' ? 'brush' : lastPainter.current });
   };
 
   // The editor's keys. It takes every key while on screen, so the game behind doesn't walk,
@@ -451,12 +478,21 @@ export const DrawingEditor = forwardRef<
   onKeyRef.current = (e) => {
     const mod = e.ctrlKey || e.metaKey;
     const code = e.code;
-    // A transform under way has the keys: Enter lands it, Ctrl+Z (or Esc) calls it off.
+    // A transform under way has the keys: Enter lands it, Ctrl+Z (or Esc) calls it off. With the
+    // transform tool the other keys go on as usual, once what was moved has landed.
     if (doc.transforming) {
+      if (code === 'Enter' || code === 'NumpadEnter') {
+        if (!e.repeat) doc.applyTransform();
+        return true;
+      }
+      if (mod && code === 'KeyZ') {
+        if (!e.repeat) doc.undo();
+        return true;
+      }
+      const lone = /^(Shift|Control|Alt|Meta)(Left|Right)$|^Space$/.test(code);
+      if (drawSettings.get().tool !== 'transform' || lone || code === 'KeyT') return true;
       if (e.repeat) return true;
-      if (code === 'Enter' || code === 'NumpadEnter') doc.applyTransform();
-      else if (mod && code === 'KeyZ') doc.cancelTransform();
-      return true;
+      doc.settleTransform();
     }
     if (mod && !e.altKey) {
       if (code === 'KeyZ' || code === 'KeyY') {
@@ -510,11 +546,6 @@ export const DrawingEditor = forwardRef<
       doc.setOnion(!doc.state.get().onion);
       return true;
     }
-    if (code === 'KeyT' && !e.shiftKey) {
-      setPlaying(false);
-      doc.beginTransform();
-      return true;
-    }
     if (code === 'KeyN' && e.shiftKey) {
       // Layers are a whole-screen thing.
       if (expanded) doc.addLayer();
@@ -524,6 +555,7 @@ export const DrawingEditor = forwardRef<
     if (toolFor && !e.shiftKey) {
       // U again switches the shape between a rectangle and an oval; W again goes round the ways to select.
       if (toolFor === 'shape' && s.tool === 'shape') setDrawSettings({ shape: s.shape === 'rect' ? 'ellipse' : 'rect' });
+      else if (toolFor === 'brush' && s.tool === 'brush') nextPreset();
       else if (toolFor === 'select' && s.tool === 'select') setDrawSettings({ selectKind: SELECT_KINDS[(SELECT_KINDS.indexOf(s.selectKind) + 1) % SELECT_KINDS.length]! });
       else chooseTool(toolFor);
       return true;
@@ -608,15 +640,21 @@ export const DrawingEditor = forwardRef<
     const r = view.current!.getBoundingClientRect();
     return { x: ((e.clientX - r.left) * doc.width) / r.width, y: ((e.clientY - r.top) * doc.height) / r.height, p: pressure.read(e) };
   };
-  const styleFor = (use: ToolId): StrokeStyle => {
+  /** The tool's style for a stroke; `pointerType`: a mouse or a finger gets the fake pressure if the brush wants it. */
+  const styleFor = (use: ToolId, pointerType: string): StrokeStyle => {
     const s = drawSettings.get();
+    const preset = use === 'brush' ? activePreset(s) : null;
+    const dynamics = preset ? preset.dynamics : use === 'eraser' && !s.eraserPixels ? s.dynamics.eraser : undefined;
     return {
-      tool: use,
+      dynamics,
+      fakePressure: !!dynamics?.fakePressure && pointerType !== 'pen',
+      tool: preset ? (preset.kind === 'soft' ? 'soft' : 'pencil') : (use as Exclude<ToolId, 'brush'>),
       color: s.color,
       size: s.tools[use].size,
       opacity: s.tools[use].opacity,
       smoothing: s.smoothing,
       rope: (ROPE_PX * doc.width) / view.current!.getBoundingClientRect().width,
+      perScreenPx: doc.width / view.current!.getBoundingClientRect().width,
       shape: s.shape,
       shapeFill: s.shapeFill,
       pixelEraser: s.eraserPixels,
@@ -624,9 +662,15 @@ export const DrawingEditor = forwardRef<
   };
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // The phone's small form only shows the picture: a tap opens it over the whole screen.
+    if (phone && !expanded) {
+      e.preventDefault();
+      setExpanded(true);
+      return;
+    }
     if (playing) setPlaying(false);
     // One pointer draws at a time; the right mouse button doesn't; Space or the middle button pans.
-    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || doc.transforming) return;
+    if (pointer.current !== null || pan.current || (e.pointerType === 'mouse' && e.button !== 0) || heldRef.current.space || doc.transforming || drawSettings.get().tool === 'transform') return;
     if (e.pointerType === 'pen') penSeen = true;
     if (e.pointerType === 'touch' && (penSeen || afterGesture.current || pinch.current)) return;
     // The tip bouncing off the screen right after a stroke would leave a stray dot.
@@ -663,7 +707,7 @@ export const DrawingEditor = forwardRef<
       return;
     }
     const use = penErases(e) ? 'eraser' : s.tool;
-    if (e.shiftKey && BRUSH_TOOLS.includes(use) && doc.straightTo(pt, styleFor(use))) return;
+    if (e.shiftKey && BRUSH_TOOLS.includes(use) && doc.straightTo(pt, styleFor(use, e.pointerType))) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -671,7 +715,7 @@ export const DrawingEditor = forwardRef<
     }
     pointer.current = e.pointerId;
     strokeAt.current = performance.now();
-    doc.begin(pt, styleFor(use));
+    doc.begin(pt, styleFor(use, e.pointerType));
   };
 
   /** A rectangle or lasso let go: it joins the selection; a mere click (no drag) clears a fresh one. */
@@ -707,7 +751,7 @@ export const DrawingEditor = forwardRef<
       if (!box || !canvasEl) return;
       const r = box.getBoundingClientRect();
       const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
-      const next = zoomAt(zoomRef.current, factor, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+      const next = zoomAt(zoomRef.current, factor, e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), zoomMax(canvasEl.offsetWidth, docRef.current.width));
       setZoom(clampView(next, canvasEl.offsetWidth, canvasEl.offsetHeight));
     }
   }, []);
@@ -764,7 +808,7 @@ export const DrawingEditor = forwardRef<
     const pz = pinch.current;
     if (pz && touches.current.size >= 2) {
       const now = fingers();
-      const v = zoomAt(pz.from, now.dist / pz.dist, pz.mx, pz.my);
+      const v = zoomAt(pz.from, now.dist / pz.dist, pz.mx, pz.my, zoomMax(canvasEl.offsetWidth, docRef.current.width));
       setZoom(clampView({ zoom: v.zoom, x: v.x + now.mx - pz.mx, y: v.y + now.my - pz.my }, canvasEl.offsetWidth, canvasEl.offsetHeight));
       return;
     }
@@ -780,13 +824,130 @@ export const DrawingEditor = forwardRef<
     if (!touches.current.size) afterGesture.current = false;
   };
 
-  const sizeShown = toolHasSize(tool) ? settings.tools[tool].size * scale : 0;
+  // The pixel pencil and the pixel eraser count in the canvas's own pixels (DrawingDoc.paint), the rest in `unit`s.
+  const wholePixels = tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels);
+  const sizeShown = toolHasSize(tool) ? (settings.tools[tool].size * scale) / (wholePixels ? doc.unit : 1) : 0;
   const z = expanded ? zoom.zoom : 1;
   const effective = held.alt && tool !== 'select' ? 'picker' : tool;
+  // The pixel pencil zoomed in all the way (or a wheel notch short of it): a grid over the canvas's pixels.
+  const grid = expanded && tool === 'pixel' && gridShown(z, zoomMax(shownWidth, doc.width));
+  // At the closest zooms (where the grid shows) the picture itself, its background, the grid and the
+  // pencil's square are drawn on a canvas of their own under the zoomed stage, in screen px: every edge
+  // between two of the picture's pixels on the device pixel nearest it, the same edge for the picture,
+  // the checks and the grid. Firefox paints a canvas scaled up this far several screen px off where it
+  // lays it out (and where a click lands), so a grid laid over it missed the pixels.
+  const stageEl = useRef<HTMLDivElement>(null);
+  const gridEl = useRef<HTMLCanvasElement>(null);
+  const pencilAt = grid && ring && !held.space && !tfOn ? ring : null;
+  useLayoutEffect(() => {
+    const g = gridEl.current;
+    const c = view.current;
+    const st = stageEl.current;
+    const host = g?.parentElement;
+    if (!grid || !g || !c || !st || !host) return;
+    const draw = () => {
+      const cr = c.getBoundingClientRect();
+      const hr = host.getBoundingClientRect();
+      const dpr = devicePixelRatio || 1;
+      // Only the part of the picture on the screen, its edges on device pixels.
+      const l = Math.floor(Math.max(cr.left, hr.left) * dpr) / dpr;
+      const t = Math.floor(Math.max(cr.top, hr.top) * dpr) / dpr;
+      const r = Math.ceil(Math.min(cr.right, hr.right) * dpr) / dpr;
+      const b = Math.ceil(Math.min(cr.bottom, hr.bottom) * dpr) / dpr;
+      if (r <= l || b <= t) return;
+      Object.assign(g.style, { left: `${l - hr.left}px`, top: `${t - hr.top}px`, width: `${r - l}px`, height: `${b - t}px` });
+      g.width = Math.round((r - l) * dpr);
+      g.height = Math.round((b - t) * dpr);
+      const cs = getComputedStyle(st);
+      // Cut along the canvas's drawn edge, as the picture is (its mask, scaled with the zoom).
+      const out = (parseFloat(cs.getPropertyValue('--sk-out')) || 0) * z;
+      const mask = cs.getPropertyValue('--sk-fill-mask').trim();
+      if (mask) {
+        g.style.setProperty('mask-image', mask);
+        g.style.setProperty('mask-size', `${cr.width + 2 * out}px ${cr.height + 2 * out}px`);
+        g.style.setProperty('mask-position', `${cr.left - l - out}px ${cr.top - t - out}px`);
+      }
+      const cw = cr.width / doc.width;
+      const ch = cr.height / doc.height;
+      const i0 = Math.max(0, Math.floor((l - cr.left) / cw));
+      const i1 = Math.min(doc.width, Math.ceil((r - cr.left) / cw));
+      const j0 = Math.max(0, Math.floor((t - cr.top) / ch));
+      const j1 = Math.min(doc.height, Math.ceil((b - cr.top) / ch));
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (let i = i0; i <= i1; i++) xs.push(Math.round((cr.left + i * cw - l) * dpr));
+      for (let j = j0; j <= j1; j++) ys.push(Math.round((cr.top + j * ch - t) * dpr));
+      const ctx = g.getContext('2d')!;
+      ctx.clearRect(0, 0, g.width, g.height);
+      const ni = i1 - i0;
+      const nj = j1 - j0;
+      if (ni <= 0 || nj <= 0) return;
+      const px = c.getContext('2d')!.getImageData(i0, j0, ni, nj).data;
+      const bg = settings.background;
+      const checks = checkSize(doc.width, doc.height);
+      const under = (i: number, j: number) => {
+        if (bg === 'black' || bg === 'clearBlack') return '#000';
+        if (bg === 'white' || bg === 'clearWhite') return '#fff';
+        const odd = (Math.floor(i / checks) + Math.floor(j / checks)) % 2 === 1;
+        return bg === 'checkDark' ? (odd ? '#2b2a28' : '#3d3b38') : odd ? '#e4e2dd' : '#fff';
+      };
+      for (let j = 0; j < nj; j++) {
+        for (let i = 0; i < ni; i++) {
+          const x = xs[i]!;
+          const y = ys[j]!;
+          const w = xs[i + 1]! - x;
+          const h = ys[j + 1]! - y;
+          ctx.fillStyle = under(i0 + i, j0 + j);
+          ctx.fillRect(x, y, w, h);
+          const k = (j * ni + i) * 4;
+          if (px[k + 3]) {
+            ctx.fillStyle = `rgba(${px[k]}, ${px[k + 1]}, ${px[k + 2]}, ${px[k + 3]! / 255})`;
+            ctx.fillRect(x, y, w, h);
+          }
+        }
+      }
+      const line = Math.max(1, Math.round(dpr));
+      ctx.fillStyle = cs.getPropertyValue('--grid-line').trim() || 'rgba(44, 42, 39, 0.28)';
+      for (let i = i0 === 0 ? 1 : 0; i < xs.length && i0 + i < doc.width; i++) ctx.fillRect(xs[i]!, 0, line, g.height);
+      for (let j = j0 === 0 ? 1 : 0; j < ys.length && j0 + j < doc.height; j++) ctx.fillRect(0, ys[j]!, g.width, line);
+      // The pencil's square: the very pixels a click puts down.
+      if (pencilAt) {
+        const n = Math.max(1, Math.round(settings.tools[tool].size));
+        const ax = Math.floor((pencilAt.x * z) / cw - (n - 1) / 2) - i0;
+        const ay = Math.floor((pencilAt.y * z) / ch - (n - 1) / 2) - j0;
+        const at = (a: number, list: number[], first: number) => list[Math.max(0, Math.min(list.length - 1, a))]! + (a < 0 ? a * first : a >= list.length ? (a - list.length + 1) * first : 0);
+        const x0 = at(ax, xs, cw * dpr);
+        const y0 = at(ay, ys, ch * dpr);
+        const x1 = at(ax + n, xs, cw * dpr);
+        const y1 = at(ay + n, ys, ch * dpr);
+        ctx.fillStyle = 'rgba(44, 42, 39, 0.75)';
+        ctx.fillRect(x0 - line, y0 - line, x1 - x0 + 2 * line, line * 3);
+        ctx.fillRect(x0 - line, y1 - 2 * line, x1 - x0 + 2 * line, line * 3);
+        ctx.fillRect(x0 - line, y0 - line, line * 3, y1 - y0 + 2 * line);
+        ctx.fillRect(x1 - 2 * line, y0 - line, line * 3, y1 - y0 + 2 * line);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.fillRect(x0, y0, x1 - x0, line);
+        ctx.fillRect(x0, y1 - line, x1 - x0, line);
+        ctx.fillRect(x0, y0, line, y1 - y0);
+        ctx.fillRect(x1 - line, y0, line, y1 - y0);
+      }
+    };
+    draw();
+    doc.onRender = draw;
+    addEventListener('resize', draw);
+    return () => {
+      if (doc.onRender === draw) doc.onRender = null;
+      removeEventListener('resize', draw);
+    };
+  }, [grid, z, zoom.x, zoom.y, shownWidth, doc, state.width, state.height, settings.background, pencilAt, tool, settings.tools]);
+  // A tile of the checks' pattern holds two of them each way.
+  const checks = checkSize(doc.width, doc.height);
 
   const canvas = (
     <div
+      ref={stageEl}
       className="draw-stage"
+      data-pixview={grid || undefined}
       style={
         expanded
           ? { width: `min(100cqw, calc(100cqh * ${doc.width} / ${doc.height}))`, transform: z !== 1 || zoom.x || zoom.y ? `translate(${zoom.x}px, ${zoom.y}px) scale(${z})` : undefined }
@@ -800,7 +961,7 @@ export const DrawingEditor = forwardRef<
         data-tool={tfOn ? 'transform' : effective}
         data-bg={settings.background}
         data-zoomed={z > 1 || undefined}
-        style={{ aspectRatio: `${doc.width} / ${doc.height}` }}
+        style={{ aspectRatio: `${doc.width} / ${doc.height}`, ['--check-x' as string]: `${(200 * checks) / doc.width}%`, ['--check-y' as string]: `${(200 * checks) / doc.height}%` }}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={onDown}
         onPointerMove={(e) => {
@@ -839,7 +1000,7 @@ export const DrawingEditor = forwardRef<
       />
       {!tfOn && <SelectionAnts path={state.selection?.path ?? null} draft={selDraft} width={doc.width} height={doc.height} />}
       {state.transform && <TransformFrame place={state.transform.place} width={doc.width} height={doc.height} keep={tfKeep} onChange={(pl) => doc.setPlacement(pl)} />}
-      {ring && sizeShown > 0 && !held.space && !tfOn && effective !== 'picker' && (
+      {ring && !grid && sizeShown > 0 && !held.space && !tfOn && effective !== 'picker' && (
         <span className="draw-ring" data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined} style={{ left: ring.x, top: ring.y, width: Math.max(4, sizeShown), height: Math.max(4, sizeShown) }} aria-hidden />
       )}
       {!expanded && (
@@ -887,9 +1048,9 @@ export const DrawingEditor = forwardRef<
       data-grid={expanded ? undefined : true}
     >
       {TOOLS.map((id) => {
-        const label = `${t(`drawTool_${id}`)} (${toolKeyLabel(id)})`;
+        const label = `${toolName(id)} (${toolKeyLabel(id)})`;
         return (
-          <button key={id} type="button" className="draw-tool" data-tool={id} aria-pressed={tool === id} title={label} aria-label={t(`drawTool_${id}`)} onClick={() => chooseTool(id)}>
+          <button key={id} type="button" className="draw-tool" data-tool={id} aria-pressed={tool === id} title={label} aria-label={toolName(id)} onClick={() => chooseTool(id)}>
             <Icon name={iconOf(id)} />
           </button>
         );
@@ -928,7 +1089,7 @@ export const DrawingEditor = forwardRef<
   const colors = (
     <div className="draw-colors">
       {DRAW_COLORS.map((c) => (
-        <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, false)} title={t('drawColor', { color: c })} />
+        <button key={c} type="button" className="swatch" aria-pressed={c === settings.color} style={{ background: c, ['--sw' as string]: c }} onClick={() => chooseColor(c, false)} title={t('drawColor', { color: c })} />
       ))}
       <button
         type="button"
@@ -945,7 +1106,7 @@ export const DrawingEditor = forwardRef<
     <div className="draw-recent" role="group" aria-label={t('drawRecent')}>
       <span className="tiny muted">{t('drawRecentShort')}</span>
       {settings.recent.map((c) => (
-        <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
+        <button key={c} type="button" className="swatch swatch-sm" aria-pressed={c === settings.color} style={{ background: c, ['--sw' as string]: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
       ))}
     </div>
   );
@@ -1031,25 +1192,46 @@ export const DrawingEditor = forwardRef<
       </Button>
     </div>
   );
+  /** The tool whose card the brush's circle opens: «Кисть» (its presets) or the eraser (its settings); not the pixel pencil, nor the eraser taking whole pixels. */
+  const dynamicBrush = tool === 'brush' ? 'brush' : tool === 'eraser' && !settings.eraserPixels ? 'eraser' : null;
+  const cardTitle = dynamicBrush === 'eraser' ? `${t('drawBrushSettings')}: ${t('drawTool_eraser')}` : t('drawPresets');
+  const previewDot = (
+    <span
+      data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined}
+      style={{
+        width: Math.min(40, Math.max(2, sizeShown)),
+        height: Math.min(40, Math.max(2, sizeShown)),
+        ['--dot' as string]: tool === 'eraser' ? 'transparent' : settings.color,
+        opacity: tool === 'eraser' ? 1 : opacity,
+      }}
+    />
+  );
   const options = (
     <>
+      {tool === 'transform' && !tfOn && state.layerEmpty && <span className="small muted">{t('drawTfNothing')}</span>}
       {selectChoice}
       {selActions}
       {(toolHasSize(tool) || toolHasOpacity(tool) || tool === 'shape') && (
         <div className="draw-bar draw-options">
           {toolHasSize(tool) && (
             <>
-              <span className="draw-preview" aria-hidden>
-                <span
-                  data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined}
-                  style={{
-                    width: Math.min(40, Math.max(2, sizeShown)),
-                    height: Math.min(40, Math.max(2, sizeShown)),
-                    background: tool === 'eraser' ? 'transparent' : settings.color,
-                    opacity: tool === 'eraser' ? 1 : opacity,
-                  }}
-                />
-              </span>
+              {dynamicBrush ? (
+                <button
+                  type="button"
+                  className="draw-preview draw-preview-btn"
+                  aria-pressed={!!brushAt}
+                  aria-haspopup="dialog"
+                  onClick={(e) => setBrushAt(brushAt ? null : e.currentTarget)}
+                  title={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
+                  aria-label={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
+                >
+                  {previewDot}
+                </button>
+              ) : (
+                <span className="draw-preview" aria-hidden>
+                  {previewDot}
+                </span>
+              )}
               <label className="draw-slider" title={t('drawSizeKeys')}>
                 <span className="tiny muted">{t('brushSize')}</span>
                 <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
@@ -1078,14 +1260,22 @@ export const DrawingEditor = forwardRef<
     </>
   );
 
-  const popover = pickerAt && (
-    <ColorPopover anchor={pickerAt} color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => setPickerAt(null)} />
+  const popover = (
+    <>
+      {pickerAt && <ColorPopover anchor={pickerAt} color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => setPickerAt(null)} />}
+      {brushAt && dynamicBrush && (
+        <DrawPopover anchor={brushAt} onClose={() => setBrushAt(null)} className="draw-brush-popover" label={cardTitle}>
+          <span className="h3 draw-dock-head">{cardTitle}</span>
+          <BrushCard key={dynamicBrush} which={dynamicBrush} />
+        </DrawPopover>
+      )}
+    </>
   );
 
   if (props.hidden) return null;
 
   if (expanded && !phone) {
-    const t1 = t(`drawTool_${tool}`);
+    const t1 = toolName(tool);
     return (
       <>
         <div className="draw stack-sm">
@@ -1134,6 +1324,7 @@ export const DrawingEditor = forwardRef<
                 onPointerCancel={onStageUp}
                 onAuxClick={(e) => e.preventDefault()}
               >
+                {grid && <canvas ref={gridEl} className="draw-grid" aria-hidden />}
                 {canvas}
               </div>
                 <div className="draw-status tiny muted">
@@ -1176,7 +1367,7 @@ export const DrawingEditor = forwardRef<
   if (expanded) {
     const size = settings.tools[tool].size;
     const step = (v: number, d: number, min: number, max: number) => Math.min(max, Math.max(min, v + d));
-    const sheetTitle: Record<Sheet, string> = { tools: t('drawToolsTitle'), color: t('drawColorTitle'), layers: t('drawLayers'), picture: t('drawBgCanvas') };
+    const sheetTitle: Record<Sheet, string> = { tools: t('drawToolsTitle'), color: t('drawColorTitle'), layers: t('drawLayers'), picture: t('drawBgCanvas'), brush: cardTitle };
     const open = (which: Sheet) => setSheet(sheet === which ? null : which);
     const shown = sheet ?? lastSheet.current;
     return (
@@ -1198,10 +1389,21 @@ export const DrawingEditor = forwardRef<
               <Button variant="ghost" className="btn-icon draw-round" disabled={!state.canRedo} onClick={() => doc.redo()} aria-label={t('drawRedo', { mod: MOD_KEY })}>
                 <Icon name="redo" />
               </Button>
-              <Button size="sm" variant="ghost" className="draw-pill" disabled={state.layerEmpty} onClick={() => doc.clear()} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
-                {manyLayers ? t('drawClearLayer') : t('drawClear')}
+              <Button size="sm" variant="ghost" className="draw-pill draw-clear" disabled={state.layerEmpty} onClick={() => doc.clear()} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
+                <Icon name="trash" className="draw-clear-icon" />
+                <span className="draw-clear-label">{manyLayers ? t('drawClearLayer') : t('drawClear')}</span>
               </Button>
-              <span className="grow" />
+              {/* The zoom and «Сбросить» in the middle of the row, between «Очистить» and the canvas's button. */}
+              <span className="draw-top-mid">
+                {z !== 1 && (
+                  <span className="draw-zoom">
+                    <span className="small">{Math.round(z * 100)}%</span>
+                    <Button size="sm" variant="ghost" onClick={() => setZoom(NO_VIEW)} title={`${MOD_KEY}+0`}>
+                      {t('drawZoomReset')}
+                    </Button>
+                  </span>
+                )}
+              </span>
               {props.fullscreenExtra}
               <Button variant="ghost" className="btn-icon draw-round" data-sheet="picture" aria-pressed={sheet === 'picture'} onClick={() => open('picture')} aria-label={t('drawBgCanvas')}>
                 <Icon name="image" />
@@ -1219,65 +1421,75 @@ export const DrawingEditor = forwardRef<
                 onPointerCancel={onStageUp}
                 onAuxClick={(e) => e.preventDefault()}
               >
+                {grid && <canvas ref={gridEl} className="draw-grid" aria-hidden />}
                 {canvas}
               </div>
             </div>
-            {z !== 1 && (
-              <div className="draw-zoom">
-                <span className="small">{Math.round(z * 100)}%</span>
-                <Button size="sm" variant="ghost" onClick={() => setZoom(NO_VIEW)} title={`${MOD_KEY}+0`}>
-                  {t('drawZoomReset')}
-                </Button>
-              </div>
-            )}
             <div className="draw draw-phone-low">
-              {tfBar}
-              {sheet === 'tools' && !tfOn && (
-                <div className="draw-phone-toolrow sk-scroll" role="group" aria-label={t('drawToolsTitle')}>
-                  {tools}
-                  {shapeChoice}
-                  {edgesChoice}
-                  {smoothChoice}
-                </div>
-              )}
-              {!tfOn && sheet !== 'tools' && framesBar}
-              {/* The selection's own row (how to select), and its actions on a row of their own while something is selected. */}
-              {!tfOn && sheet !== 'tools' && selectChoice && <div className="draw-phone-selrow sk-scroll">{selectChoice}</div>}
-              {!tfOn && sheet !== 'tools' && selActions && <div className="draw-phone-selrow sk-scroll">{selActions}</div>}
-              {!slidersAway && !tfOn && (toolHasSize(tool) || toolHasOpacity(tool)) && (
-                <div className="draw-phone-sliders">
-                  {toolHasSize(tool) && (
-                    <div className="draw-phone-slider draw-slider">
-                      <span className="small draw-value">{size}</span>
-                      <button type="button" className="draw-step" aria-label={t('drawSizeLess')} onClick={() => setToolSetting(tool, { size: step(size, -1, SIZE_MIN, SIZE_MAX) })}>
-                        <span aria-hidden>−</span>
-                      </button>
-                      <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={size} onChange={(v) => setToolSetting(tool, { size: v })} />
-                      <button type="button" className="draw-step" aria-label={t('drawSizeMore')} onClick={() => setToolSetting(tool, { size: step(size, 1, SIZE_MIN, SIZE_MAX) })}>
-                        <span aria-hidden>+</span>
-                      </button>
-                    </div>
-                  )}
-                  {toolHasOpacity(tool) && (
-                    <div className="draw-phone-slider draw-slider">
-                      <span className="small draw-value">{Math.round(opacity * 100)}</span>
-                      <button type="button" className="draw-step" aria-label={t('drawOpacityLess')} onClick={() => setToolSetting(tool, { opacity: step(opacity, -0.05, OPACITY_MIN, 1) })}>
-                        <span aria-hidden>−</span>
-                      </button>
-                      <RangeBar label={t('drawOpacity')} min={Math.round(OPACITY_MIN * 100)} max={100} value={Math.round(opacity * 100)} onChange={(v) => setToolSetting(tool, { opacity: v / 100 })} />
-                      <button type="button" className="draw-step" aria-label={t('drawOpacityMore')} onClick={() => setToolSetting(tool, { opacity: step(opacity, 0.05, OPACITY_MIN, 1) })}>
-                        <span aria-hidden>+</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* What lies over the canvas above the bar: a paper card of its own when the zoomed picture runs under it. */}
+              <div className="draw draw-phone-deck">
+                {tfBar}
+                {!tfLock && framesBar}
+                {/* The selection's actions while something is selected, then the tool's own choices (shape, edges,
+                    smoothing, how to select), always there over the sliders. */}
+                {!tfOn && selActions && <div className="draw-phone-selrow sk-scroll">{selActions}</div>}
+                {!tfOn && !slidersAway && (shapeChoice || edgesChoice || smoothChoice || selectChoice) && (
+                  <div className="draw-phone-selrow draw-phone-opts sk-scroll">
+                    {shapeChoice}
+                    {edgesChoice}
+                    {smoothChoice}
+                    {selectChoice}
+                  </div>
+                )}
+                {!slidersAway && !tfOn && (toolHasSize(tool) || toolHasOpacity(tool)) && (
+                  <div className="draw-phone-sliders">
+                    {toolHasSize(tool) && (
+                      <div className="draw-phone-slider draw-slider">
+                        <span className="small draw-value">{size}</span>
+                        <button type="button" className="draw-step" aria-label={t('drawSizeLess')} onClick={() => setToolSetting(tool, { size: step(size, -1, SIZE_MIN, SIZE_MAX) })}>
+                          <span aria-hidden>−</span>
+                        </button>
+                        <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={size} onChange={(v) => setToolSetting(tool, { size: v })} />
+                        <button type="button" className="draw-step" aria-label={t('drawSizeMore')} onClick={() => setToolSetting(tool, { size: step(size, 1, SIZE_MIN, SIZE_MAX) })}>
+                          <span aria-hidden>+</span>
+                        </button>
+                      </div>
+                    )}
+                    {toolHasOpacity(tool) && (
+                      <div className="draw-phone-slider draw-slider">
+                        <span className="small draw-value">{Math.round(opacity * 100)}</span>
+                        <button type="button" className="draw-step" aria-label={t('drawOpacityLess')} onClick={() => setToolSetting(tool, { opacity: step(opacity, -0.05, OPACITY_MIN, 1) })}>
+                          <span aria-hidden>−</span>
+                        </button>
+                        <RangeBar label={t('drawOpacity')} min={Math.round(OPACITY_MIN * 100)} max={100} value={Math.round(opacity * 100)} onChange={(v) => setToolSetting(tool, { opacity: v / 100 })} />
+                        <button type="button" className="draw-step" aria-label={t('drawOpacityMore')} onClick={() => setToolSetting(tool, { opacity: step(opacity, 0.05, OPACITY_MIN, 1) })}>
+                          <span aria-hidden>+</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
               <nav className="draw-phone-bar" aria-label={t('drawToolsTitle')} {...lock}>
-                <button type="button" className="draw-bar-btn" data-sheet="tools" aria-pressed={sheet === 'tools'} onClick={() => open('tools')} aria-label={t('drawToolsTitle')} title={t(`drawTool_${tool}`)}>
+                <button type="button" className="draw-bar-btn" data-sheet="tools" aria-pressed={sheet === 'tools'} onClick={() => open('tools')} aria-label={t('drawToolsTitle')} title={toolName(tool)}>
                   <Icon name={iconOf(tool)} />
                 </button>
-                <button type="button" className="draw-bar-btn draw-bar-size" onClick={() => open('tools')} aria-label={t('brushSize')}>
-                  {toolHasSize(tool) ? size : '-'}
+                <button
+                  type="button"
+                  className="draw-bar-btn draw-bar-size"
+                  data-sheet={dynamicBrush ? 'brush' : undefined}
+                  aria-pressed={dynamicBrush ? sheet === 'brush' : undefined}
+                  onClick={() => open(dynamicBrush ? 'brush' : 'tools')}
+                  aria-label={dynamicBrush ? cardTitle : t('brushSize')}
+                >
+                  {/* The brush's sample, as on a PC, not its size again (the slider says it). */}
+                  {toolHasSize(tool) ? (
+                    <span className="draw-preview draw-bar-preview" aria-hidden>
+                      {previewDot}
+                    </span>
+                  ) : (
+                    '-'
+                  )}
                 </button>
                 <button
                   type="button"
@@ -1301,7 +1513,7 @@ export const DrawingEditor = forwardRef<
                 </button>
               </nav>
             </div>
-            {sheetShown.mounted && shown !== 'tools' && (
+            {sheetShown.mounted && (
               <div className={`card draw draw-sheet ${sheetShown.className}`} role="dialog" aria-label={sheetTitle[shown]} data-sheet={sheet ?? undefined}>
                 <div className="draw-sheet-head">
                   <h3 className="draw-dock-head">
@@ -1314,6 +1526,8 @@ export const DrawingEditor = forwardRef<
                   </button>
                 </div>
                 <div className="sk-scroll draw-sheet-body">
+                  {/* The tools on one row; picking one closes the sheet (chooseTool). */}
+                  {shown === 'tools' && <div className="draw-sheet-tools">{tools}</div>}
                   {shown === 'color' && (
                     <>
                       <div className="draw-full-quick">{colors}</div>
@@ -1322,6 +1536,7 @@ export const DrawingEditor = forwardRef<
                   )}
                   {shown === 'layers' && <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} />}
                   {shown === 'picture' && picturePanel}
+                  {shown === 'brush' && dynamicBrush && <BrushCard key={dynamicBrush} which={dynamicBrush} />}
                 </div>
               </div>
             )}
@@ -1330,6 +1545,19 @@ export const DrawingEditor = forwardRef<
           document.body,
         )}
       </>
+    );
+  }
+
+  // A phone's small form: the picture to look at (a tap or ⤢ opens it over the whole screen) and the background; drawn on only there.
+  if (phone) {
+    return (
+      <div className="draw draw-mini stack-sm">
+        <div className="draw-main">{canvas}</div>
+        <div className="draw-bg-row">
+          <span className="draw-bg-label small muted">{t('drawBackground')}</span>
+          {backgroundPick}
+        </div>
+      </div>
     );
   }
 

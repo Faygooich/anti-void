@@ -3,16 +3,15 @@ import type { StrokePoint } from './stroke';
 
 /** A tool per physical key (so the Russian layout picks the same tools), as in graphics editors. */
 export const TOOL_KEYS: Readonly<Record<string, ToolId>> = {
-  KeyB: 'pencil',
+  KeyB: 'brush',
   KeyN: 'pixel',
-  KeyM: 'marker',
-  KeyS: 'soft',
   KeyE: 'eraser',
   KeyL: 'line',
   KeyU: 'shape',
   KeyG: 'fill',
   KeyI: 'picker',
   KeyW: 'select',
+  KeyT: 'transform',
 };
 
 /** The letter shown for a tool's key. */

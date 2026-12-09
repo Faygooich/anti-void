@@ -54,7 +54,7 @@ const pixel = (u, v) =>
 async function color(rgb) {
   await page.evaluate((want) => {
     const d = (s) => {
-      const m = getComputedStyle(s).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
+      const m = s.style.backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
       return Math.hypot(m[0] - want[0], m[1] - want[1], m[2] - want[2]);
     };
     [...document.querySelectorAll('.draw-dock .draw-colors > .swatch:not(.swatch-own)')].sort((a, b) => d(a) - d(b))[0].click();
@@ -140,7 +140,23 @@ check(!(await page.$('.draw-tf')) && (await tabCount()) === 1 && (await layerNam
 check(!!(await page.$('.draw-full')), '…and the whole screen stays open');
 
 log('T on a layer, turned');
-await page.$eval('.draw-tool[data-tool="marker"]', (b) => b.click());
+await page.$eval('.draw-tool[data-tool="brush"]', (b) => b.click());
+await page.$eval('.draw-preview-btn', (b) => b.click());
+await page.evaluate(() => [...document.querySelectorAll('.draw-preset-pick')].find((b) => b.textContent.includes('Карандаш')).click());
+// An even line, as the marker drew: no tapers, no pressure made up from the speed.
+await page.evaluate(() => [...document.querySelectorAll('.draw-brush-popover button')].find((b) => b.textContent.includes('Настройки')).click());
+await page.evaluate(() => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  for (const l of document.querySelectorAll('.draw-brush-popover .draw-brush-slider')) {
+    if (!/Сужение|Нажим - размер/.test(l.textContent)) continue;
+    const i = l.querySelector('input');
+    set.call(i, '0');
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  const fake = [...document.querySelectorAll('.draw-brush-popover label')].find((l) => l.textContent.includes('Нажим для мыши'))?.querySelector('input');
+  if (fake?.checked) fake.click();
+});
+await page.mouse.click(5, 5);
 await color([232, 88, 73]);
 await band(0.3);
 await page.keyboard.press('KeyT');
@@ -149,8 +165,12 @@ await page.evaluate(() => [...document.querySelectorAll('.draw-tf-bar button')].
 await sleep(200);
 check(red(await pixel(0.5, 0.5)) && clear(await pixel(0.15, 0.3)), 'turned by 90°: the band stands upright through the middle');
 await page.keyboard.press('Enter');
+await sleep(400);
+check(red(await pixel(0.5, 0.5)) && clear(await pixel(0.15, 0.3)), 'Enter lands it');
+check(!!(await page.$('.draw-tf')), 'the transform tool stays: the frame is round the layer again');
+await page.keyboard.press('KeyB');
 await sleep(300);
-check(!(await page.$('.draw-tf')) && red(await pixel(0.5, 0.5)), 'Enter lands it');
+check(!(await page.$('.draw-tf')) && red(await pixel(0.5, 0.5)), 'B: back to the brush, the frame goes, the picture stays');
 await page.screenshot({ path: `${OUT}/02-turned.png` });
 
 // A drawing made here opens again with its own layers (kept on this device, see drawing-reopen.mjs);

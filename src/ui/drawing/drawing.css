@@ -133,6 +133,19 @@
   border-radius: var(--radius-sm);
   background: var(--surface-sunk);
 }
+.draw-preview-btn {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+.draw-preview-btn:hover,
+.draw-preview-btn[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink-soft);
+}
+.draw-preview > span {
+  background: var(--dot);
+}
 .draw-preview > span {
   display: block;
   border-radius: 50%;
@@ -164,6 +177,104 @@
   width: min(280px, calc(100vw - 16px));
   padding: 12px;
   background: var(--surface-solid);
+}
+/* A brush's ⚙ card: one slider a row, labels in a column, the values lined up. */
+.card.draw-brush-popover {
+  width: min(320px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.draw-brush-slider {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 2.6em;
+}
+.draw-brush-slider input {
+  width: auto;
+  min-width: 0;
+}
+.draw-preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.draw-preset {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.draw-preset-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.draw-preset-pick:hover {
+  background: var(--surface-sunk);
+}
+.draw-preset-pick[aria-selected='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.draw-preset-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.draw-preset-naming {
+  gap: 6px;
+}
+/* The new brush's name: a field drawn like the chat's (the line darker while you type). */
+.draw-preset-field {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: #fff;
+}
+.draw-preset-field:focus-within {
+  border-color: var(--ink);
+}
+.draw-preset-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  color: inherit;
+}
+.sketchy .draw-preset-field {
+  --sk-r: 14px;
+  --sk-fill: #fff;
+  --sk-stroke: var(--line-strong);
+}
+.sketchy .draw-preset-field:focus-within {
+  --sk-stroke: var(--ink);
+}
+.draw-preset-settings {
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-strong);
+}
+.sketchy .draw-preset-settings {
+  border-top: 0;
+  padding-top: 12px;
+  background: var(--wave-rule-x) repeat-x left top / 40px 4px;
 }
 .draw-picker {
   display: flex;
@@ -482,6 +593,8 @@
 .draw-optbar-scroll {
   flex: 1;
   min-width: 0;
+  /* As tall as the brush's circle, so the bar keeps its height with every tool. */
+  min-height: 42px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -696,6 +809,32 @@
 .draw-layer[data-active] {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+/* Layers picked to merge (Ctrl / Shift + click, or ticks on a phone): a lighter patch than the active one. */
+.draw-layer[data-picked]:not([data-active]) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
+}
+.draw-layer-tick {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-soft);
+  display: grid;
+  place-items: center;
+}
+.draw-layer-tick[data-on]::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.draw-layers-merge-many {
+  gap: 2px;
+  width: auto;
+  padding-inline: 6px;
 }
 .draw-layer[data-sort-dragging] {
   z-index: 2;
@@ -970,9 +1109,30 @@
   flex: 1;
   min-width: 0;
 }
+/* A phone: the zoom sits in the top row, in the middle between «Очистить» and the canvas's button. */
+.draw-top-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
 .draw-full-phone .draw-zoom {
+  /* relative, not static: its drawn plate is laid round it, not round the whole row */
+  position: relative;
+  left: auto;
   bottom: auto;
-  top: 58px;
+  transform: none;
+  flex: none;
+  gap: 2px;
+  padding: 2px 2px 2px 10px;
+  font-size: var(--text-sm);
+}
+.draw-full-phone .draw-zoom > .small {
+  font-size: var(--text-xs);
+}
+.draw-full-phone .draw-zoom > .btn {
+  padding: 0 8px;
+  font-size: var(--text-xs);
 }
 .draw-full-phone .draw-layer {
   min-height: 48px;
@@ -1022,9 +1182,25 @@ html.sketchy {
 /* The colour under the tools: a hand-drawn blob of the colour itself. */
 /* The canvas: its edge drawn by hand over the paper, not a grey box. */
 .sketchy :is(.draw-full, .draw-main) .draw-stage {
-  --sk-r: 6px;
+  /* Nearly square: a rounder corner hid the corner pixels of the drawing. */
+  --sk-r: 2px;
   --sk-fill: #fff;
   --sk-stroke: var(--ink-soft);
+  /* A calmer line than a panel's (surfaces.ts), laid that far out of the canvas: its middle runs along
+     the canvas's edge, so the picture cut along it (below) loses a pixel at most. */
+  --sk-wander: 0.4;
+  --sk-out: 1.25px;
+}
+/* The picture cut along the line, not a straight box with the line wandering in and out of it. */
+.sketchy :is(.draw-full, .draw-main) .draw-stage > .draw-canvas {
+  -webkit-mask-image: var(--sk-fill-mask);
+  mask-image: var(--sk-fill-mask);
+  -webkit-mask-size: calc(100% + 2 * var(--sk-out)) calc(100% + 2 * var(--sk-out));
+  mask-size: calc(100% + 2 * var(--sk-out)) calc(100% + 2 * var(--sk-out));
+  -webkit-mask-position: calc(var(--sk-out) * -1) calc(var(--sk-out) * -1);
+  mask-position: calc(var(--sk-out) * -1) calc(var(--sk-out) * -1);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 .sketchy :is(.draw-full, .draw-main) .draw-canvas {
   border-color: transparent;
@@ -1046,18 +1222,25 @@ html.sketchy {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
+.sketchy .draw-layer[data-picked]:not([data-active]) {
+  box-shadow: none;
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink-soft);
+}
 .sketchy .draw-layer[data-sort-dragging] {
   --sk-stroke: var(--ink);
   box-shadow: none;
   filter: drop-shadow(0 6px 10px rgba(44, 42, 39, 0.16));
 }
-/* The canvas's edge lies over the canvas (an outline under it would be hidden by the white). */
+/* The canvas's edge lies over the canvas (an outline under it would be hidden by the white); the
+   paper under the line where it wanders out is the canvas's colour. */
+.sketchy :is(.draw-full, .draw-main) .draw-stage[data-sk='1']::before,
+.sketchy :is(.draw-full, .draw-main) .draw-stage[data-sk='1']::after {
+  inset: calc(var(--sk-out) * -1);
+}
 .sketchy :is(.draw-full, .draw-main) .draw-stage[data-sk='1']::after {
   z-index: 1;
   pointer-events: none;
-  /* A few pixels out from the canvas: the wobble never runs inside it, so paint at the very edge
-     never shows beyond the line. */
-  inset: -3px;
 }
 
 /* The colour right in the PC's dock (as in the layout): a smaller square, the hue, the hex. */
@@ -1251,13 +1434,16 @@ html.sketchy {
   background: #000;
 }
 .drawing-pad.draw-canvas[data-bg='checkLight'] {
-  background: repeating-conic-gradient(#e4e2dd 0 25%, #fff 0 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(#e4e2dd 0 25%, #fff 0 50%) 0 0 / var(--check-x, 16px) var(--check-y, 16px);
 }
 .drawing-pad.draw-canvas[data-bg='checkDark'] {
-  background: repeating-conic-gradient(#2b2a28 0 25%, #3d3b38 0 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(#2b2a28 0 25%, #3d3b38 0 50%) 0 0 / var(--check-x, 16px) var(--check-y, 16px);
 }
-.sketchy :is(.draw-full, .draw-main) .draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'], [data-bg='checkDark'])) {
+.sketchy :is(.draw-full, .draw-main) .draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'])) {
   --sk-fill: #000;
+}
+.sketchy :is(.draw-full, .draw-main) .draw-stage:has(.draw-canvas[data-bg='checkDark']) {
+  --sk-fill: #2b2a28;
 }
 .draw-bg-pick {
   width: 100%;
@@ -1485,7 +1671,7 @@ html.sketchy {
   --sk-fill: #fff;
   --sk-stroke: var(--ink);
 }
-.sketchy :is(.draw-sheet, .draw-main) .draw-tools {
+.sketchy :is(.draw-sheet, .draw-main, .draw-optbar) .draw-tools {
   --sk-r: 18px;
   --sk-fill: var(--surface-sunk);
   --sk-stroke: transparent;
@@ -1494,6 +1680,84 @@ html.sketchy {
   --sk-r: 10px;
   --sk-fill: var(--surface-sunk);
   --sk-stroke: transparent;
+}
+/* The brush's circle opens its card: a pencil line round the patch under the mouse and while open. */
+.sketchy .draw-preview-btn:hover,
+.sketchy .draw-preview-btn[aria-pressed='true'] {
+  box-shadow: none;
+  --sk-stroke: var(--ink);
+}
+/* The brush's sample: a blot of its colour (the eraser's an empty pencil ring), the pixel pencil's a square. */
+.sketchy .draw-preview > span {
+  --sk-r: 999px;
+  --sk-fill: var(--dot);
+  --sk-stroke: transparent;
+  outline: 0;
+}
+.sketchy .draw-preview > span[data-square] {
+  --sk-r: 1px;
+}
+.sketchy .draw-preview > span[style*='transparent'] {
+  --sk-stroke: var(--ink-soft);
+}
+/* The editor's switches (Новое / Добавить / Вычесть, the smoothing, the edges…): a pencil oval round them. */
+.sketchy :is(.draw, .draw-full, .draw-popover) .segmented {
+  --sk-r: 999px;
+  --sk-fill: transparent;
+  --sk-stroke: var(--ink-soft);
+}
+/* The colours: pebbles of paint in a pencil line; the chosen one a smaller drop in an ink circle (not
+   a ruler's ring round it, which a scrolling row cut into a square). */
+.sketchy :is(.draw-colors, .draw-recent) > .swatch,
+.sketchy .draw-picker-now {
+  --sk-r: 999px;
+  --sk-fill: var(--sw);
+  --sk-stroke: var(--line-strong);
+  box-shadow: none;
+}
+.sketchy :is(.draw-colors, .draw-recent) > .swatch[aria-pressed='true'] {
+  --sk-fill: radial-gradient(circle closest-side, var(--sw) 0 66%, var(--surface-solid) 70%);
+  --sk-stroke: var(--ink);
+  box-shadow: none;
+}
+.sketchy .draw-colors > .draw-any:is([aria-expanded='true'], [data-on='true']) {
+  --sk-stroke: var(--ink);
+  box-shadow: none;
+}
+.sketchy .draw-colors > .draw-any {
+  --sw: conic-gradient(#ff6b6b, #ffd166, #3ecf7a, #2fb8d6, #7482ee, #e96bd3, #ff6b6b);
+}
+/* The picker: its square and its rainbow pencil-edged, the knobs drawn rings. */
+.sketchy .draw-picker-sv {
+  --sk-r: 10px;
+  --sk-fill: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--hue);
+  --sk-stroke: var(--ink-soft);
+}
+.sketchy .draw-picker-hue {
+  --sk-r: 999px;
+  --sk-fill: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --sk-stroke: var(--ink-soft);
+}
+.sketchy .draw-picker-knob {
+  --sk-r: 999px;
+  --sk-fill: var(--knob);
+  --sk-stroke: var(--ink);
+  box-shadow: 0 0 0 2px #fff;
+  border-width: 1.5px;
+}
+/* «Кисти»: each a line of the list, the chosen one on lavender in ink, as a layer is. */
+.sketchy .draw-preset-pick {
+  --sk-r: 12px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.sketchy .draw-preset-pick:hover {
+  --sk-fill: var(--surface-sunk);
+}
+.sketchy .draw-preset-pick[aria-selected='true'] {
+  box-shadow: none;
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
 }
 /* A phone: the tools as one row over the sliders (no sheet); their choices after them, scrolling sideways. */
 .draw-phone-toolrow,
@@ -1573,6 +1837,9 @@ html.sketchy {
   stroke-width: 1px;
   shape-rendering: crispEdges;
 }
+.draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'], [data-bg='checkDark'])) .draw-grid path {
+  stroke: rgba(255, 255, 255, 0.3);
+}
 .draw-ants-under {
   stroke: #fff;
 }
@@ -1611,3 +1878,305 @@ html.sketchy {
   gap: 10px;
 }
 
+
+/* ── The zoomed picture ends on the lines round it, not on a straight edge short of them. ── */
+.draw-full {
+  overflow: clip;
+}
+/* A PC: cut along the middle of the pencil waves round its place (2px into the edge of the tool column,
+   the frames, the status line and the dock; 8px of gap to the column and the dock), the waves over it. */
+.sketchy .draw-full:not(.draw-full-phone) .draw-full-stage {
+  overflow: visible;
+  clip-path: inset(-2px -10px);
+}
+.sketchy .draw-full:not(.draw-full-phone) :is(.draw-full-tools, .draw-dock, .draw-frames, .draw-status) {
+  position: relative;
+  z-index: 1;
+}
+/* A phone: the picture runs under everything, up to the screen's top and down to the bar's wave; the
+   buttons and the card over the bar lie on paper of their own over it. */
+.sketchy .draw-full-phone .draw-full-stage {
+  overflow: visible;
+}
+.draw-full-phone :is(.draw-full-top, .draw-phone-low) {
+  position: relative;
+  z-index: 1;
+}
+/* The bar's paper starts at the middle of its wave: above it the picture shows up to the line. */
+.sketchy .draw-full-phone .draw-phone-bar {
+  background:
+    var(--wave-rule-x) repeat-x left top / 40px 4px,
+    linear-gradient(var(--surface-solid), var(--surface-solid)) 0 2px / 100% calc(100% - 2px) no-repeat;
+}
+/* Frames, sliders and the rows over the bar: one card, unseen until the picture is zoomed under it
+   (its place is kept all the time, so zooming moves nothing). */
+.draw-phone-deck {
+  display: flex;
+  flex-direction: column;
+  margin: 0 6px;
+  padding: 4px 0;
+}
+/* The rows that scroll sideways keep off the card's line. */
+.draw-full-phone .draw-phone-deck > .draw-phone-selrow {
+  padding-inline: 8px;
+}
+.draw-full-phone .draw-full-top .draw-clear-icon {
+  display: none;
+}
+/* A narrow phone with the zoom shown: «Очистить» is the bin, as on a PC, so the zoom fits beside it. */
+@media (max-width: 359px) {
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear {
+    width: 40px;
+    padding: 0;
+  }
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-icon {
+    display: inline-block;
+  }
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.draw-phone-deck:empty {
+  display: none;
+}
+.sketchy .draw-phone-deck {
+  --sk-r: 18px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-phone-deck {
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink-soft);
+}
+/* In the card its first row needs no wave over it: the card's own line is there. */
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-phone-deck > :first-child {
+  background: none;
+}
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-full-top .btn {
+  --sk-fill: var(--surface-solid);
+}
+
+/* The closest zooms: the picture, its background and the pixel grid on a canvas of their own under the
+   zoomed stage, in screen px (DrawingEditor draws and places it); the stage keeps its line, the
+   selection and the handles, its own canvas stays for the pointer only. Dark grid lines over a light
+   background, light over a dark one. */
+.draw-stage[data-pixview] > .draw-canvas {
+  opacity: 0;
+}
+.sketchy .draw-stage[data-pixview]::before {
+  visibility: hidden;
+}
+.draw-full-stage {
+  position: relative;
+}
+.draw-grid {
+  position: absolute;
+  pointer-events: none;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.draw-stage {
+  --grid-line: rgba(44, 42, 39, 0.28);
+}
+.draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'], [data-bg='checkDark'])) {
+  --grid-line: rgba(255, 255, 255, 0.3);
+}
+.draw-ants-under {
+  stroke: #fff;
+}
+.draw-ants-over {
+  stroke: #000;
+  stroke-dasharray: 4 4;
+  animation: draw-ants 0.6s linear infinite;
+}
+@keyframes draw-ants {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw-ants-over {
+    animation: none;
+  }
+}
+.draw-select-bar,
+.draw-sel-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.draw-optbar-scroll .draw-select-bar,
+.draw-optbar-scroll .draw-sel-actions {
+  flex-wrap: nowrap;
+}
+.draw-sel-actions .btn .icon {
+  margin-right: 4px;
+}
+.draw-wand-tol .draw-value {
+  width: 26px;
+}
+.draw-full-phone .draw-phone-selrow {
+  gap: 10px;
+}
+
+
+/* ── The zoomed picture ends on the lines round it, not on a straight edge short of them. ── */
+.draw-full {
+  overflow: clip;
+}
+/* A PC: cut along the middle of the pencil waves round its place (2px into the edge of the tool column,
+   the frames, the status line and the dock; 8px of gap to the column and the dock), the waves over it. */
+.sketchy .draw-full:not(.draw-full-phone) .draw-full-stage {
+  overflow: visible;
+  clip-path: inset(-2px -10px);
+}
+.sketchy .draw-full:not(.draw-full-phone) :is(.draw-full-tools, .draw-dock, .draw-frames, .draw-status) {
+  position: relative;
+  z-index: 1;
+}
+/* A phone: the picture runs under everything, up to the screen's top and down to the bar's wave; the
+   buttons and the card over the bar lie on paper of their own over it. */
+.sketchy .draw-full-phone .draw-full-stage {
+  overflow: visible;
+}
+.draw-full-phone :is(.draw-full-top, .draw-phone-low) {
+  position: relative;
+  z-index: 1;
+}
+/* The bar's paper starts at the middle of its wave: above it the picture shows up to the line. */
+.sketchy .draw-full-phone .draw-phone-bar {
+  background:
+    var(--wave-rule-x) repeat-x left top / 40px 4px,
+    linear-gradient(var(--surface-solid), var(--surface-solid)) 0 2px / 100% calc(100% - 2px) no-repeat;
+}
+/* Frames, sliders and the rows over the bar: one card, unseen until the picture is zoomed under it
+   (its place is kept all the time, so zooming moves nothing). */
+.draw-phone-deck {
+  display: flex;
+  flex-direction: column;
+  margin: 0 6px;
+  padding: 4px 0;
+}
+/* The rows that scroll sideways keep off the card's line. */
+.draw-full-phone .draw-phone-deck > .draw-phone-selrow {
+  padding-inline: 8px;
+}
+.draw-full-phone .draw-full-top .draw-clear-icon {
+  display: none;
+}
+/* A narrow phone with the zoom shown: «Очистить» is the bin, as on a PC, so the zoom fits beside it. */
+@media (max-width: 359px) {
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear {
+    width: 40px;
+    padding: 0;
+  }
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-icon {
+    display: inline-block;
+  }
+  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.draw-phone-deck:empty {
+  display: none;
+}
+.sketchy .draw-phone-deck {
+  --sk-r: 18px;
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-phone-deck {
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink-soft);
+}
+/* In the card its first row needs no wave over it: the card's own line is there. */
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-phone-deck > :first-child {
+  background: none;
+}
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-full-top .btn {
+  --sk-fill: var(--surface-solid);
+}
+
+/* The pixel grid when zoomed in close: one screen px lines, dark over a light background and light
+   over a dark one, coming in as the pixels grow (DrawingEditor sets the opacity). Not a difference
+   blend: Firefox lost the lines under the brush's ring with it. */
+.draw-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.draw-grid path {
+  fill: none;
+  stroke: rgba(44, 42, 39, 0.28);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  shape-rendering: crispEdges;
+}
+
+/* A phone's small form: the picture only to look at, a tap opens the whole screen. */
+.draw-mini .draw-canvas {
+  cursor: pointer;
+}
+/* A phone's sheet of tools: all of them on one row, sideways if they don't fit. */
+.draw-sheet-tools {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px 0 4px;
+}
+.draw-sheet .draw-sheet-tools .draw-tools {
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+/* The phone's size button shows the brush's sample (as the PC's circle), not the number again. */
+.draw-bar-preview {
+  width: 100%;
+  height: 100%;
+  background: none;
+  border-radius: 50%;
+}
+.sketchy .draw-bar-preview {
+  --sk-fill: transparent;
+  --sk-stroke: transparent;
+}
+.draw-bar-preview > span {
+  max-width: 26px;
+  max-height: 26px;
+}
+/* The tool's choices in the middle of their row (still scrolling from the start when they don't fit),
+   with no wave over them. */
+.draw-phone-opts > :first-child {
+  margin-left: auto;
+}
+.draw-phone-opts > :last-child {
+  margin-right: auto;
+}
+.sketchy .draw-phone-deck > .draw-phone-opts {
+  background: none;
+}
+/* The sliders in the middle: room on the right as wide as the number on the left. */
+.draw-phone-slider::after {
+  content: '';
+  flex: none;
+  width: 28px;
+}
+/* A sheet's title a little in from the card's edge, its list right under it. */
+.draw-full-phone .draw-sheet-head {
+  padding: 6px 8px 0;
+}
+.draw-full-phone .draw-sheet-body.sk-scroll {
+  margin-top: 6px;
+}

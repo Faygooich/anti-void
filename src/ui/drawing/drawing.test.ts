@@ -2,7 +2,7 @@ import { gifDelay, sheetCell, sheetOf } from './exportFrames';
 import { describe, expect, it } from 'vitest';
 import { brushFlow, brushWidth, isBounce, penErases, penPressure, PressureTracker, TOOLS } from './brushes';
 import { digitOpacity, snapLine, squareUp, stepSize, TOOL_KEYS, toolKeyLabel } from './keys';
-import { clampView, zoomAt } from './zoom';
+import { checkSize, clampView, gridShown, WHEEL_NOTCH, zoomAt, zoomMax } from './zoom';
 import { hexToHsv, hsvToHex, parseHex } from './color';
 import { floodMask, grow } from './fill';
 import { History } from './history';
@@ -205,7 +205,6 @@ describe('brushes', () => {
   });
 
   it('each brush answers the pen its own way', () => {
-    expect(brushWidth('marker', 10, 0.1)).toBe(10);
     expect(brushWidth('pixel', 3, 0.1)).toBe(3);
     expect(brushWidth('soft', 10, 0)).toBeLessThan(10);
     expect(brushFlow('soft', 0.1)).toBeLessThan(brushFlow('soft', 1));
@@ -315,7 +314,7 @@ describe('keys', () => {
   });
 
   it('names each tool by its key', () => {
-    expect(toolKeyLabel('pencil')).toBe('B');
+    expect(toolKeyLabel('brush')).toBe('B');
     expect(toolKeyLabel('picker')).toBe('I');
     expect(new Set(Object.values(TOOL_KEYS)).size).toBe(TOOLS.length);
   });
@@ -342,6 +341,30 @@ describe('zoom', () => {
     expect(zoomAt({ zoom: 6, x: 0, y: 0 }, 4, 0, 0).zoom).toBe(8);
     expect(clampView(zoomAt({ zoom: 2, x: 30, y: 30 }, 0.1, 0, 0), 100, 100)).toEqual({ zoom: 1, x: 0, y: 0 });
     expect(clampView({ zoom: 2, x: 500, y: -500 }, 100, 60)).toEqual({ zoom: 2, x: 100, y: -60 });
+  });
+
+  it('lets a big canvas in until a pixel is 32 screen px, a small one still to 800 %', () => {
+    // 200 pixels fitted into 320 px: 1.6 px each, so 20x makes 32.
+    expect(zoomMax(320, 200)).toBe(20);
+    expect(zoomAt({ zoom: 10, x: 0, y: 0 }, 4, 0, 0, zoomMax(320, 200)).zoom).toBe(20);
+    expect(zoomMax(640, 40)).toBe(8);
+  });
+
+  it('shows the pixel grid only at the closest zoom and a wheel notch short of it', () => {
+    expect(gridShown(20, 20)).toBe(true);
+    expect(gridShown(20 / WHEEL_NOTCH, 20)).toBe(true);
+    expect(gridShown(20 / WHEEL_NOTCH / WHEEL_NOTCH, 20)).toBe(false);
+    expect(gridShown(8, 8)).toBe(true);
+    expect(gridShown(6.887, 8)).toBe(true);
+    expect(gridShown(5.9, 8)).toBe(false);
+  });
+
+  it('makes the checks 16 canvas px from 64, 8 from 32, 4 below', () => {
+    expect(checkSize(400, 400)).toBe(16);
+    expect(checkSize(64, 200)).toBe(16);
+    expect(checkSize(63, 63)).toBe(8);
+    expect(checkSize(32, 32)).toBe(8);
+    expect(checkSize(31, 100)).toBe(4);
   });
 });
 

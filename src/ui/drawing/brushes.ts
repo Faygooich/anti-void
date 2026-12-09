@@ -1,10 +1,14 @@
 /** The editor's tools, in the order the bar shows them. */
-export const TOOLS = ['pencil', 'pixel', 'marker', 'soft', 'eraser', 'line', 'shape', 'fill', 'picker', 'select'] as const;
+export const TOOLS = ['brush', 'pixel', 'eraser', 'line', 'shape', 'fill', 'picker', 'select', 'transform'] as const;
 export type ToolId = (typeof TOOLS)[number];
 
+/**
+ * How a stroke lays paint (DrawingDoc): a solid round line (`pencil`; «Кисть» with a hard preset),
+ * soft dabs (`soft`; a soft preset), whole pixels (`pixel`), or taking paint away (`eraser`).
+ */
+export type BrushId = 'pencil' | 'pixel' | 'soft' | 'eraser';
 /** Tools that leave paint along the pointer's way. */
-export type BrushId = 'pencil' | 'pixel' | 'marker' | 'soft' | 'eraser';
-export const BRUSH_TOOLS: readonly ToolId[] = ['pencil', 'pixel', 'marker', 'soft', 'eraser'];
+export const BRUSH_TOOLS: readonly ToolId[] = ['brush', 'pixel', 'eraser'];
 /** Tools dragged from one corner to the other. */
 export const DRAG_TOOLS: readonly ToolId[] = ['line', 'shape'];
 
@@ -15,12 +19,12 @@ export const SIZE_MIN = 1;
 export const SIZE_MAX = 40;
 export const OPACITY_MIN = 0.05;
 
-/** What a tool can be set to: some have no size (fill, picker, selection), the picker and the selection have no opacity. */
+/** What a tool can be set to: some have no size (fill, picker, selection, transform), the picker, the selection and the transform have no opacity. */
 export function toolHasSize(tool: ToolId): boolean {
-  return tool !== 'fill' && tool !== 'picker' && tool !== 'select';
+  return tool !== 'fill' && tool !== 'picker' && tool !== 'select' && tool !== 'transform';
 }
 export function toolHasOpacity(tool: ToolId): boolean {
-  return tool !== 'picker' && tool !== 'select';
+  return tool !== 'picker' && tool !== 'select' && tool !== 'transform';
 }
 /** Smoothing matters only to a line drawn by hand. */
 export function toolSmooths(tool: ToolId): boolean {
@@ -29,22 +33,21 @@ export function toolSmooths(tool: ToolId): boolean {
 
 /** Each tool's own size and opacity when first picked. */
 export const TOOL_DEFAULTS: Record<ToolId, { size: number; opacity: number }> = {
-  pencil: { size: 4, opacity: 1 },
+  brush: { size: 4, opacity: 1 },
   pixel: { size: 1, opacity: 1 },
-  marker: { size: 10, opacity: 0.5 },
-  soft: { size: 16, opacity: 0.6 },
   eraser: { size: 12, opacity: 1 },
   line: { size: 3, opacity: 1 },
   shape: { size: 3, opacity: 1 },
   fill: { size: 1, opacity: 1 },
   picker: { size: 1, opacity: 1 },
   select: { size: 1, opacity: 1 },
+  transform: { size: 1, opacity: 1 },
 };
 
 /**
- * How wide a brush draws at a pen pressure (0…1; a mouse or a finger always presses 1). Each
- * brush answers the pen its own way: the pencil, the soft brush and the eraser get thinner under a
- * light touch; the marker and the pixel pencil stay even.
+ * How wide a stroke without settings draws at a pen pressure (0…1; a mouse or a finger always
+ * presses 1): the pencil, the soft brush and the eraser get thinner under a light touch; the pixel
+ * pencil stays even. (The brushes with settings go by dynamics.ts.)
  */
 export function brushWidth(brush: BrushId, size: number, pressure: number): number {
   const p = Math.min(1, Math.max(0, pressure));
@@ -54,7 +57,6 @@ export function brushWidth(brush: BrushId, size: number, pressure: number): numb
       return Math.max(0.5, size * (0.25 + 0.75 * p));
     case 'soft':
       return Math.max(1, size * (0.4 + 0.6 * p));
-    case 'marker':
     case 'pixel':
       return size;
   }

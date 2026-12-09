@@ -2,6 +2,7 @@ import { MAX_SHEET_FRAMES } from '../../config/character';
 import { Store } from '../../utils/emitter';
 import { brushFlow, brushWidth, type BrushId, type ShapeFill, type ShapeKind, type ToolId } from './brushes';
 import { hexToRgb, rgbToHex } from './color';
+import { fakePressure, flowShare, kindOf, speedShare, TAPER_MAX, taperShare, widthShare, type BrushDynamics } from './dynamics';
 import { floodMask, grow } from './fill';
 import { snapLine, squareUp } from './keys';
 import { composeFrame, Scratch } from './compositor';
@@ -20,6 +21,8 @@ interface TransformSession {
   layer: string;
   cels: Map<string, { before: HTMLCanvasElement | null; rest: HTMLCanvasElement | null; source: HTMLCanvasElement }>;
   place: Placement;
+  /** Where it lay when it came loose: unmoved, leaving the transform tool lands nothing. */
+  start: Placement;
   smooth: boolean;
   /** The layer made for a picture brought in (taken away again on «Отмена»), and the layer active before. */
   made: { id: string; activeBefore: string } | null;
@@ -65,7 +68,8 @@ export { MAX_SHEET_FRAMES as FRAME_MAX } from '../../config/character';
 
 /** Everything a stroke needs to know about the tool it is drawn with. */
 export interface StrokeStyle {
-  tool: ToolId;
+  /** The tool, «Кисть» told as the way its preset lays paint: `pencil` (hard) or `soft`. */
+  tool: Exclude<ToolId, 'brush'> | 'pencil' | 'soft';
   color: string;
   size: number;
   opacity: number;
@@ -76,6 +80,18 @@ export interface StrokeStyle {
   shapeFill: ShapeFill;
   /** The eraser takes whole pixels away (as the pixel pencil lays them), not soft round dabs. */
   pixelEraser?: boolean;
+  /** The brush's ⚙ card (tapers, pressure, speed); none for the pixel pencil and the shapes. */
+  dynamics?: BrushDynamics;
+  /** A mouse or a finger with a brush that wants it: the pressure is made up from the speed. */
+  fakePressure?: boolean;
+  /** Canvas px per screen px (the hand's speed is felt on the screen, whatever the zoom). */
+  perScreenPx?: number;
+}
+
+/** A painted point of a stroke: how far along it lies (canvas px) and how fast the hand went there (0…1). */
+interface Sample extends StrokePoint {
+  d: number;
+  v: number;
 }
 
 /** A rectangle of canvas pixels. */
@@ -92,8 +108,27 @@ const smallDevice = (): boolean =>
   (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
 
 type Current =
-  | { kind: 'brush'; style: StrokeStyle; brush: BrushId; stabilizer: Stabilizer; path: StrokePath }
+  | {
+      kind: 'brush';
+      style: StrokeStyle;
+      brush: BrushId;
+      stabilizer: Stabilizer;
+      path: StrokePath;
+      /** Every point painted so far (to draw the stroke again with its end tapered). */
+      samples: Sample[];
+      /** The hand's speed: smoothed screen px per ms, and where and when it was last seen. */
+      speed: { ema: number; x: number; y: number; at: number } | null;
+      /**
+       * A brush with an end taper while it is drawn: how many samples lie for good on the stroke's layer
+       * (far enough back that the end no longer thins them), the rest drawn again each time on `tail`,
+       * thinning to where the pen is now as if it lifted there.
+       */
+      settled: number;
+    }
   | { kind: 'drag'; style: StrokeStyle; from: StrokePoint; to: StrokePoint; constrain: boolean };
+
+/** A brush whose end thins (see BrushDynamics.viscosity): its last stretch is drawn again as the pen goes on. */
+const liveEnd = (d: BrushDynamics): boolean => d.taperEnd > 0 && d.viscosity > 0;
 
 function canvas(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -146,12 +181,16 @@ export class DrawingDoc {
   private lastSample: StrokePoint | null = null;
   /** How far along the path the soft brush's next dab is due, canvas px. */
   private dabDue = 0;
+  /** The thinning end of a stroke under way (see `Current.settled`), and the stroke and it together. */
+  private tail: HTMLCanvasElement;
+  private joined: HTMLCanvasElement;
+  private tailBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Where the last hand-drawn stroke ended: Shift+click draws a straight one on from there. */
   private lastEnd: StrokePoint | null = null;
 
   /**
    * `width` × `height` are the canvas's real pixels; `unit` is how many of them make one pixel
-   * of the size the editor talks in (brush sizes, the pixel pencil's grid) — the drawing is kept
+   * of the size the editor talks in (brush sizes; the pixel pencil goes by real pixels) — the drawing is kept
    * at twice its shown size so it stays sharp when shown larger or on a dense screen.
    */
   /** The size the drawing started at, and its unit (see resize). */
@@ -183,6 +222,8 @@ export class DrawingDoc {
     });
     this.scratch = new Scratch(width, height);
     this.stroke = canvas(width, height);
+    this.tail = canvas(width, height);
+    this.joined = canvas(width, height);
     this.work = canvas(width, height);
     this.masked = canvas(width, height);
     this.start = { w: width, h: height, unit };
@@ -237,7 +278,7 @@ export class DrawingDoc {
     this.width = size.w;
     this.height = size.h;
     this.unit = size.unit;
-    for (const c of [this.stroke, this.work, this.masked]) {
+    for (const c of [this.stroke, this.tail, this.joined, this.work, this.masked]) {
       c.width = size.w;
       c.height = size.h;
     }
@@ -558,6 +599,73 @@ export class DrawingDoc {
     });
   }
 
+  /**
+   * Several layers laid together as they show (each with its opacity, blend and clipping) into the
+   * lowest of them, which keeps its name, place and own settings; the others go (hidden ones with
+   * nothing to show). One step.
+   */
+  mergeLayers(ids: readonly string[]): void {
+    const picked = this.model.layers.map((l, i) => ({ l, i })).filter(({ l }) => ids.includes(l.id));
+    if (this.current || picked.length < 2) return;
+    if (this.tf) this.settleTransform();
+    const lower = picked[0]!.l;
+    const uppers = picked.slice(1);
+    const kept = new Map<string, HTMLCanvasElement | null>();
+    for (const f of this.model.frames) kept.set(f, this.model.cel(lower.id, f));
+    const merged = new Map<string, HTMLCanvasElement | null>();
+    for (const f of this.model.frames) {
+      const shows = uppers.filter(({ l }) => l.visible && this.model.cel(l.id, f));
+      if (!shows.length) {
+        merged.set(f, this.model.cel(lower.id, f));
+        continue;
+      }
+      const out = canvas(this.width, this.height);
+      const g = context(out);
+      const low = this.model.cel(lower.id, f);
+      if (low) g.drawImage(low, 0, 0);
+      for (const { l, i } of shows) {
+        let src = this.model.cel(l.id, f)!;
+        if (l.clip) {
+          // A clipped layer shows only over its base (the nearest unclipped layer below).
+          let b = i;
+          while (b > 0 && this.model.layers[b]!.clip) b--;
+          if (b !== i) {
+            const baseCel = this.model.cel(this.model.layers[b]!.id, f);
+            const cut = canvas(this.width, this.height);
+            const cg = context(cut);
+            cg.drawImage(src, 0, 0);
+            cg.globalCompositeOperation = 'destination-in';
+            if (baseCel) cg.drawImage(baseCel, 0, 0);
+            else cg.clearRect(0, 0, this.width, this.height);
+            src = cut;
+          }
+        }
+        g.globalAlpha = l.opacity;
+        g.globalCompositeOperation = BLEND_OP[l.blend];
+        g.drawImage(src, 0, 0);
+      }
+      merged.set(f, out);
+    }
+    // Taken away top first, so each one's index holds when they come back bottom first.
+    const removed: NonNullable<ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']>>[] = [];
+    this.commitLayers({
+      bytes: this.width * this.height * 4 * this.model.frames.length * picked.length,
+      redo: () => {
+        for (const [f, c] of merged) this.model.setCel(lower.id, f, c);
+        removed.length = 0;
+        for (const { l } of [...uppers].reverse()) {
+          const r = this.model.removeLayer(l.id);
+          if (r) removed.push(r);
+        }
+        this.model.active = { ...this.model.active, layer: lower.id };
+      },
+      undo: () => {
+        for (const r of [...removed].reverse()) this.model.restoreLayer(r);
+        for (const [f, c] of kept) this.model.setCel(lower.id, f, c);
+      },
+    });
+  }
+
   /** The active frame's picture of a layer (to draw its thumbnail from), or null when clear. */
   layerPicture(id: string): HTMLCanvasElement | null {
     return this.model.cel(id, this.model.active.frame);
@@ -655,8 +763,8 @@ export class DrawingDoc {
     const brush = style.tool as BrushId;
     // The pixel pencil (and the pixel eraser) land on whole pixels, so they go as the pointer goes.
     const smoothing = brush === 'pixel' || (brush === 'eraser' && style.pixelEraser) ? 'off' : style.smoothing;
-    this.current = { kind: 'brush', style, brush, stabilizer: new Stabilizer(smoothing, style.rope), path: new StrokePath(smoothing !== 'off') };
-    this.paint(this.current.path.add(this.current.stabilizer.start(pt)));
+    this.current = { kind: 'brush', style, brush, stabilizer: new Stabilizer(smoothing, style.rope), path: new StrokePath(smoothing !== 'off'), samples: [], speed: null, settled: 0 };
+    this.paint(this.current.path.add(this.current.stabilizer.start(this.felt(pt))));
   }
 
   /** The pointer moved; `constrain` (Shift) turns a line to 45° steps and a shape square or round. */
@@ -670,7 +778,7 @@ export class DrawingDoc {
       return;
     }
     for (const pt of pts) {
-      const at = cur.stabilizer.add(pt);
+      const at = cur.stabilizer.add(this.felt(pt));
       if (at) this.paint(cur.path.add(at));
     }
   }
@@ -684,15 +792,17 @@ export class DrawingDoc {
       if (constrain !== undefined) cur.constrain = constrain;
       this.drawShape();
     } else {
-      const last = pt && cur.stabilizer.finish(pt);
+      const last = pt && cur.stabilizer.finish(this.felt(pt));
       if (last) this.paint(cur.path.add(last));
       this.paint(cur.path.end());
       this.lastEnd = this.lastSample;
+      this.taperEnd(cur);
     }
     this.current = null;
     this.commitPaint(this.dirty, () => this.applyStroke(context(this.art), cur.style.tool === 'eraser', cur.style.opacity));
     this.lastSample = null;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
+    this.clearTail();
   }
 
   /** Shift+click: a straight stroke from where the last one ended to here, with the same brush. False when there is no last stroke. */
@@ -709,9 +819,34 @@ export class DrawingDoc {
   cancel(): void {
     if (!this.current) return;
     this.current = null;
+    this.clearTail();
     this.lastSample = null;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.render();
+  }
+
+  /**
+   * A point of the pointer as the brush feels it: the hand's speed is followed (for the speed
+   * thinning), and a mouse or a finger given the fake pressure gets a pressure from it.
+   */
+  private felt(pt: StrokePoint): StrokePoint {
+    const cur = this.current;
+    if (!cur || cur.kind !== 'brush' || !cur.style.dynamics) return pt;
+    const now = performance.now();
+    const sp = cur.speed;
+    if (!sp) cur.speed = { ema: 0, x: pt.x, y: pt.y, at: now };
+    else {
+      const dt = now - sp.at;
+      const dist = Math.hypot(pt.x - sp.x, pt.y - sp.y) / (cur.style.perScreenPx || this.unit);
+      // Points of one pointer event come together: the speed is taken once some time has passed.
+      if (dt >= 4) {
+        sp.ema = sp.ema * 0.7 + (dist / dt) * 0.3;
+        sp.x = pt.x;
+        sp.y = pt.y;
+        sp.at = now;
+      }
+    }
+    return cur.style.fakePressure ? { ...pt, p: fakePressure(speedShare(cur.speed!.ema)) } : pt;
   }
 
   /** Samples of the current stroke onto its layer, drawn on from the previous one. */
@@ -720,41 +855,151 @@ export class DrawingDoc {
     if (!cur || cur.kind !== 'brush' || !samples.length) return;
     const g = context(this.stroke);
     const { brush, style } = cur;
-    g.fillStyle = g.strokeStyle = brush === 'eraser' ? '#000' : style.color;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
+    this.prepareStroke(g, cur.style, brush);
     let from = this.lastSample;
     const k = this.unit;
-    for (const s of samples) {
-      const w = brushWidth(brush, style.size, s.p) * k;
-      this.touch(s.x, s.y, brush === 'pixel' || brush === 'eraser' ? w / 2 + k * 2 : w / 2 + 1);
-      if (brush === 'pixel' || (brush === 'eraser' && style.pixelEraser)) {
-        // Whole pixels of the shown size: squares on a grid of `unit`.
-        const n = Math.max(1, Math.round(w / k));
-        g.fillRect(Math.floor(s.x / k - (n - 1) / 2) * k, Math.floor(s.y / k - (n - 1) / 2) * k, n * k, n * k);
-      } else if (brush === 'soft') {
-        this.dab(g, from, s, w, style.color);
-      } else if (!from) {
-        g.beginPath();
-        g.arc(s.x, s.y, w / 2, 0, Math.PI * 2);
-        g.fill();
-      } else {
-        g.lineWidth = w;
-        g.beginPath();
-        g.moveTo(from.x, from.y);
-        g.lineTo(s.x, s.y);
-        g.stroke();
+    const v = cur.speed ? speedShare(cur.speed.ema) : 0;
+    for (const pt of samples) {
+      const prev = cur.samples[cur.samples.length - 1];
+      const s: Sample = { ...pt, d: prev ? prev.d + Math.hypot(pt.x - prev.x, pt.y - prev.y) : 0, v };
+      cur.samples.push(s);
+      const whole = brush === 'pixel' || (brush === 'eraser' && style.pixelEraser);
+      if (whole || !style.dynamics) {
+        // The pixel pencil (and the pixel eraser) count in the canvas's own pixels, the ones its size is
+        // given in: a canvas kept at twice its shown size (`unit` 2) got 2×2 blocks, not true pixels.
+        const w = brushWidth(brush, style.size, s.p) * (whole ? 1 : k);
+        this.touch(s.x, s.y, brush === 'pixel' || brush === 'eraser' ? w / 2 + k * 2 : w / 2 + 1);
+        if (whole) {
+          const n = Math.max(1, Math.round(w));
+          g.fillRect(Math.floor(s.x - (n - 1) / 2), Math.floor(s.y - (n - 1) / 2), n, n);
+        } else this.lay(g, brush, style, from, s, w, brushFlow(brush, s.p));
+      } else if (!liveEnd(style.dynamics)) {
+        // Without an end taper the line is drawn as it comes: only its start tapers.
+        const w = this.widthAt(style, s, Infinity);
+        this.touch(s.x, s.y, w / 2 + k * 2);
+        this.lay(g, brush, style, from, s, w, flowShare(style.dynamics, s.p));
       }
       from = s;
     }
     this.lastSample = from;
+    if (style.dynamics && liveEnd(style.dynamics) && brush !== 'pixel' && !(brush === 'eraser' && style.pixelEraser)) this.layTail(cur);
+    this.schedule();
+  }
+
+  /**
+   * A brush with an end taper while it is drawn: the end shows thinning to where the pen is now, as
+   * when it lifts. What lies further back than the taper (and past where the start's taper could still
+   * shrink) goes onto the stroke's layer for good; the rest is drawn again on `tail` each time.
+   */
+  private layTail(cur: Extract<Current, { kind: 'brush' }>): void {
+    const { style, brush, samples } = cur;
+    const d = style.dynamics!;
+    const full = style.size * this.unit;
+    const length = samples[samples.length - 1]!.d;
+    const endLen = d.viscosity * TAPER_MAX * full;
+    const pad = this.unit * 2;
+    const g = context(this.stroke);
+    this.prepareStroke(g, style, brush);
+    while (cur.settled < samples.length && samples[cur.settled]!.d <= length - endLen) {
+      const s = samples[cur.settled]!;
+      const w = this.widthAt(style, s, Infinity);
+      this.touch(s.x, s.y, w / 2 + pad);
+      this.lay(g, brush, style, samples[cur.settled - 1] ?? null, s, w, flowShare(d, s.p));
+      cur.settled++;
+    }
+    const t = context(this.tail);
+    const box = this.tailBox;
+    if (box) {
+      // Where the end was last time is drawn again too (thinner now, or settled).
+      t.clearRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+      this.touch((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2, Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2);
+    }
+    this.prepareStroke(t, style, brush);
+    const due = this.dabDue;
+    let nb: typeof box = null;
+    for (let i = cur.settled; i < samples.length; i++) {
+      const s = samples[i]!;
+      const w = this.widthAt(style, s, length);
+      this.touch(s.x, s.y, w / 2 + pad);
+      const r = w / 2 + pad + 2;
+      nb = nb ? { x0: Math.min(nb.x0, s.x - r), y0: Math.min(nb.y0, s.y - r), x1: Math.max(nb.x1, s.x + r), y1: Math.max(nb.y1, s.y + r) } : { x0: s.x - r, y0: s.y - r, x1: s.x + r, y1: s.y + r };
+      this.lay(t, brush, style, samples[i - 1] ?? null, s, w, flowShare(d, s.p));
+    }
+    this.dabDue = due;
+    this.tailBox = nb && { x0: Math.floor(nb.x0), y0: Math.floor(nb.y0), x1: Math.ceil(nb.x1), y1: Math.ceil(nb.y1) };
+  }
+
+  /** The tail (see `layTail`) gone: the stroke is done or dropped. */
+  private clearTail(): void {
+    if (!this.tailBox) return;
+    context(this.tail).clearRect(0, 0, this.width, this.height);
+    this.tailBox = null;
+  }
+
+  /** How wide a brush with a ⚙ card draws at a sample of a stroke `length` long (Infinity: still being drawn), canvas px. */
+  private widthAt(style: StrokeStyle, s: Sample, length: number): number {
+    const d = style.dynamics!;
+    const full = style.size * this.unit;
+    const taper = taperShare(s.d, length, d.taperStart * TAPER_MAX * full, d.viscosity * TAPER_MAX * full, d.taperEnd);
+    return Math.max(0.5, full * widthShare(d, s.p, s.v) * taper);
+  }
+
+  private prepareStroke(g: CanvasRenderingContext2D, style: StrokeStyle, brush: BrushId): void {
+    g.fillStyle = g.strokeStyle = brush === 'eraser' ? '#000' : style.color;
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+  }
+
+  /** One piece of a stroke from `from` (null: its first point, a dot) to `s`, `w` wide. */
+  private lay(g: CanvasRenderingContext2D, brush: BrushId, style: StrokeStyle, from: StrokePoint | null, s: StrokePoint, w: number, flow: number): void {
+    // The eraser takes soft dabs too when its settings say so (its paint is taken off where it lies).
+    if (brush === 'soft' || (brush === 'eraser' && style.dynamics && kindOf(style.dynamics) === 'soft')) this.dab(g, from, s, w, brush === 'eraser' ? '#000' : style.color, flow, style.dynamics);
+    else if (!from) {
+      g.beginPath();
+      g.arc(s.x, s.y, w / 2, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(from.x, from.y);
+      g.lineTo(s.x, s.y);
+      g.stroke();
+    }
+  }
+
+  /**
+   * The pointer lifted: a brush with an end taper draws the whole stroke again in one go, as it
+   * showed (it lies on its own layer until it joins the paint, so nothing under it is lost). A tap
+   * stays a whole dot.
+   */
+  private taperEnd(cur: Extract<Current, { kind: 'brush' }>): void {
+    const d = cur.style.dynamics;
+    const samples = cur.samples;
+    if (!d || cur.brush === 'pixel' || (cur.brush === 'eraser' && cur.style.pixelEraser)) return;
+    const length = samples[samples.length - 1]?.d ?? 0;
+    const tap = length < this.unit * 2;
+    if (!tap && !liveEnd(d)) return;
+    this.clearTail();
+    const g = context(this.stroke);
+    g.clearRect(0, 0, this.width, this.height);
+    this.prepareStroke(g, cur.style, cur.brush);
+    this.dabDue = 0;
+    let from: Sample | null = null;
+    for (const s of tap ? samples.slice(0, 1) : samples) {
+      // A tap has no length to taper over: a dot of the full width.
+      const w = tap ? Math.max(0.5, cur.style.size * this.unit * widthShare(d, s.p, 0)) : this.widthAt(cur.style, s, length);
+      this.touch(s.x, s.y, w / 2 + this.unit * 2);
+      this.lay(g, cur.brush, cur.style, from, s, w, flowShare(d, s.p));
+      from = s;
+    }
     this.schedule();
   }
 
   /** The soft brush: round dabs fading to nothing at the edge, a few per its width along the way. */
-  private dab(g: CanvasRenderingContext2D, from: StrokePoint | null, to: StrokePoint, w: number, color: string): void {
+  private dab(g: CanvasRenderingContext2D, from: StrokePoint | null, to: StrokePoint, w: number, color: string, flow = brushFlow('soft', to.p), d?: BrushDynamics): void {
     const [r, gr, b] = hexToRgb(color);
-    const spacing = Math.max(0.5, w * 0.15);
+    const spacing = Math.max(0.5, w * (d?.spacing ?? 0.15));
+    const hard = d?.hardness ?? 0;
     const len = from ? Math.hypot(to.x - from.x, to.y - from.y) : 0;
     let t = from ? this.dabDue : 0;
     if (from && t > len) {
@@ -765,12 +1010,12 @@ export class DrawingDoc {
       const k = len ? t / len : 1;
       const x = from ? from.x + (to.x - from.x) * k : to.x;
       const y = from ? from.y + (to.y - from.y) * k : to.y;
-      const p = from ? from.p + (to.p - from.p) * k : to.p;
       const radius = w / 2;
-      const a = 0.3 * brushFlow('soft', p);
+      const a = 0.3 * flow;
       const grad = g.createRadialGradient(x, y, 0, x, y, radius);
       grad.addColorStop(0, `rgba(${r},${gr},${b},${a})`);
-      grad.addColorStop(0.5, `rgba(${r},${gr},${b},${a * 0.6})`);
+      // A harder edge keeps the paint strong further out.
+      grad.addColorStop(0.5 + 0.45 * hard, `rgba(${r},${gr},${b},${a * (0.6 + 0.4 * hard)})`);
       grad.addColorStop(1, `rgba(${r},${gr},${b},0)`);
       g.fillStyle = grad;
       g.beginPath();
@@ -826,11 +1071,22 @@ export class DrawingDoc {
 
   /** The stroke under way, cut to the selection when there is one (brushes, shapes and the bucket paint only inside it). */
   private strokeShown(): HTMLCanvasElement {
-    if (!this.selCanvas) return this.stroke;
+    let stroke = this.stroke;
+    if (this.tailBox) {
+      const j = context(this.joined);
+      j.save();
+      j.globalCompositeOperation = 'copy';
+      j.drawImage(this.stroke, 0, 0);
+      j.globalCompositeOperation = 'source-over';
+      j.drawImage(this.tail, 0, 0);
+      j.restore();
+      stroke = this.joined;
+    }
+    if (!this.selCanvas) return stroke;
     const g = context(this.masked);
     g.save();
     g.globalCompositeOperation = 'copy';
-    g.drawImage(this.stroke, 0, 0);
+    g.drawImage(stroke, 0, 0);
     g.globalCompositeOperation = 'destination-in';
     g.drawImage(this.selCanvas, 0, 0);
     g.restore();
@@ -846,45 +1102,24 @@ export class DrawingDoc {
 
   /**
    * The bucket: fills the area around the point that looks like it (drawing and picture both
-   * count). Smooth, it tucks a pixel under soft line edges; `pixels`, it goes by the pixel
-   * pencil's grid and fills whole pixels of it, crisp.
+   * count). Smooth, it tucks a pixel under soft line edges; `pixels`, it fills whole pixels of the
+   * canvas, crisp (the pixel pencil's, which are the canvas's own: see paint).
    */
   fillAt(pt: StrokePoint, color: string, opacity: number, pixels = false): boolean {
     if (this.current) return false;
-    const seen = this.visiblePixels().data;
-    const k = pixels ? this.unit : 1;
-    const gw = Math.floor(this.width / k);
-    const gh = Math.floor(this.height / k);
-    // On the grid, each cell is looked at by its middle pixel.
-    let grid = seen;
-    if (k > 1) {
-      grid = new Uint8ClampedArray(gw * gh * 4);
-      const o = Math.floor(k / 2);
-      for (let gy = 0; gy < gh; gy++) {
-        for (let gx = 0; gx < gw; gx++) {
-          const src = ((gy * k + o) * this.width + gx * k + o) * 4;
-          grid.set(seen.subarray(src, src + 4), (gy * gw + gx) * 4);
-        }
-      }
-    }
-    const mask = floodMask(grid, gw, gh, pt.x / k, pt.y / k);
+    const w = this.width;
+    const h = this.height;
+    const mask = floodMask(this.visiblePixels().data, w, h, pt.x, pt.y);
     if (!mask.some((v) => v)) return false;
-    const paint = pixels ? mask : grow(mask, gw, gh);
+    const paint = pixels ? mask : grow(mask, w, h);
     const [r, g, b] = hexToRgb(color);
-    const img = new ImageData(this.width, this.height);
-    for (let cy = 0; cy < gh; cy++) {
-      for (let cx = 0; cx < gw; cx++) {
-        if (!paint[cy * gw + cx]) continue;
-        for (let y = cy * k; y < cy * k + k; y++) {
-          for (let x = cx * k; x < cx * k + k; x++) {
-            const i = (y * this.width + x) * 4;
-            img.data[i] = r;
-            img.data[i + 1] = g;
-            img.data[i + 2] = b;
-            img.data[i + 3] = 255;
-          }
-        }
-      }
+    const img = new ImageData(w, h);
+    for (let i = 0; i < w * h; i++) {
+      if (!paint[i]) continue;
+      img.data[i * 4] = r;
+      img.data[i * 4 + 1] = g;
+      img.data[i * 4 + 2] = b;
+      img.data[i * 4 + 3] = 255;
     }
     context(this.stroke).putImageData(img, 0, 0);
     this.commitPaint({ x: 0, y: 0, w: this.width, h: this.height }, () => this.applyStroke(context(this.art), false, opacity));
@@ -913,10 +1148,11 @@ export class DrawingDoc {
   }
 
   undo(): boolean {
-    // Ctrl+Z over a transform under way just calls it off.
+    // Ctrl+Z over a transform under way just calls it off; an unmoved one (the transform tool's frame) steps back as usual.
     if (this.tf) {
+      const changed = this.transformChanged;
       this.cancelTransform();
-      return true;
+      if (changed) return true;
     }
     if (this.current || !this.history.undo()) return false;
     this.changed();
@@ -924,6 +1160,7 @@ export class DrawingDoc {
   }
 
   redo(): boolean {
+    this.dropIdleTransform();
     if (this.current || this.tf || !this.history.redo()) return false;
     this.changed();
     return true;
@@ -931,6 +1168,7 @@ export class DrawingDoc {
 
   /** Wipes the active layer (only what is selected, when something is) — a step that Ctrl+Z brings back. */
   clear(): void {
+    this.dropIdleTransform();
     if (this.current || this.tf || this.layerBlank()) return;
     const sel = this.selCanvas;
     if (sel) {
@@ -1068,6 +1306,7 @@ export class DrawingDoc {
       selBefore: this.sel,
       cels: new Map([[frame, { before: cel, rest, source }]]),
       place: { cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h, angle: 0, flipX: false, flipY: false },
+      start: { cx: box.x + box.w / 2, cy: box.y + box.h / 2, w: box.w, h: box.h, angle: 0, flipX: false, flipY: false },
       smooth: true,
       made: null,
       framesBefore: [...this.model.frames],
@@ -1113,11 +1352,13 @@ export class DrawingDoc {
       cels.set(f, { before, rest: before, source });
     });
     this.model.active = { ...this.model.active, layer };
+    // A piece copied here goes back where it was cut from; anything else in the middle.
+    const place = at ? { cx: at.x + first.width / 2, cy: at.y + first.height / 2, w: first.width, h: first.height, angle: 0, flipX: false, flipY: false } : placeIn(first.width, first.height, this.width, this.height, 'natural');
     this.tf = {
       layer,
       cels,
-      // A piece copied here goes back where it was cut from; anything else in the middle.
-      place: at ? { cx: at.x + first.width / 2, cy: at.y + first.height / 2, w: first.width, h: first.height, angle: 0, flipX: false, flipY: false } : placeIn(first.width, first.height, this.width, this.height, 'natural'),
+      place,
+      start: { ...place },
       smooth: true,
       made,
       framesBefore,
@@ -1218,6 +1459,28 @@ export class DrawingDoc {
         if (!this.model.frames.includes(this.model.active.frame)) this.model.active = { ...this.model.active, frame: tf.framesBefore[0]! };
       },
     });
+  }
+
+  /** Whether the transform under way would change anything: a picture brought in always does, a piece only once moved, turned, stretched or flipped. */
+  get transformChanged(): boolean {
+    const tf = this.tf;
+    if (!tf) return false;
+    if (tf.made || tf.cels.size > 1 || tf.framesBefore.length !== this.model.frames.length) return true;
+    const a = tf.place;
+    const b = tf.start;
+    return a.cx !== b.cx || a.cy !== b.cy || a.w !== b.w || a.h !== b.h || a.angle !== b.angle || a.flipX !== b.flipX || a.flipY !== b.flipY;
+  }
+
+  /** The transform tool's frame, unmoved, gives way to redo and clear (it comes back after them). */
+  private dropIdleTransform(): void {
+    if (this.tf && !this.transformChanged) this.cancelTransform();
+  }
+
+  /** Leaving the transform tool (another tool, a layer, a frame…): what was moved lands, an unmoved frame just goes. */
+  settleTransform(): void {
+    if (!this.tf) return;
+    if (this.transformChanged) this.applyTransform();
+    else this.cancelTransform();
   }
 
   /** «Отмена»: everything as before the transform; a picture brought in goes, with its new layer and frames. */
@@ -1439,8 +1702,12 @@ export class DrawingDoc {
     composeFrame(g, this.model, frame, this.scratch, { layer: this.model.active.layer, canvas: this.work });
   }
 
+  /** Called after every render of the view (the editor's close-zoom picture follows it). */
+  onRender: (() => void) | null = null;
+
   render(): void {
     if (this.view) this.compose(this.view.getContext('2d')!, true);
+    this.onRender?.();
   }
 
   /** The drawing as a PNG the size of the canvas, clear where nothing is; null when empty. */

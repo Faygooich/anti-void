@@ -77,10 +77,15 @@ function LayerName(props: { layer: LayerInfo; active: boolean; onPick(): void; o
   );
 }
 
+/** How long a finger holds a layer to start ticking layers (to merge them). */
+const HOLD_MS = 500;
+
 /**
  * The drawing's layers, top one first, as in a drawing app: an eye to show or hide one, its
  * picture, its name, the grip to drag it up or down. Under the list's head the active layer's
- * blend mode, opacity and clipping; the buttons add, copy, merge down and remove.
+ * blend mode, opacity and clipping; the buttons add, copy, merge (down, or the layers picked) and
+ * remove. Several layers are picked with Ctrl+click (one more) and Shift+click (a run) on a PC, or
+ * by ticks on a phone (a finger held on a layer starts them).
  */
 export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onClear?(): void }) {
   const { t } = useI18n();
@@ -95,6 +100,50 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
   });
   const active = layers.find((l) => l.id === state.activeLayer) ?? layers[0]!;
   const activeIndex = layers.indexOf(active);
+  /** The layers picked besides the active one (to merge), and whether a phone's ticks are on. */
+  const [extra, setExtra] = useState<string[]>([]);
+  const [ticking, setTicking] = useState(false);
+  const picked = [active.id, ...extra.filter((id) => id !== active.id && layers.some((l) => l.id === id))];
+  const many = picked.length > 1;
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const stopHold = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
+    hold.current = null;
+  };
+  const toggle = (id: string) => {
+    if (id === active.id) {
+      // The active one unticked: another picked one takes its place.
+      const rest = picked.filter((x) => x !== id);
+      if (rest.length) {
+        doc.selectLayer(rest[0]!);
+        setExtra(rest.slice(1));
+      }
+      return;
+    }
+    setExtra(extra.includes(id) ? extra.filter((x) => x !== id) : [...extra, id]);
+  };
+  const pick = (e: React.MouseEvent, id: string) => {
+    if (held.current) {
+      held.current = false;
+      return;
+    }
+    if (ticking) toggle(id);
+    else if (e.ctrlKey || e.metaKey) toggle(id);
+    else if (e.shiftKey) {
+      const a = layers.findIndex((l) => l.id === active.id);
+      const b = layers.findIndex((l) => l.id === id);
+      setExtra(layers.slice(Math.min(a, b), Math.max(a, b) + 1).map((l) => l.id).filter((x) => x !== active.id));
+    } else {
+      setExtra([]);
+      doc.selectLayer(id);
+    }
+  };
+  const mergePicked = () => {
+    doc.mergeLayers(picked);
+    setExtra([]);
+    setTicking(false);
+  };
   const blendOptions = BLEND_MODES.map((m) => ({ value: m, label: t(`drawBlend_${m}`) }));
 
   return (
@@ -119,16 +168,40 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
               data-sort-row=""
               data-sort-dragging={row['data-sort-dragging']}
               data-sort-settling={row['data-sort-settling']}
-              onPointerDown={row.onPointerDown}
+              onPointerDown={(e) => {
+                row.onPointerDown?.(e);
+                // A finger held on a layer starts the ticks, with that layer ticked.
+                if (!ticking && e.pointerType === 'touch') {
+                  stopHold();
+                  hold.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    timer: window.setTimeout(() => {
+                      hold.current = null;
+                      held.current = true;
+                      setTicking(true);
+                      if (l.id !== active.id) setExtra([...extra, l.id]);
+                    }, HOLD_MS),
+                  };
+                }
+              }}
+              onPointerMove={(e) => {
+                const h = hold.current;
+                if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 8) stopHold();
+              }}
+              onPointerUp={stopHold}
+              onPointerCancel={stopHold}
               onClickCapture={row.onClickCapture}
               className="draw-layer"
               role="option"
-              aria-selected={on}
+              aria-selected={on || picked.includes(l.id)}
               data-active={on || undefined}
+              data-picked={(many && picked.includes(l.id)) || undefined}
               data-hidden={!l.visible || undefined}
               data-clip={l.clip || undefined}
-              onClick={() => doc.selectLayer(l.id)}
+              onClick={(e) => pick(e, l.id)}
             >
+              {ticking && <span className="draw-layer-tick" data-on={picked.includes(l.id) || undefined} aria-hidden />}
               <button
                 type="button"
                 className="object-list-toggle"
@@ -146,7 +219,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
               {l.clip && <span className="draw-layer-clip" title={t('drawLayerClip')} aria-label={t('drawLayerClip')} />}
               <LayerThumb doc={doc} id={l.id} rev={state.rev} />
               <span className="draw-layer-text">
-                <LayerName layer={l} active={on} onPick={() => doc.selectLayer(l.id)} onRename={(name) => doc.setLayerProps(l.id, { name })} />
+                <LayerName layer={l} active={on && !ticking && !many} onPick={() => undefined} onRename={(name) => doc.setLayerProps(l.id, { name })} />
                 {(l.blend !== 'normal' || l.opacity < 1) && (
                   <span className="tiny muted draw-layer-meta">
                     {l.blend !== 'normal' ? t(`drawBlend_${l.blend}`) : ''}
@@ -171,12 +244,29 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
         <Button variant="ghost" className="btn-icon" disabled={n >= LAYER_MAX} onClick={() => doc.duplicateLayer(active.id)} title={t('drawLayerCopy')} aria-label={t('drawLayerCopy')}>
           <Icon name="copy" />
         </Button>
-        <Button variant="ghost" className="btn-icon" disabled={activeIndex === 0} onClick={() => doc.mergeDown(active.id)} title={t('drawLayerMerge')} aria-label={t('drawLayerMerge')}>
-          <Icon name="down" />
-        </Button>
-        <Button variant="ghost" className="btn-icon" disabled={state.layerEmpty} onClick={() => doc.beginTransform()} title={`${t('drawTfTitle')} (T)`} aria-label={t('drawTfTitle')}>
-          <Icon name="transform" />
-        </Button>
+        {many ? (
+          <Button variant="ghost" className="btn-icon draw-layers-merge-many" onClick={mergePicked} title={t('drawLayerMergePicked', { n: picked.length })} aria-label={t('drawLayerMergePicked', { n: picked.length })}>
+            <Icon name="down" />
+            <span className="tiny">{picked.length}</span>
+          </Button>
+        ) : (
+          <Button variant="ghost" className="btn-icon" disabled={activeIndex === 0} onClick={() => doc.mergeDown(active.id)} title={t('drawLayerMerge')} aria-label={t('drawLayerMerge')}>
+            <Icon name="down" />
+          </Button>
+        )}
+        {ticking && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="draw-layers-ticks-done"
+            onClick={() => {
+              setTicking(false);
+              setExtra([]);
+            }}
+          >
+            {t('drawLayerTicksDone')}
+          </Button>
+        )}
         <span className="tiny muted draw-layers-count">
           {n}/{LAYER_MAX}
         </span>

@@ -51,7 +51,7 @@ function setMasks(el: HTMLElement, masks: Record<string, string>, bw: number, si
 
 const url = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-type Size = { w: number; h: number; radius: number; bw: number };
+type Size = { w: number; h: number; radius: number; bw: number; wander: number };
 
 /** Only reads: the size and corners of a plate. */
 function measure(el: HTMLElement): Size | null {
@@ -62,7 +62,9 @@ function measure(el: HTMLElement): Size | null {
   // --sk-r wins; otherwise the element's own corner radius (999px of a pill makes a pill).
   const own = parseFloat(cs.getPropertyValue('--sk-r'));
   const radius = Number.isFinite(own) ? own : parseFloat(cs.borderTopLeftRadius) || 0;
-  return { w, h, radius, bw: borderWidth(cs) };
+  // --sk-wander: a calmer line (the canvas's edge, which the picture is cut along).
+  const wander = parseFloat(cs.getPropertyValue('--sk-wander'));
+  return { w, h, radius, bw: borderWidth(cs), wander: Number.isFinite(wander) ? wander : 1 };
 }
 
 function draw(el: HTMLElement): void {
@@ -85,10 +87,10 @@ function drawAll(els: Iterable<HTMLElement>): void {
 }
 
 /** Only writes: the masks of a plate of this size. */
-function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
+function paint(el: HTMLElement, { w, h, radius, bw, wander }: Size): void {
   const seed = seeds.get(el) ?? 1;
   paintCap(el, w, h, radius, seed);
-  const key = `${w}x${h}/${radius}/${seed}`;
+  const key = `${w}x${h}/${radius}/${seed}/${wander}`;
   const before = drawn.get(el);
   if (before === key) return;
   // Reshaped while the pen draws (a profile's «Загрузка...» turning into the profile): the pen's line
@@ -100,7 +102,7 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
   // new width, a window filling up), the old shape stays, stretched, until the new one is ready; a new
   // plate stays unseen meanwhile (data-sk-wait), so it comes whole, not its words first on no paper.
   if (el.dataset.pen === undefined) {
-    const masks = masksOf(el, w, h, radius, seed);
+    const masks = masksOf(el, w, h, radius, seed, wander);
     if (!masks) return;
     if (!before) {
       el.dataset.skWait = '';
@@ -114,7 +116,7 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
     });
     return;
   }
-  const d = outlinePath({ w, h, radius, seed });
+  const d = outlinePath({ w, h, radius, seed, wander });
   if (!d) return;
   const box = `xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'`;
   // A window opening: the pen runs round the outline from where its line begins (the slip), the paper
@@ -136,12 +138,12 @@ function paint(el: HTMLElement, { w, h, radius, bw }: Size): void {
 }
 
 /** The plain masks of a plate; a button's hold all its boiling takes side by side (see BOIL). */
-function masksOf(el: HTMLElement, w: number, h: number, radius: number, seed: number): Record<string, string> | null {
+function masksOf(el: HTMLElement, w: number, h: number, radius: number, seed: number, wander: number): Record<string, string> | null {
   if (!el.matches(BOIL)) {
-    const d = outlinePath({ w, h, radius, seed });
+    const d = outlinePath({ w, h, radius, seed, wander });
     return d ? plainMasks(w, h, [d]) : null;
   }
-  const takes = [0, 1, 2].map((k) => outlinePath({ w, h, radius, seed: seed + k * BOIL_STEP }));
+  const takes = [0, 1, 2].map((k) => outlinePath({ w, h, radius, seed: seed + k * BOIL_STEP, wander }));
   return takes.every(Boolean) ? plainMasks(w, h, takes) : null;
 }
 
