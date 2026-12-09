@@ -25,6 +25,9 @@ const NEVER = [
   '.collider-shape',
   '.draw-zoom',
   '.drop-overlay-card',
+  // the full-screen drawing editor's canvas: snow lying on it gets in the way of drawing
+  '.draw-full-stage',
+  '.draw-full-stage *',
   '.subs-search',
   '.rec-pill',
   '.reconnect-pill',
