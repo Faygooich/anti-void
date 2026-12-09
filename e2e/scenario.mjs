@@ -106,6 +106,25 @@ async function clickText(page, text, selector = 'button') {
   await sleep(250);
 }
 
+/** The editor's «Новый объект»: from an object's card go back to the list first (its ← arrow); an empty room opens the kinds at once. */
+async function addObject(page) {
+  await page.evaluate(() => document.querySelector('[data-editor-view="object"] .editor-view-head button')?.click());
+  await sleep(300);
+  await page.evaluate(() => {
+    if (document.querySelector('[data-editor-view="add"]')) return;
+    [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click();
+  });
+  await page.waitForSelector('[data-editor-view="add"] .profile-card', { timeout: 20000 });
+  await sleep(250);
+}
+
+/** «Создать новый» in «Сабспейсы»: a card (or the button over an empty «Мои»), not a plain button since 26w45a. */
+async function openCreate(page) {
+  await page.waitForSelector('.sub-new:not(.sub-go), .subs-empty-actions .btn-primary', { timeout: 20000 });
+  await page.evaluate(() => document.querySelector('.sub-new:not(.sub-go), .subs-empty-actions .btn-primary').click());
+  await waitText(page, 'Новый сабспейс');
+}
+
 /** Clicks a button that opens the OS file picker and feeds it a file. */
 async function upload(page, buttonText, file) {
   await clickText(page, buttonText);
@@ -170,20 +189,32 @@ async function waitGame(page) {
 /** Clicks the big submit button (its label repeats the tab name on the auth screen). */
 const clickPrimaryBig = (page) => page.evaluate(() => document.querySelector('.btn-primary.btn-big:not([disabled])')?.click());
 
+/** The account form (26w43a+): a password strong enough for the meter, typed for real (React keeps the fields). */
+const PASSWORD = 'Secret-pass-24';
+async function typeSel(page, selector, value, index = 0) {
+  const els = await page.$$(selector);
+  await els[index].click();
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyA');
+  await page.keyboard.up('Control');
+  await page.keyboard.type(value);
+}
+
 async function register(page, username) {
   await waitScreen(page, 'auth');
   await clickText(page, 'Регистрация', '.segmented button');
-  await typeInto(page, 'Имя пользователя', username);
-  await typeInto(page, 'Пароль', 'secret-pass');
-  await typeInto(page, 'Пароль ещё раз', 'secret-pass');
+  await typeSel(page, 'input[autocomplete="username"]', username);
+  await typeSel(page, 'input[type="password"]', PASSWORD, 0);
+  await typeSel(page, 'input[type="password"]', PASSWORD, 1);
+  await clickText(page, 'Мне есть 18', '.age-pick button');
   await clickPrimaryBig(page);
   await waitScreen(page, 'home');
 }
 
 async function login(page, username) {
   await waitScreen(page, 'auth');
-  await typeInto(page, 'Имя пользователя', username);
-  await typeInto(page, 'Пароль', 'secret-pass');
+  await typeSel(page, 'input[autocomplete="username"]', username);
+  await typeSel(page, 'input[type="password"]', PASSWORD, 0);
   await clickPrimaryBig(page);
   await waitScreen(page, 'home');
 }
@@ -216,7 +247,7 @@ async function serverScenario() {
 
   await clickText(host, 'Сёрфинг Сабспейсов');
   await waitScreen(host, 'worlds');
-  await clickText(host, 'Создать новый');
+  await openCreate(host);
   await typeInto(host, 'Название', 'Комната Облачка');
   await waitText(host, 'Свободен ✓');
   const handle = await host.evaluate(() => [...document.querySelectorAll('.dialog input.mono')][0]?.value);
@@ -264,13 +295,13 @@ async function serverScenario() {
 
   log('== objects: GIF poster, sheet re-split, AUTO hitbox, a rule');
   await clickText(host, 'Редактор');
-  await host.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+  await addObject(host);
   await sleep(250);
   await clickText(host, 'Настенный', '.profile-card');
   await waitText(host, 'Название');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'blink.gif'));
   await waitText(host, 'Анимированный GIF');
-  await clickText(host, 'Новый объект');
+  await addObject(host);
   await clickText(host, 'Пространственный', '.profile-card');
   await waitText(host, 'Загрузить картинку');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'lamp-sheet.png'));
@@ -286,25 +317,32 @@ async function serverScenario() {
   await clickText(host, 'Разрезать', '.anim-dialog button');
   await clickText(host, 'Готово', '.anim-dialog button');
   await sleep(800);
-  await clickText(host, 'Взаимодействие', '.section > button');
-  await clickText(host, 'Добавить правило');
-  await sleep(300);
+  // Rules live on the card's «Поведение» tab (26w40c+); «Простой» adds one right there.
+  await clickText(host, 'Поведение', '.editor-tabs-row button');
+  await clickText(host, 'Добавить правило', '.simple-rules button');
+  await sleep(500);
   await host.evaluate(() => {
-    const ta = [...document.querySelectorAll('.rule textarea')][0];
+    const ta = [...document.querySelectorAll('.simple-rules textarea, .rule textarea')][0];
     ta.focus();
     ta.select();
   });
   await host.keyboard.type('Дверь открыта');
   await host.keyboard.press('Tab');
   await sleep(600);
-  await clickText(host, 'Новый объект');
+  await addObject(host);
   await clickText(host, 'Пространственный', '.profile-card');
+  // The card keeps the last tab («Поведение» after the rule): the picture is on «Вид».
+  await clickText(host, 'Вид', '.editor-tabs-row button');
   await waitText(host, 'Загрузить картинку');
   await upload(host, 'Загрузить картинку', path.join(SPRITES, 'arch.png'));
   await sleep(1200);
+  // «Хитбокс» is on the «Ещё» tab of the «Полный» editor now.
+  await clickText(host, 'Полный', '.editor-mode button');
+  await clickText(host, 'Ещё', '.editor-tabs-row button');
   await clickText(host, 'Хитбокс', '.section > button');
   await sleep(500);
   await host.screenshot({ path: `${OUT}/04-hitbox-editor.png` });
+  await clickText(host, 'Простой', '.editor-mode button');
   await clickText(host, 'Готово');
   await sleep(800);
   st = await state(host);
@@ -384,7 +422,7 @@ async function serverScenario() {
   check(true, 'guest became a co-editor');
   await guest.bringToFront();
   await clickText(guest, 'Редактор');
-  await guest.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Новый объект'))?.click());
+  await addObject(guest);
   await sleep(250);
   await clickText(guest, 'Настенный', '.profile-card');
   await sleep(1200);
@@ -459,7 +497,7 @@ async function pagesScenario() {
   await host.goto(`${PAGES}?e2e=1`);
   await waitScreen(host, 'home');
   await clickText(host, 'Сёрфинг Сабспейсов');
-  await clickText(host, 'Создать новый');
+  await openCreate(host);
   await typeInto(host, 'Название', 'P2P');
   await typeInto(host, '@id сабспейса', handle);
   await clickText(host, 'Создать и войти');
