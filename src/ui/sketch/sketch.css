@@ -849,6 +849,10 @@ html.sketchy {
   /* The drawn scrollbar stands in the right padding: lines stop before it. */
   padding-right: 18px;
   color: var(--ink);
+  /* The hand-drawn edge wanders a few pixels and the corners curve: the log is clipped inside the plate
+     (margin + own radius), so the top lines, when scrolled, never poke out past the wobbly outline. */
+  margin: 5px 4px;
+  border-radius: 12px;
 }
 .sketchy .chat-line {
   text-shadow: none;
