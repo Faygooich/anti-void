@@ -59,6 +59,8 @@ export interface LayerInfo {
   blend: BlendMode;
   /** Clipped to the layer under it: shows only where that one has paint. */
   clip: boolean;
+  /** Locked: nothing changes its paint (drawing, erasing, filling, transforming, merging, deleting). */
+  locked?: boolean;
 }
 
 /** A layer that isn't clipped, with the clipped ones right above it. */

@@ -470,7 +470,7 @@ export class DrawingDoc {
 
   /** Takes a layer away with its paint (never the last one): one step. */
   removeLayer(id: string): void {
-    if (this.current || this.model.layers.length < 2 || !this.model.layer(id)) return;
+    if (this.current || this.model.layers.length < 2 || !this.model.layer(id) || this.model.layer(id)!.locked) return;
     let removed: ReturnType<DrawingModel<HTMLCanvasElement>['removeLayer']> = null;
     this.commitLayers({
       bytes: 1024,
@@ -516,6 +516,14 @@ export class DrawingDoc {
     this.changed();
   }
 
+  /** Locks or unlocks a layer: not a step of the history, like the eye. */
+  setLayerLocked(id: string, locked: boolean): void {
+    if (!this.model.layer(id)) return;
+    if (locked && this.tf) this.settleTransform();
+    this.model.setLayer(id, { locked });
+    this.changed();
+  }
+
   /** Name, opacity, blend mode or clipping of a layer: one step (a slider's run folds into one). */
   setLayerProps(id: string, props: Partial<Pick<LayerInfo, 'name' | 'opacity' | 'blend' | 'clip'>>): void {
     const l = this.model.layer(id);
@@ -543,7 +551,7 @@ export class DrawingDoc {
   /** The layer laid onto the one under it, as it shows, and taken away: one step. */
   mergeDown(id: string): void {
     const i = this.model.layers.findIndex((l) => l.id === id);
-    if (this.current || i < 1) return;
+    if (this.current || i < 1 || this.model.layers[i]!.locked || this.model.layers[i - 1]!.locked) return;
     const upper = this.model.layers[i]!;
     const lower = this.model.layers[i - 1]!;
     // A clipped layer shows only over its base (the nearest unclipped layer below).
@@ -606,7 +614,7 @@ export class DrawingDoc {
    */
   mergeLayers(ids: readonly string[]): void {
     const picked = this.model.layers.map((l, i) => ({ l, i })).filter(({ l }) => ids.includes(l.id));
-    if (this.current || picked.length < 2) return;
+    if (this.current || picked.length < 2 || picked.some(({ l }) => l.locked)) return;
     if (this.tf) this.settleTransform();
     const lower = picked[0]!.l;
     const uppers = picked.slice(1);
@@ -750,7 +758,7 @@ export class DrawingDoc {
 
   /** A stroke or a shape starts (not the fill or the pipette: see `fillAt`, `colorAt`). */
   begin(pt: StrokePoint, style: StrokeStyle): void {
-    if (this.tf) return;
+    if (this.tf || this.model.activeLayer.locked) return;
     context(this.stroke).clearRect(0, 0, this.width, this.height);
     this.lastSample = null;
     this.dabDue = 0;
@@ -1106,7 +1114,7 @@ export class DrawingDoc {
    * canvas, crisp (the pixel pencil's, which are the canvas's own: see paint).
    */
   fillAt(pt: StrokePoint, color: string, opacity: number, pixels = false): boolean {
-    if (this.current) return false;
+    if (this.current || this.model.activeLayer.locked) return false;
     const w = this.width;
     const h = this.height;
     const mask = floodMask(this.visiblePixels().data, w, h, pt.x, pt.y);
@@ -1169,7 +1177,7 @@ export class DrawingDoc {
   /** Wipes the active layer (only what is selected, when something is) — a step that Ctrl+Z brings back. */
   clear(): void {
     this.dropIdleTransform();
-    if (this.current || this.tf || this.layerBlank()) return;
+    if (this.current || this.tf || this.model.activeLayer.locked || this.layerBlank()) return;
     const sel = this.selCanvas;
     if (sel) {
       this.commitPaint(this.selInfo!.box, () => {
@@ -1290,7 +1298,7 @@ export class DrawingDoc {
    * lands on «Применить» (one step). Nothing happens on a clear layer.
    */
   beginTransform(): boolean {
-    if (this.current || this.tf) return false;
+    if (this.current || this.tf || this.model.activeLayer.locked) return false;
     const { layer, frame } = this.model.active;
     const cel = this.model.cel(layer, frame);
     if (!cel) return false;
@@ -1326,6 +1334,8 @@ export class DrawingDoc {
   importPicture(frames: readonly (CanvasImageSource & { width: number; height: number })[], at?: { x: number; y: number }): void {
     if (this.current || !frames.length) return;
     if (this.tf) this.applyTransform();
+    // With every layer used the picture would go onto the active one: not when it is locked.
+    if (!this.canAddLayer && this.model.activeLayer.locked) return;
     const first = frames[0]!;
     const activeBefore = this.model.active.layer;
     const framesBefore = [...this.model.frames];

@@ -2094,6 +2094,8 @@ export const en: Record<MessageKey, string> = {
   drawLayerDelete: 'Delete layer',
   drawLayerHide: 'Hide layer',
   drawLayerShow: 'Show layer',
+  drawLayerLock: 'Lock layer',
+  drawLayerUnlock: 'Unlock layer',
   drawLayerOpacity: 'Layer opacity',
   drawLayerBlend: 'Blend mode',
   drawLayerClip: 'Clipping mask',

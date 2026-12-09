@@ -198,6 +198,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
               data-active={on || undefined}
               data-picked={(many && picked.includes(l.id)) || undefined}
               data-hidden={!l.visible || undefined}
+              data-locked={l.locked || undefined}
               data-clip={l.clip || undefined}
               onClick={(e) => pick(e, l.id)}
             >
@@ -215,6 +216,20 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
                 }}
               >
                 <Icon name={l.visible ? 'eye' : 'eyeClosed'} />
+              </button>
+              <button
+                type="button"
+                className="object-list-toggle draw-layer-lock"
+                data-on={l.locked || undefined}
+                aria-pressed={!!l.locked}
+                aria-label={`${l.locked ? t('drawLayerUnlock') : t('drawLayerLock')}: ${l.name}`}
+                title={l.locked ? t('drawLayerUnlock') : t('drawLayerLock')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  doc.setLayerLocked(l.id, !l.locked);
+                }}
+              >
+                <Icon name={l.locked ? 'lock' : 'unlock'} />
               </button>
               {l.clip && <span className="draw-layer-clip" title={t('drawLayerClip')} aria-label={t('drawLayerClip')} />}
               <LayerThumb doc={doc} id={l.id} rev={state.rev} />
@@ -250,7 +265,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
             <span className="tiny">{picked.length}</span>
           </Button>
         ) : (
-          <Button variant="ghost" className="btn-icon" disabled={activeIndex === 0} onClick={() => doc.mergeDown(active.id)} title={t('drawLayerMerge')} aria-label={t('drawLayerMerge')}>
+          <Button variant="ghost" className="btn-icon" disabled={activeIndex === 0 || !!active.locked} onClick={() => doc.mergeDown(active.id)} title={t('drawLayerMerge')} aria-label={t('drawLayerMerge')}>
             <Icon name="down" />
           </Button>
         )}
@@ -276,7 +291,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
             <Icon name="eraser" />
           </Button>
         )}
-        <Button variant="ghost" className="btn-icon btn-quiet-danger" disabled={n < 2} onClick={() => doc.removeLayer(active.id)} title={t('drawLayerDelete')} aria-label={t('drawLayerDelete')}>
+        <Button variant="ghost" className="btn-icon btn-quiet-danger" disabled={n < 2 || !!active.locked} onClick={() => doc.removeLayer(active.id)} title={t('drawLayerDelete')} aria-label={t('drawLayerDelete')}>
           <Icon name="trash" />
         </Button>
       </div>

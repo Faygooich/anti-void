@@ -2113,6 +2113,8 @@ export const ru = {
   drawLayerDelete: 'Удалить слой',
   drawLayerHide: 'Спрятать слой',
   drawLayerShow: 'Показать слой',
+  drawLayerLock: 'Заблокировать слой',
+  drawLayerUnlock: 'Разблокировать слой',
   drawLayerOpacity: 'Непрозрачность слоя',
   drawLayerBlend: 'Режим наложения',
   drawLayerClip: 'Обтравочная маска',

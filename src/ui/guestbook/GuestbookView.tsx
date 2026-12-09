@@ -197,7 +197,7 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             />
           </div>
           {/* Switched off, the drawing is only put away: switched on again, it is all there. */}
-          <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} image={dropped} fullscreenExtra={props.drawingExtra} hidden={!drawingOn} />
+          <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} lockAspect={false} canvasMax={DRAWING_W * 2} image={dropped} fullscreenExtra={props.drawingExtra} hidden={!drawingOn} />
           {props.myHandles.length > 0 && (
             <Select<string>
               label={t('gbLink')}

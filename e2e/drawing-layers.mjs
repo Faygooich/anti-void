@@ -122,6 +122,22 @@ await color(3); // red
 await band(0.5);
 const red = await pixel(0.5, 0.5);
 check(red[3] === 255 && red[0] > 180, `a red band on «Слой 1» (${red})`);
+// The lock: nothing changes the layer's paint; the eye and the name still work.
+const lockBtn = '.draw-layer[data-active] .draw-layer-lock';
+const before = await pixel(0.5, 0.2);
+await page.$eval(lockBtn, (b) => b.click());
+await sleep(150);
+check(await page.$eval('.draw-layer[data-active]', (e) => e.hasAttribute('data-locked')), 'the lock marks the layer');
+await band(0.2);
+const after = await pixel(0.5, 0.2);
+check(JSON.stringify(before) === JSON.stringify(after), `a stroke on a locked layer paints nothing (${before} → ${after})`);
+check(await page.$eval('.draw-layers [aria-label="Удалить слой"]', (b) => b.disabled).catch(() => true), 'a locked layer can not be deleted');
+await page.$eval(lockBtn, (b) => b.click());
+await sleep(150);
+await band(0.2);
+const open = await pixel(0.5, 0.2);
+check(open[3] === 255, `unlocked, it paints again (${open})`);
+await undo();
 
 check(!(await page.$('.draw-layers [aria-label="Трансформ"]')) && !!(await page.$('.draw-full .draw-tool[data-tool="transform"]')), 'the transform is a tool of its own, not a button of the layers');
 await btn('Новый слой (Shift+N)');
