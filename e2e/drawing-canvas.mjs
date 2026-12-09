@@ -104,7 +104,7 @@ await sleep(500);
 
 log('the window');
 check(!(await page.$('.draw-dialog-size')), 'no «Квадрат / Широкий / Свой» over the canvas any more');
-check(!!(await page.$('.draw-dialog .draw-canvas-size')), '«Размер» are in the form');
+check(!(await page.$('.draw-dialog .draw-canvas-size')), 'the form keeps only drawing: «Размер» is over the whole screen');
 await page.$eval('.draw-expand', (b) => b.click());
 await page.waitForSelector('.draw-full .draw-canvas-size');
 await sleep(400);

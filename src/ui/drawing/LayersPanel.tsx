@@ -94,6 +94,8 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
   const n = layers.length;
   // Shown top first: row i is layer n - 1 - i.
   const shown = [...layers].reverse();
+  /** The layers there when the panel opened: only those added later come in softly (the mark stays, the animation runs once on mount). */
+  const [known] = useState(() => new Set(layers.map((l) => l.id)));
   const sort = useDragSort(n, (from, to) => {
     const id = shown[from]?.id;
     if (id) doc.moveLayer(id, n - 1 - to);
@@ -193,6 +195,7 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
               onPointerCancel={stopHold}
               onClickCapture={row.onClickCapture}
               className="draw-layer"
+              data-new={!known.has(l.id) || undefined}
               role="option"
               aria-selected={on || picked.includes(l.id)}
               data-active={on || undefined}

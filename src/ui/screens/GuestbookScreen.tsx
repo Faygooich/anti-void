@@ -34,7 +34,6 @@ export function GuestbookScreen() {
             {t('back')}
           </Button>
         </div>
-        <span className="small muted">{t('homeGuestbookText')}</span>
         <div className="scroll" style={{ minHeight: 0 }}>
           {entries && (
             <GuestbookView

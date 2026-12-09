@@ -132,6 +132,11 @@ await page.waitForFunction(() => document.querySelector('.draw-dialog .draw-canv
 await page.$eval('.draw-dialog .draw-expand', (b) => b.click());
 await page.waitForSelector('.draw-full .draw-canvas');
 await sleep(600);
+// The PC form starts on «Карандаш» (26w49a): the pen's checks pick «Ручка» first.
+check((await saved()).preset === 'pencil', 'the PC form starts on «Кисть: Карандаш»');
+await openCard(false);
+await clickIn('.draw-preset-pick', 'Ручка');
+await closeCard();
 
 log('the pen as it comes: tapers and the fake pressure');
 await stroke(0.2);

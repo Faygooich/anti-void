@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { touchUI } from '../../game/input/touch';
 import { useI18n } from '../../i18n';
@@ -50,6 +50,8 @@ export const DRAWING_SCALE = 2;
 const ROPE_PX = 14;
 /** A tool button (bigger for a finger) and the gap between them in the form's tool column, px. */
 const TOOL_CELL = 30;
+/** The PC form's tools (the author's pick): the line, shapes, selection and transform only over the whole screen. */
+const MINI_TOOLS = ['brush', 'pixel', 'eraser', 'fill', 'picker'] as const;
 const TOOL_CELL_TOUCH = 40;
 const TOOL_GAP = 2;
 
@@ -180,10 +182,16 @@ export const DrawingEditor = forwardRef<
   const [pickerAt, setPickerAt] = useState<HTMLElement | null>(null);
   /** The ⚙ button whose brush card is open. */
   const [brushAt, setBrushAt] = useState<HTMLElement | null>(null);
+  /** The form's current-colour circle whose menu of colours is open (as the phone's colour sheet). */
+  const [colorsAt, setColorsAt] = useState<HTMLElement | null>(null);
   const [ring, setRing] = useState<{ x: number; y: number } | null>(null);
   const [shownWidth, setShownWidth] = useState(W);
   // On a phone the form is too small to draw in: straight to the whole screen.
   const [expanded, setExpanded] = useState(() => touchUI.get());
+  // The PC form starts on «Кисть: Карандаш» (the author's pick); the whole screen and a phone keep the last tool.
+  useEffect(() => {
+    if (!touchUI.get()) setDrawSettings({ tool: 'brush', preset: 'pencil' });
+  }, []);
   /** Zoom and pan over the whole screen. */
   const [zoom, setZoom] = useState<View>(NO_VIEW);
   const zoomRef = useRef(zoom);
@@ -951,7 +959,8 @@ export const DrawingEditor = forwardRef<
       style={
         expanded
           ? { width: `min(100cqw, calc(100cqh * ${doc.width} / ${doc.height}))`, transform: z !== 1 || zoom.x || zoom.y ? `translate(${zoom.x}px, ${zoom.y}px) scale(${z})` : undefined }
-          : undefined
+          : // The PC form: as wide as the row lets it, but no taller than 60 % of the window (CSS reads the shape).
+            ({ ['--draw-ar' as string]: doc.width / doc.height } as CSSProperties)
       }
     >
       <canvas
@@ -1198,6 +1207,8 @@ export const DrawingEditor = forwardRef<
   const previewDot = (
     <span
       data-square={tool === 'pixel' || (tool === 'eraser' && settings.eraserPixels) || undefined}
+      // Under 10 px the hand-drawn blot is not drawn at all (too small for a pencil line): CSS fills it plainly.
+      data-tiny={Math.min(40, Math.max(2, sizeShown)) < 10 || undefined}
       style={{
         width: Math.min(40, Math.max(2, sizeShown)),
         height: Math.min(40, Math.max(2, sizeShown)),
@@ -1206,6 +1217,45 @@ export const DrawingEditor = forwardRef<
       }}
     />
   );
+  const sizeBar = toolHasSize(tool) && (
+    <>
+      {dynamicBrush ? (
+        <button
+          type="button"
+          className="draw-preview draw-preview-btn"
+          aria-pressed={!!brushAt}
+          aria-haspopup="dialog"
+          onClick={(e) => setBrushAt(brushAt ? null : e.currentTarget)}
+          title={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
+          aria-label={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
+        >
+          {previewDot}
+        </button>
+      ) : (
+        <span className="draw-preview" aria-hidden>
+          {previewDot}
+        </span>
+      )}
+      <label className="draw-slider" title={t('drawSizeKeys')}>
+        <span className="tiny muted">{t('brushSize')}</span>
+        <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
+        <span className="tiny draw-value">{settings.tools[tool].size}</span>
+      </label>
+    </>
+  );
+  const opacityBar = toolHasOpacity(tool) && (
+    <label className="draw-slider" title={t('drawOpacityKeys')}>
+      <span className="tiny muted">{t('drawOpacity')}</span>
+      <RangeBar
+        label={t('drawOpacity')}
+        min={Math.round(OPACITY_MIN * 100)}
+        max={100}
+        value={Math.round(opacity * 100)}
+        onChange={(v) => setToolSetting(tool, { opacity: v / 100 })}
+      />
+      <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
+    </label>
+  );
   const options = (
     <>
       {tool === 'transform' && !tfOn && state.layerEmpty && <span className="small muted">{t('drawTfNothing')}</span>}
@@ -1213,51 +1263,73 @@ export const DrawingEditor = forwardRef<
       {selActions}
       {(toolHasSize(tool) || toolHasOpacity(tool) || tool === 'shape') && (
         <div className="draw-bar draw-options">
-          {toolHasSize(tool) && (
-            <>
-              {dynamicBrush ? (
-                <button
-                  type="button"
-                  className="draw-preview draw-preview-btn"
-                  aria-pressed={!!brushAt}
-                  aria-haspopup="dialog"
-                  onClick={(e) => setBrushAt(brushAt ? null : e.currentTarget)}
-                  title={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
-                  aria-label={dynamicBrush === 'brush' ? `${t('drawPresetsHint')} (${presetName})` : cardTitle}
-                >
-                  {previewDot}
-                </button>
-              ) : (
-                <span className="draw-preview" aria-hidden>
-                  {previewDot}
-                </span>
-              )}
-              <label className="draw-slider" title={t('drawSizeKeys')}>
-                <span className="tiny muted">{t('brushSize')}</span>
-                <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
-                <span className="tiny draw-value">{settings.tools[tool].size}</span>
-              </label>
-            </>
-          )}
-          {toolHasOpacity(tool) && (
-            <label className="draw-slider" title={t('drawOpacityKeys')}>
-              <span className="tiny muted">{t('drawOpacity')}</span>
-              <RangeBar
-                label={t('drawOpacity')}
-                min={Math.round(OPACITY_MIN * 100)}
-                max={100}
-                value={Math.round(opacity * 100)}
-                onChange={(v) => setToolSetting(tool, { opacity: v / 100 })}
-              />
-              <span className="tiny draw-value">{Math.round(opacity * 100)}%</span>
-            </label>
-          )}
+          {sizeBar}
+          {opacityBar}
           {shapeChoice}
         </div>
       )}
       {edgesChoice}
       {smoothChoice}
     </>
+  );
+  // The form on a PC (the author's layout): one row over the canvas with only what drawing needs (the
+  // tool, its size, its own choices, «Фон», «Очистить», ↶ ↷); the rest is over the whole screen (⤢).
+  const leanOptions = (
+    <>
+      {tool === 'transform' && !tfOn && state.layerEmpty && <span className="small muted">{t('drawTfNothing')}</span>}
+      {selectChoice}
+      {selActions}
+      {(toolHasSize(tool) || tool === 'shape') && (
+        <div className="draw-bar draw-options">
+          {/* No brush sample and no number here (the author's layout): just the size. */}
+          {toolHasSize(tool) && (
+            <label className="draw-slider" title={`${t('brushSize')}: ${settings.tools[tool].size} (${t('drawSizeKeys')})`}>
+              <span className="tiny muted">{t('brushSize')}</span>
+              <RangeBar label={t('brushSize')} min={SIZE_MIN} max={SIZE_MAX} value={settings.tools[tool].size} onChange={(size) => setToolSetting(tool, { size })} />
+            </label>
+          )}
+          {shapeChoice}
+        </div>
+      )}
+    </>
+  );
+  // The form's five tools in one column, and on the canvas's right the current colour (its menu of
+  // colours on a click, as on a phone) over the last four colours used.
+  const miniTools = (
+    <div className="draw-tools draw-mini-tools" role="group">
+      {MINI_TOOLS.map((id) => (
+        <button key={id} type="button" className="draw-tool" data-tool={id} aria-pressed={tool === id} title={`${toolName(id)} (${toolKeyLabel(id)})`} aria-label={toolName(id)} onClick={() => chooseTool(id)}>
+          <Icon name={iconOf(id)} />
+        </button>
+      ))}
+    </div>
+  );
+  const miniColors = (
+    <div className="draw-mini-colors" role="group" aria-label={t('drawColorTitle')}>
+      <button
+        type="button"
+        className="swatch draw-mini-current"
+        aria-pressed={!!colorsAt}
+        aria-haspopup="dialog"
+        style={{ background: settings.color, ['--sw' as string]: settings.color }}
+        onClick={(e) => setColorsAt(colorsAt ? null : e.currentTarget)}
+        title={t('drawColorTitle')}
+        aria-label={t('drawColorTitle')}
+      />
+      {settings.recent
+        .filter((c) => c !== settings.color)
+        .slice(0, 4)
+        .map((c) => (
+          <button key={c} type="button" className="swatch swatch-sm" style={{ background: c, ['--sw' as string]: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
+        ))}
+    </div>
+  );
+  const colorsCard = colorsAt && (
+    <DrawPopover anchor={colorsAt} onClose={() => setColorsAt(null)} className="draw-colors-popover" label={t('drawColorTitle')}>
+      <span className="h3 draw-dock-head">{t('drawColorTitle')}</span>
+      {colors}
+      {recent}
+    </DrawPopover>
   );
 
   const popover = (
@@ -1290,7 +1362,6 @@ export const DrawingEditor = forwardRef<
           <DropZone className="draw-full" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
             {/* One row: the tool and its options, then undo, zoom and «Свернуть». */}
             <div className="draw draw-full-top draw-optbar">
-              {props.fullscreenExtra}
               <span className="draw-optbar-tool" title={tfOn ? t('drawTfTitle') : t1}>
                 <Icon name={tfOn ? 'transform' : iconOf(tool)} />
                 <span className="small">{tfOn ? t('drawTfTitle') : t1.split(' - ')[0]}</span>
@@ -1335,6 +1406,7 @@ export const DrawingEditor = forwardRef<
                   <span className="grow" />
                   <span>{Math.round(z * 100)}%</span>
                 </div>
+                {props.fullscreenExtra && <div className="draw-full-chat">{props.fullscreenExtra}</div>}
               </div>
               <aside className="draw-full-side draw-dock" {...lock}>
                 <section className="card draw-dock-panel">
@@ -1563,9 +1635,32 @@ export const DrawingEditor = forwardRef<
 
   return (
     <DropZone className="draw draw-drop-all stack-sm" kinds={['image']} hint={t('drawDropHint')} onFiles={([f]) => addPicture(f!)} onReject={() => setPictureBad(true)}>
+      <div className="draw-bar draw-mini-top">
+        <span className="draw-optbar-tool" title={tfOn ? t('drawTfTitle') : toolName(tool)}>
+          <Icon name={tfOn ? 'transform' : iconOf(tool)} />
+          <span className="small">{tfOn ? t('drawTfTitle') : toolName(tool).split(' - ')[0]}</span>
+        </span>
+        <div className="draw-mini-opts">{tfBar ?? leanOptions}</div>
+        <span className="draw-mini-bg">
+          <span className="small muted">{t('drawBackground')}</span>
+          {backgroundPick}
+        </span>
+        <span className="draw-mini-end">
+          <Button variant="ghost" className="btn-icon" disabled={state.layerEmpty} onClick={() => doc.clear()} title={`${manyLayers ? t('drawClearLayer') : t('drawClear')} (${t('drawClearKey')})`} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
+            <Icon name="trash" />
+          </Button>
+          <Button variant="ghost" className="btn-icon" disabled={!state.canUndo} onClick={() => doc.undo()} title={t('drawUndo', { mod: MOD_KEY })} aria-label={t('drawUndo', { mod: MOD_KEY })}>
+            <Icon name="undo" />
+          </Button>
+          <Button variant="ghost" className="btn-icon" disabled={!state.canRedo} onClick={() => doc.redo()} title={t('drawRedo', { mod: MOD_KEY })} aria-label={t('drawRedo', { mod: MOD_KEY })}>
+            <Icon name="redo" />
+          </Button>
+        </span>
+      </div>
       <div className="draw-main" ref={mainRef}>
-        {tools}
+        {miniTools}
         {canvas}
+        {miniColors}
       </div>
       {(manyLayers || manyFrames) && (
         <div className="draw-layer-chip tiny">
@@ -1581,15 +1676,9 @@ export const DrawingEditor = forwardRef<
           <span className="muted">{t(manyFrames ? 'drawFramesOnlyFull' : 'drawLayersOnlyFull')}</span>
         </div>
       )}
-      <div className="draw-bar draw-form-row">
-        {history}
-        <span className="draw-sep" aria-hidden />
-        {colors}
-      </div>
-      {recent}
-      {tfBar ?? options}
-      {picturePanel}
+      {pictureBad && <Note tone="error">{t('imageUnreadable')}</Note>}
       {popover}
+      {colorsCard}
     </DropZone>
   );
 });

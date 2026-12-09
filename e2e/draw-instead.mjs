@@ -57,7 +57,15 @@ const clickText = async (text, selector = 'button') => {
   await sleep(500);
 };
 /** The draw window's canvas: its pixel size and how many pixels show something. */
-const canvasInfo = () =>
+/** Back from the whole screen to the window's form (where «Размер» is since 26w49a: the form has no ⚙). */
+async function toForm() {
+  if (await page.$('.draw-full')) {
+    await page.$eval('.draw-collapse', (b) => b.click());
+    await sleep(400);
+  }
+}
+const canvasInfo = async () =>
+  (await toForm(),
   page.evaluate(() => {
     const c = document.querySelector('.draw-dialog .draw-canvas');
     if (!c) return null;
@@ -65,8 +73,9 @@ const canvasInfo = () =>
     let n = 0;
     for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
     return { w: c.width, h: c.height, inked: n };
-  });
+  }));
 async function stroke() {
+  await toForm();
   const r = await page.$eval('.draw-dialog .draw-canvas', (c) => {
     c.scrollIntoView({ block: 'nearest' });
     const b = c.getBoundingClientRect();
@@ -171,16 +180,21 @@ await openPencil('.object-panel');
 c = await canvasInfo();
 await shot('05b-reopened');
 check(c && c.inked > 0, `the object's picture lies under the drawing (${c?.inked} px)`);
-/** «Размер» in the window's form: the two numbers, then «Изменить». */
+/** «Размер» (over the whole screen since 26w49a: the form keeps only drawing): the two numbers, then «Изменить». */
 async function pixels(w, h) {
+  if (!(await page.$('.draw-full'))) {
+    await page.$eval('.draw-dialog .draw-expand', (b) => b.click());
+    await page.waitForSelector('.draw-full .draw-canvas-size');
+    await sleep(400);
+  }
   for (const [label, v] of [['Ширина', w], ['Высота', h]]) {
-    const sel = `.draw-dialog .draw-canvas-size input[aria-label="${label}"]`;
+    const sel = `.draw-full .draw-canvas-size input[aria-label="${label}"]`;
     await page.$eval(sel, (i) => i.select());
     await page.type(sel, String(v));
     await page.$eval(sel, (i) => i.blur());
   }
   await sleep(150);
-  await page.evaluate(() => [...document.querySelectorAll('.draw-dialog .draw-canvas-size button')].find((b) => b.textContent.trim() === 'Изменить').click());
+  await page.evaluate(() => [...document.querySelectorAll('.draw-full .draw-canvas-size button')].find((b) => b.textContent.trim() === 'Изменить').click());
   await sleep(600);
 }
 check(!(await page.$('.draw-dialog-size')), 'no ready sizes over the canvas: the size is in «Размер»');
@@ -224,6 +238,7 @@ c = await canvasInfo();
 check(c && c.h === 1024, `a side stops at 1024 ${JSON.stringify(c)}`);
 await shot('09-own-size');
 // Leaving with a drawing asks first.
+await toForm();
 await clickText('Отмена', '.draw-dialog button');
 await sleep(400);
 check(await page.evaluate(() => !!document.getElementById('draw-discard-title')), '«Отмена» over a drawing asks «Выбросить рисунок?»');

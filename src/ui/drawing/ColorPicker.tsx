@@ -170,6 +170,8 @@ export function DrawPopover(props: { anchor: HTMLElement; onClose(): void; class
     const down = (e: PointerEvent) => {
       const t = e.target as Node;
       if (card.current?.contains(t) || anchor.contains(t)) return;
+      // Its own menus and questions, portaled out of it (a dropdown's list, «Изменить размер?»), are not outside.
+      if (t instanceof Element && t.closest('.dd-pop, [role="alertdialog"], .draw-popover')) return;
       onClose.current();
     };
     document.addEventListener('pointerdown', down, true);

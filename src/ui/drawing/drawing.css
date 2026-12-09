@@ -357,29 +357,32 @@
   line-height: 18px;
   text-align: center;
 }
+/* Placed by the left edge at 0 and moved by transform, so sliding after the panels does not lay the page out each frame. */
 .editor-chat {
   position: fixed;
-  left: 50%;
-  transition: left 320ms var(--ease-soft);
+  left: 0;
   bottom: 14px;
-  transform: translateX(-50%);
+  translate: calc(var(--chat-x, 50vw) - 50%) 0;
+  transition: translate 320ms var(--ease-soft);
   z-index: 20;
 }
-/* In the game's editor the panel opens upwards from the button. */
-.editor-chat .card.draw-chat-panel {
-  top: auto;
-  bottom: calc(100% + 8px);
-  /* Centred over the button, not hanging from its left edge. */
-  left: 50%;
-  /* Not a transform: the panel's float-in animation owns that. */
-  margin-left: calc(min(360px, 100vw - 24px) / -2);
+/* In a whole-screen drawing on a PC: at the bottom of the canvas, as in the room editor. */
+.draw-full-center {
+  position: relative;
 }
-.card.draw-chat-panel {
+.draw-full-chat {
   position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: 2;
-  width: min(360px, calc(100vw - 24px));
+  left: 50%;
+  bottom: 40px;
+  translate: -50% 0;
+  z-index: 3;
+}
+/* The panel is placed by DrawingChat on the screen itself: over the button, or under it when there is no room above, never past an edge. */
+.card.draw-chat-panel {
+  position: fixed;
+  z-index: var(--z-drawing-pop);
+  /* Wide enough for the whole hint in the field. */
+  width: min(420px, calc(100vw - 16px));
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -601,6 +604,9 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+.draw-optbar-scroll {
+  gap: 10px;
+}
 .draw-optbar-end {
   flex: none;
   display: flex;
@@ -624,7 +630,8 @@
   white-space: nowrap;
 }
 .draw-optbar .draw-slider input {
-  width: 84px;
+  /* 72, not 84: on a 1280 px screen the brush's options fit whole, «Сглаживание» not cut by the bar's end. */
+  width: 72px;
 }
 /* «Очистить»: a word in the form and on a phone, an icon in the PC's one-row bar (the word in its hint). */
 .draw-clear-icon {
@@ -1986,24 +1993,6 @@ html.sketchy {
 .draw-stage:has(.draw-canvas:is([data-bg='black'], [data-bg='clearBlack'], [data-bg='checkDark'])) {
   --grid-line: rgba(255, 255, 255, 0.3);
 }
-.draw-ants-under {
-  stroke: #fff;
-}
-.draw-ants-over {
-  stroke: #000;
-  stroke-dasharray: 4 4;
-  animation: draw-ants 0.6s linear infinite;
-}
-@keyframes draw-ants {
-  to {
-    stroke-dashoffset: -8;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .draw-ants-over {
-    animation: none;
-  }
-}
 .draw-select-bar,
 .draw-sel-actions {
   flex-wrap: wrap;
@@ -2179,4 +2168,150 @@ html.sketchy {
 }
 .draw-full-phone .draw-sheet-body.sk-scroll {
   margin-top: 6px;
+}
+
+/* A new layer or frame comes in softly (fade + a few px); taking one away stays instant. Not on
+   the transform: the drag sort owns that. */
+.draw-layer[data-new] {
+  animation: draw-row-in 200ms var(--ease-soft) both;
+}
+.draw-frame-tab[data-new] {
+  animation: draw-tab-in 200ms var(--ease-soft) both;
+}
+@keyframes draw-row-in {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+@keyframes draw-tab-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw-layer[data-new],
+  .draw-frame-tab[data-new] {
+    animation: none;
+  }
+}
+
+/* The form on a PC (the author's pick, 26w49a): one row over the canvas, as the whole screen's bar
+   but only the tool, its size and its own choices, ↶ ↷ and ⚙ for the rest. */
+.draw-mini-top {
+  display: flex;
+  /* One row: the options wrap inside their own box, ↶ ↷ ⚙ never drop under them. */
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.draw-mini-opts {
+  /* Never narrower than its content (nothing slides under «Фон»). */
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.draw-mini-opts .draw-bar {
+  flex-wrap: wrap;
+}
+.draw-mini-end {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.draw-mini-top .draw-optbar-tool {
+  padding-right: 12px;
+}
+.card.draw-more-popover {
+  width: min(320px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.draw-more-popover .draw-more-clear {
+  align-self: flex-start;
+}
+/* The size slider as short as in the whole screen's bar, so the row fits a 500 px form. */
+.draw-mini-opts .draw-slider {
+  flex: none;
+}
+.draw-mini-opts .draw-slider input {
+  width: 72px;
+  flex: none;
+}
+/* A brush sample under 10 px: too small for the hand-drawn blot, so a plain dot (an inset shadow,
+   as the sketch keeps the background clear); the eraser's a plain ring. */
+.sketchy .draw-preview > span[data-tiny] {
+  box-shadow: inset 0 0 0 20px var(--dot);
+}
+.sketchy .draw-preview > span[data-tiny][style*='transparent'] {
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
+}
+/* The guestbook's form is narrower: in the row the size goes without its word (the slider's hint
+   keeps it) and the brush's sample is smaller, so all stays on one line. */
+.draw-mini-opts .draw-slider > .tiny.muted {
+  display: none;
+}
+.draw-mini-opts .draw-preview {
+  width: 34px;
+  height: 34px;
+}
+
+/* The form on a PC: five tools in one column on the left, the colours in one column on the right. */
+.draw-mini-tools {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+}
+.draw-mini-colors {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  padding-top: 4px;
+}
+.draw-mini-current {
+  width: 30px;
+  height: 30px;
+}
+.card.draw-colors-popover {
+  width: min(300px, calc(100vw - 16px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.draw-colors-popover .draw-colors {
+  flex-wrap: wrap;
+}
+/* The PC form: the canvas takes all the width between the tools and the colours, capped so a tall
+   picture stays within 60 % of the window's height. */
+.draw-main:has(.draw-mini-tools) .draw-stage {
+  max-width: min(100%, calc(60vh * var(--draw-ar, 1)));
+}
+
+/* «Фон» on the form's row, between the size and «Очистить» ↶ ↷ (the author's layout). */
+.draw-mini-bg {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+/* A fixed width: a long name ends in «...» instead of pushing «Фон» over the size slider. */
+.draw-mini-bg .draw-bg-pick {
+  flex: none;
+  width: 128px;
+  min-width: 0;
+}
+.draw-mini-bg + .draw-mini-end {
+  margin-left: 0;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { useI18n } from '../../../i18n';
@@ -24,6 +25,31 @@ export function DrawingChat(props: { game: GameSession }) {
   const [seen, setSeen] = useState(() => lines[lines.length - 1]?.id ?? null);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  /** Where the panel stands on the screen: centred on the button, opening to the side with more room, never past an edge. */
+  const [at, setAt] = useState<CSSProperties | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return setAt(null);
+    let raf = 0;
+    const place = () => {
+      const b = btn.current?.getBoundingClientRect();
+      const p = panel.current;
+      if (b && p) {
+        const w = p.offsetWidth;
+        const h = p.offsetHeight;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const left = Math.round(Math.min(Math.max(8, b.left + b.width / 2 - w / 2), vw - w - 8));
+        const up = b.top - 8 >= h || b.top > vh - b.bottom;
+        const next = up ? { left, bottom: Math.round(vh - b.top + 8) } : { left, top: Math.round(b.bottom + 8) };
+        setAt((old) => (old && old.left === next.left && old.top === (next as { top?: number }).top && old.bottom === (next as { bottom?: number }).bottom ? old : next));
+      }
+      raf = requestAnimationFrame(place);
+    };
+    place();
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
   useBusy(game, 'type', open && text.trim() !== '');
 
   const shown = lines.filter((l) => l.kind === 'chat' && !mutes.has(l.authorId));
@@ -51,12 +77,13 @@ export function DrawingChat(props: { game: GameSession }) {
 
   return (
     <div className="draw-chat">
-      <button type="button" className="btn btn-sm draw-chat-btn" aria-expanded={open} onClick={() => setOpen(!open)} title={unread ? t('drawChatUnread', { count: unread }) : t('drawChat')}>
+      <button ref={btn} type="button" className="btn btn-sm draw-chat-btn" aria-expanded={open} onClick={() => setOpen(!open)} title={unread ? t('drawChatUnread', { count: unread }) : t('drawChat')}>
         <Icon name="chat" /> {t('drawChat')}
         {unread > 0 && <span className="draw-chat-count">{unread > 99 ? '99+' : unread}</span>}
       </button>
-      {open && (
-        <div className="card draw-chat-panel float-in">
+      {open &&
+        createPortal(
+        <div ref={panel} className="card draw-chat-panel float-in" style={at ?? { left: 0, top: 0, visibility: 'hidden' }}>
           <div className="draw-chat-log scroll" ref={log}>
             {shown.length ? shown.slice(-40).map(line) : <div className="chat-line chat-system">{t('drawChatQuiet')}</div>}
           </div>
@@ -79,8 +106,9 @@ export function DrawingChat(props: { game: GameSession }) {
               }}
             />
           </label>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -98,7 +126,9 @@ export function EditorChat(props: { game: GameSession }) {
       const logic = document.querySelector('.logic-window');
       const right = panel ? panel.getBoundingClientRect().left : window.innerWidth;
       const left = logic ? logic.getBoundingClientRect().right : 0;
-      const next = Math.round((left + right) / 2);
+      // Never past the screen's edge (on a phone the panel covers almost all of it).
+      const half = (document.querySelector('.editor-chat')?.getBoundingClientRect().width ?? 80) / 2;
+      const next = Math.round(Math.min(Math.max((left + right) / 2, half + 8), window.innerWidth - half - 8));
       setX((old) => (old === next ? old : next));
       raf = requestAnimationFrame(tick);
     };
@@ -106,7 +136,7 @@ export function EditorChat(props: { game: GameSession }) {
     return () => cancelAnimationFrame(raf);
   }, []);
   return (
-    <div className="editor-chat" style={x === null ? { visibility: 'hidden' } : { left: x }}>
+    <div className="editor-chat" style={x === null ? { visibility: 'hidden' } : ({ ['--chat-x' as string]: `${x}px` } as CSSProperties)}>
       <DrawingChat game={props.game} />
     </div>
   );

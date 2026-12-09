@@ -6,7 +6,8 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../../types/room';
 import { DropZone } from '../dnd';
-import { Button, Note, Select, Toggle } from '../primitives/controls';
+import { Button, Note, Select } from '../primitives/controls';
+import { Icon } from '../icons';
 import { DrawingEditor, type DrawingEditorHandle } from '../drawing/DrawingEditor';
 import { useLeaveGuard } from '../drawing/leaveGuard';
 import { UserLink } from '../profile/UserLink';
@@ -186,17 +187,11 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             onFocus={() => setTyping(true)}
             onBlur={() => setTyping(false)}
           />
-          <div className="row-wrap" style={{ gap: 14 }}>
-            <Toggle
-              label={t('gbDraw')}
-              checked={drawingOn}
-              onChange={(on) => {
-                setDrawingOn(on);
-                if (!on) setDropped(null);
-              }}
-            />
-          </div>
-          {/* Switched off, the drawing is only put away: switched on again, it is all there. */}
+          {/* Under the text it counts, not by the button (a drawing may stand between them). */}
+          <span className="tiny muted gb-count" style={{ textAlign: 'right', marginTop: -6 }}>
+            {text.length}/{LIMITS.maxGuestbookText}
+          </span>
+          {/* Put away with ✕, the drawing is only hidden: opened again, it is all there. */}
           <DrawingEditor ref={pad} width={DRAWING_W} height={DRAWING_H} lockAspect={false} canvasMax={DRAWING_W * 2} image={dropped} fullscreenExtra={props.drawingExtra} hidden={!drawingOn} />
           {props.myHandles.length > 0 && (
             <Select<string>
@@ -210,9 +205,25 @@ export const GuestbookView = forwardRef<GuestbookViewHandle, GuestbookViewProps>
             <Button variant="primary" disabled={busy} onClick={() => void submit()}>
               {busy ? t('imageProcessing') : t('gbSign')}
             </Button>
-            <span className="tiny muted grow" style={{ textAlign: 'right' }}>
-              {text.length}/{LIMITS.maxGuestbookText}
-            </span>
+            {/* The author's layout: «Нарисовать рисунок» by the send button opens the drawing; ✕ in its place puts it away. */}
+            {drawingOn ? (
+              <Button
+                variant="ghost"
+                className="btn-icon gb-draw-close"
+                onClick={() => {
+                  setDrawingOn(false);
+                  setDropped(null);
+                }}
+                title={t('gbDrawClose')}
+                aria-label={t('gbDrawClose')}
+              >
+                <Icon name="close" />
+              </Button>
+            ) : (
+              <Button className="gb-draw-open" onClick={() => setDrawingOn(true)}>
+                <Icon name="crayon" /> {t('gbDrawOpen')}
+              </Button>
+            )}
           </div>
           {message && <Note tone={message.tone}>{t(message.key)}</Note>}
         </DropZone>

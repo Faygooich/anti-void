@@ -29,6 +29,8 @@ export function FramesBar(props: { doc: DrawingDoc; state: DrawingState; fps: nu
   const full = n >= FRAME_MAX;
   const busy = props.playing;
   const tabsRef = useRef<HTMLDivElement>(null);
+  /** The frames there when the bar opened: only those added later come in softly (the mark stays, the animation runs once on mount). */
+  const [known] = useState(() => new Set(props.state.frames));
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
@@ -140,6 +142,7 @@ export function FramesBar(props: { doc: DrawingDoc; state: DrawingState; fps: nu
             role="tab"
             className="draw-frame-tab"
             data-frame={f}
+            data-new={!known.has(f) || undefined}
             data-dragged={drag?.id === f || undefined}
             data-drop={dropMark(f)}
             aria-selected={f === state.activeFrame}

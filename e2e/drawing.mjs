@@ -42,7 +42,20 @@ const SHEET_OF = (sel) =>
   /draw-picture|draw-frame/.test(sel) ? 'picture' : /draw-tool|draw-options|draw-value|draw-preview|draw-shape|segmented/.test(sel) ? 'tools' : /draw-colors|draw-any|draw-recent|swatch/.test(sel) ? 'color' : null;
 /** Opens the sheet that holds `sel` if it isn't on screen (a phone only). */
 async function phoneSheet(page, sel) {
-  if (!MOBILE || typeof sel !== 'string') return;
+  if (typeof sel !== 'string') return;
+  // The PC form (26w49a): the picture's controls and the smoothing are behind ⚙, the colours behind the current colour's circle.
+  if (!MOBILE) {
+    const opener = /draw-picture|draw-bg|draw-canvas-size|segmented/.test(sel) ? '.draw-mini-more' : /draw-colors|draw-any|draw-recent/.test(sel) ? '.draw-mini-current' : null;
+    if (!opener) return;
+    const opened = await page.evaluate((sel, opener) => {
+      if (document.querySelector(sel) || document.querySelector('.draw-full')) return false;
+      const more = document.querySelector(`${opener}:not([aria-pressed="true"])`);
+      more?.click();
+      return !!more;
+    }, sel, opener);
+    if (opened) await sleep(300);
+    return;
+  }
   const which = SHEET_OF(sel);
   if (!which) return;
   const opened = await page.evaluate(
@@ -73,6 +86,17 @@ async function stickerButton(page) {
 async function swatch(page, i) {
   await phoneSheet(page, '.draw-colors > .swatch');
   await page.evaluate((i) => [...document.querySelectorAll('.draw-colors > .swatch')][i].click(), i);
+  await closeMini(page);
+}
+/** The PC form's floating cards (⚙, the colours) cover the canvas: put them away. */
+async function closeMini(page) {
+  if (MOBILE) return;
+  const had = await page.evaluate(() => {
+    const open = [...document.querySelectorAll('.draw-mini-more[aria-pressed="true"], .draw-mini-current[aria-pressed="true"]')];
+    for (const b of open) b.click();
+    return open.length > 0;
+  });
+  if (had) await sleep(250);
 }
 /** Puts the phone's sheet away (it covers the canvas's lower part). */
 async function noSheet(page) {
@@ -83,6 +107,29 @@ async function noSheet(page) {
     return !!b;
   });
   if (had) await sleep(350);
+}
+
+/** «Края»: the PC form has no such switch (26w49a), it is over the whole screen: open it, switch, come back. */
+async function edges(page, word) {
+  const mini = !!(await page.$('.draw-mini-tools'));
+  if (mini) {
+    await page.$eval('.draw-expand', (b) => b.click());
+    await page.waitForSelector('.draw-full');
+    await sleep(300);
+  }
+  await clickText(page, word, '.draw .segmented button');
+  if (mini) {
+    await collapse(page);
+    await sleep(400);
+  }
+}
+
+/** The guestbook form (26w49a): «Нарисовать рисунок» by «Оставить запись» opens the drawing, ✕ in its place puts it away. */
+async function drawToggle(page) {
+  const close = await page.$('.gb-draw-close');
+  if (close) await page.$eval('.gb-draw-close', (b) => b.click());
+  else await page.$eval('.gb-draw-open', (b) => b.click());
+  await sleep(300);
 }
 
 async function clickText(page, text, selector = 'button') {
@@ -96,6 +143,8 @@ async function clickText(page, text, selector = 'button') {
     selector,
   );
   await sleep(300);
+  // The PC form's ⚙ or colours card, if one was opened for this, would cover the canvas: put it away.
+  await closeMini(page);
 }
 
 /** The zoom shown: the plate on a phone, the top bar's chip on a PC; null at 100 %. */
@@ -117,8 +166,28 @@ const inked = (page) =>
     return n;
   });
 const box = (page) => page.$eval('.draw-canvas', (c) => { c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cw: c.width, ch: c.height }; });
-const button = (page, label) => page.evaluate((l) => { const b = document.querySelector(`.draw [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button')].find((e) => e.textContent.trim() === l); return b ? { disabled: b.disabled } : null; }, label);
-const press = (page, label) => page.evaluate((l) => (document.querySelector(`.draw [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button')].find((e) => e.textContent.trim() === l)).click(), label);
+/** A button of the editor by its label or words; in the PC form what isn't on the row is behind ⚙ (26w49a), opened for it and closed after. */
+const findIn = (l) =>
+  document.querySelector(`:is(.draw, .draw-more-popover) [aria-label^="${l}"]`) ?? [...document.querySelectorAll('.draw button, .draw-more-popover button')].find((e) => e.textContent.trim() === l);
+async function behindMore(page, label, fn) {
+  const opened = await page.evaluate((l, src) => {
+    const find = new Function('l', `return (${src})(l)`);
+    if (find(l)) return false;
+    const more = document.querySelector('.draw-mini-more');
+    more?.click();
+    return !!more;
+  }, label, findIn.toString());
+  if (opened) await sleep(250);
+  const out = await page.evaluate((l, src, f) => new Function('b', `return (${f})(b)`)(new Function('l', `return (${src})(l)`)(l)), label, findIn.toString(), fn.toString());
+  if (opened) {
+    await sleep(150);
+    await page.evaluate(() => document.querySelector('.draw-mini-more[aria-pressed="true"]')?.click());
+    await sleep(250);
+  }
+  return out;
+}
+const button = (page, label) => behindMore(page, label, (b) => (b ? { disabled: b.disabled } : null));
+const press = (page, label) => behindMore(page, label, (b) => void b.click());
 
 async function mouseStroke(page, pts) {
   await noSheet(page);
@@ -263,6 +332,8 @@ async function exercise(page, where) {
   check((await inked(page)) === two, '…and ↶ brings it back');
   await press(page, 'Очистить');
 
+  // «Ручка» (the PC form starts on «Карандаш» since 26w49a, which keeps one width).
+  await tool(page, 'pen');
   const light = await penLine(page, 0.3, 0.15);
   const hard = await penLine(page, 0.7, 1);
   check(hard > light && light > 0, `pen pressure: a light touch draws thinner (${light} px vs ${hard} px)`);
@@ -410,7 +481,11 @@ const undoEnabled = (page) => page.evaluate(() => { const b = document.querySele
 async function picture(page, where) {
   log('  picture');
   await press(page, 'Очистить');
-  check(!!(await page.$('.draw-picture .draw-bg-pick')), '«Фон» is in the editor');
+  await phoneSheet(page, ':is(.draw-picture, .draw-mini-bg) .draw-bg-pick');
+  check(!!(await page.$(':is(.draw-picture, .draw-mini-bg) .draw-bg-pick')), '«Фон» is in the editor');
+  // The PC form's ⚙ card would cover the canvas: put it away.
+  await page.evaluate(() => document.querySelector('.draw-mini-more[aria-pressed="true"]')?.click());
+  await sleep(250);
   await makePicture(page, 400, 100, '#e8594a');
   await dropPicture(page, '.draw-canvas');
   await page.waitForSelector('.draw-tf', { timeout: 5000 });
@@ -474,7 +549,7 @@ async function picture(page, where) {
 
   // Dropped anywhere on the editor, framed, for the screenshot; Esc takes it away again.
   await makePicture(page, 120, 160, '#5aa9e6');
-  await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-top' : '.draw-colors');
+  await dropPicture(page, (await page.$('.draw-full')) ? '.draw-full-top' : (await page.$('.draw-mini-colors')) ? '.draw-mini-colors' : '.draw-colors');
   await page.waitForSelector('.draw-tf', { timeout: 5000 });
   check((await pixelAt(page, 0.5, 0.5))[2] > 200, 'a picture dropped anywhere on the editor comes in');
   await page.$eval('.draw', (e) => e.scrollIntoView({ block: 'center' }));
@@ -544,9 +619,17 @@ async function keys(page, where) {
   check(size1 === size0 + 2 && (await settings(page)).tools.brush.size === size0 + 1, `[ ] change the size (${size0} → ${size1} → ${size0 + 1})`);
   await key('Digit5');
   const half = (await settings(page)).tools.brush.opacity;
-  const shown = await page.$$eval('.draw-slider', (ls) => ls.find((l) => l.textContent.includes('Непрозрачность'))?.querySelector('.draw-value')?.textContent);
+  // In the PC form the opacity is behind ⚙ (26w49a): open it to read the value, then put it away.
+  const more = await page.evaluate(() => { const m = document.querySelector('.draw-mini-more:not([aria-pressed="true"])'); m?.click(); return !!m; });
+  if (more) await sleep(250);
+  const shown = await page.$$eval('.draw-slider', (ls) => [...ls].find((l) => l.textContent.includes('Непрозрачность'))?.querySelector('.draw-value')?.textContent);
+  if (more) {
+    await page.evaluate(() => document.querySelector('.draw-mini-more[aria-pressed="true"]')?.click());
+    await sleep(250);
+  }
   await key('Digit0');
-  check(half === 0.5 && shown === '50%' && (await settings(page)).tools.brush.opacity === 1, `5 sets opacity to 50 % («Непрозрачность» shows ${shown}), 0 back to 100 %`);
+  // (The PC form shows no opacity since 26w49a: only the value is checked there.)
+  check(half === 0.5 && (shown === '50%' || !!(await page.$('.draw-mini-tools'))) && (await settings(page)).tools.brush.opacity === 1, `5 sets opacity to 50 % («Непрозрачность» shows ${shown}), 0 back to 100 %`);
   await key('BracketLeft');
 
   // Undo / redo / clear by keys.
@@ -658,10 +741,12 @@ async function keys(page, where) {
 
 /** Picks a tool (on a phone its row opens first: picking one closes it). */
 async function tool(page, id) {
-  const preset = ['pencil', 'soft'].includes(id) ? id : null;
+  const preset = ['pen', 'pencil', 'soft'].includes(id) ? id : null;
   const button = preset ? 'brush' : id;
   await phoneSheet(page, `.draw-tool[data-tool="${button}"]`);
-  await page.$eval(`.draw-tool[data-tool="${button}"]`, (b) => b.click());
+  // The PC form shows five tools (26w49a): the others by their keys.
+  if (await page.$(`.draw-tool[data-tool="${button}"]`)) await page.$eval(`.draw-tool[data-tool="${button}"]`, (b) => b.click());
+  else await page.keyboard.press({ brush: 'KeyB', pixel: 'KeyN', eraser: 'KeyE', line: 'KeyL', shape: 'KeyU', fill: 'KeyG', picker: 'KeyI', select: 'KeyW', transform: 'KeyT' }[button]);
   await sleep(100);
   // «Кисть»'s presets: B again goes round them.
   for (let i = 0; preset && i < 6 && ((await settings(page)).preset ?? 'pencil') !== preset; i++) {
@@ -692,7 +777,8 @@ const settings = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('
 
 /** Every tool once: the brush at 50 %, pixel pencil, the brush's soft one, eraser, line, shape + fill, pipette, any colour. */
 async function tools(page, where) {
-  check((await page.$$('.draw-tools .draw-tool[data-tool]')).length === 9, 'nine tools in the bar');
+  const toolCount = (await page.$$('.draw-tools .draw-tool[data-tool]')).length;
+  check(toolCount === ((await page.$('.draw-mini-tools')) ? 5 : 9), `nine tools in the bar, five in the PC form (${toolCount})`);
 
   await tool(page, 'pencil');
   await page.keyboard.press('Digit5');
@@ -754,9 +840,10 @@ async function tools(page, where) {
   await press(page, 'Очистить');
 
   // Any colour, typed; it joins the recent ones. The menu floats: nothing under it moves.
-  const optionsAt = () => page.$eval('.draw-options', (e) => Math.round(e.getBoundingClientRect().top));
+  const optionsAt = () => page.$eval('.draw-mini-top, .draw-options', (e) => Math.round(e.getBoundingClientRect().top));
   // (On a phone the colours' sheet takes the tools' place: only the floating is checked there.)
   const before = MOBILE ? null : await optionsAt();
+  await phoneSheet(page, '.draw-any');
   await page.$eval('.draw-any', (b) => b.click());
   await page.waitForSelector('.draw-picker-hex');
   const floating = await page.$eval('.draw-popover', (e) => getComputedStyle(e).position === 'fixed' && !e.closest('.draw-stage'));
@@ -771,11 +858,13 @@ async function tools(page, where) {
   await sleep(200);
   await page.screenshot({ path: `${OUT}/${where}-picker.png` });
   await clickText(page, 'Готово', '.draw-picker button');
+  await phoneSheet(page, '.draw-any');
   await page.$eval('.draw-any', (b) => b.click());
   await page.waitForSelector('.draw-popover');
   const b0 = await box(page);
   // A spot of the canvas the menu doesn't cover.
-  const menu = await page.$eval('.draw-popover', (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  // Every floating card (in the PC form the colours' menu and the picker over it).
+  const menu = await page.$$eval('.draw-popover', (es) => { const rs = [...es].map((e) => e.getBoundingClientRect()); const x = Math.min(...rs.map((r) => r.x)); const y = Math.min(...rs.map((r) => r.y)); return { x, y, w: Math.max(...rs.map((r) => r.right)) - x, h: Math.max(...rs.map((r) => r.bottom)) - y }; });
   const spots = [[0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]].map(([u, v]) => [b0.x + b0.w * u, b0.y + b0.h * v]);
   const free = spots.find(([x, y]) => x < menu.x || x > menu.x + menu.w || y < menu.y || y > menu.y + menu.h) ?? spots[0];
   await page.mouse.click(free[0], free[1]);
@@ -810,18 +899,18 @@ async function tools(page, where) {
   // A closed pixel square…
   for (const [a, b] of [[[0.3, 0.3], [0.7, 0.3]], [[0.7, 0.3], [0.7, 0.7]], [[0.7, 0.7], [0.3, 0.7]], [[0.3, 0.7], [0.3, 0.3]]]) await mouseStroke(page, [a, b]);
   await tool(page, 'fill');
-  await clickText(page, 'пиксельные', '.draw .segmented button');
+  await edges(page, 'пиксельные');
   await mouseStroke(page, [[0.5, 0.5], [0.5, 0.5]]);
   const filled = await alphas(page);
   check((await pixelAt(page, 0.5, 0.5))[3] === 255 && filled.part === 0 && (await pixelAt(page, 0.1, 0.1))[3] === 0, `the pixel fill fills the pixel square crisp (${filled.part} half-clear pixels)`);
   await tool(page, 'eraser');
-  await clickText(page, 'пиксельные', '.draw .segmented button');
+  await edges(page, 'пиксельные');
   await mouseStroke(page, [[0.2, 0.5], [0.8, 0.52]]);
   const erased = await alphas(page);
   check(erased.part === 0 && (await pixelAt(page, 0.5, 0.5))[3] === 0, `the pixel eraser takes whole pixels away, no soft edge left (${erased.part} half-clear pixels)`);
-  await clickText(page, 'гладкие', '.draw .segmented button');
+  await edges(page, 'гладкие');
   await tool(page, 'fill');
-  await clickText(page, 'гладкие', '.draw .segmented button');
+  await edges(page, 'гладкие');
   await press(page, 'Очистить');
   await tool(page, 'pixel');
   await page.$eval('.draw-slider input[type="range"]', (r) => {
@@ -832,7 +921,10 @@ async function tools(page, where) {
 
   // The ready colours and «any colour» stay on one line; the recent ones have their own.
   const oneLine = await page.$$eval('.draw-colors > .swatch', (els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size === 1);
-  check(oneLine && !!(await page.$('.draw-recent .swatch')), 'the 12 colours and «any colour» fit on one line, the recent ones on a line of their own');
+  // The PC form (26w49a): one column on the canvas's right instead, the current colour over the recent ones.
+  const column = await page.evaluate(() => { const col = document.querySelector('.draw-mini-colors'); if (!col) return null; const xs = [...col.children].map((e) => Math.round(e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2)); return { n: xs.length, one: new Set(xs).size === 1 }; });
+  if (column) check(column.one && column.n >= 2 && column.n <= 5, `the PC form's colours: one column, the current one and up to 4 recent (${column.n})`);
+  else check(oneLine && !!(await page.$('.draw-recent .swatch')), 'the 12 colours and «any colour» fit on one line, the recent ones on a line of their own');
 
   // A showcase of every tool for the screenshot.
   const color = (i) => swatch(page, i);
@@ -1016,25 +1108,25 @@ async function room() {
   await sleep(500);
   await page.keyboard.press('KeyE');
   await page.waitForFunction(() => document.body.innerText.includes('Оставить запись'), { timeout: 20000 });
-  await clickText(page, 'Нарисовать', 'label');
+  await drawToggle(page);
   await page.waitForFunction(() => document.querySelector('.draw-canvas'), { timeout: 5000 });
   await sleep(500);
   await exercise(page, 'room');
   await signWithDrawing(page, 'room');
 
-  // «Нарисовать» off only puts the drawing away.
-  await clickText(page, 'Нарисовать', 'label');
+  // ✕ only puts the drawing away.
+  await drawToggle(page);
   await page.waitForSelector('.draw-canvas');
   await collapse(page);
   await fullOnPhone(page);
   await mouseStroke(page, [[0.3, 0.3], [0.7, 0.7]]);
   const kept = await inked(page);
-  await clickText(page, 'Нарисовать', 'label');
-  check(!(await page.$('.draw-canvas')), '«Нарисовать» off puts the editor away');
-  await clickText(page, 'Нарисовать', 'label');
+  await drawToggle(page);
+  check(!(await page.$('.draw-canvas')), '✕ puts the editor away');
+  await drawToggle(page);
   await page.waitForSelector('.draw-canvas');
   await collapse(page);
-  check(kept > 0 && (await inked(page)) === kept, '…and on again brings the same drawing back');
+  check(kept > 0 && (await inked(page)) === kept, '…and «Нарисовать рисунок» again brings the same drawing back');
   await fullOnPhone(page);
   await press(page, 'Очистить');
 
@@ -1062,12 +1154,12 @@ async function guestbookPage() {
   const page = await newPlayer(ctx);
   await page.evaluate(() => window.__antiVoid.openGuestbook());
   await waitScreen(page, 'guestbook');
-  await clickText(page, 'Нарисовать', 'label');
+  await drawToggle(page);
   await page.waitForFunction(() => document.querySelector('.draw-canvas'), { timeout: 5000 });
   await sleep(500);
   await exercise(page, 'page');
   await signWithDrawing(page, 'page');
-  await clickText(page, 'Нарисовать', 'label');
+  await drawToggle(page);
   await page.waitForSelector('.draw-canvas');
   await guard(
     page,
