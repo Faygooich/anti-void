@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w50a',
+    version: '26w50a',
+    date: '2026-12-09',
+    ru: {
+      title: 'Рисовалка поудобнее',
+      paragraphs: [
+        'Переделал маленькую рисовалку на ПК: слева пять основных инструментов, справа текущий цвет и последние цвета, холст стал шире. Остальное открывается на весь экран. По умолчанию теперь карандаш.',
+        'В гостевой вместо переключателя теперь кнопка «Нарисовать рисунок» рядом с «Оставить запись», а крестик убирает рисовалку.',
+      ],
+    },
+    en: {
+      title: 'Comfier drawing',
+      paragraphs: [
+        'I redid the small drawing editor on PC: five main tools on the left, the current and recent colours on the right, and a wider canvas. Everything else opens over the whole screen. The pencil is the default now.',
+        'In the guestbook the toggle is now a «Draw a picture» button next to «Sign the guestbook», and the cross puts the drawing away.',
+      ],
+    },
+  },
+  {
     id: '26w48a',
     version: '26w48a',
     date: '2026-11-26',
