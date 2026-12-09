@@ -1280,7 +1280,7 @@ input[type='range']:hover::-moz-range-thumb {
   border: 1px solid var(--line);
 }
 .pf-theme:has(+ .pf-savebar) {
-  padding-bottom: 76px;
+  padding-bottom: calc(var(--pf-bar-h, 52px) + 28px);
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .pf-savebar {

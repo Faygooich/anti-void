@@ -64,6 +64,17 @@ interface Editing extends LookEditing {
  * Your own is edited right where it is: the texts are typed in place, a click on the avatar or
  * on the background opens its little panel, and a bar at the bottom saves or cancels.
  */
+/** The save bar floats over the page's bottom; the page keeps as much room under its last block as the bar is tall (it wraps and grows on a narrow screen, a fixed number was too little). */
+function padUnderBar(bar: HTMLDivElement | null) {
+  if (!bar) return;
+  const page = bar.previousElementSibling as HTMLElement | null;
+  if (!page) return;
+  const set = () => page.style.setProperty('--pf-bar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+  set();
+  const ro = new ResizeObserver(set);
+  ro.observe(bar);
+}
+
 export function ProfileOverlay() {
   const app = useApp();
   const { t } = useI18n();
@@ -243,7 +254,7 @@ export function ProfileOverlay() {
             }
           />
           {draft && (
-            <div className="pf-savebar" role="toolbar">
+            <div className="pf-savebar" role="toolbar" ref={padUnderBar}>
               {askClose ? (
                 <>
                   <span className="small grow">{t('profileUnsaved')}</span>

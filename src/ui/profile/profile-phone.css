@@ -192,7 +192,7 @@
     margin-left: auto;
   }
   .pf-theme:has(+ .pf-savebar) {
-    padding-bottom: 128px;
+    padding-bottom: calc(var(--pf-bar-h, 92px) + max(16px, calc(env(safe-area-inset-bottom) + 8px)) + 16px);
   }
 
   /* ── every little panel is a sheet over the bar ── */
