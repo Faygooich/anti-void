@@ -683,7 +683,6 @@ export const ru = {
   inputMode_auto: 'Авто',
   inputMode_touch: 'Телефон, планшет',
   inputMode_mouse: 'Компьютер',
-  inputModeHint: 'Авто: сайт сам узнаёт телефон и планшет. Если не узнал, выберите вручную - появятся джойстик и кнопки под палец.',
   helpBadgesHint: 'Выключи, если уже всё знаешь. Значки пропадут везде в игре, включить можно здесь же.',
   confirmDeleteSetting: 'Подтверждать удаление',
   deleteConfirmTitle: 'Удалить {what}?',

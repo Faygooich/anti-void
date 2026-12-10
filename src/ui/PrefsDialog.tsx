@@ -74,7 +74,6 @@ export function PrefsDialog(props: { open: boolean; onClose(): void; /** The pag
             <div className="stack-sm">
               <span className="h3">{t('inputMode')}</span>
               <Segmented<InputMode> value={mode} options={INPUT_MODES.map((m) => ({ value: m, label: t(`inputMode_${m}`) }))} onChange={setInputMode} />
-              <span className="tiny muted">{t('inputModeHint')}</span>
             </div>
             <hr className="divider" />
             <div className="stack-sm prefs-colors">

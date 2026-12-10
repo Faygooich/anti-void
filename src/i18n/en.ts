@@ -668,7 +668,6 @@ export const en: Record<MessageKey, string> = {
   inputMode_auto: 'Auto',
   inputMode_touch: 'Phone, tablet',
   inputMode_mouse: 'Computer',
-  inputModeHint: 'Auto: the site tells a phone or a tablet by itself. If it got it wrong, pick one here - the joystick and finger-sized buttons come with the phone one.',
   helpBadgesHint: 'Turn off if you know it all. The badges go away everywhere in the game; turn them back on here.',
   confirmDeleteSetting: 'Confirm deleting',
   deleteConfirmTitle: 'Delete {what}?',
