@@ -511,7 +511,7 @@ export function StickerComposer(props: { open: boolean; onClose(): void; onDone(
     props.onDone({ blob, style, caption: caption.trim() });
   };
   return (
-    <Dialog open={props.open} onClose={close} label={t('stickerNew')} width={420}>
+    <Dialog open={props.open} onClose={close} label={t('stickerNew')} width={420} phone="own">
       <div className="stack pf-sticker-composer">
         <span className="h3">{t('stickerNew')}</span>
         <Segmented<StickerStyle>

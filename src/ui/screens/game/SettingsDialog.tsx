@@ -1,3 +1,4 @@
+import { phoneUI } from '../../../game/input/touch';
 import { useEffect, useState } from 'react';
 import { IS_PAGES } from '../../../config/target';
 import { useI18n, type MessageKey } from '../../../i18n';
@@ -52,6 +53,7 @@ function AddMember(props: { onAdd(name: string): void }) {
 /** Owner's settings: name, @id, who may enter, password, co-editors, bans. Changes apply at once. */
 export function SettingsDialog(props: { open: boolean; client: RoomClient; onClose(): void; onPlaceGuestbook(): void }) {
   const { t } = useI18n();
+  const phone = useStore(phoneUI);
   const { client } = props;
   const settings = useStore(client.settings);
   // In a room the site's staff has the role «admin»: the 18+ mark they put is theirs to take off.
@@ -83,9 +85,11 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
   const handleOk = normalizeHandle(handle) !== null;
 
   return (
-    <Dialog open={props.open} onClose={props.onClose} label={t('roomSettings')} width={520}>
-      <div className="stack scroll" style={{ maxHeight: '78vh' }}>
-        <h2 className="h2">{t('roomSettings')}</h2>
+    <Dialog open={props.open} onClose={props.onClose} label={t('roomSettings')} width={520} phone="tall">
+      {/* A phone: the title and «Закрыть» stay, only the middle scrolls. */}
+      {phone && <h2 className="h2 dialog-title">{t('roomSettings')}</h2>}
+      <div className="stack scroll" style={phone ? undefined : { maxHeight: '78vh' }}>
+        {!phone && <h2 className="h2">{t('roomSettings')}</h2>}
 
         <div className="grid-2">
           <label className="field">
@@ -191,10 +195,17 @@ export function SettingsDialog(props: { open: boolean; client: RoomClient; onClo
         <span className="h3">{t('bans')}</span>
         <MemberList members={settings.bans} empty="bansEmpty" action={t('unban')} onAction={(m) => client.moderate('unban', m)} />
 
-        <div>
+        {!phone && (
+          <div>
+            <Button onClick={props.onClose}>{t('close')}</Button>
+          </div>
+        )}
+      </div>
+      {phone && (
+        <div className="dialog-foot">
           <Button onClick={props.onClose}>{t('close')}</Button>
         </div>
-      </div>
+      )}
     </Dialog>
   );
 }

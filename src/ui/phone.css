@@ -1194,3 +1194,289 @@
     display: none;
   }
 }
+
+/* ── windows (О1-О3): both ways of holding the phone ── */
+@media (orientation: landscape) and (max-height: 540px), (orientation: portrait) and (max-width: 520px) {
+  html.touch .dialog-backdrop:has(.dialog-ph) {
+    padding: var(--ph-top) var(--ph-right) var(--ph-bottom) var(--ph-left);
+  }
+  html.touch .dialog.dialog-ph {
+    max-width: 100%;
+    max-height: calc(100dvh - var(--ph-top) - var(--ph-bottom));
+    padding: 0;
+  }
+  html.touch .dialog-ph > .dialog-body {
+    padding: var(--ph-pad);
+  }
+  html.touch .dialog-ph .stack {
+    gap: 8px;
+  }
+  /* the title in the middle of the whole window, × over the corner */
+  html.touch .dialog-ph .dialog-body > .stack > .h2,
+  html.touch .dialog-ph .dialog-body > .dialog-title {
+    margin: 0;
+    text-align: center;
+    font-size: var(--ph-title);
+  }
+  html.touch .dialog-ph .dialog-body > .stack > .row:first-child:has(> .h2) {
+    position: relative;
+    justify-content: center;
+    min-height: var(--ph-btn);
+    padding: 0 36px;
+  }
+  html.touch .dialog-ph .dialog-body > .stack > .row:first-child > .h2 {
+    flex: 0 1 auto;
+    margin: 0;
+    font-size: var(--ph-title);
+  }
+  html.touch .dialog-ph .dialog-body > .stack > .row:first-child:has(> .h2) > .btn-icon:last-child {
+    position: absolute;
+    top: -2px;
+    right: -6px;
+    width: var(--ph-btn);
+    min-width: var(--ph-btn);
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+  }
+  html.touch .dialog-ph .field {
+    gap: 2px;
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-ph .input {
+    font-size: var(--ph-text);
+  }
+  html.touch .dialog-ph .ph-hint {
+    display: none;
+  }
+}
+
+/* on its side: up to 560px wide, fields 30px; the big windows take the whole height */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .dialog.dialog-ph {
+    max-width: min(560px, 100%);
+  }
+  html.touch .dialog-ph input.input,
+  html.touch .dialog-ph .dd-btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding-block: 0;
+  }
+  html.touch .dialog.dialog-tall {
+    height: 100%;
+    overflow: hidden;
+  }
+  html.touch .dialog-tall > .dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    height: 100%;
+    max-height: none;
+    overflow: hidden;
+  }
+  html.touch .dialog-tall > .dialog-body > .stack {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  html.touch .dialog-tall > .dialog-body > .stack.scroll {
+    overflow-y: auto;
+    padding-right: 10px;
+  }
+  html.touch .dialog-tall > .dialog-body > .stack > .scroll {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  html.touch .dialog-tall > .dialog-body > .dialog-title {
+    flex: none;
+    line-height: var(--ph-btn);
+  }
+  html.touch .dialog-tall > .dialog-body > .dialog-foot {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+  html.touch .dialog-tall .h3 {
+    margin-top: 4px;
+    line-height: 1.2;
+    font-size: 15px;
+  }
+  html.touch .dialog-tall .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+  html.touch .dialog-tall .btn-sm {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-tall .segmented {
+    flex: none;
+    min-height: 28px;
+    padding: 2px;
+  }
+  html.touch .dialog-tall .segmented > button {
+    height: 24px;
+    min-height: 24px;
+    padding-block: 0;
+    line-height: 24px;
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-tall .toggle {
+    font-size: var(--ph-text);
+  }
+  html.touch .dialog-tall .small {
+    line-height: 1.35;
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-tall .tiny {
+    font-size: var(--ph-cap);
+  }
+  html.touch .dialog-tall .divider {
+    margin-block: 2px;
+  }
+  html.touch .dialog-tall .link-btn:has(+ .link-btn),
+  html.touch .dialog-tall > .dialog-body > .stack > span.small:has(> .link-btn) {
+    text-align: center;
+  }
+  /* Р12: the lists of variables and achievements */
+  html.touch .dialog-tall .var-defs {
+    gap: 6px;
+    padding-right: 4px;
+  }
+  html.touch .dialog-tall .var-def {
+    gap: 4px;
+    padding: 6px 8px;
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-tall .var-def-head {
+    gap: 4px;
+  }
+  html.touch .dialog-tall .var-def :is(.input-compact, .dd-btn, .input) {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    font-size: var(--text-xs);
+  }
+  html.touch .dialog-tall .var-def .var-value {
+    gap: 4px;
+  }
+  html.touch .dialog-tall .var-def .var-value .input-compact:not(.dd-btn) {
+    width: 64px;
+  }
+  html.touch .dialog-tall .var-def .toggle {
+    min-height: 24px;
+  }
+  html.touch .dialog-tall .var-def :is(.link-btn, .tiny) {
+    font-size: var(--ph-cap);
+  }
+  /* «Вид окон»: one scroll, its head and its buttons stay */
+  html.touch .dialog-tall > .dialog-body > .wl-dialog {
+    overflow: hidden auto;
+  }
+  html.touch .dialog-tall .wl-dialog > * {
+    flex: none;
+  }
+  html.touch .dialog-tall .wl-dialog > .row:first-child,
+  html.touch .dialog-tall .wl-dialog > .row:last-child {
+    position: sticky;
+    z-index: 2;
+    background: var(--surface-solid);
+  }
+  html.touch .dialog-tall .wl-dialog > .row:first-child {
+    top: 0;
+    position: sticky;
+  }
+  html.touch .dialog-tall .wl-dialog > .row:last-child {
+    bottom: 0;
+  }
+
+  /* Р13: «Анимация...» almost the whole screen: the preview at the left, settings and frames at the right */
+  html.touch .dialog.dialog-tall:has(.anim-dialog) {
+    /* over the width the window gives itself */
+    width: 100% !important;
+    max-width: none;
+  }
+  html.touch .dialog-tall .anim-dialog {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-areas: 'title title' 'prev ctrl' 'prev strip' 'foot foot';
+    gap: 10px 16px;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  html.touch .anim-dialog > .h3 {
+    grid-area: title;
+    margin: 0;
+    text-align: center;
+    line-height: var(--ph-btn);
+    font-size: var(--ph-title);
+  }
+  html.touch .anim-dialog > .anim-top {
+    display: contents;
+  }
+  html.touch .anim-dialog .anim-preview-col {
+    grid-area: prev;
+    display: flex;
+    flex-direction: column;
+    width: auto;
+    min-height: 0;
+  }
+  html.touch .anim-dialog .anim-preview {
+    flex: 1;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  html.touch .anim-dialog .anim-controls {
+    grid-area: ctrl;
+    gap: 4px;
+    font-size: var(--ph-text);
+  }
+  html.touch .anim-dialog > .stack-sm {
+    grid-area: strip;
+    align-content: start;
+    gap: 6px;
+    min-height: 0;
+    min-width: 0;
+  }
+  html.touch .anim-dialog .anim-strip .anim-card {
+    width: 72px;
+    height: 72px;
+  }
+  html.touch .anim-dialog .anim-foot {
+    grid-area: foot;
+    gap: 6px;
+  }
+}
+
+/* upright: the window across the screen, fields 38px under a finger, the buttons in one row */
+@media (orientation: portrait) and (max-width: 520px) {
+  html.touch .dialog.dialog-ph {
+    width: 100%;
+  }
+  html.touch .dialog-ph input.input,
+  html.touch .dialog-ph .dd-btn {
+    height: 38px;
+    min-height: 38px;
+  }
+  html.touch .dialog-ph .dialog-body > .stack > :is(.row, .row-wrap):last-child:has(> .btn-primary) {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  html.touch .dialog-ph .dialog-body > .stack > :is(.row, .row-wrap):last-child:has(> .btn-primary) > .btn {
+    flex: 1 1 0;
+    height: 38px;
+    min-height: 38px;
+    font-size: var(--ph-text);
+  }
+  html.touch .dialog-ph .dialog-body > .stack > :is(.row, .row-wrap):last-child > .btn-primary {
+    flex-grow: 2;
+  }
+}

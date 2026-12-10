@@ -174,7 +174,7 @@ export function AchievementsDialog(props: { game: GameSession; assets: AssetStor
   const save = (next: Achievement[]) => client.setAchievements(next);
   const close = () => achievementsDialogOpen.set(false);
   return (
-    <Dialog open={open} onClose={close} label={t('achWindow')} width={560}>
+    <Dialog open={open} onClose={close} label={t('achWindow')} width={560} phone="tall">
       <div className="stack">
         <div className="row">
           <h2 className="h2 grow field-label">
@@ -185,7 +185,7 @@ export function AchievementsDialog(props: { game: GameSession; assets: AssetStor
             <Icon name="close" />
           </Button>
         </div>
-        <span className="small muted">{t('achWindowHint')}</span>
+        <span className="small muted ph-hint">{t('achWindowHint')}</span>
         <div className="stack-sm ach-list scroll">
           {shown.length === 0 && <span className="small muted">{t('achNone')}</span>}
           {shown.map((a) => (

@@ -212,7 +212,7 @@ export function ProfileOverlay() {
   const editing: Editing | null = draft ? { onChange: setDraft, pickImage, takeImage, assets: app.persistence?.assets ?? null, pickFont, uploading } : null;
 
   return (
-    <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900}>
+    <Dialog open={!!open} onClose={close} label={t('profileTitle')} width={900} phone="own">
       <button ref={closeRef} type="button" className="profile-close" aria-label={t('close')} onClick={close}>
         <Icon name="close" />
       </button>
@@ -1828,7 +1828,7 @@ function Lightbox(props: { assets: AssetStore; images: ImagesBlock['images']; in
     return () => removeEventListener('keydown', key);
   }, [props, n]);
   return (
-    <Dialog open onClose={props.onClose} label={img.caption || t('profileBlock_images')} width={1100}>
+    <Dialog open onClose={props.onClose} label={img.caption || t('profileBlock_images')} width={1100} phone="own">
       <div className="pf-lightbox">
         <button type="button" className="profile-close" aria-label={t('close')} onClick={props.onClose}>
           <Icon name="close" />

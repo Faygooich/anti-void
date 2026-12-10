@@ -322,7 +322,7 @@ export function AnimationDialog(props: AnimationProps) {
     </Button>
   );
   return (
-    <Dialog open={props.open} onClose={close} label={t('animTitle')} width={full ? 680 : 600}>
+    <Dialog open={props.open} onClose={close} label={t('animTitle')} width={full ? 680 : 600} phone="tall">
       <div className="stack anim-dialog" data-full={full || undefined}>
         <span className="h3">{t('animTitle')}</span>
         <div className="anim-top">

@@ -216,7 +216,7 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
   };
 
   return (
-    <Dialog open={props.open} onClose={close} label={t('drawDialogTitle')} width={560}>
+    <Dialog open={props.open} onClose={close} label={t('drawDialogTitle')} width={560} phone="own">
       <div className="stack draw-dialog">
         <span className="h3">{t('drawDialogTitle')}</span>
         <div

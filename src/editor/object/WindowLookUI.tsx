@@ -1,3 +1,4 @@
+import { phoneLand } from '../../game/input/touch';
 import { useContext, useEffect, useState } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import { useI18n } from '../../i18n';
@@ -58,6 +59,7 @@ export function useRoomWindowLook(game: GameSession): WindowLook | null {
  */
 export function WindowLookDialog(props: { game: GameSession; assets: AssetStore; character: CharacterData }) {
   const { t } = useI18n();
+  const phone = useStore(phoneLand);
   const target = useStore(windowLookDialog);
   const room = useRoomWindowLook(props.game);
   const editing = useLookEditing(props.assets);
@@ -86,8 +88,8 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
   // The answer's colour where a question can wear this look: the room's windows, or a «Спросить игрока» step.
   const asks = target?.kind === 'room' || (target?.kind === 'step' && target.sample.kind === 'ask');
   return (
-    <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640}>
-      <div className="stack wl-dialog">
+    <Dialog open={!!target} onClose={close} label={t('wlWindow')} width={640} phone="tall">
+      <div className={phone ? 'stack scroll wl-dialog' : 'stack wl-dialog'}>
         <div className="row">
           <h2 className="h2 grow field-label">
             {target?.kind === 'step' ? t('wlStepWindow') : target?.kind === 'achievement' ? t('wlAchWindow') : t('wlWindow')}
@@ -97,7 +99,7 @@ export function WindowLookDialog(props: { game: GameSession; assets: AssetStore;
             <Icon name="close" />
           </Button>
         </div>
-        {target?.kind === 'room' && <span className="small muted">{t('wlHint')}</span>}
+        {target?.kind === 'room' && <span className="small muted ph-hint">{t('wlHint')}</span>}
         <div className="wl-stage">
           {target?.kind !== 'achievement' && <PromptPreview prompt={{ ...sample, ...(draft ? { look: draft } : {}) }} assets={props.assets} character={props.character} />}
           {target?.kind !== 'step' && <AchievementCardView achievement={{ ...achievement, ...(cardLook ? { look: cardLook } : { look: undefined }) }} assets={props.assets} still />}

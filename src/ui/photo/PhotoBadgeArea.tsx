@@ -47,7 +47,7 @@ export function PhotoBadgeArea(props: { assets: AssetStore; onOpen(): void }) {
             <img src={url} alt={t('photoTitle')} />
           </button>
         </div>
-        <Dialog open={big} onClose={() => setBig(false)} label={t('photoTitle')} width={1100}>
+        <Dialog open={big} onClose={() => setBig(false)} label={t('photoTitle')} width={1100} phone="own">
           <img className="photo-big" src={url} alt={t('photoTitle')} />
         </Dialog>
       </>

@@ -43,7 +43,7 @@ export function SupportStickerDialog(props: { open: boolean; from: DrawnSticker 
     props.onDone({ blob, style, mask: style === 'paper' ? null : await inkMask(blob).catch(() => null) });
   };
   return (
-    <Dialog open={props.open} onClose={close} label={t('supportDrawTitle')} width={480}>
+    <Dialog open={props.open} onClose={close} label={t('supportDrawTitle')} width={480} phone="own">
       <div className="stack pf-sticker-composer sup-draw">
         <span className="h3">{t('supportDrawTitle')}</span>
         <Note>{t('supportDrawRules')}</Note>

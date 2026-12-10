@@ -482,7 +482,7 @@ export function VarDefsDialog(props: { game: GameSession }) {
     }
   };
   return (
-    <Dialog open={open} onClose={() => varsDialogOpen.set(false)} label={t('varsWindow')} width={520}>
+    <Dialog open={open} onClose={() => varsDialogOpen.set(false)} label={t('varsWindow')} width={520} phone="tall">
       <div className="stack">
         <div className="row">
           <h2 className="h2 grow field-label">
@@ -494,7 +494,7 @@ export function VarDefsDialog(props: { game: GameSession }) {
           </Button>
         </div>
         <span className="small muted">
-          {t('varsWindowHint')}{' '}
+          <span className="ph-hint">{t('varsWindowHint')} </span>
           <button type="button" className="link-btn" onClick={() => varsGuideOpen.set(true)}>
             {t('varsGuideLink')}
           </button>
