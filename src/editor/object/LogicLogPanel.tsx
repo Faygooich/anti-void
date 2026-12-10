@@ -49,7 +49,7 @@ function useOutcome() {
  * what came of it (fired, "иначе", which condition failed, cooldown, a signal too deep...). A click
  * on a line opens its object in the editor.
  */
-export function LogicLogPanel(props: { game: GameSession }) {
+export function LogicLogPanel(props: { game: GameSession; embedded?: boolean }) {
   const { t } = useI18n();
   const { game } = props;
   const client = game.session.client;
@@ -79,7 +79,7 @@ export function LogicLogPanel(props: { game: GameSession }) {
   };
 
   return (
-    <section className="logic-log card float-in" style={accentVars(accent) as CSSProperties} aria-label={t('logTitle')}>
+    <section className={props.embedded ? 'logic-log logic-log-embedded' : 'logic-log card float-in'} style={accentVars(accent) as CSSProperties} aria-label={t('logTitle')}>
       <div className="row">
         <strong className="small grow field-label">
           {t('logTitle')}
@@ -90,9 +90,11 @@ export function LogicLogPanel(props: { game: GameSession }) {
             {t('logClear')}
           </Button>
         )}
-        <Button size="sm" variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={() => logicLogOpen.set(false)}>
-          <Icon name="close" />
-        </Button>
+        {!props.embedded && (
+          <Button size="sm" variant="ghost" className="btn-icon" aria-label={t('close')} title={t('close')} onClick={() => logicLogOpen.set(false)}>
+            <Icon name="close" />
+          </Button>
+        )}
       </div>
       {waits.length > 0 && (
         <div className="logic-log-waits tiny">

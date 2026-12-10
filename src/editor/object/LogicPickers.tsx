@@ -1,3 +1,4 @@
+import { phoneLand } from '../../game/input/touch';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CoordMarker } from '../../game/editor/CoordMarkers';
 import type { GameSession } from '../../game/GameSession';
@@ -214,6 +215,7 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const presence = usePresence(open);
+  const phone = useStore(phoneLand);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -244,9 +246,14 @@ export function ActionPicker(props: { value: ActionType; onChange(type: ActionTy
       </button>
       {presence.mounted && (
         <div className={`action-picker-menu card ${presence.className}`}>
+          {phone && (
+            <Button variant="ghost" className="btn-icon action-picker-close" onClick={() => setOpen(false)} aria-label={t('close')} title={t('close')}>
+              <Icon name="close" />
+            </Button>
+          )}
           <input
             className="input"
-            autoFocus
+            autoFocus={!phone}
             value={query}
             placeholder={t('actionSearch')}
             aria-label={t('actionSearch')}

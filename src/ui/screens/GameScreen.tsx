@@ -677,9 +677,9 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </div>
             )
           ) : editor.objectPickId ? (
-            <div className="hint-pill float-in">{t('pickObjectHint')}</div>
+            <div className="hint-pill pick-hint float-in">{t('pickObjectHint')}</div>
           ) : editor.placing ? (
-            <div className="hint-pill float-in">{t(PICK_HINTS[editor.pickWhat][touch ? 1 : 0])}</div>
+            <div className="hint-pill pick-hint float-in">{t(PICK_HINTS[editor.pickWhat][touch ? 1 : 0])}</div>
           ) : music.blocked ? (
             <div className="hint-pill float-in tiny">{t(touch ? 'musicBlockedTouch' : 'musicBlocked')}</div>
           ) : firstPerson ? (
@@ -703,6 +703,15 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {!editor.active && <HudPanels huds={game.stores.huds} />}
       {!editor.active && <BoardCard game={game} assets={app.persistence.assets} />}
       <AchievementCards game={game} assets={app.persistence.assets} />
+      {/* Picking on the scene from a phone: the windows step aside, a dark bar says what to tap. */}
+      {phone && editor.active && (editor.objectPickId || editor.placing) && (
+        <div className="pick-bar float-in">
+          <span>{t(editor.objectPickId ? 'pickObjectHint' : PICK_HINTS[editor.pickWhat][1])}</span>
+          <Button size="sm" variant="ghost" onClick={() => (editor.objectPickId ? game.setObjectPicking(null) : game.setPlacing(null))}>
+            {t('cancel')}
+          </Button>
+        </div>
+      )}
       {canEdit && logOpen && <LogicLogPanel game={game} />}
       {canEdit && logOpen && <LiveVarsPanel game={game} docked={editor.active} />}
       {canEdit && <VarDefsDialog game={game} />}

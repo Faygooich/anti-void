@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameSession } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
 import { useI18n } from '../../i18n';
@@ -7,12 +7,14 @@ import type { InteractionRule } from '../../types/interaction';
 import type { SubspaceObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
-import { Button } from '../../ui/primitives/controls';
+import { Button, Segmented } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { Store } from '../../utils/emitter';
 import { openRules, RuleBuilder, RuleTools, type RecordBranch } from './RuleBuilder';
 import { signalMapOn } from './SignalMap';
 import { linkedWith } from '../../model/linked';
+import { phoneLand } from '../../game/input/touch';
+import { LogicLogPanel } from './LogicLogPanel';
 import { useRoomObjects } from './LogicPickers';
 
 /** The logic window is open (for whichever object the editor has picked). */
@@ -48,12 +50,16 @@ export function LogicWindow(props: {
   const focus = useStore(focusRule);
   const body = useRef<HTMLDivElement>(null);
   const { obj } = props;
+  // On a phone on its side the log is a tab of this window.
+  const phone = useStore(phoneLand);
+  const [shown, setShown] = useState<'rules' | 'log'>('rules');
   const objects = useRoomObjects(props.game);
   const copies = linkedWith(objects, obj).filter((o) => !o.temp).length;
 
   // Bring the rule asked for into view (the log, or a sentence in the narrow panel, opened it).
   useEffect(() => {
     if (!focus) return;
+    setShown('rules');
     const el = body.current?.querySelector(`[data-rule-id="${CSS.escape(focus)}"]`);
     el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     focusRule.set(null);
@@ -63,7 +69,10 @@ export function LogicWindow(props: {
     <section className="logic-window card float-in" style={accentVars(accent) as CSSProperties} aria-label={t('logicWindow')}>
       <div className="logic-window-head">
         <div className="grow logic-window-title">
-          <h2 className="h2">{obj.name || t('newObject')}</h2>
+          <h2 className="h2">
+            {obj.name || t('newObject')}
+            {phone && ` · ${t('logicWindow')}`}
+          </h2>
           <span className="small muted field-label">
             {t('logicWindow')}
             <InfoTip id="logicWindow" />
@@ -78,8 +87,25 @@ export function LogicWindow(props: {
         </Button>
       </div>
       {copies > 0 && <p className="tiny muted logic-linked">{t('logicLinked', { n: copies + 1 })}</p>}
-      <RuleTools rules={obj.rules} onChange={props.onRules} />
-      <div className="logic-window-body" ref={body}>
+      <RuleTools
+        rules={obj.rules}
+        onChange={props.onRules}
+        right={
+          phone && (
+            <Segmented<'rules' | 'log'>
+              className="logic-tabs"
+              value={shown}
+              onChange={setShown}
+              options={[
+                { value: 'rules', label: t('logicTabRules') },
+                { value: 'log', label: t('logicTabLog') },
+              ]}
+            />
+          )
+        }
+      />
+      {phone && shown === 'log' && <LogicLogPanel game={props.game} embedded />}
+      <div className="logic-window-body" ref={body} hidden={phone && shown === 'log'}>
         <RuleBuilder key={obj.id} rules={obj.rules} onChange={props.onRules} assets={props.assets} game={props.game} obj={obj} onRecord={props.onRecord} />
       </div>
     </section>

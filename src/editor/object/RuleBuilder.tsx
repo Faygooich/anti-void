@@ -1,3 +1,4 @@
+import { phoneLand } from '../../game/input/touch';
 import { collectHuds } from '../../model/varUsage';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
@@ -238,7 +239,8 @@ function ActionList(props: StepProps & { actions: InteractionAction[]; onChange(
   const words = useContext(WordsContext)!;
   const { actions, onChange } = props;
   const rows = useRowKeys(actions.length);
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  // A phone on its side has room for the phrases: a step opens by a tap, a new one comes open.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(phoneLand.get() ? rows.keys : []));
   const sort = useDragSort(actions.length, (from, to) => {
     rows.move(from, to);
     onChange(moved(actions, from, to));
