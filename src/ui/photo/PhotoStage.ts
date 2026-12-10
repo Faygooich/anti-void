@@ -433,6 +433,11 @@ export class PhotoStage {
     if (this.overlay) this.overlay.running = !hidden;
   }
 
+  /** How many of the room's pictures are still coming (0 on the flat backdrop). */
+  roomWaiting(): number {
+    return this.game?.picturesWaiting() ?? 0;
+  }
+
   /** Every figure's pictures have come. */
   figuresReady(): boolean {
     return [...this.figures.values()].every((f) => f.renderer.picturesReady);

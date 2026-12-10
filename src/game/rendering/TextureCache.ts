@@ -99,6 +99,13 @@ export class TextureCache {
     );
   }
 
+  /** How many pictures in use still show their placeholder (for a still shot that must wait for them). */
+  waiting(): number {
+    let n = 0;
+    for (const [key, e] of this.entries) if (!e.ready && e.refs > 0 && key.startsWith('a:')) n++;
+    return n;
+  }
+
   /** The painted 88×31 button of a Blinkie that has no picture of its own. */
   acquireBlinkie(handle: string): SpriteTexture {
     return this.handle(`b:${handle}`, () => {

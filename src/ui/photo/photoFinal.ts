@@ -8,9 +8,10 @@ import { PhotoStage } from './PhotoStage';
 import { loadPhoto } from './photoStore';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Time for the room's pictures to come and the light to settle, and the most it may wait. */
+/** Time for the light to settle; the most it waits for the room's and Матии's pictures; quiet time after the last one. */
 const SETTLE_MS = 6000;
-const MOST_MS = 40_000;
+const MOST_MS = 120_000;
+const QUIET_MS = 1500;
 
 /**
  * The frozen photo drawn once, in the admin's browser, with the best graphics there are (whatever
@@ -82,11 +83,22 @@ async function drawOffscreen(assets: AssetStore, state: PhotoState, host: Charac
   const giveBack = borrowBestGraphics();
   const stage = new PhotoStage(canvas, layer, zoomed, assets, () => undefined);
   try {
+    // the whole room: things out of the frame still cast their shadows into it
     await stage.open(scene, host, scene.camera);
     stage.setEntries(figures ? state.entries : [], '');
     const start = performance.now();
     await sleep(SETTLE_MS);
-    while (figures && !stage.figuresReady() && performance.now() - start < MOST_MS) await sleep(500);
+    // every picture in (no white placeholders on the shot), and a moment more for the last to be drawn
+    let quietSince = 0;
+    while (performance.now() - start < MOST_MS) {
+      const busy = stage.roomWaiting() > 0 || (figures && !stage.figuresReady());
+      if (busy) quietSince = 0;
+      else if (!quietSince) quietSince = performance.now();
+      else if (performance.now() - quietSince >= QUIET_MS) break;
+      await sleep(300);
+    }
+    if (stage.roomWaiting() > 0) console.warn(`[photo] ${stage.roomWaiting()} pictures of the room never came; drawn without them`);
+    else console.info(`[photo] every picture came in ${Math.round(performance.now() - start)} ms`);
     // the light as the room's own frame left it (another stage on the page writes the same uniforms)
     const light = await new Promise<PhotoLight>((resolve) => {
       const off = stage.game!.onFrame(() => {

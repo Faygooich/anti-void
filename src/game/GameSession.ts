@@ -2108,6 +2108,11 @@ export class GameSession {
     return ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(normal, through), new THREE.Vector3());
   }
 
+  /** How many of the room's pictures are still coming (their placeholders show meanwhile). */
+  picturesWaiting(): number {
+    return this.textures.waiting();
+  }
+
   /** The picture of the photo at exactly this size (no names, no bubbles), as PNG. */
   async photoShot(width: number, height: number): Promise<Blob> {
     return canvasToBlob(this.captureFrame(width, height, false, false), 'png');
