@@ -1476,7 +1476,136 @@
     min-height: 38px;
     font-size: var(--ph-text);
   }
-  html.touch .dialog-ph .dialog-body > .stack > :is(.row, .row-wrap):last-child > .btn-primary {
+  html.touch .dialog-ph .dialog-body > .stack > :is(.row, .row-wrap):last-child:has(> .btn-primary) > .btn.btn-primary {
     flex-grow: 2;
+  }
+}
+
+/* ── «Сабспейсы» upright (С1-С4) ── */
+@media (orientation: portrait) and (max-width: 520px) {
+  html.touch .card.subs:not(.mats) {
+    gap: 8px;
+    padding: calc(2px + var(--ph-top)) var(--ph-pad) var(--ph-pad);
+  }
+  /* two lines: ← «Сабспейсы» «Вид ▾», the search under them */
+  html.touch .subs:not(.mats) .subs-top {
+    position: relative;
+    display: grid;
+    grid-template-columns: 60px 1fr 60px;
+    grid-template-areas: 'back title view' 'search search search';
+    align-items: center;
+    gap: 8px 0;
+  }
+  html.touch .subs-top > .subs-back {
+    grid-area: back;
+    justify-self: start;
+    width: var(--ph-btn);
+    min-width: var(--ph-btn);
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 0;
+  }
+  html.touch .subs:not(.mats) .subs-top > .subs-title {
+    grid-area: title;
+    justify-self: center;
+  }
+  html.touch .subs:not(.mats) .subs-title .h2 {
+    font-size: var(--ph-title);
+  }
+  html.touch .subs:not(.mats) .subs-top > .subs-search {
+    grid-area: search;
+    width: auto;
+    height: 38px;
+    min-height: 38px;
+  }
+  html.touch .subs:not(.mats) .subs-top > .subs-search input {
+    height: 36px;
+    font-size: var(--ph-text);
+  }
+  html.touch .subs-view {
+    grid-area: view;
+    justify-self: end;
+  }
+  html.touch .subs-view-btn {
+    gap: 2px;
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding-inline: 6px;
+    font-size: var(--ph-text);
+  }
+  html.touch .menu-pop.sub-more-pop.subs-view-pop {
+    position: absolute;
+    top: 36px;
+    right: 0;
+    left: auto;
+    bottom: auto;
+    z-index: 20;
+    width: var(--ph-pop);
+    padding: 8px;
+    gap: 0;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  }
+  html.touch .subs-view-head {
+    padding: 2px 2px 0;
+    font-size: var(--ph-cap);
+  }
+  html.touch .subs-view-pop > .subs-view-row {
+    justify-content: flex-start;
+    height: 24px;
+    min-height: 24px;
+    padding: 0 8px;
+    font-size: var(--ph-text);
+  }
+  html.touch .subs-view-pop > .subs-view-row[aria-checked='true'] {
+    background: var(--accent-soft);
+    font-weight: 600;
+    --sk-fill: var(--accent-soft);
+  }
+  /* the rows of the menu stand one on another: no finger layer to take a neighbour's tap */
+  html.touch .subs-view-pop .ph-hit {
+    display: none;
+  }
+  html.touch .subs-view-pop .divider {
+    margin: 2px 0;
+  }
+  /* the tabs in one ribbon */
+  html.touch .subs:not(.mats) .subs-bar {
+    display: block;
+  }
+  html.touch .subs:not(.mats) .subs-tabs {
+    flex-wrap: nowrap;
+    gap: 14px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  html.touch .subs:not(.mats) .subs-tab {
+    flex: none;
+    white-space: nowrap;
+    font-size: var(--ph-text);
+  }
+  /* two cards in a row, «Играть» on the chosen one */
+  html.touch .subs:not(.mats) .subs-grid {
+    flex: 1;
+    gap: 8px;
+  }
+  html.touch .subs:not(.mats) .sub-play-row {
+    display: flex;
+    order: 9;
+    gap: 4px;
+  }
+  html.touch .subs:not(.mats) .sub-card .sub-play-row {
+    width: 100%;
+    height: auto;
+  }
+  html.touch .subs:not(.mats) .sub-card .sub-play {
+    display: inline-flex;
+    flex: 1;
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+  html.touch .subs:not(.mats) .sub-card[aria-pressed='true'] .sub-foot {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
 }

@@ -19,6 +19,8 @@ import { Icon } from '../icons';
 import { EmptyDoodle } from '../sketch/EmptyDoodle';
 import { penStroke } from '../sketch/handDrawn';
 import { bringIn, ColsGlyph, highlight, PickMenu, pressKeys, usePopup } from './menuKit';
+import { phoneLand, phoneUI } from '../../game/input/touch';
+import { helpText } from '../../i18n/help';
 
 type Tab = 'mine' | 'shared' | 'public';
 /** «Все» is the three lists at once: the search looks through all of them. */
@@ -214,6 +216,38 @@ function MoreMenu(props: { current: SubspaceSummary; up?: boolean; big?: boolean
   );
 }
 
+/** «Вид ▾» of a phone held upright: how the list looks, its order, and «Обновить». */
+function ViewMenu(props: { cols: Cols; sort: SubspaceSort; onCols(n: Cols): void; onSort(v: SubspaceSort): void; onRefresh(): void }) {
+  const { t } = useI18n();
+  const { open, setOpen, presence, root, run } = usePopup<HTMLDivElement>();
+  const row = (key: string | number, label: string, on: boolean, pick: () => void) => (
+    <Button key={key} variant="ghost" className="subs-view-row" role="menuitemradio" aria-checked={on} onClick={run(pick)}>
+      {label}
+    </Button>
+  );
+  return (
+    <div ref={root} className="subs-view">
+      <Button variant="ghost" className="subs-view-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('subsView')}
+        <Icon name="chevronDown" size={12} />
+      </Button>
+      {presence.mounted && (
+        <div className={`card menu-pop sub-more-pop subs-view-pop ${presence.className}`} role="menu" aria-label={t('subsView')}>
+          <span className="subs-view-head muted">{t('subspaceGrid')}</span>
+          {COLS.map((n) => row(n, t(`subspaceGrid_${n}` as MessageKey), n === props.cols, () => props.onCols(n)))}
+          <hr className="divider" />
+          <span className="subs-view-head muted">{t('sortBy')}</span>
+          {SORTS.map((v) => row(v, t(`sort_${v}` as MessageKey), v === props.sort, () => props.onSort(v)))}
+          <hr className="divider" />
+          <Button variant="ghost" className="subs-view-row" role="menuitem" onClick={run(props.onRefresh)}>
+            {t('refresh')}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * "Сабспейсы": every subspace you can go to, as a grid of covers. A search over all lists on top
  * (name, @id or owner; an @id that is in no list becomes «Войти в @…»), the lists as tabs with «Все»
@@ -237,6 +271,10 @@ export function WorldsScreen() {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [cols, setCols] = useState<Cols>(loadCols);
   const asList = cols === 'list';
+  // A phone held upright: two lines of head, the view and the order under «Вид», «Играть» on the card.
+  const small = useStore(phoneUI);
+  const land = useStore(phoneLand);
+  const upright = small && !land;
   const search = useRef<HTMLInputElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   /** A card chosen from «Недавние»: scrolled into view once it is drawn. */
@@ -353,13 +391,20 @@ export function WorldsScreen() {
       <DropOverlay active={dropping} hint={t('dropWorld')} />
       <div className={`card worlds subs float-in${asList ? ' subs-as-list' : ''}`}>
         <div className="subs-top">
-          <Button size="sm" variant="ghost" onClick={() => app.home()}>
-            {t('back')}
-          </Button>
+          {upright ? (
+            <Button variant="ghost" className="btn-icon subs-back" onClick={() => app.home()} aria-label={t('back')} title={t('back')}>
+              <Icon name="left" />
+            </Button>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={() => app.home()}>
+              {t('back')}
+            </Button>
+          )}
           <div className="subs-title">
             <span className="subs-title-row">
               <h2 className="h2">{t('subspacesTitle')}</h2>
-              <InfoTip id="subspacesMenu" />
+              {/* A phone upright has one «i» for the whole head. */}
+              <InfoTip id="subspacesMenu" more={upright ? (['subspaceFind', 'subspaceTabs', 'subspaceView'] as const).map((id) => helpText(lang, id).text) : undefined} />
             </span>
             {lists && (
               <span className="tiny muted">
@@ -395,10 +440,22 @@ export function WorldsScreen() {
               <kbd aria-hidden>/</kbd>
             )}
           </label>
-          <InfoTip id="subspaceFind" className="subs-find-tip" />
-          <Button size="sm" variant="ghost" onClick={() => void app.refreshSubspaces()}>
-            {t('refresh')}
-          </Button>
+          {upright ? (
+            <ViewMenu
+              cols={cols}
+              sort={sort}
+              onCols={(n) => (setCols(n), saveCols(n))}
+              onSort={(v) => app.setSubspaceSort(v)}
+              onRefresh={() => void app.refreshSubspaces()}
+            />
+          ) : (
+            <>
+              <InfoTip id="subspaceFind" className="subs-find-tip" />
+              <Button size="sm" variant="ghost" onClick={() => void app.refreshSubspaces()}>
+                {t('refresh')}
+              </Button>
+            </>
+          )}
         </div>
 
         <div className="subs-bar">
@@ -416,7 +473,7 @@ export function WorldsScreen() {
               ))}
             </div>
           )}
-          {!IS_PAGES && <InfoTip id="subspaceTabs" />}
+          {!IS_PAGES && !upright && <InfoTip id="subspaceTabs" />}
           {/* Not in the narrow «Список»: the tabs, the view and the order keep one line there. */}
           {recent.length > 0 && !q && !asList && (
             <span className="subs-recent">
@@ -428,27 +485,31 @@ export function WorldsScreen() {
               ))}
             </span>
           )}
-          <PickMenu
-            className="subs-cols"
-            label={t('subspaceGrid')}
-            value={cols}
-            options={COLS.map((n) => ({ value: n, label: t(`subspaceGrid_${n}` as MessageKey) }))}
-            button={
-              <>
-                <ColsGlyph list={asList} /> {t(`subspaceGrid_${cols}` as MessageKey)}
-              </>
-            }
-            onChange={(n) => (setCols(n), saveCols(n))}
-          />
-          <PickMenu
-            className="subs-sort"
-            label={t('sortBy')}
-            value={sort}
-            options={SORTS.map((v) => ({ value: v, label: t(`sort_${v}` as MessageKey) }))}
-            button={t(`sort_${sort}` as MessageKey)}
-            onChange={(v) => app.setSubspaceSort(v)}
-          />
-          <InfoTip id="subspaceView" />
+          {!upright && (
+            <>
+              <PickMenu
+                className="subs-cols"
+                label={t('subspaceGrid')}
+                value={cols}
+                options={COLS.map((n) => ({ value: n, label: t(`subspaceGrid_${n}` as MessageKey) }))}
+                button={
+                  <>
+                    <ColsGlyph list={asList} /> {t(`subspaceGrid_${cols}` as MessageKey)}
+                  </>
+                }
+                onChange={(n) => (setCols(n), saveCols(n))}
+              />
+              <PickMenu
+                className="subs-sort"
+                label={t('sortBy')}
+                value={sort}
+                options={SORTS.map((v) => ({ value: v, label: t(`sort_${v}` as MessageKey) }))}
+                button={t(`sort_${sort}` as MessageKey)}
+                onChange={(v) => app.setSubspaceSort(v)}
+              />
+              <InfoTip id="subspaceView" />
+            </>
+          )}
         </div>
 
         <div ref={grid} className="subs-grid scroll" data-cols={cols} style={asList ? undefined : { ['--subs-cols' as string]: cols }}>
@@ -670,7 +731,7 @@ export function WorldsScreen() {
         </div>
 
         {/* A phone: the cards are small, «Играть» is a bar under them. */}
-        {(current || goHandle) && (
+        {!upright && (current || goHandle) && (
         <div className="subs-phone-bar">
           {current ? (
             <>

@@ -1968,6 +1968,7 @@ export const ru = {
   pickManyShort: 'Выбрать',
   logicTabRules: 'Правила',
   logicTabLog: 'Журнал',
+  subsView: 'Вид',
   panelCollapse: 'Свернуть панель',
   panelExpand: 'Развернуть панель',
   chatMuteLocal: 'Скрыть его чат у себя',

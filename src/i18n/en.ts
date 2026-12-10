@@ -1949,6 +1949,7 @@ export const en: Record<MessageKey, string> = {
   pickManyShort: 'Select',
   logicTabRules: 'Rules',
   logicTabLog: 'Log',
+  subsView: 'View',
   panelCollapse: 'Collapse the panel',
   panelExpand: 'Expand the panel',
   chatMuteLocal: 'Hide their chat for me',
