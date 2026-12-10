@@ -3,7 +3,7 @@ import { useApp } from '../../app/App';
 import { useAssetUrl } from '../../editor/useAssetUrl';
 import { useI18n } from '../../i18n';
 import { BADGE_NOTE_MAX, badgeName, type BadgeDef } from '../../model/badges';
-import { SUPPORT_MAX, SUPPORT_MIN, SUPPORT_STEP, type SupportGrant, type SupportOrderView } from '../../model/support';
+import { GRANT_MAX, type SupportGrant, type SupportOrderView } from '../../model/support';
 import type { AssetStore } from '../../storage/AssetStore';
 import { UserLink } from '../profile/UserLink';
 import { Button, Note, NumberField, Select, TextField, Toggle } from '../primitives/controls';
@@ -142,7 +142,7 @@ function GrantSticker(props: { grants: SupportGrant[]; onGrant(username: string,
         <div className="grow">
           <TextField label={t('supportGrantNick')} value={nick} maxLength={64} placeholder="@" onChange={setNick} />
         </div>
-        <NumberField label={t('supportGrantAmount')} value={amount} min={SUPPORT_MIN} max={SUPPORT_MAX} step={SUPPORT_STEP} onChange={setAmount} />
+        <NumberField label={t('supportGrantAmount')} value={amount} min={1} max={GRANT_MAX} step={1} onChange={(v) => setAmount(Math.round(v))} />
       </div>
       <Toggle label={t('supportGrantBadge')} checked={badge} onChange={setBadge} />
       <div className="row" style={{ gap: 10, alignItems: 'baseline' }}>
