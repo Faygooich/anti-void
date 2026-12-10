@@ -473,3 +473,376 @@
     display: none;
   }
 }
+
+/* ── the room editor on a phone on its side (Р1-Р7): a bar over the scene, a 280px panel that folds ── */
+@media (orientation: landscape) and (max-height: 540px) {
+  /* the bar takes the corner of «Ваша Матия» */
+  html.touch .game:has(.editor-bar) .hud-tl {
+    display: none;
+  }
+  html.touch .editor-bar {
+    position: absolute;
+    top: var(--ph-top);
+    left: var(--ph-left);
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: var(--ph-btn);
+  }
+  html.touch .editor-bar .segmented {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 2px;
+  }
+  html.touch .editor-bar .segmented button {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    padding: 0 10px;
+    font-size: var(--text-xs);
+  }
+  html.touch .editor-bar .editor-tools {
+    flex-wrap: nowrap;
+    gap: 0;
+    height: var(--ph-btn);
+    margin: 0;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--surface-solid);
+    border: 1px solid var(--line-strong);
+  }
+  html.touch .editor-bar .editor-tools > .btn {
+    width: var(--ph-btn-sm);
+    min-width: var(--ph-btn-sm);
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+  }
+  html.touch .editor-bar .editor-tools-gap {
+    height: 16px;
+    margin: 0 3px;
+  }
+  html.touch .editor-bar .editor-tools :is(.grow, .info-tip) {
+    display: none;
+  }
+  /* the icons stand side by side: their finger layer is only taller than they are */
+  html.touch .editor-bar .editor-tools .ph-hit {
+    width: 100%;
+  }
+  html.touch .editor-bar > .btn-primary {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 0 14px;
+    font-size: var(--ph-text);
+  }
+  /* the editor's chat button under the bar, where the room's «Чат» stands */
+  html.touch .game .editor-chat {
+    position: absolute;
+    top: calc(var(--ph-top) + 38px);
+    left: var(--ph-left);
+    right: auto;
+    bottom: auto;
+    transform: none;
+    translate: none;
+  }
+  html.touch .game .editor-chat .draw-chat-btn {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    font-size: var(--ph-text);
+  }
+
+  html.touch .object-panel:not(.music-panel) {
+    top: var(--ph-top);
+    right: var(--ph-right);
+    bottom: var(--ph-bottom);
+    left: auto;
+    width: var(--ph-panel);
+    max-height: none;
+    padding: 8px 10px;
+    gap: 6px;
+    transform: none;
+  }
+  html.touch .editor-handle {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--ph-right) + var(--ph-panel) + 4px);
+    z-index: 4;
+    width: 20px;
+    min-width: 20px;
+    height: 48px;
+    min-height: 48px;
+    margin-top: -24px;
+    padding: 0;
+    border-radius: 10px;
+  }
+  html.touch .object-panel[data-rail] {
+    width: var(--ph-rail);
+    padding: 6px;
+  }
+  html.touch .object-panel[data-rail] > :not(.editor-rail) {
+    display: none;
+  }
+  html.touch .editor-rail {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  html.touch .editor-rail .btn {
+    flex: none;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    font-size: var(--ph-title-sm);
+  }
+
+  html.touch .object-panel .editor-view {
+    gap: 6px;
+  }
+  /* the scrollbar in its own gutter, not over the controls */
+  html.touch .object-panel .grow-scroll {
+    padding-right: 12px;
+  }
+  html.touch .object-panel .segmented {
+    min-height: var(--ph-btn-sm);
+    padding: 2px;
+  }
+  html.touch .object-panel .segmented button {
+    height: 22px;
+    min-height: 22px;
+    padding: 0 6px;
+    font-size: var(--text-xs);
+  }
+  html.touch .object-panel .editor-tabs {
+    margin: 0;
+  }
+  html.touch .object-panel .stack {
+    gap: 6px;
+  }
+  html.touch .object-panel .btn-sm {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    padding: 0 10px;
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+  /* the list (Р6) */
+  html.touch .object-panel .grow-scroll > .row-wrap:first-child {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  html.touch .object-panel .grow-scroll > .row-wrap:first-child > .btn-sm {
+    flex: 1 1 auto;
+  }
+  html.touch .object-panel .tree-search {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+  }
+  html.touch .object-panel .tree-search input {
+    padding-block: 0;
+    font-size: var(--text-xs);
+  }
+  html.touch .object-panel .tree-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    scrollbar-width: none;
+  }
+  html.touch .object-panel .tree-chip {
+    flex: none;
+    height: 22px;
+    min-height: 22px;
+    padding: 0 8px;
+    font-size: var(--ph-cap);
+  }
+  html.touch .object-panel .object-list-row {
+    min-height: 28px;
+  }
+  html.touch .object-panel .object-list-pick {
+    min-height: 28px;
+    padding-block: 0;
+    font-size: var(--ph-text);
+  }
+  html.touch .object-panel .object-list-toggle {
+    width: 24px;
+    height: 28px;
+  }
+  /* the head of an object (Р3): ← at the left, the name in the middle of the panel, ⧉ and the bin at the right */
+  html.touch .object-panel .editor-view-head:has(> .editor-view-acts) {
+    position: relative;
+    justify-content: center;
+    min-height: 28px;
+    padding: 0 64px;
+  }
+  html.touch .object-panel .editor-view-head:has(> .editor-view-acts) > .btn-icon:first-child {
+    position: absolute;
+    left: -6px;
+    top: 0;
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+  }
+  html.touch .object-panel .editor-view-head:has(> .editor-view-acts) > :is(.info-tip, .object-kind) {
+    display: none;
+  }
+  html.touch .object-panel .editor-view-head:has(> .editor-view-acts) > .editor-view-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    font-size: var(--ph-title-sm);
+    text-align: center;
+  }
+  html.touch .object-panel .editor-view-acts {
+    position: absolute;
+    right: -6px;
+    top: 0;
+    display: flex;
+  }
+  html.touch .object-panel .editor-view-acts .btn-icon {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+  }
+  html.touch .object-panel .member-note:has(> .grow:only-child:empty) {
+    display: none;
+  }
+  /* the fields (Р5): a caption at the left, the field at the right, one 28px line */
+  html.touch .object-panel .editor-group {
+    gap: 6px;
+  }
+  html.touch .object-panel .editor-group-title {
+    font-size: var(--ph-text);
+  }
+  html.touch .object-panel :is(.field, .toggle, .slider) {
+    font-size: var(--text-xs);
+  }
+  html.touch .object-panel .field {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  html.touch .object-panel .field > .field-label,
+  html.touch .object-panel .field > span:first-child {
+    flex: 0 0 92px;
+  }
+  html.touch .object-panel .field > :is(.input, .dd-btn) {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    min-height: 28px;
+    padding-block: 0;
+    font-size: var(--text-xs);
+  }
+  html.touch .object-panel .field > textarea.input {
+    height: auto;
+    padding-block: 4px;
+  }
+  html.touch .object-panel .grid-2 {
+    gap: 6px;
+  }
+  html.touch .object-panel .grid-2 .field > .field-label,
+  html.touch .object-panel .grid-2 .field > span:first-child {
+    flex: 1 1 auto;
+    font-size: var(--ph-cap);
+  }
+  html.touch .object-panel .grid-2 .field > .input {
+    flex: 0 0 44px;
+    width: 44px;
+  }
+  html.touch .object-panel .grid-2:has(> .field:only-child) {
+    grid-template-columns: 1fr;
+  }
+  html.touch .object-panel .toggle {
+    min-height: var(--ph-btn-sm);
+  }
+  html.touch .object-panel .slider > .slider-value {
+    height: 24px;
+    min-height: 24px;
+    font-size: var(--text-xs);
+  }
+  /* toggles in pairs (Р5) */
+  html.touch .object-panel .editor-group:has(> .toggle + .toggle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+  html.touch .object-panel .editor-group:has(> .toggle + .toggle) > :not(.toggle) {
+    grid-column: 1 / -1;
+  }
+  html.touch .object-panel .editor-group > .toggle {
+    gap: 4px;
+    min-width: 0;
+  }
+  html.touch .object-panel .editor-group:has(> .toggle + .toggle) > .toggle .info-tip {
+    display: none;
+  }
+  html.touch .object-panel .editor-group > .toggle > .field-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* the picture: a 72px preview, at its height «Загрузить картинку» over ✎ and «Анимация...» */
+  html.touch .object-panel .drop-zone:has(.thumb) {
+    align-items: stretch;
+    gap: 8px;
+    padding: 6px;
+  }
+  html.touch .object-panel .drop-zone .thumb {
+    flex: none;
+    width: 72px;
+    height: 72px;
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) > .stack-sm {
+    justify-content: center;
+    gap: 0;
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) > .stack-sm > :not(.row-wrap) {
+    display: none;
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) .row-wrap {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 8px 6px;
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) .row-wrap > .btn {
+    width: 100%;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: var(--ph-text);
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) .row-wrap > .btn-primary {
+    grid-column: 1 / -1;
+  }
+  html.touch .object-panel .drop-zone:has(.thumb) .row-wrap > .draw-open-btn {
+    padding: 0;
+  }
+  /* «Планировка» (Р7) in the usual panel */
+  html.touch .object-panel .room-size {
+    gap: 8px;
+  }
+  html.touch .object-panel .room-size > svg {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  html.touch .object-panel .room-size .row .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .editor-rail .btn:first-child svg {
+    rotate: 180deg;
+  }
+}

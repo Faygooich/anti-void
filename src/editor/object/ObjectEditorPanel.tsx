@@ -9,7 +9,7 @@ import type { GameSession, Placement } from '../../game/GameSession';
 import { accentVars, editorColors } from '../../game/editor/editorColors';
 import { editorGrid, toggleEditorGrid } from '../../game/editor/editorGrid';
 import { isActionKey, keybinds, primaryLabel } from '../../game/input/keybinds';
-import { touchUI } from '../../game/input/touch';
+import { phoneLand, touchUI } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { anotherLinked } from '../../model/linked';
 import { createBoardObject, createBlinkieObject, createGuestbookObject, createLampObject, createNpcObject, createSpatialObject, createWallObject, createWindowObject, duplicateObject, npcCount } from '../../model/subspace';
@@ -130,6 +130,8 @@ let lastRoomTab: RoomTab = 'look';
 export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore; startWith: 'choose' | 'list'; onDone(): void }) {
   const { t, lang } = useI18n();
   const touch = useStore(touchUI);
+  const phone = useStore(phoneLand);
+  const [folded, setFolded] = useState(false);
   const { game } = props;
   const grid = useStore(editorGrid);
   const binds = useStore(keybinds);
@@ -404,6 +406,134 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
   // A group's rules open in the same «Логика» window as an object's.
   const showGroupLogic = full && logicOpen && view === 'group' && !!openGroup && !rec;
 
+  // A phone on its side: the head and the tools float over the scene, the panel folds into a rail (and stays
+  // one while the logic window needs the room).
+  const rail = phone && (folded || showLogic || showGroupLogic);
+  const openPanel = (then?: () => void) => {
+    setFolded(false);
+    logicWindowOpen.set(false);
+    then?.();
+  };
+  const showTab = (next: 'objects' | 'room') => {
+    setChoosing(false);
+    game.select(null);
+    setTab(next);
+  };
+  const modeSwitch = (
+    <span className="editor-mode">
+      <Segmented<EditorMode>
+        value={mode}
+        onChange={switchMode}
+        options={[
+          { value: 'simple', label: t('editorModeSimple') },
+          { value: 'full', label: t('editorModeFull') },
+        ]}
+      />
+    </span>
+  );
+  const tools = (
+    <div className="row editor-tools">
+      <Button variant="ghost" className="btn-icon" disabled={!depth.undo} onClick={() => replay(false)} aria-label={t('editorUndo')} title={t('editorUndo')}>
+        <Icon name="undo" />
+      </Button>
+      <Button variant="ghost" className="btn-icon" disabled={!depth.redo} onClick={() => replay(true)} aria-label={t('editorRedo')} title={t('editorRedo')}>
+        <Icon name="redo" />
+      </Button>
+      <span className="editor-tools-gap" aria-hidden />
+      <Button
+        variant={grid.shown ? 'accent' : 'ghost'}
+        className="btn-icon"
+        aria-pressed={grid.shown}
+        onClick={toggleEditorGrid}
+        aria-label={t('editorGrid')}
+        title={gridKey ? `${t('editorGrid')} (${gridKey})` : t('editorGrid')}
+      >
+        <Icon name="grid" />
+      </Button>
+      <Button
+        variant={colorsOpen ? 'accent' : 'ghost'}
+        className="btn-icon"
+        data-editor-colors-toggle
+        aria-pressed={colorsOpen}
+        onClick={() => setColorsOpen(!colorsOpen)}
+        aria-label={t('editorColors')}
+        title={t('editorColors')}
+      >
+        <Icon name="palette" />
+      </Button>
+      <Button
+        variant={cameraLocked ? 'accent' : 'ghost'}
+        className="btn-icon"
+        aria-pressed={cameraLocked}
+        onClick={() => game.setCameraLocked(!cameraLocked)}
+        aria-label={cameraLocked ? t('cameraUnlock') : t('cameraLock')}
+        title={`${cameraLocked ? t('cameraLocked') : t('cameraFreeze')}. ${cameraLocked ? t('cameraLockedHint') : t(touch ? 'cameraPanHintTouch' : 'cameraPanHint')}`}
+      >
+        <Icon name="pin" />
+      </Button>
+      <Button
+        variant={colliders.all ? 'accent' : 'ghost'}
+        className="btn-icon"
+        aria-pressed={colliders.all}
+        onClick={() => setColliderViewAll(!colliders.all)}
+        aria-label={t('colliderView')}
+        title={t('colliderViewHint')}
+      >
+        <Icon name="collider" />
+      </Button>
+      {/* A mouse tool: a phone has no handles to aim at so finely, nor G, R, T. */}
+      {!touch && (
+        <Button
+          variant={transform.on ? 'accent' : 'ghost'}
+          className="btn-icon"
+          aria-pressed={transform.on}
+          onClick={() => {
+            setColliderEdit(false);
+            setTransformOn(!transform.on);
+          }}
+          aria-label={t('transformTool')}
+          title={`${t('transformTool')} (G, R, T)`}
+        >
+          <Icon name="transform" />
+        </Button>
+      )}
+      {full && (
+        <>
+          <Button variant={logOpen ? 'accent' : 'ghost'} className="btn-icon" aria-pressed={logOpen} onClick={() => logicLogOpen.set(!logOpen)} aria-label={t('logTitle')} title={t('logTitle')}>
+            <Icon name="list" />
+          </Button>
+          <Button variant="ghost" className="btn-icon" onClick={() => varsDialogOpen.set(true)} aria-label={t('varsWindow')} title={t('varsWindow')}>
+            <span className="var-icon" aria-hidden>
+              {'{x}'}
+            </span>
+          </Button>
+          <Button variant="ghost" className="btn-icon" onClick={() => achievementsDialogOpen.set(true)} aria-label={t('achWindow')} title={t('achWindow')}>
+            <Icon name="crown" />
+          </Button>
+          <Button variant="ghost" className="btn-icon" onClick={() => windowLookDialog.set({ kind: 'room' })} aria-label={t('wlWindow')} title={t('wlWindow')}>
+            <Icon name="chat" />
+          </Button>
+        </>
+      )}
+      <InfoTip id="editorTools" />
+      <span className="grow" />
+      {/* In the full editor the tools fill the line: the guest button keeps only its sign. */}
+      <Button
+        size="sm"
+        className={full || phone ? 'btn-icon' : undefined}
+        aria-label={t('playAsGuest')}
+        title={t('playAsGuest')}
+        onClick={() => {
+          client.setAsGuest(true);
+          props.onDone();
+        }}
+      >
+        <Icon name="play" />
+        {!full && !phone && ` ${t('playAsGuest')}`}
+      </Button>
+    </div>
+  );
+
   return (
     <>
     {showLogic && draft?.kind === 'npc' && (
@@ -442,123 +572,56 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
     {!touch && <ColliderGizmo game={game} target={draft ? gizmoTarget(draft, colliderPick.zone, game.session.client.state.subspace.room) : null} />}
     {!touch && <TransformGizmo game={game} editorMode={mode} />}
     {!touch && <HeightHandle game={game} />}
-    <aside className="object-panel card float-in" style={accentVars(accent) as CSSProperties} data-beside-logic={showLogic || undefined} data-editor-mode={mode}>
-      <div className="row editor-head">
-        <span className="editor-mode">
-          <Segmented<EditorMode>
-            value={mode}
-            onChange={switchMode}
-            options={[
-              { value: 'simple', label: t('editorModeSimple') },
-              { value: 'full', label: t('editorModeFull') },
-            ]}
-          />
-        </span>
-        <InfoTip id="editorMode" />
+    {phone && (
+      <div className="editor-bar">
+        {modeSwitch}
+        {tools}
         <Button variant="primary" onClick={props.onDone}>
           {t('done')}
         </Button>
       </div>
-      <div className="row editor-tools">
-        <Button variant="ghost" className="btn-icon" disabled={!depth.undo} onClick={() => replay(false)} aria-label={t('editorUndo')} title={t('editorUndo')}>
-          <Icon name="undo" />
-        </Button>
-        <Button variant="ghost" className="btn-icon" disabled={!depth.redo} onClick={() => replay(true)} aria-label={t('editorRedo')} title={t('editorRedo')}>
-          <Icon name="redo" />
-        </Button>
-        <span className="editor-tools-gap" aria-hidden />
-        <Button
-          variant={grid.shown ? 'accent' : 'ghost'}
-          className="btn-icon"
-          aria-pressed={grid.shown}
-          onClick={toggleEditorGrid}
-          aria-label={t('editorGrid')}
-          title={gridKey ? `${t('editorGrid')} (${gridKey})` : t('editorGrid')}
-        >
-          <Icon name="grid" />
-        </Button>
-        <Button
-          variant={colorsOpen ? 'accent' : 'ghost'}
-          className="btn-icon"
-          data-editor-colors-toggle
-          aria-pressed={colorsOpen}
-          onClick={() => setColorsOpen(!colorsOpen)}
-          aria-label={t('editorColors')}
-          title={t('editorColors')}
-        >
-          <Icon name="palette" />
-        </Button>
-        <Button
-          variant={cameraLocked ? 'accent' : 'ghost'}
-          className="btn-icon"
-          aria-pressed={cameraLocked}
-          onClick={() => game.setCameraLocked(!cameraLocked)}
-          aria-label={cameraLocked ? t('cameraUnlock') : t('cameraLock')}
-          title={`${cameraLocked ? t('cameraLocked') : t('cameraFreeze')}. ${cameraLocked ? t('cameraLockedHint') : t(touch ? 'cameraPanHintTouch' : 'cameraPanHint')}`}
-        >
-          <Icon name="pin" />
-        </Button>
-        <Button
-          variant={colliders.all ? 'accent' : 'ghost'}
-          className="btn-icon"
-          aria-pressed={colliders.all}
-          onClick={() => setColliderViewAll(!colliders.all)}
-          aria-label={t('colliderView')}
-          title={t('colliderViewHint')}
-        >
-          <Icon name="collider" />
-        </Button>
-        {/* A mouse tool: a phone has no handles to aim at so finely, nor G, R, T. */}
-        {!touch && (
-          <Button
-            variant={transform.on ? 'accent' : 'ghost'}
-            className="btn-icon"
-            aria-pressed={transform.on}
-            onClick={() => {
-              setColliderEdit(false);
-              setTransformOn(!transform.on);
-            }}
-            aria-label={t('transformTool')}
-            title={`${t('transformTool')} (G, R, T)`}
-          >
-            <Icon name="transform" />
-          </Button>
-        )}
-        {full && (
-          <>
-            <Button variant={logOpen ? 'accent' : 'ghost'} className="btn-icon" aria-pressed={logOpen} onClick={() => logicLogOpen.set(!logOpen)} aria-label={t('logTitle')} title={t('logTitle')}>
-              <Icon name="list" />
+    )}
+    {phone && !rail && (
+      <Button size="sm" className="editor-handle" onClick={() => setFolded(true)} aria-label={t('panelCollapse')} title={t('panelCollapse')}>
+        <Icon name="chevron" />
+      </Button>
+    )}
+    <aside data-rail={rail || undefined} className="object-panel card float-in" style={accentVars(accent) as CSSProperties} data-beside-logic={showLogic || undefined} data-editor-mode={mode}>
+      {phone ? (
+        <>
+          {rail && (
+            <div className="editor-rail">
+              <Button variant="ghost" className="btn-icon" onClick={() => openPanel()} aria-label={t('panelExpand')} title={t('panelExpand')}>
+                <Icon name="chevron" />
+              </Button>
+              <Button variant="ghost" className="btn-icon" onClick={() => openPanel(() => setChoosing(true))} aria-label={t('addObject')} title={t('addObject')}>
+                +
+              </Button>
+              <Button variant="ghost" className="btn-icon" onClick={() => openPanel(() => showTab('objects'))} aria-label={t('tabObjects')} title={t('tabObjects')}>
+                <Icon name="list" />
+              </Button>
+              <Button variant="ghost" className="btn-icon" onClick={() => openPanel(() => showTab('room'))} aria-label={t('tabRoom')} title={t('tabRoom')}>
+                <Icon name="grid" />
+              </Button>
+              <span className="grow" />
+              <Button variant="primary" className="btn-icon" onClick={props.onDone} aria-label={t('done')} title={t('done')}>
+                <Icon name="check" />
+              </Button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="row editor-head">
+            {modeSwitch}
+            <InfoTip id="editorMode" />
+            <Button variant="primary" onClick={props.onDone}>
+              {t('done')}
             </Button>
-            <Button variant="ghost" className="btn-icon" onClick={() => varsDialogOpen.set(true)} aria-label={t('varsWindow')} title={t('varsWindow')}>
-              <span className="var-icon" aria-hidden>
-                {'{x}'}
-              </span>
-            </Button>
-            <Button variant="ghost" className="btn-icon" onClick={() => achievementsDialogOpen.set(true)} aria-label={t('achWindow')} title={t('achWindow')}>
-              <Icon name="crown" />
-            </Button>
-            <Button variant="ghost" className="btn-icon" onClick={() => windowLookDialog.set({ kind: 'room' })} aria-label={t('wlWindow')} title={t('wlWindow')}>
-              <Icon name="chat" />
-            </Button>
-          </>
-        )}
-        <InfoTip id="editorTools" />
-        <span className="grow" />
-        {/* In the full editor the tools fill the line: the guest button keeps only its sign. */}
-        <Button
-          size="sm"
-          className={full ? 'btn-icon' : undefined}
-          aria-label={t('playAsGuest')}
-          title={t('playAsGuest')}
-          onClick={() => {
-            client.setAsGuest(true);
-            props.onDone();
-          }}
-        >
-          <Icon name="play" />
-          {!full && ` ${t('playAsGuest')}`}
-        </Button>
-      </div>
+          </div>
+          {tools}
+        </>
+      )}
       {colorsOpen && <EditorColorsMenu onClose={() => setColorsOpen(false)} />}
       <DeleteConfirm />
       {transform.on && !touch && (
@@ -630,6 +693,16 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
             <span className="object-kind" role="img" title={t(`kind_${draft.kind}`)} aria-label={t(`kind_${draft.kind}`)}>
               <Icon name={kindIcon(draft.kind)} />
             </span>
+            {phone && (
+              <span className="editor-view-acts">
+                <Button variant="ghost" className="btn-icon" onClick={() => duplicate(draft)} aria-label={t('duplicate')} title={t('duplicate')}>
+                  <Icon name="copy" />
+                </Button>
+                <Button variant="ghost" className="btn-icon btn-quiet-danger" onClick={() => remove(draft)} aria-label={t('deleteObject')} title={t('deleteObject')}>
+                  <Icon name="trash" />
+                </Button>
+              </span>
+            )}
           </div>
           <MemberNote
             game={game}
@@ -693,15 +766,17 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
               }
             />
           </div>
-          <div className="row editor-view-foot">
-            <Button size="sm" title="Ctrl+D" onClick={() => duplicate(draft)}>
-              <Icon name="copy" /> {t('duplicate')}
-            </Button>
-            <span className="grow" />
-            <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => remove(draft)}>
-              <Icon name="trash" /> {t('deleteObject')}
-            </Button>
-          </div>
+          {!phone && (
+            <div className="row editor-view-foot">
+              <Button size="sm" title="Ctrl+D" onClick={() => duplicate(draft)}>
+                <Icon name="copy" /> {t('duplicate')}
+              </Button>
+              <span className="grow" />
+              <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => remove(draft)}>
+                <Icon name="trash" /> {t('deleteObject')}
+              </Button>
+            </div>
+          )}
         </div>
       ) : view === 'group' && openGroup ? (
         <GroupView game={game} group={openGroup} full={full} />
@@ -755,7 +830,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
                 </Button>
                 {objects.length > 1 && (
                   <Button size="sm" variant={editor.multiMode ? 'accent' : 'default'} aria-pressed={!!editor.multiMode} onClick={() => game.setMultiMode(!editor.multiMode)}>
-                    {editor.multiMode ? t('pickManyOn') : t('pickMany')}
+                    {editor.multiMode ? t('pickManyOn') : t(phone ? 'pickManyShort' : 'pickMany')}
                   </Button>
                 )}
               </div>

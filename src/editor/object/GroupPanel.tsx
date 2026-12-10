@@ -5,6 +5,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { ruPlural } from '../../i18n/matia';
 import { clampShift, duplicateGroup, groupMiddle, leaveGroupOf, makeGroup, moveGroupPoint, scaleGroup, shiftGroup, turnGroup, ungroupMembers } from '../../model/groups';
 import { ancestors, byId, childrenOf, depthOf, descendants, lockedIn, nextGroupName, parentOf, thingsIn } from '../../model/tree';
+import { phoneLand } from '../../game/input/touch';
 import { LIMITS } from '../../model/schemas';
 import { isGroup, type GroupObject, type SubspaceObject } from '../../types/subspace';
 import { useStore } from '../../ui/hooks';
@@ -222,6 +223,7 @@ const TURN_DEBOUNCE_MS = 200;
 export function GroupView(props: { game: GameSession; group: GroupObject; full: boolean }) {
   const { t, lang } = useI18n();
   const { game, group, full } = props;
+  const phone = useStore(phoneLand);
   const client = game.session.client;
   const editor = useStore(game.stores.editor);
   const objects = client.state.subspace.objects;
@@ -328,6 +330,16 @@ export function GroupView(props: { game: GameSession; group: GroupObject; full: 
         <span className="object-kind" role="img" title={t('kind_group')} aria-label={t('kind_group')}>
           <Icon name="folder" />
         </span>
+        {phone && (
+          <span className="editor-view-acts">
+            <Button variant="ghost" className="btn-icon" onClick={() => duplicateAll(game, group)} aria-label={t('duplicate')} title={t('duplicate')}>
+              <Icon name="copy" />
+            </Button>
+            <Button variant="ghost" className="btn-icon btn-quiet-danger" onClick={() => deleteAll(game, [group.id], `«${group.name}»`)} aria-label={t('groupDelete')} title={t('groupDelete')}>
+              <Icon name="trash" />
+            </Button>
+          </span>
+        )}
       </div>
       <MemberNote
         game={game}
@@ -434,13 +446,17 @@ export function GroupView(props: { game: GameSession; group: GroupObject; full: 
         <Button size="sm" title="Ctrl+Shift+G" onClick={() => ungroupObjects(game, group)}>
           {t('groupUnmake')}
         </Button>
-        <Button size="sm" title="Ctrl+D" onClick={() => duplicateAll(game, group)}>
-          <Icon name="copy" /> {t('duplicate')}
-        </Button>
-        <span className="grow" />
-        <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, [group.id], `«${group.name}»`)}>
-          <Icon name="trash" /> {t('groupDelete')}
-        </Button>
+        {!phone && (
+          <>
+            <Button size="sm" title="Ctrl+D" onClick={() => duplicateAll(game, group)}>
+              <Icon name="copy" /> {t('duplicate')}
+            </Button>
+            <span className="grow" />
+            <Button size="sm" variant="ghost" className="btn-quiet-danger" title="Delete" onClick={() => deleteAll(game, [group.id], `«${group.name}»`)}>
+              <Icon name="trash" /> {t('groupDelete')}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );
