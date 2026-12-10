@@ -79,6 +79,13 @@ const portrait = () => typeof matchMedia === 'function' && matchMedia(PORTRAIT_Q
  */
 export const compactHud = new Store<boolean>(typeof window !== 'undefined' && touchUI.get() && portrait());
 
+/** A phone on its side: the redesign for it lives in ui/phone.css under the same query. */
+export const PHONE_LAND_QUERY = '(orientation: landscape) and (max-height: 540px)';
+const low = () => typeof matchMedia === 'function' && matchMedia(PHONE_LAND_QUERY).matches;
+
+/** True on a phone held on its side: where the page's structure differs there, not only its CSS. */
+export const phoneLand = new Store<boolean>(typeof window !== 'undefined' && touchUI.get() && low());
+
 /** Keeps `touchUI` and the `touch` class on <html> in sync with the device. Call once at start. */
 export function watchTouchUI(): void {
   const apply = () => document.documentElement.classList.toggle('touch', touchUI.get());
@@ -87,6 +94,9 @@ export function watchTouchUI(): void {
   const compact = () => compactHud.set(touchUI.get() && portrait());
   touchUI.subscribe(compact);
   if (typeof matchMedia === 'function') matchMedia(PORTRAIT_QUERY).addEventListener?.('change', compact);
+  const land = () => phoneLand.set(touchUI.get() && low());
+  touchUI.subscribe(land);
+  if (typeof matchMedia === 'function') matchMedia(PHONE_LAND_QUERY).addEventListener?.('change', land);
   if (typeof matchMedia === 'function') matchMedia(TOUCH_QUERY).addEventListener?.('change', () => touchUI.set(detect()));
   // A touchscreen laptop stays a PC when tapped; anything else that a finger touches is a tablet.
   if (/Windows|Macintosh/.test(navigator.userAgent) && !mobileSystem()) return;

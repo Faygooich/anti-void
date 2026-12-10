@@ -5,7 +5,7 @@ import { atLeast } from '../../model/season';
 import { seasonArt } from '../season/seasonArt';
 import { letterTops, titleSnowSvg } from '../season/titleSnow';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { touchUI } from '../../game/input/touch';
+import { phoneLand, touchUI } from '../../game/input/touch';
 import { streamerMode } from '../../app/streamerMode';
 import type { GuestbookEntry } from '../../types/room';
 import { useApp } from '../../app/App';
@@ -17,7 +17,7 @@ import { HomeMatia } from '../home/HomeMatia';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
-import { Button } from '../primitives/controls';
+import { Button, TouchHit } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { PrefsDialog } from '../PrefsDialog';
 import { openReport } from '../report/reportStore';
@@ -33,8 +33,10 @@ import { AgeAsk } from './AgeAsk';
  * column shrinks to fit the height instead of scrolling, the way it looks on a PC, only smaller.
  * Standing up it scrolls as before. The Матия follows: she is framed by her stage's box on screen.
  */
-function useFitHeight(ref: React.RefObject<HTMLDivElement | null>): void {
+function useFitHeight(ref: React.RefObject<HTMLDivElement | null>, off: boolean): void {
   useEffect(() => {
+    // A phone on its side has its own column that fits as it is (ui/phone.css).
+    if (off) return;
     const home = ref.current;
     const screen = home?.parentElement;
     if (!home || !screen) return;
@@ -57,17 +59,18 @@ function useFitHeight(ref: React.RefObject<HTMLDivElement | null>): void {
       ro.disconnect();
       home.style.zoom = '';
     };
-  }, [ref]);
+  }, [ref, off]);
 }
 
-/** The last five entries of Anti-void's guestbook, as a quiet invitation to sign it. */
+/** The last five entries (one on a phone on its side) of Anti-void's guestbook, as a quiet invitation to sign it. */
 function GuestbookPreview() {
   const app = useApp();
   const { t } = useI18n();
   const [entries, setEntries] = useState<GuestbookEntry[]>([]);
+  const count = useStore(phoneLand) ? 1 : 5;
   useEffect(() => {
-    void app.homeGuestbook(5).then(setEntries);
-  }, [app]);
+    void app.homeGuestbook(count).then(setEntries);
+  }, [app, count]);
   if (!entries.length) return null;
   return (
     <button type="button" className="card-plain gb-preview stack-sm" onClick={() => app.openGuestbook()}>
@@ -205,7 +208,7 @@ export function HomeScreen() {
   // «Сёрфинг Сабспейсов»: the New Year gifts jump into it
   const surfRef = useRef<HTMLSpanElement>(null);
   const homeRef = useRef<HTMLDivElement>(null);
-  useFitHeight(homeRef);
+  useFitHeight(homeRef, useStore(phoneLand));
   const phone = useStore(touchUI);
   // On a phone the card would cover the home screen, so a fresh update waits behind the «Что нового» button.
   const [newsOpen, setNewsOpen] = useState(() => !phone && latest !== undefined && changelogSeen() !== latest);
@@ -232,6 +235,7 @@ export function HomeScreen() {
           <span className="muted">{t('yourMatia')}:</span>
           <strong className="matia-name" style={{ fontWeight: 500 }}>{character ? character.name : t('noMatia')}</strong>
           <span className="muted"><Icon name="chevron" /></span>
+          <TouchHit />
         </button>
 
         <div className="stack" style={{ width: 'min(320px, 100%)' }}>

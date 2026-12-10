@@ -24,10 +24,21 @@ export function Button({
   variant = 'default',
   size = 'md',
   className = '',
+  children,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
   const cls = ['btn', variant !== 'default' && `btn-${variant}`, size !== 'md' && `btn-${size}`, className].filter(Boolean).join(' ');
-  return <button type="button" className={cls} {...rest} />;
+  return (
+    <button type="button" className={cls} {...rest}>
+      {children}
+      <TouchHit />
+    </button>
+  );
+}
+
+/** An unseen layer that makes a small button on a phone take a finger over 40px (ui/phone.css); nothing elsewhere. */
+export function TouchHit() {
+  return <i className="ph-hit" aria-hidden="true" />;
 }
 
 export function TextField(props: {

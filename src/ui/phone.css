@@ -1,0 +1,145 @@
+/*
+ * The phone redesign: a phone on its side and a phone standing up. Everything is under `html.touch`,
+ * so a PC (and its short window) never takes any of it; a tablet is taller than 540px and keeps the
+ * PC's layout. Imported after sketch.css: at the same weight these rules win by order.
+ */
+
+/* ── the phone's measures ─────────────────────────────────── */
+@media (orientation: landscape) and (max-height: 540px), (orientation: portrait) and (max-width: 520px) {
+  html.touch {
+    --ph-top: max(8px, env(safe-area-inset-top));
+    --ph-right: max(8px, env(safe-area-inset-right));
+    --ph-bottom: max(8px, env(safe-area-inset-bottom));
+    --ph-left: max(8px, env(safe-area-inset-left));
+    --ph-btn: 30px; /* a button; a finger still gets --ph-hit (.ph-hit) */
+    --ph-btn-sm: 26px;
+    --ph-hit: 40px;
+    --ph-text: var(--text-sm); /* 13 */
+    --ph-cap: 11px;
+    --ph-title: var(--heading); /* 20: a window's */
+    --ph-title-sm: var(--heading-sm); /* 18: a panel's */
+    --ph-pad: 12px;
+    --ph-row: 30px;
+    --ph-panel: 280px; /* the room editor */
+    --ph-rail: 44px; /* the same, folded */
+    --ph-card: 240px; /* the chat, the column on the home screen */
+    --ph-pop: 250px; /* «Меню», «Музыка» */
+  }
+}
+
+/* A finger's target: not smaller than 40px, whatever the button looks like. */
+.ph-hit {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 540px), (orientation: portrait) and (max-width: 520px) {
+  :where(html.touch) :where(button) {
+    position: relative;
+  }
+  html.touch .ph-hit {
+    display: block;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--ph-hit));
+    height: max(100%, var(--ph-hit));
+    translate: -50% -50%;
+  }
+}
+
+/* ── home, a phone on its side (Г1-Г5) ────────────────────── */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .screen:has(> .home) {
+    padding-block: 0 var(--ph-bottom);
+  }
+  html.touch .home {
+    width: var(--ph-card);
+    height: 100%;
+    gap: 0;
+    margin: 0 auto;
+    justify-content: flex-end;
+  }
+  /* the Матия's box runs from the screen's top to the title: she stands in the middle of it */
+  html.touch .home > .home-stage {
+    flex: 1 1 auto;
+    width: 160px;
+    height: auto;
+    min-height: 0;
+    margin: 0 auto;
+  }
+  html.touch .home .title {
+    margin: 0 0 2px;
+    font-size: 30px;
+  }
+  html.touch .home > .matia-chip {
+    min-height: 22px;
+    margin-bottom: 6px;
+    padding: 2px 12px;
+  }
+  html.touch .home > .matia-chip,
+  html.touch .home > .matia-chip .matia-name {
+    font-size: 10.5px;
+  }
+  html.touch .home > .matia-chip .matia-chip-avatar {
+    width: 17px;
+    height: 17px;
+    margin-right: 3px;
+  }
+  html.touch .home > .stack {
+    gap: 5px;
+  }
+  html.touch .home > .stack,
+  html.touch .home > .stack .gift-target,
+  html.touch .home > .stack .btn-big {
+    width: var(--ph-card);
+  }
+  html.touch .home > .stack .btn-big {
+    height: 32px;
+    min-height: 32px;
+    padding-block: 0;
+    font-size: var(--ph-text);
+  }
+  /* Г3: the links in two lines */
+  html.touch .home > .home-links {
+    width: var(--ph-card);
+    margin-top: 3px;
+    gap: 0;
+  }
+  html.touch .home > .home-links .row-wrap {
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 4px;
+  }
+  html.touch .home > .home-links .link-btn {
+    padding-inline: 2px;
+  }
+  html.touch .home > .home-links :is(.link-btn, .support-link, .muted) {
+    min-height: 16px;
+    padding-block: 0;
+    font-size: 10.5px;
+  }
+  html.touch .home > .home-links .support-line {
+    gap: 5px;
+    margin: 0;
+  }
+  html.touch .home > .home-links .support-icon {
+    width: 10.5px;
+    height: 10.5px;
+  }
+  /* Г4: the guestbook is a strip as wide as the buttons with the last entry */
+  html.touch .home > .gb-preview {
+    position: static;
+    width: var(--ph-card);
+    min-height: 0;
+    margin: 5px 0 0;
+    padding: 4px 14px 5px;
+    gap: 1px;
+  }
+  html.touch .home > .gb-preview .gb-preview-title {
+    margin: 0;
+    font-size: 10.5px;
+  }
+  html.touch .home > .gb-preview > .small,
+  html.touch .home > .gb-preview .matia-name {
+    font-size: var(--ph-cap);
+  }
+}
