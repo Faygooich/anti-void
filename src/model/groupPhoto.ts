@@ -92,7 +92,40 @@ export interface PhotoScene {
   subspace: SubspaceData;
   camera: PhotoCamera | null;
   takenMs: number;
+  /** The room drawn once from the camera (no Матии), for the editor; null until the admin's browser draws it. */
+  backdrop?: PhotoBackdrop | null;
 }
+
+/** Most lamps the snapshot of the light keeps (the game lights a room with this many at once). */
+export const PHOTO_LIGHT_LAMPS = 8;
+const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
+
+/**
+ * The room's light and fog as they were when the backdrop was drawn (the game's ambience uniforms):
+ * the Матии over the flat picture are lit with it, so they sit in the room's light without the room.
+ */
+export const photoLightSchema = z.object({
+  ambient: vec3,
+  lamps: z.array(z.object({ pos: vec3, color: vec3, radius: z.number().finite().positive() })).max(PHOTO_LIGHT_LAMPS),
+  fog: z.object({ mode: z.number().int().min(0).max(2), color: vec3, center: vec3, near: z.number().finite(), density: z.number().finite().min(0) }),
+  snow: z.number().min(0).max(1),
+});
+export type PhotoLight = z.infer<typeof photoLightSchema>;
+
+/** The editor's backdrop: the picture (asset id, WebP), which copy and camera it was drawn for, and its light. */
+export const photoBackdropSchema = z.object({
+  image: z.string().regex(/^[0-9a-f]{64}$/),
+  key: z.string().max(400),
+  light: photoLightSchema,
+});
+export type PhotoBackdrop = z.infer<typeof photoBackdropSchema>;
+
+/** What a backdrop was drawn for: this copy of the room from this camera (another one = drawn again). */
+export const photoBackdropKey = (scene: Pick<PhotoScene, 'takenMs' | 'camera'>): string => `${scene.takenMs}|${JSON.stringify(scene.camera)}`;
+
+/** The scene's backdrop, if it was drawn for the scene as it is now. */
+export const backdropOf = (scene: PhotoScene | null | undefined): PhotoBackdrop | null =>
+  scene?.camera && scene.backdrop && scene.backdrop.key === photoBackdropKey(scene) ? scene.backdrop : null;
 
 /** What GET /api/event/ny2027/photo answers. */
 export interface PhotoState {

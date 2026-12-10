@@ -27,7 +27,7 @@ import type { ReportCounts, ReportDraft, ReportGroup, ReportItem } from '../mode
 import { BackendError, type Account, type Backend, type BackendErrorCode, type LoginProvider, type ResolvedName, type SubspaceLists, type SubspaceSummary } from './types';
 import { profileAssetIds, profileSchema, type ProfileData, type ProfileView, type UserLook } from '../model/profile';
 import { pushForget } from '../notices/push';
-import type { PhotoCamera, PhotoPut, PhotoState } from '../model/groupPhoto';
+import type { PhotoCamera, PhotoLight, PhotoPut, PhotoState } from '../model/groupPhoto';
 import { sha256Hex } from '../utils/hash';
 
 export interface ServerUser {
@@ -672,6 +672,14 @@ export class ServerBackend implements Backend {
 
   async photoSetCamera(camera: PhotoCamera): Promise<void> {
     await this.api('/event/ny2027/photo/camera', { method: 'PUT', body: JSON.stringify(camera) });
+  }
+
+  /** Admin: uploads the editor's backdrop (the room drawn once from the camera) with its light. */
+  async photoSetBackdrop(image: Blob, key: string, light: PhotoLight): Promise<void> {
+    const bytes = new Uint8Array(await image.arrayBuffer());
+    const id = await sha256Hex(bytes);
+    await this.api(`/assets/${id}`, { method: 'PUT', body: image, headers: { 'Content-Type': image.type || 'image/webp' } });
+    await this.api('/event/ny2027/photo/backdrop', { method: 'PUT', body: JSON.stringify({ image: id, key, light }) });
   }
 
   /** Admin: uploads the final picture (after the freeze). */

@@ -17,7 +17,7 @@ import type { CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
 import type { TopMetric } from '../src/model/sociology';
 import type { Achievement, SubspaceData } from '../src/types/subspace';
-import { GROUP_PHOTO_MAX, photoCameraSchema, photoPoseSchema, samePlacement, type PhotoCamera, type PhotoEntry, type PhotoPut, type PhotoScene } from '../src/model/groupPhoto';
+import { GROUP_PHOTO_MAX, photoBackdropKey, photoBackdropSchema, photoCameraSchema, photoPoseSchema, samePlacement, type PhotoBackdrop, type PhotoCamera, type PhotoEntry, type PhotoPut, type PhotoScene } from '../src/model/groupPhoto';
 import type { BadgeEvent } from '../src/model/badges';
 import type { BoardEntry } from '../src/network/authority/RoomAuthority';
 import type { ReportCounts, ReportGroup, ReportItem, ReportKind, ReportTarget } from '../src/model/reports';
@@ -543,6 +543,8 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ['users', 'last_ip_at', 'INTEGER'],
   // The account's owner asked to delete it: erased at this time (ms) unless they sign in before.
   ['users', 'delete_at', 'INTEGER'],
+  // The group photo's backdrop for the editor (model/groupPhoto PhotoBackdrop JSON), drawn by the admin's browser.
+  ['photo_scene', 'backdrop', 'TEXT'],
   // The player's own word about their age: 14 or 18 (null: not asked yet, treated as under 18).
   ['users', 'age', 'INTEGER'],
   // The edition of «Правила», «Конфиденциальность», «Оферта» and «Согласие» the account accepted (model/consent.ts), and when.
@@ -2795,10 +2797,20 @@ export class AppDatabase {
   }
 
   photoScene(): PhotoScene | null {
-    const r = this.stmt('SELECT data, camera, taken_ms FROM photo_scene WHERE id = 1').get() as { data: string; camera: string | null; taken_ms: number } | undefined;
+    const r = this.stmt('SELECT data, camera, taken_ms, backdrop FROM photo_scene WHERE id = 1').get() as { data: string; camera: string | null; taken_ms: number; backdrop: string | null } | undefined;
     if (!r) return null;
     const cam = r.camera ? photoCameraSchema.safeParse(JSON.parse(r.camera)) : null;
-    return { subspace: JSON.parse(r.data) as SubspaceData, camera: cam?.success ? cam.data : null, takenMs: r.taken_ms };
+    const back = r.backdrop ? photoBackdropSchema.safeParse(JSON.parse(r.backdrop)) : null;
+    return { subspace: JSON.parse(r.data) as SubspaceData, camera: cam?.success ? cam.data : null, takenMs: r.taken_ms, backdrop: back?.success ? back.data : null };
+  }
+
+  /** The editor's backdrop; false when it was drawn for another copy or camera than the one kept now. */
+  setPhotoBackdrop(backdrop: PhotoBackdrop): boolean {
+    const scene = this.photoScene();
+    if (!scene?.camera || photoBackdropKey(scene) !== backdrop.key) return false;
+    this.stmt('UPDATE photo_scene SET backdrop = ? WHERE id = 1').run(JSON.stringify(backdrop));
+    this.bumpPhotoRev();
+    return true;
   }
 
   /** Takes (or takes again) the copy of the room; the camera stays. */
@@ -2907,13 +2919,15 @@ export class AppDatabase {
     const subspaces: string[] = [];
     const characters: string[] = [];
     const images: string[] = [];
-    const scene = this.stmt('SELECT data FROM photo_scene WHERE id = 1').get() as { data: string } | undefined;
+    const scene = this.stmt('SELECT data, backdrop FROM photo_scene WHERE id = 1').get() as { data: string; backdrop: string | null } | undefined;
     if (scene) subspaces.push(scene.data);
+    if (scene?.backdrop) images.push((JSON.parse(scene.backdrop) as PhotoBackdrop).image);
     for (const r of this.stmt('SELECT character FROM photo_entries').all() as { character: string }[]) characters.push(r.character);
     const fin = this.stmt('SELECT scene, entries, image FROM photo_final WHERE id = 1').get() as { scene: string; entries: string; image: string | null } | undefined;
     if (fin) {
       const sc = JSON.parse(fin.scene) as PhotoScene | null;
       if (sc) subspaces.push(JSON.stringify(sc.subspace));
+      if (sc?.backdrop) images.push(sc.backdrop.image);
       for (const e of JSON.parse(fin.entries) as PhotoEntry[]) characters.push(JSON.stringify(e.character));
       if (fin.image) images.push(fin.image);
     }

@@ -1,8 +1,11 @@
 import type { ServerBackend } from '../../backend/ServerBackend';
 import { borrowBestGraphics } from '../../game/graphics';
-import { PHOTO_FINAL_SCALE, PHOTO_H, PHOTO_W, type PhotoState } from '../../model/groupPhoto';
+import { photoLightNow } from '../../game/photo/PhotoOverlay';
+import { backdropOf, PHOTO_FINAL_SCALE, PHOTO_H, PHOTO_W, photoBackdropKey, type PhotoLight, type PhotoState } from '../../model/groupPhoto';
+import type { CharacterData } from '../../types/character';
 import type { AssetStore } from '../../storage/AssetStore';
 import { PhotoStage } from './PhotoStage';
+import { loadPhoto } from './photoStore';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Time for the room's pictures to come and the light to settle, and the most it may wait. */
@@ -18,6 +21,54 @@ export async function renderFinalPhoto(server: ServerBackend, assets: AssetStore
   const scene = state.scene;
   const host = state.entries[0]?.character;
   if (!scene || !host) return;
+  const { png } = await drawOffscreen(assets, state, host, true);
+  await server.photoSetFinal(await toWebp(png));
+}
+
+/**
+ * The editor's backdrop: the copy of the room drawn once from the author's camera, with the best
+ * graphics and no Матии, at the final picture's size, plus the room's light at that moment. Everyone's
+ * editor then shows this picture and draws only the Матии over it (PhotoOverlay), so nobody's
+ * device runs the room. Drawn by the admin's browser whenever the copy or the camera is new.
+ */
+export async function renderBackdrop(server: ServerBackend, assets: AssetStore, state: PhotoState, host: CharacterData): Promise<void> {
+  const scene = state.scene;
+  if (!scene?.camera) return;
+  const key = photoBackdropKey(scene);
+  const { png, light } = await drawOffscreen(assets, state, host, false);
+  await server.photoSetBackdrop(await toWebp(png, 0.88), key, light);
+}
+
+let drawingKey: string | null = null;
+/** A key that failed is tried again only after this long (not on every answer from the server). */
+const RETRY_MS = 60_000;
+const failed = new Map<string, number>();
+
+/**
+ * The admin's browser draws the backdrop by itself when the copy of the room or the camera is new
+ * (one at a time; a key already being drawn is not drawn twice), then asks for the photo again.
+ */
+export function ensureBackdrop(server: ServerBackend, assets: AssetStore, state: PhotoState, host: CharacterData): void {
+  const scene = state.scene;
+  if (state.frozen || !scene?.camera || backdropOf(scene)) return;
+  const key = photoBackdropKey(scene);
+  if (drawingKey !== null || Date.now() - (failed.get(key) ?? 0) < RETRY_MS) return;
+  drawingKey = key;
+  void renderBackdrop(server, assets, state, host)
+    .catch((err) => {
+      failed.set(key, Date.now());
+      console.warn('[photo] the backdrop was not drawn:', err instanceof Error ? err.message : err);
+    })
+    // the camera may have changed meanwhile: the newest photo asks for its own backdrop
+    .finally(() => {
+      drawingKey = null;
+      void loadPhoto(server, true).catch(() => undefined);
+    });
+}
+
+/** The room from the camera, off screen, with the best graphics; its Матии too when `figures`. */
+async function drawOffscreen(assets: AssetStore, state: PhotoState, host: CharacterData, figures: boolean): Promise<{ png: Blob; light: PhotoLight }> {
+  const scene = state.scene!;
   const holder = document.createElement('div');
   holder.style.cssText = `position:fixed;left:-${PHOTO_W * 2}px;top:0;width:${PHOTO_W}px;height:${PHOTO_H}px;pointer-events:none;`;
   const zoomed = document.createElement('div');
@@ -32,12 +83,19 @@ export async function renderFinalPhoto(server: ServerBackend, assets: AssetStore
   const stage = new PhotoStage(canvas, layer, zoomed, assets, () => undefined);
   try {
     await stage.open(scene, host, scene.camera);
-    stage.setEntries(state.entries, '');
+    stage.setEntries(figures ? state.entries : [], '');
     const start = performance.now();
     await sleep(SETTLE_MS);
-    while (!stage.figuresReady() && performance.now() - start < MOST_MS) await sleep(500);
+    while (figures && !stage.figuresReady() && performance.now() - start < MOST_MS) await sleep(500);
+    // the light as the room's own frame left it (another stage on the page writes the same uniforms)
+    const light = await new Promise<PhotoLight>((resolve) => {
+      const off = stage.game!.onFrame(() => {
+        off();
+        resolve(photoLightNow());
+      });
+    });
     const png = await stage.shot(PHOTO_W * PHOTO_FINAL_SCALE, PHOTO_H * PHOTO_FINAL_SCALE);
-    await server.photoSetFinal(await toWebp(png));
+    return { png, light };
   } finally {
     stage.dispose();
     giveBack();
@@ -45,13 +103,13 @@ export async function renderFinalPhoto(server: ServerBackend, assets: AssetStore
   }
 }
 
-async function toWebp(png: Blob): Promise<Blob> {
+async function toWebp(png: Blob, quality = 0.92): Promise<Blob> {
   const bmp = await createImageBitmap(png);
   const c = document.createElement('canvas');
   c.width = bmp.width;
   c.height = bmp.height;
   c.getContext('2d')!.drawImage(bmp, 0, 0);
   bmp.close();
-  const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', 0.92));
+  const webp = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/webp', quality));
   return webp && webp.type === 'image/webp' ? webp : png;
 }

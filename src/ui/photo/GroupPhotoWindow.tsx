@@ -2,12 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useApp } from '../../app/App';
 import { ServerBackend } from '../../backend/ServerBackend';
 import { useI18n } from '../../i18n';
-import { GROUP_PHOTO_MAX, restPhotoPose, type PhotoEntry } from '../../model/groupPhoto';
+import { backdropOf, GROUP_PHOTO_MAX, restPhotoPose, type PhotoEntry } from '../../model/groupPhoto';
 import { useStore } from '../hooks';
 import { Button } from '../primitives/controls';
 import { CrossIcon } from '../tutorial/PenIcons';
+import { ensureBackdrop } from './photoFinal';
 import { loadPhoto, photoData, photoWindowOpen } from './photoStore';
-import { currentWarm, dropWarm, hideWarm, onWarmChange, showWarm, warmPhoto, type WarmStage } from './photoWarm';
 import { PhotoStage, type PhotoDraft } from './PhotoStage';
 import './photo.css';
 
@@ -17,6 +17,8 @@ const POLL_MS = 3000;
 const SAVE_AFTER_MS = 500;
 
 type Save = 'idle' | 'saving' | 'saved' | 'failed';
+/** flat: the backdrop picture + the Матии over it; whole: the whole room (the admin); cut: only what the camera shows. */
+type StageMode = 'none' | 'flat' | 'whole' | 'cut';
 
 /** The frame's size inside the space it has: 3:2 always, as big as fits. */
 function fit(w: number, h: number): { w: number; h: number } {
@@ -90,56 +92,91 @@ function PhotoWindow(props: { onClose(): void }) {
 
   const mineOf = (entries: readonly PhotoEntry[]) => entries.find((e) => e.username === myName) ?? null;
 
-  // The stage is kept ready in the background (photoWarm.ts); here it is only made sure of (it may not
-  // be built yet when the window is opened from the badge) and followed when built anew.
+  // The stage: over the backdrop (the room drawn once, only the Матии drawn live) once the admin's
+  // browser has drawn it; the whole room while the admin chooses the camera, and until then.
   const latest = useRef(data);
   latest.current = data;
-  const [warm, setWarm] = useState<WarmStage | null>(currentWarm());
-  useEffect(() => onWarmChange(() => setWarm(currentWarm())), []);
   const host = character ?? data?.entries[0]?.character ?? null;
-  const sceneKey = data ? (data.scene ? data.scene.takenMs : -1) : null;
-  const camKey = data?.scene?.camera ? JSON.stringify(data.scene.camera) : '';
-  useEffect(() => {
-    if (!data || !server || !app.persistence) return;
-    if (!data.scene || !host) {
-      setPhase('noScene');
-      return;
-    }
-    warmPhoto(app.persistence.assets, host, myName, admin);
-    setWarm(currentWarm());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sceneKey, camKey, !!host, server, reopen]);
+  const scene = data?.scene ?? null;
+  const backdrop = backdropOf(scene);
+  const mode: StageMode | null = !data ? null : !scene || !host ? 'none' : choosing || (!backdrop && admin) ? 'whole' : backdrop ? 'flat' : 'cut';
+  const stageKey = mode && mode !== 'none' ? `${mode}|${scene!.takenMs}|${mode === 'whole' ? '' : JSON.stringify(scene!.camera)}|${backdrop?.image ?? ''}|${reopen}` : mode;
+  const [ready, setReady] = useState(0);
 
-  // The stage moves into the frame; what the player has on it is put back as she left it.
+  useEffect(() => {
+    if (mode === 'none') setPhase('noScene');
+  }, [mode]);
+  useEffect(() => {
+    if (admin && server && app.persistence && data && host) ensureBackdrop(server, app.persistence.assets, data, host);
+  }, [admin, server, app.persistence, data, host]);
+
   useLayoutEffect(() => {
     const el = mount.current;
-    if (!warm || !el) return;
+    const now = latest.current;
+    if (!el || !now?.scene || !host || !app.persistence || !mode || mode === 'none') return;
+    const assets = app.persistence.assets;
+    const sc = now.scene;
     let live = true;
-    showWarm(warm, el);
-    stage.current = warm.stage;
-    warm.stage.onEdit = (draft) => queueSave(draft);
-    const attach = () => {
-      const now = latest.current;
-      if (!live || !now) return;
-      const mine = mineOf(now.entries);
-      version.current = mine?.version ?? null;
-      warm.stage.setEntries(now.entries, myName);
-      if (mine) warm.stage.setMine({ character: mine.character, x: mine.x, z: mine.z, facing: mine.facing, pose: mine.pose }, now.entries);
-      setHasMine(!!mine);
-      setPhase('ready');
-    };
-    if (warm.ready) attach();
-    else {
-      setPhase('loading');
-      warm.opened.then(attach, () => live && setPhase('error'));
+    setPhase('loading');
+    const zoomed = document.createElement('div');
+    zoomed.className = 'photo-zoom';
+    const canvas = document.createElement('canvas');
+    canvas.className = 'photo-canvas';
+    const layer = document.createElement('div');
+    layer.className = 'photo-layer';
+    let img: HTMLImageElement | null = null;
+    if (mode === 'flat') {
+      img = document.createElement('img');
+      img.className = 'photo-backdrop';
+      img.alt = '';
+      img.draggable = false;
+      zoomed.appendChild(img);
     }
+    zoomed.appendChild(canvas);
+    el.append(zoomed, layer);
+    const s = new PhotoStage(canvas, layer, zoomed, assets);
+    stage.current = s;
+    s.onEdit = (draft) => queueSave(draft);
+    if (new URLSearchParams(location.search).has('e2e')) (window as unknown as { __photoStage: PhotoStage }).__photoStage = s;
+    const opened =
+      mode === 'flat'
+        ? (async () => {
+            const b = backdropOf(sc)!;
+            await assets.ensure([b.image]);
+            const url = await assets.url(b.image);
+            if (!url || !img) throw new Error('no backdrop');
+            img.src = url;
+            await img.decode();
+            if (live) s.openFlat(sc, b);
+          })()
+        : s.open(sc, host, sc.camera, mode === 'cut');
+    opened.then(
+      () => {
+        if (!live) return;
+        // choosing a camera: free, from where the kept one looks
+        if (choosing) s.fixCamera(null);
+        const d = latest.current;
+        if (d) {
+          const mine = mineOf(d.entries);
+          version.current = mine?.version ?? null;
+          s.setEntries(d.entries, myName);
+          if (mine && !d.frozen) s.setMine({ character: mine.character, x: mine.x, z: mine.z, facing: mine.facing, pose: mine.pose }, d.entries);
+          setHasMine(!!mine);
+        }
+        setPhase('ready');
+        setReady((n) => n + 1);
+      },
+      () => live && setPhase('error'),
+    );
     return () => {
       live = false;
-      if (stage.current === warm.stage) stage.current = null;
-      hideWarm(warm);
+      if (stage.current === s) stage.current = null;
+      s.dispose();
+      zoomed.remove();
+      layer.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warm]);
+  }, [stageKey, !!host]);
 
   // The others move: their figures follow (hers stays as the player has her).
   useEffect(() => {
@@ -153,10 +190,10 @@ function PhotoWindow(props: { onClose(): void }) {
       setHasMine(true);
     }
     if (data.frozen) s.setMine(null, data.entries);
-    // the admin may have set the camera anew meanwhile (a cut room is built again for it instead)
-    if (data.scene?.camera && !choosing && warm?.whole) s.fixCamera(data.scene.camera);
+    // the admin may have set the camera anew meanwhile (another stage is built for any other view)
+    if (data.scene?.camera && !choosing && mode === 'whole') s.fixCamera(data.scene.camera);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, phase]);
+  }, [data, phase, ready]);
 
   useEffect(
     () => () => {
@@ -238,8 +275,9 @@ function PhotoWindow(props: { onClose(): void }) {
     await loadPhoto(server, true).catch(() => undefined);
   };
   const adminChoose = () => {
+    // the whole room with a free camera (built anew when the flat backdrop was shown)
     setChoosing(true);
-    stage.current?.fixCamera(null);
+    if (mode === 'whole') stage.current?.fixCamera(null);
   };
   const adminKeep = async () => {
     const g = stage.current?.game;
@@ -256,9 +294,10 @@ function PhotoWindow(props: { onClose(): void }) {
   const canEdit = member && !!data?.open && !frozen && phase === 'ready';
   const count = data?.entries.length ?? 0;
   useEffect(() => {
-    warm?.layer.classList.toggle('photo-editable', canEdit);
-    warm?.layer.classList.toggle('photo-pass', choosing);
-  }, [warm, canEdit, choosing]);
+    const layer = mount.current?.querySelector('.photo-layer');
+    layer?.classList.toggle('photo-editable', canEdit);
+    layer?.classList.toggle('photo-pass', choosing);
+  }, [ready, canEdit, choosing]);
   const message =
     phase === 'loading'
       ? t('photoLoading')
@@ -297,7 +336,7 @@ function PhotoWindow(props: { onClose(): void }) {
             <div className="photo-message">
               <span>{message}</span>
               {phase === 'error' && server && (
-                <Button size="sm" onClick={() => (dropWarm(), setWarm(null), setReopen((n) => n + 1), void loadPhoto(server, true).catch(() => setPhase('error')))}>
+                <Button size="sm" onClick={() => (setReopen((n) => n + 1), void loadPhoto(server, true).catch(() => setPhase('error')))}>
                   {t('photoRetry')}
                 </Button>
               )}

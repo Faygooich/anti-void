@@ -14,7 +14,7 @@ import { achievementHidden, LOOKS_MAX, MAX_FONT_BYTES, profileAssetIds, profileM
 import { seasonShiftMs } from './season';
 import { BADGE_ID_RE, BADGE_NOTE_MAX, badgeAssetIds, badgeDataSchema, hangingIds } from '../src/model/badges';
 import { NOTICE_LIMITS, noticePostSchema } from '../src/model/notices';
-import { photoCameraSchema, photoPutSchema } from '../src/model/groupPhoto';
+import { photoBackdropSchema, photoCameraSchema, photoPutSchema } from '../src/model/groupPhoto';
 import { GroupPhoto, PhotoError, type PhotoRefusal } from './groupPhoto';
 import { GiftError, GiftEvent, type GiftRefusal } from './ny2027';
 import { STICKER_COOLDOWN_MS, stickerChangesSchema, stickerDraftSchema, type Sticker } from '../src/model/stickers';
@@ -707,6 +707,12 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (parts[3] === 'camera' && !parts[4] && method === 'PUT') {
         const camera = await readJson(req, photoCameraSchema);
         photoDo(() => photo.setCamera(camera));
+        return send(res, 200, { ok: true });
+      }
+      if (parts[3] === 'backdrop' && !parts[4] && method === 'PUT') {
+        const body = await readJson(req, photoBackdropSchema);
+        if (!(await assets.has(body.image))) throw new HttpError(400, 'invalid');
+        photoDo(() => photo.setBackdrop(body));
         return send(res, 200, { ok: true });
       }
       if (parts[3] === 'final' && !parts[4] && method === 'PUT') {

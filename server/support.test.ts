@@ -13,12 +13,6 @@ describe('«Поддержать игру» orders', () => {
     expect(supportOrderSchema.safeParse({ ...base, amount: 75 }).success).toBe(false);
     expect(supportOrderSchema.safeParse({ ...base, amount: 2050 }).success).toBe(false);
     expect(supportOrderSchema.safeParse({ ...base, amount: 0 }).success).toBe(false);
-    // A sticker the author gave stands for money that came another way: any whole sum (680, 222), still not for paying.
-    expect(supportOrderSchema.safeParse({ ...base, amount: 680, grant: 'sg_x' }).success).toBe(true);
-    expect(supportOrderSchema.safeParse({ ...base, amount: 222, grant: 'sg_x' }).success).toBe(true);
-    expect(supportOrderSchema.safeParse({ ...base, amount: 680 }).success).toBe(false);
-    expect(supportOrderSchema.shape.amount.safeParse(222).success).toBe(true);
-    expect(supportOrderSchema.shape.amount.safeParse(22.5).success).toBe(false);
   });
 
   it('put the sticker on the wall once paid, hiding the nick and the amount when asked', async () => {

@@ -71,9 +71,20 @@
   transform-origin: 50% 50%;
 }
 .photo-canvas {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
+}
+/* the room drawn once (the backdrop): the Матии's see-through canvas lies over it */
+.photo-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  pointer-events: none;
 }
 .photo-layer {
   position: absolute;

@@ -1,4 +1,4 @@
-import { onPhotoFloor, PHOTO_ROOM_HANDLE, type PhotoCamera, type PhotoPut, type PhotoState } from '../src/model/groupPhoto';
+import { onPhotoFloor, PHOTO_ROOM_HANDLE, type PhotoBackdrop, type PhotoCamera, type PhotoPut, type PhotoState } from '../src/model/groupPhoto';
 import { NY2027_PHOTO, photoOpenAt } from '../src/model/season';
 import type { SubspaceData } from '../src/types/subspace';
 import type { AppDatabase } from './db';
@@ -110,6 +110,12 @@ export class GroupPhoto {
   setCamera(camera: PhotoCamera): void {
     if (this.db.photoFinal()) throw new PhotoError('frozen');
     if (!this.db.setPhotoCamera(camera)) throw new PhotoError('noScene');
+  }
+
+  /** The editor's backdrop, drawn by the admin's browser for the copy and camera kept now. */
+  setBackdrop(backdrop: PhotoBackdrop): void {
+    if (this.db.photoFinal()) throw new PhotoError('frozen');
+    if (!this.db.setPhotoBackdrop(backdrop)) throw new PhotoError('conflict');
   }
 
   /** The final picture, drawn by the admin's browser after the freeze. */

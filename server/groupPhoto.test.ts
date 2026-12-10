@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCharacter } from '../src/model/character';
-import { GROUP_PHOTO_MAX, PHOTO_ROOM_HANDLE, restPhotoPose, type PhotoPut } from '../src/model/groupPhoto';
+import { backdropOf, GROUP_PHOTO_MAX, PHOTO_ROOM_HANDLE, photoBackdropKey, restPhotoPose, type PhotoBackdrop, type PhotoPut } from '../src/model/groupPhoto';
 import { moscowMidnight } from '../src/model/season';
 import { createEmptySubspace } from '../src/model/subspace';
 import { AppDatabase } from './db';
@@ -142,3 +142,24 @@ describe('the admin\'s test placing', () => {
     db.close();
   });
 });
+
+describe('the editor\'s backdrop', () => {
+  const light: PhotoBackdrop['light'] = { ambient: [0.4, 0.4, 0.5], lamps: [{ pos: [0, 2, 0], color: [1, 0.8, 0.5], radius: 4 }], fog: { mode: 0, color: [1, 1, 1], center: [0, 0, 0], near: 0, density: 0 }, snow: 1 };
+  const image = 'a'.repeat(64);
+  const camera = { pos: { x: 0, y: 1.5, z: 5 }, target: { x: 0, y: 1, z: 0 }, fov: 40 };
+
+  it('is kept only for the copy and camera it was drawn for, and dropped by a new camera', async () => {
+    const { photo, db } = await setup();
+    photo.tick();
+    photo.setCamera(camera);
+    const scene = db.photoScene()!;
+    expect(refused(() => photo.setBackdrop({ image, key: 'old|null', light }))).toBe('conflict');
+    photo.setBackdrop({ image, key: photoBackdropKey(scene), light });
+    expect(backdropOf(db.photoScene())?.image).toBe(image);
+    expect(db.groupPhotoRows().images).toContain(image);
+    photo.setCamera({ ...camera, fov: 50 });
+    expect(backdropOf(db.photoScene())).toBeNull();
+    db.close();
+  });
+});
+

@@ -8,9 +8,9 @@ import { NY2027_PHOTO } from '../../model/season';
 import { useStore } from '../hooks';
 import { CornerPill } from '../tutorial/CornerPill';
 import { PhotoIcon } from './PhotoIcon';
-import { renderFinalPhoto } from './photoFinal';
+import { ensureBackdrop, renderFinalPhoto } from './photoFinal';
 import { loadPhoto, openGroupPhoto, photoData } from './photoStore';
-import { dropWarm, warmPhoto } from './photoWarm';
+import { backdropOf } from '../../model/groupPhoto';
 import './photo.css';
 
 /**
@@ -37,15 +37,19 @@ export function PhotoCorner() {
     void loadPhoto(server).catch(() => undefined);
   }, [server, season.photo, admin, after]);
 
-  // The room is made ready behind the circle, so the window opens at once with every picture in it.
+  // Nothing of the room runs behind the circle: the editor shows the backdrop picture (drawn once by
+  // the admin's browser) with only the Матии over it. Its picture is fetched ahead, so it opens at once.
   const shownNow = !!server && !!data && !data.frozen && ((season.photo && data.member) || (admin && !after));
   const host = character ?? data?.entries[0]?.character ?? null;
+  const backdrop = backdropOf(data?.scene)?.image ?? null;
   useEffect(() => {
-    if (!server || !app.persistence || !shownNow) return;
-    warmPhoto(app.persistence.assets, host, server.account.username, admin);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, shownNow, data?.scene?.takenMs, JSON.stringify(data?.scene?.camera ?? null), !!host, admin]);
-  useEffect(() => () => dropWarm(), []);
+    if (!shownNow || !backdrop || !app.persistence) return;
+    void app.persistence.assets.ensure([backdrop]).catch(() => undefined);
+  }, [shownNow, backdrop, app.persistence]);
+  useEffect(() => {
+    if (!server || !admin || !shownNow || !data || !host || !app.persistence) return;
+    ensureBackdrop(server, app.persistence.assets, data, host);
+  }, [server, admin, shownNow, data, host, app.persistence]);
 
   useEffect(() => {
     if (!server || !admin || !data?.frozen || data.finalImage || drawing.current || !app.persistence) return;

@@ -45,7 +45,10 @@ const page = await browser.newPage();
 await page.setViewport({ width: 1280, height: 800 });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+page.on('console', (m) => {
+  if (m.type() === 'error') errors.push(m.text());
+  if (m.text().includes('[photo]')) log('page:', m.text().slice(0, 300));
+});
 const waitScreen = (n, timeout = 60000) => page.waitForFunction((x) => window.__antiVoid?.screen.get().name === x, { timeout }, n);
 const token = () => page.evaluate(() => window.__antiVoid.backend.get().token);
 
@@ -53,8 +56,8 @@ async function signIn() {
   await page.goto(`${BASE}?e2e=1`, { waitUntil: 'domcontentloaded', timeout: 180000 });
   await page.waitForFunction(() => ['auth', 'home'].includes(window.__antiVoid?.screen.get().name), { timeout: 120000 });
   if ((await page.evaluate(() => window.__antiVoid.screen.get().name)) === 'auth') {
-    let r = await page.evaluate(() => window.__antiVoid.authenticate('register', 'faygooich', 'secret-pass'));
-    if (r?.error === 'auth_usernameTaken') r = await page.evaluate(() => window.__antiVoid.authenticate('login', 'faygooich', 'secret-pass'));
+    let r = await page.evaluate(() => window.__antiVoid.authenticate('register', 'faygooich', 'secret-pass', 18, true));
+    if (r?.error === 'auth_usernameTaken') r = await page.evaluate(() => window.__antiVoid.authenticate('login', 'faygooich', 'secret-pass', 18, true));
     if (r) throw new Error(`sign in: ${JSON.stringify(r)}`);
   }
   await waitScreen('home');
@@ -159,7 +162,14 @@ try {
     check(!!cam.body.scene?.camera, 'the camera is kept on the server');
     // then a camera that shows the whole empty room from the south, at eye level
     await call('/event/ny2027/photo/camera', { method: 'PUT', body: JSON.stringify({ pos: { x: 0, y: 2.6, z: 9 }, target: { x: 0, y: 0.9, z: 0 }, fov: 40 }) }, admin);
-    await sleep(4500);
+    // the admin's browser draws the backdrop for the new camera by itself; the editor then shows it flat
+    const drawn = await page.waitForSelector('.photo-backdrop', { timeout: 120000 }).then(() => true, () => false);
+    check(drawn, 'the backdrop is drawn by the admin\'s browser and shown');
+    await page.waitForFunction(() => !document.querySelector('.photo-message'), { timeout: 30000 }).catch(() => undefined);
+    await sleep(1500);
+    const bd = await call('/event/ny2027/photo', {}, admin);
+    check(!!bd.body.scene?.backdrop?.image && bd.body.scene.backdrop.light?.ambient?.length === 3, 'the server keeps the backdrop and its light');
+    check((await page.$$eval('.photo-window canvas', (c) => c.length)) === 1, 'one canvas in the editor (only the Матии over the picture)');
     // stand on the photo
     await btn('Встать на фото');
     await sleep(2500);
@@ -204,6 +214,7 @@ try {
     await waitScreen('home', 120000);
     await sleep(1500);
     await page.screenshot({ path: `${OUT}/5-phone-home.png` });
+    check((await page.$$eval('canvas', (cs) => cs.filter((c) => c.getBoundingClientRect().left < -1000).length)) === 0, 'nothing of the photo is drawn off screen behind the home');
     await openPhoto('6-phone-editor');
     const pf = await page.$eval('.photo-frame', (e) => e.getBoundingClientRect().width / e.getBoundingClientRect().height);
     check(Math.abs(pf - 1.5) < 0.01, 'the phone frame is 3:2 as well');

@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { GameSession } from '../../game/GameSession';
+import { PhotoOverlay } from '../../game/photo/PhotoOverlay';
 import { hostPhotoRoom } from '../../game/photo/photoRoom';
 import { solve } from '../../game/character/poseKit';
 import type { SpriteCharacterRenderer } from '../../game/character/SpriteCharacterRenderer';
-import { onPhotoFloor, PHOTO_POSE_CHANNELS, PHOTO_POSE_LIMITS, PHOTO_WALL_MARGIN, restPhotoPose, type PhotoCamera, type PhotoEntry, type PhotoPose, type PhotoPoseChannel, type PhotoScene } from '../../model/groupPhoto';
+import { onPhotoFloor, PHOTO_POSE_CHANNELS, PHOTO_POSE_LIMITS, PHOTO_WALL_MARGIN, restPhotoPose, type PhotoBackdrop, type PhotoCamera, type PhotoEntry, type PhotoPose, type PhotoPoseChannel, type PhotoScene } from '../../model/groupPhoto';
 import { nearestInside } from '../../model/roomShape';
 import type { NetworkSession } from '../../network/RoomManager';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
+import type { SubspaceData } from '../../types/subspace';
 
 /** Her place and pose on the photo, as the player is editing it. */
 export interface PhotoDraft {
@@ -31,6 +33,45 @@ interface Figure {
   facing: 1 | -1;
 }
 
+/** What the stage stands its Матии in: the whole room (GameSession) or the flat backdrop's overlay. */
+interface PhotoView {
+  readonly yaw: number;
+  readonly eye: THREE.Vector3;
+  add(c: CharacterData): SpriteCharacterRenderer;
+  remove(r: SpriteCharacterRenderer): void;
+  toClient(world: THREE.Vector3): { x: number; y: number; depth: number };
+  floorUnder(x: number, y: number): { x: number; z: number } | null;
+  onBillboardPlane(x: number, y: number, through: THREE.Vector3): THREE.Vector3 | null;
+}
+
+const viewOfGame = (g: GameSession): PhotoView => ({
+  get yaw() {
+    return g.photoYaw;
+  },
+  get eye() {
+    return g.engine.camera.position;
+  },
+  add: (c) => g.addPhotoFigure(c),
+  remove: (r) => g.removePhotoFigure(r),
+  toClient: (w) => g.toClient(w),
+  floorUnder: (x, y) => g.floorUnder(x, y),
+  onBillboardPlane: (x, y, t) => g.onBillboardPlane(x, y, t),
+});
+
+const viewOfOverlay = (o: PhotoOverlay): PhotoView => ({
+  get yaw() {
+    return o.yaw;
+  },
+  get eye() {
+    return o.camera.position;
+  },
+  add: (c) => o.addPhotoFigure(c),
+  remove: (r) => o.removePhotoFigure(r),
+  toClient: (w) => o.toClient(w),
+  floorUnder: (x, y) => o.floorUnder(x, y),
+  onBillboardPlane: (x, y, t) => o.onBillboardPlane(x, y, t),
+});
+
 const clampTo = (c: PhotoPoseChannel, v: number) => Math.max(-PHOTO_POSE_LIMITS[c], Math.min(PHOTO_POSE_LIMITS[c], v));
 
 /**
@@ -40,7 +81,12 @@ const clampTo = (c: PhotoPoseChannel, v: number) => Math.max(-PHOTO_POSE_LIMITS[
  * her body to drag her about the floor. The pose is the animator's own channels (PoseOverlay).
  */
 export class PhotoStage {
+  /** The whole room (the admin choosing a camera, the pictures drawn once); null on the flat backdrop. */
   game: GameSession | null = null;
+  /** The flat backdrop's Матии (the editor everyone gets once the backdrop is drawn). */
+  private overlay: PhotoOverlay | null = null;
+  private view: PhotoView | null = null;
+  private room: SubspaceData['room'] | null = null;
   private session: NetworkSession | null = null;
   readonly figures = new Map<string, Figure>();
   private mine: PhotoDraft | null = null;
@@ -80,8 +126,29 @@ export class PhotoStage {
     this.session = session;
     const game = new GameSession(this.canvas, session, host, this.assets, null);
     this.game = game;
+    this.view = viewOfGame(game);
+    this.room = scene.subspace.room;
     game.setPhotoView(camera ? camera : 'free');
     this.offFrame = game.onFrame(() => this.frame());
+    this.listen();
+  }
+
+  /**
+   * Opens the flat editor: the backdrop (a picture the window shows under this stage's canvas) and
+   * only the Матии drawn over it, through the same camera, in the room's light kept with it.
+   */
+  openFlat(scene: PhotoScene, backdrop: PhotoBackdrop): void {
+    const camera = scene.camera;
+    if (!camera) throw new Error('no camera');
+    const overlay = new PhotoOverlay(this.canvas, this.assets, camera, backdrop.light);
+    this.overlay = overlay;
+    this.view = viewOfOverlay(overlay);
+    this.room = scene.subspace.room;
+    this.offFrame = overlay.onFrame(() => this.frame());
+    this.listen();
+  }
+
+  private listen(): void {
     this.layer.addEventListener('pointerdown', this.down);
     this.layer.addEventListener('pointermove', this.move);
     this.layer.addEventListener('pointerup', this.up);
@@ -115,11 +182,11 @@ export class PhotoStage {
   }
 
   private sync(want: Map<string, { character: CharacterData; x: number; z: number; facing: 1 | -1; pose: PhotoPose }>): void {
-    const game = this.game;
+    const game = this.view;
     if (!game) return;
     for (const [name, f] of this.figures) {
       if (!want.has(name)) {
-        game.removePhotoFigure(f.renderer);
+        game.remove(f.renderer);
         this.figures.delete(name);
       }
     }
@@ -127,11 +194,11 @@ export class PhotoStage {
       const key = JSON.stringify(e.character);
       let f = this.figures.get(name);
       if (f && f.key !== key) {
-        game.removePhotoFigure(f.renderer);
+        game.remove(f.renderer);
         f = undefined;
       }
       if (!f) {
-        const renderer = game.addPhotoFigure(e.character);
+        const renderer = game.add(e.character);
         const fig: Figure = { renderer, key, pose: { ...e.pose }, x: e.x, z: e.z, facing: e.facing };
         renderer.setOverlay((p) => {
           for (const c of PHOTO_POSE_CHANNELS) p[c] = fig.pose[c];
@@ -147,12 +214,12 @@ export class PhotoStage {
   }
 
   private frame(): void {
-    const game = this.game;
+    const game = this.view;
     if (!game) return;
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    const yaw = game.photoYaw;
+    const yaw = game.yaw;
     for (const [name, f] of this.figures) {
       if (name === this.myName && this.mine) {
         f.pose = this.mine.pose;
@@ -161,7 +228,7 @@ export class PhotoStage {
         f.facing = this.mine.facing;
       }
       f.renderer.root.position.set(f.x, 0, f.z);
-      f.renderer.update(dt, { speed: 0, walkSpeed: 1, motion: 'idle', grounded: true, facing: f.facing, cameraYaw: yaw, cameraPos: game.engine.camera.position, lift: 0 });
+      f.renderer.update(dt, { speed: 0, walkSpeed: 1, motion: 'idle', grounded: true, facing: f.facing, cameraYaw: yaw, cameraPos: game.eye, lift: 0 });
     }
     this.placeHandles();
   }
@@ -172,7 +239,7 @@ export class PhotoStage {
 
   private placeHandles(): void {
     const f = this.myFigure();
-    const game = this.game;
+    const game = this.view;
     const box = this.layer.getBoundingClientRect();
     // the figure's own matrices after this frame's pose
     f?.renderer.root.updateMatrixWorld(true);
@@ -200,7 +267,7 @@ export class PhotoStage {
   /** Whether a screen point is on her figure (between her head, hands and feet, a little wider). */
   private onMine(x: number, y: number): boolean {
     const f = this.myFigure();
-    const game = this.game;
+    const game = this.view;
     if (!f || !game) return false;
     const h = f.renderer.handles();
     const pts = [h.headTop, h.handL, h.handR, h.footL, h.footR, h.hips].map((p) => game.toClient(p));
@@ -225,7 +292,7 @@ export class PhotoStage {
     if (handle && this.mine) {
       this.drag = { kind: handle };
     } else if (this.mine && this.onMine(e.clientX, e.clientY)) {
-      const p = this.game?.floorUnder(e.clientX, e.clientY);
+      const p = this.view?.floorUnder(e.clientX, e.clientY);
       this.drag = { kind: 'move', dx: p ? this.mine.x - p.x : 0, dz: p ? this.mine.z - p.z : 0 };
     } else if (this.zoom.k > 1.01) {
       this.pan = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: this.zoom.x, oy: this.zoom.y };
@@ -249,7 +316,7 @@ export class PhotoStage {
     }
     const d = this.drag;
     const mine = this.mine;
-    const game = this.game;
+    const game = this.view;
     if (!d || !mine || !game) return;
     if (d.kind === 'move') {
       const p = game.floorUnder(e.clientX, e.clientY);
@@ -303,12 +370,12 @@ export class PhotoStage {
   }
 
   private roomDims() {
-    return this.session?.client.state.subspace.room ?? null;
+    return this.session?.client.state.subspace.room ?? this.room;
   }
 
   /** Where a new Матия comes in: the floor in the middle of the frame. */
   spotInMiddle(): { x: number; z: number } {
-    const game = this.game;
+    const game = this.view;
     const room = this.roomDims();
     const r = this.canvas.getBoundingClientRect();
     const p = game?.floorUnder(r.left + r.width / 2, r.top + r.height * 0.7) ?? { x: 0, z: 0 };
@@ -363,6 +430,7 @@ export class PhotoStage {
   /** Hidden stage: drawn only now and then (pictures still arriving show up), time stands. Shown: as usual. */
   setHidden(hidden: boolean): void {
     if (this.game) this.game.engine.frozen = hidden;
+    if (this.overlay) this.overlay.running = !hidden;
   }
 
   /** Every figure's pictures have come. */
@@ -389,6 +457,9 @@ export class PhotoStage {
     this.figures.clear();
     this.game?.dispose();
     this.game = null;
+    this.overlay?.dispose();
+    this.overlay = null;
+    this.view = null;
     this.session?.close();
     this.session = null;
   }
