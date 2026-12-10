@@ -1609,3 +1609,38 @@
     row-gap: 6px;
   }
 }
+
+/* upright, a window with its own foot (О2, О3): the title and «Закрыть» stay, the middle scrolls
+   with the scroll line in its own gutter */
+@media (orientation: portrait) and (max-width: 520px) {
+  html.touch .dialog.dialog-tall:has(.dialog-foot) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  html.touch .dialog-tall:has(.dialog-foot) > .dialog-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    overflow: hidden;
+  }
+  html.touch .dialog-tall:has(.dialog-foot) > .dialog-body > .dialog-title {
+    flex: none;
+  }
+  html.touch .dialog-tall > .dialog-body > .stack.scroll:has(~ .dialog-foot) {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    padding-right: 12px;
+  }
+  html.touch .dialog-tall > .dialog-body > .dialog-foot {
+    display: flex;
+    flex: none;
+    justify-content: center;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+}
