@@ -9,6 +9,8 @@ import { MASK_HEX, WALL_SCALE_MAX, WALL_SCALE_MIN, type PhoneSpot } from './supp
 export const SUPPORT_MIN = 50;
 export const SUPPORT_MAX = 2000;
 export const SUPPORT_STEP = 50;
+/** A sticker the author gives by hand stands for money that came some other way: any whole sum up to this. */
+export const GRANT_MAX = 100_000;
 
 /** The site's texts, each with its own address: anti-void.ru/oferta, /refund, /privacy, /rules, /consent. */
 export const SUPPORT_DOCS = ['oferta', 'refund', 'privacy', 'rules', 'consent'] as const;
@@ -36,12 +38,8 @@ export const phoneSpotSchema = wallSpotSchema.extend({
 
 /** What the receipt sends when «Оплатить» is pressed. */
 export const supportOrderSchema = z.object({
-  amount: z
-    .number()
-    .int()
-    .min(SUPPORT_MIN)
-    .max(SUPPORT_MAX)
-    .refine((v) => v % SUPPORT_STEP === 0),
+  /** A paid order: SUPPORT_MIN..SUPPORT_MAX by SUPPORT_STEP (checked below); a grant's: any whole sum (680, 222). */
+  amount: z.number().int().min(1).max(GRANT_MAX),
   anon: z.boolean(),
   hideAmount: z.boolean(),
   /** Null: no sticker, the badge only. */
@@ -60,7 +58,7 @@ export const supportOrderSchema = z.object({
     .nullable(),
   /** A sticker the author gave by hand (the money came, the sticker did not): no paying, the grant's amount. */
   grant: z.string().max(40).optional(),
-});
+}).refine((d) => !!d.grant || (d.amount >= SUPPORT_MIN && d.amount <= SUPPORT_MAX && d.amount % SUPPORT_STEP === 0), { path: ['amount'] });
 export type SupportOrderDraft = z.infer<typeof supportOrderSchema>;
 
 /** A sticker on the wall as everyone sees it: who and how much only when the payer let it show. */
