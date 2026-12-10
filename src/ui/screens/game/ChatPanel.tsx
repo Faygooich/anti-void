@@ -6,13 +6,14 @@ import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { ChatLine } from '../../../game/GameStores';
 import { isActionKey, keybinds, primaryLabel } from '../../../game/input/keybinds';
-import { compactHud, touchUI } from '../../../game/input/touch';
+import { compactHud, phoneLand, touchUI } from '../../../game/input/touch';
 import { Icon } from '../../icons';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { LIMITS } from '../../../model/schemas';
 import { chatContrast } from '../../chatContrast';
 import { useBusy, useStore } from '../../hooks';
 import { MentionText } from '../../links/AtLink';
+import { Button } from '../../primitives/controls';
 import { ReportFlag } from '../../report/ReportDialog';
 
 /** The window goes quiet this long after the last line when you're not typing. */
@@ -41,6 +42,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const roomId = useStore(game.session.client.room).id;
   const chatKey = primaryLabel('chat', lang, binds);
   const [open, setOpen] = useState(false);
+  const phone = useStore(phoneLand);
   const [text, setText] = useState('');
   const [quiet, setQuiet] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -59,9 +61,31 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [props.enabled]);
 
+  // On a phone the card opens to be read: the keyboard comes up when the field is tapped.
   useEffect(() => {
-    if (open) input.current?.focus();
-  }, [open]);
+    if (open && !phone) input.current?.focus();
+  }, [open, phone]);
+
+  // With the phone's keyboard up the same narrow card keeps above it: how much of the page is covered.
+  const [typing, setTyping] = useState(false);
+  const [covered, setCovered] = useState({ top: 0, bottom: 0 });
+  const keyboard = phone && open && typing;
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!keyboard || !vv) return;
+    const fit = () => {
+      setCovered({ top: Math.round(vv.offsetTop), bottom: Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) });
+      log.current?.scrollTo({ top: log.current.scrollHeight });
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+      setCovered({ top: 0, bottom: 0 });
+    };
+  }, [keyboard]);
 
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
@@ -73,13 +97,16 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
 
   const close = () => {
     setOpen(false);
+    setTyping(false);
     setText('');
     input.current?.blur();
   };
 
   const send = () => {
     if (text.trim()) game.sendChat(text);
-    close();
+    // On a phone the card stays for the answer; «Чат» closes it.
+    if (phone) setText('');
+    else close();
   };
 
   /** The admin's notes name a mode by its name, and a command by its line from /help. */
@@ -139,35 +166,72 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     );
   };
 
-  return (
-    <div className="chat" data-quiet={quiet && !open} style={{ ['--chat-contrast' as string]: String(contrast) }} onMouseEnter={() => setQuiet(false)} onPointerDown={() => setQuiet(false)}>
-      <div className="chat-plate">
-        <div className="chat-log scroll" ref={log}>
-          {lines.length === 0 ? (
-            <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div>
-          ) : (
-            lines.map(render)
-          )}
-        </div>
+  const field = (
+    <label className="chat-field">
+      <input
+        ref={input}
+        className="chat-input"
+        value={text}
+        maxLength={LIMITS.maxChat}
+        placeholder={t(phone ? 'chatPlaceholderShort' : 'chatPlaceholder')}
+        aria-label={t(phone ? 'chatPlaceholderShort' : 'chatPlaceholder')}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={() => setTyping(true)}
+        onBlur={() => {
+          setTyping(false);
+          if (!phone && !text) setOpen(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') send();
+          if (e.key === 'Escape') close();
+          e.stopPropagation();
+        }}
+      />
+    </label>
+  );
+
+  const plate = (
+    <div className="chat-plate">
+      <div className="chat-log scroll" ref={log}>
+        {lines.length === 0 ? (
+          <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div>
+        ) : (
+          lines.map(render)
+        )}
       </div>
-      {open ? (
-        <label className="chat-field">
-          <input
-            ref={input}
-            className="chat-input"
-            value={text}
-            maxLength={LIMITS.maxChat}
-            placeholder={t('chatPlaceholder')}
-            aria-label={t('chatPlaceholder')}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={() => !text && setOpen(false)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') send();
-              if (e.key === 'Escape') close();
-              e.stopPropagation();
-            }}
-          />
-        </label>
+      {/* On a phone on its side the field lives inside the card, with a button to send. */}
+      {phone && open && (
+        <>
+          {field}
+          {/* The press keeps the field's focus, so the keyboard stays up. */}
+          <Button variant="primary" size="sm" className="btn-icon chat-send" aria-label={t('chatSend')} onPointerDown={(e) => e.preventDefault()} onClick={send}>
+            <Icon name="up" />
+          </Button>
+        </>
+      )}
+    </div>
+  );
+
+  return (
+    <div
+      className="chat"
+      data-quiet={quiet && !open}
+      data-open={(phone && open) || undefined}
+      data-typing={keyboard || undefined}
+      style={{ ['--chat-contrast' as string]: String(contrast), ['--kb-top' as string]: `${covered.top}px`, ['--kb-bottom' as string]: `${covered.bottom}px` }}
+      onMouseEnter={() => setQuiet(false)}
+      onPointerDown={() => setQuiet(false)}
+    >
+      {plate}
+      {phone ? (
+        // One button that opens and closes the card, as plain as «Эмоции».
+        props.enabled && (
+          <Button variant="ghost" className="chat-open" aria-expanded={open} onPointerDown={(e) => e.preventDefault()} onClick={() => (open ? close() : setOpen(true))}>
+            <Icon name="chat" /> {t('chat')}
+          </Button>
+        )
+      ) : open ? (
+        field
       ) : (
         props.enabled && (
           // Standing up, with no key to show, the word alone needs a plate to read as a button up top.

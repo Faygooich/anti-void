@@ -1963,6 +1963,8 @@ export const ru = {
   chatOpen: 'чат',
   chatContrast: 'Контрастность чата',
   chatPlaceholder: 'Сообщение... (Enter - отправить, Esc - закрыть)',
+  chatPlaceholderShort: 'Сообщение...',
+  chatSend: 'Отправить',
   chatMuteLocal: 'Скрыть его чат у себя',
   chatUnmuteLocal: 'Снова показывать его чат',
   chatMuteRoom: 'Запретить писать здесь',

@@ -4,11 +4,14 @@ import { IS_PAGES } from '../../../config/target';
 import type { GameSession } from '../../../game/GameSession';
 import type { PlayerListItem } from '../../../game/GameStores';
 import { isActionKey } from '../../../game/input/keybinds';
+import { phoneLand } from '../../../game/input/touch';
 import { useI18n, type MessageKey } from '../../../i18n';
 import { Store } from '../../../utils/emitter';
 import { useStore } from '../../hooks';
 import { Icon, type IconName } from '../../icons';
 import { MatiaAvatar } from '../../MatiaAvatar';
+import { TouchHit } from '../../primitives/controls';
+import { BanDialog, hasPlayerMenu, PlayerActions } from './PlayerActions';
 import { tabListGuide } from '../../../tutorial/startTutorial';
 import { Pin } from '../../badges/Pin';
 import { useRoleSigns, useTabBadges } from '../../badges/roleSigns';
@@ -35,7 +38,7 @@ const ORDER: Record<PlayerListItem['role'], number> = { owner: 0, admin: 1, edit
  * owner, co-editors and staff, and the connection as bars. A click keeps it open and a click on
  * a row opens that player's profile; Tab again or Esc closes it.
  */
-export function PlayerTabList(props: { game: GameSession }) {
+export function PlayerTabList(props: { game: GameSession; onCode?(): void }) {
   const { t, lang } = useI18n();
   const app = useApp();
   const client = props.game.session.client;
@@ -45,6 +48,10 @@ export function PlayerTabList(props: { game: GameSession }) {
   const backend = useStore(app.backend);
   const roleSigns = useRoleSigns(backend, app.persistence.assets);
   const touchPinned = useStore(tabListPinned);
+  // A phone on its side: the corner's chips are gone, so a row opens that player's menu under it.
+  const phone = useStore(phoneLand);
+  const [menuOf, setMenuOf] = useState<string | null>(null);
+  const [banning, setBanning] = useState<PlayerListItem | null>(null);
   // The tutorial: Церетэл is «here» too, at the bottom.
   const guide = useStore(tabListGuide);
   const [held, setHeld] = useState(false);
@@ -55,6 +62,7 @@ export function PlayerTabList(props: { game: GameSession }) {
   const close = () => {
     setHeld(false);
     setPinned(false);
+    setMenuOf(null);
     tabListPinned.set(false);
   };
 
@@ -91,7 +99,7 @@ export function PlayerTabList(props: { game: GameSession }) {
 
   // Each player's 1-3 chosen badges: asked as players come in, and again when the list opens.
   const chosenOf = useTabBadges(backend, app.persistence.assets, players.flatMap((p) => (p.username ? [p.username] : [])), open);
-  if (!open) return null;
+  if (!open) return <BanDialog game={props.game} player={banning} onClose={() => setBanning(null)} />;
   const selfRank = backend?.account.role === 'admin' || backend?.account.role === 'moderator' ? backend.account.role : undefined;
   const sorted = [...players].sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || ORDER[a.role] - ORDER[b.role] || a.name.localeCompare(b.name));
   if (guide) sorted.push(guide);
@@ -102,10 +110,19 @@ export function PlayerTabList(props: { game: GameSession }) {
   };
   return (
     <div className="tab-list-wrap">
+      <BanDialog game={props.game} player={banning} onClose={() => setBanning(null)} />
       <div className="tab-list card" role="dialog" aria-label={t('tabListTitle')} data-pinned={pinned || touchPinned || undefined} onPointerDown={() => setPinned(true)}>
         <header className="tab-list-head">
           <strong className="tab-list-room">{room.name}</strong>
-          {room.handle && <span className="tiny muted mono">@{room.handle}</span>}
+          {room.handle &&
+            (phone && props.onCode ? (
+              <button type="button" className="tab-list-code tiny muted mono" onClick={() => (close(), props.onCode?.())}>
+                @{room.handle}
+                <TouchHit />
+              </button>
+            ) : (
+              <span className="tiny muted mono">@{room.handle}</span>
+            ))}
           <span className="grow" />
           <span className="tiny muted">{t('tabListCount', { n: sorted.length })}</span>
           {(pinned || touchPinned) && (
@@ -123,10 +140,10 @@ export function PlayerTabList(props: { game: GameSession }) {
             if (p.role === 'editor') signs.push(['edit', 'rank_editor', 'editor']);
             const ms = pings[p.id];
             const bars = pingBars(ms);
-            const clickable = !!p.username && !IS_PAGES;
+            const clickable = phone ? p !== guide && hasPlayerMenu(p) : !!p.username && !IS_PAGES;
             return (
               <li key={p.id}>
-                <button type="button" className="tab-row" data-self={p.isSelf || undefined} data-guide={p === guide || undefined} disabled={!clickable} title={clickable ? t('openProfile') : undefined} onClick={() => openProfile(p)}>
+                <button type="button" className="tab-row" data-self={p.isSelf || undefined} data-guide={p === guide || undefined} disabled={!clickable} title={clickable && !phone ? t('openProfile') : undefined} aria-expanded={phone && clickable ? menuOf === p.id : undefined} onClick={() => (phone ? setMenuOf(menuOf === p.id ? null : p.id) : openProfile(p))}>
                   <MatiaAvatar character={p.character} assets={app.persistence.assets} className="tab-row-avatar" />
                   <span className="tab-row-name matia-name">{p.name}</span>
                   {p.username && <span className="tab-row-nick mono">@{p.username}</span>}
@@ -154,6 +171,11 @@ export function PlayerTabList(props: { game: GameSession }) {
                     ))}
                   </span>
                 </button>
+                {phone && menuOf === p.id && (
+                  <div className="tab-row-menu">
+                    <PlayerActions game={props.game} player={p} done={close} onBan={setBanning} />
+                  </div>
+                )}
               </li>
             );
           })}

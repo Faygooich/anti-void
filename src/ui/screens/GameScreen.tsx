@@ -17,7 +17,7 @@ import { FpsCounter } from './game/FpsCounter';
 import { VignetteOverlay } from './game/VignetteOverlay';
 import { coverScreen } from '../../game/graphics';
 import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
-import { compactHud, setTouchControls, touchControls, touchUI, type TouchControls as TouchMode } from '../../game/input/touch';
+import { compactHud, setTouchControls, touchControls, touchUI, type TouchControls as TouchMode, phoneLand } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { resolveProfile } from '../../model/profiles';
@@ -61,6 +61,8 @@ import { streamerMode } from '../../app/streamerMode';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
+/** On a phone on its side the line melts sooner (the fade is in ui/phone.css). */
+const PHONE_HINT_MS = 6000;
 /** How long the first-person hint stays once the mouse is held (or on a phone, after stepping in), ms. */
 const FIRST_PERSON_HINT_MS = 5000;
 
@@ -219,6 +221,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const touch = useStore(touchUI);
   const touchMode = useStore(touchControls);
   const compact = useStore(compactHud);
+  const phone = useStore(phoneLand);
   const contrast = useStore(chatContrast);
   const walls = useStore(wallFade);
   const firstPerson = useStore(game.stores.firstPerson);
@@ -262,7 +265,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const earned = useStore(earnedEmotes).at(-1);
 
   useEffect(() => {
-    const timer = setTimeout(() => setShowControls(false), CONTROLS_HINT_MS);
+    const timer = setTimeout(() => setShowControls(false), phoneLand.get() ? PHONE_HINT_MS : CONTROLS_HINT_MS);
     return () => clearTimeout(timer);
   }, []);
 
@@ -514,20 +517,23 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <AnnouncementBanner game={game} />
       {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
       {editor.active && <EditorChat game={game} />}
-      {!editor.active && <PlayerTabList game={game} />}
+      {!editor.active && <PlayerTabList game={game} onCode={() => setCodeOpen(true)} />}
       <div className="hud">
         <div className="hud-tl float-in">
           <MatiaSwitch fallback={character} />
-          <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />
+          {/* On a phone on its side the @id and the subspace's name are in the player list's head. */}
+          {!phone && <RoomHandleChip handle={room.handle} status={status} onClick={() => setCodeOpen(true)} />}
           {adminModes.length > 0 && (
             <div className="chip">
               <span className="muted">{t('adminModes')}:</span> {adminModes.map((m) => t(`adminMode_${m}` as MessageKey).toLowerCase()).join(' · ')}
             </div>
           )}
-          <span className="tiny muted">
-            {room.name}
-            {role !== 'guest' ? ` · ${t(`role_${role}` as MessageKey)}` : ''}
-          </span>
+          {!phone && (
+            <span className="tiny muted">
+              {room.name}
+              {role !== 'guest' ? ` · ${t(`role_${role}` as MessageKey)}` : ''}
+            </span>
+          )}
         </div>
 
         {!editor.active && <PlayersPanel game={game} />}

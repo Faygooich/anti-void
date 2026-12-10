@@ -1944,6 +1944,8 @@ export const en: Record<MessageKey, string> = {
   chatOpen: 'chat',
   chatContrast: 'Chat contrast',
   chatPlaceholder: 'Message... (Enter sends, Esc closes)',
+  chatPlaceholderShort: 'Message...',
+  chatSend: 'Send',
   chatMuteLocal: 'Hide their chat for me',
   chatUnmuteLocal: 'Show their chat again',
   chatMuteRoom: 'Mute here',

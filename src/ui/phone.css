@@ -143,3 +143,215 @@
     font-size: var(--ph-cap);
   }
 }
+
+/* ── the room, a phone on its side (К1-К7) ────────────────── */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .hud-tl {
+    top: var(--ph-top);
+    left: var(--ph-left);
+    flex-direction: row;
+    align-items: center;
+  }
+  html.touch .hud-tr {
+    top: var(--ph-top);
+    right: var(--ph-right);
+  }
+  /* «Ваша Матия» and «Игроки: N» are the same plate */
+  html.touch .hud-your-matia {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+  }
+  html.touch .hud-players {
+    width: auto;
+    pointer-events: auto;
+  }
+  /* К4: the PC's row at the bottom right, tighter */
+  html.touch .hud-br {
+    right: var(--ph-right);
+    bottom: var(--ph-bottom);
+    gap: 4px;
+  }
+  html.touch .hud-br .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 0 12px;
+    font-size: var(--ph-text);
+  }
+  /* К6: the controls in one small line under the top row, melting at 6s (GameScreen takes it off then) */
+  html.touch .hud-tc {
+    top: calc(var(--ph-top) + 38px);
+    width: max-content;
+    max-width: calc(100vw - 2 * 96px);
+    animation: ph-melt 0.6s 5.4s var(--ease-soft) forwards;
+  }
+  html.touch .hud-tc .hint-pill {
+    padding: 3px 12px;
+    font-size: var(--ph-cap);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* К3, К7: «Чат» under «Ваша Матия», the last three lines under it */
+  html.touch .chat,
+  html.touch:has(.joy-zone) .chat {
+    top: calc(var(--ph-top) + 38px + var(--kb-top, 0px));
+    bottom: auto;
+    left: var(--ph-left);
+    width: var(--ph-card);
+    flex-direction: column-reverse;
+    gap: 4px;
+  }
+  html.touch .chat .chat-open.btn {
+    align-self: flex-start;
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 0 10px;
+    gap: 5px;
+    font-size: var(--ph-text);
+  }
+  html.touch .chat .chat-log {
+    max-height: 66px;
+    padding: 4px 16px 4px 8px;
+    font-size: var(--text-xs);
+  }
+  html.touch .chat-line {
+    line-height: 1.45;
+  }
+  /* only the lines melt, the button stays; melted lines let a finger through */
+  html.touch .chat[data-quiet='true'] {
+    opacity: 1;
+  }
+  html.touch .chat .chat-plate {
+    transition: opacity 900ms var(--ease-soft);
+  }
+  html.touch .chat[data-quiet='true'] .chat-plate {
+    opacity: calc(0.65 * var(--chat-contrast, 0));
+    pointer-events: none;
+  }
+
+  /* Ч1-Ч4: open, a see-through card from the button to the bottom */
+  html.touch .chat[data-open],
+  html.touch:has(.joy-zone) .chat[data-open] {
+    bottom: calc(var(--ph-bottom) + var(--kb-bottom, 0px));
+  }
+  html.touch .chat[data-open] .chat-plate {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 4px 6px 6px;
+    --sk-fill: rgba(255, 255, 255, 0.55);
+  }
+  /* the scrollbar's stroke stands right over the send button */
+  html.touch .chat[data-open] .chat-log {
+    flex: 1;
+    max-height: none;
+    margin: 0 7px 6px 0;
+    padding-right: 30px;
+    font-size: var(--ph-text);
+  }
+  html.touch .chat[data-open] .chat-field {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    margin-right: 36px;
+    padding: 0 10px;
+    font-size: var(--ph-text);
+  }
+  html.touch .chat[data-open] .chat-input {
+    font-size: var(--ph-text);
+  }
+  html.touch .chat[data-open] .chat-send {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: var(--ph-btn);
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    padding: 0;
+  }
+  /* while it is open the stick and the controls line step aside */
+  html.touch:has(.chat[data-open]) :is(.joy-zone, .hud-tc) {
+    display: none;
+  }
+  /* typing: the buttons would sit on the keyboard */
+  html.touch:has(.chat[data-typing]) :is(.hud-br, .touch-actions) {
+    display: none;
+  }
+
+  /* ── the player list (Ч5): as now, only smaller ── */
+  html.touch .tab-list {
+    width: 300px;
+    max-height: calc(100dvh - 16px);
+    padding: 8px 10px;
+    overflow-y: auto;
+  }
+  html.touch .tab-list-head {
+    min-height: 24px;
+    gap: 6px;
+    font-size: var(--ph-text);
+  }
+  html.touch .tab-list-head .tiny {
+    font-size: var(--ph-cap);
+  }
+  html.touch .tab-list-code {
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+  }
+  html.touch .tab-list-close {
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+  html.touch .tab-list-rows {
+    gap: 2px;
+  }
+  html.touch .tab-row {
+    min-height: var(--ph-row);
+    padding: 2px 4px;
+    gap: 8px;
+  }
+  html.touch .tab-row-avatar {
+    width: 24px;
+    height: 24px;
+    font-size: var(--text-xs);
+  }
+  html.touch .tab-row-name {
+    font-size: var(--ph-text);
+  }
+  html.touch .tab-row-nick {
+    font-size: var(--ph-cap);
+  }
+  html.touch .tab-row-signs {
+    transform: scale(0.8);
+  }
+  html.touch .tab-ping {
+    transform: scale(0.85);
+  }
+  html.touch .tab-row-menu {
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 4px 32px;
+  }
+  html.touch .tab-row-menu .btn {
+    justify-content: flex-start;
+    height: var(--ph-row);
+    min-height: var(--ph-row);
+    padding: 0 8px;
+    font-size: var(--ph-text);
+  }
+  html.touch .tab-row-menu .divider {
+    margin: 3px 0;
+  }
+  html.touch:has(.tab-list) .hud-tc {
+    display: none;
+  }
+}
+@keyframes ph-melt {
+  to {
+    opacity: 0;
+  }
+}
