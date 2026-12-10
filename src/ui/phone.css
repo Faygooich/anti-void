@@ -355,3 +355,121 @@
     opacity: 0;
   }
 }
+
+/* ── «Меню», «Эмоции», «Музыка» (М1-М3): the PC's little windows over their buttons, smaller ── */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .hud-br .menu-pop {
+    bottom: calc(100% + 6px);
+    max-height: 65dvh;
+  }
+  html.touch .hud-br .menu-pop-wide {
+    width: var(--ph-pop);
+  }
+  html.touch .hud-br .menu-pop-body {
+    --pad-b: 4px;
+    --pad-i: 6px;
+    row-gap: 2px;
+  }
+  html.touch .hud-br .menu-pop .btn {
+    height: var(--ph-row);
+    min-height: var(--ph-row);
+    padding: 0 8px;
+    font-size: var(--ph-text);
+  }
+  /* the rows stand one on another: a button's finger layer must not take the neighbour's */
+  html.touch .menu-pop .ph-hit {
+    display: none;
+  }
+  html.touch .hud-br .menu-pop .slider {
+    gap: 0 6px;
+    font-size: var(--text-xs);
+  }
+  html.touch .hud-br .menu-pop .slider > .slider-value {
+    height: 22px;
+    min-height: 22px;
+    font-size: var(--text-xs);
+  }
+  html.touch .hud-br .menu-pop .slider input[type='range'] {
+    height: 22px;
+  }
+  html.touch .hud-br .menu-pop .field {
+    gap: 2px;
+    font-size: var(--text-xs);
+  }
+  html.touch .hud-br .menu-pop .dd-btn {
+    height: var(--ph-btn-sm);
+    min-height: var(--ph-btn-sm);
+    padding-block: 0;
+    font-size: var(--text-xs);
+  }
+  html.touch .hud-br .menu-pop .segmented button {
+    min-height: var(--ph-btn-sm);
+    padding-block: 0;
+    font-size: var(--text-xs);
+  }
+  html.touch .hud-br .menu-pop .divider {
+    margin: 3px 0;
+  }
+  html.touch .hud-br .menu-pop .stack-sm {
+    gap: 6px;
+  }
+  html.touch .hud-br .menu-pop .toggle {
+    font-size: var(--ph-cap);
+  }
+
+  /* «Музыка»: a window over the row, pinned right; the head as on a PC, one scroll with its own gutter */
+  html.touch .object-panel.music-panel {
+    position: fixed;
+    top: auto;
+    left: auto;
+    right: var(--ph-right);
+    bottom: calc(var(--ph-bottom) + 36px);
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    width: var(--ph-pop);
+    max-height: 65dvh;
+    padding: 10px 0 8px 12px;
+    gap: 6px;
+  }
+  html.touch .music-panel > .row:first-child {
+    flex: none;
+    align-items: center;
+    min-height: var(--ph-btn);
+    padding-right: 14px;
+  }
+  html.touch .music-panel > .row:first-child > .h2 {
+    font-size: var(--ph-title-sm) !important;
+  }
+  html.touch .music-panel > .row:first-child > .btn {
+    height: 28px;
+    min-height: 28px;
+    font-size: var(--ph-text);
+  }
+  html.touch .music-panel > :not(.row:first-child) {
+    padding-right: 14px;
+  }
+  html.touch .music-panel :is(.toggle, .small) {
+    font-size: var(--ph-text);
+  }
+  html.touch .music-panel .btn-sm {
+    height: 28px;
+    min-height: 28px;
+    font-size: var(--text-xs);
+  }
+  html.touch .music-panel .segmented {
+    width: 100%;
+  }
+  html.touch .music-panel .segmented button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--ph-btn);
+    padding: 2px 4px;
+    font-size: var(--ph-cap);
+    line-height: 1.2;
+  }
+  /* «Прыжок» would stand over them */
+  html.touch:has(.hud-br .menu-pop, .music-panel) .touch-actions {
+    display: none;
+  }
+}

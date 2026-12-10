@@ -420,6 +420,13 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   });
   const dropHint = [canEdit && t('dropInGameImage'), canEdit && t('dropInGameAudio'), isOwner && t('dropInGameWorld')].filter(Boolean).join(' · ');
 
+  // On a phone on its side the three little windows stand in one corner: one at a time, a second tap closes it.
+  const openOnly = (which: 'menu' | 'emotes' | 'music') => {
+    setMenu(which === 'menu' && !menu);
+    setEmotesOpen(which === 'emotes' && !emotesOpen);
+    setMusicOpen(which === 'music' && !musicOpen);
+  };
+
   const closeMenu = (fn: () => void) => () => {
     setMenu(false);
     fn();
@@ -445,7 +452,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
           </div>
         </div>
       )}
-      <Button variant="ghost" onClick={() => setEmotesOpen(!emotesOpen)} aria-expanded={emotesOpen} data-emotes-button>
+      <Button variant="ghost" onClick={() => (phone ? openOnly('emotes') : setEmotesOpen(!emotesOpen))} aria-expanded={emotesOpen} data-emotes-button>
         {t('emotes')}
         <PencilLoop />
       </Button>
@@ -515,7 +522,8 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       <WorldLabels stores={game.stores} />
       {canEdit && editor.active && mapOn && <SignalMap game={game} />}
       <AnnouncementBanner game={game} />
-      {!editor.active && !musicOpen && <ChatPanel game={game} enabled />}
+      {/* «Музыка» is a side panel on a PC, in place of the corners; on a phone on its side a small window over them. */}
+      {!editor.active && (!musicOpen || phone) && <ChatPanel game={game} enabled />}
       {editor.active && <EditorChat game={game} />}
       {!editor.active && <PlayerTabList game={game} onCode={() => setCodeOpen(true)} />}
       <div className="hud">
@@ -538,7 +546,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
         {!editor.active && <PlayersPanel game={game} />}
 
-        {!editor.active && !musicOpen && (
+        {!editor.active && (!musicOpen || phone) && (
           <div className="hud-br float-in">
             {freeCamera && !firstPerson && (
               <Button variant="ghost" className="to-matia" onClick={() => game.cameraToMatia()} title={t('key_toMatia')}>
@@ -547,7 +555,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
               </Button>
             )}
             {emoteControl}
-            <Button variant="ghost" onClick={() => setMusicOpen(true)} title={t('music')}>
+            <Button variant="ghost" onClick={() => (phone ? openOnly('music') : setMusicOpen(true))} title={t('music')} aria-expanded={phone ? musicOpen : undefined}>
               {music.playing && <Icon name="note" />}
               {t('music')}
               <PencilLoop hand={1} />
@@ -641,7 +649,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
                   </div>
                 </div>
               )}
-              <Button onClick={() => setMenu(!menu)} aria-expanded={menu}>
+              <Button onClick={() => (phone ? openOnly('menu') : setMenu(!menu))} aria-expanded={menu}>
                 {t('menu')}
               </Button>
             </div>
@@ -689,7 +697,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       </div>
 
       {firstPerson && pointerLocked && <div className="crosshair" aria-hidden />}
-      {touch && !editor.active && !musicOpen && <TouchControls game={game} />}
+      {touch && !editor.active && (!musicOpen || phone) && <TouchControls game={game} />}
 
       <PromptPanel client={client} assets={app.persistence.assets} character={character} />
       {!editor.active && <HudPanels huds={game.stores.huds} />}
