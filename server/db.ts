@@ -1019,7 +1019,9 @@ export class AppDatabase {
   }
 
   userByName(username: string): User | null {
-    const r = this.stmt('SELECT id FROM users WHERE username = ?').get(username) as { id: string } | undefined;
+    // Exact name first; else ignoring case (the admin forms lowercase the nick, but names keep their capitals).
+    const r = (this.stmt('SELECT id FROM users WHERE username = ?').get(username) ??
+      this.stmt('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(username)) as { id: string } | undefined;
     return r ? this.user(r.id) : null;
   }
 
