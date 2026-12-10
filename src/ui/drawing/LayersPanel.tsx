@@ -84,11 +84,11 @@ const HOLD_MS = 500;
 /**
  * The drawing's layers, top one first, as in a drawing app: an eye to show or hide one, its
  * picture, its name, the grip to drag it up or down. Under the list's head the active layer's
- * blend mode, opacity and clipping; the buttons add, copy, merge (down, or the layers picked) and
- * remove. Several layers are picked with Ctrl+click (one more) and Shift+click (a run) on a PC, or
+ * blend mode, opacity and clipping; the buttons add, copy, merge (down, or the layers picked),
+ * bring in a photo and remove. Several layers are picked with Ctrl+click (one more) and Shift+click (a run) on a PC, or
  * by ticks on a phone (a finger held on a layer starts them).
  */
-export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onClear?(): void }) {
+export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onClear?(): void; onPhoto?(): void }) {
   const { t } = useI18n();
   const { doc, state } = props;
   const layers = state.layers;
@@ -286,9 +286,11 @@ export function LayersPanel(props: { doc: DrawingDoc; state: DrawingState; onCle
             {t('drawLayerTicksDone')}
           </Button>
         )}
-        <span className="tiny muted draw-layers-count">
-          {n}/{LAYER_MAX}
-        </span>
+        {props.onPhoto && (
+          <Button variant="ghost" className="btn-icon draw-layers-photo" onClick={props.onPhoto} title={t('drawPhotoHint')} aria-label={t('drawPhotoHint')}>
+            <Icon name="camera" />
+          </Button>
+        )}
         <span className="grow" />
         {props.onClear && (
           <Button variant="ghost" className="btn-icon draw-layers-clear" disabled={state.layerEmpty} onClick={props.onClear} aria-label={t('drawClearLayer')} title={t('drawClearKey')}>

@@ -1316,12 +1316,11 @@ export const DrawingEditor = forwardRef<
     />
   );
   const pickPhoto = () => photoPick.current?.click();
-  /** The PC's small tile (the icon over the word), under a column; bigger under a finger. */
-  const photoTile = (
+  /** The form's camera, a button like the tools'. */
+  const photoTool = (
     <>
-      <button type="button" className="draw-photo-tile" data-touch={touch || undefined} onClick={pickPhoto} title={t('drawPhotoHint')}>
+      <button type="button" className="draw-tool draw-photo-tool" onClick={pickPhoto} title={t('drawPhotoHint')} aria-label={t('drawPhotoHint')}>
         <Icon name="camera" />
-        <span>{t('drawPhoto')}</span>
       </button>
       {photoInput}
     </>
@@ -1356,7 +1355,7 @@ export const DrawingEditor = forwardRef<
         .map((c) => (
           <button key={c} type="button" className="swatch swatch-sm" style={{ background: c, ['--sw' as string]: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
         ))}
-      {photoTile}
+      {photoTool}
     </div>
   );
   const colorsCard = colorsAt && (
@@ -1405,12 +1404,9 @@ export const DrawingEditor = forwardRef<
               <div className="draw-optbar-end">
                 {/* A tablet or a phone on its side: the labelled button up here, where a short screen can't hide it. */}
                 {touch && (
-                  <>
-                    <Button variant="primary" size="sm" className="draw-photo-main" onClick={pickPhoto} disabled={tfLock} aria-label={t('drawPhotoHint')}>
-                      <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
-                    </Button>
-                    {photoInput}
-                  </>
+                  <Button variant="primary" size="sm" className="draw-photo-main" onClick={pickPhoto} disabled={tfLock} aria-label={t('drawPhotoHint')}>
+                    <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
+                  </Button>
                 )}
                 {history}
                 <span className="draw-sep" aria-hidden />
@@ -1425,7 +1421,6 @@ export const DrawingEditor = forwardRef<
             <div className="draw draw-full-main">
               <aside className="draw-full-tools" {...lock}>
                 {tools}
-                {!touch && photoTile}
               </aside>
               <div className="draw-full-center">
                 {framesBar}
@@ -1469,11 +1464,12 @@ export const DrawingEditor = forwardRef<
                     {t('drawLayers')}
                     {layersTip}
                   </h3>
-                  <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} />
+                  <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} onPhoto={pickPhoto} />
                 </section>
               </aside>
             </div>
             {popover}
+            {photoInput}
           </DropZone>,
           document.body,
         )}
@@ -1654,7 +1650,7 @@ export const DrawingEditor = forwardRef<
                       {recent}
                     </>
                   )}
-                  {shown === 'layers' && <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} />}
+                  {shown === 'layers' && <LayersPanel doc={doc} state={state} onClear={() => doc.clear()} onPhoto={pickPhoto} />}
                   {shown === 'picture' && picturePanel}
                   {shown === 'brush' && dynamicBrush && <BrushCard key={dynamicBrush} which={dynamicBrush} />}
                 </div>

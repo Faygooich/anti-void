@@ -63,7 +63,6 @@ export const SURFACES = [
   '.draw-bar-layers > span',
   '.draw-bar-layers-back',
   '.draw-tool',
-  '.draw-photo-tile',
   '.draw-sheet .draw-tools',
   '.draw-main .draw-tools',
   '.draw-optbar .draw-tools',

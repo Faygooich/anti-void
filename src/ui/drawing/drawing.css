@@ -940,10 +940,6 @@
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
-.draw-layers-count {
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-}
 /* In the form, with more than one layer: which one is painted on. */
 .draw-layer-chip {
   display: flex;
@@ -2304,54 +2300,8 @@ html.touch .draw-tf-turn {
   margin-left: 0;
 }
 
-/* «Фото». On a PC a quiet tile under a column (the whole screen's tools, the form's colours); on a
+/* «Фото». On a PC a camera among the buttons (under the form's colour, in «Слои»'s row); on a
    phone a dark labelled button, where pictures mostly come from the gallery. */
-.draw-photo-tile {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  min-width: 38px;
-  padding: 5px 3px 3px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--surface-solid);
-  color: var(--ink);
-  font: inherit;
-  font-size: 11px;
-  line-height: 1.2;
-  cursor: pointer;
-}
-.draw-photo-tile svg {
-  width: 18px;
-  height: 18px;
-}
-.draw-photo-tile:hover {
-  background: var(--accent-soft);
-}
-.draw-photo-tile[data-touch] {
-  min-width: 44px;
-  padding-block: 8px 6px;
-  font-size: 12px;
-  background: var(--accent-soft);
-}
-.draw-photo-tile[data-touch] svg {
-  width: 22px;
-  height: 22px;
-}
-.sketchy .draw-photo-tile {
-  --sk-r: 10px;
-  --sk-fill: var(--surface-solid);
-  --sk-stroke: var(--ink-soft);
-}
-.sketchy .draw-photo-tile:is(:hover, [data-touch]) {
-  --sk-fill: var(--accent-soft);
-  --sk-stroke: var(--ink);
-}
-[inert] > .draw-photo-tile {
-  cursor: default;
-}
 .btn.draw-photo-main {
   flex: none;
   height: 40px;
