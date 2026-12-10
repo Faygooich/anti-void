@@ -1957,27 +1957,6 @@ html.touch .draw-tf-turn {
 .draw-full-phone .draw-phone-deck > .draw-phone-selrow {
   padding-inline: 8px;
 }
-.draw-full-phone .draw-full-top .draw-clear-icon {
-  display: none;
-}
-/* A narrow phone with the zoom shown: «Очистить» is the bin, as on a PC, so the zoom fits beside it. */
-@media (max-width: 359px) {
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear {
-    width: 40px;
-    padding: 0;
-  }
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-icon {
-    display: inline-block;
-  }
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
 .draw-phone-deck:empty {
   display: none;
 }
@@ -2084,27 +2063,6 @@ html.touch .draw-tf-turn {
 /* The rows that scroll sideways keep off the card's line. */
 .draw-full-phone .draw-phone-deck > .draw-phone-selrow {
   padding-inline: 8px;
-}
-.draw-full-phone .draw-full-top .draw-clear-icon {
-  display: none;
-}
-/* A narrow phone with the zoom shown: «Очистить» is the bin, as on a PC, so the zoom fits beside it. */
-@media (max-width: 359px) {
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear {
-    width: 40px;
-    padding: 0;
-  }
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-icon {
-    display: inline-block;
-  }
-  .draw-full-phone:has(.draw-zoom) .draw-full-top .draw-clear-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 .draw-phone-deck:empty {
   display: none;
@@ -2344,4 +2302,86 @@ html.touch .draw-tf-turn {
 }
 .draw-mini-bg + .draw-mini-end {
   margin-left: 0;
+}
+
+/* «Фото». On a PC a quiet tile under a column (the whole screen's tools, the form's colours); on a
+   phone a dark labelled button, where pictures mostly come from the gallery. */
+.draw-photo-tile {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 38px;
+  padding: 5px 3px 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.draw-photo-tile svg {
+  width: 18px;
+  height: 18px;
+}
+.draw-photo-tile:hover {
+  background: var(--accent-soft);
+}
+.draw-photo-tile[data-touch] {
+  min-width: 44px;
+  padding-block: 8px 6px;
+  font-size: 12px;
+  background: var(--accent-soft);
+}
+.draw-photo-tile[data-touch] svg {
+  width: 22px;
+  height: 22px;
+}
+.sketchy .draw-photo-tile {
+  --sk-r: 10px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--ink-soft);
+}
+.sketchy .draw-photo-tile:is(:hover, [data-touch]) {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
+[inert] > .draw-photo-tile {
+  cursor: default;
+}
+.btn.draw-photo-main {
+  flex: none;
+  height: 40px;
+  gap: 6px;
+  padding: 0 14px;
+  border-radius: 20px;
+}
+.draw-photo-main svg {
+  width: 20px;
+  height: 20px;
+}
+.sketchy .btn.draw-photo-main {
+  --sk-r: 20px;
+}
+.btn.draw-photo-wide {
+  height: 48px;
+  justify-content: center;
+  align-self: stretch;
+}
+/* The zoomed picture runs under the top row: the dark button keeps its own fill. */
+.sketchy .draw-full-phone:has(.draw-zoom) .draw-full-top .btn.draw-photo-main {
+  --sk-fill: var(--accent);
+}
+/* A narrow phone with the zoom shown: the camera alone, so the zoom fits beside it. */
+@media (max-width: 440px) {
+  .draw-full-phone:has(.draw-zoom) .btn.draw-photo-main {
+    width: 40px;
+    padding: 0;
+  }
+  .draw-full-phone:has(.draw-zoom) .draw-photo-label {
+    display: none;
+  }
 }

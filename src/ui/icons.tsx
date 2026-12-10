@@ -181,6 +181,12 @@ const PATHS = {
       <circle cx="10.5" cy="6" r="1" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M2 5h3l1.2-2h3.6L11 5h3v8H2z" />
+      <circle cx="8" cy="8.8" r="2.4" />
+    </>
+  ),
   // The drawing editor's tools.
   pixelPen: (
     <>

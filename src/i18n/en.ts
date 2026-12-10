@@ -2214,6 +2214,8 @@ export const en: Record<MessageKey, string> = {
   drawBgCheckLight: 'Light checker',
   drawBgCheckDark: 'Dark checker',
   drawBgCanvas: 'Background and canvas',
+  drawPhoto: 'Photo',
+  drawPhotoHint: 'Upload a photo',
   drawCanvasPixels: 'Size',
   drawCanvasW: 'Width',
   drawCanvasH: 'Height',

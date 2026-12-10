@@ -2233,6 +2233,8 @@ export const ru = {
   drawBgCheckLight: 'Светлый клетчатый',
   drawBgCheckDark: 'Тёмный клетчатый',
   drawBgCanvas: 'Фон и Холст',
+  drawPhoto: 'Фото',
+  drawPhotoHint: 'Загрузить фото',
   drawCanvasPixels: 'Размер',
   drawCanvasW: 'Ширина',
   drawCanvasH: 'Высота',

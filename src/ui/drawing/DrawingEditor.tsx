@@ -227,6 +227,7 @@ export const DrawingEditor = forwardRef<
   const [slidersAway, setSlidersAway] = useState(false);
   /** Moving the picture under the drawing instead of drawing. */
   const [pictureBad, setPictureBad] = useState(false);
+  const photoPick = useRef<HTMLInputElement>(null);
   /** A transform under way (T, or a picture brought in): the panels wait, the frame is on the canvas. */
   const tfOn = !!state.transform;
   /** The corners keep the picture's shape (Shift: the other way round). */
@@ -1296,6 +1297,36 @@ export const DrawingEditor = forwardRef<
       )}
     </>
   );
+  // «Фото»: a picture from the device (on a phone also the camera), the same way a dropped or pasted one comes in.
+  const photoInput = (
+    <input
+      ref={photoPick}
+      type="file"
+      accept="image/*"
+      hidden
+      onChange={(e) => {
+        const file = e.currentTarget.files?.[0];
+        // The same photo again must count as a change.
+        e.currentTarget.value = '';
+        if (!file) return;
+        setPlaying(false);
+        setSheet(null);
+        addPicture(file);
+      }}
+    />
+  );
+  const pickPhoto = () => photoPick.current?.click();
+  /** The PC's small tile (the icon over the word), under a column; bigger under a finger. */
+  const photoTile = (
+    <>
+      <button type="button" className="draw-photo-tile" data-touch={touch || undefined} onClick={pickPhoto} title={t('drawPhotoHint')}>
+        <Icon name="camera" />
+        <span>{t('drawPhoto')}</span>
+      </button>
+      {photoInput}
+    </>
+  );
+
   // The form's five tools in one column, and on the canvas's right the current colour (its menu of
   // colours on a click, as on a phone) over the last four colours used.
   const miniTools = (
@@ -1325,6 +1356,7 @@ export const DrawingEditor = forwardRef<
         .map((c) => (
           <button key={c} type="button" className="swatch swatch-sm" style={{ background: c, ['--sw' as string]: c }} onClick={() => chooseColor(c, true)} title={t('drawColor', { color: c })} />
         ))}
+      {photoTile}
     </div>
   );
   const colorsCard = colorsAt && (
@@ -1371,6 +1403,15 @@ export const DrawingEditor = forwardRef<
               </span>
               <div className="draw-optbar-scroll">{tfBar ?? options}</div>
               <div className="draw-optbar-end">
+                {/* A tablet or a phone on its side: the labelled button up here, where a short screen can't hide it. */}
+                {touch && (
+                  <>
+                    <Button variant="primary" size="sm" className="draw-photo-main" onClick={pickPhoto} disabled={tfLock} aria-label={t('drawPhotoHint')}>
+                      <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
+                    </Button>
+                    {photoInput}
+                  </>
+                )}
                 {history}
                 <span className="draw-sep" aria-hidden />
                 <button type="button" className="draw-zoom-chip small" disabled={z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_VIEW)} title={`${t('drawZoomReset')} (${MOD_KEY}+0)`}>
@@ -1384,6 +1425,7 @@ export const DrawingEditor = forwardRef<
             <div className="draw draw-full-main">
               <aside className="draw-full-tools" {...lock}>
                 {tools}
+                {!touch && photoTile}
               </aside>
               <div className="draw-full-center">
                 {framesBar}
@@ -1464,9 +1506,8 @@ export const DrawingEditor = forwardRef<
               <Button variant="ghost" className="btn-icon draw-round" disabled={!state.canRedo} onClick={() => doc.redo()} aria-label={t('drawRedo', { mod: MOD_KEY })}>
                 <Icon name="redo" />
               </Button>
-              <Button size="sm" variant="ghost" className="draw-pill draw-clear" disabled={state.layerEmpty} onClick={() => doc.clear()} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
-                <Icon name="trash" className="draw-clear-icon" />
-                <span className="draw-clear-label">{manyLayers ? t('drawClearLayer') : t('drawClear')}</span>
+              <Button variant="ghost" className="btn-icon draw-round draw-clear" disabled={state.layerEmpty} onClick={() => doc.clear()} aria-label={manyLayers ? t('drawClearLayer') : t('drawClear')}>
+                <Icon name="trash" />
               </Button>
               {/* The zoom and «Сбросить» in the middle of the row, between «Очистить» and the canvas's button. */}
               <span className="draw-top-mid">
@@ -1480,6 +1521,10 @@ export const DrawingEditor = forwardRef<
                 )}
               </span>
               {props.fullscreenExtra}
+              <Button variant="primary" className="draw-photo-main" onClick={pickPhoto} disabled={tfLock} aria-label={t('drawPhotoHint')}>
+                <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
+              </Button>
+              {photoInput}
               <Button variant="ghost" className="btn-icon draw-round" data-sheet="picture" aria-pressed={sheet === 'picture'} onClick={() => open('picture')} aria-label={t('drawBgCanvas')}>
                 <Icon name="image" />
               </Button>
@@ -1628,6 +1673,11 @@ export const DrawingEditor = forwardRef<
     return (
       <div className="draw draw-mini stack-sm">
         <div className="draw-main">{canvas}</div>
+        <Button variant="primary" className="draw-photo-main draw-photo-wide" onClick={pickPhoto}>
+          <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
+        </Button>
+        {photoInput}
+        {pictureBad && <Note tone="error">{t('imageUnreadable')}</Note>}
         <div className="draw-bg-row">
           <span className="draw-bg-label small muted">{t('drawBackground')}</span>
           {backgroundPick}
