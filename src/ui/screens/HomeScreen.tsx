@@ -14,6 +14,7 @@ import { IS_PAGES } from '../../config/target';
 import { useI18n } from '../../i18n';
 import { HomeCereteel } from '../home/HomeCereteel';
 import { HomeMatia } from '../home/HomeMatia';
+import { HomeTurn } from '../home/HomeTurn';
 import { MatiaAvatar } from '../MatiaAvatar';
 import { useStore } from '../hooks';
 import { usePresence } from '../motion/usePresence';
@@ -226,6 +227,7 @@ export function HomeScreen() {
   return (
     <div className="screen">
       <AgeAsk />
+      <HomeTurn />
       <div ref={homeRef} className="home stack-lg center stagger">
         {app.persistence && character && <HomeMatia className="home-stage" character={character} assets={app.persistence.assets} newsUnseen={!newsSeen} others={others} onChoose={(id) => void app.chooseMatia(id)} held={!!tutorial} />}
         <HomeTitle text={t('appName')} />

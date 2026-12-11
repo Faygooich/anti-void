@@ -58,6 +58,7 @@ import { Icon } from '../icons';
 import { openReport } from '../report/reportStore';
 import { PencilLoop } from '../sketch/PencilLoop';
 import { streamerMode } from '../../app/streamerMode';
+import { enterFullscreen } from '../fullscreen';
 
 /** How long the controls hint stays after entering, ms. */
 const CONTROLS_HINT_MS = 9000;
@@ -86,16 +87,6 @@ const PICK_HINTS: Record<PickWhat, [MessageKey, MessageKey]> = {
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-}
-
-/** Phones only: fill the screen (hides the browser bars) and hold landscape where allowed. */
-function enterFullscreen(): void {
-  const el = document.documentElement;
-  if (document.fullscreenElement || !el.requestFullscreen) return;
-  void el
-    .requestFullscreen({ navigationUI: 'hide' })
-    .then(() => (screen.orientation as ScreenOrientation & { lock?(o: string): Promise<void> }).lock?.('landscape'))
-    .catch(() => undefined);
 }
 
 /** The full-screen key on a PC: in, and out again. */

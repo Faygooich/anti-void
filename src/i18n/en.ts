@@ -376,6 +376,7 @@ export const en: Record<MessageKey, string> = {
   fullscreen: 'Full screen',
   rotatePhone: 'Turn your phone',
   rotatePhoneText: 'Subspaces are played in landscape.',
+  notNow: 'Not now',
   placeHintTouch: 'Tap a wall, the floor or the ceiling',
   selectHintTouch: 'Tap an object to select it',
   musicBlockedTouch: 'The browser waits for a tap to start the music.',

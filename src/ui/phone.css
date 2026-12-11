@@ -1694,7 +1694,7 @@
     font-size: 15px;
   }
 
-  /* «Что нового»: the same window in the middle of the screen */
+  /* «Что нового»: the same window in the middle of the screen, as tall as its text */
   html.touch .card.whats-new {
     position: fixed;
     top: var(--ph-top);
@@ -1702,7 +1702,9 @@
     left: 50%;
     right: auto;
     width: min(560px, calc(100vw - var(--ph-left) - var(--ph-right)));
-    max-height: none;
+    height: fit-content;
+    max-height: calc(100dvh - var(--ph-top) - var(--ph-bottom));
+    margin-block: auto;
     padding: 10px var(--ph-pad) var(--ph-pad);
     translate: -50% 0;
     background: var(--surface-solid);
@@ -1723,7 +1725,7 @@
     right: -6px;
   }
   html.touch .whats-new > .whats-new-list {
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
     max-height: none;
     padding-right: 12px;
@@ -1785,5 +1787,45 @@
   }
   html.touch .object-panel .member-note .field > .dd-btn {
     padding-inline: 8px 6px;
+  }
+}
+
+/* «Мои Матии», a phone on its side: the showcase gives way to its buttons, so all of them stay on the screen */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .mats-stage {
+    min-height: 0;
+  }
+  html.touch .mats-pv {
+    overflow-y: auto; /* a very low screen: the showcase scrolls inside itself, not the page */
+  }
+  html.touch .mats-pv-body {
+    gap: 5px;
+    padding: 0 12px 8px;
+  }
+  html.touch .mats-pv-name {
+    font-size: var(--ph-title);
+  }
+  html.touch .mats-pv-body > .muted {
+    display: none; /* the dates */
+  }
+  html.touch .mats-pv-act .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+  html.touch .mats-pv-more {
+    margin-bottom: -2px;
+  }
+}
+
+/* «Мои Матии» upright: the card is the screen's height, so the screen adds no margins of its own
+   (they pushed the bar with the buttons under the edge) */
+@media (orientation: portrait) and (max-width: 520px) {
+  html.touch .screen.subs-screen:has(> .mats) {
+    padding: 0;
+  }
+  html.touch .card.subs.mats {
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
   }
 }

@@ -388,6 +388,7 @@ export const ru = {
   fullscreen: 'На весь экран',
   rotatePhone: 'Поверните телефон',
   rotatePhoneText: 'В сабспейсе играют горизонтально.',
+  notNow: 'Не сейчас',
   placeHintTouch: 'Коснитесь стены, пола или потолка',
   selectHintTouch: 'Коснитесь объекта, чтобы выбрать его',
   musicBlockedTouch: 'Браузер ждёт касания, чтобы включить музыку.',

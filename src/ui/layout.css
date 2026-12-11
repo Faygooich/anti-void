@@ -3977,6 +3977,17 @@ button.support-link {
 .rotate-hint {
   display: none;
 }
+/* The same offer on the home screen (ui/home/HomeTurn.tsx), either way the phone is held. */
+.home-turn {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-top);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+  text-align: center;
+}
 @media (orientation: portrait) and (max-width: 600px) {
   .touch .rotate-hint {
     position: fixed;
