@@ -16,6 +16,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w50b',
+    version: '26w50b',
+    date: '2026-12-11',
+    ru: {
+      title: 'Телефоны',
+      paragraphs: [
+        'Переделал игру на телефоне, потому что с интерфейсом от ПК там было тесно.',
+        'Редактор больше не закрывает пол-экрана: инструменты вынесены наверх, а панель можно свернуть в узкую полоску. Логика, журнал и анимация тоже подогнаны под телефон.',
+      ],
+    },
+    en: {
+      title: 'Phones',
+      paragraphs: [
+        'I redid the game on phones, because the PC interface was cramped there.',
+        'The editor no longer covers half the screen: the tools moved to the top, and the panel can be folded into a narrow strip. Logic, the log and animation are fitted to phones too.',
+      ],
+    },
+  },
+  {
     id: '26w50a',
     version: '26w50a',
     date: '2026-12-09',
