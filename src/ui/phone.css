@@ -784,11 +784,12 @@
   html.touch .object-panel .editor-group:has(> .toggle + .toggle) > .toggle .info-tip {
     display: none;
   }
+  /* a long caption takes a second line rather than losing its end */
   html.touch .object-panel .editor-group > .toggle > .field-label {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
   }
   /* the picture: a 72px preview, at its height «Загрузить картинку» over ✎ and «Анимация...» */
   html.touch .object-panel .drop-zone:has(.thumb) {
@@ -1642,5 +1643,147 @@
     justify-content: center;
     padding-top: 8px;
     border-top: 1px solid var(--line);
+  }
+}
+
+/* on its side, the other windows with something to read (settings, guestbook, complaint, screenshot):
+   the whole height, one scroll; the title stays at the top and the buttons at the bottom */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .dialog.dialog-pin {
+    width: min(560px, 100%) !important;
+    height: 100%;
+  }
+  html.touch .dialog-pin > .dialog-body {
+    height: 100%;
+    max-height: none;
+    padding-block: 0;
+  }
+  html.touch .dialog-pin > .dialog-body > .stack {
+    min-height: 100%;
+    max-height: none !important;
+    overflow: visible;
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > * {
+    flex: none;
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > :first-child {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 10px;
+    background: var(--surface-solid);
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > :is(.row, .row-wrap):last-child {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    justify-content: center;
+    margin-top: auto;
+    padding: 8px 0 10px;
+    background: var(--surface-solid);
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > :last-child:not(.row, .row-wrap) {
+    padding-bottom: var(--ph-pad);
+  }
+  html.touch .dialog-pin .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+  html.touch .dialog-pin .h3 {
+    font-size: 15px;
+  }
+
+  /* «Что нового»: the same window in the middle of the screen */
+  html.touch .card.whats-new {
+    position: fixed;
+    top: var(--ph-top);
+    bottom: var(--ph-bottom);
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100vw - var(--ph-left) - var(--ph-right)));
+    max-height: none;
+    padding: 10px var(--ph-pad) var(--ph-pad);
+    translate: -50% 0;
+    background: var(--surface-solid);
+    --sk-fill: var(--surface-solid);
+  }
+  html.touch .whats-new > .row:first-child {
+    position: relative;
+    justify-content: center;
+    padding: 0 36px;
+    text-align: center;
+  }
+  html.touch .whats-new .whats-new-title {
+    font-size: var(--ph-title);
+  }
+  html.touch .whats-new .whats-new-x {
+    position: absolute;
+    top: -2px;
+    right: -6px;
+  }
+  html.touch .whats-new > .whats-new-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    padding-right: 12px;
+  }
+}
+/* a title with its «i» is a flex line: it stands in the middle too */
+@media (orientation: landscape) and (max-height: 540px), (orientation: portrait) and (max-width: 520px) {
+  html.touch .dialog-ph .dialog-body > .stack > .h2.field-label {
+    justify-content: center;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  /* the stuck title and buttons stay inside the drawn outline */
+  html.touch .dialog.dialog-pin {
+    padding-block: 4px;
+    overflow: hidden;
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > :first-child {
+    padding-top: 6px;
+  }
+  html.touch .dialog-pin > .dialog-body > .stack > :is(.row, .row-wrap):last-child {
+    padding-bottom: 6px;
+  }
+}
+/* Р14: an NPC's sheet (a state, an arrow) takes the whole logic window, not its lower part */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .logic-window .npc-sheet {
+    position: fixed;
+    inset: -1px;
+    z-index: 10;
+    max-height: none;
+    padding: 8px 12px 0;
+    transform: none;
+    translate: none;
+    background: var(--surface-solid);
+    --sk-fill: var(--surface-solid);
+  }
+}
+/* the recording's own bar stands under the scene: the editor's bar has the top */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .record-bar {
+    top: auto;
+    bottom: var(--ph-bottom);
+    left: var(--ph-left);
+    translate: none;
+    width: min(480px, calc(100vw - var(--ph-panel) - var(--ph-left) - var(--ph-right) - 32px));
+    padding: 6px 8px 6px 12px;
+  }
+  html.touch .record-bar .btn {
+    height: var(--ph-btn);
+    min-height: var(--ph-btn);
+    font-size: var(--ph-text);
+  }
+}
+/* «В группе»: the short caption takes only its width, the group's name stays readable */
+@media (orientation: landscape) and (max-height: 540px) {
+  html.touch .object-panel .member-note .field > span:first-child {
+    flex: 0 0 auto;
+  }
+  html.touch .object-panel .member-note .field > .dd-btn {
+    padding-inline: 8px 6px;
   }
 }

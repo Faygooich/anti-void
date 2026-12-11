@@ -11,7 +11,7 @@ let nextDialogId = 0;
  * A small, light dialog that floats in and out, drawn over the whole page; Escape closes it when `onClose` is given — only
  * the topmost one, so a dialog opened over another (a guide over the profile) closes alone.
  */
-export function Dialog(props: { open: boolean; onClose?: () => void; children: ReactNode; width?: number; label?: string; phone?: 'tall' | 'own' }) {
+export function Dialog(props: { open: boolean; onClose?: () => void; children: ReactNode; width?: number; label?: string; phone?: 'tall' | 'pin' | 'own' }) {
   const { mounted, className } = usePresence(props.open);
   const { open } = props;
   const onClose = useRef(props.onClose);
@@ -43,7 +43,7 @@ export function Dialog(props: { open: boolean; onClose?: () => void; children: R
         if (e.target === e.currentTarget) props.onClose?.();
       }}
     >
-      <div className={`card dialog ${props.phone === 'own' ? '' : 'dialog-ph'}${props.phone === 'tall' ? ' dialog-tall' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={props.label} style={props.width ? { width: `min(${props.width}px, 100%)` } : undefined}>
+      <div className={`card dialog ${props.phone === 'own' ? '' : 'dialog-ph'}${props.phone === 'tall' ? ' dialog-tall' : props.phone === 'pin' ? ' dialog-pin' : ''} ${className}`} role="dialog" aria-modal="true" aria-label={props.label} style={props.width ? { width: `min(${props.width}px, 100%)` } : undefined}>
         {/* The card carries the outline, this scrolls inside it. */}
         <div className="dialog-body">{props.children}</div>
       </div>

@@ -64,6 +64,7 @@ export function PrefsDialog(props: { open: boolean; onClose(): void; /** The pag
         onClose={capturing ? undefined : page === 'main' ? props.onClose : back}
         label={page === 'keys' ? t('keysTitle') : page === 'graphics' ? t('graphicsTitle') : t('settings')}
         width={page === 'keys' ? 480 : 440}
+        phone="pin"
       >
         {page === 'keys' && <KeysPage onBack={back} onCapturing={setCapturing} />}
         {page === 'graphics' && <GraphicsPage onBack={back} />}

@@ -186,7 +186,7 @@ export function ScreenshotDialog(props: { game: GameSession; roomName: string; c
           )}
         </div>
       )}
-      <Dialog open={open} onClose={busy ? undefined : close} label={t('takeScreenshot')} width={440}>
+      <Dialog open={open} onClose={busy ? undefined : close} label={t('takeScreenshot')} width={440} phone="pin">
         <div className="stack">
           <h2 className="h2 field-label">
             {t('takeScreenshot')}

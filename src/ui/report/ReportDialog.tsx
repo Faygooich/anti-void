@@ -47,7 +47,7 @@ export function ReportDialog() {
   };
 
   return (
-    <Dialog open={!!ask} onClose={close} label={support ? t('support') : t('complaint')} width={420}>
+    <Dialog open={!!ask} onClose={close} label={support ? t('support') : t('complaint')} width={420} phone="pin">
       <div className="stack">
         <h2 className="h2">{support ? t('support') : t('complaint')}</h2>
         {shown && shown.ref.kind !== 'support' && shown.name && <span className="small muted">{t(`reportAbout_${shown.ref.kind}` as MessageKey, { name: shown.name })}</span>}

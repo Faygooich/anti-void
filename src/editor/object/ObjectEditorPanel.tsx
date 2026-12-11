@@ -408,7 +408,7 @@ export function ObjectEditorPanel(props: { game: GameSession; assets: AssetStore
 
   // A phone on its side: the head and the tools float over the scene, the panel folds into a rail (and stays
   // one while the logic window needs the room).
-  const rail = phone && (folded || showLogic || showGroupLogic);
+  const rail = phone && ((folded && !colorsOpen) || showLogic || showGroupLogic);
   const openPanel = (then?: () => void) => {
     setFolded(false);
     logicWindowOpen.set(false);

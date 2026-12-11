@@ -2,6 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import type { GameSession } from '../../../game/GameSession';
 import { accentVars, editorColors } from '../../../game/editor/editorColors';
 import { useI18n } from '../../../i18n';
+import { phoneLand } from '../../../game/input/touch';
 import { createNpcState } from '../../../model/npc';
 import { LIMITS } from '../../../model/schemas';
 import type { AssetStore } from '../../../storage/AssetStore';
@@ -50,6 +51,7 @@ export function NpcLogicWindow(props: { obj: NpcObject; game: GameSession; asset
   const { t } = useI18n();
   const accent = useStore(editorColors).accent;
   const tab = useStore(npcLogicTab);
+  const phone = useStore(phoneLand);
   const { obj } = props;
   const brain = obj.npc.brain;
   const [pick, setPick] = useState<NpcPick>(null);
@@ -75,7 +77,10 @@ export function NpcLogicWindow(props: { obj: NpcObject; game: GameSession; asset
     <section className="logic-window npc-logic card float-in" style={accentVars(accent) as CSSProperties} aria-label={t('npcLogic')}>
       <div className="logic-window-head">
         <div className="grow logic-window-title">
-          <h2 className="h2">{obj.name || t('npcObject')}</h2>
+          <h2 className="h2">
+            {obj.name || t('npcObject')}
+            {phone && ` · ${t('npcLogic')}`}
+          </h2>
           <span className="small muted field-label">{t('npcLogic')}</span>
         </div>
         <Button variant="ghost" className="btn-icon" title={t('close')} aria-label={t('close')} onClick={() => logicWindowOpen.set(false)}>

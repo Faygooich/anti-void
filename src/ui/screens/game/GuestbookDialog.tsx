@@ -54,7 +54,7 @@ export function GuestbookDialog(props: { game: GameSession }) {
 
   const room = client.room.get();
   return (
-    <Dialog open={open} onClose={close} label={t('guestbook')} width={560}>
+    <Dialog open={open} onClose={close} label={t('guestbook')} width={560} phone="pin">
       <div className="stack scroll" style={{ maxHeight: '80vh' }}>
         <div className="row">
           <h2 className="h2 grow">{t('guestbookOf', { name: room.name })}</h2>
