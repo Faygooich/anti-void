@@ -32,7 +32,7 @@ import type { PlayerInfo, PlayerState } from '../types/player';
 
 export const LIMITS = {
   /** Objects with a picture (groups don't count: they have `maxGroups` of their own). */
-  maxObjects: 400,
+  maxObjects: 413,
   maxGroups: 100,
   /** NPCs one room may hold (each is drawn as a live Матия). */
   maxNpcs: 6,
