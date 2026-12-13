@@ -54,7 +54,7 @@ export function SeasonLayer() {
   useHomeDusk(screen.name === 'home' || screen.name === 'worlds' || screen.name === 'matias');
   // The garland (from 13.12): across the top of the home screen only (the author, 2026-11-25: none in
   // the menus); switched off until the event, lit only through it.
-  const lights = screen.name === 'home' && atLeast(season, 'chain') && <HomeGarland phone={upright} lit={season.event} />;
+  const lights = screen.name === 'home' && atLeast(season, 'chain') && <HomeGarland phone={upright} fit={phone && !upright} lit={season.event} />;
   // The gifts waiting at the bottom right (24.12 until the event; then they are out running about).
   const pile = screen.name === 'home' && atLeast(season, 'gifts') && !season.photo && <PileGifts phone={phone} />;
   if (!on || season.stage === 0) return lights || null;

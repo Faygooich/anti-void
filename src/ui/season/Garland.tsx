@@ -184,7 +184,7 @@ function fill(box: HTMLElement, art: GarlandArt, urls: (string | null)[], lit: b
 }
 
 /** Across the top of the home screen (from 13.12). */
-export function HomeGarland(props: { phone: boolean; lit: boolean }) {
+export function HomeGarland(props: { phone: boolean; lit: boolean; fit?: boolean }) {
   const [size, setSize] = useState(() => window.innerWidth);
   useEffect(() => {
     const on = () => setSize(window.innerWidth);
@@ -194,11 +194,11 @@ export function HomeGarland(props: { phone: boolean; lit: boolean }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const art = useMemo(() => {
     // the author's drawn garland (decor/garland-pc|phone.png) if it's there, else the pencil's
-    const drawn = drawnGarland(size, props.phone, seasonArt(`decor/garland-${props.phone ? 'phone' : 'pc'}`));
+    const drawn = drawnGarland(size, props.phone, seasonArt(`decor/garland-${props.phone ? 'phone' : 'pc'}`), props.fit);
     if (drawn) return { art: drawn, urls: [] as (string | null)[] };
     const own = ownBulbs();
     return { art: garlandArt(size, 1312, props.phone, own.set), urls: own.urls };
-  }, [size, props.phone]);
+  }, [size, props.phone, props.fit]);
   const still = prefersReducedMotion();
   useEffect(() => (box ? fill(box, art.art, art.urls, props.lit, still) : undefined), [box, art, props.lit, still]);
   return (

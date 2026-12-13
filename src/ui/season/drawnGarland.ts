@@ -48,10 +48,11 @@ export const DRAWN = {
  * The drawn garland for a screen `w` wide, or null while the author's picture for it isn't there
  * (then the pencil draws one). `url` is the picture's URL (seasonArt).
  */
-export function drawnGarland(w: number, phone: boolean, url: string | null): GarlandArt | null {
+export function drawnGarland(w: number, phone: boolean, url: string | null, fit = false): GarlandArt | null {
   if (!url) return null;
   const d = phone ? DRAWN.phone : DRAWN.pc;
-  const s = phone ? w / d.width : Math.max(0.5, w / d.width);
+  // fit: a phone on its side shows the PC's whole picture across the screen, as big as on a PC in proportion
+  const s = phone || fit ? w / d.width : Math.max(0.5, w / d.width);
   const picW = d.width * s;
   const glass = d.glass * s;
   const bulbs: Bulb[] = d.spots
