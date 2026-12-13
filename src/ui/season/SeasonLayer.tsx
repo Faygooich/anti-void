@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { decorOf, decorStore, nyDecorOn, seasonStore } from '../../app/season';
-import { touchUI } from '../../game/input/touch';
+import { compactHud, touchUI } from '../../game/input/touch';
 import { atLeast, duskAt, type Season } from '../../model/season';
 import { serverNow } from '../../app/serverClock';
 import { useStore } from '../hooks';
@@ -48,12 +48,13 @@ export function SeasonLayer() {
   const season = useStore(decorStore);
   const screen = useStore(app.screen);
   const phone = useStore(touchUI);
+  const upright = useStore(compactHud);
   const on = PAGES.has(screen.name);
   // The home screen and the menus opened from it keep the same dusk (no lighter paper behind a menu).
   useHomeDusk(screen.name === 'home' || screen.name === 'worlds' || screen.name === 'matias');
   // The garland (from 13.12): across the top of the home screen only (the author, 2026-11-25: none in
   // the menus); switched off until the event, lit only through it.
-  const lights = screen.name === 'home' && atLeast(season, 'chain') && <HomeGarland phone={phone} lit={season.event} />;
+  const lights = screen.name === 'home' && atLeast(season, 'chain') && <HomeGarland phone={upright} lit={season.event} />;
   // The gifts waiting at the bottom right (24.12 until the event; then they are out running about).
   const pile = screen.name === 'home' && atLeast(season, 'gifts') && !season.photo && <PileGifts phone={phone} />;
   if (!on || season.stage === 0) return lights || null;
