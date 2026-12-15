@@ -1628,7 +1628,8 @@ html.touch .pf-font-chip {
   --sk-panel-line: var(--pf-border-c, color-mix(in srgb, var(--pf-text) 55%, transparent));
   isolation: isolate;
   background: transparent;
-  border-color: transparent;
+  /* The line is the mask's, drawn on the outline: a CSS border would only take the content's room. */
+  border-width: 0;
   border-radius: var(--pf-radius, var(--radius));
   box-shadow: var(--pf-soft-shadow, none);
   backdrop-filter: none;

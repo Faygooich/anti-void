@@ -73,12 +73,10 @@ if ((await page.evaluate(() => window.__antiVoid.screen.get().name)) !== 'auth')
   await page.evaluate(() => window.__antiVoid.logout());
   await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'auth', { timeout: 20000 });
 }
-await clickText('Регистрация');
-await typeInto('input[autocomplete="username"]', NAME);
-await typeInto('input[type="password"]', 'secret-pass', 0);
-await typeInto('input[type="password"]', 'secret-pass', 1);
-await sleep(200);
-await pressButton('Регистрация');
+// Registered with «Правила» and «Согласие» given (model/consent.ts), then signed in.
+await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: NAME, password: 'secret-pass' }) });
+const authError = await page.evaluate((u, p) => window.__antiVoid.authenticate('login', u, p), NAME, 'secret-pass');
+if (authError) throw new Error(authError);
 await page.waitForFunction(() => window.__antiVoid.screen.get().name !== 'auth', { timeout: 20000 });
 log('registered', NAME);
 await page.evaluate(async (handle) => {
@@ -117,6 +115,10 @@ const VARIANTS = [
   { text: 'Ретро', sign: { align: 'left', size: 0.9, look: look({ colors: { text: '#111111', panel: '#d4d0c8', panelOpacity: 1 }, panels: { style: 'retro', shadow: 'hard' }, font: 'p:tahoma' }) } },
   { text: 'в клеточку', sign: { align: 'center', size: 0.6, look: look({ colors: { text: '#2e1f4d', accent: '#7a4fd1', panel: '#ffffff', panelOpacity: 1 }, panels: { style: 'notebook' }, font: 'p:caveat' }) } },
   { text: 'Контур', sign: { align: 'center', size: 1, look: look({ background: { kind: 'none' }, colors: { text: '#d45a86' }, panels: { style: 'outline', borderWidth: 4, borderColor: '#d45a86', radius: 32 }, font: 'p:lobster' }) } },
+  // The redrawn styles: «Пиксельные», «Ретро-окно», «Рамка».
+  { text: 'PIXEL 2', sign: { align: 'center', size: 0.7, look: look({ colors: { text: '#1f3b31', panel: '#e3f6ee', panelOpacity: 1 }, panels: { style: 'pixel2', shadow: 'hard' }, font: 'p:press-start-2p' }) } },
+  { text: 'Окно 98', sign: { align: 'left', size: 0.9, look: look({ panels: { style: 'retro2', shadow: 'hard' }, font: 'p:tahoma' }) } },
+  { text: 'Рамка', sign: { align: 'center', size: 1, look: look({ background: { kind: 'none' }, panels: { style: 'outline2' } }) } },
 ];
 const all = await objects();
 const room = await page.evaluate(`${C}.state.subspace.room`);
@@ -131,7 +133,8 @@ for (const [i, v] of VARIANTS.entries()) {
   o.name = v.text;
   o.rules = [];
   o.size = { w: 1.5, h: 0.8 };
-  o.position = { ...o.position, x: -4.5 + (i % 3) * 3, y: i < 3 ? 1.6 : 0.5, z: z0 };
+  // Rows of three, the first one highest.
+  o.position = { ...o.position, x: -4.5 + (i % 3) * 3, y: 0.5 + (Math.ceil(VARIANTS.length / 3) - 1 - Math.floor(i / 3)) * 1.1, z: z0 };
   o.sign = { text: v.text, ...v.sign };
   made.push(o);
 }
@@ -141,7 +144,7 @@ old.id = `sign_${tag}_old`;
 old.name = 'old';
 old.rules = [];
 old.size = { w: 1.5, h: 0.6 };
-old.position = { ...old.position, x: 0, y: 2.6, z: z0 };
+old.position = { ...old.position, x: 0, y: 0.5 + Math.ceil(VARIANTS.length / 3) * 1.1, z: z0 };
 old.sign = { text: 'Старая: без подложки', color: '#b9793c', background: null, align: 'center' };
 made.push(old);
 

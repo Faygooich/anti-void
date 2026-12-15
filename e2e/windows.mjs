@@ -85,12 +85,10 @@ if ((await page.evaluate(() => window.__antiVoid.screen.get().name)) !== 'auth')
   await page.evaluate(() => window.__antiVoid.logout());
   await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'auth', { timeout: 20000 });
 }
-await clickText('Регистрация');
-await typeInto('input[autocomplete="username"]', NAME);
-await typeInto('input[type="password"]', 'secret-pass', 0);
-await typeInto('input[type="password"]', 'secret-pass', 1);
-await sleep(200);
-await pressButton('Регистрация');
+// Registered with «Правила» and «Согласие» given (model/consent.ts), then signed in.
+await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: NAME, password: 'secret-pass' }) });
+const authError = await page.evaluate((u, p) => window.__antiVoid.authenticate('login', u, p), NAME, 'secret-pass');
+if (authError) throw new Error(authError);
 await page.waitForFunction(() => window.__antiVoid.screen.get().name !== 'auth', { timeout: 20000 });
 log('registered', NAME);
 await page.evaluate(async (handle) => {
@@ -141,7 +139,7 @@ await sleep(1200);
 const roomLook = await page.evaluate(`${C}.state.subspace.windowLook`);
 log('room look', JSON.stringify(roomLook?.panels.style), JSON.stringify(roomLook?.fonts), roomLook?.answerColor);
 if (roomLook?.answerColor !== '#ff3355') fail('the answer colour was not saved');
-if (roomLook?.panels.style !== 'pixel' || roomLook?.fonts.title !== 'p:press-start-2p') fail('the room look was not saved');
+if (roomLook?.panels.style !== 'pixel2' || roomLook?.fonts.title !== 'p:press-start-2p') fail('the room look was not saved');
 
 // ── the menu in the room wears it ──
 await clickText('Готово');
@@ -157,7 +155,7 @@ const themed = await page.evaluate(() => {
   return { look: card.classList.contains('look-theme'), style: card.dataset.panelStyle, plates: card.querySelectorAll('.prompt-choice.lt-panel').length, title: getComputedStyle(card.querySelector('.prompt-title')).fontFamily };
 });
 log('menu', JSON.stringify(themed));
-if (!themed.look || themed.style !== 'pixel' || themed.plates < 2 || !themed.title.includes('Press Start')) fail('the menu does not wear the room look');
+if (!themed.look || themed.style !== 'pixel2' || themed.plates < 2 || !themed.title.includes('Press Start')) fail('the menu does not wear the room look');
 await shot('03-menu-room-look');
 await shot('03b-menu-card', '.prompt-card');
 await closePrompt();
@@ -167,7 +165,7 @@ const rule = counter.rules.find((r) => r.actions.some((a) => a.type === 'showMen
 const own = structuredClone(roomLook);
 own.background = { ...own.background, kind: 'gradient', color: '#fde7ef', color2: '#f6c6d8', angle: 150 };
 own.colors = { text: '#4a2233', accent: '#d45a86', panel: '#fff6f9', panelOpacity: 0.85 };
-own.panels = { ...own.panels, style: 'retro', shadow: 'hard' };
+own.panels = { ...own.panels, style: 'retro2', shadow: 'hard' };
 own.fonts = { title: 'p:lobster', text: 'p:caveat', buttons: 'default' };
 const withOwn = structuredClone(await byName('Стойка'));
 withOwn.rules = withOwn.rules.map((r) => (r.id === rule.id ? { ...r, actions: r.actions.map((a) => (a.type === 'showMenu' ? { ...a, look: own } : a)) } : r));
@@ -175,7 +173,7 @@ await page.evaluate((o) => window.__antiVoid.screen.get().session.client.updateO
 await sleep(1000);
 await openMenu();
 const stepStyle = await page.evaluate(() => document.querySelector('.prompt-card').dataset.panelStyle);
-if (stepStyle !== 'retro') fail(`the step's own look is not used: ${stepStyle}`);
+if (stepStyle !== 'retro2') fail(`the step's own look is not used: ${stepStyle}`);
 await shot('04-menu-step-look', '.prompt-card');
 await closePrompt();
 
