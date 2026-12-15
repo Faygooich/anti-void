@@ -1966,6 +1966,8 @@ export const ru = {
   chatPlaceholder: 'Сообщение... (Enter - отправить, Esc - закрыть)',
   chatPlaceholderShort: 'Сообщение...',
   chatSend: 'Отправить',
+  chatToNew: 'К новым сообщениям',
+  chatToNewCount: 'К новым сообщениям: {count}',
   pickManyShort: 'Выбрать',
   logicTabRules: 'Правила',
   logicTabLog: 'Журнал',

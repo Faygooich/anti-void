@@ -3130,6 +3130,44 @@ button.matia-chip {
   gap: 2px;
   font-size: var(--text-sm);
   overflow-x: hidden;
+  /* The place is kept by chatPlace.tsx. */
+  overflow-anchor: none;
+}
+/* Down to the new messages: a round one in the corner of a log left scrolled up, left of its scrollbar. */
+.chat-down {
+  position: absolute;
+  right: 22px;
+  bottom: 8px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+/* A round one stays round under a finger too (every other button grows taller there). */
+.touch .btn.chat-down {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+.chat-down .chat-count {
+  position: absolute;
+  top: -8px;
+  right: -7px;
+}
+.chat-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
 .chat-line {
   overflow-wrap: anywhere;

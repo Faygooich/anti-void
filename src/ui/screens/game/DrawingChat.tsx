@@ -7,6 +7,7 @@ import { LIMITS } from '../../../model/schemas';
 import { useBusy, useStore } from '../../hooks';
 import { Icon } from '../../icons';
 import { MentionText } from '../../links/AtLink';
+import { ChatDown, countText, useChatPlace } from './chatPlace';
 
 /**
  * The room's chat while a guestbook drawing is open over the whole screen: a button with the
@@ -21,9 +22,13 @@ export function DrawingChat(props: { game: GameSession }) {
   const selfId = game.session.client.selfId;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  /** The last line seen: what came after it is new. */
-  const [seen, setSeen] = useState(() => lines[lines.length - 1]?.id ?? null);
-  const log = useRef<HTMLDivElement>(null);
+  // Scrolled up, the panel's log stays where it was left, closed and opened again too.
+  const place = useChatPlace({
+    lines,
+    viewing: open,
+    shows: (l) => l.kind === 'chat' && !mutes.has(l.authorId),
+    counts: (l) => l.authorId !== selfId,
+  });
   const input = useRef<HTMLInputElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -53,24 +58,21 @@ export function DrawingChat(props: { game: GameSession }) {
   useBusy(game, 'type', open && text.trim() !== '');
 
   const shown = lines.filter((l) => l.kind === 'chat' && !mutes.has(l.authorId));
-  const from = seen === null ? 0 : lines.findIndex((l) => l.id === seen) + 1;
-  const unread = open ? 0 : lines.slice(from).filter((l) => l.kind === 'chat' && l.authorId !== selfId && !mutes.has(l.authorId)).length;
+  const unread = open ? 0 : place.unread;
 
-  useEffect(() => {
-    if (!open) return;
-    setSeen(lines[lines.length - 1]?.id ?? null);
-    log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [open, lines]);
   useEffect(() => {
     if (open) input.current?.focus();
   }, [open]);
 
   const send = () => {
-    if (text.trim()) game.sendChat(text);
+    if (text.trim()) {
+      game.sendChat(text);
+      place.toEnd(false);
+    }
     setText('');
   };
   const line = (l: ChatLine) => (
-    <div key={l.id} className="chat-line">
+    <div key={l.id} data-line={l.id} className="chat-line">
       <strong className="matia-name">{l.name}:</strong> <MentionText text={l.text} />
     </div>
   );
@@ -79,14 +81,15 @@ export function DrawingChat(props: { game: GameSession }) {
     <div className="draw-chat">
       <button ref={btn} type="button" className="btn btn-sm draw-chat-btn" aria-expanded={open} onClick={() => setOpen(!open)} title={unread ? t('drawChatUnread', { count: unread }) : t('drawChat')}>
         <Icon name="chat" /> {t('drawChat')}
-        {unread > 0 && <span className="draw-chat-count">{unread > 99 ? '99+' : unread}</span>}
+        {unread > 0 && <span className="chat-count draw-chat-count">{countText(unread)}</span>}
       </button>
       {open &&
         createPortal(
         <div ref={panel} className="card draw-chat-panel float-in" style={at ?? { left: 0, top: 0, visibility: 'hidden' }}>
-          <div className="draw-chat-log scroll" ref={log}>
+          <div className="draw-chat-log scroll" ref={place.ref}>
             {shown.length ? shown.slice(-40).map(line) : <div className="chat-line chat-system">{t('drawChatQuiet')}</div>}
           </div>
+          {place.away && place.more && <ChatDown unread={place.unread} onClick={() => place.toEnd(true)} />}
           <label className="chat-field">
             <input
               ref={input}

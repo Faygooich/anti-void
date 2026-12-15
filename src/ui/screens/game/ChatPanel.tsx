@@ -15,6 +15,7 @@ import { useBusy, useStore } from '../../hooks';
 import { MentionText } from '../../links/AtLink';
 import { Button } from '../../primitives/controls';
 import { ReportFlag } from '../../report/ReportDialog';
+import { ChatDown, countText, useChatPlace } from './chatPlace';
 
 /** The window goes quiet this long after the last line when you're not typing. */
 const QUIET_MS = 8000;
@@ -46,7 +47,18 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   const [text, setText] = useState('');
   const [quiet, setQuiet] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const log = useRef<HTMLDivElement>(null);
+  const selfId = game.session.client.selfId;
+  // Scrolled up, the log stays where it was left; on a phone the folded card shows the latest meanwhile.
+  const viewing = !phone || open;
+  const place = useChatPlace({
+    lines,
+    viewing,
+    feed: true,
+    keep: game.stores.chat,
+    shows: (l) => (l.kind === 'system' ? !(hideTracks && l.system === 'music') : !mutes.has(l.authorId)),
+    counts: (l) => l.kind === 'chat' && l.authorId !== selfId,
+  });
+  const reading = viewing && place.away;
   // Something typed and not sent yet: the Матия is seen typing.
   useBusy(game, 'type', open && text.trim() !== '');
 
@@ -75,7 +87,6 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     if (!keyboard || !vv) return;
     const fit = () => {
       setCovered({ top: Math.round(vv.offsetTop), bottom: Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) });
-      log.current?.scrollTo({ top: log.current.scrollHeight });
     };
     fit();
     vv.addEventListener('resize', fit);
@@ -88,12 +99,16 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   }, [keyboard]);
 
   useEffect(() => {
-    log.current?.scrollTo({ top: log.current.scrollHeight });
     setQuiet(false);
     if (open) return;
     const timer = setTimeout(() => setQuiet(true), QUIET_MS);
     return () => clearTimeout(timer);
-  }, [lines, open]);
+  }, [lines, open, reading]);
+  // A folded card scrolled by a finger goes back to the latest before it melts.
+  const { settle } = place;
+  useEffect(() => {
+    if (quiet && !viewing) settle();
+  }, [quiet, viewing, settle]);
 
   const close = () => {
     setOpen(false);
@@ -103,7 +118,11 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   };
 
   const send = () => {
-    if (text.trim()) game.sendChat(text);
+    if (text.trim()) {
+      game.sendChat(text);
+      // What you say yourself is at the end: the log goes down to it.
+      place.toEnd(false);
+    }
     // On a phone the card stays for the answer; «Чат» closes it.
     if (phone) setText('');
     else close();
@@ -124,7 +143,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     if (l.kind === 'system') {
       if (hideTracks && l.system === 'music') return null;
       return (
-        <div key={l.id} className="chat-line chat-system">
+        <div key={l.id} data-line={l.id} className="chat-line chat-system">
           {t(`chatSystem_${l.system}` as MessageKey, {
             who: systemWho(l),
             track: l.text,
@@ -136,7 +155,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
     }
     if (mutes.has(l.authorId)) return null;
     return (
-      <div key={l.id} className="chat-line">
+      <div key={l.id} data-line={l.id} className="chat-line">
         {l.username && !IS_PAGES ? (
           <button type="button" className="chat-name matia-name" title={`@${l.username}`} onClick={() => app.openProfile(l.username)}>
             {l.name}:
@@ -192,13 +211,14 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
 
   const plate = (
     <div className="chat-plate">
-      <div className="chat-log scroll" ref={log}>
+      <div className="chat-log scroll" ref={place.ref}>
         {lines.length === 0 ? (
           <div className="chat-line chat-system">{props.enabled ? (touch ? t('chatHintTouch') : t('chatHint', { key: chatKey ?? '-' })) : t('chatDisabled')}</div>
         ) : (
           lines.map(render)
         )}
       </div>
+      {reading && place.more && <ChatDown unread={place.unread} onClick={() => place.toEnd(true)} />}
       {/* On a phone on its side the field lives inside the card, with a button to send. */}
       {phone && open && (
         <>
@@ -215,7 +235,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
   return (
     <div
       className="chat"
-      data-quiet={quiet && !open}
+      data-quiet={quiet && !open && !reading}
       data-open={(phone && open) || undefined}
       data-typing={keyboard || undefined}
       style={{ ['--chat-contrast' as string]: String(contrast), ['--kb-top' as string]: `${covered.top}px`, ['--kb-bottom' as string]: `${covered.bottom}px` }}
@@ -228,6 +248,7 @@ export function ChatPanel(props: { game: GameSession; enabled: boolean }) {
         props.enabled && (
           <Button variant="ghost" className="chat-open" aria-expanded={open} onPointerDown={(e) => e.preventDefault()} onClick={() => (open ? close() : setOpen(true))}>
             <Icon name="chat" /> {t('chat')}
+            {!open && place.away && place.unread > 0 && <span className="chat-count">{countText(place.unread)}</span>}
           </Button>
         )
       ) : open ? (

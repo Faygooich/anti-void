@@ -1947,6 +1947,8 @@ export const en: Record<MessageKey, string> = {
   chatPlaceholder: 'Message... (Enter sends, Esc closes)',
   chatPlaceholderShort: 'Message...',
   chatSend: 'Send',
+  chatToNew: 'To new messages',
+  chatToNewCount: 'To new messages: {count}',
   pickManyShort: 'Select',
   logicTabRules: 'Rules',
   logicTabLog: 'Log',

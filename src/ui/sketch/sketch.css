@@ -843,6 +843,11 @@ html.sketchy {
 .sketchy .chat-field:focus-within {
   --sk-stroke: var(--ink);
 }
+.sketchy .btn.chat-down {
+  --sk-r: 18px;
+  --sk-fill: #fff;
+  --sk-stroke: var(--ink);
+}
 .sketchy .chat-log {
   background: transparent;
   border: 0;
@@ -879,6 +884,10 @@ html.sketchy {
 }
 .sketchy .chat-open[data-tone='dark'] {
   opacity: 0.85;
+}
+.sketchy .chat-open[data-tone='dark'] .chat-count {
+  background: var(--bg);
+  color: var(--ink);
 }
 .sketchy [data-tone='dark'] .pencil-loop path {
   stroke: var(--bg);

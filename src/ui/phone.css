@@ -270,6 +270,11 @@
     min-height: var(--ph-btn);
     padding: 0;
   }
+  /* the arrow stands over the field, not on it */
+  html.touch .chat[data-open] .chat-down {
+    right: 24px;
+    bottom: calc(var(--ph-btn) + 16px);
+  }
   /* while it is open the stick and the controls line step aside */
   html.touch:has(.chat[data-open]) :is(.joy-zone, .hud-tc) {
     display: none;
