@@ -7,7 +7,8 @@ import { fontRefAsset, PANEL_STYLES, type FontRef } from '../../model/profile';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { fontStack, FONT_GROUPS, loadPreset } from '../profile/fonts';
 import { PanelFrameGuide } from '../profile/guides';
-import { hardToRead, PALETTES } from '../profile/looks';
+import { hardToRead, paletteOn, PALETTES } from '../profile/looks';
+import { PaletteSwatch, PanelStyleSample } from './PresetSamples';
 
 /**
  * The controls of a look, shared by a profile and the things in a room that wear one (a sign…):
@@ -118,21 +119,21 @@ export function ColorsControls<T extends LookParts>(props: LookProps<T>) {
     <div className="stack-sm">
       {!props.bare && <span className="h3">{t('profileSecColors')}</span>}
       <div className="pf-palettes">
-        {PALETTES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="pf-palette"
-            style={{
-              background: p.background.kind === 'gradient' ? `linear-gradient(${p.background.angle}deg, ${p.background.color}, ${p.background.color2})` : (p.background.color ?? '#f4f3f0'),
-              color: p.colors.text ?? '#2c2a27',
-            }}
-            onClick={() => props.onChange({ ...look, background: { ...look.background, ...p.background }, colors: { ...p.colors } })}
-          >
-            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#2c2a27' }} />
-            {p.name[lang]}
-          </button>
-        ))}
+        {PALETTES.map((p) => {
+          const picked = paletteOn(look, p);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="pf-palette"
+              aria-pressed={picked}
+              onClick={() => props.onChange({ ...look, background: { ...look.background, ...p.background }, colors: { ...p.colors } })}
+            >
+              <PaletteSwatch id={p.id} paper={p.background.color ?? '#f4f3f0'} accent={p.colors.accent ?? '#2c2a27'} />
+              {p.name[lang]}
+            </button>
+          );
+        })}
       </div>
       <div className="row-wrap">
         <ColorField label={w('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch({ text: v })} />
@@ -161,7 +162,7 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
       <div className="pf-panel-styles">
         {PANEL_STYLES.map((style) => (
           <button key={style} type="button" className="pf-panel-style" aria-pressed={panels.style === style} onClick={() => patch({ style })}>
-            <span className="pf-panel-sample" data-panel-style={style} aria-hidden />
+            <PanelStyleSample style={style} />
             {t(`profilePanelStyle_${style}`)}
           </button>
         ))}

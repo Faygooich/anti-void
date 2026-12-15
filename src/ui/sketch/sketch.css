@@ -206,6 +206,20 @@ html.sketchy {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
+/* The look pickers' tiles (palettes, panel styles): paper plates, the line darker under the pointer,
+   the chosen one lavender with an ink line. */
+.sketchy :is(.pf-palette, .pf-panel-style) {
+  --sk-r: 14px;
+  --sk-fill: var(--surface-solid);
+  --sk-stroke: var(--line-strong);
+}
+.sketchy :is(.pf-palette, .pf-panel-style):hover {
+  --sk-stroke: var(--sk-stroke-hover);
+}
+.sketchy :is(.pf-palette, .pf-panel-style)[aria-pressed='true'] {
+  --sk-fill: var(--accent-soft);
+  --sk-stroke: var(--ink);
+}
 /* Where the keyboard is: a pencil dash round it, the one ring of the interface that is not a clean line.
    A player's own page draws it in their text colour (--focus-ink), so it shows on a dark theme too. */
 .sketchy :is(button, a[href], summary, select, [tabindex]:not([tabindex='-1'])):focus-visible {

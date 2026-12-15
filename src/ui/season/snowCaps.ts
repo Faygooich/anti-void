@@ -32,6 +32,9 @@ const NEVER = [
   '.rec-pill',
   '.reconnect-pill',
   '.toast',
+  // the look pickers' tiles: a grid of small choices under snow reads as noise
+  '.pf-palette',
+  '.pf-panel-style',
   // the season's own test clock (local build only)
   '.season-dev',
   '.season-dev *',

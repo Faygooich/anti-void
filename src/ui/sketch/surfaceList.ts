@@ -39,6 +39,8 @@ export const SURFACES = [
   '.joy-base',
   '.shot-preview',
   '.pf-savebar',
+  '.pf-palette',
+  '.pf-panel-style',
   '.draw-zoom',
   '.draw-away',
   '.info-tip',

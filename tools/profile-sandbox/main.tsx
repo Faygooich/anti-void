@@ -10,6 +10,14 @@ import type { AppController } from '../../src/app/AppController';
 import { applyMotionTokens } from '../../src/ui/motion/tokens';
 import '../../src/ui/styles.css';
 import '../../src/ui/layout.css';
+import '../../src/ui/sketch/sketch.css';
+import '../../src/ui/profile/profile-phone.css';
+import '../../src/ui/scrollbars.css';
+import '../../src/ui/phone.css';
+import { installSketchSurfaces } from '../../src/ui/sketch/surfaces';
+import { installInkScroll } from '../../src/ui/sketch/inkScroll';
+import { installUiColors } from '../../src/ui/uiColors';
+import { watchTouchUI } from '../../src/game/input/touch';
 import './sandbox.css';
 import { GUEST, installMockServer, OWNER, resetSandbox, type Identity } from './mockServer';
 
@@ -73,6 +81,10 @@ async function start() {
   // The game hands its controller to automated checks behind ?e2e: the sandbox drives it the same way.
   history.replaceState(null, '', START + '?e2e=1');
   applyMotionTokens();
+  installUiColors();
+  installSketchSurfaces();
+  installInkScroll();
+  watchTouchUI();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

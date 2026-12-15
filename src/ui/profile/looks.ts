@@ -18,6 +18,14 @@ export const PALETTES: readonly { id: string; name: { ru: string; en: string }; 
   { id: 'ember', name: { ru: 'Угли', en: 'Embers' }, background: { kind: 'gradient', color: '#2a1410', color2: '#6b2a17', angle: 170 }, colors: { text: '#ffe9dc', accent: '#ff8a4c', panel: '#2f1813', panelOpacity: 0.74 } },
 ];
 
+/** True when a look still wears this palette: its background and colours as the palette set them. */
+export function paletteOn(look: LookParts, p: (typeof PALETTES)[number]): boolean {
+  const bg = look.background as Record<string, unknown>;
+  const sameBg = Object.entries(p.background).every(([k, v]) => bg[k] === v);
+  const c = look.colors;
+  return sameBg && c.text === p.colors.text && c.accent === p.colors.accent && c.panel === p.colors.panel && c.panelOpacity === p.colors.panelOpacity;
+}
+
 /** The game's own colours, for what a profile leaves unset. */
 const BASE = { text: '#2c2a27', accent: '#2c2a27', panel: '#ffffff', bg: '#f4f3f0' };
 
