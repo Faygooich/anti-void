@@ -187,6 +187,15 @@ export class DrawingDoc {
   private tailBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Where the last hand-drawn stroke ended: Shift+click draws a straight one on from there. */
   private lastEnd: StrokePoint | null = null;
+  /**
+   * A template's rule of where paint may go (an avatar frame's hole stays clear): it makes a canvas
+   * of the given size, opaque where painting is allowed. Strokes, the bucket and the picture itself
+   * are cut to it (see setGuard).
+   */
+  private guardOf: ((w: number, h: number) => HTMLCanvasElement | null) | null = null;
+  private guard: HTMLCanvasElement | null = null;
+  /** Called after every render of the view, besides onRender (a template's live preview). */
+  readonly rendered = new Set<() => void>();
 
   /**
    * `width` × `height` are the canvas's real pixels; `unit` is how many of them make one pixel
@@ -287,6 +296,7 @@ export class DrawingDoc {
     this.lastEnd = null;
     // A selection is the old canvas's size: it goes.
     this.setSel(null);
+    this.guard = this.guardOf?.(size.w, size.h) ?? null;
     if (this.view) {
       this.view.width = size.w;
       this.view.height = size.h;
@@ -1077,7 +1087,17 @@ export class DrawingDoc {
     g.restore();
   }
 
-  /** The stroke under way, cut to the selection when there is one (brushes, shapes and the bucket paint only inside it). */
+  /**
+   * Where paint may go, by a template (null: anywhere). Strokes and the bucket keep out of the
+   * rest, and the picture is cut to it on screen and in the file (a picture brought in too).
+   */
+  setGuard(of: ((w: number, h: number) => HTMLCanvasElement | null) | null): void {
+    this.guardOf = of;
+    this.guard = of?.(this.width, this.height) ?? null;
+    this.schedule();
+  }
+
+  /** The stroke under way, cut to the selection and the template's guard when there are (brushes, shapes and the bucket paint only inside them). */
   private strokeShown(): HTMLCanvasElement {
     let stroke = this.stroke;
     if (this.tailBox) {
@@ -1090,13 +1110,14 @@ export class DrawingDoc {
       j.restore();
       stroke = this.joined;
     }
-    if (!this.selCanvas) return stroke;
+    if (!this.selCanvas && !this.guard) return stroke;
     const g = context(this.masked);
     g.save();
     g.globalCompositeOperation = 'copy';
     g.drawImage(stroke, 0, 0);
     g.globalCompositeOperation = 'destination-in';
-    g.drawImage(this.selCanvas, 0, 0);
+    if (this.selCanvas) g.drawImage(this.selCanvas, 0, 0);
+    if (this.guard) g.drawImage(this.guard, 0, 0);
     g.restore();
     return this.masked;
   }
@@ -1669,8 +1690,17 @@ export class DrawingDoc {
     });
   }
 
-  /** The picture, the paint and (on screen) the stroke under way, all onto `g`. */
+  /** The picture, the paint and (on screen) the stroke under way, all onto `g`; cut to the template's guard. */
   private compose(g: CanvasRenderingContext2D, withStroke: boolean, frameId?: string): void {
+    this.composeAll(g, withStroke, frameId);
+    if (!this.guard) return;
+    g.save();
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(this.guard, 0, 0);
+    g.restore();
+  }
+
+  private composeAll(g: CanvasRenderingContext2D, withStroke: boolean, frameId?: string): void {
     g.clearRect(0, 0, this.width, this.height);
     if (this.fill) {
       g.fillStyle = this.fill;
@@ -1718,6 +1748,7 @@ export class DrawingDoc {
   render(): void {
     if (this.view) this.compose(this.view.getContext('2d')!, true);
     this.onRender?.();
+    for (const f of this.rendered) f();
   }
 
   /** The drawing as a PNG the size of the canvas, clear where nothing is; null when empty. */

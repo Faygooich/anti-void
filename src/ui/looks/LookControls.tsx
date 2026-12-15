@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { LookParts } from '../../model/look';
 import type { AssetStore } from '../../storage/AssetStore';
 import { DrawButton } from '../drawing/DrawDialog';
+import { PANEL_START, panelFrameTemplate, panelSlice } from '../drawing/templates';
 import { fontRefAsset, lineOnly, PICKED_PANEL_STYLES, type FontRef } from '../../model/profile';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { fontStack, FONT_GROUPS, loadPreset } from '../profile/fonts';
@@ -155,6 +156,11 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
   const patch = (value: Partial<LookParts['panels']>) => props.onChange({ ...look, panels: { ...panels, ...value } });
   const patchImage = (value: Partial<LookParts['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
   const img = panels.image;
+  // The panels' frame has a drawing editor of its own: the 9 parts marked, the result on panels live.
+  const frameTemplate = useMemo(
+    () => panelFrameTemplate({ image: img, labels: { middle: t('drawTplMiddle'), preview: t('drawTplPreview'), text: t('drawTplText') } }),
+    [img, t],
+  );
   const tunable = panels.style === 'sketch' || panels.style === 'modern' || panels.style === 'notebook' || lineOnly(panels.style);
   // An older style (the first «Пиксельные», «Тетрадь»...) stays in the list while it is chosen, to be seen and left.
   const styles = PICKED_PANEL_STYLES.includes(panels.style) ? PICKED_PANEL_STYLES : [...PICKED_PANEL_STYLES, panels.style];
@@ -222,9 +228,13 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
           smallAs="file"
           disabled={editing.uploading}
           base={editing.assets ? { assets: editing.assets, assetId: img.asset } : undefined}
-          onFile={async (file) => {
+          template={frameTemplate}
+          startSize={{ w: PANEL_START, h: PANEL_START }}
+          canvasMax={256}
+          onFile={async (file, result) => {
             const picked = await editing.takeImage(file);
-            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated });
+            // The corners as the template drew them: a third of the side.
+            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated, slice: panelSlice(Math.min(result.width, result.height)) });
           }}
         />
         {img.asset && (

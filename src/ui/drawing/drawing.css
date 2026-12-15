@@ -2330,3 +2330,141 @@ html.touch .draw-tf-turn {
     display: none;
   }
 }
+
+/* A template's lines over the canvas (an avatar's frame, a panels' frame): never in the picture, never take a click. */
+.draw-tpl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.draw-tpl path:is(.draw-tpl-under, .draw-tpl-line) {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5px;
+}
+.draw-tpl-under {
+  stroke: rgba(255, 255, 255, 0.9);
+}
+.draw-tpl-line {
+  stroke: #7482ee;
+  stroke-dasharray: 6 4;
+}
+.draw-tpl-text {
+  fill: #7482ee;
+  font-family: var(--font);
+  opacity: 0.8;
+}
+/* The live result beside the canvas. */
+.draw-tpl-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.draw-tpl-avatars {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 14px;
+}
+.draw-tpl-avatar {
+  position: relative;
+  flex: none;
+}
+.draw-tpl-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, #7482ee 22%, transparent);
+}
+.draw-tpl-face[data-round] {
+  border-radius: 50%;
+}
+.draw-tpl-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.draw-tpl-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  max-width: none;
+  pointer-events: none;
+}
+.draw-tpl-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 0;
+}
+.draw-tpl-panel > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.draw-tpl-panels {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.draw-tpl-panel-wide {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+  height: 56px;
+}
+.draw-tpl-panel-small {
+  flex: none;
+  width: 96px;
+  height: 80px;
+}
+/* In the side dock (a PC's whole screen) the panels go one under the other. */
+.draw-dock .draw-tpl-panels {
+  flex-direction: column;
+  align-items: stretch;
+}
+.draw-dock .draw-tpl-panel-small {
+  align-self: flex-start;
+}
+/* On a phone over the whole screen: a strip over the canvas, small. */
+.draw-tpl-strip {
+  flex: none;
+  padding: 2px 12px 4px;
+}
+.draw-tpl-strip .draw-tpl-preview {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.draw-tpl-strip .draw-tpl-preview > .tiny {
+  max-width: 64px;
+}
+.draw-tpl-strip .draw-tpl-avatars {
+  gap: 14px;
+  padding: 6px 8px;
+}
+.draw-tpl-strip .draw-tpl-avatar:first-child {
+  width: 56px !important;
+  height: 56px !important;
+}
+.draw-tpl-strip .draw-tpl-avatar:last-child {
+  width: 30px !important;
+  height: 30px !important;
+}
+.draw-tpl-strip .draw-tpl-panels {
+  flex: 1;
+  min-width: 0;
+}
+.draw-tpl-strip .draw-tpl-panel-wide {
+  height: 44px;
+}
+.draw-tpl-strip .draw-tpl-panel-small {
+  width: 64px;
+  height: 52px;
+}

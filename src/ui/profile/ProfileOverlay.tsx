@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../../app/App';
 import { shareLink } from '../../app/links';
@@ -27,6 +27,7 @@ import { BackgroundControls, ColorField, ColorsControls, FontList, PanelControls
 import { AchievementCardView } from '../screens/game/RoomCards';
 import { backgroundStyle, panelShape, panelVars, themeVars } from './looks';
 import { DrawButton } from '../drawing/DrawDialog';
+import { avatarFrameTemplate, frameScaleFor } from '../drawing/templates';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
 import { Icon } from '../icons';
@@ -852,6 +853,12 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
     if (picked) apply(picked);
   };
   const base = (assetId: string | null) => (editing.assets ? { assets: editing.assets, assetId } : undefined);
+  // The frame's own drawing editor: the avatar's place kept clear, the avatar through it, the result live.
+  const avatarUrl = useAssetUrl(editing.assets as AssetStore, editing.assets ? profile.avatar.asset : null);
+  const frameTemplate = useMemo(
+    () => avatarFrameTemplate({ avatar: profile.avatar, avatarUrl, scale: profile.frame.scale, labels: { hole: t('drawTplHole'), preview: t('drawTplPreview') } }),
+    [profile.avatar, avatarUrl, profile.frame.scale, t],
+  );
   return (
     <div className="stack-sm">
       <span className="h3">{t('profileSecAvatar')}</span>
@@ -890,7 +897,15 @@ function AvatarControls(props: { profile: ProfileData; editing: Editing }) {
         <Button size="sm" disabled={editing.uploading} onClick={upload(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))}>
           {profile.frame.asset ? t('profileReplacePicture') : t('profilePickPicture')}
         </Button>
-        <DrawButton smallAs="file" disabled={editing.uploading} base={base(profile.frame.asset)} onFile={draw(({ id, pixelated }) => patch('frame', { asset: id, pixelated }))} />
+        <DrawButton
+          smallAs="file"
+          disabled={editing.uploading}
+          base={base(profile.frame.asset)}
+          template={frameTemplate}
+          startSize={{ w: 256, h: 256 }}
+          canvasMax={512}
+          onFile={draw(({ id, pixelated }) => patch('frame', { asset: id, pixelated, scale: frameScaleFor(profile.frame.scale) }))}
+        />
         {profile.frame.asset && (
           <Button size="sm" variant="ghost" onClick={() => patch('frame', { asset: null })}>
             {t('remove')}

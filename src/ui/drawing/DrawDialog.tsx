@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { AssetStore } from '../../storage/AssetStore';
 import { Icon } from '../icons';
-import { Button, Note } from '../primitives/controls';
+import { Button, Note, Segmented } from '../primitives/controls';
 import { Dialog } from '../primitives/Dialog';
 import { encodeGif, packSheet, sheetOf } from './exportFrames';
 import { MAX_IMAGE_SIDE, MAX_SHEET_FRAMES } from '../../config/character';
@@ -11,6 +11,7 @@ import { frameRect } from '../../game/rendering/sprite';
 import { DrawingEditor, type DrawingEditorHandle, type DrawOpening } from './DrawingEditor';
 import { useLeaveGuard } from './leaveGuard';
 import { handOver, sourcesOf, type DrawingSource } from './sources';
+import type { DrawTemplate } from './templates';
 
 /** A new drawing's canvas, px, and the biggest side «Холст» allows. */
 const START = { w: 400, h: 400 };
@@ -46,6 +47,10 @@ export interface DrawPlace {
   /** `file`: the place knows pixel art and takes a small picture as it is; `upscale` (default): it gets one enlarged by whole pixels. */
   smallAs?: 'file' | 'upscale';
   animation?: DrawAnimation;
+  /** A template for the place's picture (see templates.tsx): keep it the same object between renders. */
+  template?: DrawTemplate;
+  /** A new drawing's canvas, px, one to one (instead of the usual 400 × 400 kept at twice its shown size). */
+  startSize?: { w: number; h: number };
 }
 
 /** Where a place's picture comes from when the drawing is to start on it. */
@@ -152,6 +157,8 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
   const animation = props.animation ?? { kind: 'gif' };
   /** A new editor each time the window opens. */
   const [round, setRound] = useState(0);
+  /** The canvas's size now (for the template's sizes). */
+  const [canvasSize, setCanvasSize] = useState<{ w: number; h: number } | null>(null);
 
   useEffect(() => {
     if (!props.open) return;
@@ -171,7 +178,10 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.open]);
 
-  const size = props.fixed ?? START;
+  const size = props.fixed ?? props.startSize ?? START;
+  /** A new drawing at its own size, one to one. */
+  const oneToOne = !!(props.fixed ?? props.startSize);
+  const sizes = props.template?.sizes;
   /** Something is drawn in this editor. */
   const drawn = () => !!pad.current?.edited();
 
@@ -219,6 +229,22 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
     <Dialog open={props.open} onClose={close} label={t('drawDialogTitle')} width={560} phone="own">
       <div className="stack draw-dialog">
         <span className="h3">{t('drawDialogTitle')}</span>
+        {sizes && canvasSize && (
+          <div className="row-wrap draw-tpl-sizes">
+            <span className="small muted">{t('drawTplSize')}</span>
+            <Segmented
+              value={canvasSize.w === canvasSize.h && sizes.includes(canvasSize.w) ? String(canvasSize.w) : 'own'}
+              options={[
+                ...sizes.map((n) => ({ value: String(n), label: `${n}` })),
+                ...(canvasSize.w === canvasSize.h && sizes.includes(canvasSize.w) ? [] : [{ value: 'own', label: `${canvasSize.w}×${canvasSize.h}` }]),
+              ]}
+              onChange={(v) => {
+                const n = Number(v);
+                if (n) pad.current?.resize(n, n);
+              }}
+            />
+          </div>
+        )}
         <div
           onPointerDown={() => {
             setEmpty(false);
@@ -230,9 +256,11 @@ export function DrawDialog(props: DrawPlace & { open: boolean; onClose(): void; 
             <DrawingEditor
               key={round}
               ref={pad}
-              width={prepared ? prepared.start.w / prepared.start.unit : props.fixed ? size.w : size.w / 2}
-              height={prepared ? prepared.start.h / prepared.start.unit : props.fixed ? size.h : size.h / 2}
-              scale={prepared ? prepared.start.unit : props.fixed ? 1 : 2}
+              width={prepared ? prepared.start.w / prepared.start.unit : oneToOne ? size.w : size.w / 2}
+              height={prepared ? prepared.start.h / prepared.start.unit : oneToOne ? size.h : size.h / 2}
+              scale={prepared ? prepared.start.unit : oneToOne ? 1 : 2}
+              template={props.template}
+              onSizeChange={(w, h) => setCanvasSize({ w, h })}
               opening={prepared?.opening}
               startFps={prepared?.fps}
               keepsLayers={!!props.base}
@@ -295,6 +323,8 @@ export function DrawButton(props: DrawPlace & { onFile(file: File, result: DrawR
         lockAspect={props.lockAspect}
         smallAs={props.smallAs}
         animation={props.animation}
+        template={props.template}
+        startSize={props.startSize}
       />
     </>
   );
