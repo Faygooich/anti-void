@@ -1056,6 +1056,10 @@ input[type='range']:hover::-moz-range-thumb {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
+/* One tile over a whole row would hang alone at the end: the first («Светлая», the game's own) takes a row of its own. */
+.pf-palette:first-child:nth-last-child(3n + 1) {
+  grid-column: 1 / -1;
+}
 /* A palette's tile: a blot of its colours and its name, on paper like every other choice. */
 .pf-palette {
   display: flex;

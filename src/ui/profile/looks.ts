@@ -14,8 +14,6 @@ export const PALETTES: readonly { id: string; name: { ru: string; en: string }; 
   { id: 'terminal', name: { ru: 'Терминал', en: 'Terminal' }, background: { kind: 'color', color: '#0b0f0c' }, colors: { text: '#b6f5c1', accent: '#4ee06b', panel: '#111a13', panelOpacity: 0.9 } },
   { id: 'sand', name: { ru: 'Песок', en: 'Sand' }, background: { kind: 'gradient', color: '#f7ecd9', color2: '#e9d2ad', angle: 180 }, colors: { text: '#3d2f1d', accent: '#b9793c', panel: '#fffaf1', panelOpacity: 0.78 } },
   { id: 'ocean', name: { ru: 'Океан', en: 'Ocean' }, background: { kind: 'gradient', color: '#0f3b57', color2: '#1f7a8c', angle: 200 }, colors: { text: '#e7f7fb', accent: '#7fdcf0', panel: '#123247', panelOpacity: 0.7 } },
-  { id: 'grape', name: { ru: 'Виноград', en: 'Grape' }, background: { kind: 'gradient', color: '#efe6ff', color2: '#cdb7f5', angle: 140 }, colors: { text: '#2e1f4d', accent: '#7a4fd1', panel: '#faf7ff', panelOpacity: 0.8 } },
-  { id: 'ember', name: { ru: 'Угли', en: 'Embers' }, background: { kind: 'gradient', color: '#2a1410', color2: '#6b2a17', angle: 170 }, colors: { text: '#ffe9dc', accent: '#ff8a4c', panel: '#2f1813', panelOpacity: 0.74 } },
 ];
 
 /** True when a look still wears this palette: its background and colours as the palette set them. */
