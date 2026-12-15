@@ -83,3 +83,10 @@ export const SURFACES = [
   '.anim-card',
   '.anim-op',
 ].join(',');
+
+/**
+ * A player's panels: a profile's blocks and the windows, cards and signs of a look (profile.ts
+ * PANEL_STYLES). They all get their shape cut (surfaces.ts, data-sk="panel"), but only the drawn
+ * style shows it (sketch.css); the other styles keep their own CSS. Line and shadow come from the look.
+ */
+export const PANELS = ['.pf-panel', '.lt-panel'].join(',');

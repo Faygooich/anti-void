@@ -1,5 +1,5 @@
 import { outlinePath } from './handDrawn';
-import { SURFACES } from './surfaceList';
+import { PANELS, SURFACES } from './surfaceList';
 import { prefersReducedMotion } from '../motion/spring';
 import { capFor, capSvg, currentSeason, onCapSeason } from '../season/snowCaps';
 
@@ -51,20 +51,38 @@ function setMasks(el: HTMLElement, masks: Record<string, string>, bw: number, si
 
 const url = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
-type Size = { w: number; h: number; radius: number; bw: number; wander: number };
+/** Everything that gets a shape: the interface's plates and the players' panels. */
+const ALL = `${SURFACES},${PANELS}`;
+/** Room round a panel's outline for its line (up to 8 px wide, half of it outside) and its stamp shadow. */
+export const PANEL_MARGIN = 6;
+export const PANEL_SHADE = 6;
+/** The roots that dress panels (a profile, a look's window): their panels' line and shadow change with this. */
+const PANEL_ROOTS = '[data-panel-shape]';
+
+type Size = { w: number; h: number; radius: number; bw: number; wander: number; line: number; shade: boolean };
 
 /** Only reads: the size and corners of a plate. */
-function measure(el: HTMLElement): Size | null {
+function measure(el: HTMLElement, panel = el.dataset.sk === 'panel'): Size | null {
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   if (!w || !h) return null;
   const cs = getComputedStyle(el);
   // --sk-r wins; otherwise the element's own corner radius (999px of a pill makes a pill).
   const own = parseFloat(cs.getPropertyValue('--sk-r'));
-  const radius = Number.isFinite(own) ? own : parseFloat(cs.borderTopLeftRadius) || 0;
+  let radius = Number.isFinite(own) ? own : parseFloat(cs.borderTopLeftRadius) || 0;
   // --sk-wander: a calmer line (the canvas's edge, which the picture is cut along).
   const wander = parseFloat(cs.getPropertyValue('--sk-wander'));
-  return { w, h, radius, bw: borderWidth(cs), wander: Number.isFinite(wander) ? wander : 1 };
+  // A player's panel takes its corners, line and shadow from its look (the root's data-panel-shape,
+  // looks.ts panelShape): set as CSS variables they would pass down to the interface's plates inside.
+  let line = 0;
+  let shade = false;
+  if (panel) {
+    const [r, l, s] = (el.closest(PANEL_ROOTS)?.getAttribute('data-panel-shape') ?? '').split('/');
+    radius = Number(r) || 0;
+    line = Number(l) || 0;
+    shade = s === 'hard';
+  }
+  return { w, h, radius, bw: borderWidth(cs), wander: Number.isFinite(wander) ? wander : 1, line, shade };
 }
 
 function draw(el: HTMLElement): void {
@@ -87,10 +105,10 @@ function drawAll(els: Iterable<HTMLElement>): void {
 }
 
 /** Only writes: the masks of a plate of this size. */
-function paint(el: HTMLElement, { w, h, radius, bw, wander }: Size): void {
+function paint(el: HTMLElement, { w, h, radius, bw, wander, line, shade }: Size): void {
   const seed = seeds.get(el) ?? 1;
   paintCap(el, w, h, radius, seed);
-  const key = `${w}x${h}/${radius}/${seed}/${wander}`;
+  const key = `${w}x${h}/${radius}/${seed}/${wander}/${line}/${shade}`;
   const before = drawn.get(el);
   if (before === key) return;
   // Reshaped while the pen draws (a profile's «Загрузка...» turning into the profile): the pen's line
@@ -102,7 +120,7 @@ function paint(el: HTMLElement, { w, h, radius, bw, wander }: Size): void {
   // new width, a window filling up), the old shape stays, stretched, until the new one is ready; a new
   // plate stays unseen meanwhile (data-sk-wait), so it comes whole, not its words first on no paper.
   if (el.dataset.pen === undefined) {
-    const masks = masksOf(el, w, h, radius, seed, wander);
+    const masks = el.dataset.sk === 'panel' ? panelMasks(w, h, radius, seed, wander, line, shade) : masksOf(el, w, h, radius, seed, wander);
     if (!masks) return;
     if (!before) {
       el.dataset.skWait = '';
@@ -163,6 +181,29 @@ function plainMasks(w: number, h: number, takes: string[]): Record<string, strin
     '--sk-ring-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-linejoin='round' vector-effect='non-scaling-stroke'/>`),
     // The same line in pencil dashes: a button that cannot be pressed yet is drawn but not inked.
     '--sk-dash-mask': strip((d) => `<path d='${d}' fill='none' stroke='#000' stroke-width='1' stroke-dasharray='4 3.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/>`),
+  };
+}
+
+/**
+ * A player's panel: its fill shape, and its line and stamp shadow in one picture that reaches
+ * PANEL_MARGIN past the plate on every side (a thick line's outer half) and PANEL_SHADE more to the
+ * right and down (the shadow): the plate's own copy moved down-right, less the plate itself.
+ */
+function panelMasks(w: number, h: number, radius: number, seed: number, wander: number, line: number, shade: boolean): Record<string, string> | null {
+  const d = outlinePath({ w, h, radius, seed, wander });
+  if (!d) return null;
+  const m = PANEL_MARGIN;
+  const [W, H] = [w + m * 2 + PANEL_SHADE, h + m * 2 + PANEL_SHADE];
+  const at = (x: number, y: number) => `transform='translate(${x} ${y})'`;
+  const stamp = shade
+    ? `<mask id='p' maskUnits='userSpaceOnUse' x='0' y='0' width='${W}' height='${H}'><rect width='${W}' height='${H}' fill='#fff'/><path ${at(m, m)} d='${d}' fill='#000'/></mask>` +
+      // The mask on a group: on the moved path itself it would be read in that path's moved space.
+      `<g mask='url(#p)'><path ${at(m + PANEL_SHADE, m + PANEL_SHADE)} d='${d}' fill='#000'/></g>`
+    : '';
+  const ring = line > 0 ? `<path ${at(m, m)} d='${d}' fill='none' stroke='#000' stroke-width='${line}' stroke-linejoin='round'/>` : '';
+  return {
+    '--sk-fill-mask': `${plainMasks(w, h, [d])['--sk-fill-mask']}`,
+    '--sk-line-mask': url(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' width='${W}' height='${H}'>${stamp}${ring}</svg>`),
   };
 }
 
@@ -235,23 +276,27 @@ const resizes = new ResizeObserver((entries) => {
 /** New plates, as drawAll: every read (scrolls itself? its size) before the first write. */
 function decorateAll(els: HTMLElement[]): void {
   const fresh = [...new Set(els)].filter((el) => !el.dataset.sk);
-  // A panel that scrolls itself would carry its outline away with the content: it keeps a plain border.
-  const flat = fresh.map((el) => /auto|scroll/.test(getComputedStyle(el).overflowY));
+  // A panel that scrolls itself would carry its outline away with the content: an interface plate keeps
+  // a plain border, a player's panel its look's plain box (left undecorated).
+  const scrolls = fresh.map((el) => /auto|scroll/.test(getComputedStyle(el).overflowY));
+  const kinds = fresh.map((el, i) => (el.matches(PANELS) ? (scrolls[i] ? null : 'panel') : scrolls[i] ? 'flat' : '1'));
   // data-sk changes no size (only colours and the pseudo-elements), so these stay true after it is set.
-  const sizes = fresh.map((el, i) => (flat[i] ? null : measure(el)));
+  const sizes = fresh.map((el, i) => (kinds[i] === '1' || kinds[i] === 'panel' ? measure(el, kinds[i] === 'panel') : null));
   fresh.forEach((el, i) => {
-    if (flat[i]) {
+    const kind = kinds[i];
+    if (!kind) return;
+    if (kind === 'flat') {
       el.dataset.sk = 'flat';
       return;
     }
-    decorate(el);
+    decorate(el, kind);
     const size = sizes[i];
     if (size) paint(el, size);
   });
 }
 
-function decorate(el: HTMLElement): void {
-  el.dataset.sk = '1';
+function decorate(el: HTMLElement, kind: '1' | 'panel'): void {
+  el.dataset.sk = kind;
   seeds.set(el, nextSeed++);
   resizes.observe(el);
   // A dialog or a menu is drawn by the pen as it opens (sketch.css holds its float back meanwhile).
@@ -271,8 +316,8 @@ function decorate(el: HTMLElement): void {
 }
 
 function collect(root: ParentNode, into: HTMLElement[]): void {
-  if (root instanceof HTMLElement && root.matches(SURFACES)) into.push(root);
-  for (const el of root.querySelectorAll<HTMLElement>(SURFACES)) into.push(el);
+  if (root instanceof HTMLElement && root.matches(ALL)) into.push(root);
+  for (const el of root.querySelectorAll<HTMLElement>(ALL)) into.push(el);
 }
 
 function release(root: Element): void {
@@ -329,7 +374,12 @@ export function installSketchSurfaces(): void {
     for (const r of records) {
       if (r.type === 'attributes') {
         const t = r.target as HTMLElement;
-        if (t.matches(SURFACES)) found.push(t);
+        // A look's line or shadow changed: its panels are cut again (the root can be a panel itself).
+        if (r.attributeName === 'data-panel-shape') {
+          if (t.matches(PANEL_ROOTS)) for (const el of [t, ...t.querySelectorAll<HTMLElement>(PANELS)]) if (el.dataset.sk === 'panel') later(el);
+          continue;
+        }
+        if (t.matches(ALL)) found.push(t);
         continue;
       }
       for (const n of r.removedNodes) if (n instanceof Element) release(n);
@@ -337,7 +387,7 @@ export function installSketchSurfaces(): void {
       // A host whose children were swapped (text set on it) keeps its mask: nothing to do.
     }
     decorateAll(found);
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-panel-shape'] });
   onCapSeason(recapAll);
   // Webfonts change text widths after first paint; the observer sees the boxes change, this is for the first frame.
   void document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>('[data-sk="1"]').forEach(later));

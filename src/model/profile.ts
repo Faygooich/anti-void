@@ -104,8 +104,8 @@ export const profileFontsSchema = z.object({
   buttons: fontRefSchema.default('default'),
 });
 
-/** How the panels (the head, «О себе», later blocks) look. */
-export const PANEL_STYLES = ['modern', 'pixel', 'retro', 'notebook', 'outline', 'none'] as const;
+/** How the panels (the head, «О себе», later blocks) look. 'sketch' (Набросок) is drawn by hand like the interface. */
+export const PANEL_STYLES = ['sketch', 'modern', 'pixel', 'retro', 'notebook', 'outline', 'none'] as const;
 export type PanelStyle = (typeof PANEL_STYLES)[number];
 
 /** A picture of your own drawn around every panel, 9-slice: corners kept, edges stretched or repeated. */
@@ -122,7 +122,8 @@ export const profilePanelImageSchema = z.object({
 });
 
 export const profilePanelsSchema = z.object({
-  style: z.enum(PANEL_STYLES).default('modern'),
+  // New looks are drawn by hand («Набросок»); saved ones keep the style they were saved with.
+  style: z.enum(PANEL_STYLES).default('sketch'),
   radius: num(0, 32, 14),
   borderWidth: num(0, 8, 0),
   borderColor: hex.nullable().default(null),

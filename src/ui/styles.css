@@ -1565,6 +1565,78 @@ html.touch .pf-font-chip {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+/* Sketch (Набросок): drawn by hand like the interface. surfaces.ts cuts every panel's shape (data-sk="panel",
+   the look's corners, line and shadow from the root's data-panel-shape): the panel's paper and the glass
+   under it cut to a wobbling outline (::before), its line and stamp shadow in the line's colour (::after,
+   reaching 6 px round it and 6 px more down-right). A 9-slice picture of your own wins over it. */
+:where(
+    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+  )[data-sk='panel'] {
+  position: relative;
+}
+:is(
+    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+  )[data-sk='panel'] {
+  --sk-panel-line: var(--pf-border-c, color-mix(in srgb, var(--pf-text) 55%, transparent));
+  isolation: isolate;
+  background: transparent;
+  border-color: transparent;
+  border-radius: var(--pf-radius, var(--radius));
+  box-shadow: var(--pf-soft-shadow, none);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:is(
+    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+  )[data-sk='panel']::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--sk-bw, 0px) * -1);
+  z-index: -1;
+  pointer-events: none;
+  background: var(--pf-panel);
+  backdrop-filter: var(--sk-glass, blur(8px));
+  -webkit-backdrop-filter: var(--sk-glass, blur(8px));
+  /* Longhands: the mask can be two layers for a moment (surfaces.ts setMasks), each sized the same. */
+  -webkit-mask-image: var(--sk-fill-mask);
+  mask-image: var(--sk-fill-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+:is(
+    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+  )[data-sk='panel']:not([data-drop])::after {
+  content: '';
+  position: absolute;
+  inset: calc(-6px - var(--sk-bw, 0px)) calc(-12px - var(--sk-bw, 0px)) calc(-12px - var(--sk-bw, 0px)) calc(-6px - var(--sk-bw, 0px));
+  z-index: -1;
+  pointer-events: none;
+  background: var(--sk-panel-line);
+  -webkit-mask-image: var(--sk-line-mask);
+  mask-image: var(--sk-line-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+/* Until its shape is cut (the first frame) no paper rather than a plain box. */
+:is(.pf-panel, .lt-panel)[data-sk='panel']:not([style*='--sk-fill-mask'])::before,
+:is(.pf-panel, .lt-panel)[data-sk='panel']:not([style*='--sk-fill-mask'])::after {
+  display: none;
+}
+[data-panel-blur='off'] {
+  --sk-glass: none;
+}
 /* A 9-slice picture of your own around every panel: corners kept, edges stretched or repeated. */
 .pf-theme[data-panel-image] .pf-panel,
 .look-theme[data-panel-image] .lt-panel,

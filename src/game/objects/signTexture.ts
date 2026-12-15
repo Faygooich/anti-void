@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Look } from '../../model/look';
 import type { ObjectSign } from '../../types/subspace';
+import { outlinePath, tracePath } from '../../ui/sketch/handDrawn';
 
 /** Canvas pixels per metre of the sign: crisp up close, small enough for a wall of them. */
 const PX_PER_M = 220;
@@ -64,8 +65,19 @@ function sizeCanvas(w: number, h: number, canvas?: HTMLCanvasElement): { c: HTML
   return { c, ctx };
 }
 
-function shapePath(ctx: CanvasRenderingContext2D, r: Box, radius: number): void {
+/** A plate drawn by hand (the «Набросок» style): its outline is cut in profile pixels (`u` canvas px each). */
+interface Drawn {
+  seed: string;
+  u: number;
+}
+
+function shapePath(ctx: CanvasRenderingContext2D, r: Box, radius: number, drawn?: Drawn): void {
   ctx.beginPath();
+  if (drawn) {
+    // The same wobbling outline as a profile's drawn panel, cut at the size the plate has on a profile.
+    const d = outlinePath({ w: r.w / drawn.u, h: r.h / drawn.u, radius: radius / drawn.u, seed: drawn.seed });
+    if (d) return tracePath(ctx, d, drawn.u, r.x, r.y);
+  }
   ctx.roundRect(r.x, r.y, r.w, r.h, Math.min(radius, r.w / 2, r.h / 2));
 }
 
@@ -178,13 +190,14 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
   const style = nine ? 'image' : p.style;
   const pxBorder = Math.max(p.borderWidth, 4) * u;
   const shadow = style === 'none' ? 'none' : p.shadow;
-  // Room for what is drawn outside the plate: the pixel border and the shadow.
-  const edge = style === 'pixel' ? pxBorder : 0;
+  const drawn: Drawn | undefined = style === 'sketch' ? { seed: 'sign-plate', u } : undefined;
+  // Room for what is drawn outside the plate: the pixel border, a drawn plate's thick line, and the shadow.
+  const edge = style === 'pixel' ? pxBorder : drawn ? (p.borderWidth / 2) * u : 0;
   const m = { l: edge, t: edge, r: edge, b: edge };
   if (shadow === 'soft') Object.assign(m, { l: m.l + 16 * u, r: m.r + 16 * u, t: m.t + 6 * u, b: m.b + 26 * u });
   if (shadow === 'hard') Object.assign(m, { r: m.r + 6 * u, b: m.b + 6 * u });
   const r: Box = { x: m.l, y: m.t, w: Math.max(1, cw - m.l - m.r), h: Math.max(1, ch - m.t - m.b) };
-  const radius = style === 'modern' || style === 'outline' ? p.radius * u : style === 'notebook' ? Math.min(p.radius, 6) * u : 0;
+  const radius = style === 'sketch' || style === 'modern' || style === 'outline' ? p.radius * u : style === 'notebook' ? Math.min(p.radius, 6) * u : 0;
 
   if (shadow !== 'none') {
     // Only the shadow outside the plate, like a box-shadow: drawn from a copy off the canvas, then cut out under the plate.
@@ -196,26 +209,27 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
       ctx.shadowOffsetX = away;
       ctx.shadowOffsetY = 12 * u;
     } else {
-      ctx.shadowColor = p.borderColor ?? 'rgba(0, 0, 0, 0.55)';
+      // A drawn plate's stamp shadow is in its line's colour, as on a profile.
+      ctx.shadowColor = p.borderColor ?? (drawn ? rgba(ink.startsWith('#') ? ink : BASE_TEXT, 0.55) : 'rgba(0, 0, 0, 0.55)');
       ctx.shadowOffsetX = away + 6 * u;
       ctx.shadowOffsetY = 6 * u;
     }
     ctx.fillStyle = '#000';
-    shapePath(ctx, { x: r.x - away - edge, y: r.y - edge, w: r.w + edge * 2, h: r.h + edge * 2 }, radius);
+    shapePath(ctx, drawn ? { ...r, x: r.x - away } : { x: r.x - away - edge, y: r.y - edge, w: r.w + edge * 2, h: r.h + edge * 2 }, radius, drawn);
     ctx.fill();
     ctx.restore();
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
-    shapePath(ctx, { x: r.x - edge, y: r.y - edge, w: r.w + edge * 2, h: r.h + edge * 2 }, radius);
+    shapePath(ctx, drawn ? r : { x: r.x - edge, y: r.y - edge, w: r.w + edge * 2, h: r.h + edge * 2 }, radius, drawn);
     ctx.fill();
     ctx.restore();
   }
 
   // The background, inside the plate's shape; a see-through plate blurs what is behind it.
   ctx.save();
-  shapePath(ctx, r, radius);
+  shapePath(ctx, r, radius, drawn);
   ctx.clip();
-  const frosted = p.blur && (style === 'modern' || style === 'pixel' || style === 'retro' || style === 'notebook') && look.colors.panelOpacity < 1;
+  const frosted = p.blur && (style === 'sketch' || style === 'modern' || style === 'pixel' || style === 'retro' || style === 'notebook') && look.colors.panelOpacity < 1;
   paintBackground(ctx, look, r, u, paint, frosted ? 8 * u : 0);
   ctx.restore();
 
@@ -234,6 +248,19 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
   if (style === 'image' && nine) {
     paintNineSlice(ctx, nine, r, look, u);
     return { box: content(p.image.width * u + pad), ink, u };
+  }
+  if (drawn) {
+    ctx.fillStyle = panel;
+    shapePath(ctx, r, radius, drawn);
+    ctx.fill();
+    // The line rides the outline itself (half of it out of the plate), like the profile's.
+    if (p.borderWidth > 0) {
+      ctx.lineWidth = p.borderWidth * u;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = p.borderColor ?? rgba(ink.startsWith('#') ? ink : BASE_TEXT, 0.55);
+      ctx.stroke();
+    }
+    return { box: content(p.borderWidth * u + pad), ink, u };
   }
   if (style === 'modern') {
     ctx.fillStyle = panel;

@@ -155,7 +155,7 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
   const patch = (value: Partial<LookParts['panels']>) => props.onChange({ ...look, panels: { ...panels, ...value } });
   const patchImage = (value: Partial<LookParts['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
   const img = panels.image;
-  const tunable = panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
+  const tunable = panels.style === 'sketch' || panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
   return (
     <div className="stack-sm">
       {!props.bare && <span className="h3">{t('profileSecPanels')}</span>}

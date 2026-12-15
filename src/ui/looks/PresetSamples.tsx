@@ -30,7 +30,7 @@ const stepped = (x0: number, y0: number, x1: number, y1: number, s: number): Pt[
 export function PanelStyleSample(props: { style: PanelStyle }) {
   const s = props.style;
   const seed = `pf-sample-${s}`;
-  const box = outlinePath({ w: W - 6, h: H - 6, radius: s === 'notebook' ? 4 : s === 'retro' ? 2 : 9, seed });
+  const box = outlinePath({ w: W - 6, h: H - 6, radius: s === 'notebook' ? 4 : s === 'retro' ? 2 : s === 'sketch' ? 12 : 9, seed });
   const plate = (
     <g transform="translate(3 3)">
       <path d={box} fill="var(--surface-solid)" stroke="var(--ink)" strokeWidth={1.3} />
@@ -38,9 +38,18 @@ export function PanelStyleSample(props: { style: PanelStyle }) {
   );
   return (
     <svg className="pf-sample" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden>
+      {s === 'sketch' && (
+        <>
+          <g transform="translate(3 3)">
+            <path d={box} fill="var(--surface-solid)" stroke="var(--ink-soft)" strokeWidth={1} />
+          </g>
+          <Words x={12} y={15} w={36} seed={seed} />
+        </>
+      )}
       {s === 'modern' && (
         <>
-          {plate}
+          {/* The plain box it is: ruled corners, no pen, next to «Набросок». */}
+          <rect x={3.5} y={3.5} width={W - 7} height={H - 7} rx={9} fill="var(--surface-solid)" stroke="var(--ink)" strokeWidth={1.2} />
           <Words x={12} y={15} w={36} seed={seed} />
         </>
       )}

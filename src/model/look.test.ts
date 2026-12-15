@@ -19,6 +19,12 @@ describe('a sign\'s look', () => {
     expect(bare.look.panels.style).toBe('none');
   });
 
+  it('draws a new sign, and a new window look, by hand («Набросок»)', () => {
+    expect(newSign('Привет').look.panels.style).toBe('sketch');
+    expect(parseSign(newSign('Привет')).look.panels.style).toBe('sketch');
+    expect(plainWindowLook().panels.style).toBe('sketch');
+  });
+
   it('keeps a new sign as it is and clamps the letter size', () => {
     const sign = { ...newSign('Ночь'), size: 0.05 };
     sign.look.panels.style = 'retro';

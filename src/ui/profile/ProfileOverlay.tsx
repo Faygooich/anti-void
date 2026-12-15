@@ -25,7 +25,7 @@ import { AvatarPicture, frameExtra } from './AvatarPicture';
 import { FrameGuide } from './guides';
 import { BackgroundControls, ColorField, ColorsControls, FontList, PanelControls, type LookEditing, type Picked } from '../looks/LookControls';
 import { AchievementCardView } from '../screens/game/RoomCards';
-import { backgroundStyle, panelVars, themeVars } from './looks';
+import { backgroundStyle, panelShape, panelVars, themeVars } from './looks';
 import { DrawButton } from '../drawing/DrawDialog';
 import { changeSticker, diffStickers, StickerComposer, StickerControls, StickerLayer, type StickerDraftState, type StickerToPlace } from './Stickers';
 import { HEAD_ANCHOR, type Sticker, type StickerPlace } from '../../model/stickers';
@@ -395,6 +395,7 @@ function ProfilePage(props: {
       className="pf-theme"
       data-editing={!!editing || undefined}
       data-panel-style={panels.style}
+      data-panel-shape={panelShape(panels)}
       data-panel-image={panels.image.asset && panelUrl ? '' : undefined}
       data-panel-blur={panels.blur ? undefined : 'off'}
       style={{ ...themeVars(profile), ...fontVars(profile), ...panelVars(panels, panelUrl) }}
@@ -1882,6 +1883,7 @@ function BadgesBlockView(
       data-drag={drag?.from === i ? 'from' : undefined}
       data-drop={drag && drag.to === i && drag.from !== i ? (drag.to > drag.from ? 'after' : 'before') : undefined}
       data-panel-style={look?.panels.style}
+      data-panel-shape={look ? panelShape(look.panels) : undefined}
       data-panel-image={look?.panels.image.asset && lookUrl ? '' : undefined}
       data-panel-blur={look && !look.panels.blur ? 'off' : undefined}
       style={look ? { ...themeVars({ background: profile.background, colors: look.colors, panels: look.panels }), ...panelVars(look.panels, lookUrl) } : undefined}

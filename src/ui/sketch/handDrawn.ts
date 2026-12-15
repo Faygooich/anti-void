@@ -187,3 +187,32 @@ export function outlinePath(o: OutlineOptions): string {
   }
   return `${d}Z`;
 }
+
+/** What tracePath draws on: a canvas's 2D context, or anything with the same path calls. */
+export interface PathSink {
+  moveTo(x: number, y: number): void;
+  lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  closePath(): void;
+}
+
+/**
+ * Draws an SVG path of these files (outlinePath, penStroke: absolute M, L, Q, C, Z) onto a canvas's
+ * current path, scaled by `k` and moved by (x, y): a plate on a canvas then wears the same outline.
+ */
+export function tracePath(sink: PathSink, d: string, k = 1, x = 0, y = 0): void {
+  const tokens = d.match(/[MLQCZ]|-?\d*\.?\d+(?:e-?\d+)?/gi) ?? [];
+  let i = 0;
+  const n = () => Number(tokens[i++]);
+  const px = () => x + n() * k;
+  const py = () => y + n() * k;
+  while (i < tokens.length) {
+    const cmd = tokens[i++]!.toUpperCase();
+    if (cmd === 'M') sink.moveTo(px(), py());
+    else if (cmd === 'L') sink.lineTo(px(), py());
+    else if (cmd === 'Q') sink.quadraticCurveTo(px(), py(), px(), py());
+    else if (cmd === 'C') sink.bezierCurveTo(px(), py(), px(), py(), px(), py());
+    else if (cmd === 'Z') sink.closePath();
+  }
+}

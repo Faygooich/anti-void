@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashSeed, outlinePath } from './handDrawn';
+import { hashSeed, outlinePath, tracePath } from './handDrawn';
 
 /** Every "x y" pair of a path's numbers: anchors and control points alike. */
 function points(d: string): { x: number; y: number }[] {
@@ -64,5 +64,30 @@ describe('outlinePath', () => {
   it('hashes a seed to a stable number', () => {
     expect(hashSeed('home-play')).toBe(hashSeed('home-play'));
     expect(hashSeed('home-play')).not.toBe(hashSeed('home-join'));
+  });
+});
+
+describe('tracePath', () => {
+  it('draws an outline onto a canvas path, scaled and moved', () => {
+    const calls: string[] = [];
+    const sink = {
+      moveTo: (x: number, y: number) => calls.push(`M${x},${y}`),
+      lineTo: (x: number, y: number) => calls.push(`L${x},${y}`),
+      quadraticCurveTo: (...a: number[]) => calls.push(`Q${a.join(',')}`),
+      bezierCurveTo: (...a: number[]) => calls.push(`C${a.join(',')}`),
+      closePath: () => calls.push('Z'),
+    };
+    tracePath(sink, 'M1 2C3 4 5 6 7 8L-1.5 0.5Q1 1 2 2Z', 2, 10, 20);
+    expect(calls).toEqual(['M12,24', 'C16,28,20,32,24,36', 'L7,21', 'Q12,22,14,24', 'Z']);
+  });
+  it('takes every command of a real outline', () => {
+    const d = outlinePath({ w: 120, h: 60, radius: 14, seed: 'trace' });
+    let moves = 0;
+    let curves = 0;
+    let closed = 0;
+    tracePath({ moveTo: () => moves++, lineTo: () => undefined, quadraticCurveTo: () => undefined, bezierCurveTo: () => curves++, closePath: () => closed++ }, d);
+    expect(moves).toBe(1);
+    expect(curves).toBe((d.match(/C/g) ?? []).length);
+    expect(closed).toBe(1);
   });
 });

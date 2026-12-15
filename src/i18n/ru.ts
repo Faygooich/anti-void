@@ -1257,6 +1257,7 @@ export const ru = {
   profileBar_colors: 'Цвета',
   profileBar_panels: 'Плашки',
   profileSecPanels: 'Плашки',
+  profilePanelStyle_sketch: 'Набросок',
   profilePanelStyle_modern: 'Современные',
   profilePanelStyle_pixel: 'Пиксельные',
   profilePanelStyle_retro: 'Ретро-окно',

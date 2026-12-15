@@ -57,11 +57,18 @@ export function windowLookAssetIds(look: WindowLook): string[] {
 /** The parts of a look the profile shares, so the same controls set both. */
 export type LookParts = Pick<ProfileData, 'background' | 'colors' | 'panels'>;
 
-/** A sign's look before any setting: dark letters on a white plate, as signs always were. */
+/** A new sign's look before any setting: dark letters on a white plate drawn by hand. */
 export function plainSignLook(): Look {
   const look = lookSchema.parse({});
   look.colors = { ...look.colors, panel: '#ffffff', panelOpacity: 1 };
   look.panels = { ...look.panels, radius: 16, blur: false };
+  return look;
+}
+
+/** A sign from before looks had panel styles: the plain rounded plate it always wore, not the new drawn one. */
+function legacySignLook(): Look {
+  const look = plainSignLook();
+  look.panels = { ...look.panels, style: 'modern' };
   return look;
 }
 
@@ -76,7 +83,7 @@ export const signAlign = z.enum(['left', 'center', 'right']);
 export function migrateSign(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || 'look' in raw) return raw;
   const old = raw as { text?: unknown; color?: unknown; background?: unknown; align?: unknown };
-  const look = plainSignLook();
+  const look = legacySignLook();
   if (typeof old.color === 'string') look.colors.text = old.color.toLowerCase();
   if (typeof old.background === 'string') look.colors.panel = old.background.toLowerCase();
   else if (old.background === null) look.panels.style = 'none';
@@ -92,7 +99,7 @@ export const signSchema = (maxText: number) =>
       align: signAlign.default('center'),
       /** 0.3…1: how big the letters are next to the largest that fits. */
       size: z.number().finite().transform((v) => Math.min(1, Math.max(0.3, v))).default(1),
-      look: lookSchema.default(() => plainSignLook()),
+      look: lookSchema.default(() => legacySignLook()),
     }),
   );
 

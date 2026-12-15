@@ -71,12 +71,23 @@ export function themeVars(p: LookParts): CSSProperties {
   };
 }
 
+/**
+ * What the drawn panels' outline is cut from (surfaces.ts reads it off the root): corners, line width
+ * and shadow, as `radius/line/shadow`. A change of it cuts them again.
+ */
+export function panelShape(p: ProfileData['panels']): string {
+  return `${p.radius}/${p.borderWidth}/${p.shadow}`;
+}
+
 /** The panels' look as CSS variables (the style itself is a data attribute on the page). */
 export function panelVars(p: ProfileData['panels'], imageUrl: string | null): CSSProperties {
   const out: Record<string, string> = {
     '--pf-radius': `${p.radius}px`,
     '--pf-border-w': `${p.borderWidth}px`,
     '--pf-shadow': p.shadow === 'soft' ? '0 12px 32px rgba(0, 0, 0, 0.2)' : p.shadow === 'hard' ? `6px 6px 0 ${p.borderColor ?? 'rgba(0, 0, 0, 0.55)'}` : '0 0 transparent',
+    // The drawn style keeps only a soft shadow as a box-shadow: blurred that far, the box under the drawn
+    // outline does not show. Its hard one is a copy of the drawn plate (surfaces.ts panelMasks).
+    '--pf-soft-shadow': p.shadow === 'soft' ? '0 12px 32px rgba(0, 0, 0, 0.2)' : '0 0 transparent',
   };
   if (p.borderColor) out['--pf-border-c'] = p.borderColor;
   if (p.image.asset && imageUrl) {

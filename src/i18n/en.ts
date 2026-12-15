@@ -1239,6 +1239,7 @@ export const en: Record<MessageKey, string> = {
   profileBar_colors: 'Colours',
   profileBar_panels: 'Panels',
   profileSecPanels: 'Panels',
+  profilePanelStyle_sketch: 'Sketch',
   profilePanelStyle_modern: 'Modern',
   profilePanelStyle_pixel: 'Pixel',
   profilePanelStyle_retro: 'Retro window',

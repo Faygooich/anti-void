@@ -35,6 +35,9 @@ const NEVER = [
   // the look pickers' tiles: a grid of small choices under snow reads as noise
   '.pf-palette',
   '.pf-panel-style',
+  // a player's own panels (a profile, a look's window): their design, not the interface's
+  '.pf-panel',
+  '.lt-panel',
   // the season's own test clock (local build only)
   '.season-dev',
   '.season-dev *',
