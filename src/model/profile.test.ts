@@ -39,6 +39,11 @@ describe('profile', () => {
     expect(profileSchema.safeParse({ panels: { style: 'glass' } }).success).toBe(false);
   });
 
+  it('gives a new profile «Набросок» panels with a 2 px line, saved panels keep theirs', () => {
+    expect(profileSchema.parse({}).panels).toMatchObject({ style: 'sketch', borderWidth: 2 });
+    expect(profileSchema.parse({ panels: { style: 'modern' } }).panels.borderWidth).toBe(0);
+  });
+
   it('has «О себе» as its first block by default, and keeps blocks tidy', () => {
     expect(profileSchema.parse({}).blocks).toEqual([{ id: 'about', type: 'about' }]);
     const p = profileSchema.parse({

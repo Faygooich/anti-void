@@ -266,7 +266,8 @@ export const profileSchema = z.object({
   background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
-  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  // A new profile's panels: «Набросок» with a 2 px line (signs and window looks start without one).
+  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({ borderWidth: 2 })),
   /** Stickers from guests: whether others may stick new ones (the owner always may). */
   stickers: z.object({ open: z.boolean().default(true) }).default(() => ({ open: true })),
   /** The badge plate in the head: where the owner hung the badges and which they took off. */
