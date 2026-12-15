@@ -3,7 +3,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import type { LookParts } from '../../model/look';
 import type { AssetStore } from '../../storage/AssetStore';
 import { DrawButton } from '../drawing/DrawDialog';
-import { fontRefAsset, PANEL_STYLES, type FontRef } from '../../model/profile';
+import { fontRefAsset, lineOnly, PICKED_PANEL_STYLES, type FontRef } from '../../model/profile';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { fontStack, FONT_GROUPS, loadPreset } from '../profile/fonts';
 import { PanelFrameGuide } from '../profile/guides';
@@ -155,19 +155,21 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
   const patch = (value: Partial<LookParts['panels']>) => props.onChange({ ...look, panels: { ...panels, ...value } });
   const patchImage = (value: Partial<LookParts['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
   const img = panels.image;
-  const tunable = panels.style === 'sketch' || panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
+  const tunable = panels.style === 'sketch' || panels.style === 'modern' || panels.style === 'notebook' || lineOnly(panels.style);
+  // An older style (the first «Пиксельные», «Тетрадь»...) stays in the list while it is chosen, to be seen and left.
+  const styles = PICKED_PANEL_STYLES.includes(panels.style) ? PICKED_PANEL_STYLES : [...PICKED_PANEL_STYLES, panels.style];
   return (
     <div className="stack-sm">
       {!props.bare && <span className="h3">{t('profileSecPanels')}</span>}
       <div className="pf-panel-styles">
-        {PANEL_STYLES.map((style) => (
+        {styles.map((style) => (
           <button key={style} type="button" className="pf-panel-style" aria-pressed={panels.style === style} onClick={() => patch({ style })}>
             <PanelStyleSample style={style} />
             {t(`profilePanelStyle_${style}`)}
           </button>
         ))}
       </div>
-      {panels.style !== 'none' && panels.style !== 'outline' && (
+      {panels.style !== 'none' && !lineOnly(panels.style) && (
         <Slider
           label={w('profilePanelOpacity')}
           value={look.colors.panelOpacity}

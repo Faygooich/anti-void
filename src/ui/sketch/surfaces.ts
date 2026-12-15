@@ -1,4 +1,4 @@
-import { outlinePath } from './handDrawn';
+import { outlinePath, stairPath } from './handDrawn';
 import { PANELS, SURFACES } from './surfaceList';
 import { prefersReducedMotion } from '../motion/spring';
 import { capFor, capSvg, currentSeason, onCapSeason } from '../season/snowCaps';
@@ -59,7 +59,7 @@ export const PANEL_SHADE = 6;
 /** The roots that dress panels (a profile, a look's window): their panels' line and shadow change with this. */
 const PANEL_ROOTS = '[data-panel-shape]';
 
-type Size = { w: number; h: number; radius: number; bw: number; wander: number; line: number; shade: boolean };
+type Size = { w: number; h: number; radius: number; bw: number; wander: number; line: number; shade: boolean; pixel: boolean };
 
 /** Only reads: the size and corners of a plate. */
 function measure(el: HTMLElement, panel = el.dataset.sk === 'panel'): Size | null {
@@ -76,13 +76,15 @@ function measure(el: HTMLElement, panel = el.dataset.sk === 'panel'): Size | nul
   // looks.ts panelShape): set as CSS variables they would pass down to the interface's plates inside.
   let line = 0;
   let shade = false;
+  let pixel = false;
   if (panel) {
-    const [r, l, s] = (el.closest(PANEL_ROOTS)?.getAttribute('data-panel-shape') ?? '').split('/');
+    const [r, l, s, kind] = (el.closest(PANEL_ROOTS)?.getAttribute('data-panel-shape') ?? '').split('/');
     radius = Number(r) || 0;
     line = Number(l) || 0;
     shade = s === 'hard';
+    pixel = kind === 'pixel';
   }
-  return { w, h, radius, bw: borderWidth(cs), wander: Number.isFinite(wander) ? wander : 1, line, shade };
+  return { w, h, radius, bw: borderWidth(cs), wander: Number.isFinite(wander) ? wander : 1, line, shade, pixel };
 }
 
 function draw(el: HTMLElement): void {
@@ -105,10 +107,10 @@ function drawAll(els: Iterable<HTMLElement>): void {
 }
 
 /** Only writes: the masks of a plate of this size. */
-function paint(el: HTMLElement, { w, h, radius, bw, wander, line, shade }: Size): void {
+function paint(el: HTMLElement, { w, h, radius, bw, wander, line, shade, pixel }: Size): void {
   const seed = seeds.get(el) ?? 1;
   paintCap(el, w, h, radius, seed);
-  const key = `${w}x${h}/${radius}/${seed}/${wander}/${line}/${shade}`;
+  const key = `${w}x${h}/${radius}/${seed}/${wander}/${line}/${shade}/${pixel}`;
   const before = drawn.get(el);
   if (before === key) return;
   // Reshaped while the pen draws (a profile's «Загрузка...» turning into the profile): the pen's line
@@ -120,7 +122,7 @@ function paint(el: HTMLElement, { w, h, radius, bw, wander, line, shade }: Size)
   // new width, a window filling up), the old shape stays, stretched, until the new one is ready; a new
   // plate stays unseen meanwhile (data-sk-wait), so it comes whole, not its words first on no paper.
   if (el.dataset.pen === undefined) {
-    const masks = el.dataset.sk === 'panel' ? panelMasks(w, h, radius, seed, wander, line, shade) : masksOf(el, w, h, radius, seed, wander);
+    const masks = el.dataset.sk !== 'panel' ? masksOf(el, w, h, radius, seed, wander) : pixel ? pixelMasks(w, h, line, shade) : panelMasks(w, h, radius, seed, wander, line, shade);
     if (!masks) return;
     if (!before) {
       el.dataset.skWait = '';
@@ -204,6 +206,30 @@ function panelMasks(w: number, h: number, radius: number, seed: number, wander: 
   return {
     '--sk-fill-mask': `${plainMasks(w, h, [d])['--sk-fill-mask']}`,
     '--sk-line-mask': url(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${H}' width='${W}' height='${H}'>${stamp}${ring}</svg>`),
+  };
+}
+
+/**
+ * A pixel panel («Пиксельные»): crisp cells of `px`, the corners two steps in, a border of one cell
+ * inside the plate and, for a hard shadow, the plate's copy one cell down-right at 40%: all in the line's
+ * picture, which reaches PANEL_MARGIN round the plate like a drawn one's.
+ */
+function pixelMasks(w: number, h: number, px: number, shade: boolean): Record<string, string> | null {
+  const s = Math.max(2, Math.round(px));
+  if (w < s * 6 || h < s * 6) return null;
+  const m = PANEL_MARGIN;
+  const [W, H] = [w + m * 2 + PANEL_SHADE, h + m * 2 + PANEL_SHADE];
+  const outer = stairPath(0, 0, w, h, s);
+  const inner = stairPath(s, s, w - s, h - s, s);
+  const k = Math.min(s, PANEL_SHADE);
+  const svg = (vb: string, body: string) => url(`<svg xmlns='http://www.w3.org/2000/svg' ${vb} shape-rendering='crispEdges'>${body}</svg>`);
+  const stamp = shade
+    ? `<mask id='p' maskUnits='userSpaceOnUse' x='0' y='0' width='${W}' height='${H}'><rect width='${W}' height='${H}' fill='#fff'/><path transform='translate(${m} ${m})' d='${outer}' fill='#000'/></mask>` +
+      `<g mask='url(#p)'><path transform='translate(${m + k} ${m + k})' d='${outer}' fill='#000' fill-opacity='0.4'/></g>`
+    : '';
+  return {
+    '--sk-fill-mask': svg(`viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'`, `<path d='${outer}' fill='#000'/>`),
+    '--sk-line-mask': svg(`viewBox='0 0 ${W} ${H}' width='${W}' height='${H}'`, `${stamp}<path transform='translate(${m} ${m})' d='${outer}${inner}' fill-rule='evenodd' fill='#000'/>`),
   };
 }
 

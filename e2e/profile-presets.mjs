@@ -115,11 +115,20 @@ const VARIANTS = [
   ['sketch-glass', { colors: { panelOpacity: 0.45 }, panels: { borderWidth: 1 }, stripes: true }],
   ['modern', { panels: { style: 'modern' } }],
   ['pixel', { panels: { style: 'pixel' } }],
+  ['pixel2', { panels: { style: 'pixel2' } }],
+  ['pixel2-hard', { panels: { style: 'pixel2', shadow: 'hard' } }],
+  ['pixel2-night', { background: { kind: 'gradient', color: '#1b1d33', color2: '#3a2f5c', angle: 160 }, colors: { text: '#ecebff', accent: '#9aa6ff', panel: '#23253f', panelOpacity: 0.72 }, panels: { style: 'pixel2', shadow: 'hard' } }],
+  ['retro2', { panels: { style: 'retro2' } }],
+  ['retro2-hard', { panels: { style: 'retro2', shadow: 'hard' } }],
+  ['outline2', { panels: { style: 'outline2' } }],
+  ['outline2-night', { background: { kind: 'gradient', color: '#1b1d33', color2: '#3a2f5c', angle: 160 }, colors: { text: '#ecebff', accent: '#9aa6ff', panel: '#23253f', panelOpacity: 0.72 }, panels: { style: 'outline2' } }],
 ];
+// VARIANTS_ONLY=a,b limits the pass to those.
+const ONLY = process.env.VARIANTS_ONLY?.split(',');
 
 async function variants(name) {
   log('variants', name);
-  for (const [v, patch] of VARIANTS) {
+  for (const [v, patch] of VARIANTS.filter(([v]) => !ONLY || ONLY.includes(v))) {
     await page.goto(`${BASE}?e2e=1`);
     await page.waitForSelector('.pf-card', { timeout: 120000 });
     await page.evaluate(async (owner, patch) => {
@@ -156,7 +165,7 @@ async function variants(name) {
     wrap.id = 'sign-shots';
     wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#9aa0a6;display:flex;flex-wrap:wrap;gap:16px;padding:16px;align-content:flex-start';
     document.body.append(wrap);
-    const ways = [{}, { borderWidth: 3 }, { borderWidth: 2, shadow: 'hard' }, { shadow: 'soft' }, { style: 'modern' }];
+    const ways = [{}, { borderWidth: 3 }, { borderWidth: 2, shadow: 'hard' }, { shadow: 'soft' }, { style: 'modern' }, { style: 'pixel2' }, { style: 'pixel2', shadow: 'hard' }, { style: 'retro2' }, { style: 'retro2', shadow: 'hard' }, { style: 'outline2' }];
     for (const w of ways) {
       const look = plainSignLook();
       look.panels = { ...look.panels, ...w };

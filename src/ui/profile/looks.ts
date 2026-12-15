@@ -73,9 +73,12 @@ export function themeVars(p: LookParts): CSSProperties {
 
 /**
  * What the drawn panels' outline is cut from (surfaces.ts reads it off the root): corners, line width
- * and shadow, as `radius/line/shadow`. A change of it cuts them again.
+ * and shadow, as `radius/line/shadow`, and `/pixel` for a pixel one. A change of it cuts them again.
  */
 export function panelShape(p: ProfileData['panels']): string {
+  // «Пиксельные»: cells as big as the line (4 px at least), cut on a pixel grid; «Рамка»: a thick pen line.
+  if (p.style === 'pixel2') return `0/${Math.max(p.borderWidth, 4)}/${p.shadow}/pixel`;
+  if (p.style === 'outline2') return `${p.radius}/${Math.max(p.borderWidth, 3)}/${p.shadow}`;
   return `${p.radius}/${p.borderWidth}/${p.shadow}`;
 }
 

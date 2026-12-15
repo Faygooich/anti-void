@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashSeed, outlinePath, tracePath } from './handDrawn';
+import { hashSeed, outlinePath, stairPath, stairPoints, tracePath } from './handDrawn';
 
 /** Every "x y" pair of a path's numbers: anchors and control points alike. */
 function points(d: string): { x: number; y: number }[] {
@@ -89,5 +89,25 @@ describe('tracePath', () => {
     expect(moves).toBe(1);
     expect(curves).toBe((d.match(/C/g) ?? []).length);
     expect(closed).toBe(1);
+  });
+});
+
+describe('stairPoints', () => {
+  it('steps every corner two cells in and stays in its box', () => {
+    const pts = stairPoints(0, 0, 100, 60, 4);
+    expect(pts).toHaveLength(20);
+    for (const [x, y] of pts) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(100);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(60);
+    }
+    // Each move goes straight across or straight down: a pixel line.
+    for (let i = 0; i < pts.length; i++) {
+      const [a, b] = [pts[i]!, pts[(i + 1) % pts.length]!];
+      expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
+    }
+    expect(pts).not.toContainEqual([0, 0]);
+    expect(stairPath(0, 0, 100, 60, 4)).toMatch(/^M8 0L92 0.*Z$/);
   });
 });

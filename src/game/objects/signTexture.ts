@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Look } from '../../model/look';
 import type { ObjectSign } from '../../types/subspace';
-import { outlinePath, tracePath } from '../../ui/sketch/handDrawn';
+import { outlinePath, stairPoints, tracePath } from '../../ui/sketch/handDrawn';
 
 /** Canvas pixels per metre of the sign: crisp up close, small enough for a wall of them. */
 const PX_PER_M = 220;
@@ -69,6 +69,12 @@ function sizeCanvas(w: number, h: number, canvas?: HTMLCanvasElement): { c: HTML
 interface Drawn {
   seed: string;
   u: number;
+}
+
+/** A «Пиксельные» plate's outline: corners two cells of `s` in (profile.ts, surfaces.ts pixelMasks). */
+function stairTo(ctx: CanvasRenderingContext2D, r: Box, s: number): void {
+  stairPoints(r.x, r.y, r.x + r.w, r.y + r.h, s).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  ctx.closePath();
 }
 
 function shapePath(ctx: CanvasRenderingContext2D, r: Box, radius: number, drawn?: Drawn): void {
@@ -190,16 +196,30 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
   const style = nine ? 'image' : p.style;
   const pxBorder = Math.max(p.borderWidth, 4) * u;
   const shadow = style === 'none' ? 'none' : p.shadow;
-  const drawn: Drawn | undefined = style === 'sketch' ? { seed: 'sign-plate', u } : undefined;
+  const drawn: Drawn | undefined = style === 'sketch' || style === 'outline2' ? { seed: 'sign-plate', u } : undefined;
+  // A drawn plate's line: «Рамка» (outline2) a thick one in the text's colour, «Набросок» as set.
+  const penLine = style === 'outline2' ? Math.max(p.borderWidth, 3) : p.borderWidth;
+  const lineColor = p.borderColor ?? (style === 'outline2' ? ink : rgba(ink.startsWith('#') ? ink : BASE_TEXT, 0.55));
+  // «Пиксельные» (pixel2): the cell its corners step by and its border is as thick as.
+  const cell = Math.max(p.borderWidth, 4) * u;
   // Room for what is drawn outside the plate: the pixel border, a drawn plate's thick line, and the shadow.
-  const edge = style === 'pixel' ? pxBorder : drawn ? (p.borderWidth / 2) * u : 0;
+  const edge = style === 'pixel' ? pxBorder : drawn ? (penLine / 2) * u : 0;
   const m = { l: edge, t: edge, r: edge, b: edge };
   if (shadow === 'soft') Object.assign(m, { l: m.l + 16 * u, r: m.r + 16 * u, t: m.t + 6 * u, b: m.b + 26 * u });
   if (shadow === 'hard') Object.assign(m, { r: m.r + 6 * u, b: m.b + 6 * u });
   const r: Box = { x: m.l, y: m.t, w: Math.max(1, cw - m.l - m.r), h: Math.max(1, ch - m.t - m.b) };
   const radius = style === 'sketch' || style === 'modern' || style === 'outline' ? p.radius * u : style === 'notebook' ? Math.min(p.radius, 6) * u : 0;
 
-  if (shadow !== 'none') {
+  if (style === 'pixel2' && shadow === 'hard') {
+    // The plate's copy one cell down-right, crisp, at 40% of the border's colour; the plate covers the rest.
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = p.borderColor ?? ink;
+    ctx.beginPath();
+    stairTo(ctx, { ...r, x: r.x + Math.min(cell, 6 * u), y: r.y + Math.min(cell, 6 * u) }, cell);
+    ctx.fill();
+    ctx.restore();
+  } else if (shadow !== 'none') {
     // Only the shadow outside the plate, like a box-shadow: drawn from a copy off the canvas, then cut out under the plate.
     ctx.save();
     const away = cw + ch + 100;
@@ -210,7 +230,7 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
       ctx.shadowOffsetY = 12 * u;
     } else {
       // A drawn plate's stamp shadow is in its line's colour, as on a profile.
-      ctx.shadowColor = p.borderColor ?? (drawn ? rgba(ink.startsWith('#') ? ink : BASE_TEXT, 0.55) : 'rgba(0, 0, 0, 0.55)');
+      ctx.shadowColor = drawn ? lineColor : (p.borderColor ?? 'rgba(0, 0, 0, 0.55)');
       ctx.shadowOffsetX = away + 6 * u;
       ctx.shadowOffsetY = 6 * u;
     }
@@ -229,7 +249,7 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
   ctx.save();
   shapePath(ctx, r, radius, drawn);
   ctx.clip();
-  const frosted = p.blur && (style === 'sketch' || style === 'modern' || style === 'pixel' || style === 'retro' || style === 'notebook') && look.colors.panelOpacity < 1;
+  const frosted = p.blur && (style === 'sketch' || style === 'modern' || style === 'pixel' || style === 'pixel2' || style === 'retro' || style === 'notebook') && look.colors.panelOpacity < 1;
   paintBackground(ctx, look, r, u, paint, frosted ? 8 * u : 0);
   ctx.restore();
 
@@ -250,17 +270,48 @@ export function paintPlate(ctx: CanvasRenderingContext2D, look: Look, cw: number
     return { box: content(p.image.width * u + pad), ink, u };
   }
   if (drawn) {
-    ctx.fillStyle = panel;
     shapePath(ctx, r, radius, drawn);
-    ctx.fill();
+    // «Рамка» is only its line: the background right under the text.
+    if (style !== 'outline2') {
+      ctx.fillStyle = panel;
+      ctx.fill();
+    }
     // The line rides the outline itself (half of it out of the plate), like the profile's.
-    if (p.borderWidth > 0) {
-      ctx.lineWidth = p.borderWidth * u;
+    if (penLine > 0) {
+      ctx.lineWidth = penLine * u;
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = p.borderColor ?? rgba(ink.startsWith('#') ? ink : BASE_TEXT, 0.55);
+      ctx.strokeStyle = lineColor;
       ctx.stroke();
     }
-    return { box: content(p.borderWidth * u + pad), ink, u };
+    return { box: content(penLine * u + pad), ink, u };
+  }
+  if (style === 'pixel2') {
+    // Crisp cells: the plate stepped in at its corners, its border one cell thick inside it.
+    ctx.fillStyle = panel;
+    ctx.beginPath();
+    stairTo(ctx, r, cell);
+    ctx.fill();
+    ctx.fillStyle = p.borderColor ?? ink;
+    ctx.beginPath();
+    stairTo(ctx, r, cell);
+    stairTo(ctx, { x: r.x + cell, y: r.y + cell, w: r.w - cell * 2, h: r.h - cell * 2 }, cell);
+    ctx.fill('evenodd');
+    return { box: content(cell + pad), ink, u };
+  }
+  if (style === 'retro2') {
+    // A window of old Windows: grey, a raised bevel (white and light grey in, dark grey and black out), black text.
+    const b = Math.max(1, Math.round(u));
+    const ring = (k: number, tl: string, br: string) => {
+      ctx.fillStyle = br;
+      ctx.fillRect(r.x + k * b, r.y + k * b, r.w - k * b * 2, r.h - k * b * 2);
+      ctx.fillStyle = tl;
+      ctx.fillRect(r.x + k * b, r.y + k * b, r.w - k * b * 2 - b, r.h - k * b * 2 - b);
+    };
+    ring(0, '#dfdfdf', '#0a0a0a');
+    ring(1, '#ffffff', '#808080');
+    ctx.fillStyle = '#c0c0c0';
+    ctx.fillRect(r.x + b * 2, r.y + b * 2, r.w - b * 4, r.h - b * 4);
+    return { box: content(b * 2 + 14 * u), ink: '#000000', u };
   }
   if (style === 'modern') {
     ctx.fillStyle = panel;

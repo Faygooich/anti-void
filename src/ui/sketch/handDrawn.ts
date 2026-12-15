@@ -216,3 +216,19 @@ export function tracePath(sink: PathSink, d: string, k = 1, x = 0, y = 0): void 
     else if (cmd === 'Z') sink.closePath();
   }
 }
+
+/** A box whose corners go two pixel steps of `s` in, like a circle set cell by cell: its corners, clockwise. */
+export function stairPoints(x0: number, y0: number, x1: number, y1: number, s: number): [number, number][] {
+  const [a, b] = [s, s * 2];
+  return [
+    [x0 + b, y0], [x1 - b, y0], [x1 - b, y0 + a], [x1 - a, y0 + a], [x1 - a, y0 + b], [x1, y0 + b],
+    [x1, y1 - b], [x1 - a, y1 - b], [x1 - a, y1 - a], [x1 - b, y1 - a], [x1 - b, y1],
+    [x0 + b, y1], [x0 + b, y1 - a], [x0 + a, y1 - a], [x0 + a, y1 - b], [x0, y1 - b],
+    [x0, y0 + b], [x0 + a, y0 + b], [x0 + a, y0 + a], [x0 + b, y0 + a],
+  ];
+}
+
+/** The same box as an SVG path. */
+export function stairPath(x0: number, y0: number, x1: number, y1: number, s: number): string {
+  return `M${stairPoints(x0, y0, x1, y1, s).map(([x, y]) => `${x} ${y}`).join('L')}Z`;
+}

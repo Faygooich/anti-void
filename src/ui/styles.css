@@ -1534,6 +1534,45 @@ html.touch .pf-font-chip {
   color: #fff;
   font-size: var(--text-sm);
 }
+/* Ретро-окно (retro2): a window of old Windows, one to one: grey, a raised bevel, black text, and the
+   block's heading as a navy title bar with the three buttons. Its own colours, not the palette's. */
+.pf-theme[data-panel-style='retro2'] .pf-panel,
+.look-theme[data-panel-style='retro2'] .lt-panel,
+.look-theme[data-panel-style='retro2'].lt-panel {
+  --pf-text: #000;
+  color: #000;
+  background: #c0c0c0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset -1px -1px #0a0a0a, inset 1px 1px #dfdfdf, inset -2px -2px #808080, inset 2px 2px #fff, var(--pf-shadow, 0 0 transparent);
+  padding: 14px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.pf-theme[data-panel-style='retro2'] .profile-section .pf-heading {
+  margin: -11px -11px 10px;
+  padding: 3px 60px 3px 6px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='14' shape-rendering='crispEdges'><rect x='0' width='16' height='14' fill='%230a0a0a'/><rect x='0' width='15' height='13' fill='%23fff'/><rect x='1' y='1' width='14' height='12' fill='%23808080'/><rect x='1' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='2' y='2' width='12' height='10' fill='%23c0c0c0'/><rect x='4' y='9' width='6' height='2' fill='%23000'/><rect x='16' width='16' height='14' fill='%230a0a0a'/><rect x='16' width='15' height='13' fill='%23fff'/><rect x='17' y='1' width='14' height='12' fill='%23808080'/><rect x='17' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='18' y='2' width='12' height='10' fill='%23c0c0c0'/><rect x='19' y='2' width='9' height='9' fill='%23000'/><rect x='20' y='4' width='7' height='6' fill='%23c0c0c0'/><rect x='34' width='16' height='14' fill='%230a0a0a'/><rect x='34' width='15' height='13' fill='%23fff'/><rect x='35' y='1' width='14' height='12' fill='%23808080'/><rect x='35' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='36' y='2' width='12' height='10' fill='%23c0c0c0'/><path d='M38 3h2v1h1v1h2V4h1V3h2v1h-1v1h-1v1h-1v1h1v1h1v1h1v1h-2V9h-1V8h-2v1h-1v1h-2V9h1V8h1V7h1V6h-1V5h-1V4h-1z' fill='%23000'/></svg>") right 3px center / 50px 14px no-repeat, linear-gradient(90deg, #000080, #1084d0);
+  color: #fff;
+  font-family: var(--pf-font-heading, Tahoma, 'MS Sans Serif', Verdana, sans-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 18px;
+  text-transform: none;
+}
+/* A panel with no heading (the head with the name) has its title bar too, an empty one. */
+.pf-theme[data-panel-style='retro2'] .pf-panel:not(:has(.pf-heading)) {
+  position: relative;
+  padding-top: 37px;
+}
+.pf-theme[data-panel-style='retro2'] .pf-panel:not(:has(.pf-heading))::before {
+  content: '';
+  position: absolute;
+  inset: 3px 3px auto;
+  height: 24px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='14' shape-rendering='crispEdges'><rect x='0' width='16' height='14' fill='%230a0a0a'/><rect x='0' width='15' height='13' fill='%23fff'/><rect x='1' y='1' width='14' height='12' fill='%23808080'/><rect x='1' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='2' y='2' width='12' height='10' fill='%23c0c0c0'/><rect x='4' y='9' width='6' height='2' fill='%23000'/><rect x='16' width='16' height='14' fill='%230a0a0a'/><rect x='16' width='15' height='13' fill='%23fff'/><rect x='17' y='1' width='14' height='12' fill='%23808080'/><rect x='17' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='18' y='2' width='12' height='10' fill='%23c0c0c0'/><rect x='19' y='2' width='9' height='9' fill='%23000'/><rect x='20' y='4' width='7' height='6' fill='%23c0c0c0'/><rect x='34' width='16' height='14' fill='%230a0a0a'/><rect x='34' width='15' height='13' fill='%23fff'/><rect x='35' y='1' width='14' height='12' fill='%23808080'/><rect x='35' y='1' width='13' height='11' fill='%23dfdfdf'/><rect x='36' y='2' width='12' height='10' fill='%23c0c0c0'/><path d='M38 3h2v1h1v1h2V4h1V3h2v1h-1v1h-1v1h-1v1h1v1h1v1h1v1h-2V9h-1V8h-2v1h-1v1h-2V9h1V8h1V7h1V6h-1V5h-1V4h-1z' fill='%23000'/></svg>") right 3px center / 50px 14px no-repeat, linear-gradient(90deg, #000080, #1084d0);
+}
 /* Notebook: a squared sheet with a red margin line. */
 .pf-theme[data-panel-style='notebook'] .pf-panel,
 .look-theme[data-panel-style='notebook'] .lt-panel,
@@ -1568,18 +1607,19 @@ html.touch .pf-font-chip {
 /* Sketch (Набросок): drawn by hand like the interface. surfaces.ts cuts every panel's shape (data-sk="panel",
    the look's corners, line and shadow from the root's data-panel-shape): the panel's paper and the glass
    under it cut to a wobbling outline (::before), its line and stamp shadow in the line's colour (::after,
-   reaching 6 px round it and 6 px more down-right). A 9-slice picture of your own wins over it. */
+   reaching 6 px round it and 6 px more down-right). A 9-slice picture of your own wins over it.
+   «Пиксельные» (pixel2) and «Рамка» (outline2) are cut the same way: see their own rules after these. */
 :where(
-    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+    .pf-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .pf-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .lt-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]).lt-panel
   )[data-sk='panel'] {
   position: relative;
 }
 :is(
-    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+    .pf-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .pf-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .lt-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]).lt-panel
   )[data-sk='panel'] {
   --sk-panel-line: var(--pf-border-c, color-mix(in srgb, var(--pf-text) 55%, transparent));
   isolation: isolate;
@@ -1591,9 +1631,9 @@ html.touch .pf-font-chip {
   -webkit-backdrop-filter: none;
 }
 :is(
-    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+    .pf-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .pf-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .lt-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]).lt-panel
   )[data-sk='panel']::before {
   content: '';
   position: absolute;
@@ -1612,9 +1652,9 @@ html.touch .pf-font-chip {
   mask-repeat: no-repeat;
 }
 :is(
-    .pf-theme[data-panel-style='sketch']:not([data-panel-image]) .pf-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]) .lt-panel,
-    .look-theme[data-panel-style='sketch']:not([data-panel-image]).lt-panel
+    .pf-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .pf-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]) .lt-panel,
+    .look-theme:is([data-panel-style='sketch'], [data-panel-style='pixel2'], [data-panel-style='outline2']):not([data-panel-image]).lt-panel
   )[data-sk='panel']:not([data-drop])::after {
   content: '';
   position: absolute;
@@ -1628,6 +1668,30 @@ html.touch .pf-font-chip {
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+}
+:is(
+    .pf-theme[data-panel-style='pixel2']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='pixel2']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='pixel2']:not([data-panel-image]).lt-panel
+  )[data-sk='panel'] {
+  /* «Пиксельные»: cells on a pixel grid (surfaces.ts pixelMasks), the border in the text's colour. */
+  --sk-panel-line: var(--pf-border-c, var(--pf-text));
+  border-radius: 0;
+}
+:is(
+    .pf-theme[data-panel-style='outline2']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='outline2']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='outline2']:not([data-panel-image]).lt-panel
+  )[data-sk='panel'] {
+  /* «Рамка»: only a thick pen line, the background right under the text. */
+  --sk-panel-line: var(--pf-border-c, var(--pf-text));
+}
+:is(
+    .pf-theme[data-panel-style='outline2']:not([data-panel-image]) .pf-panel,
+    .look-theme[data-panel-style='outline2']:not([data-panel-image]) .lt-panel,
+    .look-theme[data-panel-style='outline2']:not([data-panel-image]).lt-panel
+  )[data-sk='panel']::before {
+  display: none;
 }
 /* Until its shape is cut (the first frame) no paper rather than a plain box. */
 :is(.pf-panel, .lt-panel)[data-sk='panel']:not([style*='--sk-fill-mask'])::before,

@@ -3,7 +3,7 @@
  * plate of each panel style with two lines of "text" on it, and a palette as a blot of its paper
  * with a dot of its accent. Every shape has a fixed seed, so a tile looks the same on every render.
  */
-import { outlinePath, penStroke } from '../sketch/handDrawn';
+import { outlinePath, penStroke, stairPath } from '../sketch/handDrawn';
 import type { PanelStyle } from '../../model/profile';
 
 const W = 64;
@@ -30,7 +30,7 @@ const stepped = (x0: number, y0: number, x1: number, y1: number, s: number): Pt[
 export function PanelStyleSample(props: { style: PanelStyle }) {
   const s = props.style;
   const seed = `pf-sample-${s}`;
-  const box = outlinePath({ w: W - 6, h: H - 6, radius: s === 'notebook' ? 4 : s === 'retro' ? 2 : s === 'sketch' ? 12 : 9, seed });
+  const box = outlinePath({ w: W - 6, h: H - 6, radius: s === 'notebook' ? 4 : s === 'retro' ? 2 : s === 'sketch' || s === 'outline2' ? 12 : 9, seed });
   const plate = (
     <g transform="translate(3 3)">
       <path d={box} fill="var(--surface-solid)" stroke="var(--ink)" strokeWidth={1.3} />
@@ -84,6 +84,42 @@ export function PanelStyleSample(props: { style: PanelStyle }) {
         <>
           <g transform="translate(3 3)">
             <path d={box} fill="none" stroke="var(--ink)" strokeWidth={2.2} />
+          </g>
+          <Words x={12} y={15} w={36} seed={seed} />
+        </>
+      )}
+      {s === 'pixel2' && (
+        <g shapeRendering="crispEdges">
+          {/* Crisp cells, corners two steps in, a pixel shadow. */}
+          <path d={stairPath(6, 6, W - 4, H - 4, 3)} fill="var(--line-strong)" />
+          <path d={stairPath(3, 3, W - 7, H - 7, 3)} fill="var(--surface-solid)" />
+          <path d={stairPath(3, 3, W - 7, H - 7, 3) + stairPath(6, 6, W - 10, H - 10, 3)} fill="var(--ink)" fillRule="evenodd" />
+          <Words x={12} y={15} w={34} seed={seed} />
+        </g>
+      )}
+      {s === 'retro2' && (
+        <g shapeRendering="crispEdges">
+          {/* A little window of old Windows: grey, bevelled, a navy title bar with a close box. */}
+          <rect x={3} y={3} width={W - 6} height={H - 6} fill="#0a0a0a" />
+          <rect x={3} y={3} width={W - 7} height={H - 7} fill="#fff" />
+          <rect x={4} y={4} width={W - 8} height={H - 8} fill="#808080" />
+          <rect x={4} y={4} width={W - 9} height={H - 9} fill="#c0c0c0" />
+          <rect x={6} y={6} width={W - 12} height={8} fill="url(#pf-retro2-bar)" />
+          <rect x={W - 13} y={7} width={6} height={6} fill="#c0c0c0" />
+          <path d={`M${W - 12} 8l4 4m0 -4l-4 4`} stroke="#000" strokeWidth={1} shapeRendering="auto" />
+          <defs>
+            <linearGradient id="pf-retro2-bar">
+              <stop offset="0" stopColor="#000080" />
+              <stop offset="1" stopColor="#1084d0" />
+            </linearGradient>
+          </defs>
+          <Words x={11} y={21} w={38} seed={seed} ink="#000" />
+        </g>
+      )}
+      {s === 'outline2' && (
+        <>
+          <g transform="translate(3 3)">
+            <path d={box} fill="none" stroke="var(--ink)" strokeWidth={2.4} />
           </g>
           <Words x={12} y={15} w={36} seed={seed} />
         </>
