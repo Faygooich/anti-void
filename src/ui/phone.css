@@ -759,6 +759,27 @@
   html.touch .object-panel .grid-2:has(> .field:only-child) {
     grid-template-columns: 1fr;
   }
+  /* three in a row (X, Y, Z): the caption takes only its own width; a long one puts the field under it */
+  html.touch .object-panel .grid-3 {
+    gap: 6px;
+  }
+  html.touch .object-panel .grid-3 .field {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  html.touch .object-panel .grid-3 .field > .field-label,
+  html.touch .object-panel .grid-3 .field > span:first-child {
+    flex: 0 0 auto;
+  }
+  html.touch .object-panel .grid-3 .field > .input {
+    flex: 1 1 40px;
+    width: 40px;
+    padding-inline: 4px;
+  }
+  /* the first of the three carries the «i»: its cell is wider, so the three fields come out alike */
+  html.touch .object-panel .grid-3:has(> .field:first-child .info-tip) {
+    grid-template-columns: 1.3fr 1fr 1fr;
+  }
   html.touch .object-panel .toggle {
     min-height: var(--ph-btn-sm);
   }
