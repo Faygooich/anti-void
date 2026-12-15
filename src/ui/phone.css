@@ -759,6 +759,18 @@
   html.touch .object-panel .grid-2:has(> .field:only-child) {
     grid-template-columns: 1fr;
   }
+  /* «Тип»: the two long words need the line, so the caption takes only its own width */
+  html.touch .object-panel .field.editor-type > .field-label {
+    flex: 0 0 auto;
+  }
+  html.touch .object-panel .editor-type > .segmented {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  html.touch .object-panel .editor-type > .segmented button {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+  }
   /* three in a row (X, Y, Z): the caption takes only its own width; a long one puts the field under it */
   html.touch .object-panel .grid-3 {
     gap: 6px;

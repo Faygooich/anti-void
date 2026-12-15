@@ -528,7 +528,7 @@ export function ObjectTabs(props: {
             <InfoTip id="placeByClick" />
           </div>
           {full && obj.kind !== 'npc' && (
-            <div className="field">
+            <div className="field editor-type">
               <span className="field-label">
                 {t('objectType')}
                 <InfoTip id="objectType" title={t('objectType')} />
