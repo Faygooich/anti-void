@@ -116,8 +116,9 @@ async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<v
     rel = 'index.html';
   }
   // anti-void.ru/support: «Поддержать игру», the game opens it (also for ЮKassa's moderator and on the way back from paying);
-  // /oferta, /refund, /privacy, /rules and /consent open the site's texts in a window over the receipt.
-  const supportPage = /^(support|oferta|refund|privacy|rules|consent)\/?$/.exec(rel);
+  // /oferta, /refund, /privacy, /rules and /consent open the site's texts in a window over the receipt;
+  // /space is «Расширение памяти», a receipt of its own (also given to ЮKassa).
+  const supportPage = /^(support|space|oferta|refund|privacy|rules|consent)\/?$/.exec(rel);
   if (supportPage && rel.endsWith('/')) {
     res.writeHead(301, { Location: `/${supportPage[1]}${new URL(req.url ?? '/', 'http://x').search}` }).end();
     return;

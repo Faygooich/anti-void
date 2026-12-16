@@ -40,9 +40,9 @@ import repairPic from './repair.webp';
 import { inkMask } from './inkMask';
 
 import { SUPPORT_MAX, SUPPORT_MIN, SUPPORT_STEP } from '../../model/support';
-const RECEIPT_WIDTH = 468;
+export const RECEIPT_WIDTH = 468;
 /** The receipt's width here (narrower on a phone), for the lines printed across it. */
-const ReceiptWidth = createContext({ inner: RECEIPT_WIDTH - 64 });
+export const ReceiptWidth = createContext({ inner: RECEIPT_WIDTH - 64 });
 /** DEMO: the wall as this tab knows it, with the stickers «paid» here; gone on a reload. */
 let localWall: WallSticker[] | null = null;
 /** Pictures of stickers stuck on the demo wall, kept while the tab lives. */
@@ -679,7 +679,7 @@ function StickerDoodle(props: { label: string; onClick(): void }) {
  * The rouble sign in Buccaneer: the font has no ₽, so it is its own «Р» with the bar drawn across
  * the stem by the pen.
  */
-function Rub() {
+export function Rub() {
   return (
     <svg className="sup-rub" viewBox="0 -980 541 1330" role="img" aria-label="₽">
       <path transform="scale(1,-1)" d={RUB_PATH} />
@@ -697,7 +697,7 @@ const RUB_PATH =
   'M346 238Q349 206 320 190Q282 176 232 181L104 197L98 186Q82 197 66 196L50 195Q33 195 4 205Q13 216 46 240Q62 249 112 248L300 246Q332 246 346 238Z';
 
 /** The paper itself: the receipt's whole outline, redrawn when it grows. */
-function ReceiptPaper(props: { w: number; h: number }) {
+export function ReceiptPaper(props: { w: number; h: number }) {
   const d = useMemo(() => receiptPath(props.w, props.h, 'support-receipt'), [props.w, props.h]);
   return (
     <svg className="sup-paper" width={props.w} height={props.h} viewBox={`0 0 ${props.w} ${props.h}`} aria-hidden style={{ ['--teeth' as string]: `${RECEIPT_TEETH}px` }}>
@@ -707,7 +707,7 @@ function ReceiptPaper(props: { w: number; h: number }) {
 }
 
 /** One printed line of the receipt: it comes out of the printer after the ones above it. */
-function Line(props: { i: number; className?: string; children: ReactNode }) {
+export function Line(props: { i: number; className?: string; children: ReactNode }) {
   return (
     <div className={`sup-line ${props.className ?? ''}`} style={{ ['--i' as string]: props.i }}>
       {props.children}
@@ -715,7 +715,7 @@ function Line(props: { i: number; className?: string; children: ReactNode }) {
   );
 }
 
-function Row(props: { left: ReactNode; right: ReactNode; strong?: boolean; seed: string }) {
+export function Row(props: { left: ReactNode; right: ReactNode; strong?: boolean; seed: string }) {
   return (
     <div className="sup-row" data-strong={props.strong || undefined}>
       <span>{props.left}</span>
@@ -748,7 +748,7 @@ function Leader(props: { seed: string }) {
   );
 }
 
-function Rule(props: { i: number; seed: string }) {
+export function Rule(props: { i: number; seed: string }) {
   const w = useContext(ReceiptWidth).inner;
   return (
     <svg className="sup-line sup-rule" style={{ ['--i' as string]: props.i }} width={w} height={5} viewBox={`0 0 ${w} 5`} aria-hidden>
