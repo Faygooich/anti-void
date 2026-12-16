@@ -491,6 +491,31 @@ export class AppController {
     } else history.replaceState({ support: true }, '', `/support${location.search}`);
   }
 
+  /** «Расширение памяти»: anti-void.ru/space, a receipt like /support's, over whatever screen (the Pages edition: ?space). */
+  readonly spaceOpen = new Store<boolean>(location.pathname === '/space' || new URLSearchParams(location.search).has('space'));
+  /** Back from ЮKassa (/space?order=…): the order to look up, taken once by the receipt. */
+  readonly spaceReturn = new Store<string | null>(location.pathname === '/space' ? new URLSearchParams(location.search).get('order') : null);
+  /** The receipt was opened by a press here (its /space pushed onto the history), not by the address. */
+  private spacePushed = false;
+
+  openSpace(): void {
+    this.spaceOpen.set(true);
+    if (!IS_PAGES && location.pathname !== '/space') {
+      history.pushState({ space: true }, '', `/space${location.search}`);
+      this.spacePushed = true;
+    }
+  }
+
+  closeSpace(): void {
+    this.spaceOpen.set(false);
+    this.spaceReturn.set(null);
+    if (IS_PAGES || location.pathname !== '/space') return;
+    if (this.spacePushed) {
+      this.spacePushed = false;
+      history.back();
+    } else history.replaceState(null, '', addressFor(this.roomHandle()));
+  }
+
   openSupport(): void {
     this.supportOpen.set(true);
     if (!IS_PAGES && location.pathname !== '/support') {
@@ -1247,6 +1272,13 @@ export class AppController {
     if (this.supportOpen.get() !== atSupport && !IS_PAGES) {
       this.supportOpen.set(atSupport);
       if (!atSupport) this.supportPushed = false;
+      return;
+    }
+    // The same for /space.
+    const atSpace = location.pathname === '/space';
+    if (!IS_PAGES && this.spaceOpen.get() !== atSpace) {
+      this.spaceOpen.set(atSpace);
+      if (!atSpace) this.spacePushed = false;
       return;
     }
     if (!this.profile.get()) return;

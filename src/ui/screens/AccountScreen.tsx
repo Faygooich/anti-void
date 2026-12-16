@@ -21,6 +21,8 @@ const TABS = ['main', 'password', 'name', 'delete'] as const;
 type Tab = (typeof TABS)[number];
 
 const MB = 1024 * 1024;
+/** «Расширить» under «Память»: off while /space is reachable only by its direct link (ЮKassa is looking at it). */
+const SPACE_LINK = false;
 
 /** Megabytes for the memory meter: one decimal under 10 (in the reader's language), whole above. */
 function mb(bytes: number, lang: string): string {
@@ -51,11 +53,19 @@ function StorageMeter() {
   if (usage.limit === null) return <span className="muted">{t('storageNoLimit', { used: mb(usage.used, lang) })}</span>;
   const share = usage.used / usage.limit;
   return (
-    <InkMeter
-      fill={usage.used > 0 ? Math.max(0.03, share) : 0}
-      tone={share < 0.7 ? 'strong' : share < 0.9 ? 'medium' : 'weak'}
-      label={t('storageUsage', { used: mb(usage.used, lang), limit: String(Math.round(usage.limit / MB)) })}
-    />
+    <>
+      <InkMeter
+        fill={usage.used > 0 ? Math.max(0.03, share) : 0}
+        tone={share < 0.7 ? 'strong' : share < 0.9 ? 'medium' : 'weak'}
+        label={t('storageUsage', { used: mb(usage.used, lang), limit: String(Math.round(usage.limit / MB)) })}
+      />
+      {/* «Расширение памяти» at /space: hidden (only by the direct link) until its payments go live. */}
+      {SPACE_LINK && (
+        <button type="button" className="link-btn small acct-space-link" onClick={() => app.openSpace()}>
+          {t('spaceOpen')}
+        </button>
+      )}
+    </>
   );
 }
 

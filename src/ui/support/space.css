@@ -1,0 +1,146 @@
+/* «Расширение памяти» (/space): /support's receipt on bare paper, with the memory meter in it. */
+
+.spc .sup-price {
+  white-space: nowrap;
+}
+/* «МБ» after the big number: the same pen, smaller, so the number leads. */
+.spc-unit {
+  font-size: 0.5em;
+  white-space: pre;
+}
+.spc-now,
+.spc-last {
+  align-self: center;
+  margin-top: -4px;
+}
+.spc-last {
+  margin-top: 6px;
+}
+/* The staff: no limit, only a word. */
+.spc-note {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+/* ---- The meter ---- */
+
+.spc-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.spc-meter-bar {
+  position: relative;
+}
+.spc-meter-paper,
+.spc-meter-line {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.spc-meter-paper path {
+  fill: #fff;
+}
+.spc-meter-line path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.2;
+}
+.spc-meter-clip {
+  position: absolute;
+  inset: 0;
+}
+.spc-meter-clip > div {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+}
+/* Taken: ink, pouring in when the receipt prints. */
+.spc-meter-used {
+  left: 0;
+  background: var(--ink);
+  opacity: 0.82;
+  transition: width 420ms var(--ease-soft);
+  animation: spc-pour 900ms var(--ease-soft) 520ms both;
+}
+@keyframes spc-pour {
+  from {
+    width: 0;
+  }
+}
+/* What the order adds: hatching by pen, growing and shrinking with the slider. */
+.spc-meter-add {
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 1.4px, transparent 1.4px 6px);
+  opacity: 0.55;
+  transition:
+    left 320ms var(--ease-soft),
+    width 320ms var(--ease-soft),
+    opacity 600ms var(--ease-soft);
+}
+/* Where the limit stands today: a short pen stroke across the pill. */
+.spc-meter-tick {
+  width: 1.5px;
+  background: var(--ink);
+  transition: left 320ms var(--ease-soft);
+}
+/* Paid: the hatching is wiped off, that room is plain free paper now. */
+.spc-meter[data-paid] .spc-meter-add {
+  opacity: 0;
+}
+.spc-meter[data-paid] .spc-meter-tick {
+  opacity: 0;
+  transition: opacity 600ms var(--ease-soft);
+}
+.spc-meter-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Paid: a stamp put on the receipt, across the lines it paid for ---- */
+
+.spc-rows {
+  position: relative;
+}
+
+.spc-stamp {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: 4%;
+  translate: 0 -50%;
+  padding: 4px 12px 2px;
+  border: 2.5px solid var(--ink);
+  border-radius: 8px;
+  color: var(--ink);
+  font-family: var(--font-heading);
+  font-size: 30px;
+  line-height: 1.1;
+  rotate: -10deg;
+  opacity: 0.7;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  animation: spc-stamp 380ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes spc-stamp {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+}
+
+.spc-link {
+  display: inline-flex;
+  gap: 7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spc-meter-used,
+  .spc-stamp {
+    animation: none;
+  }
+}
