@@ -185,6 +185,40 @@ export interface AnimationProfile {
   /** Small idle gestures played at random while standing; absent = pick from `emotes`. */
   idleGags?: EmoteId[];
   style?: MotionStyleId;
+  /**
+   * A home-made temperament put together from parts of the built-in ones: how it stands, walks,
+   * runs and jumps, what it does when busy and how it behaves on the home screen, each from any
+   * built-in, with its numbers tuned. A missing part is this profile itself. See model/profileParts.ts.
+   */
+  parts?: ProfileParts;
+  /** «Левша»: gestures, busy loops and the held thing use the other hand (the pose is mirrored for them). */
+  leftHanded?: boolean;
+}
+
+/** The numbers of a temperament a part can tune. */
+export const PART_NUMBERS = ['idleSpeed', 'amplitude', 'walkSpeed', 'stepRate', 'armSwing', 'armSpread', 'headMotion', 'bodySway', 'bounce', 'lean', 'jitter', 'inertia'] as const;
+export type PartNumber = (typeof PART_NUMBERS)[number];
+
+/** One part of a home-made temperament: the built-in it comes from, and its numbers changed. */
+export interface ProfilePart {
+  /** Id of a built-in AnimationProfile. */
+  from: string;
+  tune?: Partial<Record<PartNumber, number>>;
+}
+
+/** Parts whose motion is mixed by how the Матия moves (standing, walking, running, in the air). */
+export const MOTION_PARTS = ['idle', 'walk', 'run', 'jump'] as const;
+export type MotionPart = (typeof MOTION_PARTS)[number];
+
+export interface ProfileParts {
+  idle?: ProfilePart;
+  walk?: ProfilePart;
+  run?: ProfilePart;
+  jump?: ProfilePart;
+  /** The busy loops (typing, writing, building, reading) and the way it holds a thing. */
+  activity?: { from: string };
+  /** How it behaves on the home screen. */
+  home?: { from: string };
 }
 
 /** The owner's look for the pen that draws the Матия in; missing fields take the defaults. */

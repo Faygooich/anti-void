@@ -9,6 +9,8 @@ import { mix, smooth, TAU } from './animMath';
 import { GAME_EMOTES, type EmoteTable } from './emoteTable';
 import { GAME_STYLES, type StyleTable } from './styleTable';
 import { DEFAULT_RIG, type Rig } from './rig';
+import { mirrorPose, mirrorRig } from './mirror';
+import { activitySource, builtinProfile, hasParts, motionParts } from '../../model/profileParts';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
 export interface Pose {
@@ -195,6 +197,8 @@ const ACTIVITY_EXIT = 0.45;
 const ACTIVITY_AWAY = 0.25;
 /** …and it starts again from its beginning once `settle` is past this, a moment after stopping. */
 const ACTIVITY_BACK = 0.25;
+/** Fade-in of a busy loop carried over from another temperament's stance, s: its own way in starts from that stance. */
+const CARRY_EASE = 0.55;
 
 /** One activity loop being played: the current one, or one fading out behind it. */
 interface ActivityRun {
@@ -217,6 +221,93 @@ const SETTLE_IN = 1.1;
 const SETTLE_OUT = 0.3;
 /** Base step frequency (steps/s) for a walk at profile.stepRate = 1. */
 const BASE_STEP_HZ = 1.7;
+
+/** What every part's gait shares in one frame (see CharacterAnimator.gaitPose). */
+interface GaitFrame {
+  s: number;
+  c: number;
+  wb: number;
+  run: number;
+  air: number;
+  lean: number;
+  squash: number;
+  moving: boolean;
+  F: number;
+  frameState: FrameState;
+}
+
+/** Pose channels that step rather than blend: the heaviest pose decides them. */
+const STEPPED = new Set<keyof Pose>(['armLLayer', 'armRLayer', 'legLLayer', 'legRLayer', 'hatLayer', 'frameState']);
+
+/** Where an arm goes round the body between parts drawn in different layers: out to its side, radians. */
+const ARM_ROUTE = 0.8;
+/** How far out the arm must be before its layer flips (of the way to ARM_ROUTE). */
+const ROUTE_FLIP = 0.9;
+
+/** An arm going round the body while what it does changes layer (see CharacterAnimator.routeArm). */
+interface ArmRoute {
+  /** How far out each arm is, 0..1. */
+  spring: { L: Spring; R: Spring };
+  /** The layer each arm is drawn in meanwhile: it flips only once the arm is out. */
+  layer: { L: number | null; R: number | null };
+}
+const newRoute = (): ArmRoute => ({ spring: { L: new Spring(0, softSpring), R: new Spring(0, softSpring) }, layer: { L: null, R: null } });
+
+/** The layer most of the mixed parts keep an arm in, and how far the change toward it has got (0..1). */
+function armLayerVote(poses: Pose[], weights: number[], layer: 'armLLayer' | 'armRLayer'): { top: number; k: number; split: boolean } {
+  const byLayer = new Map<number, number>();
+  for (let i = 0; i < poses.length; i++) byLayer.set(poses[i]![layer], (byLayer.get(poses[i]![layer]) ?? 0) + weights[i]!);
+  const [top, w] = [...byLayer].sort((a, b) => b[1] - a[1])[0]!;
+  return { top, k: smooth(Math.min(1, 2 * (1 - w))), split: byLayer.size > 1 };
+}
+
+/** Arm channels a busy loop carried over from another stance sets outright; the rest it adds to. */
+const ARM_CHANNELS = new Set<keyof Pose>(['armL', 'armR', 'armLBend', 'armRBend', 'armLScale', 'armRScale']);
+
+/**
+ * Puts a busy loop played on another temperament's stance (`busy`, over `stance`) onto `pose` at
+ * weight `k`: the arms go where the loop has them, everything else (a bow over the book, a tapping
+ * foot) is added as the loop moved it from that stance.
+ */
+function carryOver(pose: Pose, stance: Pose, busy: Pose, k: number): void {
+  for (const key of Object.keys(pose) as (keyof Pose)[]) {
+    if (key === 'armLLayer' || key === 'armRLayer') {
+      if (k > 0.5) (pose[key] as number) = busy[key];
+      continue;
+    }
+    if (STEPPED.has(key)) continue;
+    if (ARM_CHANNELS.has(key)) (pose[key] as number) = mix(pose[key] as number, busy[key] as number, k);
+    else (pose[key] as number) += ((busy[key] as number) - (stance[key] as number)) * k;
+  }
+}
+
+/** Adds to `pose` what `up` (in the air) does past `down` (the same part on the floor). */
+function addJump(pose: Pose, up: Pose, down: Pose, air: number): void {
+  for (const key of Object.keys(pose) as (keyof Pose)[]) {
+    if (STEPPED.has(key)) {
+      if (air > 0.5 && key !== 'frameState' && up[key] !== down[key]) (pose[key] as unknown) = up[key];
+      continue;
+    }
+    (pose[key] as number) += (up[key] as number) - (down[key] as number);
+  }
+}
+
+/** A weighted mix of poses (weights add up to 1); the first is reused for the result. */
+function blendPoses(poses: Pose[], weights: number[]): Pose {
+  let top = 0;
+  for (let i = 1; i < weights.length; i++) if (weights[i]! > weights[top]!) top = i;
+  const out = { ...poses[0]! };
+  for (const key of Object.keys(out) as (keyof Pose)[]) {
+    if (STEPPED.has(key)) {
+      (out[key] as unknown) = poses[top]![key];
+      continue;
+    }
+    let v = 0;
+    for (let i = 0; i < poses.length; i++) v += (poses[i]![key] as number) * weights[i]!;
+    (out[key] as number) = v;
+  }
+  return out;
+}
 
 /**
  * Procedural animation driven by an AnimationProfile: idle breathing, walk/run gait, jump, soft
@@ -256,6 +347,15 @@ export class CharacterAnimator {
   emoteK = 0;
   /** The rule's seat under her this frame (MotionInput.seat). */
   private seat: number | undefined;
+  /** Facing and rig the hands work with: mirrored for a left-handed temperament (see mirror.ts). */
+  private handF = 1;
+  private handRig: Rig = DEFAULT_RIG;
+  /** How far each arm is going round the body between parts in different layers (see routeArms), 0..1. */
+  private partsRoute = newRoute();
+  /** This frame's shared gait clocks (see gaitPose). */
+  private gaitFrame: GaitFrame | null = null;
+  /** The same for what goes over the gait of a temperament put together from parts (emotes, busy loops, a held thing). */
+  private overRoute = newRoute();
   /** Effects spawned this frame; the renderer drains them. */
   readonly fx: CharacterFxEvent[] = [];
 
@@ -283,7 +383,13 @@ export class CharacterAnimator {
 
   /** Higher inertia = softer damping = the body keeps swaying a little after a stop. */
   private leanToken() {
-    return { stiffness: softSpring.stiffness, damping: softSpring.damping - 8 * this.profile.inertia };
+    // Swaying on after a stop is the walk's: a temperament put together from parts takes it from that one.
+    const inertia = hasParts(this.profile) ? motionParts(this.profile).walk.inertia : this.profile.inertia;
+    return { stiffness: softSpring.stiffness, damping: softSpring.damping - 8 * inertia };
+  }
+
+  private styleOf(p: AnimationProfile): MotionStyle | null {
+    return p.style ? (this.styles[p.style] ?? null) : null;
   }
 
   /** Plays emotes from another table (the animation studio previews unsaved tweaks this way). */
@@ -309,6 +415,11 @@ export class CharacterAnimator {
   /** See PoseOverlay; null removes it. */
   setOverlay(overlay: PoseOverlay | null): void {
     this.overlay = overlay;
+  }
+
+  /** «Левша»: gestures and the held thing are on the left hand. */
+  get leftHanded(): boolean {
+    return !!this.profile.leftHanded;
   }
 
   /** The pose of the last step. */
@@ -375,9 +486,13 @@ export class CharacterAnimator {
 
   step(dt: number, input: MotionInput): Pose {
     const p = this.profile;
-    const A = p.amplitude;
     const F = this.forward;
-    const style = p.style ? (this.styles[p.style] ?? null) : null;
+    // A temperament put together from parts: each part moves in its own manner, mixed by how she moves.
+    const parts = hasParts(p) ? motionParts(p) : null;
+    const W = parts?.walk ?? p;
+    const R = parts?.run ?? p;
+    const J = parts?.jump ?? p;
+    const style = this.styleOf(p);
     this.seat = input.seat;
     this.frameClock += dt;
     this.idleT += dt * p.idleSpeed;
@@ -391,16 +506,18 @@ export class CharacterAnimator {
     this.runBlend.target = moving && input.motion === 'run' ? 1 : 0;
     const run = clamp(this.runBlend.update(dt), 0, 1);
     this.runLinger = Math.max(run, this.runLinger - dt / RUN_LINGER);
-    const styleStep = style ? mix(style.walkStep ?? 1, style.runStep ?? 1, run) : 1;
-    this.phase += dt * TAU * BASE_STEP_HZ * p.stepRate * styleStep * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
+    let stepHz: number;
+    if (parts) stepHz = mix(W.stepRate * (this.styleOf(W)?.walkStep ?? 1), R.stepRate * (this.styleOf(R)?.runStep ?? 1), run);
+    else stepHz = p.stepRate * (style ? mix(style.walkStep ?? 1, style.runStep ?? 1, run) : 1);
+    this.phase += dt * TAU * BASE_STEP_HZ * stepHz * Math.max(0.35, gait) * (moving ? 1 : 0.5 * wb);
     if (this.pin?.phase !== undefined) this.phase = this.pin.phase;
 
     // Forward lean: the top of the torso tilts toward where the artwork looks.
-    this.lean.target = moving ? -F * p.lean * Math.min(1, gait) : 0;
+    this.lean.target = moving ? -F * mix(W.lean, R.lean, run) * Math.min(1, gait) : 0;
     const lean = this.lean.update(dt);
 
     // Landing squash: a nudge on the squash spring, which then settles softly.
-    if (input.grounded && !this.wasGrounded) this.squash.impulse(-1.6 * A);
+    if (input.grounded && !this.wasGrounded) this.squash.impulse(-1.6 * J.amplitude);
     if (input.grounded) {
       this.landT = this.wasGrounded ? this.landT + dt : 0;
     } else {
@@ -412,10 +529,115 @@ export class CharacterAnimator {
     const air = this.air.update(dt);
 
     const breathe = Math.sin(this.idleT * 2.2);
-    this.squash.target = 1 + 0.012 * A * breathe * (1 - wb);
+    this.squash.target = 1 + 0.012 * p.amplitude * breathe * (1 - wb);
     const squash = this.squash.update(dt);
 
-    const s = Math.sin(this.phase);
+    const g: GaitFrame = (this.gaitFrame = { s: Math.sin(this.phase), c: Math.cos(this.phase), wb, run, air, lean, squash, moving, F, frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle' });
+    let pose: Pose;
+    const one = parts && parts.idle === W && W === R && R === J ? parts.idle : null;
+    if (!parts || one) pose = this.gaitPose(one ?? p, one ? this.styleOf(one) : style, g);
+    else {
+      // Each part plays in its own pure state (standing, walking, running) and the three are mixed
+      // once, by how she moves: weighting a part already eased by its own style again would square
+      // the blend and hurry it.
+      // Eased once more: the springs start moving at full pace, and two parts far apart (a limp
+      // walk, a butterfly-chasing run) would jerk a hand off at the first frame of the change.
+      const w = smooth(clamp(wb, 0, 1));
+      const r = smooth(run);
+      const g0 = air > 1e-4 ? { ...g, air: 0 } : g;
+      const walking = Math.max(1, wb);
+      const ways: [AnimationProfile, GaitFrame, number][] = [
+        [parts.idle, { ...g0, wb: 0, run: 0 }, 1 - w],
+        [W, { ...g0, wb: walking, run: 0 }, w * (1 - r)],
+        [R, { ...g0, wb: walking, run: 1 }, w * r],
+      ];
+      const used = ways.filter((x) => x[2] > 1e-6);
+      const poses = used.map(([q, f]) => this.gaitPose(q, this.styleOf(q), f));
+      const weights = used.map((x) => x[2]);
+      pose = blendPoses(poses, weights);
+      this.routeArm(this.partsRoute, pose, poses, weights, 'L', dt);
+      this.routeArm(this.partsRoute, pose, poses, weights, 'R', dt);
+      // In the air the jumping part adds what its jump does (arms flung, legs tucked); the way she
+      // holds herself stays the walk's or the run's, so taking off doesn't snap the body upright.
+      if (air > 1e-4) addJump(pose, this.gaitPose(J, this.styleOf(J), g), this.gaitPose(J, this.styleOf(J), g0), air);
+    }
+    // What the hands do next was made for each temperament's own stance: on another part's stance
+    // (hands behind the back under a loop that types in front) the arms go round as they come and go.
+    const bare = parts && !one ? { ...pose } : null;
+    // A left-handed one: what the hands do is played on the mirror image (see mirror.ts).
+    const lefty = !!p.leftHanded;
+    this.handF = lefty ? -F : F;
+    this.handRig = lefty ? mirrorRig(this.rig) : this.rig;
+    if (lefty) mirrorPose(pose);
+    const under = this.advanceUnder(dt, moving);
+    if (under) under.def.apply(pose, under.ctx);
+    const emote = this.advanceEmote(dt, moving || !input.grounded);
+    // The short one is over: the loop under it is the emote again, where it got to.
+    if (!this.emote && this.under) {
+      this.emote = { ...this.under, fade: null };
+      this.under = null;
+    }
+    // The activity goes under the emote, and steps aside while one plays over it.
+    const busyK = this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
+    if (emote) emote.def.apply(pose, emote.ctx);
+    this.emoteK = emote?.k ?? 0;
+    // A thing in the hand: the right arm (the left of a left-handed one) holds it in the temperament's manner, and lends it to an emote for a moment.
+    this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
+    this.holdK = Math.min(1, Math.max(0, this.holdK));
+    const holdK = smooth(this.holdK) * (1 - (emote?.k ?? 0));
+    if (this.holdK > 0) applyCarry(pose, activitySource(this.profile), this.frameClock, this.handF, this.handRig, holdK);
+    if (lefty) mirrorPose(pose);
+    if (bare) {
+      const k = Math.max(emote?.k ?? 0, busyK, this.holdK > 0 ? holdK : 0, under ? 1 - (emote?.k ?? 0) : 0);
+      this.routeArm(this.overRoute, pose, [bare, pose], [1 - k, k], 'L', dt, false);
+      this.routeArm(this.overRoute, pose, [bare, pose], [1 - k, k], 'R', dt, false);
+    }
+    this.overlay?.(pose, dt, { F, rig: this.rig });
+    // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
+    pose.legL -= pose.bodyRot * pose.plantLegs;
+    pose.legR -= pose.bodyRot * pose.plantLegs;
+    this.maybeIdleEmote(dt, moving);
+    this.lastPose = pose;
+    return pose;
+  }
+
+  /**
+   * Two parts that keep an arm in different layers (hands behind the back, hands in front) would
+   * flip it through the torso halfway between them. Like the emotes that put a hand behind the
+   * back, the arm goes round instead: it swings out to its side (most at the middle of the change),
+   * its layer flips only once it is out there, clear of the body, and then it comes back in.
+   */
+  private routeArm(route: ArmRoute, pose: Pose, poses: Pose[], weights: number[], side: 'L' | 'R', dt: number, follow = true): void {
+    const layer = side === 'L' ? 'armLLayer' : 'armRLayer';
+    const vote = armLayerVote(poses, weights, layer);
+    const spring = route.spring[side];
+    let cur = route.layer[side];
+    // All agree: the layer is theirs (a part flips its own as it likes) - unless `follow` is off,
+    // when a change that ended before the arm got out (a loop let go quickly) still waits for it.
+    if (!vote.split && follow) cur = vote.top;
+    cur ??= vote.top;
+    spring.target = cur !== vote.top ? 1 : vote.split ? vote.k : 0;
+    const out = spring.update(dt);
+    if (cur !== vote.top && out > ROUTE_FLIP) cur = vote.top;
+    route.layer[side] = cur;
+    pose[layer] = cur;
+    // Straight out to its own side: clear of the torso whatever the parts were doing with it.
+    const k = smooth(out);
+    if (side === 'L') {
+      pose.armL = mix(pose.armL, -ARM_ROUTE, k);
+      pose.armLBend = mix(pose.armLBend, 0, k);
+      pose.armLScale = mix(pose.armLScale, 1, k);
+    } else {
+      pose.armR = mix(pose.armR, ARM_ROUTE, k);
+      pose.armRBend = mix(pose.armRBend, 0, k);
+      pose.armRScale = mix(pose.armRScale, 1, k);
+    }
+  }
+
+  /** The numeric gait of one temperament (or one part of one), with its motion style over it. */
+  private gaitPose(p: AnimationProfile, style: MotionStyle | null, g: GaitFrame): Pose {
+    const A = p.amplitude;
+    const { s, c, wb, run, air, F } = g;
     const stride = 0.5 * A * wb * (1 + 0.25 * run);
     const swing = p.armSwing * wb * (1 + 0.3 * run);
     const idleSway = Math.sin(this.idleT * 0.9) * p.bodySway * 0.45 * A * (1 - wb);
@@ -426,11 +648,10 @@ export class CharacterAnimator {
     // swinging forward, and a jump tucks the legs.
     const elbow = F * 0.7 * run * wb;
     const knee = 0.45 * run * wb * A;
-    const c = Math.cos(this.phase);
     const pose: Pose = {
       bodyY: Math.abs(s) * p.bounce * wb,
-      bodyRot: lean + s * p.bodySway * 0.5 * wb + idleSway + jitter * 0.5,
-      squash,
+      bodyRot: g.lean + s * p.bodySway * 0.5 * wb + idleSway + jitter * 0.5,
+      squash: g.squash,
       headRot: Math.sin(this.idleT * 1.3) * p.headMotion * 0.6 * A - s * p.headMotion * 0.4 * wb + jitter,
       headY: Math.sin(this.idleT * 2.2 + 0.6) * 0.006 * A,
       armL: -p.armSpread - s * swing + Math.sin(this.idleT * 1.7) * 0.03 * A + jitter - air * 0.55,
@@ -465,32 +686,10 @@ export class CharacterAnimator {
       hatRot: 0,
       hatScale: 1,
       hatLayer: 0,
-      frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle',
+      frameState: g.frameState,
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
-    const under = this.advanceUnder(dt, moving);
-    if (under) under.def.apply(pose, under.ctx);
-    const emote = this.advanceEmote(dt, moving || !input.grounded);
-    // The short one is over: the loop under it is the emote again, where it got to.
-    if (!this.emote && this.under) {
-      this.emote = { ...this.under, fade: null };
-      this.under = null;
-    }
-    // The activity goes under the emote, and steps aside while one plays over it.
-    this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
-    if (emote) emote.def.apply(pose, emote.ctx);
-    this.emoteK = emote?.k ?? 0;
-    // A thing in the hand: the right arm holds it in the temperament's manner, and lends it to an emote for a moment.
-    this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
-    this.holdK = Math.min(1, Math.max(0, this.holdK));
-    if (this.holdK > 0) applyCarry(pose, this.profile.id, this.frameClock, F, this.rig, smooth(this.holdK) * (1 - (emote?.k ?? 0)));
-    this.overlay?.(pose, dt, { F, rig: this.rig });
-    // Legs hang from the hips: a bending or swaying torso must not tilt them along with it.
-    pose.legL -= pose.bodyRot * pose.plantLegs;
-    pose.legR -= pose.bodyRot * pose.plantLegs;
-    this.maybeIdleEmote(dt, moving);
-    this.lastPose = pose;
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving: g.moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
     return pose;
   }
 
@@ -517,7 +716,7 @@ export class CharacterAnimator {
     u.t += dt;
     const k = emoteEnvelope(def, u.t);
     const fx = this.fx;
-    return { def, ctx: { t: u.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, seat: this.seat, at: (time) => u.prevT < time && u.t >= time, fx: (ev) => fx.push(ev) } };
+    return { def, ctx: { t: u.t, k, A: this.profile.amplitude, F: this.handF, rig: this.handRig, seat: this.seat, at: (time) => u.prevT < time && u.t >= time, fx: (ev) => fx.push(ev) } };
   }
 
   /** Moves the emote's clock on; what to apply this frame (its weight is `ctx.k`), or null. */
@@ -529,7 +728,7 @@ export class CharacterAnimator {
       if (!def) return null;
       this.emote.t = this.emote.prevT = pinned.t;
       const k = pinned.full ? 1 : emoteEnvelope(def, pinned.t);
-      return { def, k, ctx: { t: pinned.t, k, A: this.profile.amplitude, F: this.forward, rig: this.rig, at: () => false, fx: () => {} } };
+      return { def, k, ctx: { t: pinned.t, k, A: this.profile.amplitude, F: this.handF, rig: this.handRig, at: () => false, fx: () => {} } };
     }
     const e = this.emote;
     if (!e) return null;
@@ -563,8 +762,8 @@ export class CharacterAnimator {
         t: e.t,
         k,
         A: this.profile.amplitude,
-        F: this.forward,
-        rig: this.rig,
+        F: this.handF,
+        rig: this.handRig,
         seat: this.seat,
         at: (time) => e.fade === null && e.prevT < time && e.t >= time,
         fx: (ev) => fx.push(ev),
@@ -576,26 +775,33 @@ export class CharacterAnimator {
    * The activity's loop, weighted by its own fade and by `1 − emoteK` (an emote over it takes the
    * body for a moment). `away` (walking, in the air) puts it away; standing again it starts over.
    */
-  private applyActivity(dt: number, pose: Pose, away: boolean, emoteK: number): void {
+  /** Returns the largest weight a loop was played with this frame. */
+  private applyActivity(dt: number, pose: Pose, away: boolean, emoteK: number): number {
+    let played = 0;
     const want = this.activityKind;
     const runs = this.activityRuns;
     let cur = runs.find((r) => !r.leaving);
-    if (cur && (cur.kind !== want || cur.profileId !== this.profile.id)) {
+    const source = activitySource(this.profile);
+    if (cur && (cur.kind !== want || cur.profileId !== source)) {
       cur.leaving = true;
       cur = undefined;
     }
     if (!cur && want) {
-      cur = { kind: want, profileId: this.profile.id, def: activityClip(this.profile.id, want), t: 0, prevT: -1, w: 0, leaving: false, outT: null };
+      cur = { kind: want, profileId: source, def: activityClip(source, want), t: 0, prevT: -1, w: 0, leaving: false, outT: null };
       runs.push(cur);
       // Two at a time are enough for a cross-fade; an older one still fading is let go.
       while (runs.length > 2) runs.shift();
     }
+    // Busy loops of another temperament than the stance's were made for that one's stance (hands
+    // behind the back, in the lap): they play on it and only their result is carried over.
+    const native = hasParts(this.profile) && source !== motionParts(this.profile).idle.id ? builtinProfile(source) : undefined;
     // A loop on its own way out has the body until it is done: the next one waits for it.
     const exiting = runs.some((r) => r.outT !== null);
     const fx = this.fx;
     for (const r of [...runs]) {
       const going = r.leaving || away;
-      const outro = r.def.outro ?? 0;
+      // Carried over, a loop's way out would end on the other stance: it fades like any other.
+      const outro = native ? 0 : (r.def.outro ?? 0);
       if (going && outro > 0 && r.outT === null && r.w >= 0.999) r.outT = 0;
       if (r.outT !== null) {
         r.outT += dt;
@@ -616,7 +822,7 @@ export class CharacterAnimator {
           r.t = 0;
           r.prevT = -1;
         }
-      } else if ((r.w > 0 || this.settle > ACTIVITY_BACK) && !(exiting && r.w === 0)) r.w = Math.min(1, r.w + dt / (r.def.ease ?? 0.3));
+      } else if ((r.w > 0 || this.settle > ACTIVITY_BACK) && !(exiting && r.w === 0)) r.w = Math.min(1, r.w + dt / (native ? Math.max(CARRY_EASE, r.def.ease ?? 0.3) : (r.def.ease ?? 0.3)));
       if (r.leaving && r.w === 0) {
         runs.splice(runs.indexOf(r), 1);
         continue;
@@ -628,16 +834,27 @@ export class CharacterAnimator {
       }
       const k = smooth(r.w) * (1 - emoteK);
       if (k <= 0) continue;
-      r.def.apply(pose, {
+      played = Math.max(played, k);
+      const ctx: EmoteCtx = {
         t: r.t,
         k,
         A: this.profile.amplitude,
-        F: this.forward,
-        rig: this.rig,
+        F: this.handF,
+        rig: this.handRig,
         at: (time) => !r.leaving && r.outT === null && r.prevT < time && r.t >= time,
         fx: (ev) => fx.push(ev),
         ...(r.outT !== null ? { out: r.outT } : {}),
-      });
+      };
+      if (!native || !this.gaitFrame) {
+        r.def.apply(pose, ctx);
+        continue;
+      }
+      const stance = this.gaitPose(native, this.styleOf(native), { ...this.gaitFrame, wb: 0, run: 0, air: 0, moving: false });
+      if (this.handF !== this.forward) mirrorPose(stance);
+      const busy = { ...stance };
+      r.def.apply(busy, { ...ctx, k: 1 });
+      carryOver(pose, stance, busy, k);
     }
+    return played;
   }
 }

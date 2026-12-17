@@ -188,6 +188,7 @@ export class SpriteCharacterRenderer {
   private armRig: Rig = DEFAULT_RIG;
   /** Which arm is drawn over the other while they share a layer (see armOnTop). */
   private armTop: 'L' | 'R' = 'R';
+  private armTopLefty = false;
   /** Temperament numbers shown instead of the Матия's own (see setProfileOverride). */
   private profileOverride: AnimationProfile | null = null;
   /** The thing in the right hand: a picture at the hand, drawn just over the arm. */
@@ -798,8 +799,10 @@ export class SpriteCharacterRenderer {
     if (held.onHead) return this.placeWorn(held.parts);
     const { mesh, texture } = held.parts[0]!;
     mesh.rotation.z = 0;
-    const arm = this.nodes.rightArm;
-    const tip = this.lift.worldToLocal(this.handles().handR);
+    // In the right hand, or in the left one of a left-handed temperament (the animator mirrors the arm's pose).
+    const lefty = this.animator.leftHanded;
+    const arm = lefty ? this.nodes.leftArm : this.nodes.rightArm;
+    const tip = this.lift.worldToLocal(this.handles()[lefty ? 'handL' : 'handR']);
     const h = this.rig.head.h * HELD_SIZE;
     mesh.scale.set(h * aspectOf(texture), h, 1);
     mesh.position.set(tip.x, tip.y - h * 0.15, arm.mesh.position.z + TIE_DEPTH * 0.5);
@@ -1008,6 +1011,11 @@ export class SpriteCharacterRenderer {
     const layerL = armLayer('leftArm', pose.armLLayer);
     const layerR = armLayer('rightArm', pose.armRLayer);
     // Sharing a layer, the arm whose hand crosses the other's shoulder goes on top.
+    // Unless a hand crosses, the right arm is on top - the left for a left-handed one, its mirror image.
+    if (this.animator.leftHanded !== this.armTopLefty) {
+      this.armTopLefty = this.animator.leftHanded;
+      this.armTop = this.armTopLefty ? 'L' : 'R';
+    }
     if (layerL === layerR) this.armTop = armOnTop(this.armRig, pose, this.armTop);
     const tie = layerL === layerR ? (this.armTop === 'L' ? ARM_TIE : -ARM_TIE) : 0;
     this.placeLayer('leftArm', layerL + tie);

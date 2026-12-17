@@ -1,5 +1,6 @@
 import type { AnimationProfile, CharacterData } from '../types/character';
 import profilesJson from '../content/anim/profiles.json';
+import { composeProfile, partSources } from './profileParts';
 
 /**
  * Built-in temperaments, kept as data in content/anim/profiles.json (the animation studio,
@@ -12,7 +13,7 @@ export const BUILTIN_PROFILES = profilesJson as readonly AnimationProfile[];
 export const DEFAULT_PROFILE_ID = 'calm';
 
 export function resolveProfile(character: Pick<CharacterData, 'profileId' | 'customProfile'>): AnimationProfile {
-  if (character.customProfile && character.customProfile.id === character.profileId) return character.customProfile;
+  if (character.customProfile && character.customProfile.id === character.profileId) return composeProfile(character.customProfile);
   return BUILTIN_PROFILES.find((p) => p.id === character.profileId) ?? BUILTIN_PROFILES[0]!;
 }
 
@@ -45,7 +46,7 @@ export const pickableProfiles = (admin: boolean): readonly AnimationProfile[] =>
 /** Whether this Матия wears an admin-only temperament, or a custom one built from its parts. */
 export function usesAdminProfile(character: Pick<CharacterData, 'profileId' | 'customProfile'>): boolean {
   const p = resolveProfile(character);
-  if (ADMIN_PROFILE_IDS.includes(p.id)) return true;
+  if (ADMIN_PROFILE_IDS.includes(p.id) || partSources(p).some((id) => ADMIN_PROFILE_IDS.includes(id))) return true;
   return (!!p.style && ADMIN_STYLES.has(p.style)) || [...p.emotes, ...(p.idleGags ?? [])].some((e) => ADMIN_EMOTES.has(e));
 }
 

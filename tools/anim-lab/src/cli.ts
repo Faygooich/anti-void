@@ -22,7 +22,8 @@ const HELP = `anim-lab — play a Матия's animation headless and look at it
 ${GIFT_HELP}
 
 options
-  --profile <id>        temperament (default: the first one that has the emote, else calm)
+  --profile <id>        temperament (default: the first one that has the emote, else calm);
+                        mix:idle=butler,walk=grandpa,run=mime,jump=diva[,activity=..][,home=..][,lefty] puts one together from parts
   --vs <git ref>        also play it on that revision (e.g. HEAD) and compare side by side
   --frames <n>          frames on the sheet (default 20)      --at 0.5,0.8,1.2   exact times instead
   --window a-b          seconds shown on the pictures (default: the emote ±, else everything)
@@ -141,8 +142,35 @@ function character(E: Engine, o: Opts): CharacterData {
   return c;
 }
 
+/**
+ * `mix:idle=butler,walk=grandpa,run=mime,jump=diva,activity=counter,lefty` — a home-made
+ * temperament put together from parts (AnimationProfile.parts); parts left out are the standing one.
+ */
+function mixProfile(all: readonly AnimationProfile[], spec: string): AnimationProfile {
+  const find = (id: string) => {
+    const p = all.find((x) => x.id === id);
+    if (!p) throw new Error(`no temperament "${id}" in ${spec}. Known: ${all.map((x) => x.id).join(' ')}`);
+    return p;
+  };
+  const parts: Record<string, { from: string }> = {};
+  let leftHanded = false;
+  for (const bit of spec.slice(4).split(',').filter(Boolean)) {
+    if (bit === 'lefty') {
+      leftHanded = true;
+      continue;
+    }
+    const [part, from] = bit.split('=');
+    if (!part || !from || !['idle', 'walk', 'run', 'jump', 'activity', 'home'].includes(part)) throw new Error(`mix: "${bit}" - write part=temperament (idle, walk, run, jump, activity, home) or lefty`);
+    parts[part] = { from: find(from).id };
+  }
+  const idle = find(parts.idle?.from ?? 'calm');
+  // As composeProfile has it: the standing part's numbers and style, the walking part's walk speed.
+  return { ...idle, id: 'mix', name: { ru: spec, en: spec }, walkSpeed: find(parts.walk?.from ?? idle.id).walkSpeed, parts, leftHanded };
+}
+
 function pickProfile(E: Engine, o: Opts, emote?: string): AnimationProfile {
   const all = E.BUILTIN_PROFILES;
+  if (o.profile?.startsWith('mix:')) return mixProfile(all, o.profile);
   if (o.profile) {
     const p = all.find((x) => x.id === o.profile);
     if (!p) throw new Error(`no temperament "${o.profile}". Known: ${all.map((x) => x.id).join(' ')}`);
@@ -171,7 +199,7 @@ function play(E: Engine, o: Opts, steps: string, emote?: string): Run {
   const parsed = parseSteps(E.script?.steps ?? steps, ids);
   const simOpts = { fps: o.fps, seed: o.seed, gags: o.gags, script: E.script };
   const sim = simulate(E, kit, profile, parsed, simOpts);
-  const figs = buildFigures(kit, sim.frames);
+  const figs = buildFigures(kit, sim.frames, !!profile.leftHanded);
   const L = lint(sim, figs, kit);
   // The same run with every emote replaced by standing still for as long: what shows up there
   // too comes from the gait or the style, not from the emote.
@@ -182,7 +210,7 @@ function play(E: Engine, o: Opts, steps: string, emote?: string): Run {
       .filter(Boolean)
       .join(', ');
     const bsim = simulate(E, kit, profile, parseSteps(plain, ids), { ...simOpts, script: E.script ? { ...E.script, onFrame: undefined } : null });
-    const bl = lint(bsim, buildFigures(kit, bsim.frames), kit);
+    const bl = lint(bsim, buildFigures(kit, bsim.frames, !!profile.leftHanded), kit);
     const near = 2.5 / o.fps;
     for (const n of L.notes) {
       if (n.level === 'HINT') continue;
