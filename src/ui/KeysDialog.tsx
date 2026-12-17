@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../app/App';
-import { bindsAreDefault, keybinds, keyLabel, resetKeyBinds, setKeyBind, type KeyAction } from '../game/input/keybinds';
+import { bindsAreDefault, EMOTE_KEYS, keybinds, keyLabel, resetKeyBinds, setKeyBind, type KeyAction } from '../game/input/keybinds';
 import { useI18n } from '../i18n';
 import { useStore } from './hooks';
 import { Button } from './primitives/controls';
@@ -11,7 +11,7 @@ type Group = { id: 'move' | 'act' | 'camera' | 'ui' | 'windows' | 'admin'; actio
 
 const GROUPS: Group[] = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'run', 'jump'] },
-  { id: 'act', actions: ['interact', 'dropItem', 'emote1', 'emote2', 'emote3', 'emote4', 'emote5'] },
+  { id: 'act', actions: ['interact', 'dropItem', ...EMOTE_KEYS] },
   { id: 'camera', actions: ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut', 'toMatia'] },
   { id: 'ui', actions: ['chat', 'hideUi', 'switchMatia'] },
   { id: 'windows', actions: ['screenshot', 'music', 'settings', 'graphics', 'editor', 'editorGrid', 'fullscreen'] },

@@ -1,4 +1,4 @@
-import { ownNick, slotFiveEmote } from '../../app/earnedEmotes';
+import { ownNick, slotEmote } from '../../app/earnedEmotes';
 import * as THREE from 'three';
 import { homeMatiaLive } from '../../game/graphics';
 import { MOVEMENT } from '../../config/player';
@@ -396,10 +396,10 @@ export class HomeMatiaController {
     this.setCursor(false, false);
   }
 
-  /** Keys 1–4: the Матия's own emotes, as in the game; key 5 (index 4) the one the player earned. */
+  /** Keys 1..0: the Матия's own emotes, as in the game (key 5 with no fifth: the one the player earned). */
   playOwn(index: number): void {
     this.activity();
-    const id = index === 4 ? slotFiveEmote() : this.base.emotes[index];
+    const id = slotEmote(this.base.emotes, index);
     if (id && this.away === 'no' && !this.sulk && this.mode === 'ground') this.play([id], true);
   }
 

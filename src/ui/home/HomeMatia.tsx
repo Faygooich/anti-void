@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../motion/spring';
 import { createPortal } from 'react-dom';
-import { isActionKey, type KeyAction } from '../../game/input/keybinds';
+import { EMOTE_KEYS, isActionKey } from '../../game/input/keybinds';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { CharacterData } from '../../types/character';
 import { HomeMatiaController } from './HomeMatiaController';
@@ -9,7 +9,6 @@ import './homeMatia.css';
 
 const LAST_VISIT_KEY = 'anti-void.homeLastVisit';
 const GREETED_KEY = 'anti-void.homeGreeted';
-const EMOTE_KEYS: readonly KeyAction[] = ['emote1', 'emote2', 'emote3', 'emote4', 'emote5'];
 
 /**
  * Days since the home screen was last opened on this device (null: never), and whether this is the

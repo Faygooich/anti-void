@@ -1,4 +1,4 @@
-import { addEarnedEmote, slotFiveEmote } from '../app/earnedEmotes';
+import { addEarnedEmote, slotEmote } from '../app/earnedEmotes';
 import { wearKolpakNow } from '../app/kolpak';
 import { liveText } from './liveText';
 import * as THREE from 'three';
@@ -51,7 +51,7 @@ import { BONE_ORDER } from '../model/skeleton';
 import { parseCommand, type AdminMode } from './admin/commands';
 import { GameStores, type AdminNote, type ChatLine, type PickWhat } from './GameStores';
 import { Keyboard } from './input/Keyboard';
-import type { KeyAction } from './input/keybinds';
+import { EMOTE_KEYS } from './input/keybinds';
 import { PointerInput } from './input/PointerInput';
 import { touchControls, touchUI } from './input/touch';
 import { ObjectLayer } from './objects/ObjectLayer';
@@ -112,7 +112,6 @@ const LOOP_EVERY_S = 0.2;
 /** How long the GIF worker may take to finish after the last frame before the recording counts as failed. */
 const GIF_ENCODE_TIMEOUT_MS = 60_000;
 /** Emote keys, in the order of the profile's emotes. */
-const EMOTE_KEYS: KeyAction[] = ['emote1', 'emote2', 'emote3', 'emote4'];
 const LABEL_LIFT = 0.25;
 /** Chat bubbles float this far above the head, clear of the name label. */
 const CHAT_LIFT = 0.65;
@@ -908,13 +907,13 @@ export class GameSession {
       else if (this.keys.matches(code, 'interact')) this.interactNearest();
       else if (this.keys.matches(code, 'dropItem')) this.dropItem();
       else if (EMOTE_KEYS.some((a) => this.keys.matches(code, a))) {
-        const profile = resolveProfile(this.character);
-        const emote = profile.emotes[EMOTE_KEYS.findIndex((a) => this.keys.matches(code, a))];
-        if (emote) this.emote(emote);
-      } else if (this.keys.matches(code, 'emote5')) {
-        // Key 5: the emote the player earned (any temperament); none earned, nothing.
-        const emote = slotFiveEmote();
-        if (emote) this.emote(emote);
+        // Keys 1..0: the character's emotes in order (key 5 with no fifth: the one the player earned).
+        const slot = EMOTE_KEYS.findIndex((a) => this.keys.matches(code, a));
+        const emote = slotEmote(resolveProfile(this.character).emotes, slot);
+        if (emote) {
+          this.emote(emote);
+          this.heldEmote = { slot, id: emote };
+        }
       } else if (this.keys.matches(code, 'rotateLeft')) this.cameraCtl.turnQuarter(1);
       else if (this.keys.matches(code, 'rotateRight')) this.cameraCtl.turnQuarter(-1);
       else if (this.keys.matches(code, 'toMatia')) this.cameraToMatia();
@@ -1083,8 +1082,21 @@ export class GameSession {
   /** A rule's emote waiting for the Матия to get down off a raised seat. */
   private afterFall: EmoteId | null = null;
 
+  /** The emote key held down: its emote plays again as soon as it ends, until the key is let go. */
+  private heldEmote: { slot: number; id: EmoteId } | null = null;
+
+  /** Plays the held key's emote again when it has ended; let go (or something else took over), it stops. */
+  private repeatHeldEmote(): void {
+    const held = this.heldEmote;
+    if (!held) return;
+    const shown = this.avatar.emote;
+    if (this.inputLocked || !this.keys.isDown(EMOTE_KEYS[held.slot]!) || (shown !== null && shown !== held.id)) this.heldEmote = null;
+    else if (shown === null) this.avatar.playEmote(held.id);
+  }
+
   /** A rule's emote ends any loop. Off a raised seat she first comes down: a fall would cut it short. */
   private ruleEmote(id: EmoteId): void {
+    this.heldEmote = null;
     const seat = this.player.seat;
     if (seat && seat.y > 0 && id !== 'sitDown' && id !== 'lieDown') {
       this.player.seat = null;
@@ -1166,8 +1178,11 @@ export class GameSession {
       this.avatar.playEmote(this.afterFall, true);
       this.afterFall = null;
     }
+    this.repeatHeldEmote();
     this.player.emote = this.avatar.emote;
     this.player.solo = this.avatar.soloEmote;
+    // Sent along, so the others play it again too each time it ends (their copy runs a little behind).
+    this.player.rep = this.heldEmote !== null && this.avatar.emote === this.heldEmote.id;
     const activity = this.currentActivity();
     this.player.activity = activity;
     this.avatar.setActivity(activity);

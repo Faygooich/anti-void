@@ -93,6 +93,8 @@ export class RemotePlayers {
       }
       a.renderer.root.visible = true;
       a.renderer.setSize(latest.scale ?? 1);
+      // Its key held over there: the emote goes again as soon as this copy of it ends.
+      if (latest.rep && latest.emote && latest.emote === a.lastEmote && a.renderer.emote === null) a.renderer.playEmote(latest.emote);
       // Also for someone found busy on arrival: their state came with the room.
       a.renderer.setActivity(latest.activity ?? null);
       const ground = Math.min(s.y, groundAt(s.x, s.z, s.y));

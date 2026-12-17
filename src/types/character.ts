@@ -180,8 +180,10 @@ export interface AnimationProfile {
   idleEmoteChance: number;
   /** How much the body keeps swinging after a stop, 0..1. */
   inertia: number;
-  /** Emotes the player can trigger (keys 1–4). */
+  /** Emotes the player can trigger, on keys 1..0 in this order (built-ins have four). */
   emotes: EmoteId[];
+  /** How fast each emote plays, 0.5..2 (absent = 1): a home-made character's own tempo for it. */
+  emoteSpeed?: Partial<Record<EmoteId, number>>;
   /** Small idle gestures played at random while standing; absent = pick from `emotes`. */
   idleGags?: EmoteId[];
   style?: MotionStyleId;

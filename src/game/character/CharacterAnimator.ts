@@ -740,7 +740,8 @@ export class CharacterAnimator {
     // Walking or jumping off ends a loop (a seat): a jump in place has no speed, but the feet left the floor.
     if (leaving && (def.loop || def.still)) this.stopEmote();
     e.prevT = e.t;
-    e.t += dt;
+    // A home-made character may play an emote slower or faster (its own tempo for it).
+    e.t += dt * (this.profile.emoteSpeed?.[e.id] ?? 1);
     let fadeK = 1;
     if (e.fade !== null) {
       e.fade += dt;

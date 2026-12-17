@@ -207,6 +207,9 @@ const profileParts = z.object({
   home: z.object({ from: id }).optional(),
 });
 
+/** How much slower or faster a character may play an emote (AnimationProfile.emoteSpeed). */
+export const EMOTE_SPEED = { min: 0.5, max: 2 } as const;
+
 export const makeAnimationProfileSchema = (emoteIds: readonly [string, ...string[]], styleIds: readonly [string, ...string[]]) =>
   z.object({
     id: id,
@@ -216,6 +219,7 @@ export const makeAnimationProfileSchema = (emoteIds: readonly [string, ...string
     idleEmoteChance: finite(0, 1),
     emotes: z.array(z.enum(emoteIds)).max(emoteIds.length),
     idleGags: z.array(z.enum(emoteIds)).max(emoteIds.length).optional(),
+    emoteSpeed: z.partialRecord(z.enum(emoteIds), finite(EMOTE_SPEED.min, EMOTE_SPEED.max)).optional(),
     style: z.enum(styleIds).optional(),
     parts: profileParts.optional(),
     leftHanded: z.boolean().optional(),
@@ -972,6 +976,7 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   motion: z.enum(['idle', 'walk', 'run', 'jump']),
   emote: z.enum(EMOTE_IDS).nullable(),
   solo: z.boolean().optional().catch(undefined),
+  rep: z.boolean().optional().catch(undefined),
   scale: z.number().min(0.3).max(4).optional(),
   // An activity this build doesn't know (a newer peer's) is dropped, not the whole move.
   activity: z.enum(ACTIVITIES).optional().catch(undefined),

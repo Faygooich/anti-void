@@ -16,7 +16,7 @@ import { PlayerTabList } from './game/PlayerTabList';
 import { FpsCounter } from './game/FpsCounter';
 import { VignetteOverlay } from './game/VignetteOverlay';
 import { coverScreen } from '../../game/graphics';
-import { isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
+import { EMOTE_KEYS, isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { compactHud, setTouchControls, touchControls, touchUI, type TouchControls as TouchMode, phoneLand } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
@@ -27,7 +27,7 @@ import { pickFile } from '../../utils/download';
 import { Store } from '../../utils/emitter';
 import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
 import { useStore } from '../hooks';
-import { earnedEmotes } from '../../app/earnedEmotes';
+import { earnedEmotes, slotEmote } from '../../app/earnedEmotes';
 import { usePresence } from '../motion/usePresence';
 import { chatContrast, setChatContrast } from '../chatContrast';
 import { Button, Segmented, Select, Slider } from '../primitives/controls';
@@ -253,7 +253,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   // The Матия put on in this game (the list under «Ваша Матия» changes her without a new session).
   const character = useStore(app.character) ?? props.character;
   const emotes = resolveProfile(character).emotes;
-  const earned = useStore(earnedEmotes).at(-1);
+  const earned = useStore(earnedEmotes);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowControls(false), phoneLand.get() ? PHONE_HINT_MS : CONTROLS_HINT_MS);
@@ -430,16 +430,16 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {emotePresence.mounted && (
         <div className={`card menu-pop menu-pop-start ${emotePresence.className}`} style={{ width: 190 }}>
           <div className="sk-scroll menu-pop-body">
-            {emotes.slice(0, 4).map((e, i) => (
-              <Button key={e} variant="ghost" onClick={() => game.emote(e)}>
-                <span className="kbd">{keyOf(`emote${i + 1}` as KeyAction)}</span> {EMOTE_NAMES[e][lang]}
-              </Button>
-            ))}
-            {earned && (
-              <Button variant="ghost" onClick={() => game.emote(earned)}>
-                <span className="kbd">{keyOf('emote5')}</span> {EMOTE_NAMES[earned][lang]}
-              </Button>
-            )}
+            {EMOTE_KEYS.map((key, i) => {
+              const e = slotEmote(emotes, i, earned);
+              return (
+                e && (
+                  <Button key={key} variant="ghost" onClick={() => game.emote(e)}>
+                    <span className="kbd">{keyOf(key)}</span> {EMOTE_NAMES[e][lang]}
+                  </Button>
+                )
+              );
+            })}
           </div>
         </div>
       )}

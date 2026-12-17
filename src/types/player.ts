@@ -12,6 +12,8 @@ export interface PlayerState {
   emote: EmoteId | null;
   /** The emote is a rule's: no loop is held under it. */
   solo?: boolean;
+  /** Its key is held down: the emote plays again each time it ends. */
+  rep?: boolean;
   /** The admin's /size: how many times bigger the Матия is drawn (absent = 1). */
   scale?: number;
   /** What the player is busy with in the interface (absent = nothing): the Матия plays its loop for it. */
