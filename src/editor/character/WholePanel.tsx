@@ -16,7 +16,7 @@ export const WHOLE_TABS = ['proportions', 'character', 'emotes', 'particles', 'c
 export type WholeTab = (typeof WHOLE_TABS)[number];
 
 /**
- * The card of «Матия Целиком»: what is not about one part. Its sections are pills on top, one shown
+ * The card of «Настройки Матии»: what is not about one part. Its sections are pills on top, one shown
  * at a time.
  */
 export function WholePanel(props: {

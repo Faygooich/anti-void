@@ -127,7 +127,7 @@ try {
   await sleep(300);
   await shot('7-rooms');
   await clickText('.soc > .segmented button', 'Общение и творчество');
-  await page.waitForFunction(() => document.body.innerText.includes('Характеры новых Матий'), { timeout: 20000 }).catch(fail);
+  await page.waitForFunction(() => document.body.innerText.includes('Темпераменты новых Матий'), { timeout: 20000 }).catch(fail);
   await sleep(800);
   check((await page.$$('.chart svg')).length === 3, 'social: three charts by day');
   await shot('8-social');

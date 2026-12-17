@@ -65,7 +65,7 @@ function setNumber(p: AnimationProfile, k: Knob, v: number): AnimationProfile {
 }
 
 /**
- * «Как двигается» of a part: whether it moves at all (this Матия), and the numbers of the character
+ * «Анимация» of a part: whether it moves at all (this Матия), and the numbers of the character
  * that move it.
  */
 export function PartMotion(props: { character: CharacterData; partId: BodyPartId; update: CharacterUpdate }) {

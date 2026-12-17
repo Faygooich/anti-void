@@ -157,8 +157,9 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   await k.say('matia4');
   await k.say('matia5');
   // «Чем любоваться» is her looks: the parts one by one - a picture for each, or on to the next one
-  // (the white shape stays). The character (its pill over the stage) works at any time and ends this.
-  const next = () => document.querySelector('.med-charbar .part-pill');
+  // (the white shape stays). The temperament («Настройки Матии» → «Темперамент») works at any time and ends this.
+  const settings = () => document.querySelector('.med-whole');
+  const temperTab = byText('.med-right .part-pill', t('med_character'));
   const onCharacter = () => !!document.querySelector('.profile-card');
   const limbs: [string, LineId][] = [
     ['part_head', 'limbHead'],
@@ -189,8 +190,14 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
     await said;
     if (hasPicture() && !onCharacter()) await k.wait(600);
   }
-  k.point(next);
-  await k.until(() => !!document.querySelector('.profile-card'));
+  if (!onCharacter()) {
+    k.point(settings);
+    await k.until(() => settings()?.getAttribute('aria-pressed') === 'true' || onCharacter());
+  }
+  if (!onCharacter()) {
+    k.point(temperTab);
+    await k.until(onCharacter);
+  }
   k.point(null);
   // The player may pick while he is still talking: listen from now on.
   let chose = false;

@@ -131,7 +131,9 @@ try {
   check(await app(() => document.querySelector('.med-rows .med-layer:nth-child(3)')?.getAttribute('aria-pressed') === 'true'), 'the editor works (a part picked)');
   await press('.med-top .btn-ghost');
   check((await screen()) === 'editor', '«Отмена» does nothing in the tutorial');
-  await press('.med-charbar .part-pill');
+  await press('.med-whole');
+  await sleep(500);
+  await press('.med-right .part-pill:nth-child(2)');
   await page.waitForFunction(() => document.querySelector('.profile-card'), { timeout: 10000 });
   check(await hurry(() => window.__said.some((s) => s.startsWith('Мои анимации')), 30000), 'his character lines');
   await shot('4-character', 600);

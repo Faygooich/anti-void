@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -6,6 +6,9 @@ import type { BodyPartData, BodyPartId, CharacterData } from '../../types/charac
 import { Icon } from '../../ui/icons';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { useAssetUrl } from '../useAssetUrl';
+import { paintPlaceholder } from '../../game/rendering/placeholders';
+import { frameRect } from '../../game/rendering/sprite';
+import { computeLayout } from '../../game/character/layout';
 import { spriteSourcePart } from '../../model/character';
 import type { CharacterUpdate } from './PartPanel';
 
@@ -41,38 +44,69 @@ export function relayer(c: CharacterData, order: readonly BodyPartId[]): Record<
   return out;
 }
 
-/** The white shape a part has before it gets a picture, drawn small for its row. */
-const GLYPH: Record<BodyPartId, React.ReactNode> = {
-  head: <circle cx="12" cy="12" r="7.5" />,
-  hat: <path d="M3.5 16 Q4.5 5.5 12 5.5 Q19.5 5.5 20.5 16 Q12 12.5 3.5 16 Z" />,
-  torso: <rect x="7" y="3" width="10" height="18" rx="4.5" />,
-  leftArm: <rect x="10" y="2.5" width="4" height="19" rx="2" transform="rotate(10 12 12)" />,
-  rightArm: <rect x="10" y="2.5" width="4" height="19" rx="2" transform="rotate(-10 12 12)" />,
-  leftLeg: <rect x="9.5" y="2.5" width="5" height="19" rx="2.5" />,
-  rightLeg: <rect x="9.5" y="2.5" width="5" height="19" rx="2.5" />,
-  tail: <path d="M5 20.5 Q15.5 21 16 9 Q16.3 5.5 19.5 6.5 L19 9 Q18.5 8.5 18.3 10 Q17.8 23 5 23 Z" />,
-  kolpak: <path d="M6 20 L12.5 3.5 L18 20 Q12 17.5 6 20 Z" />,
-};
+const THUMB = 32;
 
-function Thumb(props: { character: CharacterData; id: BodyPartId; assets: AssetStore }) {
+/**
+ * The part itself, small: the first frame of its picture, or the white shape it has before it gets
+ * one (the same one the game draws), fitted in the row's square.
+ */
+function Thumb(props: { character: CharacterData; id: BodyPartId; assets: AssetStore; size: { w: number; h: number } }) {
   const src = spriteSourcePart(props.character, props.id);
-  const url = useAssetUrl(props.assets, src.sprite.assetId);
+  const sprite = src.sprite;
+  const url = useAssetUrl(props.assets, sprite.assetId);
   const flip = props.character.parts[props.id].mirrorOf !== null;
+  const ref = useRef<HTMLCanvasElement>(null);
+  const count = Math.max(1, sprite.frameCount);
+  // The part's size on the Матия, as a ratio (the longer side 1).
+  const big = Math.max(props.size.w, props.size.h, 1e-6);
+  const pw = Math.round((props.size.w / big) * 100) / 100;
+  const ph = Math.round((props.size.h / big) * 100) / 100;
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    canvas.width = canvas.height = Math.round(THUMB * dpr);
+    // Drawn as long and wide as the part is on the Матия, not as its picture's sheet is.
+    const draw = (img: CanvasImageSource, sx: number, sy: number, sw: number, sh: number) => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const k = (canvas.width * 0.88) / Math.max(pw, ph);
+      const w = pw * k;
+      const h = ph * k;
+      ctx.save();
+      ctx.imageSmoothingEnabled = !sprite.pixelArt;
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    };
+    if (!url) {
+      const shape = src.id === 'kolpak' ? 'thing' : src.id;
+      const pic = paintPlaceholder(shape, Math.round(pw * 256), Math.round(ph * 256));
+      draw(pic, 0, 0, pic.width, pic.height);
+      return;
+    }
+    let gone = false;
+    const img = new Image();
+    img.onload = () => {
+      if (gone) return;
+      const f = frameRect(sprite.vertical, 0, count, img.naturalWidth, img.naturalHeight);
+      draw(img, f.x, f.y, f.w, f.h);
+    };
+    img.src = url;
+    return () => {
+      gone = true;
+    };
+  }, [url, flip, count, src.id, pw, ph, sprite.vertical, sprite.pixelArt]);
   return (
     <span className="med-thumb" aria-hidden>
-      {url ? (
-        <img src={url} alt="" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
-      ) : (
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="#fff" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round">
-          {GLYPH[props.id]}
-        </svg>
-      )}
+      <canvas ref={ref} style={{ width: THUMB, height: THUMB }} />
     </span>
   );
 }
 
 /**
- * The left column: «Матия Целиком» on top, then the parts in drawing order (front first). A press
+ * The left column: «Настройки Матии» on top, then the parts in drawing order (front first). A press
  * picks one for the card; the eye hides it; dragging a row up or down lays the part over or under
  * the others.
  */
@@ -84,7 +118,6 @@ export function LayerList(props: {
   onPick(p: EditorPick): void;
   /** The New Year колпак: its own row over the head, not moved by hand. */
   kolpak: boolean;
-  whole: React.ReactNode;
 }) {
   const { t } = useI18n();
   const { character, update } = props;
@@ -93,6 +126,12 @@ export function LayerList(props: {
   const [drag, setDrag] = useState<{ id: BodyPartId; from: number; dy: number; rowH: number; moved: boolean } | null>(null);
   const start = useRef<{ y: number; id: BodyPartId; pointer: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const layout = useMemo(() => computeLayout(character), [character]);
+  const sizes = useMemo(() => {
+    const out = {} as Record<BodyPartId, { w: number; h: number }>;
+    for (const [id, p] of Object.entries(layout.parts) as [BodyPartId, (typeof layout.parts)[BodyPartId]][]) out[id] = { w: p.width, h: p.height };
+    return out;
+  }, [layout]);
 
   const target = (d: NonNullable<typeof drag>) => Math.max(0, Math.min(order.length - 1, d.from + Math.round(d.dy / d.rowH)));
 
@@ -147,9 +186,7 @@ export function LayerList(props: {
   return (
     <div className="med-list">
       <button type="button" className="med-layer med-whole" aria-pressed={props.pick === 'whole'} onClick={() => props.onPick('whole')}>
-        <span className="med-thumb med-thumb-whole" aria-hidden>
-          {props.whole}
-        </span>
+        <Icon name="settings" size={18} className="med-whole-icon" />
         <strong className="grow">{t('med_whole')}</strong>
       </button>
       <div className="row med-list-head">
@@ -193,7 +230,7 @@ export function LayerList(props: {
               ) : (
                 <span className="med-grip" aria-hidden />
               )}
-              <Thumb character={character} id={id} assets={props.assets} />
+              <Thumb character={character} id={id} assets={props.assets} size={sizes[id]} />
               <span className="grow med-layer-name">{t(`part_${id}` as MessageKey)}</span>
               {id !== 'kolpak' && (
                 <button

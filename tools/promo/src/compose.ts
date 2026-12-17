@@ -135,7 +135,7 @@ async function content(c: Ctx, f: number, film: Film, plan: Plan, p: PlannedScen
   if (s.kind === 'temper') {
     const k = s.tempers.reduce((best, [, , from], i) => (t >= from - 0.02 ? i : best), 0);
     const [, name, from] = s.tempers[k]!;
-    pill(c, `Характер: ${name}`, W / 2, 1720, 44, f, { ink: true, scale: pop(((t - from) * FPS) / 9), seed: `t${k}` });
+    pill(c, `Темперамент: ${name}`, W / 2, 1720, 44, f, { ink: true, scale: pop(((t - from) * FPS) / 9), seed: `t${k}` });
   }
   if (s.kind === 'drawing') {
     const [img] = await pics([s.image]);

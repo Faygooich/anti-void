@@ -54,6 +54,8 @@ await page.goto(`${BASE}?e2e=1`, { timeout: 300000 });
 await page.waitForFunction(() => window.__antiVoid?.serverUrl.get() && !['boot', 'connecting'].includes(window.__antiVoid.screen.get().name), { timeout: 200000 });
 if ((await app(() => window.__antiVoid.screen.get().name)) !== 'auth') await app(() => window.__antiVoid.logout());
 await sleep(500);
+await sleep(1500);
+await shot('0-auth', 300);
 const err = await app((u, p) => window.__antiVoid.authenticate('login', u, p), USER, PASS);
 if (err) throw new Error(JSON.stringify(err));
 await waitScreen('home');
@@ -90,16 +92,16 @@ await page.mouse.up();
 await shot('6-tail-on-top');
 
 await clickText('.med-layer', 'Правая рука');
-await clickText('.med-part-tabs button', 'Как двигается');
+await clickText('.med-part-tabs button', 'Анимация');
 await clickText('.med-drive button', 'Идёт');
 await shot('6b-arm-motion', 1500);
 await page.evaluate(() => [...document.querySelectorAll('.med-right .toggle')].find((t) => t.textContent.includes('Анимация части'))?.querySelector('input,button,[role=switch]')?.click());
 await shot('6c-arm-still', 1500);
 await shot('6d-arm-still-2', 700);
 await clickText('.med-drive button', 'Стоит');
-await clickText('.med-layer', 'Матия Целиком');
+await clickText('.med-layer', 'Настройки Матии');
 await shot('7-whole-proportions');
-await clickText('.med-right .part-pill', 'Характер');
+await clickText('.med-right .part-pill', 'Темперамент');
 await shot('8-whole-character');
 await clickText('.med-drive button', 'Прыжок');
 await sleep(800);
@@ -132,7 +134,7 @@ if (process.env.GIF === '1') {
   await btn(-2);
   await btn(-2);
   await sleep(1200);
-  await clickText('.med-part-tabs button', 'Как двигается');
+  await clickText('.med-part-tabs button', 'Анимация');
   await clickText('.med-drive button', 'Идёт');
   await sleep(2600);
   const r = await page.evaluate(() => {
@@ -149,9 +151,9 @@ if (process.env.GIF === '1') {
   }
   await page.mouse.up();
   await sleep(900);
-  await clickText('.med-layer', 'Матия Целиком');
+  await clickText('.med-layer', 'Настройки Матии');
   await sleep(700);
-  await clickText('.med-right .part-pill', 'Характер');
+  await clickText('.med-right .part-pill', 'Темперамент');
   await sleep(600);
   await clickText('.med-right .profile-card', 'Трагик');
   await clickText('.med-drive button', 'Прыжок');

@@ -97,7 +97,7 @@ const ru = {
   blinkie: { text: 'Кнопка 88×31, как на старых сайтах. Матия, которая её нажмёт, перейдёт в другой сабспейс или в главное меню.' },
   // ── «Место» ──
   placeByClick: { title: 'Поставить кликом', text: 'Нажми, потом кликни в комнате: на стену, пол или потолок. Объект встанет туда.' },
-  npcIdle: { text: 'Когда NPC просто стоит, он иногда потягивается, зевает или оглядывается, как его характер. Все игроки видят одно и то же. Выключи, если NPC должен стоять смирно.' },
+  npcIdle: { text: 'Когда NPC просто стоит, он иногда потягивается, зевает или оглядывается, как велит его темперамент. Все игроки видят одно и то же. Выключи, если NPC должен стоять смирно.' },
   npcRefresh: { text: 'NPC носит копию твоей Матии. Если ты потом поменял Матию в главном меню, нажми, и NPC станет таким же. Имя NPC при этом не меняется, если ты дал ему своё.' },
   objectType: {
     text: 'Настенный висит на стене, лежит на полу или потолке, как постер или ковёр. Пространственный стоит в комнате и поворачивается к камере, как мебель.',
@@ -190,8 +190,8 @@ const ru = {
   },
   medStage: { title: 'Сцена', text: 'Колесо мыши, два пальца или + и - приближают к выбранной части. Перекрестье - точка, вокруг которой часть вращается.' },
   medMotion: {
-    title: 'Как двигается',
-    text: 'Ползунки - это характер Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
+    title: 'Анимация',
+    text: 'Ползунки - это темперамент Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
   },
   medSave: { title: 'Сохранить Матию', text: 'Матия попадёт в твоё хранилище и станет той, которой ты играешь. Пока редактируешь, черновик сохраняется сам.\nСтрелка рядом скачивает копию в файл .subspace.' },
   matiaParts: { title: 'Части тела', text: 'Матия собрана из частей: голова, тело, руки, ноги. Каждой можно поставить свою картинку, размер и сдвиг.' },
@@ -338,7 +338,7 @@ const en: Record<HelpId, HelpEntry> = {
   window: { text: '' },
   blinkie: { text: 'An 88×31 button, like on old websites. A Matia that presses it goes to another subspace or to the main menu.' },
   placeByClick: { title: 'Place by click', text: 'Press it, then click in the room: on a wall, the floor or the ceiling. The object moves there.' },
-  npcIdle: { text: 'While an NPC just stands, now and then it stretches, yawns or looks around, as its temperament does. Every player sees the same. Turn it off for an NPC that should stand still.' },
+  npcIdle: { text: 'While an NPC just stands, now and then it stretches, yawns or looks around, as its temper does. Every player sees the same. Turn it off for an NPC that should stand still.' },
   npcRefresh: { text: 'An NPC wears a copy of your Matia. If you changed the Matia in the main menu later, press this and the NPC becomes the same. A name you gave the NPC yourself stays.' },
   objectType: { text: 'A wall object hangs on a wall or lies on the floor or ceiling, like a poster or a rug. A spatial one stands in the room and turns to the camera, like furniture.' },
   wall: { text: 'Which wall, or the floor or ceiling, the object is on.' },
@@ -414,8 +414,8 @@ const en: Record<HelpId, HelpEntry> = {
   },
   medStage: { title: 'Stage', text: 'The mouse wheel, two fingers or + and - bring you closer to the chosen part. The cross is the point the part turns around.' },
   medMotion: {
-    title: 'How it moves',
-    text: 'The sliders are the Matia\'s personality. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
+    title: 'Animation',
+    text: 'The sliders are the Matia\'s temper. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
   },
   medSave: { title: 'Save the Matia', text: 'The Matia goes to your storage and becomes the one you play as. While you edit, the draft saves by itself.\nThe arrow beside it downloads a copy as a .subspace file.' },
   matiaParts: { title: 'Body parts', text: 'A Matia is made of parts: head, body, arms, legs. Each can have its own picture, size and offset.' },

@@ -180,20 +180,13 @@
   border-radius: 8px;
   overflow: hidden;
   color: var(--ink-soft);
-  background:
-    repeating-conic-gradient(rgba(0, 0, 0, 0.035) 0% 25%, transparent 0% 50%) 50% / 8px 8px,
-    #fff;
+  /* the paper of the room: a white part shows on it */
+  background: color-mix(in srgb, var(--ink) 7%, #fff);
 }
 .med-thumb img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-}
-.med-thumb-whole {
-  width: 34px;
-  height: 40px;
-  background: none;
-  color: var(--ink);
 }
 .med-grip {
   width: 14px;
@@ -213,6 +206,10 @@
 }
 .med-eye:hover {
   color: var(--ink);
+}
+.med-whole-icon {
+  flex: none;
+  color: var(--ink-soft);
 }
 .med-part-tabs {
   gap: 8px;
