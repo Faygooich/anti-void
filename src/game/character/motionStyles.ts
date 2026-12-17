@@ -1,7 +1,7 @@
 import type { CodeMotionStyleId } from '../../types/character';
 import { bump, clamp01, hash, mix, smooth } from './animMath';
 import type { MotionCtx, MotionStyle, Pose } from './CharacterAnimator';
-import { armTo, behindBack, FRONT, handOnHip, handToFace, reach } from './poseKit';
+import { ahead, armTo, behindBack, FRONT, handOnHip, handToFace, reach, step } from './poseKit';
 import * as CR from './emoteKit/cereteel';
 import * as GP from './emoteKit/grandpa';
 import { click } from './emoteKit/mime';
@@ -253,20 +253,24 @@ const mime: MotionStyle = {
     armTo(p, 'L', F * 0.5 + 0.2 * tip, 0, w);
     armTo(p, 'R', F * 0.55 - 0.2 * tip, 0, w);
     p.headRot = mix(p.headRot, -F * 0.04 * (liftL + liftR), w);
-    // Run: a cartoon tiptoe run - the walk's high, soft steps, quicker and longer: the lifted leg
-    // swings well forward and sets down on the toe while the other pushes off behind; the torso
-    // leans in a little and the arms are held out to the sides for balance, rocking with the steps.
-    // Both feet are near the floor at every change of leg, so he runs on it, never above it.
-    const upL = smooth(Math.max(0, m.s));
-    const upR = smooth(Math.max(0, -m.s));
-    const rock = upL - upR;
-    p.legL = mix(p.legL, F * (0.7 * upL - 0.22 * upR), r);
-    p.legR = mix(p.legR, F * (0.7 * upR - 0.22 * upL), r);
-    p.bodyY = mix(p.bodyY, 0.025 * (upL + upR), r);
-    armTo(p, 'L', -1.05 - 0.12 * rock, 0, r);
-    armTo(p, 'R', 1.05 - 0.12 * rock, 0, r);
-    p.bodyRot = mix(p.bodyRot, -F * 0.12 + 0.03 * rock, r);
-    p.headRot = mix(p.headRot, F * 0.05 - F * 0.04 * (upL + upR), r);
+    // Run: riding an invisible bicycle — hands on the bars, legs pedalling in circles.
+    const bars = ahead(m.rig, F, 0.7, -0.35);
+    reach(p, m.rig, 'L', bars, F, r, { layer: FRONT });
+    reach(p, m.rig, 'R', { x: bars.x + F * 0.02, y: bars.y }, F, r, { layer: FRONT });
+    const legLen = m.rig.legR.length;
+    const cx = F * 0.28 * legLen;
+    const cy = m.rig.legR.y - 0.62 * legLen;
+    const rad = 0.16 * legLen;
+    step(p, m.rig, 'L', { x: cx + F * rad * Math.cos(m.phase), y: cy + rad * Math.sin(m.phase) }, F, r);
+    step(p, m.rig, 'R', { x: cx - F * rad * Math.cos(m.phase), y: cy - rad * Math.sin(m.phase) }, F, r);
+    p.bodyRot = mix(p.bodyRot, -F * 0.2, r);
+    // Low enough that the lower foot stays on the floor: as the feet go round, the body rises when one
+    // is at the bottom of its circle and sinks when they pass each other, so he pedals along the floor.
+    // (A standing foot is a leg's length under the hip; the circles' middle only 0.62 of it, and the
+    // lower foot `rad * |sin|` under that: so 0.38 legLen - rad * |sin| over the floor.)
+    const low = Math.sin(m.phase) ** 2;
+    // The rig is in character units, bodyY in metres (the height slider between them).
+    p.bodyY = mix(p.bodyY, (m.rig.scale ?? 1) * (-0.38 * legLen + rad * (low - 0.2)), r);
   },
 };
 

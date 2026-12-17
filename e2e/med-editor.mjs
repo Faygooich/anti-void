@@ -64,6 +64,11 @@ await page.evaluate(() => [...document.querySelectorAll('.tut-invite button')].a
 await app(() => window.__antiVoid.createMatia({ kind: 'home' }));
 await waitScreen('editor');
 await shot('1-opened', 2500);
+await page.evaluate(() => document.querySelector('.med-charbar .info-tip').click());
+await shot('1c-limits-help', 900);
+await page.keyboard.press('Escape');
+await page.mouse.click(700, 500);
+await sleep(400);
 
 await clickText('.med-layer', 'Правая рука');
 await shot('2-right-arm');

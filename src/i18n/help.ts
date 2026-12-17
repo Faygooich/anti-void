@@ -193,6 +193,10 @@ const ru = {
     title: 'Анимация',
     text: 'Ползунки - это темперамент Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
   },
+  medLimits: {
+    title: 'Ограничения',
+    text: '«С ограничениями» держит размеры частей, пропорции, крепление и точку вращения в обычных пределах: Матию не получится случайно сломать.\nНажми, и станет «Без ограничений»: ползунки пойдут дальше, можно делать огромные головы, длинные руки и части, вынесенные далеко от тела.\nНажми ещё раз, и всё, что вышло за пределы, вернётся к ближайшему обычному значению.',
+  },
   medSave: { title: 'Сохранить Матию', text: 'Матия попадёт в твоё хранилище и станет той, которой ты играешь. Пока редактируешь, черновик сохраняется сам.\nСтрелка рядом скачивает копию в файл .subspace.' },
   matiaParts: { title: 'Части тела', text: 'Матия собрана из частей: голова, тело, руки, ноги. Каждой можно поставить свою картинку, размер и сдвиг.' },
   partOffset: { title: 'Сдвиг', text: 'Сдвигает картинку части относительно сустава. Удобно, если рисунок встал чуть криво.' },
@@ -416,6 +420,10 @@ const en: Record<HelpId, HelpEntry> = {
   medMotion: {
     title: 'Animation',
     text: 'The sliders are the Matia\'s temper. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
+  },
+  medLimits: {
+    title: 'Limits',
+    text: '«With limits» keeps part sizes, proportions, attachment and pivot within the usual range: the Matia cannot be broken by accident.\nPress it for «No limits»: the sliders go further, for huge heads, long arms and parts set far from the body.\nPress it again and whatever went past the limits comes back to the nearest usual value.',
   },
   medSave: { title: 'Save the Matia', text: 'The Matia goes to your storage and becomes the one you play as. While you edit, the draft saves by itself.\nThe arrow beside it downloads a copy as a .subspace file.' },
   matiaParts: { title: 'Body parts', text: 'A Matia is made of parts: head, body, arms, legs. Each can have its own picture, size and offset.' },

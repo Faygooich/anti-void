@@ -110,6 +110,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
       <main className="med-center">
         <div className="row med-charbar">
           <span className="grow" />
+          <InfoTip id="medLimits" title={open ? t('med_noLimits') : t('med_limits')} />
           <Button size="sm" aria-pressed={open} title={open ? t('lockLimits') : t('unlockLimits')} onClick={() => update((c) => (c.unlocked ? locked(c) : { ...c, unlocked: true }))}>
             <Icon name={open ? 'unlock' : 'lock'} />
             {open ? t('med_noLimits') : t('med_limits')}
