@@ -182,21 +182,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
   return (
     <div className="stack">
-      <div className="row">
-        <h3 className="h2 grow">
-          {t(`part_${partId}` as MessageKey)}
-        </h3>
-      </div>
-
-      {partId === 'tail' && <Toggle label={t('hasTail')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
-      {partId === 'hat' && <Toggle label={t('hasHat')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
-      {partId !== 'tail' && partId !== 'hat' && (
-        <div className="stack-sm">
-          <Toggle label={t('partShown')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />
-          {!part.enabled && <span className="tiny muted">{t('partShownHint')}</span>}
-        </div>
-      )}
-
+      {/* Shown or hidden is the eye in the list of parts; the name is the card's heading. */}
       {SYMMETRIC_PARTS.includes(partId) && bone.pair && (
         <div className="stack-sm">
           <Toggle label={t(mirrorKey)} help={['mirrorHint']} checked={mirrored} onChange={setMirror} />
@@ -335,9 +321,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       </div>
 
       <Section title={t('advanced')}>
-        <div className="row">
-          <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
-        </div>
         <Slider label={t('scale')} value={part.scale} min={scaleRange.min} max={scaleRange.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
       </Section>
     </div>

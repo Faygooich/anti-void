@@ -52,6 +52,8 @@ export interface BodyPartData {
   mirrorOf: BodyPartId | null;
   /** Draw order inside the character; higher is in front. */
   layer: number;
+  /** «Анимация части» off: the part keeps still at its rest place while the rest of her moves. */
+  still?: boolean;
   /** Frame indices of the sheet used per motion state; empty = frame 0. */
   frames: Record<FrameState, number[]>;
 }

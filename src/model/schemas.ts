@@ -164,6 +164,7 @@ export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
   flipX: z.boolean(),
   mirrorOf: z.enum(BODY_PART_IDS).nullable(),
   layer: z.number().int().min(-20).max(20),
+  still: z.boolean().optional(),
   frames: z.object(Object.fromEntries(FRAME_STATES.map((s) => [s, frameList])) as Record<(typeof FRAME_STATES)[number], typeof frameList>),
 });
 

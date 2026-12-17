@@ -1,9 +1,8 @@
-import { ANCHOR_RANGE, NAME_MAX_LENGTH, PART_SCALE_RANGE, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS, UNLOCKED_PROPORTION_RANGE } from '../../config/character';
+import { ANCHOR_RANGE, PART_SCALE_RANGE, PIXELS_PER_UNIT_RANGE, PROPORTION_LIMITS, UNLOCKED_PROPORTION_RANGE } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import { clampProportions, defaultProportions } from '../../model/character';
 import type { CharacterProportions } from '../../types/character';
-import { Icon } from '../../ui/icons';
-import { Button, Section, Segmented, Slider, TextField } from '../../ui/primitives/controls';
+import { Button, Section, Segmented, Slider } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import type { ArtFacing, BodyPartData, BodyPartId, CharacterData } from '../../types/character';
 import { clamp } from '../../utils/timing';
@@ -14,7 +13,7 @@ const KEYS = Object.keys(PROPORTION_LIMITS) as (keyof CharacterProportions)[];
 const inside = (p: { x: number; y: number }) => ({ x: clamp(p.x, ANCHOR_RANGE.min, ANCHOR_RANGE.max), y: clamp(p.y, ANCHOR_RANGE.min, ANCHOR_RANGE.max) });
 
 /** Closing the lock brings proportions, part scales, anchors and pivots back inside the usual limits. */
-function locked(c: CharacterData): CharacterData {
+export function locked(c: CharacterData): CharacterData {
   const parts = {} as Record<BodyPartId, BodyPartData>;
   for (const [id, part] of Object.entries(c.parts) as [BodyPartId, BodyPartData][]) {
     parts[id] = {
@@ -30,7 +29,7 @@ function locked(c: CharacterData): CharacterData {
 }
 
 /**
- * Name + body proportion sliders. Ranges come from config, so nothing can break the body, unless
+ * Body proportion sliders (the name is in the editor's top bar, the lock beside the character). Ranges come from config, so nothing can break the body, unless
  * the lock is open: then they go as far as the format does.
  */
 export function ProportionsPanel(props: { character: CharacterData; update: CharacterUpdate }) {
@@ -41,13 +40,6 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
     update((c) => ({ ...c, proportions: c.unlocked ? { ...c.proportions, [key]: v } : clampProportions({ ...c.proportions, [key]: v }) }));
   return (
     <div className="stack">
-      <TextField
-        label={t('name')}
-        value={character.name}
-        maxLength={NAME_MAX_LENGTH}
-        placeholder={t('namePlaceholder')}
-        onChange={(v) => update((c) => ({ ...c, name: v }))}
-      />
       <div className="stack-sm">
         <span className="h3 field-label">
           {t('artFacing')}
@@ -67,16 +59,6 @@ export function ProportionsPanel(props: { character: CharacterData; update: Char
           {t('proportions')}
           <InfoTip id="matiaProportions" title={t('proportions')} />
         </span>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-pressed={open}
-          aria-label={open ? t('lockLimits') : t('unlockLimits')}
-          title={open ? t('lockLimits') : t('unlockLimits')}
-          onClick={() => update((c) => (c.unlocked ? locked(c) : { ...c, unlocked: true }))}
-        >
-          <Icon name={open ? 'unlock' : 'lock'} />
-        </Button>
         <Button size="sm" variant="ghost" onClick={() => update((c) => ({ ...c, proportions: defaultProportions() }))}>
           {t('reset')}
         </Button>

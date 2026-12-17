@@ -43,45 +43,191 @@
 
 /* ── room code ────────────────────────────────────────────── */
 /* ── editor ───────────────────────────────────────────────── */
-.editor-layout {
+/* The Матия editor: the top bar over three columns, the list of layers, the stage, the card. */
+.med {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 330px) 1fr minmax(240px, 290px);
-  gap: 16px;
-  padding: 16px;
+  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px 16px;
+  padding: 14px 16px 16px;
 }
-.editor-panel {
+.med-top {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.med-top > :first-child {
+  justify-self: start;
+}
+.med-top-end {
+  justify-self: end;
+  gap: 10px;
+}
+.med-name {
+  width: min(280px, 30vw);
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: 20px;
+}
+.med-left,
+.med-right {
   padding: 0;
   min-height: 0;
-  max-height: calc(100vh - 32px);
   display: flex;
   flex-direction: column;
 }
-.editor-panel > .sk-scroll {
-  --pad-b: 18px;
-  --pad-i: 18px;
+.med-left > .sk-scroll,
+.med-right > .sk-scroll {
+  --pad-b: 16px;
+  --pad-i: 16px;
 }
-.editor-stage {
-  position: relative;
+.med-center {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
-.editor-top {
+.med-charbar {
+  gap: 8px;
+}
+.med-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.med-stage .stage-canvas {
+  flex: 1;
+}
+.med-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  gap: 6px;
+  z-index: 2;
+}
+.med-zoom-pct {
+  min-width: 38px;
+  text-align: center;
+}
+.med-drive {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+.med-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 100%;
+}
+.med-list-head {
+  gap: 8px;
+  margin-top: 10px;
+}
+.med-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.med-layer {
+  display: flex;
   align-items: center;
-  z-index: 1;
+  gap: 8px;
+  padding: 4px 6px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
 }
-.stage-canvas {
-  flex: 1;
-  min-height: 220px;
+.med-layer[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--ink);
 }
-.editor-bottom {
-  padding-bottom: 8px;
+.med-layer.off {
+  opacity: 0.55;
+}
+.med-layer.dragging {
+  z-index: 3;
+  cursor: grabbing;
+}
+.med-whole {
+  padding: 8px 10px;
+}
+.med-layer-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.med-thumb {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  background:
+    repeating-conic-gradient(rgba(0, 0, 0, 0.035) 0% 25%, transparent 0% 50%) 50% / 8px 8px,
+    #fff;
+}
+.med-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.med-thumb-whole {
+  width: 34px;
+  height: 40px;
+  background: none;
+  color: var(--ink);
+}
+.med-grip {
+  width: 14px;
+  flex: none;
+  display: inline-flex;
+  color: var(--ink-soft);
+  cursor: grab;
+}
+.med-eye {
+  display: inline-flex;
+  padding: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.med-eye:hover {
+  color: var(--ink);
+}
+.med-part-tabs {
+  gap: 8px;
+}
+/* The walking arrow sits over the motion switch, not under it. */
+.med-stage .walk-arrow {
+  bottom: 62px;
+}
+.med-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.med-keys .kbd {
+  margin-right: 6px;
 }
 .saved-hint {
   opacity: 0;
@@ -91,6 +237,7 @@
   opacity: 1;
 }
 .part-list {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -173,17 +320,18 @@
   body {
     overflow: auto;
   }
-  .editor-layout {
+  .med {
     position: static;
     grid-template-columns: 1fr;
+    grid-template-rows: none;
     min-height: 100vh;
   }
-  .editor-stage {
+  .med-center {
     order: -1;
     min-height: 62vh;
   }
-  .editor-panel {
-    max-height: none;
+  .med-top {
+    order: -2;
   }
 }
 

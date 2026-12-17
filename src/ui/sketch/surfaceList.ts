@@ -27,6 +27,7 @@ export const SURFACES = [
   '.chat-field',
   '.profile-card',
   '.part-pill',
+  '.med-layer',
   '.rule',
   '.collider-shape',
   '.npc-state',

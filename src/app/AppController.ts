@@ -813,7 +813,8 @@ export class AppController {
 
   /** A fresh Матия, or an existing one (its id is kept, so saving updates it in place). */
   createMatia(intent: Intent = { kind: 'matias' }): void {
-    this.screen.set({ name: 'editor', intent, character: createDefaultCharacter(this.defaultName), editor: null });
+    // A new Матия starts with the editor's lock open: sizes and offsets go as far as the format holds.
+    this.screen.set({ name: 'editor', intent, character: { ...createDefaultCharacter(this.defaultName), unlocked: true }, editor: null });
   }
 
   editMatia(id: string, intent: Intent = { kind: 'matias' }): void {

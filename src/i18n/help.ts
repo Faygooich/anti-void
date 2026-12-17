@@ -184,6 +184,16 @@ const ru = {
     text: 'Вид: «Мелкие» - 6 карточек в ряд, «Средние» - 5, «Крупные» - 4, «Список» - как меню выглядело раньше. На карточке глаз - сколько разных гостей заходило, кубик - сколько в комнате объектов, зелёная точка - сколько человек там сейчас. Справа - ценность: столько гостей оставили рисунок в гостевой книге. «По ценности», «По посещениям» и «Сейчас играют» ставят первыми комнаты, где этих чисел больше.',
   },
   myMatias: { title: 'Мои Матии', text: 'Твои персонажи. Выбираешь, кем пойти, а в игре можно сменить через «Ваша Матия» или M. Матию можно поменять, скачать файлом или удалить.\nВыбранная живёт справа: стоит, ходит, бегает, а ещё её можно тыкать, гладить, тянуть за руки и бросать, как на главной. В «Ручной расстановке» карточки перетаскиваются, а на телефоне их тянут за точки.' },
+  medParts: {
+    title: 'Части',
+    text: 'Нажми на часть - справа её настройки. Выше в списке - значит поверх остальных: тяни часть вверх или вниз. Глаз прячет часть, её место остаётся.',
+  },
+  medStage: { title: 'Сцена', text: 'Колесо мыши, два пальца или + и - приближают к выбранной части. Перекрестье - точка, вокруг которой часть вращается.' },
+  medMotion: {
+    title: 'Как двигается',
+    text: 'Ползунки - это характер Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
+  },
+  medSave: { title: 'Сохранить Матию', text: 'Матия попадёт в твоё хранилище и станет той, которой ты играешь. Пока редактируешь, черновик сохраняется сам.\nСтрелка рядом скачивает копию в файл .subspace.' },
   matiaParts: { title: 'Части тела', text: 'Матия собрана из частей: голова, тело, руки, ноги. Каждой можно поставить свою картинку, размер и сдвиг.' },
   partOffset: { title: 'Сдвиг', text: 'Сдвигает картинку части относительно сустава. Удобно, если рисунок встал чуть криво.' },
   matiaProportions: { title: 'Пропорции', text: 'Длина рук и ног, ширина плеч, рост. Анимации подстраиваются сами.' },
@@ -398,6 +408,16 @@ const en: Record<HelpId, HelpEntry> = {
     text: 'The view: «Small» is 6 cards in a row, «Medium» 5, «Big» 4, «List» the way the menu looked before. On a card the eye is how many different guests came, the cube how many objects the room has, the green dot how many people are there now. On the right is the worth: how many guests left a drawing in the guestbook. The orders put first the rooms where these numbers are bigger.',
   },
   myMatias: { title: 'My Matias', text: 'Your characters. You choose who to go as, and in a game you can change her through «Your Matia» or M. A Matia can be changed, downloaded as a file or deleted.\nThe chosen one lives on the right: she stands, walks and runs, and you can poke her, stroke her, pull her arms and throw her, as on the home screen. In «Arrange by hand» the cards can be dragged; on a phone, by the dots.' },
+  medParts: {
+    title: 'Parts',
+    text: 'Press a part to see its settings on the right. Higher in the list means over the others: drag a part up or down. The eye hides a part, its place stays.',
+  },
+  medStage: { title: 'Stage', text: 'The mouse wheel, two fingers or + and - bring you closer to the chosen part. The cross is the point the part turns around.' },
+  medMotion: {
+    title: 'How it moves',
+    text: 'The sliders are the Matia\'s personality. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
+  },
+  medSave: { title: 'Save the Matia', text: 'The Matia goes to your storage and becomes the one you play as. While you edit, the draft saves by itself.\nThe arrow beside it downloads a copy as a .subspace file.' },
   matiaParts: { title: 'Body parts', text: 'A Matia is made of parts: head, body, arms, legs. Each can have its own picture, size and offset.' },
   partOffset: { title: 'Offset', text: 'Moves the picture of the part relative to its joint. Handy when the drawing sits a little crooked.' },
   matiaProportions: { title: 'Proportions', text: 'Arm and leg length, shoulder width, height. Animations adjust by themselves.' },

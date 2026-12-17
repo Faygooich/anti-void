@@ -199,10 +199,10 @@ html.sketchy {
 }
 
 /* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
-.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .sub-card, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
+.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .sub-card, .key-slot, .chip, .matia-chip, .gb-preview, .med-layer):hover:not(:disabled) {
   --sk-stroke: var(--sk-stroke-hover);
 }
-.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip, .med-layer):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
@@ -826,6 +826,13 @@ html.sketchy {
 }
 .sketchy .profile-card {
   --sk-r: 18px;
+}
+.sketchy .med-layer {
+  --sk-r: 14px;
+  --sk-fill: var(--surface-solid);
+}
+.sketchy .med-layer.dragging {
+  --sk-stroke: var(--ink);
 }
 
 /* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */

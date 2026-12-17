@@ -887,6 +887,11 @@ export class SpriteCharacterRenderer {
     return this.nodes[id].joint.getWorldPosition(out);
   }
 
+  /** The middle of a part's picture in the world (the editor's close-up looks at it). */
+  partCenterWorld(id: BodyPartId, out = new THREE.Vector3()): THREE.Vector3 {
+    return this.nodes[id].mesh.getWorldPosition(out);
+  }
+
   get emote(): EmoteId | null {
     return this.animator.currentEmote;
   }
@@ -986,22 +991,27 @@ export class SpriteCharacterRenderer {
       }
     }
     const P = layout.parts;
-    n.torso.joint.rotation.z = pose.bodyRot + P.torso.tilt;
-    n.torso.joint.scale.set(1 / Math.sqrt(Math.max(0.5, pose.squash)), pose.squash, 1);
-    n.head.joint.rotation.z = pose.headRot + P.head.tilt;
-    n.head.joint.position.y = layout.parts.head.joint.y + pose.headY;
-    n.leftArm.joint.rotation.z = pose.armL + P.leftArm.tilt;
-    n.rightArm.joint.rotation.z = pose.armR + P.rightArm.tilt;
-    n.leftLeg.joint.rotation.z = pose.legL + P.leftLeg.tilt;
-    n.rightLeg.joint.rotation.z = pose.legR + P.rightLeg.tilt;
-    this.curve(n.leftArm, pose.armLBend, pose.armLScale);
-    this.curve(n.rightArm, pose.armRBend, pose.armRScale);
-    this.curve(n.leftLeg, pose.legLBend, pose.legLScale);
-    this.curve(n.rightLeg, pose.legRBend, pose.legRScale);
-    n.leftLeg.joint.position.x = layout.parts.leftLeg.joint.x + pose.legLX;
-    n.rightLeg.joint.position.x = layout.parts.rightLeg.joint.x + pose.legRX;
-    this.turnLimb(n.leftLeg, pose.legLTurn);
-    this.turnLimb(n.rightLeg, pose.legRTurn);
+    // «Анимация части» off: that part keeps its rest place (its tilt), only carried by its parent.
+    const parts = this.character.parts;
+    const on = (id: BodyPartId) => !parts[id]?.still;
+    const by = (id: BodyPartId, v: number, rest = 0) => (on(id) ? v : rest);
+    n.torso.joint.rotation.z = by('torso', pose.bodyRot) + P.torso.tilt;
+    const squash = by('torso', pose.squash, 1);
+    n.torso.joint.scale.set(1 / Math.sqrt(Math.max(0.5, squash)), squash, 1);
+    n.head.joint.rotation.z = by('head', pose.headRot) + P.head.tilt;
+    n.head.joint.position.y = layout.parts.head.joint.y + by('head', pose.headY);
+    n.leftArm.joint.rotation.z = by('leftArm', pose.armL) + P.leftArm.tilt;
+    n.rightArm.joint.rotation.z = by('rightArm', pose.armR) + P.rightArm.tilt;
+    n.leftLeg.joint.rotation.z = by('leftLeg', pose.legL) + P.leftLeg.tilt;
+    n.rightLeg.joint.rotation.z = by('rightLeg', pose.legR) + P.rightLeg.tilt;
+    this.curve(n.leftArm, by('leftArm', pose.armLBend), by('leftArm', pose.armLScale, 1));
+    this.curve(n.rightArm, by('rightArm', pose.armRBend), by('rightArm', pose.armRScale, 1));
+    this.curve(n.leftLeg, by('leftLeg', pose.legLBend), by('leftLeg', pose.legLScale, 1));
+    this.curve(n.rightLeg, by('rightLeg', pose.legRBend), by('rightLeg', pose.legRScale, 1));
+    n.leftLeg.joint.position.x = layout.parts.leftLeg.joint.x + by('leftLeg', pose.legLX);
+    n.rightLeg.joint.position.x = layout.parts.rightLeg.joint.x + by('rightLeg', pose.legRX);
+    this.turnLimb(n.leftLeg, by('leftLeg', pose.legLTurn));
+    this.turnLimb(n.rightLeg, by('rightLeg', pose.legRTurn));
     // Arms behind the torso (hands behind the back) or over the head (a hand on the face).
     const torsoLayer = n.torso.layer;
     // "Over the head" includes headwear worn over it, so a hand can hold the cap.
@@ -1024,11 +1034,12 @@ export class SpriteCharacterRenderer {
     const legLayer = (id: BodyPartId, o: number) => (o > 0 ? Math.max(torsoLayer, n[id].layer) + 0.25 : n[id].layer);
     this.placeLayer('leftLeg', legLayer('leftLeg', pose.legLLayer));
     this.placeLayer('rightLeg', legLayer('rightLeg', pose.legRLayer));
-    n.tail.joint.rotation.z = pose.tail + P.tail.tilt;
-    n.hat.joint.position.set(layout.parts.hat.joint.x + pose.hatX, layout.parts.hat.joint.y + pose.hatY, layout.parts.hat.depth);
-    n.hat.joint.rotation.z = pose.hatRot + P.hat.tilt;
+    n.tail.joint.rotation.z = by('tail', pose.tail) + P.tail.tilt;
+    n.hat.joint.position.set(layout.parts.hat.joint.x + by('hat', pose.hatX), layout.parts.hat.joint.y + by('hat', pose.hatY), layout.parts.hat.depth);
+    n.hat.joint.rotation.z = by('hat', pose.hatRot) + P.hat.tilt;
     // Depth stays unscaled: the layers inside the billboard must keep their order.
-    n.hat.joint.scale.set(Math.max(0.001, pose.hatScale), Math.max(0.001, pose.hatScale), 1);
+    const hatScale = by('hat', pose.hatScale, 1);
+    n.hat.joint.scale.set(Math.max(0.001, hatScale), Math.max(0.001, hatScale), 1);
     this.placeLayer('hat', pose.hatLayer < 0 ? Math.min(n.hat.layer, n.head.layer - 0.5) : n.hat.layer);
   }
 
