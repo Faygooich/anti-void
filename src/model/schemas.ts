@@ -10,8 +10,8 @@ import { CUSTOM_PARTICLES } from './particles';
 import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS, REDRAW } from '../config/character';
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
-import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions, PartNumber } from '../types/character';
-import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
+import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions, ExtraPartData, PartNumber } from '../types/character';
+import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, EXTRA_NAME_MAX, FRAME_STATES, MAX_EXTRA_PARTS, MOTION_STYLE_IDS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarDef, VarValue } from '../types/interaction';
 import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
@@ -168,6 +168,22 @@ export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
   frames: z.object(Object.fromEntries(FRAME_STATES.map((s) => [s, frameList])) as Record<(typeof FRAME_STATES)[number], typeof frameList>),
 });
 
+export const extraPartSchema: z.ZodType<ExtraPartData> = z.object({
+  id: z.string().regex(/^x_[a-z0-9]{1,24}$/),
+  name: z.string().max(EXTRA_NAME_MAX),
+  enabled: z.boolean(),
+  sprite: spriteSheetSchema,
+  follows: z.enum(BODY_PART_IDS).nullable(),
+  swing: finite(0, 2),
+  pivot: z.object({ x: finite(-1, 2), y: finite(-1, 2) }).optional(),
+  offset: z.object({ x: finite(-2000, 2000), y: finite(-2000, 2000), z: finite(-2000, 2000).optional() }),
+  scale: finite(0.05, 10),
+  tilt: finite(-180, 180).optional(),
+  flipX: z.boolean(),
+  layer: z.number().int().min(-20).max(20),
+  still: z.boolean().optional(),
+});
+
 export const proportionsSchema: z.ZodType<CharacterProportions> = z.object({
   height: finite(0.1, 10),
   bodySize: finite(0.1, 10),
@@ -249,6 +265,7 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   particles: z.partialRecord(z.enum(CUSTOM_PARTICLES), assetId).optional(),
   redraw: z.object({ color: hexColor.optional(), width: finite(REDRAW.width.min, REDRAW.width.max).optional() }).optional(),
   unlocked: z.boolean().optional(),
+  extras: z.array(extraPartSchema).max(MAX_EXTRA_PARTS).optional(),
 });
 
 const radius = finite(0.1, 50);

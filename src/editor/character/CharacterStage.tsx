@@ -1,3 +1,4 @@
+import { isExtraKey, type PartKey } from './extraParts';
 import { useEffect, useRef } from 'react';
 import { MOVEMENT } from '../../config/player';
 import { SpriteCharacterRenderer } from '../../game/character/SpriteCharacterRenderer';
@@ -6,7 +7,7 @@ import { TextureCache } from '../../game/rendering/TextureCache';
 import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import * as THREE from 'three';
-import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
+import type { CharacterData, EmoteId } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
@@ -49,7 +50,7 @@ export function CharacterStage(props: {
   /** Stand it in a diorama of an ordinary room, so its size reads (the editor). */
   scaleMarks?: boolean;
   /** Mark where this part turns (the editor's selected part). */
-  pivotOf?: BodyPartId;
+  pivotOf?: PartKey;
   /** The wheel and a two-finger pinch bring the camera closer to the Матия (the editor). */
   zoomable?: boolean;
   /** Set the zoom from outside (the editor's + and -): a new `n` applies `z`. */
@@ -57,7 +58,7 @@ export function CharacterStage(props: {
   /** The zoom the stage is heading to, when it changes (wheel, pinch, buttons). */
   onZoom?(z: number): void;
   /** Close up, the camera looks at this part instead of the Матия's middle. */
-  focusOf?: BodyPartId;
+  focusOf?: PartKey;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
@@ -128,7 +129,8 @@ export function CharacterStage(props: {
       }
       const dot = dotRef.current;
       if (dot && pivotRef.current) {
-        renderer.pivotWorld(pivotRef.current, at).project(engine.camera);
+        const key = pivotRef.current;
+        (isExtraKey(key) ? (renderer.extraWorld(key, 'pivot', at) ?? at) : renderer.pivotWorld(key, at)).project(engine.camera);
         dot.style.left = `${((at.x + 1) / 2) * 100}%`;
         dot.style.top = `${((1 - at.y) / 2) * 100}%`;
       }
@@ -152,7 +154,9 @@ export function CharacterStage(props: {
       // Close up on the chosen part: the view slides from her middle to it (it moves with her motion,
       // so it is followed softly, not to the frame).
       const part = focusRef.current;
-      if (part) renderer.partCenterWorld(part, partAt);
+      if (part && isExtraKey(part)) {
+        if (!renderer.extraWorld(part, 'middle', partAt)) partAt.set(0, h * 0.5, 0);
+      } else if (part) renderer.partCenterWorld(part, partAt);
       else partAt.set(0, h * 0.5, 0);
       glide.target = part ? partAt.x : 0;
       glideY.target = partAt.y;

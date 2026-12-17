@@ -3,6 +3,8 @@ import { RENDER } from '../../config/render';
 import { resolveProfile } from '../../model/profiles';
 import { BONE_ORDER, SKELETON } from '../../model/skeleton';
 import type { Activity, AnimationProfile, BodyPartId, CharacterData, EmoteId, FrameState } from '../../types/character';
+import { MAX_EXTRA_PARTS } from '../../types/character';
+import type { PlaceholderShape } from '../rendering/placeholders';
 import { Spring } from '../../ui/motion/spring';
 import { softSpring } from '../../ui/motion/tokens';
 import { withAmbience } from '../ambience/lightingChunk';
@@ -38,7 +40,7 @@ const LAYER_DEPTH = 0.02;
  * Parts on the same layer (both legs, both arms) still get their own depth, in bone order, so
  * overlapping ones never z-fight. BONE_ORDER.length × this stays below one LAYER_DEPTH.
  */
-const TIE_DEPTH = 0.0025;
+const TIE_DEPTH = 0.02 / (BONE_ORDER.length + MAX_EXTRA_PARTS + 1);
 /** A thing held in the hand is this many heads tall. */
 const HELD_SIZE = 0.75;
 /** A thing worn on the head fits into this many head widths and heights... */
@@ -61,8 +63,11 @@ function aspectOf(texture: SpriteTexture): number {
 const INSTANCE_DEPTH_JITTER = 0.03;
 /** Part layers run -MAX_LAYER..MAX_LAYER (see the character schema). */
 const MAX_LAYER = 20;
-/** Draw-order ranks inside one Матия: every layer × every bone. */
-const PART_RANKS = (2 * MAX_LAYER + 1) * BONE_ORDER.length;
+/** Places on one layer: the bones, then the own parts («Своя часть»). */
+const SLOTS = BONE_ORDER.length + MAX_EXTRA_PARTS;
+/** Draw-order ranks inside one Матия: every layer × every place on it. */
+const PART_RANKS = (2 * MAX_LAYER + 1) * SLOTS;
+const NO_FRAMES: Record<FrameState, number[]> = { idle: [], walk: [], run: [], jump: [] };
 /** Rows of the strip an arm or leg is drawn on, so it can curve smoothly. */
 const LIMB_ROWS = 12;
 /** Height of the mask the «Перерисовка» outline is traced on, px. */
@@ -114,6 +119,19 @@ interface PartNode {
   /** Rest draw layer and the one currently shown (arms move behind the torso or over the head). */
   layer: number;
   shownLayer: number;
+  /** Its place among the parts on one layer (ties in depth and draw order). */
+  slot: number;
+}
+
+/**
+ * An own part («Своя часть»): its joint hangs on a `ghost` of the body part it moves with, a
+ * sibling of that part's joint that copies its motion `swing` times as much (or on the figure).
+ */
+interface ExtraNode extends PartNode {
+  id: string;
+  ghost: THREE.Group;
+  follows: BodyPartId | null;
+  swing: number;
 }
 
 export interface CharacterFrameInput extends MotionInput {
@@ -143,6 +161,37 @@ const MATIA_SHADOW_BIAS = 0.9;
 const BLOT_WITH_SHADOWS = 0.55;
 const ZERO2 = new THREE.Vector2();
 
+function newNode(name: string, isLimb: boolean, slot: number): PartNode {
+  const joint = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), withEdgeDepth(withSkyFill(withSmudge(createSpriteMaterial(new THREE.Texture())))));
+  mesh.name = name;
+  joint.add(mesh);
+  return {
+    joint,
+    mesh,
+    texture: null,
+    textureKey: '',
+    unsubscribe: null,
+    frameCount: 1,
+    vertical: false,
+    fps: 8,
+    frames: NO_FRAMES,
+    flipX: false,
+    shownFrame: -1,
+    limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
+    layer: 0,
+    shownLayer: Number.NaN,
+    slot,
+  };
+}
+
+function disposeNode(node: PartNode): void {
+  node.unsubscribe?.();
+  node.texture?.release();
+  node.mesh.geometry.dispose();
+  node.mesh.material.dispose();
+}
+
 /**
  * Draws any Матия (or any character built from the same skeleton) as camera-facing sprite parts
  * that move independently. Reused by the game (local and remote players) and the editor preview.
@@ -157,6 +206,9 @@ export class SpriteCharacterRenderer {
   /** «Тени от ламп»: only figures in a room cast one (castLampShadow). */
   private lampShadow: LampShadow | null = null;
   private readonly nodes = {} as Record<BodyPartId, PartNode>;
+  /** Her own parts («Своя часть»), in the order of character.extras. */
+  private extras: ExtraNode[] = [];
+  private opacity = 1;
   private readonly animator: CharacterAnimator;
   private readonly facing = new Spring(1, softSpring);
   private readonly fx = new CharacterFx();
@@ -218,30 +270,10 @@ export class SpriteCharacterRenderer {
     this.billboard.add(this.lift);
     this.lift.position.z = Math.random() * INSTANCE_DEPTH_JITTER;
 
-    for (const id of BONE_ORDER) {
-      const joint = new THREE.Group();
-      joint.name = `joint:${id}`;
-      const isLimb = LIMBS.includes(id);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 1, isLimb ? LIMB_ROWS : 1), withEdgeDepth(withSkyFill(withSmudge(createSpriteMaterial(new THREE.Texture())))));
-      mesh.name = `part:${id}`;
-      joint.add(mesh);
-      this.nodes[id] = {
-        joint,
-        mesh,
-        texture: null,
-        textureKey: '',
-        unsubscribe: null,
-        frameCount: 1,
-        vertical: false,
-        fps: 8,
-        frames: { idle: [], walk: [], run: [], jump: [] },
-        flipX: false,
-        shownFrame: -1,
-        limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
-        layer: 0,
-        shownLayer: Number.NaN,
-      };
-    }
+    BONE_ORDER.forEach((id, i) => {
+      this.nodes[id] = newNode(`part:${id}`, LIMBS.includes(id), i);
+      this.nodes[id].joint.name = `joint:${id}`;
+    });
     for (const id of BONE_ORDER) {
       const parent = SKELETON[id].parent;
       (parent === 'root' ? this.lift : this.nodes[parent].joint).add(this.nodes[id].joint);
@@ -264,7 +296,7 @@ export class SpriteCharacterRenderer {
   /** Top of the head in world units above the feet (for name labels and camera occlusion). */
   /** Every part shown has its real picture in (none still the placeholder of a picture on its way). */
   get picturesReady(): boolean {
-    return Object.values(this.nodes).every((n) => !n.mesh.visible || (n.texture?.ready ?? true));
+    return this.allNodes().every((n) => !n.mesh.visible || (n.texture?.ready ?? true));
   }
 
   get height(): number {
@@ -301,16 +333,31 @@ export class SpriteCharacterRenderer {
     this.lampShadow = new LampShadow(
       this.root,
       this.billboard,
-      BONE_ORDER.map((id) => this.nodes[id].mesh),
+      this.allNodes().map((n) => n.mesh),
       () => Math.max(this.nodes.head.joint.getWorldPosition(top).y + this.height * 0.45, this.root.getWorldPosition(top).y + this.labelHeight),
     );
     // «Реалистичный свет»: every part casts, its card turned to each lamp round her feet; her own
     // parts never darken each other (they lie in one card, a shadow there would only be noise).
-    for (const id of BONE_ORDER) {
-      const mesh = this.nodes[id].mesh;
-      castRealShadow(mesh, this.root);
-      setShadowBias(mesh.material, MATIA_SHADOW_BIAS);
-    }
+    for (const node of this.allNodes()) this.castReal(node);
+  }
+
+  /** «Реалистичный свет» for one part, once. */
+  private castReal(node: PartNode): void {
+    if (this.realCasters.has(node.mesh)) return;
+    this.realCasters.add(node.mesh);
+    castRealShadow(node.mesh, this.root);
+    setShadowBias(node.mesh.material, MATIA_SHADOW_BIAS);
+  }
+  private readonly realCasters = new WeakSet<THREE.Object3D>();
+
+  /** The body's parts and her own ones. */
+  private allNodes(): PartNode[] {
+    return [...BONE_ORDER.map((id) => this.nodes[id]), ...this.extras];
+  }
+
+  /** The «Перерисовка» pen's parts: the body's in its order, then her own ones. */
+  private redrawMeshes(): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] {
+    return [...REDRAW_ORDER.map((id) => this.nodes[id].mesh), ...this.extras.map((x) => x.mesh)];
   }
 
   /** The admin's /size: the whole figure, shadow and effects included, `k` times bigger. */
@@ -350,7 +397,7 @@ export class SpriteCharacterRenderer {
       {
         rects: () => this.partRects(),
         outline: () => this.outline(),
-        ready: () => this.preload.every((t) => t.ready) && REDRAW_ORDER.every((id) => !this.nodes[id].mesh.visible || (this.nodes[id].texture?.ready ?? true)),
+        ready: () => this.preload.every((t) => t.ready) && this.picturesReady,
         unit: () => this.character.proportions.height,
         setAlpha: (a) => this.setOpacity(a),
         swap: () => {
@@ -377,8 +424,7 @@ export class SpriteCharacterRenderer {
     this.root.updateMatrixWorld(true);
     const out: (PartRect & { z: number })[] = [];
     const p = this.tmp;
-    for (const id of REDRAW_ORDER) {
-      const mesh = this.nodes[id].mesh;
+    for (const mesh of this.redrawMeshes()) {
       if (!mesh.visible) continue;
       mesh.geometry.computeBoundingBox();
       const b = mesh.geometry.boundingBox;
@@ -426,8 +472,7 @@ export class SpriteCharacterRenderer {
     g.clearRect(0, 0, W, H);
     const toMask = (p: THREE.Vector3): Pt => [(p.x * u - gx0) * scale + pad, (gy1 - p.y * u) * scale + pad];
     const p = this.tmp;
-    for (const id of REDRAW_ORDER) {
-      const mesh = this.nodes[id].mesh;
+    for (const mesh of this.redrawMeshes()) {
       if (!mesh.visible) continue;
       const geo = mesh.geometry;
       const pos = geo.getAttribute('position');
@@ -501,11 +546,12 @@ export class SpriteCharacterRenderer {
       const sheet = sheetSize(src.sprite, node.frameCount);
       this.bindTexture(node, part.source, src.sprite.assetId, src.sprite.pixelArt, sheet.w, sheet.h);
     }
+    this.syncExtras(character);
     const torso = layout.parts.torso;
     this.shadow.scale.set(Math.max(0.5, torso.width * 1.5) * character.proportions.height, 0.45 * character.proportions.height, 1);
   }
 
-  private bindTexture(node: PartNode, shape: BodyPartId, assetId: string | null, pixelArt: boolean, w: number, h: number): void {
+  private bindTexture(node: PartNode, shape: PlaceholderShape, assetId: string | null, pixelArt: boolean, w: number, h: number): void {
     const key = `${assetId ?? shape}|${pixelArt}|${w}x${h}`;
     if (key === node.textureKey) return;
     node.unsubscribe?.();
@@ -522,25 +568,138 @@ export class SpriteCharacterRenderer {
     });
   }
 
+  /** Builds, keeps or drops her own parts to match `character.extras`. */
+  private syncExtras(character: CharacterData): void {
+    const list = this.layoutCache.extras;
+    const old = new Map(this.extras.map((x) => [x.id, x]));
+    const changed = list.length !== this.extras.length || list.some((x, i) => this.extras[i]?.id !== x.id);
+    const next: ExtraNode[] = [];
+    list.forEach((x, i) => {
+      const src = character.extras![i]!;
+      let node = old.get(x.id);
+      if (node) old.delete(x.id);
+      else {
+        const ghost = new THREE.Group();
+        ghost.name = `follow:${x.id}`;
+        node = { ...newNode(`extra:${x.id}`, false, 0), id: x.id, ghost, follows: null, swing: 1 };
+        ghost.add(node.joint);
+        this.dressNew(node);
+      }
+      const parent = x.follows ? this.nodes[x.follows].joint.parent! : this.lift;
+      if (node.ghost.parent !== parent) parent.add(node.ghost);
+      node.follows = x.follows;
+      node.swing = x.swing;
+      node.slot = BONE_ORDER.length + i;
+      node.joint.position.set(x.place.x, x.place.y, x.depth);
+      node.joint.rotation.z = x.tilt;
+      node.mesh.visible = x.visible;
+      node.mesh.scale.set(x.width, x.height, 1);
+      setAnchor(node.mesh.geometry, x.anchor.x, x.anchor.y);
+      node.layer = x.layer;
+      node.shownLayer = Number.NaN;
+      this.placeNode(node, x.layer);
+      const hasImage = src.sprite.assetId !== null;
+      node.frameCount = hasImage ? src.sprite.frameCount : 1;
+      node.fps = src.sprite.fps;
+      node.flipX = x.flipX;
+      node.shownFrame = -1;
+      node.vertical = !!src.sprite.vertical;
+      const sheet = sheetSize(src.sprite, node.frameCount);
+      this.bindTexture(node, 'thing', src.sprite.assetId, src.sprite.pixelArt, sheet.w, sheet.h);
+      this.restGhost(node);
+      next.push(node);
+    });
+    for (const gone of old.values()) {
+      gone.ghost.removeFromParent();
+      disposeNode(gone);
+    }
+    this.extras = next;
+    // The lamps' silhouette is cut from the parts she had when it was made: a new set, a new one.
+    if (changed && this.lampShadow) {
+      this.lampShadow.dispose();
+      this.lampShadow = null;
+      this.castLampShadow();
+    }
+  }
+
+  /** A new own part takes on what the others already wear (see-through, sky, glass, shadows, the floor's cut). */
+  private dressNew(node: PartNode): void {
+    const m = node.mesh.material;
+    if (this.opacity < 1) {
+      m.opacity = this.opacity;
+      m.transparent = true;
+      m.depthWrite = false;
+    }
+    if (this.sky) setSkyFill(m, ...this.sky);
+    if (this.glassPlane) setEdgeDepth(m, this.glassPlane);
+    if (this.clipping) m.clippingPlanes = this.floorClipList;
+    if (this.lampShadow) this.castReal(node);
+  }
+
+  /** Where the joint of the part an own part moves with sits at rest, its turn at rest. */
+  private restOf(id: BodyPartId): { x: number; y: number; tilt: number } {
+    const part = this.layoutCache.parts[id];
+    return { x: part.joint.x, y: id === 'torso' ? this.layoutCache.hipY : part.joint.y, tilt: part.tilt };
+  }
+
+  private restGhost(node: ExtraNode): void {
+    if (!node.follows) {
+      node.ghost.position.set(0, 0, 0);
+      node.ghost.rotation.z = 0;
+      node.ghost.scale.set(1, 1, 1);
+      return;
+    }
+    const rest = this.restOf(node.follows);
+    node.ghost.position.set(rest.x, rest.y, this.nodes[node.follows].joint.position.z);
+    node.ghost.rotation.z = rest.tilt;
+    node.ghost.scale.set(1, 1, 1);
+  }
+
+  /** Each own part follows its body part's motion now, `swing` times as much. */
+  private followExtras(): void {
+    for (const x of this.extras) {
+      if (!x.follows) continue;
+      const j = this.nodes[x.follows].joint;
+      const rest = this.restOf(x.follows);
+      const k = x.swing;
+      x.ghost.position.set(rest.x + k * (j.position.x - rest.x), rest.y + k * (j.position.y - rest.y), j.position.z);
+      x.ghost.rotation.z = rest.tilt + k * (j.rotation.z - rest.tilt);
+      x.ghost.scale.set(1 + k * (j.scale.x - 1), 1 + k * (j.scale.y - 1), 1);
+    }
+  }
+
+  /** An own part's middle and its pivot, in world space (the editor looks at it and marks it), or null. */
+  extraWorld(id: string, what: 'middle' | 'pivot', out = new THREE.Vector3()): THREE.Vector3 | null {
+    const i = this.extras.findIndex((e) => e.id === id);
+    const x = this.extras[i];
+    const at = this.layoutCache.extras[i];
+    if (!x || !at) return null;
+    if (what === 'pivot') return x.joint.getWorldPosition(out);
+    return x.mesh.localToWorld(out.set(0.5 - at.anchor.x, 0.5 - at.anchor.y, 0));
+  }
+
+
   /**
    * Depth and draw order of a part for `layer`. Fixed per layer, so soft (semi-transparent) edges
    * never flicker as the parts swing and their distances to the camera trade places.
    */
   private placeLayer(id: BodyPartId, layer: number): void {
-    const node = this.nodes[id];
-    if (node.shownLayer === layer) return;
-    node.shownLayer = layer;
-    const index = BONE_ORDER.indexOf(id);
-    // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
-    node.mesh.position.z = layer * LAYER_DEPTH + index * TIE_DEPTH;
-    this.orderPart(node, id);
+    this.placeNode(this.nodes[id], layer);
   }
 
-  /** The part's place inside this Матия's slot: back layers first, then bone order. */
-  private orderPart(node: PartNode, id: BodyPartId): void {
+  private placeNode(node: PartNode, layer: number): void {
+    if (node.shownLayer === layer) return;
+    node.shownLayer = layer;
+    // Absolute depth inside the billboard = layer (joints themselves sit at z = 0).
+    node.mesh.position.z = layer * LAYER_DEPTH + node.slot * TIE_DEPTH;
+    this.orderPart(node);
+  }
+
+  /** The part's place inside this Матия's slot: back layers first, then bone order, own parts last. */
+  private orderPart(node: PartNode): void {
     if (Number.isNaN(node.shownLayer)) return;
     const layer = Math.max(-MAX_LAYER, Math.min(MAX_LAYER, node.shownLayer));
-    const rank = (layer + MAX_LAYER) * BONE_ORDER.length + BONE_ORDER.indexOf(id);
+    const rank = (layer + MAX_LAYER) * SLOTS + node.slot;
     node.mesh.renderOrder = this.drawSlot.start + (this.drawSlot.width * (rank + 1)) / (PART_RANKS + 1);
   }
 
@@ -577,7 +736,7 @@ export class SpriteCharacterRenderer {
   setDrawOrder(start: number, width: number): void {
     if (start === this.drawSlot.start && width === this.drawSlot.width) return;
     this.drawSlot = { start, width };
-    for (const id of BONE_ORDER) this.orderPart(this.nodes[id], id);
+    for (const node of this.allNodes()) this.orderPart(node);
   }
   private drawSlot = { start: 1, width: 1 };
 
@@ -588,9 +747,11 @@ export class SpriteCharacterRenderer {
   setBehindGlass(plane: THREE.Plane | null): void {
     if (!plane && !this.behindGlass) return;
     this.behindGlass = !!plane;
-    for (const id of BONE_ORDER) setEdgeDepth(this.nodes[id].mesh.material, plane);
+    this.glassPlane = plane;
+    for (const node of this.allNodes()) setEdgeDepth(node.mesh.material, plane);
   }
   private behindGlass = false;
+  private glassPlane: THREE.Plane | null = null;
 
   playEmote(id: EmoteId, solo = false): void {
     this.animator.playEmote(id, solo);
@@ -698,13 +859,17 @@ export class SpriteCharacterRenderer {
 
   /** Inside a snocube (Lowerspace): the whole Матия filled with its sky, chalk round her; null: herself again. */
   skyFill(sky: SkyAtlas | null, offset = 0, drift: THREE.Vector2 = ZERO2): void {
-    for (const id of BONE_ORDER) setSkyFill(this.nodes[id].mesh.material, sky, offset, drift);
+    this.sky = sky ? [sky, offset, drift] : null;
+    for (const node of this.allNodes()) setSkyFill(node.mesh.material, sky, offset, drift);
   }
+
+  private sky: [SkyAtlas, number, THREE.Vector2] | null = null;
 
   /** Draws the whole Матия see-through (onion skins). */
   setOpacity(opacity: number): void {
-    for (const id of BONE_ORDER) {
-      const m = this.nodes[id].mesh.material;
+    this.opacity = opacity;
+    for (const node of this.allNodes()) {
+      const m = node.mesh.material;
       m.opacity = opacity;
       m.transparent = true;
       m.depthWrite = opacity >= 1;
@@ -985,9 +1150,9 @@ export class SpriteCharacterRenderer {
     if (clip) this.floorClip.constant = -this.root.getWorldPosition(this.tmp).y;
     if (clip !== this.clipping) {
       this.clipping = clip;
-      for (const id of BONE_ORDER) {
-        n[id].mesh.material.clippingPlanes = clip ? this.floorClipList : null;
-        n[id].mesh.material.needsUpdate = true;
+      for (const node of this.allNodes()) {
+        node.mesh.material.clippingPlanes = clip ? this.floorClipList : null;
+        node.mesh.material.needsUpdate = true;
       }
     }
     const P = layout.parts;
@@ -1041,6 +1206,7 @@ export class SpriteCharacterRenderer {
     const hatScale = by('hat', pose.hatScale, 1);
     n.hat.joint.scale.set(Math.max(0.001, hatScale), Math.max(0.001, hatScale), 1);
     this.placeLayer('hat', pose.hatLayer < 0 ? Math.min(n.hat.layer, n.head.layer - 0.5) : n.hat.layer);
+    this.followExtras();
   }
 
   private updateFrames(state: FrameState): void {
@@ -1054,8 +1220,7 @@ export class SpriteCharacterRenderer {
       part.shownFrame = f;
       setUvRect(part.mesh.geometry, anim.frames[f]!, false);
     }
-    for (const id of BONE_ORDER) {
-      const node = this.nodes[id];
+    for (const node of this.allNodes()) {
       const anim = node.texture?.anim;
       if (anim) {
         // An animated GIF part plays by its own timing, whatever the Матия is doing.
@@ -1075,13 +1240,7 @@ export class SpriteCharacterRenderer {
   }
 
   dispose(): void {
-    for (const id of BONE_ORDER) {
-      const node = this.nodes[id];
-      node.unsubscribe?.();
-      node.texture?.release();
-      node.mesh.geometry.dispose();
-      node.mesh.material.dispose();
-    }
+    for (const node of this.allNodes()) disposeNode(node);
     this.setHeldItem(undefined);
     this.fx.dispose();
     this.popper?.dispose();

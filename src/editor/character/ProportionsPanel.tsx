@@ -24,6 +24,7 @@ export function locked(c: CharacterData): CharacterData {
     };
   }
   const out = { ...c, parts, proportions: clampProportions(c.proportions) };
+  if (c.extras) out.extras = c.extras.map((x) => ({ ...x, scale: clamp(x.scale, PART_SCALE_RANGE.min, PART_SCALE_RANGE.max), ...(x.pivot ? { pivot: inside(x.pivot) } : {}) }));
   delete out.unlocked;
   return out;
 }

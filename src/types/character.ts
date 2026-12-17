@@ -58,6 +58,38 @@ export interface BodyPartData {
   frames: Record<FrameState, number[]>;
 }
 
+/** How many parts of her own a Матия may add (with the 8 of the body, 12 in all). */
+export const MAX_EXTRA_PARTS = 4;
+/** Longest name of an own part. */
+export const EXTRA_NAME_MAX = 24;
+
+/**
+ * A part the player added to the Матия («Своя часть»: a scarf, wings, a bag): its own picture,
+ * moving with one of the body's parts, or with none.
+ */
+export interface ExtraPartData {
+  /** `x_...`, never one of the body's part ids. */
+  id: string;
+  name: string;
+  enabled: boolean;
+  sprite: SpriteSheet;
+  /** «Двигается как»: the body part it moves with; null = it stays where it is on her. */
+  follows: BodyPartId | null;
+  /** «Размах»: how much of that part's motion it takes (1 the same, 0 none, 2 twice as much). */
+  swing: number;
+  /** Where it hangs and turns, normalised like a part's anchor; absent = the picture's middle. */
+  pivot?: Vec2;
+  /** From the middle of the part it moves with (or of the body), source px. */
+  offset: Vec2 & { z?: number };
+  scale: number;
+  /** Turn at rest, degrees clockwise. */
+  tilt?: number;
+  flipX: boolean;
+  layer: number;
+  /** «Анимация части» off: it keeps its rest place (still carried along by the body). */
+  still?: boolean;
+}
+
 export interface CharacterProportions {
   height: number;
   bodySize: number;
@@ -261,6 +293,8 @@ export interface CharacterData {
    * limits up to what the format holds.
    */
   unlocked?: boolean;
+  /** «Своя часть»: parts the player added, at most MAX_EXTRA_PARTS. */
+  extras?: ExtraPartData[];
 }
 
 export type ArtFacing = 'left' | 'right';

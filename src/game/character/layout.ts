@@ -3,7 +3,7 @@ import { BONE_ORDER, SKELETON } from '../../model/skeleton';
 
 /** Part layers run -20..20 (the character schema). */
 const MAX_PART_LAYER = 20;
-import type { BodyPartId, CharacterData, Vec2, Vec3 } from '../../types/character';
+import type { BodyPartId, CharacterData, ExtraPartData, Vec2, Vec3 } from '../../types/character';
 
 /** Rest pose of one part, in character units (before the global height scale). */
 export interface PartLayout {
@@ -25,8 +25,29 @@ export interface PartLayout {
   layer: number;
 }
 
+/** Rest place of an own part («Своя часть»), character units. */
+export interface ExtraLayout {
+  id: string;
+  visible: boolean;
+  /** The body part it moves with; null = with none (it hangs on the whole figure). */
+  follows: BodyPartId | null;
+  /** How much of that part's motion it takes; 0 when its «Анимация части» is off. */
+  swing: number;
+  /** Where its pivot sits: in the followed part's joint space, or the figure's for one moving with none. */
+  place: Vec2;
+  depth: number;
+  width: number;
+  height: number;
+  /** The pivot inside the picture (the picture hangs on it). */
+  anchor: Vec2;
+  tilt: number;
+  flipX: boolean;
+  layer: number;
+}
+
 export interface CharacterLayout {
   parts: Record<BodyPartId, PartLayout>;
+  extras: ExtraLayout[];
   /** Torso joint height above the feet. */
   hipY: number;
   /** Top of the head above the feet, in character units. */
@@ -55,6 +76,25 @@ export function clampedPartOffset(c: CharacterData, id: BodyPartId): Vec3 {
   if (c.unlocked) return { x, y, z: z ?? 0 };
   const lim = partOffsetLimit(c, id);
   return { x: Math.max(-lim.x, Math.min(lim.x, x)), y: Math.max(-lim.y, Math.min(lim.y, y)), z: 0 };
+}
+
+/**
+ * How far (source px, each axis) an own part may sit from the middle of the part it moves with: as
+ * far as that part is big (the whole torso for one moving with none), and its own size.
+ */
+export function extraOffsetLimit(c: CharacterData, x: ExtraPartData): Vec2 {
+  const by = c.parts[x.follows ?? 'torso'];
+  const src = by.mirrorOf !== null && by.mirrorOf !== by.id ? c.parts[by.mirrorOf] : by;
+  const limit = (own: number, theirs: number) => Math.max(PART_OFFSET_MIN_LIMIT_PX, Math.round(theirs * src.scale + (own * x.scale) / 2));
+  return { x: limit(x.sprite.frameWidth, src.sprite.frameWidth), y: limit(x.sprite.frameHeight, src.sprite.frameHeight) };
+}
+
+/** An own part's offset clamped to {@link extraOffsetLimit}; an unlocked Матия keeps it as is. */
+export function clampedExtraOffset(c: CharacterData, x: ExtraPartData): Vec3 {
+  const { x: ox, y: oy, z } = x.offset;
+  if (c.unlocked) return { x: ox, y: oy, z: z ?? 0 };
+  const lim = extraOffsetLimit(c, x);
+  return { x: Math.max(-lim.x, Math.min(lim.x, ox)), y: Math.max(-lim.y, Math.min(lim.y, oy)), z: 0 };
 }
 
 /**
@@ -138,5 +178,32 @@ export function computeLayout(c: CharacterData): CharacterLayout {
   const torsoTop = torso.visible ? (1 - torso.anchor.y) * torso.height : -Infinity;
   // With everything on top switched off the body (even an invisible one) still has a height for labels.
   const top = Math.max(torsoTop, headTop);
-  return { parts, hipY, totalHeight: hipY + (Number.isFinite(top) ? top : (1 - torso.anchor.y) * torso.height), scale: p.height };
+  const extras = (c.extras ?? []).map((x): ExtraLayout => {
+    const by = x.follows ? parts[x.follows] : null;
+    const size = x.follows ? p[SKELETON[x.follows].sizeProp] : 1;
+    const width = (x.sprite.frameWidth / ppu) * x.scale * size;
+    const height = (x.sprite.frameHeight / ppu) * x.scale * size;
+    const anchor = x.pivot ?? { x: 0.5, y: 0.5 };
+    // From the middle of the part it moves with (of the torso for one moving with none), then its own
+    // offset; the pivot moves the joint, so the picture stays where it was.
+    const base = by ?? torso;
+    const middle = { x: (0.5 - base.anchor.x) * base.width, y: (0.5 - base.anchor.y) * base.height };
+    const at = by ? middle : { x: torso.joint.x + middle.x, y: hipY + middle.y };
+    const off = clampedExtraOffset(c, x);
+    return {
+      id: x.id,
+      visible: x.enabled,
+      follows: x.follows,
+      swing: x.still ? 0 : x.swing,
+      place: { x: at.x + off.x / ppu + (anchor.x - 0.5) * width, y: at.y + off.y / ppu + (anchor.y - 0.5) * height },
+      depth: off.z / ppu,
+      width,
+      height,
+      anchor,
+      tilt: (-(x.tilt ?? 0) * Math.PI) / 180,
+      flipX: x.flipX,
+      layer: x.layer,
+    };
+  });
+  return { parts, extras, hipY, totalHeight: hipY + (Number.isFinite(top) ? top : (1 - torso.anchor.y) * torso.height), scale: p.height };
 }

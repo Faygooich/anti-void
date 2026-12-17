@@ -114,6 +114,33 @@ for (let i = 0; i < 4; i++) await shot(`9-jump-${i}`, 260);
 await clickText('.med-drive button', 'Бежит');
 await shot('10-run');
 
+// ── own parts («Своя часть») ──
+await clickText('.med-drive button', 'Стоит');
+await clickText('.med-list-foot .btn', 'Своя часть');
+await shot('11-own-added', 900);
+await page.evaluate(() => {
+  const f = [...document.querySelectorAll('.med-right input')].find((i) => i.placeholder === 'Своя часть' || i.value === 'Своя часть');
+  f.focus();
+  f.select();
+});
+await page.keyboard.type('Шарф');
+await sleep(400);
+await clickText('.med-part-tabs button', 'Анимация');
+await clickText('.med-right .part-pill', 'Левая нога');
+await clickText('.med-drive button', 'Бежит');
+await sleep(1200);
+for (let i = 0; i < 6; i++) await shot(`12-own-leg-${i}`, 110);
+await clickText('.med-drive button', 'Стоит');
+await clickText('.med-part-tabs button', 'Картинка');
+await shot('12p-own-picture', 900);
+await clickText('.med-part-tabs button', 'Анимация');
+await clickText('.med-drive button', 'Стоит');
+await clickText('.med-right .btn', 'Удалить часть');
+await shot('13-own-delete-ask', 600);
+await clickText('.med-right .btn', 'Да, удалить');
+await shot('14-own-deleted', 700);
+log('rows after delete:', await page.evaluate(() => document.querySelectorAll('.med-rows .med-layer').length));
+
 // GIF=1: a film of the editor at work (frames for e2e/frames2gif.py).
 if (process.env.GIF === '1') {
   const dir = `${OUT}/frames/tour`;

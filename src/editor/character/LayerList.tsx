@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { BodyPartData, BodyPartId, CharacterData } from '../../types/character';
+import type { BodyPartId, CharacterData } from '../../types/character';
 import { Icon } from '../../ui/icons';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { useAssetUrl } from '../useAssetUrl';
@@ -11,19 +11,33 @@ import { frameRect } from '../../game/rendering/sprite';
 import { computeLayout } from '../../game/character/layout';
 import { spriteSourcePart } from '../../model/character';
 import type { CharacterUpdate } from './PartPanel';
+import { defaultExtra } from '../../model/character';
+import { MAX_EXTRA_PARTS } from '../../types/character';
+import type { PlaceholderShape } from '../../game/rendering/placeholders';
+import type { SpriteSheet } from '../../types/assets';
+import { extraOf, isExtraKey, partOf, writePart, type ExtraKey, type PartKey } from './extraParts';
+import { Button } from '../../ui/primitives/controls';
 
-/** What the editor's card shows: the whole Матия or one part. */
-export type EditorPick = 'whole' | BodyPartId;
+/** What the editor's card shows: the whole Матия or one part (of the body or her own). */
+export type EditorPick = 'whole' | PartKey;
 
 /** The usual parts, in the order of the old pills (a tie in drawing order keeps this order). */
 export const LIST_PARTS: BodyPartId[] = ['hat', 'head', 'rightArm', 'torso', 'leftArm', 'leftLeg', 'rightLeg', 'tail'];
 
-/** The most parts a Матия may have, the usual ones included (own parts come later in the update). */
-export const MAX_PARTS = 12;
+/** The most parts a Матия may have, the usual ones and her own together. */
+export const MAX_PARTS = LIST_PARTS.length + MAX_EXTRA_PARTS;
 
-/** Front first: the higher the layer, the higher in the list; a tie keeps LIST_PARTS' order. */
-export function layerOrder(c: CharacterData, ids: readonly BodyPartId[]): BodyPartId[] {
-  return [...ids].sort((a, b) => c.parts[b].layer - c.parts[a].layer || LIST_PARTS.indexOf(a) - LIST_PARTS.indexOf(b));
+/** The usual parts and her own ones (in the order she got them). */
+export function allPartKeys(c: CharacterData): PartKey[] {
+  return [...LIST_PARTS, ...(c.extras ?? []).map((x) => x.id as ExtraKey)];
+}
+
+const layerOf = (c: CharacterData, k: PartKey) => partOf(c, k)?.layer ?? 0;
+
+/** Front first: the higher the layer, the higher in the list; a tie keeps the order of allPartKeys. */
+export function layerOrder(c: CharacterData, ids: readonly PartKey[]): PartKey[] {
+  const keys = allPartKeys(c);
+  return [...ids].sort((a, b) => layerOf(c, b) - layerOf(c, a) || keys.indexOf(a) - keys.indexOf(b));
 }
 
 /**
@@ -31,13 +45,13 @@ export function layerOrder(c: CharacterData, ids: readonly BodyPartId[]): BodyPa
  * (two arms, two legs) that stood on one layer and still stand side by side: they keep sharing it,
  * so the arm nearer the viewer is not suddenly always the left one.
  */
-export function relayer(c: CharacterData, order: readonly BodyPartId[]): Record<BodyPartId, number> {
-  const out = {} as Record<BodyPartId, number>;
+export function relayer(c: CharacterData, order: readonly PartKey[]): Record<PartKey, number> {
+  const out = {} as Record<PartKey, number>;
   let layer = 0;
   const back = [...order].reverse();
   back.forEach((id, i) => {
     const prev = back[i - 1];
-    const tied = prev && SKELETON[id].pair === prev && c.parts[id].layer === c.parts[prev].layer;
+    const tied = prev && !isExtraKey(id) && SKELETON[id].pair === prev && layerOf(c, id) === layerOf(c, prev);
     if (!tied) layer += 1;
     out[id] = layer;
   });
@@ -50,11 +64,9 @@ const THUMB = 32;
  * The part itself, small: the first frame of its picture, or the white shape it has before it gets
  * one (the same one the game draws), fitted in the row's square.
  */
-function Thumb(props: { character: CharacterData; id: BodyPartId; assets: AssetStore; size: { w: number; h: number } }) {
-  const src = spriteSourcePart(props.character, props.id);
-  const sprite = src.sprite;
+function Thumb(props: { sprite: SpriteSheet; shape: PlaceholderShape; flip: boolean; assets: AssetStore; size: { w: number; h: number } }) {
+  const { sprite, shape, flip } = props;
   const url = useAssetUrl(props.assets, sprite.assetId);
-  const flip = props.character.parts[props.id].mirrorOf !== null;
   const ref = useRef<HTMLCanvasElement>(null);
   const count = Math.max(1, sprite.frameCount);
   // The part's size on the Матия, as a ratio (the longer side 1).
@@ -81,7 +93,6 @@ function Thumb(props: { character: CharacterData; id: BodyPartId; assets: AssetS
       ctx.restore();
     };
     if (!url) {
-      const shape = src.id === 'kolpak' ? 'thing' : src.id;
       const pic = paintPlaceholder(shape, Math.round(pw * 256), Math.round(ph * 256));
       draw(pic, 0, 0, pic.width, pic.height);
       return;
@@ -97,7 +108,7 @@ function Thumb(props: { character: CharacterData; id: BodyPartId; assets: AssetS
     return () => {
       gone = true;
     };
-  }, [url, flip, count, src.id, pw, ph, sprite.vertical, sprite.pixelArt]);
+  }, [url, flip, count, shape, pw, ph, sprite.vertical, sprite.pixelArt]);
   return (
     <span className="med-thumb" aria-hidden>
       <canvas ref={ref} style={{ width: THUMB, height: THUMB }} />
@@ -121,21 +132,22 @@ export function LayerList(props: {
 }) {
   const { t } = useI18n();
   const { character, update } = props;
-  const order = layerOrder(character, LIST_PARTS);
-  const rows = props.kolpak ? order.flatMap((id) => (id === 'head' ? (['kolpak', id] as BodyPartId[]) : [id])) : order;
-  const [drag, setDrag] = useState<{ id: BodyPartId; from: number; dy: number; rowH: number; moved: boolean } | null>(null);
-  const start = useRef<{ y: number; id: BodyPartId; pointer: number } | null>(null);
+  const order = layerOrder(character, allPartKeys(character));
+  const rows: PartKey[] = props.kolpak ? order.flatMap((id) => (id === 'head' ? (['kolpak', id] as PartKey[]) : [id])) : order;
+  const [drag, setDrag] = useState<{ id: PartKey; from: number; dy: number; rowH: number; moved: boolean } | null>(null);
+  const start = useRef<{ y: number; id: PartKey; pointer: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => computeLayout(character), [character]);
   const sizes = useMemo(() => {
-    const out = {} as Record<BodyPartId, { w: number; h: number }>;
+    const out = {} as Record<PartKey, { w: number; h: number }>;
     for (const [id, p] of Object.entries(layout.parts) as [BodyPartId, (typeof layout.parts)[BodyPartId]][]) out[id] = { w: p.width, h: p.height };
+    for (const x of layout.extras) out[x.id as ExtraKey] = { w: x.width, h: x.height };
     return out;
   }, [layout]);
 
   const target = (d: NonNullable<typeof drag>) => Math.max(0, Math.min(order.length - 1, d.from + Math.round(d.dy / d.rowH)));
 
-  const down = (e: ReactPointerEvent, id: BodyPartId) => {
+  const down = (e: ReactPointerEvent, id: PartKey) => {
     if (e.button !== 0) return;
     start.current = { y: e.clientY, id, pointer: e.pointerId };
   };
@@ -163,14 +175,12 @@ export function LayerList(props: {
     next.splice(to, 0, drag.id);
     update((c) => {
       const layers = relayer(c, next);
-      const parts = { ...c.parts };
-      for (const id of next) parts[id] = { ...parts[id], layer: layers[id] };
-      return { ...c, parts };
+      return next.reduce((acc, id) => writePart(acc, id, { layer: layers[id] }), c);
     });
   };
 
   // While dragging, the others make room: rows between the old and the new place shift by one.
-  const shift = (id: BodyPartId): number => {
+  const shift = (id: PartKey): number => {
     if (!drag) return 0;
     if (id === drag.id) return drag.dy;
     const i = order.indexOf(id);
@@ -180,8 +190,13 @@ export function LayerList(props: {
     return 0;
   };
 
-  const setShown = (id: BodyPartId, on: boolean) => update((c) => ({ ...c, parts: { ...c.parts, [id]: { ...c.parts[id], enabled: on } as BodyPartData } }));
-  const shownCount = LIST_PARTS.length;
+  const setShown = (id: PartKey, on: boolean) => update((c) => writePart(c, id, { enabled: on }));
+  const shownCount = allPartKeys(character).length;
+  const addPart = () => {
+    const x = defaultExtra(character, t('med_ownPart'));
+    update((c) => ({ ...c, extras: [...(c.extras ?? []), x] }));
+    props.onPick(x.id as ExtraKey);
+  };
 
   return (
     <div className="med-list">
@@ -195,7 +210,10 @@ export function LayerList(props: {
       </div>
       <div className="med-rows" ref={listRef}>
         {rows.map((id) => {
-          const part = character.parts[id];
+          const part = partOf(character, id);
+          if (!part) return null;
+          const extra = isExtraKey(id) ? extraOf(character, id) : undefined;
+          const src = extra ? part : spriteSourcePart(character, id as BodyPartId);
           const dragging = drag?.id === id;
           return (
             <div
@@ -230,8 +248,14 @@ export function LayerList(props: {
               ) : (
                 <span className="med-grip" aria-hidden />
               )}
-              <Thumb character={character} id={id} assets={props.assets} size={sizes[id]} />
-              <span className="grow med-layer-name">{t(`part_${id}` as MessageKey)}</span>
+              <Thumb
+                sprite={src.sprite}
+                shape={extra || src.id === 'kolpak' ? 'thing' : src.id}
+                flip={part.mirrorOf !== null}
+                assets={props.assets}
+                size={sizes[id] ?? { w: 1, h: 1 }}
+              />
+              <span className="grow med-layer-name">{extra ? extra.name || t('med_ownPart') : t(`part_${id}` as MessageKey)}</span>
               {id !== 'kolpak' && (
                 <button
                   type="button"
@@ -254,6 +278,11 @@ export function LayerList(props: {
       </div>
       <div className="grow" />
       <div className="row med-list-foot">
+        <Button size="sm" disabled={shownCount >= MAX_PARTS} title={shownCount >= MAX_PARTS ? t('med_partsFull', { max: MAX_PARTS }) : undefined} onClick={addPart}>
+          <Icon name="plus" size={14} />
+          {t('med_addPart')}
+        </Button>
+        <span className="grow" />
         <span className="tiny muted">{t('med_partsCount', { n: shownCount, max: MAX_PARTS })}</span>
       </div>
     </div>

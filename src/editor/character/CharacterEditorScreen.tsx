@@ -5,10 +5,10 @@ import { NAME_MAX_LENGTH } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { EditorState } from '../../storage/Persistence';
 import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
-import { BODY_PART_IDS } from '../../types/character';
+import { BODY_PART_IDS, EXTRA_NAME_MAX } from '../../types/character';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
-import { Button, Segmented } from '../../ui/primitives/controls';
+import { Button, Segmented, TextField } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { nowIso } from '../../utils/timing';
 import { CharacterStage, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, type StageDemo } from './CharacterStage';
@@ -20,8 +20,10 @@ import { locked } from './ProportionsPanel';
 import { LayerList, type EditorPick } from './LayerList';
 import { WholePanel, type WholeTab } from './WholePanel';
 import { PartMotion } from './PartMotion';
+import { ExtraMotion } from './ExtraMotion';
+import { extraOf, isExtraKey } from './extraParts';
 
-const pickOf = (saved: string | undefined): EditorPick => (saved === 'whole' || BODY_PART_IDS.includes(saved as BodyPartId) ? (saved as EditorPick) : 'head');
+const pickOf = (saved: string | undefined): EditorPick => (saved === 'whole' || BODY_PART_IDS.includes(saved as BodyPartId) || (saved && isExtraKey(saved)) ? (saved as EditorPick) : 'head');
 
 /**
  * The Матия editor: the parts as a list of layers on the left (and «Настройки Матии» over them), the
@@ -65,7 +67,15 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   // The New Year колпак (model/kolpak.ts): its own row over the head, only on a Матия that has it and until 5.01.
   const season = useStore(seasonStore);
   const withKolpak = kolpakFitted(character) && season.photo;
-  const shown: EditorPick = pick === 'kolpak' && !withKolpak ? 'head' : pick;
+  // A deleted own part, or the колпак out of season: the head instead.
+  const shown: EditorPick = (pick === 'kolpak' && !withKolpak) || (isExtraKey(pick) && !extraOf(character, pick)) ? 'head' : pick;
+  const extra = isExtraKey(shown) ? extraOf(character, shown) : undefined;
+  const [sureDelete, setSureDelete] = useState(false);
+  useEffect(() => setSureDelete(false), [shown]);
+  const deleteExtra = (id: string) => {
+    update((c) => ({ ...c, extras: c.extras?.filter((x) => x.id !== id) }));
+    setPick('whole');
+  };
   const part = shown === 'whole' ? null : shown;
   const open = !!character.unlocked;
   const zoomBy = (f: number) => setZoomTo({ z: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * f)), n: Math.random() });
@@ -168,7 +178,39 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             </div>
           ) : (
             <div className="stack">
-              <h2 className="h2">{t(`part_${shown}` as MessageKey)}</h2>
+              {extra ? (
+                <>
+                  <div className="row">
+                    <h2 className="h2 grow med-part-title">{extra.name || t('med_ownPart')}</h2>
+                    {!sureDelete && (
+                      <Button size="sm" variant="ghost" onClick={() => setSureDelete(true)}>
+                        <Icon name="trash" size={14} />
+                        {t('med_deletePart')}
+                      </Button>
+                    )}
+                  </div>
+                  {sureDelete && (
+                    <div className="row-wrap med-sure">
+                      <span className="small grow">{t('med_deleteSure', { name: extra.name || t('med_ownPart') })}</span>
+                      <Button size="sm" variant="primary" onClick={() => deleteExtra(extra.id)}>
+                        {t('med_deleteYes')}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setSureDelete(false)}>
+                        {t('cancel')}
+                      </Button>
+                    </div>
+                  )}
+                  <TextField
+                    label={t('med_partName')}
+                    value={extra.name}
+                    maxLength={EXTRA_NAME_MAX}
+                    placeholder={t('med_ownPart')}
+                    onChange={(v) => update((c) => ({ ...c, extras: c.extras?.map((x) => (x.id === extra.id ? { ...x, name: v } : x)) }))}
+                  />
+                </>
+              ) : (
+                <h2 className="h2">{t(`part_${shown}` as MessageKey)}</h2>
+              )}
               <div className="row med-part-tabs">
                 <Segmented<'picture' | 'motion'>
                   value={partTab}
@@ -178,10 +220,12 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
                     { value: 'motion', label: t('med_motion') },
                   ]}
                 />
-                {partTab === 'motion' && <InfoTip id="medMotion" title={t('med_motion')} />}
+                {partTab === 'motion' && !extra && <InfoTip id="medMotion" title={t('med_motion')} />}
               </div>
               {partTab === 'picture' ? (
                 <PartPanel key={shown} character={character} partId={shown} update={update} assets={app.persistence.assets} />
+              ) : isExtraKey(shown) ? (
+                <ExtraMotion key={shown} character={character} id={shown} update={update} />
               ) : (
                 <PartMotion key={shown} character={character} partId={shown} update={update} />
               )}
