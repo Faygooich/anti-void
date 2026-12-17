@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
 import { useApp } from '../../app/App';
+import { TEMPER_LIBRARY_MAX } from '../../config/character';
+import { Icon } from '../../ui/icons';
 import { useI18n } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { pickableProfiles, resolveProfile } from '../../model/profiles';
@@ -27,9 +30,16 @@ export function WholePanel(props: {
   onTab(t: WholeTab): void;
   onEmote(id: EmoteId): void;
   onRedraw(): void;
+  /** Opens «Темпераменты» on this one ('new': with a new one made). */
+  onTempers(first: string): void;
 }) {
   const { t, lang } = useI18n();
-  const backend = useStore(useApp().backend);
+  const app = useApp();
+  const backend = useStore(app.backend);
+  const library = useStore(app.tempers);
+  useEffect(() => {
+    if (!library && props.tab === 'character') void app.loadTempers();
+  }, [app, library, props.tab]);
   const { character, update } = props;
   const label: Record<WholeTab, string> = {
     proportions: t('proportions'),
@@ -41,6 +51,9 @@ export function WholePanel(props: {
   // Admin-only temperaments are listed for admins only (rooms enforce it too).
   const profiles = pickableProfiles(backend?.account.role === 'admin');
   const active = resolveProfile(character);
+  // Her own temperament is hers even before she is saved into the library.
+  const worn = character.customProfile && character.customProfile.id === character.profileId ? character.customProfile : null;
+  const own = worn ? [worn, ...(library ?? []).filter((p) => p.id !== worn.id)] : (library ?? []);
   return (
     <div className="stack">
       <h2 className="h2">{t('med_whole')}</h2>
@@ -56,6 +69,25 @@ export function WholePanel(props: {
       {props.tab === 'proportions' && <ProportionsPanel character={character} update={update} />}
       {props.tab === 'character' && (
         <div className="stack-sm stagger">
+          <div className="row">
+            <span className="h3 grow">{t('tp_mine')}</span>
+            <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
+          </div>
+          {own.map((p) => (
+            <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id, customProfile: p }))}>
+              <strong>{p.name[lang] || t('tp_noName')}</strong>
+            </button>
+          ))}
+          <div className="row-wrap">
+            <Button size="sm" disabled={own.length >= TEMPER_LIBRARY_MAX} title={own.length >= TEMPER_LIBRARY_MAX ? t('tp_full', { max: TEMPER_LIBRARY_MAX }) : undefined} onClick={() => props.onTempers('new')}>
+              <Icon name="plus" size={14} />
+              {t('tp_new')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => props.onTempers(active.id)}>
+              {t('tp_edit')}
+            </Button>
+          </div>
+          <span className="h3 tp-presets-head">{t('tp_presets')}</span>
           {profiles.map((p) => (
             <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id }))}>
               <strong>{p.name[lang]}</strong>

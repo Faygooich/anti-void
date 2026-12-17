@@ -1,0 +1,354 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useApp } from '../../app/App';
+import { TEMPER_LIBRARY_MAX, TEMPER_NAME_MAX } from '../../config/character';
+import { useI18n, type MessageKey } from '../../i18n';
+import { EMOTE_NAMES } from '../../model/emotes';
+import { builtinProfile } from '../../model/profileParts';
+import { pickableProfiles } from '../../model/profiles';
+import type { AnimationProfile, CharacterData, EmoteId, ProfileParts } from '../../types/character';
+import { useStore } from '../../ui/hooks';
+import { Icon } from '../../ui/icons';
+import { Dropdown } from '../../ui/primitives/Dropdown';
+import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
+import { InfoTip } from '../../ui/primitives/InfoTip';
+import { newId } from '../../utils/random';
+import { CharacterStage, type StageDemo } from './CharacterStage';
+import { TemperEmotes } from './TemperEmotes';
+
+/** The rows of a temperament: which built-in each part of it comes from. */
+const ROWS = ['idle', 'walk', 'run', 'jump', 'activity', 'home'] as const;
+type Row = (typeof ROWS)[number];
+
+/** «Жесты в покое»: how often she makes a small gesture by herself while standing (a chance per second). */
+const GESTURES = [
+  { key: 'never', chance: 0 },
+  { key: 'rare', chance: 0.03 },
+  { key: 'sometimes', chance: 0.06 },
+  { key: 'often', chance: 0.12 },
+] as const;
+type Gestures = (typeof GESTURES)[number]['key'];
+const gesturesOf = (chance: number): Gestures => GESTURES.reduce((a, b) => (Math.abs(b.chance - chance) < Math.abs(a.chance - chance) ? b : a)).key;
+
+/** Which built-in a row of an own temperament comes from (a missing part: the standing one's, then Спокойный). */
+export function rowSource(p: AnimationProfile, row: Row): string {
+  const own = p.parts?.[row]?.from;
+  if (own && builtinProfile(own)) return own;
+  return builtinProfile(p.parts?.idle?.from)?.id ?? (builtinProfile(p.id)?.id ?? 'calm');
+}
+
+/** A new own temperament: everything as in `base` (Спокойный for «Новый»), every row taken from it. */
+export function temperFrom(base: AnimationProfile, name: string): AnimationProfile {
+  const from = { from: base.id };
+  const parts: ProfileParts = { idle: from, walk: from, run: from, jump: from, activity: from, home: from };
+  return { ...base, id: newId('own_'), name: { ru: name, en: name }, description: { ru: '', en: '' }, parts, emotes: [...base.emotes], emoteSpeed: undefined };
+}
+
+/** «Новый темперамент», «Новый темперамент 2»...: a name no own one has yet. */
+function freeName(base: string, taken: readonly AnimationProfile[]): string {
+  const names = new Set(taken.map((t) => t.name.ru));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+/**
+ * «Темпераменты» (board Н5): the player's own temperaments over the built-in ones on the left, the
+ * picked one on the right, worn by the Матия from the editor on the big stage. An own one is changed
+ * here (its rows, «Левша», gestures, emotes) and kept in the account's library as it changes;
+ * «Надеть на ...» puts the picked one on her and goes back to the editor.
+ */
+export function TemperPage(props: { character: CharacterData; first: string | null; onWear(profileId: string, own: AnimationProfile | null): void; onBack(): void }) {
+  const app = useApp();
+  const { t, lang } = useI18n();
+  const backend = useStore(app.backend);
+  const library = useStore(app.tempers);
+  const matias = useStore(app.matias);
+  const presets = pickableProfiles(backend?.account.role === 'admin');
+  const { character } = props;
+  // The Матия's own temperament counts as hers even before she is saved (the library may not have it).
+  const worn = character.customProfile && character.customProfile.id === character.profileId ? character.customProfile : null;
+  const own = useMemo(() => {
+    const list = library ?? [];
+    if (!worn) return list;
+    return list.some((p) => p.id === worn.id) ? list.map((p) => (p.id === worn.id ? worn : p)) : [worn, ...list];
+  }, [library, worn]);
+  const [sel, setSelRaw] = useState<string>(props.first && props.first !== 'new' ? props.first : character.profileId);
+  const [draft, setDraft] = useState<AnimationProfile | null>(null);
+  const [demo, setDemo] = useState<StageDemo>('walk');
+  const [emote, setEmote] = useState<{ id: EmoteId; nonce: number } | null>(null);
+  const [emotesOpen, setEmotesOpen] = useState(false);
+  const [sure, setSure] = useState(false);
+  const saveTimer = useRef(0);
+
+  useEffect(() => {
+    if (!library) void app.loadTempers();
+  }, [app, library]);
+  useEffect(() => {
+    setSure(false);
+    setEmotesOpen(false);
+  }, [sel]);
+
+  const mine = draft?.id === sel ? draft : own.find((p) => p.id === sel);
+  const preset = mine ? undefined : (presets.find((p) => p.id === sel) ?? presets[0]!);
+  const picked: AnimationProfile = mine ?? preset!;
+  const preview: CharacterData = mine ? { ...character, profileId: mine.id, customProfile: mine } : { ...character, profileId: picked.id };
+  const full = own.length >= TEMPER_LIBRARY_MAX;
+
+  // Changes are kept a moment after they stop (a name typed letter by letter is one save).
+  const flush = useRef<AnimationProfile | null>(null);
+  const change = (fn: (p: AnimationProfile) => AnimationProfile) => {
+    if (!mine) return;
+    const next = fn(mine);
+    setDraft(next);
+    flush.current = next;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      if (flush.current) void app.saveTemper(flush.current);
+      flush.current = null;
+    }, 500);
+  };
+  const save = () => {
+    clearTimeout(saveTimer.current);
+    if (flush.current) void app.saveTemper(flush.current);
+    flush.current = null;
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      if (flush.current) void app.saveTemper(flush.current);
+    },
+    [app],
+  );
+  /** Another one picked: the changes to this one are kept at once. */
+  const setSel = (id: string) => {
+    save();
+    setSelRaw(id);
+  };
+
+  const create = (base: AnimationProfile) => {
+    if (full) return;
+    const name = mine || !preset || base.id === 'calm' ? freeName(t('tp_newName'), own) : freeName(`${base.name[lang]} (${t('tp_ownMark')})`, own);
+    const fresh = temperFrom(base, name);
+    void app.saveTemper(fresh);
+    setDraft(fresh);
+    setSel(fresh.id);
+  };
+  const remove = (id: string) => {
+    void app.deleteTemper(id);
+    setDraft(null);
+    setSel(character.customProfile?.id === id ? 'calm' : character.profileId);
+  };
+  // Opened by «+ Новый»: a new one is made as soon as the library is known (for the count).
+  const made = useRef(false);
+  useEffect(() => {
+    if (props.first !== 'new' || made.current || !library) return;
+    made.current = true;
+    create(builtinProfile('calm')!);
+  });
+  const back = () => {
+    save();
+    // A temperament she wears that was changed here: she takes the change with her.
+    if (worn && draft && draft.id === worn.id) props.onWear(draft.id, draft);
+    else props.onBack();
+  };
+
+  const setRow = (row: Row, from: string) =>
+    change((p) => {
+      const src = builtinProfile(from);
+      const parts: ProfileParts = { ...p.parts, [row]: { from } };
+      // The standing part brings its small gestures along.
+      return row === 'idle' ? { ...p, parts, idleGags: src?.idleGags } : { ...p, parts };
+    });
+
+  const wearers = (id: string): string[] => {
+    const names = matias.filter((m) => m.id !== character.id && m.profileId === id).map((m) => m.name);
+    if (character.profileId === id) names.unshift(character.name.trim() || t('tp_thisMatia'));
+    return names;
+  };
+  const sub = (id: string) => {
+    const w = wearers(id);
+    return w.length ? t('tp_on', { names: w.join(', ') }) : t('tp_onNobody');
+  };
+  const options = presets.map((p) => ({ value: p.id, label: p.name[lang] }));
+  const herName = character.name.trim() || t('tp_thisMatia');
+  const play = (id: EmoteId) => setEmote({ id, nonce: Math.random() });
+
+  return (
+    <div className="tp">
+      <header className="med-top">
+        <Button variant="ghost" onClick={back}>
+          <Icon name="left" />
+          {t('tp_back')}
+        </Button>
+        <h1 className="h1 tp-title">{t('tp_title')}</h1>
+        <span />
+      </header>
+
+      <aside className="med-left card float-in">
+        <div className="sk-scroll">
+          <div className="stack">
+            <div className="row">
+              <h2 className="h2 grow">{t('tp_mine')}</h2>
+              <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
+            </div>
+            <div className="tp-cards">
+              {own.map((p) => (
+                <button key={p.id} type="button" className="profile-card tp-card" aria-pressed={sel === p.id} onClick={() => setSel(p.id)}>
+                  <strong className="tp-card-name">{(draft?.id === p.id ? draft : p).name[lang] || t('tp_noName')}</strong>
+                  <span className="tiny muted tp-card-sub">{sub(p.id)}</span>
+                </button>
+              ))}
+              <button type="button" className="profile-card tp-card tp-new" disabled={full} title={full ? t('tp_full', { max: TEMPER_LIBRARY_MAX }) : undefined} onClick={() => create(builtinProfile('calm')!)}>
+                <Icon name="plus" size={20} />
+                <strong>{t('tp_new')}</strong>
+              </button>
+            </div>
+            <hr className="hr" />
+            <div className="row">
+              <h3 className="h3">{t('tp_presets')}</h3>
+              <InfoTip id="tpPresets" title={t('tp_presets')} />
+            </div>
+            <div className="tp-presets">
+              {presets.map((p) => (
+                <button key={p.id} type="button" className="part-pill" aria-pressed={sel === p.id} onClick={() => setSel(p.id)}>
+                  {p.name[lang]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main className="tp-main card float-in">
+        <div className="med-stage tp-stage">
+          <CharacterStage className="stage-canvas" character={preview} assets={app.persistence.assets} demo={demo} emote={emote} showDirection />
+          <div className="med-drive">
+            <Segmented<StageDemo>
+              value={demo}
+              onChange={setDemo}
+              options={[
+                { value: 'idle', label: t('med_stand') },
+                { value: 'walk', label: t('med_walk') },
+                { value: 'run', label: t('med_run') },
+                { value: 'jump', label: t('med_jump') },
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="tp-side">
+          <div className="sk-scroll">
+            {mine && emotesOpen ? (
+              <TemperEmotes temper={mine} change={change} onPlay={play} onDone={() => setEmotesOpen(false)} />
+            ) : (
+              <div className="stack">
+                {mine ? (
+                  <input
+                    className="input tp-name"
+                    aria-label={t('tp_name')}
+                    value={mine.name[lang]}
+                    maxLength={TEMPER_NAME_MAX}
+                    placeholder={t('tp_noName')}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      change((p) => ({ ...p, name: { ru: v, en: v } }));
+                    }}
+                  />
+                ) : (
+                  <div className="stack-sm">
+                    <h2 className="h2 tp-name-fixed">{picked.name[lang]}</h2>
+                    <span className="small muted">{picked.description[lang]}</span>
+                  </div>
+                )}
+
+                <div className="tp-rows">
+                  {ROWS.map((row) => (
+                    <div key={row} className="tp-row">
+                      <span className="grow">{t(`tp_row_${row}` as MessageKey)}</span>
+                      {mine ? (
+                        <Dropdown<string> value={rowSource(mine, row)} options={options} aria-label={t(`tp_row_${row}` as MessageKey)} onChange={(v) => setRow(row, v)} />
+                      ) : (
+                        <strong>{picked.name[lang]}</strong>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {mine && (
+                  <div className="row-wrap tp-extras">
+                    <Toggle label={t('med_leftHanded')} checked={!!mine.leftHanded} onChange={(v) => change((p) => ({ ...p, leftHanded: v || undefined }))} />
+                    <div className="row tp-gestures">
+                      <span>{t('tp_gestures')}</span>
+                      <Dropdown<Gestures>
+                        value={gesturesOf(mine.idleEmoteChance)}
+                        aria-label={t('tp_gestures')}
+                        options={GESTURES.map((g) => ({ value: g.key, label: t(`tp_g_${g.key}` as MessageKey) }))}
+                        onChange={(v) => change((p) => ({ ...p, idleEmoteChance: GESTURES.find((g) => g.key === v)!.chance }))}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="stack-sm">
+                  <div className="row">
+                    <span className="h3 grow">{t('emotes')}</span>
+                    {mine && (
+                      <Button size="sm" variant="ghost" onClick={() => setEmotesOpen(true)}>
+                        {t('tp_change')}
+                      </Button>
+                    )}
+                  </div>
+                  <div className="med-keys">
+                    {picked.emotes.map((e, i) => (
+                      <Button key={e} size="sm" onClick={() => play(e)}>
+                        <span className="kbd">{(i + 1) % 10}</span>
+                        {EMOTE_NAMES[e][lang]}
+                      </Button>
+                    ))}
+                    {!picked.emotes.length && <span className="small muted">{t('tp_noEmotes')}</span>}
+                  </div>
+                </div>
+
+                {sure && mine && (
+                  <div className="row-wrap med-sure">
+                    <span className="small grow">{t('tp_deleteSure', { name: mine.name[lang] || t('tp_noName') })}</span>
+                    <Button size="sm" variant="primary" onClick={() => remove(mine.id)}>
+                      {t('med_deleteYes')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSure(false)}>
+                      {t('cancel')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          {!emotesOpen && (
+            <div className="row tp-foot">
+              {mine ? (
+                !sure && (
+                  <Button variant="ghost" onClick={() => setSure(true)}>
+                    {t('tp_delete')}
+                  </Button>
+                )
+              ) : (
+                <Button variant="ghost" disabled={full} title={full ? t('tp_full', { max: TEMPER_LIBRARY_MAX }) : undefined} onClick={() => create(picked)}>
+                  {t('tp_makeOwn')}
+                </Button>
+              )}
+              <span className="grow" />
+              <Button
+                variant="primary"
+                onClick={() => {
+                  save();
+                  props.onWear(picked.id, mine ?? null);
+                }}
+              >
+                {t('tp_wear', { name: herName })}
+              </Button>
+            </div>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -20,6 +20,7 @@ import { locked } from './ProportionsPanel';
 import { LayerList, type EditorPick } from './LayerList';
 import { WholePanel, type WholeTab } from './WholePanel';
 import { PartMotion } from './PartMotion';
+import { TemperPage } from './TemperPage';
 import { ExtraMotion } from './ExtraMotion';
 import { extraOf, isExtraKey } from './extraParts';
 
@@ -45,6 +46,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const [saved, setSaved] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [zoomTo, setZoomTo] = useState<{ z: number; n: number } | undefined>(undefined);
+  /** «Темпераменты» open over the editor, on this temperament ('new': with a new one); null = closed. */
+  const [tempers, setTempers] = useState<string | null>(null);
 
   const update = useCallback<CharacterUpdate>((fn) => setCharacter((c) => ({ ...fn(c), modifiedAt: nowIso() })), []);
 
@@ -80,6 +83,19 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const open = !!character.unlocked;
   const zoomBy = (f: number) => setZoomTo({ z: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * f)), n: Math.random() });
   const name = character.name.trim();
+
+  if (tempers !== null)
+    return (
+      <TemperPage
+        character={character}
+        first={tempers}
+        onBack={() => setTempers(null)}
+        onWear={(profileId, own) => {
+          update((c) => ({ ...c, profileId, customProfile: own ?? c.customProfile }));
+          setTempers(null);
+        }}
+      />
+    );
 
   return (
     <div className="med">
@@ -170,7 +186,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
       <aside className="med-right card float-in">
         <div className="sk-scroll">
           {shown === 'whole' ? (
-            <WholePanel character={character} update={update} assets={app.persistence.assets} tab={tab} onTab={setTab} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} />
+            <WholePanel character={character} update={update} assets={app.persistence.assets} tab={tab} onTab={setTab} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} />
           ) : shown === 'kolpak' ? (
             <div className="stack">
               <h2 className="h2">{t('part_kolpak')}</h2>

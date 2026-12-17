@@ -852,6 +852,10 @@ html.sketchy {
 .sketchy .med-layer.dragging {
   --sk-stroke: var(--ink);
 }
+.sketchy :is(.tp-row, .tp-key) {
+  --sk-r: 14px;
+  --sk-fill: var(--surface-solid);
+}
 
 /* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */
 /* The plate round the log is drawn by hand (surfaces.ts); the log itself is bare. */

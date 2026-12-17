@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { CONSENT_VERSION } from '../src/model/consent';
+import { BUILTIN_PROFILES } from '../src/model/profiles';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -299,5 +300,33 @@ describe('age and 18+', () => {
     expect(await handles(owner.token)).toEqual(['night_club']);
     expect(((await s.call('GET', '/api/resolve/night_club', { token: young.token })).body as { room: unknown }).room).toBeNull();
     expect(((await s.call('GET', '/api/resolve/night_club', { token: grown.token })).body as { room: { adult?: boolean } | null }).room?.adult).toBe(true);
+  });
+});
+
+describe('«Мои темпераменты»', () => {
+  const temper = (id: string, name = 'Задумчивый') => ({ ...BUILTIN_PROFILES[0]!, id, name: { ru: name, en: name } });
+
+  it('keeps an account own temperaments, at most 16, and only for it', async () => {
+    const s = await start();
+    const me = await s.account('tempers', 'Right-pass-2026');
+    const other = await s.account('stranger', 'Right-pass-2026');
+    const put = (id: string, body: unknown, token = me.token) => s.call('PUT', `/api/tempers/${id}`, { token, body });
+    expect((await put('own_a1', { temper: temper('own_a1') })).status).toBe(200);
+    expect((await put('own_a1', { temper: temper('own_a1', 'Шустрик') })).status).toBe(200);
+    const mine = (await s.call('GET', '/api/tempers', { token: me.token })).body.tempers as { id: string; name: { ru: string } }[];
+    expect(mine.map((t) => [t.id, t.name.ru])).toEqual([['own_a1', 'Шустрик']]);
+    expect(((await s.call('GET', '/api/tempers', { token: other.token })).body.tempers as unknown[]).length).toBe(0);
+    // Not a built-in's id, not another id than the address, not a long name.
+    expect((await put('calm', { temper: temper('calm') })).status).toBe(400);
+    expect((await put('own_b1', { temper: temper('own_b2') })).status).toBe(400);
+    expect((await put('own_b1', { temper: temper('own_b1', 'я'.repeat(40)) })).status).toBe(400);
+    for (let i = 2; i <= 16; i++) expect((await put(`own_n${i}`, { temper: temper(`own_n${i}`) })).status).toBe(200);
+    const full = await put('own_n17', { temper: temper('own_n17') });
+    expect(full.status).toBe(403);
+    expect(full.body.error).toBe('tooManyTempers');
+    // Changing one already kept is fine when full; deleting frees a place.
+    expect((await put('own_n2', { temper: temper('own_n2', 'Другой') })).status).toBe(200);
+    expect((await s.call('DELETE', '/api/tempers/own_n2', { token: me.token })).status).toBe(200);
+    expect((await put('own_n17', { temper: temper('own_n17') })).status).toBe(200);
   });
 });

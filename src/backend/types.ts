@@ -3,7 +3,7 @@ import type { StaffPerm } from '../model/staffPerms';
 import type { SubspaceSort } from '../model/ranking';
 import type { RoomSchemeAnswer } from '../model/roomScheme';
 import type { NetworkSession } from '../network/RoomManager';
-import type { CharacterData } from '../types/character';
+import type { AnimationProfile, CharacterData } from '../types/character';
 import type { PlayerRole } from '../types/player';
 import type { AccessMode } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
@@ -106,6 +106,11 @@ export interface Backend {
   deleteMatia(id: string): Promise<void>;
   activeMatiaId(): Promise<string | null>;
   setActiveMatia(id: string | null): Promise<void>;
+
+  /** «Мои темпераменты»: the account's own temperaments (TEMPER_LIBRARY_MAX at most), the last changed first. */
+  listTempers(): Promise<AnimationProfile[]>;
+  saveTemper(temper: AnimationProfile): Promise<void>;
+  deleteTemper(id: string): Promise<void>;
 
   /** What entering this subspace (id or @handle) downloads, in bytes; null when unknown or not for this player to see. */
   roomWeight(target: string): Promise<number | null>;

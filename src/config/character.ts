@@ -7,6 +7,11 @@ import type { BodyPartId, CharacterProportions } from '../types/character';
  * The default sizes below are big enough for smooth, painterly artwork — not pixel art.
  */
 export const DEFAULT_PIXELS_PER_UNIT = 400;
+
+/** How many own temperaments («Мои темпераменты») one account keeps. */
+export const TEMPER_LIBRARY_MAX = 16;
+/** Longest name of an own temperament. */
+export const TEMPER_NAME_MAX = 32;
 export const PIXELS_PER_UNIT_RANGE = { min: 50, max: 2000 } as const;
 
 /** Source frame size limits (one frame, in px). */

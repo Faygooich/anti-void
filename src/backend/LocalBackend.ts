@@ -2,7 +2,7 @@ import { STORAGE } from '../config/storage';
 import { normalizeHandle } from '../model/handle';
 import { drawingAuthors, sortSubspaces, type SubspaceSort } from '../model/ranking';
 import { roomScheme, type RoomSchemeAnswer } from '../model/roomScheme';
-import { characterSchema, subspaceSchema } from '../model/schemas';
+import { animationProfileSchema, characterSchema, subspaceSchema } from '../model/schemas';
 import { defaultAccess, normalizeAccess, type AccessRecord } from '../network/authority/access';
 import { RoomAuthority } from '../network/authority/RoomAuthority';
 import { createLoopbackPair, type Link } from '../network/link';
@@ -11,7 +11,8 @@ import { createManualInvite } from '../network/signaling/ManualSignaling';
 import { JoinError, type HostHandle, type SignalingProvider } from '../network/signaling/SignalingProvider';
 import type { AssetStore } from '../storage/AssetStore';
 import type { Kv } from '../storage/db';
-import type { CharacterData } from '../types/character';
+import type { AnimationProfile, CharacterData } from '../types/character';
+import { TEMPER_LIBRARY_MAX } from '../config/character';
 import type { GuestbookEntry, RoomMember } from '../types/room';
 import type { VarValue } from '../types/interaction';
 import type { SubspaceData } from '../types/subspace';
@@ -42,6 +43,7 @@ interface LocalSubspaceRecord {
 }
 
 const META_ACTIVE = 'activeMatia';
+const META_TEMPERS = 'tempers';
 
 async function hashLocalPassword(password: string): Promise<string> {
   const salt = newId();
@@ -92,6 +94,26 @@ export class LocalBackend implements Backend {
   async deleteMatia(id: string): Promise<void> {
     await this.kv.delete('matias', id);
     if ((await this.activeMatiaId()) === id) await this.setActiveMatia(null);
+  }
+
+  // ── own temperaments: one list in `meta` (a new store would need a database upgrade) ──
+  async listTempers(): Promise<AnimationProfile[]> {
+    const raw = (await this.kv.get<unknown[]>('meta', META_TEMPERS)) ?? [];
+    return raw.flatMap((r) => {
+      const p = animationProfileSchema.safeParse(r);
+      return p.success ? [p.data] : [];
+    });
+  }
+
+  async saveTemper(temper: AnimationProfile): Promise<void> {
+    const list = await this.listTempers();
+    const rest = list.filter((t) => t.id !== temper.id);
+    if (rest.length === list.length && list.length >= TEMPER_LIBRARY_MAX) throw new Error('tooManyTempers');
+    await this.kv.put('meta', META_TEMPERS, [temper, ...rest]);
+  }
+
+  async deleteTemper(id: string): Promise<void> {
+    await this.kv.put('meta', META_TEMPERS, (await this.listTempers()).filter((t) => t.id !== id));
   }
 
   async activeMatiaId(): Promise<string | null> {

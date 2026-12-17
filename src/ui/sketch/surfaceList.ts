@@ -28,6 +28,8 @@ export const SURFACES = [
   '.profile-card',
   '.part-pill',
   '.med-layer',
+  '.tp-row',
+  '.tp-key',
   '.rule',
   '.collider-shape',
   '.npc-state',

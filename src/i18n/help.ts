@@ -197,6 +197,14 @@ const ru = {
     title: 'Ограничения',
     text: '«С ограничениями» держит размеры частей, пропорции, крепление и точку вращения в обычных пределах: Матию не получится случайно сломать.\nНажми, и станет «Без ограничений»: ползунки пойдут дальше, можно делать огромные головы, длинные руки и части, вынесенные далеко от тела.\nНажми ещё раз, и всё, что вышло за пределы, вернётся к ближайшему обычному значению.',
   },
+  tpPresets: {
+    title: 'Заготовки',
+    text: 'Заготовки - темпераменты, которые есть у всех. Их нельзя менять, но можно надеть как есть.\n«Сделать свой» кладёт копию в «Мои темпераменты»: у неё можно поменять стойку, шаг, бег и всё остальное.',
+  },
+  tpEmotes: {
+    title: 'Эмоции',
+    text: 'Эмоции на клавишах 1..0. Нажми на название - Матия её покажет.\n«+» ставит эмоцию на свободную клавишу, стрелки меняют порядок, крестик убирает. «Скорость» - насколько быстрее или медленнее она играет.',
+  },
   medFollows: {
     title: 'Двигается как',
     text: 'Своя часть повторяет движения выбранной части: шарф на шее - как туловище, серьга - как голова, перчатка - как рука.\n«Размах» - насколько сильно: 100% так же, меньше - спокойнее, больше - сильнее. «Стоит на месте» - часть вообще не двигается, только вместе со всей Матией.',
@@ -428,6 +436,14 @@ const en: Record<HelpId, HelpEntry> = {
   medLimits: {
     title: 'Limits',
     text: '«With limits» keeps part sizes, proportions, attachment and pivot within the usual range: the Matia cannot be broken by accident.\nPress it for «No limits»: the sliders go further, for huge heads, long arms and parts set far from the body.\nPress it again and whatever went past the limits comes back to the nearest usual value.',
+  },
+  tpPresets: {
+    title: 'Presets',
+    text: 'Presets are the tempers everyone has. They cannot be changed, but you can put one on as it is.\n«Make my own» puts a copy into «My tempers»: there you can change its stance, walk, run and the rest.',
+  },
+  tpEmotes: {
+    title: 'Emotes',
+    text: 'The emotes on keys 1..0. Press a name and the Matia shows it.\n«+» puts an emote on a free key, the arrows change the order, the cross takes it off. «Speed» is how much faster or slower it plays.',
   },
   medFollows: {
     title: 'Moves like',
