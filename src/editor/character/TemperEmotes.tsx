@@ -69,7 +69,7 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
           <div key={id} className="tp-key">
             <div className="row">
               <span className="kbd">{(i + 1) % 10}</span>
-              <button type="button" className="link grow tp-key-name" onClick={() => props.onPlay(id)}>
+              <button type="button" className="tp-emote-name grow" onClick={() => props.onPlay(id)}>
                 {EMOTE_NAMES[id][lang]}
               </button>
               <button type="button" className="med-eye" aria-label={t('tp_up')} title={t('tp_up')} disabled={i === 0} onClick={() => swap(i, i - 1)}>
@@ -96,9 +96,8 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
         {keys.length < EMOTE_SLOTS && <span className="tiny muted">{t('tp_keysFree', { n: EMOTE_SLOTS - keys.length })}</span>}
       </div>
 
-      <hr className="hr" />
       <div className="row tp-find">
-        <input className="input grow" value={query} placeholder={t('tp_search')} aria-label={t('tp_search')} onChange={(e) => setQuery(e.target.value)} />
+        <input className="input tp-search" value={query} placeholder={t('tp_search')} aria-label={t('tp_search')} onChange={(e) => setQuery(e.target.value)} />
         <Dropdown<string> value={from} aria-label={t('tp_from')} options={[{ value: 'all', label: t('tp_fromAll') }, ...presets.map((p) => ({ value: p.id, label: p.name[lang] }))]} onChange={setFrom} />
       </div>
       <div className="tp-emotes">
@@ -106,7 +105,7 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
           const on = keys.includes(id);
           return (
             <div key={id} className="tp-emote">
-              <button type="button" className="link grow" onClick={() => props.onPlay(id)}>
+              <button type="button" className="tp-emote-name grow" onClick={() => props.onPlay(id)}>
                 {EMOTE_NAMES[id][lang]}
               </button>
               <button

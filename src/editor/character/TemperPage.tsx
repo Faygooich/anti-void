@@ -202,8 +202,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                 <strong>{t('tp_new')}</strong>
               </button>
             </div>
-            <hr className="hr" />
-            <div className="row">
+            <div className="row tp-presets-head">
               <h3 className="h3">{t('tp_presets')}</h3>
               <InfoTip id="tpPresets" title={t('tp_presets')} />
             </div>
@@ -263,7 +262,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                 <div className="tp-rows">
                   {ROWS.map((row) => (
                     <div key={row} className="tp-row">
-                      <span className="grow">{t(`tp_row_${row}` as MessageKey)}</span>
+                      <span className="tp-row-name">{t(`tp_row_${row}` as MessageKey)}</span>
                       {mine ? (
                         <Dropdown<string> value={rowSource(mine, row)} options={options} aria-label={t(`tp_row_${row}` as MessageKey)} onChange={(v) => setRow(row, v)} />
                       ) : (
