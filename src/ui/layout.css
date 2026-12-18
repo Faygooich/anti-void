@@ -226,21 +226,14 @@
 .med-keys .kbd {
   margin-right: 6px;
 }
-/* «Темпераменты» (board Н5): the top bar, own temperaments and presets on the left, the stage and
-   the picked one on the right. */
+/* «Темпераменты» (board Н5): the editor's three columns (.med) without its top bar: own temperaments
+   and presets on the left, the same stage in the middle, the picked one on the right. */
 .tp {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  /* Not wider than the stage and the rows need: the page sits in the middle of a wide screen. */
-  grid-template-columns: 324px minmax(0, 840px);
-  grid-template-rows: auto minmax(0, 1fr);
-  justify-content: center;
-  gap: 12px 16px;
-  padding: 14px 16px 16px;
+  grid-template-rows: minmax(0, 1fr);
 }
-.tp-title {
-  font-size: 26px;
+.tp-back {
+  align-self: flex-start;
+  margin: -4px 0 0 -8px;
 }
 .tp-list {
   display: flex;
@@ -259,26 +252,7 @@
 .tp-presets .part-pill {
   padding: 8px 6px;
 }
-.tp-main {
-  display: flex;
-  gap: 20px;
-  padding: 20px;
-  min-height: 0;
-}
-.tp-stage {
-  flex: 0 0 46%;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-}
-.tp-side {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.tp-side > .sk-scroll {
+.tp-right > .sk-scroll {
   flex: 1;
   min-height: 0;
 }
@@ -304,7 +278,7 @@
   flex: 1;
   white-space: nowrap;
 }
-.tp-row > :last-child:not(.tp-row-name) {
+.tp-row > :last-child:not(.tp-row-name, strong) {
   flex: 0 1 240px;
   min-width: 0;
 }
@@ -327,7 +301,7 @@
   min-width: 0;
 }
 .tp-find > :last-child {
-  flex: 0 0 180px;
+  flex: 0 0 150px;
 }
 .tp-extras {
   gap: 10px 24px;
@@ -339,6 +313,7 @@
 }
 .tp-foot {
   gap: 10px;
+  padding: 10px 16px 16px;
 }
 .tp-presets-head {
   margin-top: 10px;
@@ -363,9 +338,9 @@
   margin-top: 6px;
 }
 .tp-emotes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .tp-emote {
   display: flex;

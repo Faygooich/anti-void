@@ -174,19 +174,14 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
   const play = (id: EmoteId) => setEmote({ id, nonce: Math.random() });
 
   return (
-    <div className="tp">
-      <header className="med-top">
-        <Button variant="ghost" onClick={back}>
-          <Icon name="left" />
-          {t('tp_back')}
-        </Button>
-        <h1 className="h1 tp-title">{t('tp_title')}</h1>
-        <span />
-      </header>
-
+    <div className="med tp">
       <aside className="med-left card float-in">
         <div className="sk-scroll">
           <div className="stack">
+            <Button variant="ghost" className="tp-back" onClick={back}>
+              <Icon name="left" />
+              {t('tp_back')}
+            </Button>
             <div className="row">
               <h2 className="h2 grow">{t('tp_mine')}</h2>
               <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
@@ -227,9 +222,10 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
         </div>
       </aside>
 
-      <main className="tp-main card float-in">
-        <div className="med-stage tp-stage">
-          <CharacterStage className="stage-canvas" character={preview} assets={app.persistence.assets} demo={demo} emote={emote} showDirection />
+      {/* The same stage as in the editor, in the middle. */}
+      <main className="med-center">
+        <div className="med-stage">
+          <CharacterStage className="stage-canvas" character={preview} assets={app.persistence.assets} demo={demo} emote={emote} showDirection scaleMarks />
           <div className="med-drive">
             <Segmented<StageDemo>
               value={demo}
@@ -243,8 +239,9 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
             />
           </div>
         </div>
+      </main>
 
-        <div className="tp-side">
+      <aside className="med-right card float-in tp-right">
           <div className="sk-scroll">
             {mine && emotesOpen ? (
               <TemperEmotes temper={mine} change={change} onPlay={play} onDone={() => setEmotesOpen(false)} />
@@ -352,8 +349,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
               </Button>
             </div>
           )}
-        </div>
-      </main>
+      </aside>
     </div>
   );
 }

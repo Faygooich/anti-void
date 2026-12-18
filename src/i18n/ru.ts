@@ -67,7 +67,6 @@ export const ru = {
   med_swing: 'Размах',
   med_deleteSure: 'Удалить «{name}» с картинкой?',
   med_deleteYes: 'Да, удалить',
-  tp_title: 'Темпераменты',
   tp_back: 'Назад к Матии',
   tp_mine: 'Мои темпераменты',
   tp_count: '{n} из {max}',

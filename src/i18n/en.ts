@@ -60,7 +60,6 @@ export const en: Record<MessageKey, string> = {
   med_swing: 'Swing',
   med_deleteSure: 'Delete «{name}» with its picture?',
   med_deleteYes: 'Yes, delete',
-  tp_title: 'Tempers',
   tp_back: 'Back to the Matia',
   tp_mine: 'My tempers',
   tp_count: '{n} of {max}',

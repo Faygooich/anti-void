@@ -103,7 +103,7 @@ await clickText('.med-right .sub-new', 'Новый');
 await page.waitForSelector('.tp', { timeout: 20000 });
 await shot('2-page-new', 2200);
 
-await typeInto('.tp-side input', 'Задумчивый дворецкий');
+await typeInto('.tp-right input', 'Задумчивый дворецкий');
 await pickIn('.tp-row', 'Стойка', 'Дворецкий');
 await pickIn('.tp-row', 'Шаг', 'Дед');
 await pickIn('.tp-row', 'Бег', 'Мим');
@@ -116,7 +116,7 @@ await shot('3b-run', 1600);
 if (process.env.GIF === '1') {
   mkdirSync(`${OUT}/frames/tp`, { recursive: true });
   const box = await page.evaluate(() => {
-    const r = document.querySelector('.tp-main').getBoundingClientRect();
+    const r = document.querySelector('.tp').getBoundingClientRect();
     return { x: r.left, y: r.top, width: r.width, height: r.height };
   });
   let n = 0;
@@ -132,7 +132,7 @@ if (process.env.GIF === '1') {
 await clickText('.tp .med-drive button', 'Идёт');
 
 // The emotes panel
-await clickText('.tp-side .btn', 'изменить');
+await clickText('.tp-right .btn', 'изменить');
 await shot('4-emotes', 1200);
 await typeInto('.tp-find input', 'пок');
 await shot('4b-search', 900);
@@ -146,7 +146,7 @@ await page.evaluate(() => document.querySelector('.tp-emote .link')?.click());
 await shot('4d-playing', 900);
 await page.evaluate(() => [...document.querySelectorAll('.tp-key .med-eye')][0]?.click());
 await shot('4e-reordered', 600);
-await clickText('.tp-side .btn', 'Готово');
+await clickText('.tp-right .btn', 'Готово');
 await shot('5-back-to-rows', 900);
 
 // A preset and «Сделать свой»
