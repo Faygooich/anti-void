@@ -106,6 +106,7 @@ await shot('6d-arm-still-2', 700);
 await clickText('.med-drive button', 'Стоит');
 await clickText('.med-layer', 'Настройки Матии');
 await shot('7-whole-proportions');
+await clickText('.med-layer', 'Анимации');
 await clickText('.med-right .part-pill', 'Темперамент');
 await shot('8-whole-character');
 await clickText('.med-drive button', 'Прыжок');
@@ -183,7 +184,7 @@ if (process.env.GIF === '1') {
   }
   await page.mouse.up();
   await sleep(900);
-  await clickText('.med-layer', 'Настройки Матии');
+  await clickText('.med-layer', 'Анимации');
   await sleep(700);
   await clickText('.med-right .part-pill', 'Темперамент');
   await sleep(600);

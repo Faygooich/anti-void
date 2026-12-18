@@ -18,13 +18,13 @@ import { kolpakFitted } from '../../model/kolpak';
 import { seasonStore } from '../../app/season';
 import { locked } from './ProportionsPanel';
 import { LayerList, type EditorPick } from './LayerList';
-import { WholePanel, type WholeTab } from './WholePanel';
+import { WholePanel, type WholeGroup, type WholeTab } from './WholePanel';
 import { PartMotion } from './PartMotion';
 import { TemperPage } from './TemperPage';
 import { ExtraMotion } from './ExtraMotion';
 import { extraOf, isExtraKey } from './extraParts';
 
-const pickOf = (saved: string | undefined): EditorPick => (saved === 'whole' || BODY_PART_IDS.includes(saved as BodyPartId) || (saved && isExtraKey(saved)) ? (saved as EditorPick) : 'head');
+const pickOf = (saved: string | undefined): EditorPick => (saved === 'whole' || saved === 'anim' || BODY_PART_IDS.includes(saved as BodyPartId) || (saved && isExtraKey(saved)) ? (saved as EditorPick) : 'head');
 
 /**
  * The Матия editor: the parts as a list of layers on the left (and «Настройки Матии» over them), the
@@ -36,9 +36,14 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const { t } = useI18n();
   const busy = useStore(app.busy);
   const [character, setCharacter] = useState(props.initial);
-  const [pick, setPick] = useState<EditorPick>(pickOf(props.editorState?.selectedPart));
+  // A draft left on the temperament (step «character») opens on «Анимации».
+  const [pick, setPick] = useState<EditorPick>(() => {
+    const p = pickOf(props.editorState?.selectedPart);
+    return p === 'whole' && props.editorState?.step === 'character' ? 'anim' : p;
+  });
   const [partTab, setPartTab] = useState<'picture' | 'motion'>('picture');
-  const [tab, setTab] = useState<WholeTab>(props.editorState?.step === 'character' ? 'character' : 'proportions');
+  /** The tab last picked in «Настройки Матии» and in «Анимации». */
+  const [tabs, setTabs] = useState<Record<WholeGroup, WholeTab>>({ whole: 'proportions', anim: 'character' });
   const [demo, setDemo] = useState<StageDemo>('idle');
   const [emote, setEmote] = useState<{ id: EmoteId; nonce: number } | null>(null);
   /** «Проиграть» under «Контур»: a new number plays it again. */
@@ -52,8 +57,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
   const update = useCallback<CharacterUpdate>((fn) => setCharacter((c) => ({ ...fn(c), modifiedAt: nowIso() })), []);
 
   useEffect(() => {
-    app.saveDraft(character, { step: pick === 'whole' && tab === 'character' ? 'character' : 'body', selectedPart: pick, intent: props.intent });
-  }, [app, character, pick, tab, props.intent]);
+    app.saveDraft(character, { step: pick === 'anim' ? 'character' : 'body', selectedPart: pick, intent: props.intent });
+  }, [app, character, pick, props.intent]);
 
   useEffect(() => {
     app.persistence.onSaved = (what) => {
@@ -79,7 +84,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
     update((c) => ({ ...c, extras: c.extras?.filter((x) => x.id !== id) }));
     setPick('whole');
   };
-  const part = shown === 'whole' ? null : shown;
+  const part = shown === 'whole' || shown === 'anim' ? null : shown;
   const open = !!character.unlocked;
   const zoomBy = (f: number) => setZoomTo({ z: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * f)), n: Math.random() });
   const name = character.name.trim();
@@ -185,8 +190,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
 
       <aside className="med-right card float-in">
         <div className="sk-scroll">
-          {shown === 'whole' ? (
-            <WholePanel character={character} update={update} assets={app.persistence.assets} tab={tab} onTab={setTab} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} />
+          {shown === 'whole' || shown === 'anim' ? (
+            <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} />
           ) : shown === 'kolpak' ? (
             <div className="stack">
               <h2 className="h2">{t('part_kolpak')}</h2>

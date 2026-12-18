@@ -20,7 +20,7 @@ import { TemperEmotes } from './TemperEmotes';
 const ROWS = ['idle', 'walk', 'run', 'jump', 'activity', 'home'] as const;
 type Row = (typeof ROWS)[number];
 
-/** «Жесты в покое»: how often she makes a small gesture by herself while standing (a chance per second). */
+/** «Неусидчивость»: how often she makes a small gesture by herself while standing (a chance per second). */
 const GESTURES = [
   { key: 'never', chance: 0 },
   { key: 'rare', chance: 0.03 },
@@ -280,6 +280,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                     <Toggle label={t('med_leftHanded')} checked={!!mine.leftHanded} onChange={(v) => change((p) => ({ ...p, leftHanded: v || undefined }))} />
                     <div className="row tp-gestures">
                       <span>{t('tp_gestures')}</span>
+                      <InfoTip id="restless" title={t('tp_gestures')} />
                       <Dropdown<Gestures>
                         value={gesturesOf(mine.idleEmoteChance)}
                         aria-label={t('tp_gestures')}

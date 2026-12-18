@@ -158,7 +158,8 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   await k.say('matia5');
   // «Чем любоваться» is her looks: the parts one by one - a picture for each, or on to the next one
   // (the white shape stays). The temperament («Настройки Матии» → «Темперамент») works at any time and ends this.
-  const settings = () => document.querySelector('.med-whole');
+  // The temperament lives under «Анимации» (opened on «Темперамент»).
+  const settings = () => document.querySelector('.med-anim');
   const temperTab = byText('.med-right .part-pill', t('med_character'));
   const onCharacter = () => !!document.querySelector('.profile-card');
   const limbs: [string, LineId][] = [

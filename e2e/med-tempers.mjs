@@ -1,5 +1,5 @@
 // «Темпераменты» (characters update, step 4d, board Н5): the «Темперамент» tab, a new own temperament,
-// its rows, «Жесты в покое», the emotes panel, «Надеть на ...». Shots of each state.
+// its rows, «Неусидчивость», the emotes panel, «Надеть на ...». Shots of each state.
 // Needs the local server and the dev server pointed at it:
 //   PORT=8093 DATA_DIR=<dir> npm run server
 //   DEV_API=http://127.0.0.1:8093 npx vite --port 5233 --host 127.0.0.1
@@ -75,7 +75,8 @@ await shot('1-opened', 2500);
 const pickIn = async (scope, row, option) => {
   await page.evaluate((s, r) => {
     const el = [...document.querySelectorAll(s)].find((e) => e.textContent.includes(r));
-    el.querySelector('button').click();
+    // The dropdown is the row's last button (a help «i» may stand before it).
+    [...el.querySelectorAll('button')].at(-1).click();
   }, scope, row);
   await sleep(450);
   const ok = await page.evaluate((o) => {
@@ -95,7 +96,7 @@ const typeInto = async (sel, text) => {
   await page.keyboard.type(text);
 };
 
-await page.evaluate(() => document.querySelector('.med-whole').click());
+await page.evaluate(() => document.querySelector('.med-anim').click());
 await clickText('.med-right .part-pill', 'Темперамент');
 await shot('1-tab', 1200);
 
@@ -108,7 +109,7 @@ await pickIn('.tp-row', 'Стойка', 'Дворецкий');
 await pickIn('.tp-row', 'Шаг', 'Дед');
 await pickIn('.tp-row', 'Бег', 'Мим');
 await pickIn('.tp-row', 'Прыжок', 'Дива');
-await pickIn('.tp-gestures', 'Жесты в покое', 'часто');
+await pickIn('.tp-gestures', 'Неусидчивость', 'сильная');
 await page.evaluate(() => [...document.querySelectorAll('.tp-extras .toggle, .tp-extras input[type=checkbox], .tp-extras [role=switch]')][0]?.click());
 await shot('3-rows', 1500);
 await clickText('.tp .med-drive button', 'Бежит');

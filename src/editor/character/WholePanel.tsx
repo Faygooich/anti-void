@@ -16,14 +16,24 @@ import type { CharacterUpdate } from './PartPanel';
 import { ProportionsPanel } from './ProportionsPanel';
 import { RedrawSettings } from './RedrawSettings';
 
-export const WHOLE_TABS = ['proportions', 'character', 'emotes', 'particles', 'contour'] as const;
+export const WHOLE_TABS = ['proportions', 'contour', 'character', 'particles'] as const;
 export type WholeTab = (typeof WHOLE_TABS)[number];
 
 /**
- * The card of «Настройки Матии»: what is not about one part. Its sections are pills on top, one shown
- * at a time.
+ * The two cards over the parts: «Настройки Матии» (how she looks as a whole) and «Анимации» (how she
+ * moves: the temperament with its emotes, the particles), a step of its own, so it is not missed.
+ */
+export type WholeGroup = 'whole' | 'anim';
+export const GROUP_TABS: Record<WholeGroup, readonly WholeTab[]> = { whole: ['proportions', 'contour'], anim: ['character', 'particles'] };
+/** The tab shown in a group: the one picked last when it is of this group, else the group's first. */
+export const tabIn = (group: WholeGroup, tab: WholeTab): WholeTab => (GROUP_TABS[group].includes(tab) ? tab : GROUP_TABS[group][0]!);
+
+/**
+ * The card of «Настройки Матии» or «Анимации»: what is not about one part. Its sections are pills on
+ * top, one shown at a time.
  */
 export function WholePanel(props: {
+  group: WholeGroup;
   character: CharacterData;
   update: CharacterUpdate;
   assets: AssetStore;
@@ -38,14 +48,15 @@ export function WholePanel(props: {
   const app = useApp();
   const backend = useStore(app.backend);
   const library = useStore(app.tempers);
+  const shownTab = tabIn(props.group, props.tab);
   useEffect(() => {
-    if (!library && props.tab === 'character') void app.loadTempers();
-  }, [app, library, props.tab]);
+    if (!library && shownTab === 'character') void app.loadTempers();
+  }, [app, library, shownTab]);
   const { character, update } = props;
+  const tab = shownTab;
   const label: Record<WholeTab, string> = {
     proportions: t('proportions'),
     character: t('med_character'),
-    emotes: t('emotes'),
     particles: t('particles'),
     contour: t('med_contour'),
   };
@@ -55,31 +66,56 @@ export function WholePanel(props: {
   // Her own temperament is hers even before she is saved into the library.
   const worn = character.customProfile && character.customProfile.id === character.profileId ? character.customProfile : null;
   const own = worn ? [worn, ...(library ?? []).filter((p) => p.id !== worn.id)] : (library ?? []);
+  // The picked temperament's emotes, right under its card: they come with it, no tab of their own.
+  const keys = (
+    <div className="med-keys med-card-keys" aria-label={t('emotes')}>
+      <span className="tiny muted med-card-keys-head">
+        {t('emotes')}
+        <InfoTip id="emotes" title={t('emotes')} />
+      </span>
+      {active.emotes.map((e, i) => (
+        <Button key={e} size="sm" onClick={() => props.onEmote(e)}>
+          <span className="kbd">{(i + 1) % 10}</span>
+          {EMOTE_NAMES[e][lang]}
+        </Button>
+      ))}
+      {!active.emotes.length && <span className="small muted">{t('tp_noEmotes')}</span>}
+    </div>
+  );
   return (
     <div className="stack">
-      <h2 className="h2">{t('med_whole')}</h2>
+      {props.group === 'anim' ? (
+        <div className="stack-sm">
+          <h2 className="h2">{t('med_anim')}</h2>
+          <span className="small med-anim-hint">{t('med_animHint')}</span>
+        </div>
+      ) : (
+        <h2 className="h2">{t('med_whole')}</h2>
+      )}
       <div className="part-list" role="tablist">
-        {WHOLE_TABS.map((k) => (
-          <button key={k} type="button" role="tab" className="part-pill" aria-pressed={props.tab === k} aria-selected={props.tab === k} onClick={() => props.onTab(k)}>
+        {GROUP_TABS[props.group].map((k) => (
+          <button key={k} type="button" role="tab" className="part-pill" aria-pressed={tab === k} aria-selected={tab === k} onClick={() => props.onTab(k)}>
             {label[k]}
           </button>
         ))}
-        {props.tab === 'character' && <InfoTip id={['characterHint']} title={t('med_character')} />}
-        {props.tab === 'emotes' && <InfoTip id="emotes" title={t('emotes')} />}
+        {tab === 'character' && <InfoTip id={['characterHint']} title={t('med_character')} />}
       </div>
-      {props.tab === 'proportions' && <ProportionsPanel character={character} update={update} />}
-      {props.tab === 'character' && (
+      {tab === 'proportions' && <ProportionsPanel character={character} update={update} />}
+      {tab === 'character' && (
         <div className="stack-sm stagger">
-          <div className="row">
-            <span className="h3 grow">{t('tp_mine')}</span>
-            <Button size="sm" variant="ghost" onClick={() => props.onTempers(active.id)}>
-              {t('tp_edit')}
-            </Button>
-          </div>
+          <span className="h3">{t('tp_mine')}</span>
           {own.map((p) => (
-            <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id, customProfile: p }))}>
-              <strong>{p.name[lang] || t('tp_noName')}</strong>
-            </button>
+            <div key={p.id} className="stack-sm">
+              <div className="row med-own-temper">
+                <button type="button" className="profile-card grow" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id, customProfile: p }))}>
+                  <strong>{p.name[lang] || t('tp_noName')}</strong>
+                </button>
+                <Button size="sm" variant="ghost" className="btn-icon" title={t('tp_edit', { name: p.name[lang] || t('tp_noName') })} aria-label={t('tp_edit', { name: p.name[lang] || t('tp_noName') })} onClick={() => props.onTempers(p.id)}>
+                  <Icon name="edit" size={16} />
+                </Button>
+              </div>
+              {p.id === active.id && keys}
+            </div>
           ))}
           {own.length < TEMPER_LIBRARY_MAX ? (
             <div className="world-row sub-row sub-new" role="button" tabIndex={0} onClick={() => props.onTempers('new')} onKeyDown={pressKeys(() => props.onTempers('new'))}>
@@ -94,27 +130,18 @@ export function WholePanel(props: {
           )}
           <span className="h3 tp-presets-head">{t('tp_presets')}</span>
           {profiles.map((p) => (
-            <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id }))}>
-              <strong>{p.name[lang]}</strong>
-              <span className="small muted">{p.description[lang]}</span>
-            </button>
+            <div key={p.id} className="stack-sm">
+              <button type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id }))}>
+                <strong>{p.name[lang]}</strong>
+                <span className="small muted">{p.description[lang]}</span>
+              </button>
+              {p.id === active.id && keys}
+            </div>
           ))}
         </div>
       )}
-      {props.tab === 'emotes' && (
-        <div className="stack-sm">
-          <div className="med-keys">
-            {active.emotes.map((e, i) => (
-              <Button key={e} size="sm" onClick={() => props.onEmote(e)}>
-                <span className="kbd">{(i + 1) % 10}</span>
-                {EMOTE_NAMES[e][lang]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
-      {props.tab === 'particles' && <ParticleSlots character={character} update={update} assets={props.assets} />}
-      {props.tab === 'contour' && <RedrawSettings character={character} update={update} onPlay={props.onRedraw} />}
+      {tab === 'particles' && <ParticleSlots character={character} update={update} assets={props.assets} />}
+      {tab === 'contour' && <RedrawSettings character={character} update={update} onPlay={props.onRedraw} />}
     </div>
   );
 }

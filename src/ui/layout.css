@@ -211,6 +211,38 @@
   flex: none;
   color: var(--ink-soft);
 }
+/* «Анимации»: a step of its own under «Настройки Матии», outlined like it. */
+.med-anim .med-whole-icon {
+  color: var(--ink);
+}
+.med-anim-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.med-anim-hint {
+  color: var(--ink-soft);
+}
+/* A temperament of one's own and its pencil on one row. */
+.med-own-temper {
+  gap: 6px;
+  align-items: stretch;
+}
+.med-own-temper > .btn-icon {
+  align-self: center;
+}
+/* The picked temperament's emotes under its card. */
+.med-card-keys {
+  padding: 2px 4px 6px 14px;
+  align-items: center;
+}
+.med-card-keys-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
 .med-part-tabs {
   gap: 8px;
 }

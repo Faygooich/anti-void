@@ -131,13 +131,18 @@ try {
   check(await app(() => document.querySelector('.med-rows .med-layer:nth-child(3)')?.getAttribute('aria-pressed') === 'true'), 'the editor works (a part picked)');
   await press('.med-top .btn-ghost');
   check((await screen()) === 'editor', '«Отмена» does nothing in the tutorial');
-  await press('.med-whole');
+  await press('.med-anim');
   await sleep(500);
-  await press('.med-right .part-pill:nth-child(2)');
+  await press('.med-right .part-pill:nth-child(1)');
   await page.waitForFunction(() => document.querySelector('.profile-card'), { timeout: 10000 });
   check(await hurry(() => window.__said.some((s) => s.startsWith('Мои анимации')), 30000), 'his character lines');
   await shot('4-character', 600);
-  await press('.med-right .profile-card:nth-of-type(2)');
+  // The second temperament card (each card has its own box, with its emotes under the picked one).
+  {
+    const r = await app(() => document.querySelectorAll('.med-right .profile-card')[1]?.getBoundingClientRect().toJSON());
+    if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await sleep(300);
+  }
   check(await hurry(() => window.__said.some((s) => s.startsWith('И имя')), 30000), 'the name line after a character is picked');
   await press('.med-name');
   await page.keyboard.down('Control');

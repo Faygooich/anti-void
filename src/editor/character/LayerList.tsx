@@ -19,7 +19,7 @@ import { extraOf, isExtraKey, partOf, writePart, type ExtraKey, type PartKey } f
 import { Button } from '../../ui/primitives/controls';
 
 /** What the editor's card shows: the whole Матия or one part (of the body or her own). */
-export type EditorPick = 'whole' | PartKey;
+export type EditorPick = 'whole' | 'anim' | PartKey;
 
 /** The usual parts, in the order of the old pills (a tie in drawing order keeps this order). */
 export const LIST_PARTS: BodyPartId[] = ['hat', 'head', 'rightArm', 'torso', 'leftArm', 'leftLeg', 'rightLeg', 'tail'];
@@ -203,6 +203,14 @@ export function LayerList(props: {
       <button type="button" className="med-layer med-whole" aria-pressed={props.pick === 'whole'} onClick={() => props.onPick('whole')}>
         <Icon name="settings" size={18} className="med-whole-icon" />
         <strong className="grow">{t('med_whole')}</strong>
+      </button>
+      {/* «Анимации»: the temperament, its emotes and the particles, a step of its own (not to be missed). */}
+      <button type="button" className="med-layer med-whole med-anim" aria-pressed={props.pick === 'anim'} onClick={() => props.onPick('anim')}>
+        <Icon name="play" size={18} className="med-whole-icon" />
+        <span className="grow med-anim-text">
+          <strong>{t('med_anim')}</strong>
+          <span className="tiny muted">{t('med_animSub')}</span>
+        </span>
       </button>
       <div className="row med-list-head">
         <span className="h3">{t('med_parts')}</span>
