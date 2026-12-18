@@ -11,6 +11,7 @@ import { GAME_STYLES, type StyleTable } from './styleTable';
 import { DEFAULT_RIG, type Rig } from './rig';
 import { mirrorPose, mirrorRig } from './mirror';
 import { activitySource, builtinProfile, hasParts, motionParts } from '../../model/profileParts';
+import { hasBodyTune, PartTuner, type Clocks } from './partTune';
 
 /** Joint angles (radians, z-rotation in the billboard plane) and body offsets for one frame. */
 export interface Pose {
@@ -333,6 +334,8 @@ export class CharacterAnimator {
   private activityKind: Activity | null = null;
   private activityRuns: ActivityRun[] = [];
   private frameClock = 0;
+  /** «Анимации» → «Части» (see partTune.ts). */
+  private tuner = new PartTuner();
   private forward = 1;
   private rig: Rig = DEFAULT_RIG;
   private emotes: EmoteTable = GAME_EMOTES;
@@ -494,6 +497,7 @@ export class CharacterAnimator {
     const J = parts?.jump ?? p;
     const style = this.styleOf(p);
     this.seat = input.seat;
+    const was: Clocks = { phase: this.phase, idleT: this.idleT, frame: this.frameClock };
     this.frameClock += dt;
     this.idleT += dt * p.idleSpeed;
     if (this.pin?.idleT !== undefined) this.idleT = this.pin.idleT;
@@ -533,34 +537,18 @@ export class CharacterAnimator {
     const squash = this.squash.update(dt);
 
     const g: GaitFrame = (this.gaitFrame = { s: Math.sin(this.phase), c: Math.cos(this.phase), wb, run, air, lean, squash, moving, F, frameState: !input.grounded ? 'jump' : moving ? (input.motion === 'run' ? 'run' : 'walk') : 'idle' });
-    let pose: Pose;
+    const pose = this.blendGait(g, dt, true);
     const one = parts && parts.idle === W && W === R && R === J ? parts.idle : null;
-    if (!parts || one) pose = this.gaitPose(one ?? p, one ? this.styleOf(one) : style, g);
-    else {
-      // Each part plays in its own pure state (standing, walking, running) and the three are mixed
-      // once, by how she moves: weighting a part already eased by its own style again would square
-      // the blend and hurry it.
-      // Eased once more: the springs start moving at full pace, and two parts far apart (a limp
-      // walk, a butterfly-chasing run) would jerk a hand off at the first frame of the change.
+    // «Анимации» → «Части»: each body part's own way of moving, over the gait (not the emotes).
+    if (hasBodyTune(p.bodyTune) && !this.pin) {
       const w = smooth(clamp(wb, 0, 1));
       const r = smooth(run);
-      const g0 = air > 1e-4 ? { ...g, air: 0 } : g;
-      const walking = Math.max(1, wb);
-      const ways: [AnimationProfile, GaitFrame, number][] = [
-        [parts.idle, { ...g0, wb: 0, run: 0 }, 1 - w],
-        [W, { ...g0, wb: walking, run: 0 }, w * (1 - r)],
-        [R, { ...g0, wb: walking, run: 1 }, w * r],
-      ];
-      const used = ways.filter((x) => x[2] > 1e-6);
-      const poses = used.map(([q, f]) => this.gaitPose(q, this.styleOf(q), f));
-      const weights = used.map((x) => x[2]);
-      pose = blendPoses(poses, weights);
-      this.routeArm(this.partsRoute, pose, poses, weights, 'L', dt);
-      this.routeArm(this.partsRoute, pose, poses, weights, 'R', dt);
-      // In the air the jumping part adds what its jump does (arms flung, legs tucked); the way she
-      // holds herself stays the walk's or the run's, so taking off doesn't snap the body upright.
-      if (air > 1e-4) addJump(pose, this.gaitPose(J, this.styleOf(J), g), this.gaitPose(J, this.styleOf(J), g0), air);
+      const weights = { idle: 1 - w, walk: w * (1 - r), run: w * r, jump: air };
+      const main: Clocks = { phase: this.phase, idleT: this.idleT, frame: this.frameClock };
+      const step: Clocks = { phase: this.phase - was.phase, idleT: this.idleT - was.idleT, frame: this.frameClock - was.frame };
+      this.tuner.apply(pose, dt, p.bodyTune, weights, F, main, step, (c) => this.gaitAt(g, c));
     }
+
     // What the hands do next was made for each temperament's own stance: on another part's stance
     // (hands behind the back under a loop that types in front) the arms go round as they come and go.
     const bare = parts && !one ? { ...pose } : null;
@@ -632,6 +620,61 @@ export class CharacterAnimator {
       pose.armRBend = mix(pose.armRBend, 0, k);
       pose.armRScale = mix(pose.armRScale, 1, k);
     }
+  }
+
+  /**
+   * The gait of this frame: the temperament's parts (standing, walking, running) each in its own pure
+   * state, mixed by how she moves, and its jump laid over in the air. `route` = the arms go round when
+   * two parts keep them in different layers (off when the gait is played again for a part's own pace).
+   */
+  private blendGait(g: GaitFrame, dt: number, route: boolean): Pose {
+    const p = this.profile;
+    const parts = hasParts(p) ? motionParts(p) : null;
+    const W = parts?.walk ?? p;
+    const R = parts?.run ?? p;
+    const J = parts?.jump ?? p;
+    const one = parts && parts.idle === W && W === R && R === J ? parts.idle : null;
+    if (!parts || one) return this.gaitPose(one ?? p, one ? this.styleOf(one) : this.styleOf(p), g);
+    const { wb, run, air } = g;
+    // Each part plays in its own pure state (standing, walking, running) and the three are mixed
+    // once, by how she moves: weighting a part already eased by its own style again would square
+    // the blend and hurry it.
+    // Eased once more: the springs start moving at full pace, and two parts far apart (a limp
+    // walk, a butterfly-chasing run) would jerk a hand off at the first frame of the change.
+    const w = smooth(clamp(wb, 0, 1));
+    const r = smooth(run);
+    const g0 = air > 1e-4 ? { ...g, air: 0 } : g;
+    const walking = Math.max(1, wb);
+    const ways: [AnimationProfile, GaitFrame, number][] = [
+      [parts.idle, { ...g0, wb: 0, run: 0 }, 1 - w],
+      [W, { ...g0, wb: walking, run: 0 }, w * (1 - r)],
+      [R, { ...g0, wb: walking, run: 1 }, w * r],
+    ];
+    const used = ways.filter((x) => x[2] > 1e-6);
+    const poses = used.map(([q, f]) => this.gaitPose(q, this.styleOf(q), f));
+    const weights = used.map((x) => x[2]);
+    const pose = blendPoses(poses, weights);
+    if (route) {
+      this.routeArm(this.partsRoute, pose, poses, weights, 'L', dt);
+      this.routeArm(this.partsRoute, pose, poses, weights, 'R', dt);
+    }
+    // In the air the jumping part adds what its jump does (arms flung, legs tucked); the way she
+    // holds herself stays the walk's or the run's, so taking off doesn't snap the body upright.
+    if (air > 1e-4) addJump(pose, this.gaitPose(J, this.styleOf(J), g), this.gaitPose(J, this.styleOf(J), g0), air);
+    return pose;
+  }
+
+  /** The gait again on other clocks: a part with its own pace takes its channels from it. */
+  private gaitAt(g: GaitFrame, c: Clocks): Pose {
+    const keep = { phase: this.phase, idleT: this.idleT, frame: this.frameClock };
+    this.phase = c.phase;
+    this.idleT = c.idleT;
+    this.frameClock = c.frame;
+    const pose = this.blendGait({ ...g, s: Math.sin(c.phase), c: Math.cos(c.phase) }, 0, false);
+    this.phase = keep.phase;
+    this.idleT = keep.idleT;
+    this.frameClock = keep.frame;
+    return pose;
   }
 
   /** The numeric gait of one temperament (or one part of one), with its motion style over it. */

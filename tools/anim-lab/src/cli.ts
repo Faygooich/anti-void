@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import type { AnimationProfile, CharacterData, CharacterProportions } from '../../../src/types/character';
+import type { AnimationProfile, CharacterData, CharacterProportions, BodyTune, MotionPart, PartTune, TunePart } from '../../../src/types/character';
 import { buildFigures, figureKit, type Figure, type FigureKit } from './figure';
 import { GIFT_HELP, giftAll, giftRun, giftSteps } from './gift';
 import { lint, type Lint } from './lint';
@@ -55,6 +55,8 @@ interface Opts {
   lintOnly: boolean;
   mirror: boolean;
   prop: Partial<CharacterProportions>;
+  /** --tune head.walk.lag=1,tail.idle.amp=2: «Анимации» → «Части» over the temperament (tilt in degrees). */
+  tune?: BodyTune;
   gags: boolean;
   seed: number;
   fps: number;
@@ -98,6 +100,17 @@ function parseOpts(argv: string[]): { pos: string[]; o: Opts } {
       case '--mirror':
         o.mirror = true;
         break;
+      case '--tune': {
+        const t: BodyTune = (o.tune ??= {});
+        for (const kv of next().split(',')) {
+          const [path, v] = kv.split('=');
+          const [part, state, key] = (path ?? '').trim().split('.') as [TunePart, MotionPart, keyof PartTune];
+          if (!part || !state || !key || v === undefined) throw new Error(`--tune: "${kv}" - write part.state.key=value (key: amp tilt lag jitter speed)`);
+          const states = (t[part] ??= {});
+          (states[state] ??= {})[key] = key === 'tilt' ? (Number(v) * Math.PI) / 180 : Number(v);
+        }
+        break;
+      }
       case '--prop':
         for (const kv of next().split(',')) {
           const [k, v] = kv.split('=');
@@ -169,6 +182,11 @@ function mixProfile(all: readonly AnimationProfile[], spec: string): AnimationPr
 }
 
 function pickProfile(E: Engine, o: Opts, emote?: string): AnimationProfile {
+  const p = pickBase(E, o, emote);
+  return o.tune ? { ...p, bodyTune: o.tune } : p;
+}
+
+function pickBase(E: Engine, o: Opts, emote?: string): AnimationProfile {
   const all = E.BUILTIN_PROFILES;
   if (o.profile?.startsWith('mix:')) return mixProfile(all, o.profile);
   if (o.profile) {

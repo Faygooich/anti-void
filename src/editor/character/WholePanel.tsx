@@ -11,7 +11,7 @@ import { PartMotion } from './PartMotion';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { pickableProfiles, resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
-import type { CharacterData, EmoteId } from '../../types/character';
+import type { CharacterData, EmoteId, MotionPart } from '../../types/character';
 import { useStore } from '../../ui/hooks';
 import { Button } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
@@ -58,6 +58,8 @@ export function WholePanel(props: {
   /** The part whose motion «Части» shows (one that may be hidden or gone: the first shown one instead). */
   motionPart: PartKey;
   onMotionPart(k: PartKey): void;
+  /** A state of «Части» opened or turned: the stage does it (stands, walks, runs, jumps). */
+  onState?(state: MotionPart): void;
 }) {
   const { t, lang } = useI18n();
   const app = useApp();
@@ -170,7 +172,7 @@ export function WholePanel(props: {
               </button>
             ))}
           </div>
-          {mp && (isExtraKey(mp) ? <ExtraMotion key={mp} character={character} id={mp} update={update} /> : <PartMotion key={mp} character={character} partId={mp} update={update} />)}
+          {mp && (isExtraKey(mp) ? <ExtraMotion key={mp} character={character} id={mp} update={update} /> : <PartMotion key={mp} character={character} partId={mp} update={update} onState={props.onState} />)}
         </div>
       )}
     </div>

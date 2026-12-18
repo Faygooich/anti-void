@@ -59,6 +59,28 @@ describe('a temperament from parts, in the lab', () => {
     });
   }
 
+  // «Анимации» → «Части»: strong numbers in every state still play with no pop - each state's numbers
+  // fade in as she gets into it, a part's own pace comes back to the body's.
+  const DEG = Math.PI / 180;
+  const tunes: { name: string; base: string; tune: AnimationProfile['bodyTune'] }[] = [
+    {
+      name: 'fast arms on the run, lagging head, a raised tail',
+      base: 'calm',
+      tune: { leftArm: { run: { speed: 2, amp: 1.6 } }, rightArm: { run: { speed: 2, amp: 1.6 } }, head: { walk: { lag: 1, amp: 1.8, tilt: 20 * DEG } }, tail: { idle: { amp: 2, tilt: 30 * DEG } } },
+    },
+    {
+      name: 'slow legs walking, legs tucked in the air, a trembling torso',
+      base: 'butler',
+      tune: { leftLeg: { walk: { speed: 0.6 }, jump: { tilt: 35 * DEG } }, rightLeg: { walk: { speed: 0.6 }, jump: { tilt: 35 * DEG } }, torso: { idle: { jitter: 1 }, run: { tilt: 15 * DEG } }, hat: { walk: { lag: 1, amp: 2 } } },
+    },
+  ];
+  for (const x of tunes) {
+    it(`tuned parts play without a pop: ${x.name}`, () => {
+      const base = all.find((p) => p.id === x.base)!;
+      expect(warnings({ ...base, bodyTune: x.tune }, GAIT).filter((w) => !own(w))).toEqual([]);
+    });
+  }
+
   const busy = [
     { idle: 'butler', activity: 'counter' },
     { idle: 'voidSpirit', activity: 'butler' },

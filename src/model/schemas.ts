@@ -11,7 +11,7 @@ import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS, REDRAW } from '..
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
 import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions, ExtraPartData, PartNumber } from '../types/character';
-import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, EXTRA_NAME_MAX, FRAME_STATES, MAX_EXTRA_PARTS, MOTION_STYLE_IDS } from '../types/character';
+import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, EXTRA_NAME_MAX, FRAME_STATES, MAX_EXTRA_PARTS, MOTION_PARTS, MOTION_STYLE_IDS, TUNE_PARTS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarDef, VarValue } from '../types/interaction';
 import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
@@ -229,6 +229,17 @@ const profileParts = z.object({
   home: z.object({ from: id }).optional(),
 });
 
+/** The ranges of «Анимации» → «Части» (AnimationProfile.bodyTune; tilt in radians). */
+export const PART_TUNE = { amp: { min: 0, max: 2 }, tilt: { min: -Math.PI / 4, max: Math.PI / 4 }, lag: { min: 0, max: 1 }, jitter: { min: 0, max: 1 }, speed: { min: 0.5, max: 2 } } as const;
+const partTune = z.object({
+  amp: finite(PART_TUNE.amp.min, PART_TUNE.amp.max).optional(),
+  tilt: finite(PART_TUNE.tilt.min, PART_TUNE.tilt.max).optional(),
+  lag: finite(PART_TUNE.lag.min, PART_TUNE.lag.max).optional(),
+  jitter: finite(PART_TUNE.jitter.min, PART_TUNE.jitter.max).optional(),
+  speed: finite(PART_TUNE.speed.min, PART_TUNE.speed.max).optional(),
+});
+const bodyTune = z.partialRecord(z.enum(TUNE_PARTS), z.partialRecord(z.enum(MOTION_PARTS), partTune));
+
 /** How much slower or faster a character may play an emote (AnimationProfile.emoteSpeed). */
 export const EMOTE_SPEED = { min: 0.5, max: 2 } as const;
 
@@ -245,6 +256,7 @@ export const makeAnimationProfileSchema = (emoteIds: readonly [string, ...string
     style: z.enum(styleIds).optional(),
     parts: profileParts.optional(),
     leftHanded: z.boolean().optional(),
+    bodyTune: bodyTune.optional(),
   });
 
 export const animationProfileSchema = makeAnimationProfileSchema(EMOTE_IDS, MOTION_STYLE_IDS) as unknown as z.ZodType<AnimationProfile>;

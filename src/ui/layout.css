@@ -224,6 +224,18 @@
 .med-anim-hint {
   color: var(--ink-soft);
 }
+/* «Анимации» → «Части»: a group per state, its dot when something in it is changed. */
+.med-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.med-tune-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 /* A temperament of one's own and its pencil on one row. */
 .med-own-temper {
   gap: 6px;

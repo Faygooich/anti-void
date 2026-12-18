@@ -232,7 +232,31 @@ export interface AnimationProfile {
   parts?: ProfileParts;
   /** «Левша»: gestures, busy loops and the held thing use the other hand (the pose is mirrored for them). */
   leftHanded?: boolean;
+  /**
+   * «Анимации» → «Части»: how each body part moves in each state, over what the temperament does
+   * (size of its motion, a lean, a lag behind the body, a tremor, its own pace). See game/character/partTune.ts.
+   */
+  bodyTune?: BodyTune;
 }
+
+/** Parts that can be tuned one by one (the колпак goes with the headwear, own parts with what they follow). */
+export const TUNE_PARTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'] as const;
+export type TunePart = (typeof TUNE_PARTS)[number];
+
+/** One part in one state: every number missing is «as the temperament has it». */
+export interface PartTune {
+  /** «Размах»: its motion ×0..×2 around where it rests. */
+  amp?: number;
+  /** «Наклон»: a lasting angle, radians (+ = forward for the limbs and the head, up for the tail). */
+  tilt?: number;
+  /** «Задержка»: 0..1, how late it follows (0.3 s at 1). */
+  lag?: number;
+  /** «Дрожь»: 0..1. */
+  jitter?: number;
+  /** «Скорость»: its own pace, ×0.5..×2 (out of step with the others). */
+  speed?: number;
+}
+export type BodyTune = Partial<Record<TunePart, Partial<Record<MotionPart, PartTune>>>>;
 
 /** The numbers of a temperament a part can tune. */
 export const PART_NUMBERS = ['idleSpeed', 'amplitude', 'walkSpeed', 'stepRate', 'armSwing', 'armSpread', 'headMotion', 'bodySway', 'bounce', 'lean', 'jitter', 'inertia'] as const;

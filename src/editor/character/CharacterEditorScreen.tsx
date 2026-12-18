@@ -192,7 +192,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
       <aside className="med-right card float-in">
         <div className="sk-scroll">
           {shown === 'whole' || shown === 'anim' ? (
-            <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} motionPart={motionPart} onMotionPart={setMotionPart} />
+            <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} motionPart={motionPart} onMotionPart={setMotionPart} onState={setDemo} />
           ) : shown === 'kolpak' ? (
             <div className="stack">
               <h2 className="h2">{t('part_kolpak')}</h2>

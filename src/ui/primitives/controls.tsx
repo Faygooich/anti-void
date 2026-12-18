@@ -222,7 +222,18 @@ export function RangeBar(props: { value: number; min: number; max: number; step?
   );
 }
 
-export function Slider(props: { label: string; value: number; min: number; max: number; step: number; onChange(v: number): void; format?(v: number): string; help?: HelpRef }) {
+export function Slider(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange(v: number): void;
+  format?(v: number): string;
+  help?: HelpRef;
+  /** What a typed number is divided by (the label shows value × this), when it is not % or °. */
+  typedScale?: number;
+}) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   // What the field showed on focus: leaving it untouched (or Esc) must not re-commit a rounded value.
@@ -237,8 +248,8 @@ export function Slider(props: { label: string; value: number; min: number; max: 
     }
   });
   const text = props.format ? props.format(props.value) : plain(props.value);
-  // Percent labels show value × 100, so typed numbers are scaled back.
-  const scale = text.trim().endsWith('%') ? 100 : 1;
+  // Percent labels show value × 100, so typed numbers are scaled back (other units: typedScale).
+  const scale = props.typedScale ?? (text.trim().endsWith('%') ? 100 : 1);
   const clamp = (v: number) => Math.min(props.max, Math.max(props.min, round(v, props.step)));
   const commit = (s: string) => {
     const n = evalNumber(s) ?? numberIn(s);
@@ -370,11 +381,18 @@ export function Segmented<T extends string>(props: { value: T; options: readonly
   );
 }
 
-export function Section(props: { title: string; defaultOpen?: boolean; children: ReactNode; right?: ReactNode; help?: HelpRef }) {
+export function Section(props: { title: string; defaultOpen?: boolean; children: ReactNode; right?: ReactNode; help?: HelpRef; onToggle?(open: boolean): void }) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   return (
     <div className="section" data-open={open} data-help={props.help}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(!open);
+          props.onToggle?.(!open);
+        }}
+        aria-expanded={open}
+      >
         <span>{props.title}</span>
         <span className="row">
           {props.right}

@@ -191,7 +191,7 @@ const ru = {
   medStage: { title: 'Сцена', text: 'Колесо мыши, два пальца или + и - приближают к выбранной части. Перекрестье - точка, вокруг которой часть вращается.' },
   medMotion: {
     title: 'Анимация',
-    text: 'Ползунки - это темперамент Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
+    text: 'Ползунки - это темперамент Матии. Если он заготовленный, у Матии появится свой: копия заготовки, сама заготовка не меняется. Все Матии в этом темпераменте двигаются одинаково.\nУ каждой части свои настройки для «Стоит», «Идёт», «Бежит» и «Прыжок». Открой состояние, и Матия на сцене начнёт его показывать.\nРазмах - насколько сильно часть двигается.\nНаклон - постоянный угол части в этом состоянии.\nЗадержка - часть догоняет тело с опозданием, мягко.\nДрожь - мелкая дрожь части.\nСкорость - свой темп части, отдельно от остальных.\n«Анимация части» выключает движение только этой части: она застынет на месте, а остальная Матия двигается как прежде.',
   },
   medLimits: {
     title: 'Ограничения',
@@ -433,7 +433,7 @@ const en: Record<HelpId, HelpEntry> = {
   medStage: { title: 'Stage', text: 'The mouse wheel, two fingers or + and - bring you closer to the chosen part. The cross is the point the part turns around.' },
   medMotion: {
     title: 'Animation',
-    text: 'The sliders are the Matia\'s temper. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
+    text: 'The sliders are the Matia\'s temper. If it is a ready-made one, the Matia gets her own: a copy of it, the ready-made one stays as it was. Every Matia in this temper moves the same.\nEach part has its own settings for «Stands», «Walks», «Runs» and «Jump». Open a state and the Matia on the stage starts doing it.\nSwing - how much the part moves.\nTilt - a lasting angle of the part in this state.\nLag - the part follows the body late, softly.\nTremor - a small tremor of the part.\nSpeed - the part\'s own pace, apart from the others.\n«Part animation» stops the motion of this part only: it stays still while the rest of the Matia moves as before.',
   },
   medLimits: {
     title: 'Limits',
