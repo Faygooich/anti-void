@@ -9,7 +9,8 @@ import type { AnimationProfile, CharacterData, EmoteId, ProfileParts } from '../
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Dropdown } from '../../ui/primitives/Dropdown';
-import { Button, Segmented, Toggle } from '../../ui/primitives/controls';
+import { Button, Segmented, TextField, Toggle } from '../../ui/primitives/controls';
+import { pressKeys } from '../../ui/screens/menuKit';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { newId } from '../../utils/random';
 import { CharacterStage, type StageDemo } from './CharacterStage';
@@ -190,17 +191,26 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
               <h2 className="h2 grow">{t('tp_mine')}</h2>
               <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
             </div>
-            <div className="tp-cards">
+            {/* The same rows as «Мои Матии» and the subspaces as a list, «+» row last. */}
+            <div className="tp-list">
               {own.map((p) => (
-                <button key={p.id} type="button" className="profile-card tp-card" aria-pressed={sel === p.id} onClick={() => setSel(p.id)}>
-                  <strong className="tp-card-name">{(draft?.id === p.id ? draft : p).name[lang] || t('tp_noName')}</strong>
-                  <span className="tiny muted tp-card-sub">{sub(p.id)}</span>
-                </button>
+                <div key={p.id} className="world-row sub-row tp-own" role="button" tabIndex={0} aria-pressed={sel === p.id} onClick={() => setSel(p.id)} onKeyDown={pressKeys(() => setSel(p.id))}>
+                  <span className="stack-sm grow tp-own-text">
+                    <strong className="ellipsis">{(draft?.id === p.id ? draft : p).name[lang] || t('tp_noName')}</strong>
+                    <span className="tiny muted ellipsis">{sub(p.id)}</span>
+                  </span>
+                </div>
               ))}
-              <button type="button" className="profile-card tp-card tp-new" disabled={full} title={full ? t('tp_full', { max: TEMPER_LIBRARY_MAX }) : undefined} onClick={() => create(builtinProfile('calm')!)}>
-                <Icon name="plus" size={20} />
-                <strong>{t('tp_new')}</strong>
-              </button>
+              {!full ? (
+                <div className="world-row sub-row sub-new" role="button" tabIndex={0} onClick={() => create(builtinProfile('calm')!)} onKeyDown={pressKeys(() => create(builtinProfile('calm')!))}>
+                  <span className="world-icon sub-row-sign">
+                    <Icon name="plus" size={18} />
+                  </span>
+                  <strong className="grow">{t('tp_newName')}</strong>
+                </div>
+              ) : (
+                <span className="tiny muted">{t('tp_full', { max: TEMPER_LIBRARY_MAX })}</span>
+              )}
             </div>
             <div className="row tp-presets-head">
               <h3 className="h3">{t('tp_presets')}</h3>
@@ -241,16 +251,12 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
             ) : (
               <div className="stack">
                 {mine ? (
-                  <input
-                    className="input tp-name"
-                    aria-label={t('tp_name')}
+                  <TextField
+                    label={t('med_partName')}
                     value={mine.name[lang]}
                     maxLength={TEMPER_NAME_MAX}
                     placeholder={t('tp_noName')}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      change((p) => ({ ...p, name: { ru: v, en: v } }));
-                    }}
+                    onChange={(v) => change((p) => ({ ...p, name: { ru: v, en: v } }))}
                   />
                 ) : (
                   <div className="stack-sm">

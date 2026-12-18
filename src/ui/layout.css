@@ -232,42 +232,24 @@
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: 324px minmax(0, 1fr);
+  /* Not wider than the stage and the rows need: the page sits in the middle of a wide screen. */
+  grid-template-columns: 324px minmax(0, 840px);
   grid-template-rows: auto minmax(0, 1fr);
+  justify-content: center;
   gap: 12px 16px;
   padding: 14px 16px 16px;
 }
 .tp-title {
   font-size: 26px;
 }
-.tp-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+.tp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.tp-card {
-  min-height: 84px;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 10px 8px;
-}
-.tp-card-name {
-  font-family: var(--font-heading);
-  font-size: 17px;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-.tp-card-sub {
-  overflow-wrap: anywhere;
-}
-.tp-new {
-  gap: 6px;
-  border-style: dashed;
-}
-.tp-new:disabled {
-  opacity: 0.5;
-  cursor: default;
+.tp-own-text {
+  gap: 2px;
+  min-width: 0;
 }
 .tp-presets {
   display: grid;
@@ -299,10 +281,6 @@
 .tp-side > .sk-scroll {
   flex: 1;
   min-height: 0;
-}
-.tp-name {
-  font-family: var(--font-heading);
-  font-size: 22px;
 }
 .tp-rows {
   display: flex;

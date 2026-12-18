@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useApp } from '../../app/App';
 import { TEMPER_LIBRARY_MAX } from '../../config/character';
 import { Icon } from '../../ui/icons';
+import { pressKeys } from '../../ui/screens/menuKit';
 import { useI18n } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { pickableProfiles, resolveProfile } from '../../model/profiles';
@@ -71,22 +72,26 @@ export function WholePanel(props: {
         <div className="stack-sm stagger">
           <div className="row">
             <span className="h3 grow">{t('tp_mine')}</span>
-            <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
+            <Button size="sm" variant="ghost" onClick={() => props.onTempers(active.id)}>
+              {t('tp_edit')}
+            </Button>
           </div>
           {own.map((p) => (
             <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id, customProfile: p }))}>
               <strong>{p.name[lang] || t('tp_noName')}</strong>
             </button>
           ))}
-          <div className="row-wrap">
-            <Button size="sm" disabled={own.length >= TEMPER_LIBRARY_MAX} title={own.length >= TEMPER_LIBRARY_MAX ? t('tp_full', { max: TEMPER_LIBRARY_MAX }) : undefined} onClick={() => props.onTempers('new')}>
-              <Icon name="plus" size={14} />
-              {t('tp_new')}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => props.onTempers(active.id)}>
-              {t('tp_edit')}
-            </Button>
-          </div>
+          {own.length < TEMPER_LIBRARY_MAX ? (
+            <div className="world-row sub-row sub-new" role="button" tabIndex={0} onClick={() => props.onTempers('new')} onKeyDown={pressKeys(() => props.onTempers('new'))}>
+              <span className="world-icon sub-row-sign">
+                <Icon name="plus" size={18} />
+              </span>
+              <strong className="grow">{t('tp_newName')}</strong>
+              <span className="tiny muted">{t('tp_count', { n: own.length, max: TEMPER_LIBRARY_MAX })}</span>
+            </div>
+          ) : (
+            <span className="tiny muted">{t('tp_full', { max: TEMPER_LIBRARY_MAX })}</span>
+          )}
           <span className="h3 tp-presets-head">{t('tp_presets')}</span>
           {profiles.map((p) => (
             <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === active.id} onClick={() => update((c) => ({ ...c, profileId: p.id }))}>

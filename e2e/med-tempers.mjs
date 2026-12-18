@@ -99,11 +99,11 @@ await page.evaluate(() => document.querySelector('.med-whole').click());
 await clickText('.med-right .part-pill', 'Темперамент');
 await shot('1-tab', 1200);
 
-await clickText('.med-right .btn', 'Новый');
+await clickText('.med-right .sub-new', 'Новый');
 await page.waitForSelector('.tp', { timeout: 20000 });
 await shot('2-page-new', 2200);
 
-await typeInto('.tp-name', 'Задумчивый дворецкий');
+await typeInto('.tp-side input', 'Задумчивый дворецкий');
 await pickIn('.tp-row', 'Стойка', 'Дворецкий');
 await pickIn('.tp-row', 'Шаг', 'Дед');
 await pickIn('.tp-row', 'Бег', 'Мим');
@@ -154,7 +154,7 @@ await clickText('.tp-presets .part-pill', 'Мим');
 await shot('6-preset', 1500);
 
 // Back to the own one, put it on
-await clickText('.tp-card', 'Задумчивый');
+await clickText('.tp-own', 'Задумчивый');
 await sleep(500);
 await clickText('.tp-foot .btn', 'Надеть');
 await waitScreen('editor');
