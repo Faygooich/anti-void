@@ -5,7 +5,8 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { builtinProfile } from '../../model/profileParts';
 import { pickableProfiles } from '../../model/profiles';
-import type { AnimationProfile, CharacterData, EmoteId, ProfileParts } from '../../types/character';
+import type { AnimationProfile, BusyKind, CharacterData, EmoteId, ProfileParts } from '../../types/character';
+import { BUSY_KINDS } from '../../types/character';
 import { useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Dropdown } from '../../ui/primitives/Dropdown';
@@ -16,9 +17,11 @@ import { newId } from '../../utils/random';
 import { CharacterStage, type StageDemo } from './CharacterStage';
 import { TemperEmotes } from './TemperEmotes';
 
-/** The rows of a temperament: which built-in each part of it comes from. */
-const ROWS = ['idle', 'walk', 'run', 'jump', 'activity', 'home'] as const;
+/** The rows of a temperament: which built-in each part of it comes from. «Занятия» are one row each. */
+const MOVES = ['idle', 'walk', 'run', 'jump'] as const;
+export const ROWS = [...MOVES, ...BUSY_KINDS, 'home'] as const;
 type Row = (typeof ROWS)[number];
+const isBusy = (row: Row): row is BusyKind => (BUSY_KINDS as readonly string[]).includes(row);
 
 /** «Неусидчивость»: how often she makes a small gesture by herself while standing (a chance per second). */
 const GESTURES = [
@@ -34,13 +37,16 @@ const gesturesOf = (chance: number): Gestures => GESTURES.reduce((a, b) => (Math
 export function rowSource(p: AnimationProfile, row: Row): string {
   const own = p.parts?.[row]?.from;
   if (own && builtinProfile(own)) return own;
+  // One of «Занятия» not set apart: all of them as the temperament had them before («activity»).
+  const all = isBusy(row) ? p.parts?.activity?.from : undefined;
+  if (all && builtinProfile(all)) return all;
   return builtinProfile(p.parts?.idle?.from)?.id ?? (builtinProfile(p.id)?.id ?? 'calm');
 }
 
 /** A new own temperament: everything as in `base` (Спокойный for «Новый»), every row taken from it. */
 export function temperFrom(base: AnimationProfile, name: string): AnimationProfile {
   const from = { from: base.id };
-  const parts: ProfileParts = { idle: from, walk: from, run: from, jump: from, activity: from, home: from };
+  const parts: ProfileParts = { idle: from, walk: from, run: from, jump: from, activity: from, build: from, write: from, read: from, type: from, carry: from, home: from };
   return { ...base, id: newId('own_'), name: { ru: name, en: name }, description: { ru: '', en: '' }, parts, emotes: [...base.emotes], emoteSpeed: undefined };
 }
 
@@ -74,7 +80,18 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
   }, [library, worn]);
   const [sel, setSelRaw] = useState<string>(props.first && props.first !== 'new' ? props.first : character.profileId);
   const [draft, setDraft] = useState<AnimationProfile | null>(null);
-  const [demo, setDemo] = useState<StageDemo>('walk');
+  const [demo, setDemoRaw] = useState<StageDemo>('walk');
+  /** One of «Занятия» being tried on the stage (she stands for it). */
+  const [busy, setBusy] = useState<BusyKind | null>(null);
+  const setDemo = (d: StageDemo) => {
+    setDemoRaw(d);
+    setBusy(null);
+  };
+  const tryBusy = (k: BusyKind) => {
+    if (busy === k) return setBusy(null);
+    setDemoRaw('idle');
+    setBusy(k);
+  };
   const [emote, setEmote] = useState<{ id: EmoteId; nonce: number } | null>(null);
   const [emotesOpen, setEmotesOpen] = useState(false);
   const [sure, setSure] = useState(false);
@@ -160,6 +177,22 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
       return row === 'idle' ? { ...p, parts, idleGags: src?.idleGags } : { ...p, parts };
     });
 
+  /** A row: its name, ▶ to try it (for «Занятия»), and the built-in it comes from. */
+  const rowOf = (row: Row) => {
+    const name = t(`tp_row_${row}` as MessageKey);
+    return (
+      <div key={row} className="tp-row">
+        {isBusy(row) && (
+          <Button size="sm" variant="ghost" className="btn-icon tp-try" aria-pressed={busy === row} title={t('tp_try', { name })} aria-label={t('tp_try', { name })} onClick={() => tryBusy(row)}>
+            <Icon name="play" size={14} />
+          </Button>
+        )}
+        <span className="tp-row-name">{name}</span>
+        {mine ? <Dropdown<string> value={rowSource(mine, row)} options={options} aria-label={name} onChange={(v) => setRow(row, v)} /> : <strong>{picked.name[lang]}</strong>}
+      </div>
+    );
+  };
+
   const wearers = (id: string): string[] => {
     const names = matias.filter((m) => m.id !== character.id && m.profileId === id).map((m) => m.name);
     if (character.profileId === id) names.unshift(character.name.trim() || t('tp_thisMatia'));
@@ -225,7 +258,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
       {/* The same stage as in the editor, in the middle. */}
       <main className="med-center">
         <div className="med-stage">
-          <CharacterStage className="stage-canvas" character={preview} assets={app.persistence.assets} demo={demo} emote={emote} showDirection scaleMarks />
+          <CharacterStage className="stage-canvas" character={preview} assets={app.persistence.assets} demo={demo} emote={emote} busy={busy} showDirection scaleMarks />
           <div className="med-drive">
             <Segmented<StageDemo>
               value={demo}
@@ -262,18 +295,15 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                   </div>
                 )}
 
-                <div className="tp-rows">
-                  {ROWS.map((row) => (
-                    <div key={row} className="tp-row">
-                      <span className="tp-row-name">{t(`tp_row_${row}` as MessageKey)}</span>
-                      {mine ? (
-                        <Dropdown<string> value={rowSource(mine, row)} options={options} aria-label={t(`tp_row_${row}` as MessageKey)} onChange={(v) => setRow(row, v)} />
-                      ) : (
-                        <strong>{picked.name[lang]}</strong>
-                      )}
-                    </div>
-                  ))}
+                <div className="tp-rows">{MOVES.map(rowOf)}</div>
+                <div className="stack-sm">
+                  <span className="h3 field-label">
+                    {t('tp_busy')}
+                    <InfoTip id="tpBusy" title={t('tp_busy')} />
+                  </span>
+                  <div className="tp-rows">{BUSY_KINDS.map(rowOf)}</div>
                 </div>
+                <div className="tp-rows">{rowOf('home')}</div>
 
                 {mine && (
                   <div className="row-wrap tp-extras">

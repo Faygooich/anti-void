@@ -221,6 +221,11 @@ const profileParts = z.object({
   run: profilePart.optional(),
   jump: profilePart.optional(),
   activity: z.object({ from: id }).optional(),
+  build: z.object({ from: id }).optional(),
+  write: z.object({ from: id }).optional(),
+  read: z.object({ from: id }).optional(),
+  type: z.object({ from: id }).optional(),
+  carry: z.object({ from: id }).optional(),
   home: z.object({ from: id }).optional(),
 });
 

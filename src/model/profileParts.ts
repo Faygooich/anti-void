@@ -1,5 +1,5 @@
-import type { AnimationProfile, MotionPart, ProfilePart } from '../types/character';
-import { MOTION_PARTS, PART_NUMBERS } from '../types/character';
+import type { AnimationProfile, BusyKind, MotionPart, ProfilePart } from '../types/character';
+import { BUSY_KINDS, MOTION_PARTS, PART_NUMBERS } from '../types/character';
 import profilesJson from '../content/anim/profiles.json';
 
 /*
@@ -50,7 +50,7 @@ export function motionParts(profile: AnimationProfile): Record<MotionPart, Anima
 /** Whether the profile is put together from parts that differ from it. */
 export function hasParts(profile: AnimationProfile): boolean {
   const ps = profile.parts;
-  return !!ps && (MOTION_PARTS.some((k) => !!builtin(ps[k]?.from)) || !!builtin(ps.activity?.from) || !!builtin(ps.home?.from));
+  return !!ps && (MOTION_PARTS.some((k) => !!builtin(ps[k]?.from)) || !!builtin(ps.activity?.from) || BUSY_KINDS.some((k) => !!builtin(ps[k]?.from)) || !!builtin(ps.home?.from));
 }
 
 const composed = new WeakMap<AnimationProfile, AnimationProfile>();
@@ -80,9 +80,13 @@ export function composeProfile(profile: AnimationProfile): AnimationProfile {
   return c;
 }
 
-/** Whose busy loops (and way of holding a thing) the temperament plays: a built-in's id. */
-export function activitySource(profile: Pick<AnimationProfile, 'id' | 'parts'>): string {
-  return builtin(profile.parts?.activity?.from)?.id ?? profile.id;
+/**
+ * Whose busy loop `kind` (or way of holding a thing, `carry`) the temperament plays: a built-in's id.
+ * Each of «Занятия» may come from its own built-in; the rest from `activity`, then the profile itself.
+ */
+export function activitySource(profile: Pick<AnimationProfile, 'id' | 'parts'>, kind?: BusyKind | null): string {
+  const ps = profile.parts;
+  return (kind ? builtin(ps?.[kind]?.from)?.id : undefined) ?? builtin(ps?.activity?.from)?.id ?? profile.id;
 }
 
 /** Whose home-screen manner it has: a built-in's id. */
@@ -94,5 +98,5 @@ export function homeSource(profile: Pick<AnimationProfile, 'id' | 'parts'>): str
 export function partSources(profile: AnimationProfile): string[] {
   const ps = profile.parts;
   if (!ps) return [];
-  return [...MOTION_PARTS.map((k) => ps[k]?.from), ps.activity?.from, ps.home?.from].filter((x): x is string => !!builtin(x));
+  return [...MOTION_PARTS.map((k) => ps[k]?.from), ps.activity?.from, ...BUSY_KINDS.map((k) => ps[k]?.from), ps.home?.from].filter((x): x is string => !!builtin(x));
 }

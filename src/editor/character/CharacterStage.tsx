@@ -7,7 +7,7 @@ import { TextureCache } from '../../game/rendering/TextureCache';
 import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import * as THREE from 'three';
-import type { CharacterData, EmoteId } from '../../types/character';
+import type { BusyKind, CharacterData, EmoteId } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
@@ -59,6 +59,8 @@ export function CharacterStage(props: {
   onZoom?(z: number): void;
   /** Close up, the camera looks at this part instead of the Матия's middle. */
   focusOf?: PartKey;
+  /** Play one of «Занятия» (a busy loop, or holding a plain thing) to try it; null = nothing. */
+  busy?: BusyKind | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
@@ -231,6 +233,14 @@ export function CharacterStage(props: {
   useEffect(() => {
     if (props.emote) rendererRef.current?.playEmote(props.emote.id);
   }, [props.emote]);
+
+  useEffect(() => {
+    const r = rendererRef.current;
+    if (!r) return;
+    const kind = props.busy ?? null;
+    r.setActivity(kind && kind !== 'carry' ? kind : null);
+    r.setHeldItem(kind === 'carry' ? { name: '', image: null, droppable: false } : undefined);
+  }, [props.busy]);
 
   useEffect(() => {
     if (props.redraw && rendererRef.current) rendererRef.current.redrawInto(rendererRef.current.data);

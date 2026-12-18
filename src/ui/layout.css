@@ -311,8 +311,24 @@
   white-space: nowrap;
 }
 .tp-row > :last-child:not(.tp-row-name, strong) {
-  flex: 0 1 240px;
+  flex: 0 0 50%;
   min-width: 0;
+}
+.tp-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* ▶ of one of «Занятия»: before its name, in the row's own padding (the lists stay as wide as the others'). */
+.tp-try {
+  margin: 0 -4px 0 -10px;
+}
+/* The one playing now: lavender like a chosen pill. */
+.tp-try[aria-pressed='true'],
+.tp-try[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-radius: 999px;
 }
 .tp-emote-name {
   border: 0;

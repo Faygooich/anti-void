@@ -315,6 +315,11 @@ describe('«Мои темпераменты»', () => {
     expect((await put('own_a1', { temper: temper('own_a1', 'Шустрик') })).status).toBe(200);
     const mine = (await s.call('GET', '/api/tempers', { token: me.token })).body.tempers as { id: string; name: { ru: string } }[];
     expect(mine.map((t) => [t.id, t.name.ru])).toEqual([['own_a1', 'Шустрик']]);
+    // «Занятия» each from its own temperament are kept.
+    const busy = { ...temper('own_a1', 'Шустрик'), parts: { idle: { from: 'butler' }, type: { from: 'nervous' }, read: { from: 'grandpa' }, carry: { from: 'diva' } } };
+    expect((await put('own_a1', { temper: busy })).status).toBe(200);
+    const kept = ((await s.call('GET', '/api/tempers', { token: me.token })).body.tempers as { parts: Record<string, { from: string }> }[])[0]!;
+    expect([kept.parts.type?.from, kept.parts.read?.from, kept.parts.carry?.from]).toEqual(['nervous', 'grandpa', 'diva']);
     expect(((await s.call('GET', '/api/tempers', { token: other.token })).body.tempers as unknown[]).length).toBe(0);
     // Not a built-in's id, not another id than the address, not a long name.
     expect((await put('calm', { temper: temper('calm') })).status).toBe(400);

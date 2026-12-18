@@ -162,6 +162,9 @@ export function isEmoteId(id: string): id is EmoteId {
  */
 export const ACTIVITIES = ['build', 'write', 'read', 'type'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
+/** «Занятия» of a temperament, each from any built-in: the busy loops and holding a thing in the hand. */
+export const BUSY_KINDS = [...ACTIVITIES, 'carry'] as const;
+export type BusyKind = (typeof BUSY_KINDS)[number];
 
 /**
  * Gaits that numbers alone can't express (a sleepwalker's outstretched arms, a spirit that
@@ -251,8 +254,14 @@ export interface ProfileParts {
   walk?: ProfilePart;
   run?: ProfilePart;
   jump?: ProfilePart;
-  /** The busy loops (typing, writing, building, reading) and the way it holds a thing. */
+  /** The busy loops (typing, writing, building, reading) and the way it holds a thing, all alike. */
   activity?: { from: string };
+  /** One of «Занятия» from another built-in than `activity`: a busy loop, or the way it holds a thing (`carry`). */
+  build?: { from: string };
+  write?: { from: string };
+  read?: { from: string };
+  type?: { from: string };
+  carry?: { from: string };
   /** How it behaves on the home screen. */
   home?: { from: string };
 }

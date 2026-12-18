@@ -114,6 +114,19 @@ await page.evaluate(() => [...document.querySelectorAll('.tp-extras .toggle, .tp
 await shot('3-rows', 1500);
 await clickText('.tp .med-drive button', 'Бежит');
 await shot('3b-run', 1600);
+
+// «Занятия»: each from its own temperament, tried with ▶ on the stage.
+await pickIn('.tp-row', 'Печатает', 'Нервный');
+await pickIn('.tp-row', 'Читает', 'Дед');
+const tryRow = (name) => page.evaluate((n) => [...document.querySelectorAll('.tp-row')].find((r) => r.textContent.includes(n))?.querySelector('.tp-try')?.click(), name);
+await tryRow('Печатает');
+await shot('3c-try-type', 1800);
+await tryRow('Читает');
+await shot('3d-try-read', 1800);
+await tryRow('Держит вещь');
+await shot('3e-try-carry', 1800);
+log('try pressed:', await page.evaluate(() => [...document.querySelectorAll('.tp-try[aria-pressed=true]')].map((b) => b.closest('.tp-row').textContent)));
+await tryRow('Держит вещь');
 if (process.env.GIF === '1') {
   mkdirSync(`${OUT}/frames/tp`, { recursive: true });
   const box = await page.evaluate(() => {
@@ -165,7 +178,7 @@ const st = await app(() => ({ library: window.__antiVoid.tempers?.get?.()?.map((
 log('library:', JSON.stringify(st));
 const login = await (await fetch(`${BASE}api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: USER, password: PASS }) })).json();
 const kept = await fetch(`${BASE}api/tempers`, { headers: { Authorization: `Bearer ${login.token}` } });
-const server = kept.status + ' ' + JSON.stringify(((await kept.json()).tempers ?? []).map((t) => [t.name.ru, t.parts?.idle?.from, t.parts?.walk?.from, t.emotes]));
+const server = kept.status + ' ' + JSON.stringify(((await kept.json()).tempers ?? []).map((t) => [t.name.ru, t.parts?.idle?.from, t.parts?.walk?.from, t.parts?.type?.from, t.parts?.read?.from, t.emotes]));
 log('server /api/tempers:', server);
 log('errors:', errors.filter((e) => !/font|downloadable/i.test(e)).slice(0, 5));
 await browser.close();

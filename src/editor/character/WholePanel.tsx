@@ -3,7 +3,11 @@ import { useApp } from '../../app/App';
 import { TEMPER_LIBRARY_MAX } from '../../config/character';
 import { Icon } from '../../ui/icons';
 import { pressKeys } from '../../ui/screens/menuKit';
-import { useI18n } from '../../i18n';
+import { useI18n, type MessageKey } from '../../i18n';
+import { ExtraMotion } from './ExtraMotion';
+import { extraOf, isExtraKey, partOf, type PartKey } from './extraParts';
+import { allPartKeys, layerOrder } from './LayerList';
+import { PartMotion } from './PartMotion';
 import { EMOTE_NAMES } from '../../model/emotes';
 import { pickableProfiles, resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -16,7 +20,7 @@ import type { CharacterUpdate } from './PartPanel';
 import { ProportionsPanel } from './ProportionsPanel';
 import { RedrawSettings } from './RedrawSettings';
 
-export const WHOLE_TABS = ['proportions', 'contour', 'character', 'particles'] as const;
+export const WHOLE_TABS = ['proportions', 'contour', 'character', 'particles', 'parts'] as const;
 export type WholeTab = (typeof WHOLE_TABS)[number];
 
 /**
@@ -24,7 +28,15 @@ export type WholeTab = (typeof WHOLE_TABS)[number];
  * moves: the temperament with its emotes, the particles), a step of its own, so it is not missed.
  */
 export type WholeGroup = 'whole' | 'anim';
-export const GROUP_TABS: Record<WholeGroup, readonly WholeTab[]> = { whole: ['proportions', 'contour'], anim: ['character', 'particles'] };
+export const GROUP_TABS: Record<WholeGroup, readonly WholeTab[]> = { whole: ['proportions', 'contour'], anim: ['character', 'particles', 'parts'] };
+/** The parts whose motion «Анимации» → «Части» lists: the shown ones, front first as in the list. */
+export const motionKeys = (c: CharacterData): PartKey[] => layerOrder(c, allPartKeys(c)).filter((k) => !!partOf(c, k)?.enabled);
+/** The part «Части» shows: the one picked, or the first shown one when it is hidden or gone. */
+export const shownMotionPart = (c: CharacterData, k: PartKey): PartKey | undefined => {
+  const keys = motionKeys(c);
+  return keys.includes(k) ? k : keys[0];
+};
+
 /** The tab shown in a group: the one picked last when it is of this group, else the group's first. */
 export const tabIn = (group: WholeGroup, tab: WholeTab): WholeTab => (GROUP_TABS[group].includes(tab) ? tab : GROUP_TABS[group][0]!);
 
@@ -43,6 +55,9 @@ export function WholePanel(props: {
   onRedraw(): void;
   /** Opens «Темпераменты» on this one ('new': with a new one made). */
   onTempers(first: string): void;
+  /** The part whose motion «Части» shows (one that may be hidden or gone: the first shown one instead). */
+  motionPart: PartKey;
+  onMotionPart(k: PartKey): void;
 }) {
   const { t, lang } = useI18n();
   const app = useApp();
@@ -59,7 +74,10 @@ export function WholePanel(props: {
     character: t('med_character'),
     particles: t('particles'),
     contour: t('med_contour'),
+    parts: t('med_animParts'),
   };
+  const moving = motionKeys(character);
+  const mp = shownMotionPart(character, props.motionPart);
   // Admin-only temperaments are listed for admins only (rooms enforce it too).
   const profiles = pickableProfiles(backend?.account.role === 'admin');
   const active = resolveProfile(character);
@@ -99,6 +117,7 @@ export function WholePanel(props: {
           </button>
         ))}
         {tab === 'character' && <InfoTip id={['characterHint']} title={t('med_character')} />}
+        {tab === 'parts' && <InfoTip id="medMotion" title={t('med_motion')} />}
       </div>
       {tab === 'proportions' && <ProportionsPanel character={character} update={update} />}
       {tab === 'character' && (
@@ -142,6 +161,18 @@ export function WholePanel(props: {
       )}
       {tab === 'particles' && <ParticleSlots character={character} update={update} assets={props.assets} />}
       {tab === 'contour' && <RedrawSettings character={character} update={update} onPlay={props.onRedraw} />}
+      {tab === 'parts' && (
+        <div className="stack">
+          <div className="part-list med-motion-parts" role="group" aria-label={t('med_animParts')}>
+            {moving.map((k) => (
+              <button key={k} type="button" className="part-pill" aria-pressed={k === mp} onClick={() => props.onMotionPart(k)}>
+                {isExtraKey(k) ? extraOf(character, k)?.name || t('med_ownPart') : t(`part_${k}` as MessageKey)}
+              </button>
+            ))}
+          </div>
+          {mp && (isExtraKey(mp) ? <ExtraMotion key={mp} character={character} id={mp} update={update} /> : <PartMotion key={mp} character={character} partId={mp} update={update} />)}
+        </div>
+      )}
     </div>
   );
 }

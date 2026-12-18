@@ -18,11 +18,9 @@ import { kolpakFitted } from '../../model/kolpak';
 import { seasonStore } from '../../app/season';
 import { locked } from './ProportionsPanel';
 import { LayerList, type EditorPick } from './LayerList';
-import { WholePanel, type WholeGroup, type WholeTab } from './WholePanel';
-import { PartMotion } from './PartMotion';
+import { shownMotionPart, tabIn, WholePanel, type WholeGroup, type WholeTab } from './WholePanel';
 import { TemperPage } from './TemperPage';
-import { ExtraMotion } from './ExtraMotion';
-import { extraOf, isExtraKey } from './extraParts';
+import { extraOf, isExtraKey, type PartKey } from './extraParts';
 
 const pickOf = (saved: string | undefined): EditorPick => (saved === 'whole' || saved === 'anim' || BODY_PART_IDS.includes(saved as BodyPartId) || (saved && isExtraKey(saved)) ? (saved as EditorPick) : 'head');
 
@@ -41,7 +39,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
     const p = pickOf(props.editorState?.selectedPart);
     return p === 'whole' && props.editorState?.step === 'character' ? 'anim' : p;
   });
-  const [partTab, setPartTab] = useState<'picture' | 'motion'>('picture');
+  /** The part picked in «Анимации» → «Части». */
+  const [motionPart, setMotionPart] = useState<PartKey>('head');
   /** The tab last picked in «Настройки Матии» and in «Анимации». */
   const [tabs, setTabs] = useState<Record<WholeGroup, WholeTab>>({ whole: 'proportions', anim: 'character' });
   const [demo, setDemo] = useState<StageDemo>('idle');
@@ -85,6 +84,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
     setPick('whole');
   };
   const part = shown === 'whole' || shown === 'anim' ? null : shown;
+  // On «Анимации» → «Части» the stage marks the part whose motion is shown.
+  const stagePart = part ?? (shown === 'anim' && tabIn('anim', tabs.anim) === 'parts' ? shownMotionPart(character, motionPart) : undefined);
   const open = !!character.unlocked;
   const zoomBy = (f: number) => setZoomTo({ z: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * f)), n: Math.random() });
   const name = character.name.trim();
@@ -160,8 +161,8 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
             zoomable
             zoomTo={zoomTo}
             onZoom={setZoom}
-            focusOf={part ?? undefined}
-            pivotOf={part ?? undefined}
+            focusOf={stagePart}
+            pivotOf={stagePart}
           />
           <div className="row med-zoom">
             <InfoTip id="medStage" title={t('med_stage')} />
@@ -191,7 +192,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
       <aside className="med-right card float-in">
         <div className="sk-scroll">
           {shown === 'whole' || shown === 'anim' ? (
-            <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} />
+            <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} motionPart={motionPart} onMotionPart={setMotionPart} />
           ) : shown === 'kolpak' ? (
             <div className="stack">
               <h2 className="h2">{t('part_kolpak')}</h2>
@@ -232,24 +233,7 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
               ) : (
                 <h2 className="h2">{t(`part_${shown}` as MessageKey)}</h2>
               )}
-              <div className="row med-part-tabs">
-                <Segmented<'picture' | 'motion'>
-                  value={partTab}
-                  onChange={setPartTab}
-                  options={[
-                    { value: 'picture', label: t('med_picture') },
-                    { value: 'motion', label: t('med_motion') },
-                  ]}
-                />
-                {partTab === 'motion' && !extra && <InfoTip id="medMotion" title={t('med_motion')} />}
-              </div>
-              {partTab === 'picture' ? (
-                <PartPanel key={shown} character={character} partId={shown} update={update} assets={app.persistence.assets} />
-              ) : isExtraKey(shown) ? (
-                <ExtraMotion key={shown} character={character} id={shown} update={update} />
-              ) : (
-                <PartMotion key={shown} character={character} partId={shown} update={update} />
-              )}
+              <PartPanel key={shown} character={character} partId={shown} update={update} assets={app.persistence.assets} />
             </div>
           )}
         </div>

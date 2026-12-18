@@ -1,5 +1,6 @@
 import { activitySource } from './profileParts';
 import type { AnimationProfile, EmoteId } from '../types/character';
+import { ACTIVITIES } from '../types/character';
 
 /**
  * The little effects over a Матия that its owner can swap for pictures of their own: the glyphs
@@ -55,7 +56,8 @@ export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>
 
 /** The particles a temperament shows, in the order above; empty when it has none. */
 export function profileParticles(profile: Pick<AnimationProfile, 'id' | 'emotes' | 'idleGags' | 'parts'>): ParticleKey[] {
-  const found = new Set<ParticleKey>(ACTIVITY_PARTICLES[activitySource(profile)] ?? ACTIVITY_PARTICLES.calm);
+  // Every busy loop's temperament brings its particles (they may come from different ones).
+  const found = new Set<ParticleKey>(ACTIVITIES.flatMap((k) => ACTIVITY_PARTICLES[activitySource(profile, k)] ?? ACTIVITY_PARTICLES.calm ?? []));
   for (const e of [...profile.emotes, ...(profile.idleGags ?? [])]) for (const k of EMOTE_PARTICLES[e] ?? []) found.add(k);
   return CUSTOM_PARTICLES.filter((k) => found.has(k));
 }

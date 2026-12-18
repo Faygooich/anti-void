@@ -39,6 +39,8 @@ const shot = async (n, wait = 1200) => {
   await page.screenshot({ path: `${OUT}/${n}.png` });
   log('shot', n);
 };
+// The one whose whole text is this («Части», not «Частицы»).
+const clickExact = (sel, text) => page.evaluate((s, x) => [...document.querySelectorAll(s)].find((e) => e.textContent.trim() === x)?.click(), sel, text);
 const clickText = (sel, text) =>
   page.evaluate((s, x) => {
     const el = [...document.querySelectorAll(s)].find((e) => e.textContent.includes(x));
@@ -96,8 +98,10 @@ await shot('5-dragging', 300);
 await page.mouse.up();
 await shot('6-tail-on-top');
 
-await clickText('.med-layer', 'Правая рука');
-await clickText('.med-part-tabs button', 'Анимация');
+// A part's motion lives in «Анимации» → «Части» now.
+await clickText('.med-layer', 'Анимации');
+await clickExact('.med-right [role=tab]', 'Части');
+await clickText('.med-motion-parts .part-pill', 'Правая рука');
 await clickText('.med-drive button', 'Идёт');
 await shot('6b-arm-motion', 1500);
 await page.evaluate(() => [...document.querySelectorAll('.med-right .toggle')].find((t) => t.textContent.includes('Анимация части'))?.querySelector('input,button,[role=switch]')?.click());
@@ -126,16 +130,17 @@ await page.evaluate(() => {
 });
 await page.keyboard.type('Шарф');
 await sleep(400);
-await clickText('.med-part-tabs button', 'Анимация');
-await clickText('.med-right .part-pill', 'Левая нога');
+await clickText('.med-layer', 'Анимации');
+await clickExact('.med-right [role=tab]', 'Части');
+await clickText('.med-motion-parts .part-pill', 'Шарф');
+await shot('11b-own-motion', 600);
+await clickText('.med-follows .part-pill', 'Левая нога');
 await clickText('.med-drive button', 'Бежит');
 await sleep(1200);
 for (let i = 0; i < 6; i++) await shot(`12-own-leg-${i}`, 110);
 await clickText('.med-drive button', 'Стоит');
-await clickText('.med-part-tabs button', 'Картинка');
+await clickText('.med-layer', 'Шарф');
 await shot('12p-own-picture', 900);
-await clickText('.med-part-tabs button', 'Анимация');
-await clickText('.med-drive button', 'Стоит');
 await clickText('.med-right .btn', 'Удалить часть');
 await shot('13-own-delete-ask', 600);
 await clickText('.med-right .btn', 'Да, удалить');
@@ -167,7 +172,9 @@ if (process.env.GIF === '1') {
   await btn(-2);
   await btn(-2);
   await sleep(1200);
-  await clickText('.med-part-tabs button', 'Анимация');
+  await clickText('.med-layer', 'Анимации');
+  await clickExact('.med-right [role=tab]', 'Части');
+  await clickText('.med-motion-parts .part-pill', 'Правая рука');
   await clickText('.med-drive button', 'Идёт');
   await sleep(2600);
   const r = await page.evaluate(() => {

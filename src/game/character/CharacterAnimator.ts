@@ -585,7 +585,7 @@ export class CharacterAnimator {
     this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
     this.holdK = Math.min(1, Math.max(0, this.holdK));
     const holdK = smooth(this.holdK) * (1 - (emote?.k ?? 0));
-    if (this.holdK > 0) applyCarry(pose, activitySource(this.profile), this.frameClock, this.handF, this.handRig, holdK);
+    if (this.holdK > 0) applyCarry(pose, activitySource(this.profile, 'carry'), this.frameClock, this.handF, this.handRig, holdK);
     if (lefty) mirrorPose(pose);
     if (bare) {
       const k = Math.max(emote?.k ?? 0, busyK, this.holdK > 0 ? holdK : 0, under ? 1 - (emote?.k ?? 0) : 0);
@@ -782,7 +782,7 @@ export class CharacterAnimator {
     const want = this.activityKind;
     const runs = this.activityRuns;
     let cur = runs.find((r) => !r.leaving);
-    const source = activitySource(this.profile);
+    const source = activitySource(this.profile, want);
     if (cur && (cur.kind !== want || cur.profileId !== source)) {
       cur.leaving = true;
       cur = undefined;

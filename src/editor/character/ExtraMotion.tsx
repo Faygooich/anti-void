@@ -24,7 +24,7 @@ export function ExtraMotion(props: { character: CharacterData; id: ExtraKey; upd
           {t('med_followsLabel')}
           <InfoTip id="medFollows" title={t('med_followsLabel')} />
         </span>
-        <div className="part-list">
+        <div className="part-list med-follows">
           {FOLLOWS.map((id) => (
             <button key={id} type="button" className="part-pill" aria-pressed={x.follows === id} onClick={() => follow(id)}>
               {t(`part_${id}` as MessageKey)}
