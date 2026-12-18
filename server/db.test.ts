@@ -88,6 +88,22 @@ describe('play history', () => {
     expect(db.playHistory(user.id)).toEqual([]);
     db.close();
   });
+
+  it('counts the time played up to now, past the history it no longer keeps', async () => {
+    const db = new AppDatabase(':memory:');
+    const user = (await db.createUser('player', 'secret-pass'))!;
+    const now = Date.parse('2026-12-18T12:00:00Z');
+    // A stay of 30 min, pruned long ago: only its day total is left.
+    (db as unknown as { db: { prepare(s: string): { run(...a: unknown[]): void } } }).db
+      .prepare('INSERT INTO stat_user_day(day, user_id, game_ms) VALUES (?, ?, ?)')
+      .run('2026-10-01', user.id, 30 * 60_000);
+    // A stay still going, begun 20 min ago, last confirmed 15 min ago.
+    db.playStart(user.id, 's_room', now - 20 * 60_000);
+    db.playTouchOpen(now - 15 * 60_000);
+    expect(db.playedMs(user.id, now)).toBe(50 * 60_000);
+    expect(db.profileStats(user.id).playedSeconds).toBeGreaterThanOrEqual(50 * 60);
+    db.close();
+  });
 });
 
 describe('one @name space for players and subspaces', () => {

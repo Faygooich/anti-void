@@ -1886,6 +1886,25 @@ export class AppDatabase {
     this.stmt('DELETE FROM sessions WHERE token_hash = ?').run(sha256(token));
   }
 
+  /**
+   * All the time the account spent inside subspaces, up to this moment. The play history keeps only
+   * PLAY_HISTORY_MS, so the days it no longer covers whole come from the «Социология» day totals
+   * (kept forever); the rest from the history itself, the stays still going counted up to now
+   * (their seen_ms is confirmed only once a minute).
+   */
+  playedMs(userId: string, nowMs = Date.now()): number {
+    // The first Moscow day the history still covers whole (the pruning may have cut into the one before).
+    const msk = 3 * 3600_000;
+    const day = 24 * 3600_000;
+    const fromMs = Math.floor((nowMs - PLAY_HISTORY_MS + msk) / day) * day - msk + day;
+    const fromDay = new Date(fromMs + msk).toISOString().slice(0, 10);
+    const old = (this.stmt('SELECT SUM(game_ms) AS n FROM stat_user_day WHERE user_id = ? AND day < ?').get(userId, fromDay) as { n: number | null }).n ?? 0;
+    const kept = (this
+      .stmt('SELECT SUM(MIN(COALESCE(ended_ms, ?), ?) - MAX(started_ms, ?)) AS n FROM play_sessions WHERE user_id = ? AND COALESCE(ended_ms, ?) > ?')
+      .get(nowMs, nowMs, fromMs, userId, nowMs, fromMs) as { n: number | null }).n ?? 0;
+    return Math.max(0, Number(old) + Number(kept));
+  }
+
   /** What a profile counts about its player. */
   profileStats(userId: string): ProfileStats {
     const n = (sql: string, ...args: (string | number)[]) => Number((this.stmt(sql).get(...args) as { n: number | null }).n ?? 0);
@@ -1894,7 +1913,7 @@ export class AppDatabase {
       guests: n('SELECT COUNT(DISTINCT v.user_id) AS n FROM subspace_visits v JOIN subspaces s ON s.id = v.subspace_id WHERE s.owner_id = ?', userId),
       drawings: n('SELECT COUNT(*) AS n FROM guestbook_entries g JOIN subspaces s ON s.id = g.book_id WHERE s.owner_id = ? AND g.drawing IS NOT NULL AND g.author_id <> ?', userId, userId),
       stickers: n('SELECT COUNT(*) AS n FROM profile_stickers WHERE owner_id = ? AND author_id <> ?', userId, userId),
-      playedSeconds: Math.round(n('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?', userId) / 1000),
+      playedSeconds: Math.round(this.playedMs(userId) / 1000),
       matias: n('SELECT COUNT(*) AS n FROM matias WHERE user_id = ?', userId),
       badges: n('SELECT COUNT(*) AS n FROM user_badges b JOIN badge_defs d ON d.id = b.badge_id WHERE b.user_id = ? AND d.archived = 0', userId),
     };
@@ -2195,7 +2214,7 @@ export class AppDatabase {
     let played: number | null = null;
     let tutorial: boolean | null = null;
     const playedHours = () =>
-      (played ??= Number((this.stmt('SELECT SUM(COALESCE(ended_ms, seen_ms) - started_ms) AS n FROM play_sessions WHERE user_id = ?').get(userId) as { n: number | null }).n ?? 0) / 3_600_000);
+      (played ??= this.playedMs(userId) / 3_600_000);
     // Gone through: since this was kept, or earlier, by the tutorial's badge.
     const passed = () =>
       (tutorial ??=
