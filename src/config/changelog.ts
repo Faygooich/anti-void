@@ -16,6 +16,31 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w51b',
+    version: '26w51b',
+    date: '2026-12-20',
+    ru: {
+      title: 'Темпераменты',
+      paragraphs: [
+        'Новый редактор Матии. Теперь части и слои выглядят поприкольнее, их не нужно настраивать цифрами, а Матию можно сразу сохранить. Анимации и темперамент настраиваются в предназначенной для этого вкладке.',
+        'Кастомный темперамент. Стойку, шаг, бег, прыжок и все виды занятий можно взять у разных темпераментов, подкрутить каждую часть и выбрать пак до 10 ЛЮБЫХ эмоций.',
+        'Колесо эмоций. На кнопочку V открывается колесо эмоций, но его можно открыть и по привычной кнопке «Эмоции».',
+        'Новый темперамент - Цундере. Его очень попросила Злая Дева, и я добавил.',
+        'Этот темперамент был в отложенных планах уже, ну, несколько месяцев точн- Всем спасибо.',
+      ],
+    },
+    en: {
+      title: 'Tempers',
+      paragraphs: [
+        'New Matia editor. Parts and layers look way cooler now, you don\'t have to tune them with numbers, and you can save your Matia right away. Animations and the temper are set up in a tab made just for that.',
+        'Custom temper. Stance, walk, run, jump and every kind of activity can be taken from different tempers, every part can be tweaked, and you pick a pack of up to 10 ANY emotes.',
+        'Emote wheel. The V key opens the emote wheel, but you can still open it with the good old «Emotes» button.',
+        'New temper - Tsundere. Evil Maiden asked for it a lot, so I added it.',
+        'This temper had been on the back burner for, like, a few months at leas- Thanks everyone.',
+      ],
+    },
+  },
+  {
     id: '26w51a',
     version: '26w51a',
     date: '2026-12-15',
