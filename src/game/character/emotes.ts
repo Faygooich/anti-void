@@ -21,6 +21,7 @@ import * as KM from './emoteKit/mime';
 import { face, handOnHip, hip, sideSign, smallOfBack, temple } from './poseKit';
 import * as KT from './emoteKit/tragic';
 import * as CR from './emoteKit/cereteel';
+import * as TS from './emoteKit/tsundere';
 
 /*
  * Every emote as a function of time. `e.k` is the envelope (0 → 1 → 0), so each emote blends in
@@ -67,6 +68,12 @@ const osc = (t: number, hz: number, phase = 0): number => Math.sin(t * TAU * hz 
 /** Lying down: tilt the whole figure `rot` around the feet, lifted by half the body's thickness. */
 /** A soft rise and fall across [a, b] that starts and ends at rest (a sine bump jolts at its ends). */
 const hump = (t: number, a: number, b: number): number => seg(t, a, (a + b) / 2) * (1 - seg(t, (a + b) / 2, b));
+
+/** 0 → 1 over [a, b] with one soft overshoot: o = 1 → 4 %, 1.7 → 10 %, 2.5 → 19 %. */
+const TS_arrive = (t: number, a: number, b: number, o = 1): number => {
+  const v = smooth((t - a) / (b - a)) - 1;
+  return 1 + v * v * ((o + 1) * v + o);
+};
 
 function lie(p: Pose, rot: number, k: number): void {
   p.figureRot = mix(p.figureRot, rot, k);
@@ -2029,6 +2036,160 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       p.bodyRot += F * (0.03 * inhale - 0.05 * cough) * k;
       p.headRot = mix(p.headRot, F * (0.14 + 0.05 * inhale - 0.13 * coughHead), k);
       p.squash += (0.02 * inhale - 0.02 * cough) * k;
+    },
+  },
+
+  // ─── Цундере ─────────────────────────────────────────────────────────────────────────────
+  // Her stance keeps the arms crossed over the chest, drawn in front of the torso and the head
+  // (layer 1, the same as a hand on the face), so a hand can go from the cross to the face without
+  // a layer switch; an arm that hangs at her side first swings out past TS.CLEAR (TS.freedLayer).
+  hmph: {
+    // «Хмф!»: a stomp of the foot, the arms hugged in tighter, the chin snaps up and away.
+    // 0–0.15 a small rise (wind-up) · 0.08–0.3 the knee comes up · 0.3–0.38 the foot slams down,
+    // the squash and the head snapping up with it · 0.45–1.25 held, chin high, creeping
+    // higher · 1.25–1.7 back (the envelope).
+    seconds: 1.7,
+    ease: 0.15,
+    still: true,
+    apply(p, e) {
+      const { t, F, k, rig } = e;
+      const a = TS.lead(F);
+      const leg = a === 'R' ? 'legR' : 'legL';
+      const lift = seg(t, 0.08, 0.3) * (1 - seg(t, 0.3, 0.38));
+      const impact = seg(t, 0.32, 0.38) * (1 - seg(t, 0.38, 0.62));
+      const rise = seg(t, 0, 0.15) * (1 - seg(t, 0.22, 0.34));
+      const chin = TS_arrive(t, 0.33, 0.52) + 0.06 * seg(t, 0.55, 1.25);
+      // Seen from the front a knee raised toward us shortens the leg: the foot comes up under her,
+      // a little out to its side, then slams down.
+      const sgn = sideSign(a);
+      to(p, leg, sgn * 0.14 * lift, k);
+      to(p, `${leg}Bend` as NumKey, -F * 0.35 * lift, k);
+      const scale = a === 'R' ? 'legRScale' : 'legLScale';
+      p[scale] = mix(p[scale], 1 - 0.38 * lift, k);
+      TS.cross(p, rig, F, k, seg(t, 0.28, 0.45), 'L');
+      TS.cross(p, rig, F, k, seg(t, 0.33, 0.52), 'R');
+      p.squash += (0.025 * rise - 0.07 * impact) * k;
+      p.headRot = mix(p.headRot, F * (0.17 + 0.05 * rise + 0.17 * chin), k);
+      p.bodyRot += (F * 0.04 * chin - F * 0.03 * impact) * k;
+    },
+  },
+  baka: {
+    // «Б-бака!»: the arms fly out of the cross, a stammer, she leans in and shouts it with her
+    // fists down at her sides, trembles, then whirls round with her back to us and crosses them again.
+    // 0–0.25 a lean back, the arms out to her sides · 0.22 / 0.33 two little stammering bobs ·
+    // 0.42–0.55 the lunge, fists down, «!» · 0.55–1.15 held, trembling ·
+    // 1.15–1.55 turns round, arms crossing again · held turned · 1.85–2.25 turns back.
+    seconds: 2.4,
+    ease: 0.15,
+    still: true,
+    apply(p, e) {
+      const { t, F, k, rig } = e;
+      const out = seg(t, 0.02, 0.25) * (1 - seg(t, 1.15, 1.5));
+      const lunge = TS_arrive(t, 0.4, 0.56, 1.2) * (1 - seg(t, 1.1, 1.45));
+      const back = seg(t, 0, 0.2) * (1 - seg(t, 0.36, 0.48));
+      const stammer = hump(t, 0.18, 0.28) + 0.8 * hump(t, 0.29, 0.39);
+      const shake = osc(t, 13) * hold(t, 0.56, 1.1, 0.08);
+      const away = seg(t, 1.15, 1.5) * (1 - seg(t, 1.85, 2.25));
+      for (const side of ['L', 'R'] as const) {
+        const sgn = sideSign(side);
+        TS.uncross(p, side, out, k);
+        // Fists straight down, held a little out from the sides and trembling (seen from the
+        // front, "pulled back" would only swing one arm sideways).
+        TS.limb(p, side, sgn * (0.2 + 0.03 * shake * sgn), 0, lunge * k);
+      }
+      TS.cross(p, rig, F, (1 - out) * k);
+      p.bodyRot += (F * 0.07 * back - F * 0.15 * lunge + 0.015 * shake) * k;
+      p.headRot = mix(p.headRot, F * (0.17 - 0.08 * stammer + 0.1 * lunge) - F * 0.02 * shake, k);
+      p.squash += (0.03 * lunge - 0.02 * stammer) * k;
+      // Her own turn, not the stance's idle one on top of it.
+      p.spin = mix(p.spin, Math.cos(Math.PI * away), k);
+      TS.freedLayer(p, 'L', k, 0);
+      TS.freedLayer(p, 'R', k, 0);
+      if (e.at(0.46)) e.fx({ kind: 'glyph', text: '!' });
+    },
+  },
+  flustered: {
+    // «Смущение»: caught out — both hands go to the cheeks, the head ducks and turns aside, she
+    // sways and twists a toe on the floor, then pulls herself together and crosses the arms again.
+    // 0.05–0.5 hands from the cross to the cheeks (the left a touch later) · 0.45–2.1 held: the
+    // head down and aside, a slow sway, the lead foot twisting · 2.05–2.6 back to the cross.
+    seconds: 2.8,
+    ease: 0.15,
+    still: true,
+    apply(p, e) {
+      const { t, F, k, rig } = e;
+      const a = TS.lead(F);
+      const leg = a === 'R' ? 'legR' : 'legL';
+      // The arm that lies on top in the cross (the right) leaves first and comes back last, so
+      // the two never trade places while they overlap.
+      const onR = seg(t, 0.05, 0.48) * (1 - seg(t, 2.2, 2.62));
+      const onL = seg(t, 0.12, 0.52) * (1 - seg(t, 1.95, 2.35));
+      const held = hold(t, 0.45, 2.1, 0.25);
+      // A still beat with the hands on the cheeks before the sway starts.
+      const swaying = hold(t, 0.85, 1.95, 0.25);
+      const sway = osc(t - 0.85, 0.8) * swaying;
+      const twist = osc(t - 0.9, 1.7) * hold(t, 0.9, 1.9, 0.2);
+      for (const [side, on] of [['R', onR], ['L', onL]] as const) {
+        const cheek = face(rig, F, -0.12, sideSign(side) * 0.3 - F * 0.1);
+        reach(p, rig, side, cheek, F, on * k, { hint: { x: sideSign(side), y: -1 }, layer: FRONT });
+      }
+      p.headRot = mix(p.headRot, F * (0.17 - 0.38 * held) + 0.06 * sway, k);
+      p.bodyRot += (0.05 * sway - F * 0.05 * held) * k;
+      p.squash -= 0.02 * held * k;
+      to(p, leg, F * 0.08 + 0.07 * twist * F, held * k);
+      // Not that she likes it.
+      if (e.at(0.55)) e.fx({ kind: 'glyph', text: '♥' });
+    },
+  },
+  fixBangs: {
+    // A small idle gag: the lead hand leaves the cross, sweeps the fringe aside across the brow in
+    // an arc, a little toss of the head, and back into the cross.
+    // 0.05–0.6 hand up to the brow · 0.6–1.1 the sweep · held to 1.25 · 1.15–1.5 the toss ·
+    // 1.35–1.85 back.
+    seconds: 2.05,
+    ease: 0.15,
+    still: true,
+    apply(p, e) {
+      const { t, F, k, rig } = e;
+      const a = TS.lead(F);
+      const up = seg(t, 0.05, 0.6);
+      const u = seg(t, 0.6, 1.1);
+      const brow = face(rig, F, 0.26 + 0.1 * Math.sin(Math.PI * u), mix(0.18, -0.28, u) * F);
+      // Back into the cross along a small arc out past her side.
+      const home = seg(t, 1.35, 1.85);
+      const into = TS.crossPoint(rig, a);
+      const w = rig.torso.right - rig.torso.left;
+      const bow = 0.3 * w * Math.sin(Math.PI * home);
+      const path = { x: mix(brow.x, into.x, home) + sideSign(a) * bow, y: mix(brow.y, into.y, home) };
+      reach(p, rig, a, home > 0 ? path : brow, F, up * k, { hint: { x: sideSign(a), y: -1 }, layer: FRONT });
+      // The other hand slips a little lower on her arm meanwhile, away from that shoulder: the hand
+      // still on top of the cross stays on top (the renderer puts the hand nearer the other shoulder
+      // over), so the two never trade places.
+      const o = TS.trail(F);
+      const loose = seg(t, 0, 0.35) * (1 - seg(t, 1.7, 2.0));
+      const low = TS.crossPoint(rig, o);
+      const h = rig.torso.top - rig.torso.bottom;
+      reach(p, rig, o, { x: low.x * 0.7, y: low.y - 0.22 * h }, F, loose * k, { hint: { x: sideSign(o), y: -0.55 }, layer: FRONT });
+      const toss = hump(t, 1.15, 1.5);
+      p.headRot = mix(p.headRot, F * (0.17 - 0.05 * up * (1 - home) + 0.1 * toss), k);
+      p.bodyRot += 0.02 * up * (1 - home) * k;
+    },
+  },
+  huff: {
+    // A small idle gag: a breath in through the nose, the chin up, then a snort — the head flicks
+    // aside and the shoulders drop.
+    // 0–0.3 breath in · 0.36 the snort · 0.36–0.7 the flick, back by 1.1.
+    seconds: 1.3,
+    ease: 0.15,
+    still: true,
+    apply(p, e) {
+      const { t, F, k } = e;
+      const breath = seg(t, 0, 0.3) * (1 - seg(t, 0.34, 0.5));
+      const snort = seg(t, 0.3, 0.46) * (1 - seg(t, 0.58, 1.1));
+      p.squash += (0.035 * breath - 0.025 * snort) * k;
+      p.headRot = mix(p.headRot, F * (0.17 + 0.08 * breath + 0.12 * snort), k);
+      p.bodyRot += 0.04 * snort * k;
+      p.headY += 0.01 * breath * k;
     },
   },
 

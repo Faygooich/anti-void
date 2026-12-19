@@ -422,6 +422,30 @@
     "style": "grandpa"
   },
   {
+    "id": "tsundere",
+    "name": { "ru": "Цундере", "en": "Tsundere" },
+    "description": {
+      "ru": "...",
+      "en": "..."
+    },
+    "idleSpeed": 0.8,
+    "amplitude": 0.8,
+    "walkSpeed": 0.95,
+    "stepRate": 1,
+    "armSwing": 0,
+    "armSpread": 0,
+    "headMotion": 0.03,
+    "bodySway": 0.02,
+    "bounce": 0.02,
+    "lean": 0,
+    "jitter": 0,
+    "idleEmoteChance": 0.05,
+    "inertia": 0.3,
+    "emotes": ["hmph", "baka", "flustered"],
+    "idleGags": ["fixBangs", "huff"],
+    "style": "tsundere"
+  },
+  {
     "id": "cereteel",
     "name": { "ru": "Церетэл", "en": "Cereteel" },
     "description": {

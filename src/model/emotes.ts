@@ -92,6 +92,12 @@ const CODE_EMOTE_NAMES: Record<CodeEmoteId, { ru: string; en: string }> = {
   radioExercise: { ru: 'Зарядка по радио', en: 'Morning exercises' },
   cough: { ru: 'Покашлять', en: 'Cough' },
 
+  hmph: { ru: 'Хмф!', en: 'Hmph!' },
+  baka: { ru: 'Б-бака!', en: 'B-baka!' },
+  flustered: { ru: 'Смущение', en: 'Flustered' },
+  fixBangs: { ru: 'Поправить чёлку', en: 'Fix the fringe' },
+  huff: { ru: 'Фыркнуть', en: 'Huff' },
+
   behold: { ru: 'Узрите!', en: 'Behold!' },
   poof: { ru: 'Пуф!', en: 'Poof!' },
   selfApplause: { ru: 'Хлопки себе', en: 'Applause for me' },

@@ -89,6 +89,9 @@ export interface MotionInput {
 }
 
 /** What a motion style sees each frame. */
+/** Seconds MotionCtx.emote takes to fall back to 0 after an emote. */
+const EMOTE_LINGER = 0.8;
+
 export interface MotionCtx {
   /** Idle clock, scaled by the profile's idle speed. */
   t: number;
@@ -115,6 +118,11 @@ export interface MotionCtx {
   /** +1 when the artwork faces +x in the billboard plane: multiply "forward" angles by this. */
   F: number;
   rig: Rig;
+  /**
+   * How much an emote or a busy loop plays over the style (0..1): its weight last frame, let go
+   * slowly once it ends, so a style's own idle move that stepped aside for it comes back unhurried.
+   */
+  emote?: number;
 }
 
 /**
@@ -348,6 +356,8 @@ export class CharacterAnimator {
   private holdK = 0;
   /** The current emote's envelope after the last step (0 when none plays). */
   emoteK = 0;
+  /** `emoteK` (or the busy loop's weight) let go slowly, over EMOTE_LINGER s: what a style sees as MotionCtx.emote. */
+  private emoteLinger = 0;
   /** The rule's seat under her this frame (MotionInput.seat). */
   private seat: number | undefined;
   /** Facing and rig the hands work with: mirrored for a left-handed temperament (see mirror.ts). */
@@ -567,8 +577,11 @@ export class CharacterAnimator {
     }
     // The activity goes under the emote, and steps aside while one plays over it.
     const busyK = this.applyActivity(dt, pose, moving || !input.grounded, emote?.k ?? 0);
+    // A busy loop counts too: a style's idle move waits for it as for an emote.
+    this.emoteLinger = Math.max(this.emoteLinger, busyK);
     if (emote) emote.def.apply(pose, emote.ctx);
     this.emoteK = emote?.k ?? 0;
+    this.emoteLinger = Math.max(this.emoteK, this.emoteLinger - dt / EMOTE_LINGER);
     // A thing in the hand: the right arm (the left of a left-handed one) holds it in the temperament's manner, and lends it to an emote for a moment.
     this.holdK += (this.holding ? 1 : -1) * (dt / HOLD_BLEND_S);
     this.holdK = Math.min(1, Math.max(0, this.holdK));
@@ -732,7 +745,7 @@ export class CharacterAnimator {
       frameState: g.frameState,
     };
 
-    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving: g.moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig });
+    style?.apply(pose, { t: this.idleT, time: this.frameClock, phase: this.phase, s, wb, run, settle: this.settle, runLinger: this.runLinger, moving: g.moving, air, airT: this.airT, landT: this.landT, A, F, rig: this.rig, emote: this.emoteLinger });
     return pose;
   }
 

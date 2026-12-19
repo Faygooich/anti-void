@@ -210,6 +210,13 @@ const B: Record<string, BodyTemper> = {
     placeHow: 'sit',
     placeEmote: 'cough',
   },
+  tsundere: {
+    stretch: { follow: 0.15, max: 1.7, back: S.one, release: 'hmph', snap: 'baka' },
+    carry: { dangle: 'crossed', resist: 'baka', land: 'hmph', feet: true },
+    place: 'chip',
+    placeHow: 'stand',
+    placeEmote: 'huff',
+  },
 };
 
 export const HOME_BODIES: Readonly<Record<string, BodyTemper>> = B;

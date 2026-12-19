@@ -25,6 +25,8 @@ export const EMOTE_PARTICLES: Partial<Record<EmoteId, readonly ParticleKey[]>> =
   forgotWhy: ['!', '?'],
   pardon: ['?'],
   radioExercise: ['♪'],
+  baka: ['!'],
+  flustered: ['♥'],
 };
 
 /**
@@ -51,6 +53,7 @@ export const ACTIVITY_PARTICLES: Readonly<Record<string, readonly ParticleKey[]>
   voidSpirit: ['…', 'ring'],
   fidget: ['…'],
   grandpa: ['…', '?'],
+  tsundere: ['…'],
   cereteel: ['…', 'ring'],
 };
 

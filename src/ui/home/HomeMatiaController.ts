@@ -1210,8 +1210,13 @@ export class HomeMatiaController {
     if (t.sulkAct && !this.playing) this.act(t.sulkAct, false);
     const m = t.makeUp;
     this.sulkPokes.push(this.time);
-    this.sulkPokes = this.sulkPokes.slice(-3);
+    this.sulkPokes = this.sulkPokes.slice(-Math.max(3, m.by === 'pokes' ? m.count : 0));
     const iv = this.sulkPokes.slice(1).map((x, i) => x - this.sulkPokes[i]!);
+    if (m.by === 'pokes') {
+      if (this.sulkPokes.length >= m.count) this.makeUp();
+      else if (m.poke && !this.playing) this.play([m.poke], false);
+      return;
+    }
     if (m.by === 'slowPokes' && iv.length >= 1 && iv.at(-1)! >= 1.4 && iv.at(-1)! <= 4) this.makeUp();
     if (m.by === 'rhythm' && iv.length >= 2 && Math.abs(iv[0]! - iv[1]!) <= 0.15 * Math.max(iv[0]!, iv[1]!) && iv[0]! < 1.3) this.makeUp();
   }

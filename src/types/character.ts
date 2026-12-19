@@ -131,6 +131,8 @@ export const CODE_EMOTE_IDS = [
   'startStop', 'forgotWhy', 'lookThere', 'twirl', 'shuffleFeet',
   // Дед у подъезда
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
+  // Цундере
+  'hmph', 'baka', 'flustered', 'fixBangs', 'huff',
   // Церетэл (admin only)
   'behold', 'poof', 'selfApplause', 'beckon', 'coinFlip', 'crown',
   // Earned at events (any temperament, only those who got it)
@@ -172,7 +174,7 @@ export type BusyKind = (typeof BUSY_KINDS)[number];
  */
 export const CODE_MOTION_STYLE_IDS = [
   'sleepy', 'drained', 'sleepwalker', 'tragic', 'butler', 'diva', 'mime',
-  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa', 'cereteel',
+  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa', 'tsundere', 'cereteel',
 ] as const;
 export type CodeMotionStyleId = (typeof CODE_MOTION_STYLE_IDS)[number];
 export type MotionStyleId = CodeMotionStyleId | (typeof KEYED_STYLE_IDS)[number];
