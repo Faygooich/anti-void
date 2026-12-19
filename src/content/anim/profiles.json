@@ -425,8 +425,8 @@
     "id": "tsundere",
     "name": { "ru": "Цундере", "en": "Tsundere" },
     "description": {
-      "ru": "...",
-      "en": "..."
+      "ru": "Хмф!",
+      "en": "Hmph!"
     },
     "idleSpeed": 0.8,
     "amplitude": 0.8,
