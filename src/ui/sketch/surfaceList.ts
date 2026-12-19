@@ -30,6 +30,7 @@ export const SURFACES = [
   '.med-layer',
   '.tp-row',
   '.tp-key',
+  '.tp-emote-box',
   '.rule',
   '.collider-shape',
   '.npc-state',

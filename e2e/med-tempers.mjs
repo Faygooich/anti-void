@@ -146,7 +146,7 @@ if (process.env.GIF === '1') {
 await clickText('.tp .med-drive button', 'Идёт');
 
 // The emotes panel
-await clickText('.tp-right .btn', 'изменить');
+await page.evaluate(() => document.querySelector('.tp-emote-head .btn-icon')?.click());
 await shot('4-emotes', 1200);
 await typeInto('.tp-find input', 'пок');
 await shot('4b-search', 900);
@@ -156,11 +156,15 @@ await page.keyboard.press('Backspace');
 await pickIn('.tp-find', '', 'Дворецкий');
 await shot('4c-butler-emotes', 900);
 await page.evaluate(() => document.querySelector('.tp-emote .med-eye:not(:disabled)')?.click());
-await page.evaluate(() => document.querySelector('.tp-emote .link')?.click());
+await page.evaluate(() => document.querySelector('.tp-emote .tp-try')?.click());
 await shot('4d-playing', 900);
 await page.evaluate(() => [...document.querySelectorAll('.tp-key .med-eye')][0]?.click());
 await shot('4e-reordered', 600);
 await clickText('.tp-right .btn', 'Готово');
+await page.evaluate(() => document.querySelector('.tp-emote-box')?.scrollIntoView({ block: 'end' }));
+await sleep(300);
+await page.evaluate(() => document.querySelector('.tp-emote-row .tp-try')?.click());
+await shot('5b-emote-box', 900);
 await shot('5-back-to-rows', 900);
 
 // A preset and «Сделать свой»

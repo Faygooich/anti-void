@@ -856,6 +856,10 @@ html.sketchy {
   --sk-r: 14px;
   --sk-fill: var(--surface-solid);
 }
+.sketchy .tp-emote-box {
+  --sk-r: 18px;
+  --sk-fill: var(--surface-sunk);
+}
 
 /* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */
 /* The plate round the log is drawn by hand (surfaces.ts); the log itself is bare. */

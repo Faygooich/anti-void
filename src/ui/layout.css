@@ -322,7 +322,7 @@
   flex: 1;
   white-space: nowrap;
 }
-.tp-row > :last-child:not(.tp-row-name, strong) {
+.tp-row > :last-child:not(.tp-row-name, strong, .kbd) {
   flex: 0 0 50%;
   min-width: 0;
 }
@@ -332,8 +332,25 @@
   text-overflow: ellipsis;
 }
 /* ▶ of one of «Занятия»: before its name, in the row's own padding (the lists stay as wide as the others'). */
-.tp-try {
+.tp-row > .tp-try {
   margin: 0 -4px 0 -10px;
+}
+/* «Эмоции» on a plate of their own: a sunk sheet with a bigger heading, apart from the rows above. */
+.tp-emote-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.tp-emote-head {
+  gap: 8px;
+  padding-left: 4px;
+}
+.tp-emote-row > .kbd {
+  margin-right: 6px;
 }
 /* The one playing now: lavender like a chosen pill. */
 .tp-try[aria-pressed='true'],

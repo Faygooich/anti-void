@@ -15,7 +15,7 @@ import { pressKeys } from '../../ui/screens/menuKit';
 import { InfoTip } from '../../ui/primitives/InfoTip';
 import { newId } from '../../utils/random';
 import { CharacterStage, type StageDemo } from './CharacterStage';
-import { TemperEmotes } from './TemperEmotes';
+import { EMOTE_SLOTS, TemperEmotes } from './TemperEmotes';
 
 /** The rows of a temperament: which built-in each part of it comes from. «Занятия» are one row each. */
 const MOVES = ['idle', 'walk', 'run', 'jump'] as const;
@@ -321,25 +321,32 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                   </div>
                 )}
 
-                <div className="stack-sm">
-                  <div className="row">
-                    <span className="h3 grow">{t('emotes')}</span>
+                {/* The emotes on their own plate: what the player presses most, so it stands apart. */}
+                <section className="tp-emote-box" aria-label={t('emotes')}>
+                  <div className="row tp-emote-head">
+                    <h3 className="h2 grow">{t('emotes')}</h3>
+                    <span className="tiny muted">{t('tp_keysCount', { n: picked.emotes.length, max: EMOTE_SLOTS })}</span>
                     {mine && (
-                      <Button size="sm" variant="ghost" onClick={() => setEmotesOpen(true)}>
-                        {t('tp_change')}
+                      <Button size="sm" variant="ghost" className="btn-icon" title={t('tp_editEmotes')} aria-label={t('tp_editEmotes')} onClick={() => setEmotesOpen(true)}>
+                        <Icon name="edit" size={16} />
                       </Button>
                     )}
                   </div>
-                  <div className="med-keys">
+                  <div className="tp-rows">
                     {picked.emotes.map((e, i) => (
-                      <Button key={e} size="sm" onClick={() => play(e)}>
-                        <span className="kbd">{(i + 1) % 10}</span>
-                        {EMOTE_NAMES[e][lang]}
-                      </Button>
+                      <div key={e} className="tp-row tp-emote-row">
+                        <Button size="sm" variant="ghost" className="btn-icon tp-try" title={t('tp_try', { name: EMOTE_NAMES[e][lang] })} aria-label={t('tp_try', { name: EMOTE_NAMES[e][lang] })} onClick={() => play(e)}>
+                          <Icon name="play" size={14} />
+                        </Button>
+                        <span className="tp-row-name">{EMOTE_NAMES[e][lang]}</span>
+                        <span className="kbd" title={t('tp_keyHint', { n: (i + 1) % 10 })}>
+                          {(i + 1) % 10}
+                        </span>
+                      </div>
                     ))}
                     {!picked.emotes.length && <span className="small muted">{t('tp_noEmotes')}</span>}
                   </div>
-                </div>
+                </section>
 
                 {sure && mine && (
                   <div className="row-wrap med-sure">

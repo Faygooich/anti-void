@@ -54,6 +54,12 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
     });
   const tempo = (id: EmoteId, v: number) => change((p) => ({ ...p, emoteSpeed: { ...p.emoteSpeed, [id]: v } }));
 
+  /** ▶ as in «Занятия»: shows the emote on the big Матия. */
+  const tryBtn = (id: EmoteId) => (
+    <Button size="sm" variant="ghost" className="btn-icon tp-try" title={t('tp_try', { name: EMOTE_NAMES[id][lang] })} aria-label={t('tp_try', { name: EMOTE_NAMES[id][lang] })} onClick={() => props.onPlay(id)}>
+      <Icon name="play" size={14} />
+    </Button>
+  );
   return (
     <div className="stack">
       <div className="row">
@@ -68,10 +74,9 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
         {keys.map((id, i) => (
           <div key={id} className="tp-key">
             <div className="row">
+              {tryBtn(id)}
               <span className="kbd">{(i + 1) % 10}</span>
-              <button type="button" className="tp-emote-name grow" onClick={() => props.onPlay(id)}>
-                {EMOTE_NAMES[id][lang]}
-              </button>
+              <span className="tp-emote-name grow">{EMOTE_NAMES[id][lang]}</span>
               <button type="button" className="med-eye" aria-label={t('tp_up')} title={t('tp_up')} disabled={i === 0} onClick={() => swap(i, i - 1)}>
                 <Icon name="up" size={14} />
               </button>
@@ -105,9 +110,8 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
           const on = keys.includes(id);
           return (
             <div key={id} className="tp-emote">
-              <button type="button" className="tp-emote-name grow" onClick={() => props.onPlay(id)}>
-                {EMOTE_NAMES[id][lang]}
-              </button>
+              {tryBtn(id)}
+              <span className="tp-emote-name grow">{EMOTE_NAMES[id][lang]}</span>
               <button
                 type="button"
                 className="med-eye"
