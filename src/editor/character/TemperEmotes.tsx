@@ -3,6 +3,8 @@ import { useApp } from '../../app/App';
 import { earnedEmotes } from '../../app/earnedEmotes';
 import { useI18n } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
+import { isLoopEmote } from '../../game/character/emoteTable';
+import { LoopTag } from '../../ui/primitives/LoopTag';
 import { isAdminEmote, isEarnedEmote, pickableProfiles } from '../../model/profiles';
 import { EMOTE_SPEED } from '../../model/schemas';
 import { EMOTE_IDS, type AnimationProfile, type EmoteId } from '../../types/character';
@@ -77,6 +79,7 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
               {tryBtn(id)}
               <span className="kbd">{(i + 1) % 10}</span>
               <span className="tp-emote-name grow">{EMOTE_NAMES[id][lang]}</span>
+              {isLoopEmote(id) && <LoopTag />}
               <button type="button" className="med-eye" aria-label={t('tp_up')} title={t('tp_up')} disabled={i === 0} onClick={() => swap(i, i - 1)}>
                 <Icon name="up" size={14} />
               </button>
@@ -112,6 +115,7 @@ export function TemperEmotes(props: { temper: AnimationProfile; change(fn: (p: A
             <div key={id} className="tp-emote">
               {tryBtn(id)}
               <span className="tp-emote-name grow">{EMOTE_NAMES[id][lang]}</span>
+              {isLoopEmote(id) && <LoopTag />}
               <button
                 type="button"
                 className="med-eye"

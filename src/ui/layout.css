@@ -5745,6 +5745,29 @@ html.calm *::after {
 .emote-wheel .ew-sector {
   cursor: pointer;
 }
+.emote-wheel .ew-tag path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.emote-wheel .ew-tag text {
+  fill: var(--muted);
+}
+
+/* The «цикл» plate after the name of a looping emote (LoopTag): small, quiet, drawn by hand. */
+.loop-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 7px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--muted);
+  white-space: nowrap;
+}
 @media (prefers-reduced-motion: reduce) {
   .emote-wheel .ew-under,
   .emote-wheel .emote-wheel-ring {

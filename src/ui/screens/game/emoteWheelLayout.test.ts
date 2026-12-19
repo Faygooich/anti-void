@@ -9,15 +9,16 @@ describe('emote wheel layout', () => {
   const names = Object.values(EMOTE_NAMES).flatMap((n) => [n.ru, n.en]);
   const longest = [...names].sort((a, b) => b.length - a.length).slice(0, 10);
 
-  it('fits the longest names inside their sectors, 3 to 10 of them, with and without keys', () => {
+  it('fits the longest names inside their sectors, 3 to 10 of them, with and without keys and the «цикл» plate', () => {
     for (let n = 3; n <= 10; n++)
       for (const withKey of [true, false])
         for (let i = 0; i < n; i++)
-          for (const name of longest) {
-          const l = layoutLabel(name, i, n, withKey, measure);
-          expect(labelFits(ringOf(n), l, mid(i, n), Math.PI / n), `${name} in ${i + 1} of ${n}`).toBe(true);
-          expect(l.size).toBeGreaterThanOrEqual(10);
-        }
+          for (const name of longest)
+            for (const tag of [undefined, 'цикл']) {
+              const l = layoutLabel(name, i, n, withKey, measure, tag);
+              expect(labelFits(ringOf(n), l, mid(i, n), Math.PI / n), `${name} in ${i + 1} of ${n}${tag ? ' with a tag' : ''}`).toBe(true);
+              expect(l.size).toBeGreaterThanOrEqual(10);
+            }
   });
 
   it('keeps a short name big and on one line', () => {

@@ -164,7 +164,7 @@ check(byV && !(await wheelOpen()), 'V opens the wheel, Esc closes it');
 // Ten emotes with the longest names: each name stays inside its own sector (the ring grows for 8+).
 await page.evaluate(() => {
   const g = window.__antiVoid.game;
-  const own = { ...g.avatar.animator.profile, id: 'own_e2e', emotes: ['greetWardrobe', 'disapprove', 'lateWave', 'openFridge', 'slowGasp', 'forgotWhy', 'straightenPicture', 'fixCuff', 'airKiss', 'dustSpeck'], emoteSpeed: {} };
+  const own = { ...g.avatar.animator.profile, id: 'own_e2e', emotes: ['greetWardrobe', 'disapprove', 'lateWave', 'openFridge', 'slowGasp', 'forgotWhy', 'straightenPicture', 'fridayDance', 'goodNight', 'sitDown'], emoteSpeed: {} };
   const next = { ...g.character, profileId: 'own_e2e', customProfile: own };
   g.wearLook(next);
   window.__antiVoid.character.set(next);
@@ -179,7 +179,7 @@ const outside = await page.evaluate(() => {
   const n = names.length, bad = [];
   names.forEach((g, i) => {
     const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
-    for (const el of g.querySelectorAll('.ew-name, .ew-kbd')) {
+    for (const el of g.querySelectorAll('.ew-name, .ew-kbd, .ew-tag')) {
       const b = el.getBBox();
       for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
         const d = Math.hypot(x - c, y - c);
@@ -189,10 +189,11 @@ const outside = await page.evaluate(() => {
       }
     }
   });
-  return { n, bad: [...new Set(bad)] };
+  return { n, bad: [...new Set(bad)], tags: svg.querySelectorAll('.ew-tag').length };
 });
 log('ten', JSON.stringify(outside));
 check(outside.n === 10 && outside.bad.length === 0, 'ten long names, each inside its sector');
+check(outside.tags === 3, 'the three looping ones carry «цикл»');
 // The pointer over the first one: the longest name in the centre plate.
 const top = await page.evaluate(() => {
   const r = document.querySelector('.emote-wheel-ring').getBoundingClientRect();
@@ -204,6 +205,21 @@ await sleep(500);
 await page.screenshot({ path: `${OUT}/wheel-ten.png` });
 await page.keyboard.press('Escape');
 await sleep(500);
+
+// Six with three loops, for a look.
+await page.evaluate(() => {
+  const g = window.__antiVoid.game;
+  const own = { ...g.avatar.animator.profile, id: 'own_e2e', emotes: ['nod', 'sitDown', 'wave', 'fridayDance', 'lieDown', 'hop'], emoteSpeed: {} };
+  const next = { ...g.character, profileId: 'own_e2e', customProfile: own };
+  g.wearLook(next);
+  window.__antiVoid.character.set(next);
+});
+await sleep(600);
+await page.keyboard.press('KeyV');
+await sleep(700);
+await page.screenshot({ path: `${OUT}/wheel-loops.png` });
+await page.keyboard.press('Escape');
+await sleep(400);
 
 // The fonts come through the node_modules junction of a worktree, outside vite's allowed folder: not the game's.
 const real = errors.filter((e) => !e.includes('downloadable font'));

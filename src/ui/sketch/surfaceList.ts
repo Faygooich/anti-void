@@ -32,6 +32,7 @@ export const SURFACES = [
   '.tp-row',
   '.tp-key',
   '.tp-emote-box',
+  '.loop-tag',
   '.rule',
   '.collider-shape',
   '.npc-state',

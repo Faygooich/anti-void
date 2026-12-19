@@ -468,6 +468,8 @@ export const ru = {
   interactHint: 'E - {name}',
   emotes: 'Эмоции',
   emoteWheelKey: 'клавиша {key}',
+  emoteLoop: 'цикл',
+  emoteLoopHint: 'Повторяется по кругу',
 
   // phones and tablets (only shown on touch screens)
   controlsHintTap: 'Коснитесь пола - идти · Тяните пальцем - повернуть камеру · Два пальца - приблизить',

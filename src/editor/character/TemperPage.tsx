@@ -3,6 +3,8 @@ import { useApp } from '../../app/App';
 import { TEMPER_LIBRARY_MAX, TEMPER_NAME_MAX } from '../../config/character';
 import { useI18n, type MessageKey } from '../../i18n';
 import { EMOTE_NAMES } from '../../model/emotes';
+import { isLoopEmote } from '../../game/character/emoteTable';
+import { LoopTag } from '../../ui/primitives/LoopTag';
 import { builtinProfile } from '../../model/profileParts';
 import { pickableProfiles } from '../../model/profiles';
 import type { AnimationProfile, BusyKind, CharacterData, EmoteId, ProfileParts } from '../../types/character';
@@ -326,6 +328,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                           <Icon name="play" size={14} />
                         </Button>
                         <span className="tp-row-name">{EMOTE_NAMES[e][lang]}</span>
+                        {isLoopEmote(e) && <LoopTag />}
                         <span className="kbd" title={t('tp_keyHint', { n: (i + 1) % 10 })}>
                           {(i + 1) % 10}
                         </span>

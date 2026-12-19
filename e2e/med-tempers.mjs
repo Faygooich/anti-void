@@ -28,6 +28,7 @@ const browser = await puppeteer.launch({
 });
 log('browser up, pid', browser.process()?.pid);
 const errors = [];
+const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
 const page = await browser.newPage();
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -160,11 +161,25 @@ await page.evaluate(() => document.querySelector('.tp-emote .tp-try')?.click());
 await shot('4d-playing', 900);
 await page.evaluate(() => [...document.querySelectorAll('.tp-key .med-eye')][0]?.click());
 await shot('4e-reordered', 600);
+// A looping emote carries the «цикл» plate in the library and on its key.
+await pickIn('.tp-find', '', 'Выжатый');
+await sleep(400);
+const libLoop = await page.evaluate(() => [...document.querySelectorAll('.tp-emote')].filter((r) => r.querySelector('.loop-tag')).map((r) => r.textContent));
+log('library loops', JSON.stringify(libLoop));
+await page.evaluate(() => [...document.querySelectorAll('.tp-emote')].find((r) => r.textContent.includes('Пятничный танец'))?.querySelector('.med-eye:not(:disabled)')?.click());
+await sleep(400);
+const keyLoop = await page.evaluate(() => [...document.querySelectorAll('.tp-key')].filter((r) => r.querySelector('.loop-tag')).length);
+log('keys with цикл', keyLoop);
+if (!libLoop.some((t) => t.includes('Пятничный танец')) || keyLoop !== 1) fail('«цикл» on Пятничный танец in the library and on its key');
+await shot('4f-loop', 600);
 await clickText('.tp-right .btn', 'Готово');
 await page.evaluate(() => document.querySelector('.tp-emote-box')?.scrollIntoView({ block: 'end' }));
 await sleep(300);
 await page.evaluate(() => document.querySelector('.tp-emote-row .tp-try')?.click());
 await shot('5b-emote-box', 900);
+const boxLoop = await page.evaluate(() => [...document.querySelectorAll('.tp-emote-row')].filter((r) => r.querySelector('.loop-tag')).map((r) => r.textContent));
+log('emote box loops', JSON.stringify(boxLoop));
+if (boxLoop.length !== 1) fail('«цикл» on the emote plate');
 await shot('5-back-to-rows', 900);
 
 // A preset and «Сделать свой»

@@ -4,7 +4,8 @@ import { useI18n } from '../../../i18n';
 import { EMOTE_NAMES } from '../../../model/emotes';
 import type { EmoteId } from '../../../types/character';
 import { penStroke } from '../../sketch/handDrawn';
-import { GAP, layoutLabel, layoutTitle, mid, PLATE, R0, ringOf, UNDERLINE_DROP, type Measure } from './emoteWheelLayout';
+import { isLoopEmote } from '../../../game/character/emoteTable';
+import { GAP, layoutLabel, layoutTitle, mid, PLATE, R0, ringOf, TAG_H, TAG_SIZE, UNDERLINE_DROP, type Measure } from './emoteWheelLayout';
 
 /** One sector: a key slot (0..9) and the emote on it. */
 export type WheelSlot = { slot: number; id: EmoteId };
@@ -17,6 +18,12 @@ const arc = (c: number, r: number, a0: number, a1: number): Pt[] => {
     return [c + r * Math.cos(a), c + r * Math.sin(a)];
   });
 };
+/** An arc round any centre (the pill's ends). */
+const arcAt = (cx: number, cy: number, r: number, a0: number, a1: number): Pt[] =>
+  Array.from({ length: 9 }, (_, i) => {
+    const a = a0 + ((a1 - a0) * i) / 8;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
 const closed = (p: readonly Pt[]) => 'M' + p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L') + ' Z';
 
 /** Text widths in the game's own fonts (a canvas), a rough guess where there is none. */
@@ -89,7 +96,18 @@ export function EmoteWheel({
       // The pen goes round once and stops a hair short of where it began, as a hand does.
       const pen = penStroke([...outline, outline[0]!, outline[1]!].slice(0, outline.length + 1), `wheel${i}of${n}`);
       const name = EMOTE_NAMES[s.id][lang];
-      const label = layoutLabel(name, i, n, !touch, measure);
+      const loop = isLoopEmote(s.id);
+      const label = layoutLabel(name, i, n, !touch, measure, loop ? t('emoteLoop') : undefined);
+      // The «цикл» plate: a small pill drawn by hand, as the pills of the interface.
+      let tag: string | null = null;
+      if (label.tagW) {
+        const r = TAG_H / 2;
+        const x0 = label.x - label.tagW / 2 + r;
+        const x1 = label.x + label.tagW / 2 - r;
+        const cy = label.tagTop + r;
+        const pill = [...arcAt(x0, cy, r, Math.PI / 2, Math.PI * 1.5), ...arcAt(x1, cy, r, -Math.PI / 2, Math.PI / 2)];
+        tag = penStroke([...pill, pill[0]!, pill[1]!], `wheelTag${i}`);
+      }
       // The pencil stroke under the name: a little wider than it, dipping and rising as a hand draws it.
       const y = label.y + label.step * (label.lines.length - 1) + UNDERLINE_DROP;
       const w = label.width / 2 + 4;
@@ -102,10 +120,10 @@ export function EmoteWheel({
         ],
         `wheelUnder${i}`,
       );
-      return { id: s.id, slot: s.slot, name, label, fill: closed(outline), pen, under };
+      return { id: s.id, slot: s.slot, name, label, fill: closed(outline), pen, under, tag };
     });
     // fontsIn: measured again once the fonts are in
-  }, [slots, n, lang, touch, fontsIn, C, R1]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slots, n, lang, touch, fontsIn, C, R1, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Esc and a played key close it (the key plays the emote itself, in the game).
   useEffect(() => {
@@ -166,6 +184,14 @@ export function EmoteWheel({
                   <rect x={l.x - 10} y={l.keyTop} width={20} height={20} rx={6} />
                   <text x={l.x} y={l.keyTop + 14.5}>
                     {keyOf(s.slot)}
+                  </text>
+                </g>
+              )}
+              {s.tag && (
+                <g className="ew-tag">
+                  <path d={s.tag} />
+                  <text x={l.x} y={l.tagTop + TAG_H / 2 + TAG_SIZE * 0.36} fontSize={TAG_SIZE}>
+                    {t('emoteLoop')}
                   </text>
                 </g>
               )}

@@ -457,6 +457,8 @@ export const en: Record<MessageKey, string> = {
   interactHint: 'E - {name}',
   emotes: 'Emotes',
   emoteWheelKey: 'key {key}',
+  emoteLoop: 'loop',
+  emoteLoopHint: 'Plays round and round',
 
   controlsHintTap: 'Tap the floor - walk · Drag - turn the camera · Two fingers - zoom',
   controlsHintJoystick: 'Joystick on the left - walk, push to the edge - run · Drag on the right - turn the camera · Two fingers - zoom',

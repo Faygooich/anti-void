@@ -26,6 +26,10 @@ const KEY = 20;
 const KEY_GAP = 6;
 /** The pencil stroke under the pointed name: how far below the last line. */
 export const UNDERLINE_DROP = 6;
+/** The «цикл» plate of a looping emote, under the name (and its stroke): its height, the gap above. */
+export const TAG_H = 15;
+const TAG_GAP = 4;
+export const TAG_SIZE = 10;
 
 /** Width of `text` at `size` px (the label font). */
 export type Measure = (text: string, size: number) => number;
@@ -41,6 +45,9 @@ export type Label = {
   keyTop: number | null;
   /** The widest line, for the stroke under it. */
   width: number;
+  /** The «цикл» plate: its top and width (0 = none). */
+  tagTop: number;
+  tagW: number;
 };
 
 /** The middle of sector i of n, from the top, clockwise (key 1 at the top, as on a clock). */
@@ -93,16 +100,19 @@ const radii = (ring: Ring) => {
   return [m, m - 6, m + 6, m - 12, m + 12, m - 18, m + 18, m - 24, m + 24];
 };
 
-function place(ring: Ring, lines: string[], size: number, a: number, r: number, withKey: boolean, measure: Measure): Label {
+function place(ring: Ring, lines: string[], size: number, a: number, r: number, withKey: boolean, measure: Measure, tagW: number): Label {
   const step = Math.round(size * 1.22);
   const textH = size + step * (lines.length - 1);
-  const height = (withKey ? KEY + KEY_GAP : 0) + textH;
+  const tagRoom = tagW ? UNDERLINE_DROP + 2 + TAG_GAP + TAG_H - size * 0.2 : 0;
+  const height = (withKey ? KEY + KEY_GAP : 0) + textH + tagRoom;
   const cx = ring.c + r * Math.cos(a);
   const cy = ring.c + r * Math.sin(a);
   const top = cy - height / 2;
   const keyTop = withKey ? top : null;
   const textTop = top + (withKey ? KEY + KEY_GAP : 0);
-  return { size, lines, x: cx, y: textTop + size * 0.8, step, keyTop, width: Math.max(...lines.map((l) => measure(l, size))) };
+  const y = textTop + size * 0.8;
+  const tagTop = y + step * (lines.length - 1) + UNDERLINE_DROP + 2 + TAG_GAP;
+  return { size, lines, x: cx, y, step, keyTop, width: Math.max(...lines.map((l) => measure(l, size))), tagTop, tagW };
 }
 
 /** Do the boxes of the key and every line (and the stroke under the last) stay inside the sector? */
@@ -114,6 +124,7 @@ export function labelFits(ring: Ring, l: Label, a: number, half: number): boolea
     const last = i === l.lines.length - 1;
     boxes.push([l.x - l.width / 2 - 3, base - l.size * 0.8, l.width + 6, l.size + (last ? UNDERLINE_DROP + 2 - l.size * 0.2 : 0)]);
   });
+  if (l.tagW) boxes.push([l.x - l.tagW / 2, l.tagTop, l.tagW, TAG_H]);
   return boxes.every(([x, y, w, h]) =>
     [
       [x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2, y], [x + w / 2, y + h],
@@ -122,7 +133,8 @@ export function labelFits(ring: Ring, l: Label, a: number, half: number): boolea
 }
 
 /** The name of sector i of n laid out to fit it (the smallest try if nothing fits). */
-export function layoutLabel(name: string, i: number, n: number, withKey: boolean, measure: Measure): Label {
+export function layoutLabel(name: string, i: number, n: number, withKey: boolean, measure: Measure, tag?: string): Label {
+  const tagW = tag ? measure(tag, TAG_SIZE) + 16 : 0;
   const ring = ringOf(n);
   const a = mid(i, n);
   const half = Math.PI / n;
@@ -132,12 +144,12 @@ export function layoutLabel(name: string, i: number, n: number, withKey: boolean
     const lines = bestSplit(words, k, size, measure);
     if (!lines) continue;
     for (const r of radii(ring)) {
-      const l = place(ring, lines, size, a, r, withKey, measure);
+      const l = place(ring, lines, size, a, r, withKey, measure, tagW);
       if (labelFits(ring, l, a, half)) return l;
       last ??= l;
     }
   }
-  return last ?? place(ring, [name], 10, a, radii(ring)[0]!, withKey, measure);
+  return last ?? place(ring, [name], 10, a, radii(ring)[0]!, withKey, measure, tagW);
 }
 
 export type Title = { size: number; lines: string[]; y: number; step: number };
