@@ -43,45 +43,558 @@
 
 /* ── room code ────────────────────────────────────────────── */
 /* ── editor ───────────────────────────────────────────────── */
-.editor-layout {
+/* The Матия editor: the top bar over three columns, the list of layers, the stage, the card. */
+.med {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(280px, 330px) 1fr minmax(240px, 290px);
-  gap: 16px;
-  padding: 16px;
+  grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px 16px;
+  padding: 14px 16px 16px;
 }
-.editor-panel {
+.med-top {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+}
+.med-top > :first-child {
+  justify-self: start;
+}
+.med-top-end {
+  justify-self: end;
+  gap: 10px;
+}
+.med-name {
+  width: min(280px, 30vw);
+  text-align: center;
+  font-family: var(--font-heading);
+  font-size: 20px;
+}
+.med-left,
+.med-right {
   padding: 0;
   min-height: 0;
-  max-height: calc(100vh - 32px);
   display: flex;
   flex-direction: column;
 }
-.editor-panel > .sk-scroll {
-  --pad-b: 18px;
-  --pad-i: 18px;
+.med-left > .sk-scroll,
+.med-right > .sk-scroll {
+  --pad-b: 16px;
+  --pad-i: 16px;
 }
-.editor-stage {
-  position: relative;
+.med-center {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   min-width: 0;
   min-height: 0;
 }
-.editor-top {
+.med-charbar {
+  gap: 8px;
+}
+.med-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.med-stage .stage-canvas {
+  flex: 1;
+}
+.med-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  gap: 6px;
+  z-index: 2;
+}
+.med-zoom-pct {
+  min-width: 38px;
+  text-align: center;
+}
+.med-drive {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 2;
+}
+/* ── «Темпераменты» on a phone standing up (board F3): the list, or the one opened ── */
+.med.tp.tp-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.tp-phone .med-left,
+.tp-phone .tp-right {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 -12px -24px;
+  padding-bottom: 24px;
+}
+.tp-phone[data-view='list'] .med-center,
+.tp-phone[data-view='list'] .tp-right,
+.tp-phone[data-view='one'] .med-left {
+  display: none;
+}
+.tp-phone .med-center {
+  flex: none;
+}
+.tp-phone .med-stage {
+  flex: none;
+  height: clamp(200px, 34vh, 380px);
+}
+.tp-phone-head {
+  gap: 10px;
+}
+.tp-phone-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ── the editor on a phone standing up (board F1) ── */
+/* The stage on top, a strip of chips under it, the card as a sheet filling the rest; on its side the
+   phone keeps the PC's three columns. */
+.med.med-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.med-phone .med-top {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.med-phone .med-name {
+  width: 100%;
+  min-width: 0;
+}
+.med-phone .med-top-end {
+  gap: 6px;
+}
+.med-phone .saved-hint {
+  display: none;
+}
+.med-round {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.med-phone .med-center {
+  flex: none;
+  gap: 6px;
+}
+.med-phone .med-stage {
+  flex: none;
+  height: clamp(220px, 40vh, 440px);
+  transition: height var(--dur-soft) var(--ease-soft);
+}
+/* The sheet pulled up: the stage folds away (its lock row too) and the card takes the screen. */
+.med-phone.sheet-up .med-stage {
+  height: 0;
+  overflow: hidden;
+}
+.med-phone.sheet-up .med-charbar {
+  display: none;
+}
+.med-chips-bar {
+  flex: none;
+  gap: 8px;
+}
+.med-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  padding: 3px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.med-chips::-webkit-scrollbar {
+  display: none;
+}
+.med-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.med-chip-whole {
+  padding-left: 14px;
+}
+.med-chip.off {
+  color: var(--ink-off);
+}
+.med-chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--ink);
+}
+.med-chips-all {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.med-phone .med-right {
+  flex: 1 1 0;
+  min-height: 120px;
+  margin: 0 -12px -24px;
+  padding-bottom: 24px;
+}
+.med-handle {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.med-handle > span {
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+/* «Все части»: every part as a sheet from below, over a dimmed editor. */
+.med-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(20, 20, 30, 0.18);
+}
+.med-all {
+  width: 100%;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 24px;
+  margin-bottom: -24px;
+}
+.med-all > .sk-scroll {
+  --pad-b: 16px;
+  --pad-i: 16px;
+}
+.med-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 100%;
+}
+.med-list-head {
+  gap: 8px;
+  margin-top: 10px;
+}
+.med-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.med-layer {
+  display: flex;
   align-items: center;
-  z-index: 1;
+  gap: 8px;
+  padding: 4px 6px 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
 }
-.stage-canvas {
+.med-layer[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--ink);
+}
+.med-layer.off {
+  opacity: 0.55;
+}
+.med-layer.dragging {
+  z-index: 3;
+  cursor: grabbing;
+}
+.med-whole {
+  padding: 8px 10px;
+}
+.med-layer-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.med-thumb {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  /* the paper of the room: a white part shows on it */
+  background: color-mix(in srgb, var(--ink) 7%, #fff);
+}
+.med-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.med-grip {
+  width: 14px;
+  flex: none;
+  display: inline-flex;
+  color: var(--ink-soft);
+  cursor: grab;
+}
+.med-eye {
+  display: inline-flex;
+  padding: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.med-eye:hover {
+  color: var(--ink);
+}
+.med-whole-icon {
+  flex: none;
+  color: var(--ink-soft);
+}
+/* «Анимации»: a step of its own under «Настройки Матии», outlined like it. */
+.med-anim .med-whole-icon {
+  color: var(--ink);
+}
+.med-anim-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.med-anim-hint {
+  color: var(--ink-soft);
+}
+/* «Анимации» → «Части»: a group per state, its dot when something in it is changed. */
+.med-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.med-tune-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* A temperament of one's own and its pencil on one row. */
+.med-own-temper {
+  gap: 6px;
+  align-items: stretch;
+}
+.med-own-temper > .btn-icon {
+  align-self: center;
+}
+/* The picked temperament's emotes under its card. */
+.med-card-keys {
+  padding: 2px 4px 6px 14px;
+  align-items: center;
+}
+.med-card-keys-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.med-part-tabs {
+  gap: 8px;
+}
+/* The walking arrow sits over the motion switch, not under it. */
+.med-stage .walk-arrow {
+  bottom: 62px;
+}
+.med-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.med-keys .kbd {
+  margin-right: 6px;
+}
+/* «Темпераменты» (board Н5): the editor's three columns (.med) without its top bar: own temperaments
+   and presets on the left, the same stage in the middle, the picked one on the right. */
+.tp {
+  grid-template-rows: minmax(0, 1fr);
+}
+.tp-back {
+  align-self: flex-start;
+  margin: -4px 0 0 -8px;
+}
+.tp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-own-text {
+  gap: 2px;
+  min-width: 0;
+}
+.tp-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.tp-presets .part-pill {
+  padding: 8px 6px;
+}
+.tp-right > .sk-scroll {
   flex: 1;
-  min-height: 220px;
+  min-height: 0;
 }
-.editor-bottom {
-  padding-bottom: 8px;
+.tp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+}
+.tp-row > strong {
+  padding-right: 8px;
+}
+.tp-row-name {
+  flex: 1;
+  white-space: nowrap;
+}
+.tp-row > :last-child:not(.tp-row-name, strong, .kbd) {
+  flex: 0 0 50%;
+  min-width: 0;
+}
+.tp-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* ▶ of one of «Занятия»: before its name, in the row's own padding (the lists stay as wide as the others'). */
+.tp-row > .tp-try {
+  margin: 0 -4px 0 -10px;
+}
+/* «Эмоции» on a plate of their own: a sunk sheet with a bigger heading, apart from the rows above. */
+.tp-emote-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunk);
+}
+.tp-emote-head {
+  gap: 8px;
+  padding-left: 4px;
+}
+.tp-emote-row > .kbd {
+  margin-right: 6px;
+}
+/* The one playing now: lavender like a chosen pill. */
+.tp-try[aria-pressed='true'],
+.tp-try[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-radius: 999px;
+}
+.tp-emote-name {
+  border: 0;
+  background: none;
+  padding: 3px 0;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.tp-emote-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tp-search {
+  flex: 1;
+  min-width: 0;
+}
+.tp-find > :last-child {
+  flex: 0 0 150px;
+}
+.tp-extras {
+  gap: 10px 24px;
+  align-items: center;
+}
+.tp-gestures {
+  gap: 10px;
+  white-space: nowrap;
+}
+.tp-foot {
+  gap: 10px;
+  padding: 10px 16px 16px;
+}
+.tp-presets-head {
+  margin-top: 10px;
+}
+.tp-keys {
+  gap: 8px;
+}
+.tp-key {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+}
+.tp-key-name {
+  text-align: left;
+}
+.tp-find {
+  gap: 8px;
+  margin-top: 6px;
+}
+.tp-emotes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tp-emote {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+}
+.tp-emote .link {
+  text-align: left;
 }
 .saved-hint {
   opacity: 0;
@@ -91,6 +604,7 @@
   opacity: 1;
 }
 .part-list {
+  align-items: center;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -169,21 +683,23 @@
   border-color: var(--accent);
 }
 
-@media (max-width: 900px) {
-  body {
-    overflow: auto;
+/* A narrow screen or a phone on its side: still the PC's three columns, only tighter (a phone
+   standing up has its own layout, .med-phone). */
+@media (max-width: 1000px) {
+  .med:not(.med-phone) {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr) minmax(250px, 300px);
+    gap: 8px 10px;
+    padding: 8px 10px 10px;
   }
-  .editor-layout {
-    position: static;
-    grid-template-columns: 1fr;
-    min-height: 100vh;
+}
+@media (max-height: 540px) {
+  .med:not(.med-phone) {
+    gap: 6px 10px;
+    padding: 6px 10px 8px;
   }
-  .editor-stage {
-    order: -1;
-    min-height: 62vh;
-  }
-  .editor-panel {
-    max-height: none;
+  .med:not(.med-phone) .med-name {
+    height: 36px;
+    font-size: 17px;
   }
 }
 
@@ -5177,4 +5693,128 @@ html.calm *::after {
 }
 .login-outside .btn {
   gap: 8px;
+}
+
+/* ── The emote wheel (EmoteWheel.tsx): a ring in the middle of the screen, no shade over the
+   room; a pencil stroke drawn in under the pointed name, that name large in the centre plate ── */
+.emote-wheel {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  display: grid;
+  place-items: center;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+/* Only the ring comes and goes (the overlay itself is clear): a soft fade and a small growth. */
+.emote-wheel.float-in,
+.emote-wheel.float-out {
+  animation: none;
+}
+.emote-wheel.float-out {
+  pointer-events: none;
+}
+.emote-wheel.float-in .emote-wheel-ring {
+  --float-distance: 0px;
+  --float-scale: 0.94;
+  animation: float-in var(--dur-soft) var(--ease-soft) both;
+}
+.emote-wheel.float-out .emote-wheel-ring {
+  --float-distance: 0px;
+  --float-scale: 0.96;
+  animation: float-out var(--dur-soft) var(--ease-soft) both;
+}
+.emote-wheel-ring {
+  height: auto;
+  overflow: visible;
+  font-family: var(--font);
+}
+.emote-wheel .ew-fill {
+  fill: var(--surface-solid);
+}
+.emote-wheel .ew-pen {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.emote-wheel .ew-under {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  animation: ew-draw 300ms var(--ease-soft) both;
+  pointer-events: none;
+}
+@keyframes ew-draw {
+  from {
+    stroke-dashoffset: 1.05;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.emote-wheel text {
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.emote-wheel .ew-kbd rect {
+  fill: var(--surface-solid);
+  stroke: var(--line-strong);
+}
+.emote-wheel .ew-kbd text {
+  font-size: 12px;
+}
+.emote-wheel .ew-hole {
+  fill: var(--surface-solid);
+}
+.emote-wheel .ew-hole-tint {
+  fill: var(--surface-sunk);
+}
+.emote-wheel .ew-plate {
+  fill: var(--surface-solid);
+}
+.emote-wheel .ew-title {
+  font-family: var(--font-heading);
+}
+.emote-wheel .ew-quiet {
+  fill: var(--muted);
+  font-size: 22px;
+}
+.emote-wheel .ew-hint {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.emote-wheel .ew-sector {
+  cursor: pointer;
+}
+.emote-wheel .ew-tag path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.emote-wheel .ew-tag text {
+  fill: var(--muted);
+}
+
+/* The «цикл» plate after the name of a looping emote (LoopTag): small, quiet, drawn by hand. */
+.loop-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 7px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--muted);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .emote-wheel .ew-under,
+  .emote-wheel .emote-wheel-ring {
+    animation: none !important;
+  }
 }

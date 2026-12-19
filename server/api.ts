@@ -4,7 +4,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { APP_VERSION } from '../src/config/app';
-import { MAX_ASSET_BYTES } from '../src/config/character';
+import { MAX_ASSET_BYTES, TEMPER_LIBRARY_MAX, TEMPER_NAME_MAX } from '../src/config/character';
 import { storageQuota, storageUsed, uploadProblem } from './assetQuota';
 import { HEAVY_ROOM_BYTES } from '../src/config/heavyRoom';
 import { PROTOCOL_VERSION } from '../src/config/net';
@@ -22,7 +22,7 @@ import { supportOrderSchema } from '../src/model/support';
 import { overlapsSticker, PHONE_STICKER_WIDTH, phoneApart } from '../src/model/supportWall';
 import { createPayment, getPayment, paymentMode } from './yookassa';
 import { DEFAULT_SUBSPACE_SORT, isSubspaceSort, sortSubspaces, type SubspaceSort } from '../src/model/ranking';
-import { characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
+import { animationProfileSchema, characterSchema, LIMITS, subspaceSchema } from '../src/model/schemas';
 import { GUESTBOOK_COOLDOWN_MS } from '../src/network/authority/RoomAuthority';
 import { createEmptySubspace, musicAssetIds, subspaceAssetIds } from '../src/model/subspace';
 import { roomScheme } from '../src/model/roomScheme';
@@ -46,6 +46,9 @@ import { RoomWeights } from './roomWeight';
 import { notifyNewSignup, signupNotifySettingsFromEnv } from './signupNotify';
 import { NoticePush, PUSH_DEVICES_MAX, pushSubscriptionSchema } from './push';
 import { checkTelegram, externalLoginSettingsFromEnv, GoogleLogin, isLoginProvider, LoginHandoff, telegramBotId, telegramDataSchema } from './externalLogin';
+
+/** Own temperaments are made by the client with newId('own_'). */
+const OWN_TEMPER_ID = /^own_[a-z0-9]{1,40}$/;
 
 /** A piece of the path as text; a broken escape (%E0) is a bad request, not a server error. */
 function decodePart(part: string): string {
@@ -617,6 +620,24 @@ export function createApi(db: AppDatabase, rooms: RoomRegistry, assets: FsAssetR
       if (method === 'DELETE' && parts[1]) {
         db.deleteMatia(user.id, parts[1]);
         if (user.activeMatiaId === parts[1]) db.setActiveMatia(user.id, null);
+        return send(res, 200, { ok: true });
+      }
+    }
+
+    // ── own temperaments («Мои темпераменты»): an account's library, worn by any of its Матии ──
+    if (parts[0] === 'tempers') {
+      const user = requireUser(req);
+      if (method === 'GET' && !parts[1]) return send(res, 200, { tempers: db.listTempers(user.id) });
+      if (method === 'PUT' && parts[1]) {
+        const body = await readJson(req, z.object({ temper: animationProfileSchema }), 256 * 1024);
+        if (body.temper.id !== parts[1] || !OWN_TEMPER_ID.test(parts[1])) throw new HttpError(400, 'invalid');
+        if (body.temper.name.ru.length > TEMPER_NAME_MAX || body.temper.name.en.length > TEMPER_NAME_MAX) throw new HttpError(400, 'invalid');
+        if (!db.hasTemper(user.id, parts[1]) && db.countTempers(user.id) >= TEMPER_LIBRARY_MAX) throw new HttpError(403, 'tooManyTempers');
+        db.saveTemper(user.id, body.temper);
+        return send(res, 200, { ok: true });
+      }
+      if (method === 'DELETE' && parts[1]) {
+        db.deleteTemper(user.id, parts[1]);
         return send(res, 200, { ok: true });
       }
     }

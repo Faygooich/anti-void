@@ -1,3 +1,4 @@
+import { isExtraKey, type PartKey } from './extraParts';
 import { useEffect, useRef } from 'react';
 import { MOVEMENT } from '../../config/player';
 import { SpriteCharacterRenderer } from '../../game/character/SpriteCharacterRenderer';
@@ -6,13 +7,18 @@ import { TextureCache } from '../../game/rendering/TextureCache';
 import { resolveProfile } from '../../model/profiles';
 import type { AssetStore } from '../../storage/AssetStore';
 import * as THREE from 'three';
-import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
+import type { BusyKind, CharacterData, EmoteId } from '../../types/character';
 import type { MotionState } from '../../types/player';
 import { Spring } from '../../ui/motion/spring';
 import { cameraSpring } from '../../ui/motion/tokens';
 import { ScaleMarks } from './scaleMarks';
 
-export type StageDemo = 'idle' | 'walk' | 'run';
+export type StageDemo = 'idle' | 'walk' | 'run' | 'jump';
+
+/** The demo jump: on the floor this long, then in the air (s), this high at the top (m). */
+const JUMP_REST = 0.7;
+const JUMP_AIR = 0.75;
+const JUMP_HEIGHT = 0.55;
 
 /** Seconds between turns while demonstrating a walk, so the paper-flip turn is visible too. */
 const TURN_EVERY = 3.2;
@@ -23,6 +29,9 @@ const ZOOM_MAX = 6;
 /** The zoom has reached the Матия's middle by this much; below it the view slides there. */
 const ZOOM_TO_CENTER = 2.5;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+/** The editor's +/- step. */
+export const ZOOM_STEP = 1.5;
+export { ZOOM_MIN, ZOOM_MAX };
 
 /**
  * A small live 3D preview: the same SpriteCharacterRenderer as in the game, on the page
@@ -41,9 +50,17 @@ export function CharacterStage(props: {
   /** Stand it in a diorama of an ordinary room, so its size reads (the editor). */
   scaleMarks?: boolean;
   /** Mark where this part turns (the editor's selected part). */
-  pivotOf?: BodyPartId;
+  pivotOf?: PartKey;
   /** The wheel and a two-finger pinch bring the camera closer to the Матия (the editor). */
   zoomable?: boolean;
+  /** Set the zoom from outside (the editor's + and -): a new `n` applies `z`. */
+  zoomTo?: { z: number; n: number };
+  /** The zoom the stage is heading to, when it changes (wheel, pinch, buttons). */
+  onZoom?(z: number): void;
+  /** Close up, the camera looks at this part instead of the Матия's middle. */
+  focusOf?: PartKey;
+  /** Play one of «Занятия» (a busy loop, or holding a plain thing) to try it; null = nothing. */
+  busy?: BusyKind | null;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const arrowRef = useRef<HTMLDivElement>(null);
@@ -58,6 +75,10 @@ export function CharacterStage(props: {
   const zoomRef = useRef(1);
   const wrapRef = useRef<HTMLDivElement>(null);
   const zoomable = !!props.zoomable;
+  const focusRef = useRef(props.focusOf);
+  focusRef.current = props.focusOf;
+  const onZoomRef = useRef(props.onZoom);
+  onZoomRef.current = props.onZoom;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -77,18 +98,32 @@ export function CharacterStage(props: {
     const at = new THREE.Vector3();
     let facing: 1 | -1 = 1;
     let turnClock = 0;
+    let jumpClock = 0;
+    let told = zoomRef.current;
+    const partAt = new THREE.Vector3();
+    const lookAt = new THREE.Vector3();
+    const glide = new Spring(0, cameraSpring);
+    const glideY = new Spring(0, cameraSpring);
     engine.add((dt) => {
       const demo = demoRef.current;
       const profile = resolveProfile(renderer.data);
       const walk = MOVEMENT.walkSpeed * profile.walkSpeed;
-      const speed = demo === 'idle' ? 0 : demo === 'walk' ? walk : walk * MOVEMENT.runMultiplier;
+      const speed = demo === 'walk' ? walk : demo === 'run' ? walk * MOVEMENT.runMultiplier : 0;
       turnClock += dt;
-      if (demo !== 'idle' && turnClock > TURN_EVERY) {
+      if ((demo === 'walk' || demo === 'run') && turnClock > TURN_EVERY) {
         turnClock = 0;
         facing = facing === 1 ? -1 : 1;
       }
-      const motion: MotionState = demo === 'idle' ? 'idle' : demo;
-      renderer.update(dt, { speed, walkSpeed: walk, motion, grounded: true, facing, cameraYaw: 0, lift: 0 });
+      // The jump: a rest on the floor, then a hop up and down along an arc, again and again.
+      jumpClock = demo === 'jump' ? (jumpClock + dt) % (JUMP_REST + JUMP_AIR) : 0;
+      const air = demo === 'jump' && jumpClock > JUMP_REST ? (jumpClock - JUMP_REST) / JUMP_AIR : -1;
+      const lift = air >= 0 ? 4 * JUMP_HEIGHT * air * (1 - air) : 0;
+      const motion: MotionState = demo === 'jump' ? (air >= 0 ? 'jump' : 'idle') : demo;
+      renderer.update(dt, { speed, walkSpeed: walk, motion, grounded: air < 0, facing, cameraYaw: 0, lift });
+      if (Math.abs(zoomRef.current - told) > 0.001) {
+        told = zoomRef.current;
+        onZoomRef.current?.(told);
+      }
       const arrow = arrowRef.current;
       if (arrow) {
         arrow.dataset.dir = facing === 1 ? 'right' : 'left';
@@ -96,7 +131,8 @@ export function CharacterStage(props: {
       }
       const dot = dotRef.current;
       if (dot && pivotRef.current) {
-        renderer.pivotWorld(pivotRef.current, at).project(engine.camera);
+        const key = pivotRef.current;
+        (isExtraKey(key) ? (renderer.extraWorld(key, 'pivot', at) ?? at) : renderer.pivotWorld(key, at)).project(engine.camera);
         dot.style.left = `${((at.x + 1) / 2) * 100}%`;
         dot.style.top = `${((1 - at.y) / 2) * 100}%`;
       }
@@ -117,7 +153,17 @@ export function CharacterStage(props: {
       zoom.target = zoomRef.current;
       const z = zoom.update(dt);
       const slide = Math.min(1, Math.max(0, (z - 1) / (ZOOM_TO_CENTER - 1)));
-      look.set(0, baseLook.y + (h * 0.5 - baseLook.y) * slide, 0);
+      // Close up on the chosen part: the view slides from her middle to it (it moves with her motion,
+      // so it is followed softly, not to the frame).
+      const part = focusRef.current;
+      if (part && isExtraKey(part)) {
+        if (!renderer.extraWorld(part, 'middle', partAt)) partAt.set(0, h * 0.5, 0);
+      } else if (part) renderer.partCenterWorld(part, partAt);
+      else partAt.set(0, h * 0.5, 0);
+      glide.target = part ? partAt.x : 0;
+      glideY.target = partAt.y;
+      lookAt.set(glide.update(dt), glideY.update(dt), 0);
+      look.set(lookAt.x * slide, baseLook.y + (lookAt.y - baseLook.y) * slide, 0);
       engine.camera.position.copy(look).addScaledVector(base.sub(baseLook), 1 / z);
       engine.camera.lookAt(look);
     });
@@ -177,12 +223,24 @@ export function CharacterStage(props: {
   }, [zoomable]);
 
   useEffect(() => {
+    if (props.zoomTo) zoomRef.current = clampZoom(props.zoomTo.z);
+  }, [props.zoomTo]);
+
+  useEffect(() => {
     rendererRef.current?.setCharacter(props.character);
   }, [props.character]);
 
   useEffect(() => {
     if (props.emote) rendererRef.current?.playEmote(props.emote.id);
   }, [props.emote]);
+
+  useEffect(() => {
+    const r = rendererRef.current;
+    if (!r) return;
+    const kind = props.busy ?? null;
+    r.setActivity(kind && kind !== 'carry' ? kind : null);
+    r.setHeldItem(kind === 'carry' ? { name: '', image: null, droppable: false } : undefined);
+  }, [props.busy]);
 
   useEffect(() => {
     if (props.redraw && rendererRef.current) rendererRef.current.redrawInto(rendererRef.current.data);

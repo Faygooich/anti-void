@@ -38,7 +38,8 @@ import { Persistence, type EditorState } from '../storage/Persistence';
 import { portalTransition } from '../game/fx/portalTransition';
 import { lowerVeil } from '../game/fx/lowerVeil';
 import { LOWERSPACE } from '../config/lowerspace';
-import type { CharacterData } from '../types/character';
+import type { AnimationProfile, CharacterData } from '../types/character';
+import { TEMPER_LIBRARY_MAX } from '../config/character';
 import { fitAll, ownsKolpak, setKolpakWearer } from './kolpak';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { SubspaceData } from '../types/subspace';
@@ -168,6 +169,8 @@ export class AppController {
   /** The Anti-void server in use (server build). */
   readonly serverUrl = new Store<string | null>(null);
   readonly matias = new Store<CharacterData[]>([]);
+  /** «Мои темпераменты»: the account's own temperaments; null until first asked for. */
+  readonly tempers = new Store<AnimationProfile[] | null>(null);
   /** The Матия you play as. */
   readonly character = new Store<CharacterData | null>(null);
   readonly subspaces = new Store<SubspaceLists | null>(null);
@@ -766,6 +769,49 @@ export class AppController {
     }
   }
 
+  // ── own temperaments («Мои темпераменты») ──────────────────
+  async loadTempers(): Promise<void> {
+    try {
+      this.tempers.set(await this.api.listTempers());
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /**
+   * Keeps a temperament in the library (new or changed) and carries the change to every saved Матия
+   * that wears it: each keeps her own copy, for files and rooms.
+   */
+  async saveTemper(temper: AnimationProfile, except?: string): Promise<boolean> {
+    const list = this.tempers.get() ?? [];
+    this.tempers.set([temper, ...list.filter((t) => t.id !== temper.id)]);
+    try {
+      await this.api.saveTemper(temper);
+      // `except`: the Матия just saved with it (the list still holds her older copy).
+      const wears = (m: CharacterData) => m.id !== except && m.customProfile?.id === temper.id && m.profileId === temper.id;
+      const wearing = this.matias.get().filter(wears);
+      for (const m of wearing) await this.api.saveMatia({ ...m, customProfile: temper });
+      if (wearing.length) this.matias.set(this.matias.get().map((m) => (wears(m) ? { ...m, customProfile: temper } : m)));
+      return true;
+    } catch (e) {
+      this.tempers.set(list);
+      this.fail(e);
+      return false;
+    }
+  }
+
+  /** Takes one out of the library; the Матии that wear it keep their own copy. */
+  async deleteTemper(id: string): Promise<void> {
+    const list = this.tempers.get() ?? [];
+    this.tempers.set(list.filter((t) => t.id !== id));
+    try {
+      await this.api.deleteTemper(id);
+    } catch (e) {
+      this.tempers.set(list);
+      this.fail(e);
+    }
+  }
+
   // ── Матии ───────────────────────────────────────────────────
   async refreshMatias(): Promise<void> {
     const b = this.api;
@@ -838,6 +884,7 @@ export class AppController {
 
   /** A fresh Матия, or an existing one (its id is kept, so saving updates it in place). */
   createMatia(intent: Intent = { kind: 'matias' }): void {
+    // A new Матия starts with the editor's lock open: sizes and offsets go as far as the format holds.
     this.screen.set({ name: 'editor', intent, character: createDefaultCharacter(this.defaultName), editor: null });
   }
 
@@ -894,6 +941,14 @@ export class AppController {
     try {
       const final = { ...character, modifiedAt: nowIso() };
       await this.api.saveMatia(final);
+      // Her own temperament (tuned on a part's card, or made on the temperaments page) goes into the
+      // library too, while there is room in it.
+      const own = final.customProfile && final.customProfile.id === final.profileId ? final.customProfile : null;
+      const library = this.tempers.get() ?? (await this.api.listTempers().catch(() => null));
+      if (own && library && (library.some((t) => t.id === own.id) || library.length < TEMPER_LIBRARY_MAX)) {
+        if (!this.tempers.get()) this.tempers.set(library);
+        await this.saveTemper(own, final.id);
+      }
       await this.api.setActiveMatia(final.id);
       await this.persistence.deleteDraft();
       this.draft = null;

@@ -12,13 +12,13 @@ import type { Notice, NoticeAdminView, NoticePost } from '../model/notices';
 import { characterAssetIds } from '../model/character';
 import type { SubspaceSort } from '../model/ranking';
 import type { RoomScheme, RoomSchemeAnswer } from '../model/roomScheme';
-import { characterSchema, subspaceSchema } from '../model/schemas';
+import { animationProfileSchema, characterSchema, subspaceSchema } from '../model/schemas';
 import { subspaceAssetIds } from '../model/subspace';
 import { joinOverLink, RoomJoinError, type NetworkSession } from '../network/RoomManager';
 import { connectServer } from '../network/server/ServerConnection';
 import { roomCache } from '../network/roomCache';
 import type { AssetStore } from '../storage/AssetStore';
-import type { CharacterData } from '../types/character';
+import type { AnimationProfile, CharacterData } from '../types/character';
 import type { GuestbookDraft, GuestbookEntry } from '../types/room';
 import type { Sticker, StickerChanges, StickerDraft } from '../model/stickers';
 import type { SupportGrant, SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../model/support';
@@ -360,6 +360,22 @@ export class ServerBackend implements Backend {
   async saveMatia(character: CharacterData): Promise<void> {
     await this.upload(characterAssetIds(character));
     await this.api(`/matias/${encodeURIComponent(character.id)}`, { method: 'PUT', body: JSON.stringify({ character }) });
+  }
+
+  async listTempers(): Promise<AnimationProfile[]> {
+    const { tempers } = await this.api<{ tempers: unknown[] }>('/tempers');
+    return tempers.flatMap((r) => {
+      const p = animationProfileSchema.safeParse(r);
+      return p.success ? [p.data] : [];
+    });
+  }
+
+  async saveTemper(temper: AnimationProfile): Promise<void> {
+    await this.api(`/tempers/${encodeURIComponent(temper.id)}`, { method: 'PUT', body: JSON.stringify({ temper }) });
+  }
+
+  async deleteTemper(id: string): Promise<void> {
+    await this.api(`/tempers/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   async deleteMatia(id: string): Promise<void> {

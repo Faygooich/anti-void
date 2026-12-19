@@ -7,13 +7,13 @@ import { autoEligible, badgeAssetIds as assetsOfBadge, badgeDataSchema, BUILTIN_
 import { RESERVED_NAMES } from '../src/model/handle';
 import { isLoginProvider, type LoginProvider } from './externalLogin';
 import { emptyProfile, profileAssetIds, readProfile, type ProfileData } from '../src/model/profile';
-import { characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
+import { animationProfileSchema, characterSchema, describeIssue, repairSubspace, subspaceSchema } from '../src/model/schemas';
 import { windowLookAssetIds, windowLookSchema } from '../src/model/look';
 import type { VarValue } from '../src/types/interaction';
 import { stickerPlaceSchema, STICKERS_HANGING_MAX, type Sticker, type StickerChanges, type StickerStyle } from '../src/model/stickers';
 import type { SupportGrant, SupportOrderDraft, SupportOrderView, SupportWallSticker } from '../src/model/support';
 import type { AccessRecord } from '../src/network/authority/access';
-import type { CharacterData } from '../src/types/character';
+import type { AnimationProfile, CharacterData } from '../src/types/character';
 import type { AccessMode, GuestbookEntry, RoomMember } from '../src/types/room';
 import type { TopMetric } from '../src/model/sociology';
 import type { Achievement, SubspaceData } from '../src/types/subspace';
@@ -164,6 +164,13 @@ CREATE TABLE IF NOT EXISTS sessions (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL,
   last_seen TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tempers (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  modified_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
 );
 CREATE TABLE IF NOT EXISTS matias (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2536,6 +2543,39 @@ export class AppDatabase {
 
   deleteMatia(userId: string, id: string): boolean {
     return Number(this.stmt('DELETE FROM matias WHERE user_id = ? AND id = ?').run(userId, id).changes) > 0;
+  }
+
+  // ── own temperaments («Мои темпераменты») ───────────────────
+  /** The account's own temperaments, the last changed first; a row that no longer reads is skipped. */
+  listTempers(userId: string): AnimationProfile[] {
+    const rows = this.stmt('SELECT data FROM tempers WHERE user_id = ? ORDER BY modified_at DESC').all(userId) as { data: string }[];
+    const out: AnimationProfile[] = [];
+    for (const r of rows) {
+      const parsed = animationProfileSchema.safeParse(JSON.parse(r.data));
+      if (parsed.success) out.push(parsed.data);
+    }
+    return out;
+  }
+
+  hasTemper(userId: string, id: string): boolean {
+    return !!this.stmt('SELECT 1 FROM tempers WHERE user_id = ? AND id = ?').get(userId, id);
+  }
+
+  countTempers(userId: string): number {
+    return (this.stmt('SELECT COUNT(*) AS n FROM tempers WHERE user_id = ?').get(userId) as { n: number }).n;
+  }
+
+  saveTemper(userId: string, temper: AnimationProfile): void {
+    this
+      .stmt(
+        `INSERT INTO tempers(user_id, id, data, modified_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(user_id, id) DO UPDATE SET data = excluded.data, modified_at = excluded.modified_at`,
+      )
+      .run(userId, temper.id, JSON.stringify(temper), now());
+  }
+
+  deleteTemper(userId: string, id: string): boolean {
+    return Number(this.stmt('DELETE FROM tempers WHERE user_id = ? AND id = ?').run(userId, id).changes) > 0;
   }
 
   // ── subspaces ───────────────────────────────────────────────

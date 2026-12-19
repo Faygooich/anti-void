@@ -1,4 +1,4 @@
-import { ownNick, slotFiveEmote } from '../../app/earnedEmotes';
+import { ownNick, slotEmote } from '../../app/earnedEmotes';
 import * as THREE from 'three';
 import { homeMatiaLive } from '../../game/graphics';
 import { MOVEMENT } from '../../config/player';
@@ -13,6 +13,7 @@ import type { AssetStore } from '../../storage/AssetStore';
 import type { AnimationProfile, BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import { Spring } from '../motion/spring';
 import { cameraSpring } from '../motion/tokens';
+import { homeSource } from '../../model/profileParts';
 import { bodyTemper, type BodyTemper, type Place, type SnapBack } from './homeBodyTemper';
 import { Guest, pairScene } from './homeGuests';
 import { idleStage, IDLE_LADDER, PokeLadder, type IdleStage } from './homeLadder';
@@ -266,8 +267,8 @@ export class HomeMatiaController {
     this.textures = new TextureCache(assets, this.view.engine.maxAnisotropy);
     this.renderer = this.makeRenderer(character);
     this.base = resolveProfile(character);
-    this.temper = homeTemper(this.base.id, this.base.emotes);
-    this.body = bodyTemper(this.base.id);
+    this.temper = homeTemper(homeSource(this.base), this.base.emotes);
+    this.body = bodyTemper(homeSource(this.base));
     this.nextOuting = (35 + Math.random() * 20) / this.clockMul;
     this.nextGuest = (25 + Math.random() * 20) / this.clockMul;
     this.view.frame(this.renderer.height);
@@ -345,8 +346,8 @@ export class HomeMatiaController {
 
   private adoptTemper(character: CharacterData): void {
     this.base = resolveProfile(character);
-    this.temper = homeTemper(this.base.id, this.base.emotes);
-    this.body = bodyTemper(this.base.id);
+    this.temper = homeTemper(homeSource(this.base), this.base.emotes);
+    this.body = bodyTemper(homeSource(this.base));
     this.moodKey = '';
   }
 
@@ -395,10 +396,10 @@ export class HomeMatiaController {
     this.setCursor(false, false);
   }
 
-  /** Keys 1–4: the Матия's own emotes, as in the game; key 5 (index 4) the one the player earned. */
+  /** Keys 1..0: the Матия's own emotes, as in the game (key 5 with no fifth: the one the player earned). */
   playOwn(index: number): void {
     this.activity();
-    const id = index === 4 ? slotFiveEmote() : this.base.emotes[index];
+    const id = slotEmote(this.base.emotes, index);
     if (id && this.away === 'no' && !this.sulk && this.mode === 'ground') this.play([id], true);
   }
 
@@ -1209,8 +1210,13 @@ export class HomeMatiaController {
     if (t.sulkAct && !this.playing) this.act(t.sulkAct, false);
     const m = t.makeUp;
     this.sulkPokes.push(this.time);
-    this.sulkPokes = this.sulkPokes.slice(-3);
+    this.sulkPokes = this.sulkPokes.slice(-Math.max(3, m.by === 'pokes' ? m.count : 0));
     const iv = this.sulkPokes.slice(1).map((x, i) => x - this.sulkPokes[i]!);
+    if (m.by === 'pokes') {
+      if (this.sulkPokes.length >= m.count) this.makeUp();
+      else if (m.poke && !this.playing) this.play([m.poke], false);
+      return;
+    }
     if (m.by === 'slowPokes' && iv.length >= 1 && iv.at(-1)! >= 1.4 && iv.at(-1)! <= 4) this.makeUp();
     if (m.by === 'rhythm' && iv.length >= 2 && Math.abs(iv[0]! - iv[1]!) <= 0.15 * Math.max(iv[0]!, iv[1]!) && iv[0]! < 1.3) this.makeUp();
   }
@@ -1740,7 +1746,7 @@ export class HomeMatiaController {
       this.nextImpatient = this.time + 6 + Math.random() * 3;
       this.act(pickAct(idle.impatient), false);
     }
-    if (this.base.id === 'counter' && this.stage === 'impatient' && this.time >= this.nextCount) {
+    if (homeSource(this.base) === 'counter' && this.stage === 'impatient' && this.time >= this.nextCount) {
       this.nextCount = this.time + 1;
       this.renderer.spawnFx({ kind: 'glyph', text: String(Math.floor(this.idleFor)) });
     }
@@ -1961,7 +1967,8 @@ export class HomeMatiaController {
           // Up from sitting to greet the guest.
           this.sittingByChoice = false;
           this.sitK.target = 0;
-          const scene = pairScene(this.base, resolveProfile(g.character));
+          const guest = resolveProfile(g.character);
+          const scene = pairScene({ id: homeSource(this.base), emotes: this.base.emotes }, { id: homeSource(guest), emotes: guest.emotes });
           this.facing = g.x > this.pos.x ? 1 : -1;
           this.play([scene.host], true);
           g.playScene(scene.guest, this.time);

@@ -10,8 +10,8 @@ import { CUSTOM_PARTICLES } from './particles';
 import { MAX_SHEET_FRAMES, NAME_MAX_LENGTH, PART_PIXEL_LIMITS, REDRAW } from '../config/character';
 import { SURFACE } from '../config/render';
 import type { SpriteAsset, SpriteSheet } from '../types/assets';
-import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions } from '../types/character';
-import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, FRAME_STATES, MOTION_STYLE_IDS } from '../types/character';
+import type { AnimationProfile, BodyPartData, CharacterData, CharacterProportions, ExtraPartData, PartNumber } from '../types/character';
+import { ACTIVITIES, BODY_PART_IDS, EMOTE_IDS, EXTRA_NAME_MAX, FRAME_STATES, MAX_EXTRA_PARTS, MOTION_PARTS, MOTION_STYLE_IDS, TUNE_PARTS } from '../types/character';
 import type { InteractionAction, InteractionCondition, InteractionRule, InteractionTrigger, MatiaTarget, ObjectTarget, VarDef, VarValue } from '../types/interaction';
 import type { LogicSleep } from '../types/subspace';
 import type { Achievement } from '../types/subspace';
@@ -164,7 +164,24 @@ export const bodyPartSchema: z.ZodType<BodyPartData> = z.object({
   flipX: z.boolean(),
   mirrorOf: z.enum(BODY_PART_IDS).nullable(),
   layer: z.number().int().min(-20).max(20),
+  still: z.boolean().optional(),
   frames: z.object(Object.fromEntries(FRAME_STATES.map((s) => [s, frameList])) as Record<(typeof FRAME_STATES)[number], typeof frameList>),
+});
+
+export const extraPartSchema: z.ZodType<ExtraPartData> = z.object({
+  id: z.string().regex(/^x_[a-z0-9]{1,24}$/),
+  name: z.string().max(EXTRA_NAME_MAX),
+  enabled: z.boolean(),
+  sprite: spriteSheetSchema,
+  follows: z.enum(BODY_PART_IDS).nullable(),
+  swing: finite(0, 2),
+  pivot: z.object({ x: finite(-1, 2), y: finite(-1, 2) }).optional(),
+  offset: z.object({ x: finite(-2000, 2000), y: finite(-2000, 2000), z: finite(-2000, 2000).optional() }),
+  scale: finite(0.05, 10),
+  tilt: finite(-180, 180).optional(),
+  flipX: z.boolean(),
+  layer: z.number().int().min(-20).max(20),
+  still: z.boolean().optional(),
 });
 
 export const proportionsSchema: z.ZodType<CharacterProportions> = z.object({
@@ -181,27 +198,65 @@ export const proportionsSchema: z.ZodType<CharacterProportions> = z.object({
 const localized = z.object({ ru: z.string().max(200), en: z.string().max(200) });
 
 /** A temperament's schema for a given set of emote and style ids (the animation studio has its own). */
+/** A temperament's tunable numbers and their limits (the profile's own and its parts' alike). */
+const profileNumbers = {
+  idleSpeed: finite(0, 10),
+  amplitude: finite(0, 5),
+  walkSpeed: finite(0.1, 5),
+  stepRate: finite(0.1, 5),
+  armSwing: finite(0, 3),
+  armSpread: finite(-1, 2),
+  headMotion: finite(0, 2),
+  bodySway: finite(0, 2),
+  bounce: finite(0, 1),
+  lean: finite(-1, 1),
+  jitter: finite(0, 1),
+  inertia: finite(0, 1),
+} satisfies Record<PartNumber, z.ZodNumber>;
+
+const profilePart = z.object({ from: id, tune: z.object(profileNumbers).partial().optional() });
+const profileParts = z.object({
+  idle: profilePart.optional(),
+  walk: profilePart.optional(),
+  run: profilePart.optional(),
+  jump: profilePart.optional(),
+  activity: z.object({ from: id }).optional(),
+  build: z.object({ from: id }).optional(),
+  write: z.object({ from: id }).optional(),
+  read: z.object({ from: id }).optional(),
+  type: z.object({ from: id }).optional(),
+  carry: z.object({ from: id }).optional(),
+  home: z.object({ from: id }).optional(),
+});
+
+/** The ranges of «Анимации» → «Части» (AnimationProfile.bodyTune; tilt in radians). */
+export const PART_TUNE = { amp: { min: 0, max: 2 }, tilt: { min: -Math.PI / 4, max: Math.PI / 4 }, lag: { min: 0, max: 1 }, jitter: { min: 0, max: 1 }, speed: { min: 0.5, max: 2 } } as const;
+const partTune = z.object({
+  amp: finite(PART_TUNE.amp.min, PART_TUNE.amp.max).optional(),
+  tilt: finite(PART_TUNE.tilt.min, PART_TUNE.tilt.max).optional(),
+  lag: finite(PART_TUNE.lag.min, PART_TUNE.lag.max).optional(),
+  jitter: finite(PART_TUNE.jitter.min, PART_TUNE.jitter.max).optional(),
+  speed: finite(PART_TUNE.speed.min, PART_TUNE.speed.max).optional(),
+});
+const bodyTune = z.partialRecord(z.enum(TUNE_PARTS), z.partialRecord(z.enum(MOTION_PARTS), partTune));
+
+/** How much slower or faster a character may play an emote (AnimationProfile.emoteSpeed). */
+export const EMOTE_SPEED = { min: 0.5, max: 2 } as const;
+
 export const makeAnimationProfileSchema = (emoteIds: readonly [string, ...string[]], styleIds: readonly [string, ...string[]]) =>
   z.object({
     id: id,
     name: localized,
     description: localized,
-    idleSpeed: finite(0, 10),
-    amplitude: finite(0, 5),
-    walkSpeed: finite(0.1, 5),
-    stepRate: finite(0.1, 5),
-    armSwing: finite(0, 3),
-    armSpread: finite(-1, 2),
-    headMotion: finite(0, 2),
-    bodySway: finite(0, 2),
-    bounce: finite(0, 1),
-    lean: finite(-1, 1),
-    jitter: finite(0, 1),
+    ...profileNumbers,
     idleEmoteChance: finite(0, 1),
-    inertia: finite(0, 1),
     emotes: z.array(z.enum(emoteIds)).max(emoteIds.length),
     idleGags: z.array(z.enum(emoteIds)).max(emoteIds.length).optional(),
+    emoteSpeed: z.partialRecord(z.enum(emoteIds), finite(EMOTE_SPEED.min, EMOTE_SPEED.max)).optional(),
     style: z.enum(styleIds).optional(),
+    parts: profileParts.optional(),
+    leftHanded: z.boolean().optional(),
+    bodyTune: bodyTune.optional(),
   });
 
 export const animationProfileSchema = makeAnimationProfileSchema(EMOTE_IDS, MOTION_STYLE_IDS) as unknown as z.ZodType<AnimationProfile>;
@@ -227,6 +282,7 @@ export const characterSchema: z.ZodType<CharacterData> = z.object({
   particles: z.partialRecord(z.enum(CUSTOM_PARTICLES), assetId).optional(),
   redraw: z.object({ color: hexColor.optional(), width: finite(REDRAW.width.min, REDRAW.width.max).optional() }).optional(),
   unlocked: z.boolean().optional(),
+  extras: z.array(extraPartSchema).max(MAX_EXTRA_PARTS).optional(),
 });
 
 const radius = finite(0.1, 50);
@@ -955,6 +1011,7 @@ export const playerStateSchema: z.ZodType<PlayerState> = z.object({
   motion: z.enum(['idle', 'walk', 'run', 'jump']),
   emote: z.enum(EMOTE_IDS).nullable(),
   solo: z.boolean().optional().catch(undefined),
+  rep: z.boolean().optional().catch(undefined),
   scale: z.number().min(0.3).max(4).optional(),
   // An activity this build doesn't know (a newer peer's) is dropped, not the whole move.
   activity: z.enum(ACTIVITIES).optional().catch(undefined),

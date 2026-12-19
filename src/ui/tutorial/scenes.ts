@@ -148,17 +148,19 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   await k.until(() => app.screen.get().name === 'editor');
   // The editor: everything in it works except leaving it.
   k.point(null);
-  k.fenceTo('.editor-layout', '.editor-bottom .btn-ghost, .editor-bottom .link-btn');
-  // He settles by the preview, on the edge of the «стоит / идёт / бежит» switch under it: out of the
-  // way of both panels (their tops are at the very top of the screen).
-  const perch = () => document.querySelector('.editor-bottom .segmented');
+  k.fenceTo('.med', '.med-top .btn-ghost');
+  // He settles by the preview, on the edge of the «Стоит / Идёт / Бежит / Прыжок» switch under it: out
+  // of the way of both panels.
+  const perch = () => document.querySelector('.med-drive .segmented');
   await k.until(() => !!perch());
   await g.ctrl.goTo(perch(), 1, 'poof');
   await k.say('matia4');
   await k.say('matia5');
   // «Чем любоваться» is her looks: the parts one by one - a picture for each, or on to the next one
-  // (the white shape stays). «Дальше» (to the character) works at any time and ends this.
-  const next = byText('.editor-bottom .btn-primary', t('nextCharacter'));
+  // (the white shape stays). The temperament («Настройки Матии» → «Темперамент») works at any time and ends this.
+  // The temperament lives under «Анимации» (opened on «Темперамент»).
+  const settings = () => document.querySelector('.med-anim');
+  const temperTab = byText('.med-right .part-pill', t('med_character'));
   const onCharacter = () => !!document.querySelector('.profile-card');
   const limbs: [string, LineId][] = [
     ['part_head', 'limbHead'],
@@ -166,11 +168,11 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
     ['part_leftArm', 'limbArm'],
     ['part_leftLeg', 'limbLeg'],
   ];
-  const hasPicture = () => !!byText('.editor-left .btn', t('replaceImage'))();
+  const hasPicture = () => !!byText('.med-right .btn', t('replaceImage'))();
   for (const [key, line] of limbs) {
     if (onCharacter()) break;
     const label = t(key as MessageKey);
-    const pill = byText('.part-pill', label);
+    const pill = byText('.med-layer', label);
     const selected = () => pill()?.getAttribute('aria-pressed') === 'true';
     if (!selected()) k.point(pill);
     // On when this part has its picture, or when they go to another part (or to the character):
@@ -184,13 +186,19 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
       break;
     }
     started = true;
-    k.point(byText('.editor-left .btn', t('uploadImage')));
+    k.point(byText('.med-right .btn', t('uploadImage')));
     await k.until(moved);
     await said;
     if (hasPicture() && !onCharacter()) await k.wait(600);
   }
-  k.point(next);
-  await k.until(() => !!document.querySelector('.profile-card'));
+  if (!onCharacter()) {
+    k.point(settings);
+    await k.until(() => settings()?.getAttribute('aria-pressed') === 'true' || onCharacter());
+  }
+  if (!onCharacter()) {
+    k.point(temperTab);
+    await k.until(onCharacter);
+  }
   k.point(null);
   // The player may pick while he is still talking: listen from now on.
   let chose = false;
@@ -198,10 +206,10 @@ export async function matiaScene(k: SceneKit, t: (key: MessageKey) => string): P
   await k.sayUntil('matia6', () => chose);
   await k.sayUntil('matia7', () => chose);
   await picked;
-  const name = () => document.querySelector('.editor-right input');
+  const name = () => document.querySelector('.med-name');
   k.point(name);
   await k.sayUntil('matia8', () => app.screen.get().name !== 'editor');
-  k.point(byText('.editor-bottom .btn-primary', t('saveMatia')));
+  k.point(byText('.med-top .btn-primary', t('saveMatia')));
   await k.until(() => app.screen.get().name !== 'editor');
   k.point(null);
   k.fenceTo('.tut-nothing');

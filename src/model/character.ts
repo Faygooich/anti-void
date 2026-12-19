@@ -1,6 +1,6 @@
 import { KOLPAK_ART } from '../content/season/kolpak.gen';
 import { DEFAULT_PART_SIZES, DEFAULT_PIXELS_PER_UNIT, PROPORTION_LIMITS } from '../config/character';
-import type { BodyPartData, BodyPartId, CharacterData, CharacterProportions } from '../types/character';
+import type { BodyPartData, BodyPartId, CharacterData, CharacterProportions, ExtraPartData } from '../types/character';
 import { BODY_PART_IDS } from '../types/character';
 import { newId } from '../utils/random';
 import { clamp, nowIso } from '../utils/timing';
@@ -65,6 +65,22 @@ export function spriteSourcePart(character: CharacterData, id: BodyPartId): Body
   return part;
 }
 
+/** A new own part («Своя часть»): a white blank moving with the torso, in front of it. */
+export function defaultExtra(c: CharacterData, name: string): ExtraPartData {
+  return {
+    id: newId('x_'),
+    name,
+    enabled: true,
+    sprite: { assetId: null, frameWidth: 160, frameHeight: 120, frameCount: 1, fps: 8, pixelArt: false },
+    follows: 'torso',
+    swing: 1,
+    offset: { x: 0, y: 0 },
+    scale: 1,
+    flipX: false,
+    layer: Math.min(20, c.parts.torso.layer + 1),
+  };
+}
+
 /** Every asset a character needs. */
 export function characterAssetIds(character: CharacterData): string[] {
   const ids = new Set<string>();
@@ -73,6 +89,7 @@ export function characterAssetIds(character: CharacterData): string[] {
     // The колпак's picture comes with the game (game/rendering/kolpakArt), never through a room.
     if (a && a !== KOLPAK_ART.assetId) ids.add(a);
   }
+  for (const x of character.extras ?? []) if (x.sprite.assetId) ids.add(x.sprite.assetId);
   for (const a of Object.values(character.particles ?? {})) if (a) ids.add(a);
   return [...ids];
 }

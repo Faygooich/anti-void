@@ -11,7 +11,7 @@ import { ParticleSlots } from './ParticleSlots';
 import { RedrawSettings } from './RedrawSettings';
 import type { CharacterUpdate } from './PartPanel';
 
-/** "Какой характер у Матии?" — temperament cards; the live preview shows the choice at once. */
+/** "Какой темперамент у Матии?" — temperament cards; the live preview shows the choice at once. */
 export function ProfileStep(props: { character: CharacterData; update: CharacterUpdate; onEmote(id: EmoteId): void; onRedraw(): void; assets: AssetStore }) {
   const { t, lang } = useI18n();
   const backend = useStore(useApp().backend);

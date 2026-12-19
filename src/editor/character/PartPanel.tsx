@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_IMAGE_BYTES, MAX_IMAGE_SIDE, MAX_SHEET_FRAMES, PART_PIXEL_LIMITS, PART_TILT_MAX, PART_SCALE_RANGE, SHEET_FPS_RANGE, ANCHOR_RANGE, UNLOCKED_ANCHOR_RANGE, UNLOCKED_OFFSET_PX, UNLOCKED_PART_SCALE_RANGE } from '../../config/character';
-import { clampedPartOffset, partOffsetLimit } from '../../game/character/layout';
+import { clampedExtraOffset, clampedPartOffset, extraOffsetLimit, partOffsetLimit } from '../../game/character/layout';
+import { extraOf, isExtraKey, partOf, writePart, type PartKey } from './extraParts';
 import { useI18n, type MessageKey } from '../../i18n';
 import { SKELETON, SYMMETRIC_PARTS } from '../../model/skeleton';
 import type { AssetStore } from '../../storage/AssetStore';
@@ -23,12 +24,16 @@ type UploadProblem =
   | { reason: 'noSplit'; vertical: boolean }
   | { reason: 'unreadable' | 'tooBig' | 'tooLarge' };
 
-/** Settings of one body part: pixel size, image upload with validation, mirroring, fine tuning. */
-export function PartPanel(props: { character: CharacterData; partId: BodyPartId; update: CharacterUpdate; assets: AssetStore }) {
+/**
+ * Settings of one part's picture and place: pixel size, image upload with validation, mirroring, fine
+ * tuning. An own part («Своя часть») is shown the same way (without mirroring).
+ */
+export function PartPanel(props: { character: CharacterData; partId: PartKey; update: CharacterUpdate; assets: AssetStore }) {
   const { t, frames } = useI18n();
   const { character, partId, update, assets } = props;
-  const part = character.parts[partId];
-  const bone = SKELETON[partId];
+  const extra = isExtraKey(partId) ? extraOf(character, partId) : undefined;
+  const part = partOf(character, partId)!;
+  const bone = isExtraKey(partId) ? null : SKELETON[partId];
   const mirrored = part.mirrorOf !== null;
   const [problem, setProblem] = useState<UploadProblem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,8 +46,9 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
   useEffect(() => () => clearTimeout(turnTimer.current), []);
   const thumb = useAssetUrl(assets, part.sprite.assetId);
 
-  const setPart = (patch: Partial<BodyPartData>) =>
-    update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], ...patch } } }));
+  const setPart = (patch: Partial<BodyPartData>) => update((c) => writePart(c, partId, patch));
+  /** The sprite as it is in `c` now (the card's copy may be a render behind). */
+  const spriteIn = (c: CharacterData) => partOf(c, partId)?.sprite ?? part.sprite;
 
   /** The picture follows the slider a moment after it stops, always turned from the original. */
   const turnTo = (degrees: number) => {
@@ -58,12 +64,12 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       setPart(r.patch);
     }, 150);
   };
-  const setSprite = (patch: Partial<SpriteSheet>) =>
-    update((c) => ({ ...c, parts: { ...c.parts, [partId]: { ...c.parts[partId], sprite: { ...c.parts[partId].sprite, ...patch } } } }));
+  const setSprite = (patch: Partial<SpriteSheet>) => update((c) => writePart(c, partId, { sprite: { ...spriteIn(c), ...patch } }));
 
   const setMirror = (on: boolean) =>
     update((c) => {
-      const pair = bone.pair;
+      const pair = bone?.pair;
+      if (isExtraKey(partId)) return c;
       if (!pair) return c;
       const parts = { ...c.parts, [partId]: { ...c.parts[partId], mirrorOf: on ? pair : null } };
       // Two parts mirroring each other would have no image at all.
@@ -79,10 +85,7 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
     const range = character.unlocked ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
     const keep = Math.min(old.frameWidth / frameW, old.frameHeight / frameH);
     const scale = frameW === old.frameWidth && frameH === old.frameHeight ? part.scale : Math.min(range.max, Math.max(range.min, part.scale * keep));
-    update((c) => ({
-      ...c,
-      parts: { ...c.parts, [partId]: { ...c.parts[partId], scale, sprite: { ...c.parts[partId].sprite, assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count, vertical } } },
-    }));
+    update((c) => writePart(c, partId, { scale, sprite: { ...spriteIn(c), assetId: meta.id, frameWidth: frameW, frameHeight: frameH, frameCount: count, vertical } }));
     setProblem(null);
   };
 
@@ -158,8 +161,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
   const mirrorKey = `mirror_${partId}` as MessageKey;
   const open = !!character.unlocked;
-  const offsetLimit = open ? { x: UNLOCKED_OFFSET_PX, y: UNLOCKED_OFFSET_PX } : partOffsetLimit(character, partId);
-  const offset = clampedPartOffset(character, partId);
+  const offsetLimit = open ? { x: UNLOCKED_OFFSET_PX, y: UNLOCKED_OFFSET_PX } : extra ? extraOffsetLimit(character, extra) : partOffsetLimit(character, partId as BodyPartId);
+  const offset = extra ? clampedExtraOffset(character, extra) : clampedPartOffset(character, partId as BodyPartId);
   const scaleRange = open ? UNLOCKED_PART_SCALE_RANGE : PART_SCALE_RANGE;
   const anchorRange = open ? UNLOCKED_ANCHOR_RANGE : ANCHOR_RANGE;
   const pivot = part.pivot ?? part.anchor;
@@ -182,22 +185,8 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
 
   return (
     <div className="stack">
-      <div className="row">
-        <h3 className="h2 grow">
-          {t(`part_${partId}` as MessageKey)}
-        </h3>
-      </div>
-
-      {partId === 'tail' && <Toggle label={t('hasTail')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
-      {partId === 'hat' && <Toggle label={t('hasHat')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />}
-      {partId !== 'tail' && partId !== 'hat' && (
-        <div className="stack-sm">
-          <Toggle label={t('partShown')} checked={part.enabled} onChange={(v) => setPart({ enabled: v })} />
-          {!part.enabled && <span className="tiny muted">{t('partShownHint')}</span>}
-        </div>
-      )}
-
-      {SYMMETRIC_PARTS.includes(partId) && bone.pair && (
+      {/* Shown or hidden is the eye in the list of parts; the name is the card's heading. */}
+      {bone?.pair && SYMMETRIC_PARTS.includes(partId as BodyPartId) && (
         <div className="stack-sm">
           <Toggle label={t(mirrorKey)} help={['mirrorHint']} checked={mirrored} onChange={setMirror} />
         </div>
@@ -242,11 +231,11 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
                   assets={assets}
                   assetId={part.sprite.assetId}
                   sheet={{ count: part.sprite.frameCount, vertical: !!part.sprite.vertical, fps: part.sprite.fps }}
-                  states={mirrored ? undefined : part.frames}
+                  states={mirrored || extra ? undefined : part.frames}
                   onApply={(r) =>
                     void uploadFile(r.file, { w: r.width, h: r.height, vertical: r.vertical }).then(() => {
                       setSprite({ fps: Math.min(SHEET_FPS_RANGE.max, Math.max(SHEET_FPS_RANGE.min, r.fps)) });
-                      if (r.states) setPart({ frames: r.states });
+                      if (r.states && !extra) setPart({ frames: r.states });
                     })
                   }
                 />
@@ -335,9 +324,6 @@ export function PartPanel(props: { character: CharacterData; partId: BodyPartId;
       </div>
 
       <Section title={t('advanced')}>
-        <div className="row">
-          <NumberField label={t('layer')} value={part.layer} min={-10} max={10} step={1} onChange={(v) => setPart({ layer: Math.round(v) })} />
-        </div>
         <Slider label={t('scale')} value={part.scale} min={scaleRange.min} max={scaleRange.max} step={0.01} onChange={(v) => setPart({ scale: v })} />
       </Section>
     </div>

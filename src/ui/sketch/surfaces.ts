@@ -88,6 +88,7 @@ function measure(el: HTMLElement, panel = el.dataset.sk === 'panel'): Size | nul
 }
 
 function draw(el: HTMLElement): void {
+  if (el.dataset.sk === 'in') return paintField(el);
   const size = measure(el);
   if (size) paint(el, size);
 }
@@ -100,6 +101,10 @@ function draw(el: HTMLElement): void {
 function drawAll(els: Iterable<HTMLElement>): void {
   const sized: [HTMLElement, Size][] = [];
   for (const el of els) {
+    if (el.dataset.sk === 'in') {
+      if (el.isConnected) paintField(el);
+      continue;
+    }
     const size = el.isConnected ? measure(el) : null;
     if (size) sized.push([el, size]);
   }
@@ -233,6 +238,45 @@ function pixelMasks(w: number, h: number, px: number, shade: boolean): Record<st
   };
 }
 
+/**
+ * Text fields (name, pixels, numbers...) and the choice fields (Dropdown) are drawn too, but a field has no pseudo-elements to carry
+ * masks: its outline is a picture in its own background, the colours painted in (--sk-in-fill,
+ * --sk-in-line, --sk-in-line-on for the focused one, sketch.css). Fields inside a plate that is
+ * itself the drawn box (the chat, the search) or in a player's own look keep theirs.
+ */
+const FIELDS = ':is(input, select, textarea, button).input:not(.dd-sketch):not(:is(.chat-field, .subs-search, .draw-preset-field, .look-theme) *)';
+const fieldKeys = new WeakMap<Element, string>();
+
+function paintField(el: HTMLElement): void {
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  if (!w || !h) return;
+  const cs = getComputedStyle(el);
+  const own = parseFloat(cs.getPropertyValue('--sk-r'));
+  const radius = Number.isFinite(own) ? own : parseFloat(cs.borderTopLeftRadius) || 0;
+  const fill = cs.getPropertyValue('--sk-in-fill').trim() || '#fff';
+  const line = cs.getPropertyValue('--sk-in-line').trim() || '#999';
+  const on = cs.getPropertyValue('--sk-in-line-on').trim() || line;
+  const seed = seeds.get(el) ?? 1;
+  const key = `${w}x${h}/${radius}/${fill}/${line}/${on}`;
+  if (fieldKeys.get(el) === key) return;
+  fieldKeys.set(el, key);
+  const d = outlinePath({ w, h, radius, seed, wander: 1 });
+  if (!d) return;
+  // Single quotes inside: the colours may be rgb(...) or a name, never a quote.
+  const svg = (stroke: string) =>
+    url(
+      `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'><path d='${d}' fill='${fill}' stroke='${stroke}' stroke-width='1' stroke-linejoin='round' vector-effect='non-scaling-stroke'/></svg>`,
+    );
+  el.style.setProperty('--sk-in', svg(line));
+  el.style.setProperty('--sk-in-on', svg(on));
+}
+
+/** A new stage of the colours (the player's interface colours): every field paints its outline again. */
+function repaintFields(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-sk="in"]')) paintField(el);
+}
+
 /** Decodes a mask's image ahead, so setting it shows the shape at once (a failure just sets it as is). */
 function preload(css: string): Promise<void> {
   const img = new Image();
@@ -327,13 +371,21 @@ const resizes = new ResizeObserver((entries) => {
 /** New plates, as drawAll: every read (scrolls itself? its size) before the first write. */
 function decorateAll(els: HTMLElement[]): void {
   const fresh = [...new Set(els)].filter((el) => !el.dataset.sk);
+  // Fields: their outline is a picture of their own (paintField), redrawn as they change size.
+  for (const el of fresh.filter((f) => f.matches(FIELDS))) {
+    el.dataset.sk = 'in';
+    seeds.set(el, nextSeed++);
+    resizes.observe(el);
+    paintField(el);
+  }
   // A panel that scrolls itself would carry its outline away with the content: an interface plate keeps
   // a plain border, a player's panel its look's plain box (left undecorated).
-  const scrolls = fresh.map((el) => /auto|scroll/.test(getComputedStyle(el).overflowY));
-  const kinds = fresh.map((el, i) => (el.matches(PANELS) ? (scrolls[i] ? null : 'panel') : scrolls[i] ? 'flat' : '1'));
+  const plates = fresh.filter((el) => !el.dataset.sk);
+  const scrolls = plates.map((el) => /auto|scroll/.test(getComputedStyle(el).overflowY));
+  const kinds = plates.map((el, i) => (el.matches(PANELS) ? (scrolls[i] ? null : 'panel') : scrolls[i] ? 'flat' : '1'));
   // data-sk changes no size (only colours and the pseudo-elements), so these stay true after it is set.
-  const sizes = fresh.map((el, i) => (kinds[i] === '1' || kinds[i] === 'panel' ? measure(el, kinds[i] === 'panel') : null));
-  fresh.forEach((el, i) => {
+  const sizes = plates.map((el, i) => (kinds[i] === '1' || kinds[i] === 'panel' ? measure(el, kinds[i] === 'panel') : null));
+  plates.forEach((el, i) => {
     const kind = kinds[i];
     if (!kind) return;
     if (kind === 'flat') {
@@ -366,9 +418,11 @@ function decorate(el: HTMLElement, kind: '1' | 'panel'): void {
   }
 }
 
+const DRAWN = `${ALL}, ${FIELDS}`;
+
 function collect(root: ParentNode, into: HTMLElement[]): void {
-  if (root instanceof HTMLElement && root.matches(ALL)) into.push(root);
-  for (const el of root.querySelectorAll<HTMLElement>(ALL)) into.push(el);
+  if (root instanceof HTMLElement && root.matches(DRAWN)) into.push(root);
+  for (const el of root.querySelectorAll<HTMLElement>(DRAWN)) into.push(el);
 }
 
 function release(root: Element): void {
@@ -430,7 +484,7 @@ export function installSketchSurfaces(): void {
           if (t.matches(PANEL_ROOTS)) for (const el of [t, ...t.querySelectorAll<HTMLElement>(PANELS)]) if (el.dataset.sk === 'panel') later(el);
           continue;
         }
-        if (t.matches(ALL)) found.push(t);
+        if (t.matches(DRAWN)) found.push(t);
         continue;
       }
       for (const n of r.removedNodes) if (n instanceof Element) release(n);
@@ -439,6 +493,8 @@ export function installSketchSurfaces(): void {
     }
     decorateAll(found);
   }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-panel-shape'] });
+  // The interface colours live on the page's root: a change of them repaints the fields' outlines.
+  new MutationObserver(repaintFields).observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
   onCapSeason(recapAll);
   // Webfonts change text widths after first paint; the observer sees the boxes change, this is for the first frame.
   void document.fonts?.ready.then(() => document.querySelectorAll<HTMLElement>('[data-sk="1"]').forEach(later));

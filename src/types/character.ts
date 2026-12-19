@@ -52,8 +52,42 @@ export interface BodyPartData {
   mirrorOf: BodyPartId | null;
   /** Draw order inside the character; higher is in front. */
   layer: number;
+  /** «Анимация части» off: the part keeps still at its rest place while the rest of her moves. */
+  still?: boolean;
   /** Frame indices of the sheet used per motion state; empty = frame 0. */
   frames: Record<FrameState, number[]>;
+}
+
+/** How many parts of her own a Матия may add (with the 8 of the body, 12 in all). */
+export const MAX_EXTRA_PARTS = 4;
+/** Longest name of an own part. */
+export const EXTRA_NAME_MAX = 24;
+
+/**
+ * A part the player added to the Матия («Своя часть»: a scarf, wings, a bag): its own picture,
+ * moving with one of the body's parts, or with none.
+ */
+export interface ExtraPartData {
+  /** `x_...`, never one of the body's part ids. */
+  id: string;
+  name: string;
+  enabled: boolean;
+  sprite: SpriteSheet;
+  /** «Двигается как»: the body part it moves with; null = it stays where it is on her. */
+  follows: BodyPartId | null;
+  /** «Размах»: how much of that part's motion it takes (1 the same, 0 none, 2 twice as much). */
+  swing: number;
+  /** Where it hangs and turns, normalised like a part's anchor; absent = the picture's middle. */
+  pivot?: Vec2;
+  /** From the middle of the part it moves with (or of the body), source px. */
+  offset: Vec2 & { z?: number };
+  scale: number;
+  /** Turn at rest, degrees clockwise. */
+  tilt?: number;
+  flipX: boolean;
+  layer: number;
+  /** «Анимация части» off: it keeps its rest place (still carried along by the body). */
+  still?: boolean;
 }
 
 export interface CharacterProportions {
@@ -97,6 +131,8 @@ export const CODE_EMOTE_IDS = [
   'startStop', 'forgotWhy', 'lookThere', 'twirl', 'shuffleFeet',
   // Дед у подъезда
   'inMyDay', 'backAche', 'pardon', 'radioExercise', 'cough',
+  // Цундере
+  'hmph', 'baka', 'flustered', 'fixBangs', 'huff',
   // Церетэл (admin only)
   'behold', 'poof', 'selfApplause', 'beckon', 'coinFlip', 'crown',
   // Earned at events (any temperament, only those who got it)
@@ -128,6 +164,9 @@ export function isEmoteId(id: string): id is EmoteId {
  */
 export const ACTIVITIES = ['build', 'write', 'read', 'type'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
+/** «Занятия» of a temperament, each from any built-in: the busy loops and holding a thing in the hand. */
+export const BUSY_KINDS = [...ACTIVITIES, 'carry'] as const;
+export type BusyKind = (typeof BUSY_KINDS)[number];
 
 /**
  * Gaits that numbers alone can't express (a sleepwalker's outstretched arms, a spirit that
@@ -135,7 +174,7 @@ export type Activity = (typeof ACTIVITIES)[number];
  */
 export const CODE_MOTION_STYLE_IDS = [
   'sleepy', 'drained', 'sleepwalker', 'tragic', 'butler', 'diva', 'mime',
-  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa', 'cereteel',
+  'slowmo', 'student', 'counter', 'voidSpirit', 'fidget', 'grandpa', 'tsundere', 'cereteel',
 ] as const;
 export type CodeMotionStyleId = (typeof CODE_MOTION_STYLE_IDS)[number];
 export type MotionStyleId = CodeMotionStyleId | (typeof KEYED_STYLE_IDS)[number];
@@ -180,11 +219,77 @@ export interface AnimationProfile {
   idleEmoteChance: number;
   /** How much the body keeps swinging after a stop, 0..1. */
   inertia: number;
-  /** Emotes the player can trigger (keys 1–4). */
+  /** Emotes the player can trigger, on keys 1..0 in this order (built-ins have four). */
   emotes: EmoteId[];
+  /** How fast each emote plays, 0.5..2 (absent = 1): a home-made character's own tempo for it. */
+  emoteSpeed?: Partial<Record<EmoteId, number>>;
   /** Small idle gestures played at random while standing; absent = pick from `emotes`. */
   idleGags?: EmoteId[];
   style?: MotionStyleId;
+  /**
+   * A home-made temperament put together from parts of the built-in ones: how it stands, walks,
+   * runs and jumps, what it does when busy and how it behaves on the home screen, each from any
+   * built-in, with its numbers tuned. A missing part is this profile itself. See model/profileParts.ts.
+   */
+  parts?: ProfileParts;
+  /** «Левша»: gestures, busy loops and the held thing use the other hand (the pose is mirrored for them). */
+  leftHanded?: boolean;
+  /**
+   * «Анимации» → «Части»: how each body part moves in each state, over what the temperament does
+   * (size of its motion, a lean, a lag behind the body, a tremor, its own pace). See game/character/partTune.ts.
+   */
+  bodyTune?: BodyTune;
+}
+
+/** Parts that can be tuned one by one (the колпак goes with the headwear, own parts with what they follow). */
+export const TUNE_PARTS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg', 'tail', 'hat'] as const;
+export type TunePart = (typeof TUNE_PARTS)[number];
+
+/** One part in one state: every number missing is «as the temperament has it». */
+export interface PartTune {
+  /** «Размах»: its motion ×0..×2 around where it rests. */
+  amp?: number;
+  /** «Наклон»: a lasting angle, radians (+ = forward for the limbs and the head, up for the tail). */
+  tilt?: number;
+  /** «Задержка»: 0..1, how late it follows (0.3 s at 1). */
+  lag?: number;
+  /** «Дрожь»: 0..1. */
+  jitter?: number;
+  /** «Скорость»: its own pace, ×0.5..×2 (out of step with the others). */
+  speed?: number;
+}
+export type BodyTune = Partial<Record<TunePart, Partial<Record<MotionPart, PartTune>>>>;
+
+/** The numbers of a temperament a part can tune. */
+export const PART_NUMBERS = ['idleSpeed', 'amplitude', 'walkSpeed', 'stepRate', 'armSwing', 'armSpread', 'headMotion', 'bodySway', 'bounce', 'lean', 'jitter', 'inertia'] as const;
+export type PartNumber = (typeof PART_NUMBERS)[number];
+
+/** One part of a home-made temperament: the built-in it comes from, and its numbers changed. */
+export interface ProfilePart {
+  /** Id of a built-in AnimationProfile. */
+  from: string;
+  tune?: Partial<Record<PartNumber, number>>;
+}
+
+/** Parts whose motion is mixed by how the Матия moves (standing, walking, running, in the air). */
+export const MOTION_PARTS = ['idle', 'walk', 'run', 'jump'] as const;
+export type MotionPart = (typeof MOTION_PARTS)[number];
+
+export interface ProfileParts {
+  idle?: ProfilePart;
+  walk?: ProfilePart;
+  run?: ProfilePart;
+  jump?: ProfilePart;
+  /** The busy loops (typing, writing, building, reading) and the way it holds a thing, all alike. */
+  activity?: { from: string };
+  /** One of «Занятия» from another built-in than `activity`: a busy loop, or the way it holds a thing (`carry`). */
+  build?: { from: string };
+  write?: { from: string };
+  read?: { from: string };
+  type?: { from: string };
+  carry?: { from: string };
+  /** How it behaves on the home screen. */
+  home?: { from: string };
 }
 
 /** The owner's look for the pen that draws the Матия in; missing fields take the defaults. */
@@ -223,6 +328,8 @@ export interface CharacterData {
    * limits up to what the format holds.
    */
   unlocked?: boolean;
+  /** «Своя часть»: parts the player added, at most MAX_EXTRA_PARTS. */
+  extras?: ExtraPartData[];
 }
 
 export type ArtFacing = 'left' | 'right';

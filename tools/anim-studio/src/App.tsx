@@ -446,7 +446,7 @@ function Studio(props: { assets: AssetStore; initialSaved: Doc }) {
           ...base,
           id,
           name: { ru: 'Новый темперамент', en: 'New temperament' },
-          description: { ru: 'Опиши характер одной фразой.', en: 'Describe the temperament in one line.' },
+          description: { ru: 'Опиши темперамент одной фразой.', en: 'Describe the temper in one line.' },
           emotes: [],
           idleGags: undefined,
           style: undefined,

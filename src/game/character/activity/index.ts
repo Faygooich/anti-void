@@ -18,6 +18,7 @@ import { COUNTER } from './counter';
 import { VOID_SPIRIT } from './voidSpirit';
 import { FIDGET } from './fidget';
 import { GRANDPA } from './grandpa';
+import { TSUNDERE } from './tsundere';
 import { CERETEEL } from './cereteel';
 import type { ActivitySet } from './types';
 
@@ -46,6 +47,7 @@ export const ACTIVITY_SETS: Readonly<Record<string, ActivitySet>> = {
   voidSpirit: VOID_SPIRIT,
   fidget: FIDGET,
   grandpa: GRANDPA,
+  tsundere: TSUNDERE,
   cereteel: CERETEEL,
 };
 

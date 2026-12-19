@@ -39,8 +39,9 @@ const shot = async (name, wait = 0) => {
 const screen = () => app(() => window.__antiVoid.screen.get().name);
 const waitScreen = (n) => page.waitForFunction((x) => window.__antiVoid?.screen.get().name === x, { timeout: 60000 }, n);
 const signIn = async (name) => {
-  const reg = await app((n) => window.__antiVoid.authenticate('register', n, 'secret-pass'), name);
-  if (reg) await app((n) => window.__antiVoid.authenticate('login', n, 'secret-pass'), name);
+  // Registration asks for the consent ticks now: sign up over the API with them, then log in.
+  await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: name, password: 'secret-pass' }) });
+  await app((n) => window.__antiVoid.authenticate('login', n, 'secret-pass'), name);
   await waitScreen('home');
   await sleep(900);
 };
@@ -124,19 +125,26 @@ try {
   check(await app(() => !!document.querySelector('.tut-loop')), 'a loop on the head part / its «Загрузить картинку»');
   await shot('3-editor', 600);
   // going on to another part moves him on
-  await press('.part-pill:nth-child(3)');
+  await press('.med-rows .med-layer:nth-child(3)');
   check(await hurry(() => window.__said.some((s) => s.startsWith('Теперь туловище') || s.startsWith('Руки')), 20000), 'another part: he goes on');
-  await press('.part-pill:nth-child(3)');
-  check(await app(() => document.querySelector('.part-pill:nth-child(3)')?.getAttribute('aria-pressed') === 'true'), 'the editor works (a part picked)');
-  await press('.editor-bottom .btn-ghost');
+  await press('.med-rows .med-layer:nth-child(3)');
+  check(await app(() => document.querySelector('.med-rows .med-layer:nth-child(3)')?.getAttribute('aria-pressed') === 'true'), 'the editor works (a part picked)');
+  await press('.med-top .btn-ghost');
   check((await screen()) === 'editor', '«Отмена» does nothing in the tutorial');
-  await press('.editor-bottom .btn-primary');
+  await press('.med-anim');
+  await sleep(500);
+  await press('.med-right .part-pill:nth-child(1)');
   await page.waitForFunction(() => document.querySelector('.profile-card'), { timeout: 10000 });
   check(await hurry(() => window.__said.some((s) => s.startsWith('Мои анимации')), 30000), 'his character lines');
   await shot('4-character', 600);
-  await press('.profile-card:nth-of-type(2)');
+  // The second temperament card (each card has its own box, with its emotes under the picked one).
+  {
+    const r = await app(() => document.querySelectorAll('.med-right .profile-card')[1]?.getBoundingClientRect().toJSON());
+    if (r) await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await sleep(300);
+  }
   check(await hurry(() => window.__said.some((s) => s.startsWith('И имя')), 30000), 'the name line after a character is picked');
-  await press('.editor-right input');
+  await press('.med-name');
   await page.keyboard.down('Control');
   await page.keyboard.press('a');
   await page.keyboard.up('Control');
@@ -145,14 +153,14 @@ try {
   const onSave = async () => {
     const end = Date.now() + 15000;
     while (Date.now() < end) {
-      if (await loopOn('.editor-bottom .btn-primary')) return true;
+      if (await loopOn('.med-top .btn-primary')) return true;
       await sleep(300);
     }
     return false;
   };
   check(await onSave(), 'then the loop goes to «Сохранить Матию»');
   await shot('5b-save', 300);
-  await press('.editor-bottom .btn-primary');
+  await press('.med-top .btn-primary');
   await waitScreen('home');
   check(true, 'saved: back home');
   check(await hurry(() => window.__said.some((s) => s.startsWith('Прелестно')), 40000), '«Прелестно. Почти так же хорошо, как я dB)»');

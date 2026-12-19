@@ -23,7 +23,8 @@ describe('temperaments', () => {
     for (const p of BUILTIN_PROFILES) {
       expect(animationProfileSchema.safeParse(p).success).toBe(true);
       if (!p.style) continue;
-      expect(p.emotes).toHaveLength(4);
+      // Цундере has three, as Спокойный: the author's call.
+      expect(p.emotes).toHaveLength(p.id === 'tsundere' ? 3 : 4);
       for (const e of [...p.emotes, ...(p.idleGags ?? [])]) {
         expect(seen.has(e), `${e} is used twice`).toBe(false);
         seen.add(e);

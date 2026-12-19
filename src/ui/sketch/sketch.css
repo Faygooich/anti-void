@@ -199,10 +199,10 @@ html.sketchy {
 }
 
 /* A plate you can press: its line darkens under the pointer; the chosen one is lavender with an ink line. */
-.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .sub-card, .key-slot, .chip, .matia-chip, .gb-preview):hover:not(:disabled) {
+.sketchy :is(.btn, .part-pill, .profile-card, .world-row, .sub-card, .key-slot, .chip, .matia-chip, .gb-preview, .med-layer, .med-chip):hover:not(:disabled) {
   --sk-stroke: var(--sk-stroke-hover);
 }
-.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
+.sketchy :is(.part-pill, .profile-card, .world-row, .sub-card, .btn, .chip, .med-layer, .med-chip):is([aria-pressed='true'], [aria-selected='true'], [data-active='true']):not(.btn-primary) {
   --sk-fill: var(--accent-soft);
   --sk-stroke: var(--ink);
 }
@@ -305,6 +305,24 @@ html.sketchy {
 .sketchy .slider > .slider-value:focus {
   border-color: var(--ink);
   outline: none;
+}
+/* Drawn fields (surfaces.ts paintField): the outline is a picture in the field's own background,
+   painted in these colours; the plain border stays only until it is drawn. */
+.sketchy .input {
+  --sk-in-fill: #fff;
+  --sk-in-line: var(--line-strong);
+  --sk-in-line-on: var(--ink);
+}
+.sketchy .input[data-sk='in'][style*='--sk-in'] {
+  border-color: transparent;
+  background: var(--sk-in) 0 0 / 100% 100% no-repeat border-box;
+}
+.sketchy .input[data-sk='in'][style*='--sk-in']:focus {
+  border-color: transparent;
+  background-image: var(--sk-in-on);
+}
+.sketchy .input[data-sk='in']:disabled {
+  opacity: 0.6;
 }
 .sketchy input[type='range']::-webkit-slider-thumb,
 .sketchy input[type='range']::-moz-range-thumb {
@@ -840,6 +858,21 @@ html.sketchy {
 }
 .sketchy .profile-card {
   --sk-r: 18px;
+}
+.sketchy .med-layer {
+  --sk-r: 14px;
+  --sk-fill: var(--surface-solid);
+}
+.sketchy .med-layer.dragging {
+  --sk-stroke: var(--ink);
+}
+.sketchy :is(.tp-row, .tp-key) {
+  --sk-r: 14px;
+  --sk-fill: var(--surface-solid);
+}
+.sketchy .tp-emote-box {
+  --sk-r: 18px;
+  --sk-fill: var(--surface-sunk);
 }
 
 /* ── chat: a quiet white plate instead of the dark glass ─────────────────────────────── */

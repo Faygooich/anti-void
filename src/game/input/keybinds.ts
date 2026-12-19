@@ -18,6 +18,12 @@ export const KEY_ACTIONS = [
   'emote3',
   'emote4',
   'emote5',
+  'emote6',
+  'emote7',
+  'emote8',
+  'emote9',
+  'emote0',
+  'emoteWheel',
   'rotateLeft',
   'rotateRight',
   'zoomIn',
@@ -39,6 +45,9 @@ export const KEY_ACTIONS = [
 
 export type KeyAction = (typeof KEY_ACTIONS)[number];
 
+/** The emote keys 1..0, in the order of a character's emote list (see app/earnedEmotes slotEmote). */
+export const EMOTE_KEYS = ['emote1', 'emote2', 'emote3', 'emote4', 'emote5', 'emote6', 'emote7', 'emote8', 'emote9', 'emote0'] as const satisfies readonly KeyAction[];
+
 /** Two slots per action: main and spare; `null` is an empty slot. */
 export type KeySlots = [string | null, string | null];
 export type KeyBinds = Record<KeyAction, KeySlots>;
@@ -57,6 +66,13 @@ export const DEFAULT_BINDS: KeyBinds = {
   emote3: ['Digit3', 'Numpad3'],
   emote4: ['Digit4', 'Numpad4'],
   emote5: ['Digit5', 'Numpad5'],
+  emote6: ['Digit6', 'Numpad6'],
+  emote7: ['Digit7', 'Numpad7'],
+  emote8: ['Digit8', 'Numpad8'],
+  emote9: ['Digit9', 'Numpad9'],
+  emote0: ['Digit0', 'Numpad0'],
+  // The emote wheel, opened and closed (held and let go over a sector: that emote).
+  emoteWheel: ['KeyV', null],
   rotateLeft: ['KeyZ', null],
   rotateRight: ['KeyC', null],
   zoomIn: ['Equal', 'NumpadAdd'],

@@ -66,3 +66,6 @@ export function buildEmoteTable(tuning: TuningTable, clips: readonly EmoteClip[]
 }
 
 export const GAME_EMOTES = buildEmoteTable(EMOTE_TUNING, KEYED_EMOTES);
+
+/** Does the emote go round and round until something else is done (sit, lie down, a dance)? */
+export const isLoopEmote = (id: EmoteId): boolean => !!GAME_EMOTES[id]?.loop;

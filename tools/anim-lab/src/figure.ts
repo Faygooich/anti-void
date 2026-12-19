@@ -303,9 +303,12 @@ export function overlap(a: readonly Pt[], b: readonly Pt[]): number {
   return n ? hit / n : 0;
 }
 
-/** Figures for a run of frames, in order (the arms' draw order carries from frame to frame). */
-export function buildFigures(kit: FigureKit, frames: readonly FrameIn[]): Figure[] {
-  let top: 'L' | 'R' = 'R';
+/**
+ * Figures for a run of frames, in order (the arms' draw order carries from frame to frame). It
+ * starts with the right arm on top, the left for a left-handed temperament (its mirror image).
+ */
+export function buildFigures(kit: FigureKit, frames: readonly FrameIn[], leftHanded = false): Figure[] {
+  let top: 'L' | 'R' = leftHanded ? 'L' : 'R';
   return frames.map((f) => {
     const fig = buildFigure(kit, f, top);
     top = fig.armTop ?? top;

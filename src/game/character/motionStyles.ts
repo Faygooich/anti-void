@@ -4,6 +4,7 @@ import type { MotionCtx, MotionStyle, Pose } from './CharacterAnimator';
 import { ahead, armTo, behindBack, FRONT, handOnHip, handToFace, reach, step } from './poseKit';
 import * as CR from './emoteKit/cereteel';
 import * as GP from './emoteKit/grandpa';
+import * as TS from './emoteKit/tsundere';
 import { click } from './emoteKit/mime';
 
 /*
@@ -264,7 +265,13 @@ const mime: MotionStyle = {
     step(p, m.rig, 'L', { x: cx + F * rad * Math.cos(m.phase), y: cy + rad * Math.sin(m.phase) }, F, r);
     step(p, m.rig, 'R', { x: cx - F * rad * Math.cos(m.phase), y: cy - rad * Math.sin(m.phase) }, F, r);
     p.bodyRot = mix(p.bodyRot, -F * 0.2, r);
-    p.bodyY = mix(p.bodyY, 0.08 + 0.01 * Math.sin(m.phase * 2), r);
+    // Low enough that the lower foot stays on the floor: as the feet go round, the body rises when one
+    // is at the bottom of its circle and sinks when they pass each other, so he pedals along the floor.
+    // (A standing foot is a leg's length under the hip; the circles' middle only 0.62 of it, and the
+    // lower foot `rad * |sin|` under that: so 0.38 legLen - rad * |sin| over the floor.)
+    const low = Math.sin(m.phase) ** 2;
+    // The rig is in character units, bodyY in metres (the height slider between them).
+    p.bodyY = mix(p.bodyY, (m.rig.scale ?? 1) * (-0.38 * legLen + rad * (low - 0.2)), r);
   },
 };
 
@@ -614,6 +621,66 @@ const grandpa: MotionStyle = {
   },
 };
 
+/**
+ * Цундере — not that she cares. Arms crossed over the chest always (walking, running, in the air),
+ * nose up. Standing, now and then she glances our way, catches herself, "hmph", and turns her back
+ * for a moment.
+ */
+const tsundere: MotionStyle = {
+  walkStep: 1.05,
+  runStep: 1.8,
+  apply(p, m) {
+    const F = m.F;
+    const i = still(m);
+    const w = walking(m);
+    const r = running(m);
+    TS.cross(p, m.rig, F, 1);
+    // Idle: chin up, weight on one hip, a slow breath. Every 9.5 s: at 3.0–3.4 the head lowers a
+    // little, a peek, held to 3.9 · 4.0 a small huff (shoulders up) · 4.15–4.55 she turns her back,
+    // held · 6.6–7.0 turns round again, chin back up.
+    const breath = Math.sin(m.time * 1.2);
+    const u = (m.time + 1.5) % 9.5;
+    const peek = smooth(clamp01((u - 3.0) / 0.4)) * (1 - smooth(clamp01((u - 3.95) / 0.25)));
+    const huff = bump(u, 3.95, 4.35);
+    // Only once she has settled: a turn mid-stride would flip her while walking.
+    const settled = Math.min(i, m.settle);
+    // Nor while an emote plays (hers set their own facing): one that starts mid-turn turns her back.
+    const away = smooth(clamp01((u - 4.15) / 0.4)) * (1 - smooth(clamp01((u - 6.6) / 0.4))) * settled * (1 - (m.emote ?? 0));
+    p.headRot = mix(p.headRot, F * (0.17 + 0.012 * breath - 0.16 * peek + 0.06 * huff), i);
+    p.bodyRot += (0.035 - F * 0.03 * peek) * i;
+    p.squash += (0.01 * breath + 0.025 * huff) * i;
+    p.legL += 0.06 * i;
+    p.legR += 0.02 * i;
+    // On top of the animator's own turning (it uses spin too), not instead of it.
+    p.spin *= Math.cos(PI * away);
+    // Walk: a stomp on every step — the knee lifts high on the swing, the foot comes down hard (a
+    // short squash and the head jolting with it), chin up. Footfall is where the legs spread most.
+    const frac = ((((m.phase / PI) % 1) + 1) % 1);
+    const hit = Math.exp(-(((frac - 0.54) / 0.11) ** 2));
+    const c = Math.cos(m.phase);
+    p.legL *= mix(1, 1.2, w);
+    p.legR *= mix(1, 1.2, w);
+    p.legLBend += -F * 0.55 * Math.max(0, F * c) * w;
+    p.legRBend += -F * 0.55 * Math.max(0, -F * c) * w;
+    p.squash -= 0.045 * hit * w;
+    p.headRot = mix(p.headRot, F * 0.15 - F * 0.035 * hit, w);
+    p.bodyRot *= mix(1, 0.4, w);
+    // Run: «I am not in a hurry at all» — upright, even leaning back a touch, arms still crossed,
+    // short quick steps, chin up.
+    p.legL *= mix(1, 0.7, r);
+    p.legR *= mix(1, 0.7, r);
+    p.bodyRot = mix(p.bodyRot, F * 0.05 + 0.02 * Math.sin(m.phase), r);
+    p.headRot = mix(p.headRot, F * 0.2, r);
+    p.bodyY *= mix(1, 0.6, r);
+    // Jump: arms stay crossed, the legs hardly tuck, chin up.
+    p.legL *= 1 - 0.6 * m.air;
+    p.legR *= 1 - 0.6 * m.air;
+    p.legLBend *= 1 - 0.6 * m.air;
+    p.legRBend *= 1 - 0.6 * m.air;
+    p.headRot += F * 0.08 * m.air;
+  },
+};
+
 export const MOTION_STYLES: Record<CodeMotionStyleId, MotionStyle> = {
   sleepy,
   drained,
@@ -628,5 +695,6 @@ export const MOTION_STYLES: Record<CodeMotionStyleId, MotionStyle> = {
   voidSpirit,
   fidget,
   grandpa,
+  tsundere,
   cereteel,
 };

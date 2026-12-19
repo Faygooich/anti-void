@@ -29,9 +29,13 @@ export interface Act {
   hold?: boolean;
 }
 
-/** How a sulk ends: by itself after `after` seconds, or by a stroke / a high five / taps in rhythm / slow taps. */
+/**
+ * How a sulk ends: by itself after `after` seconds, or by a stroke / a high five / taps in rhythm /
+ * slow taps, or by `count` pokes (each but the last answered with `poke`: Цундере stamps, then gives in).
+ */
 export type MakeUp =
   | { by: 'time'; after: number; then?: EmoteId }
+  | { by: 'pokes'; count: number; poke?: EmoteId; then?: EmoteId }
   | { by: 'stroke' | 'highFive' | 'rhythm' | 'slowPokes'; then?: EmoteId }
   | { by: 'never' };
 
@@ -484,6 +488,29 @@ const T: Record<string, HomeTemper> = {
       wake: { emote: 'pardon' },
       caught: { doing: { emote: 'radioExercise' }, cover: 'backAche' },
     },
+  },
+  tsundere: {
+    // Not that she is glad to see you. Her back to you when she sulks, a stamp at each poke, and
+    // on the third she gives in and waves.
+    greet: 'hmph',
+    gaze: 'headOnly',
+    touch: {
+      loves: { zones: ['head'], gesture: 'stroke', act: { emotes: ['flustered'] } },
+      hates: { zones: ['legs'], act: { emotes: ['baka'] } },
+      annoyed: { emotes: ['hmph'] },
+      finale: { emotes: ['baka'] },
+      makeUp: { by: 'pokes', count: 3, poke: 'hmph', then: 'wave' },
+    },
+    idle: {
+      tempo: 1,
+      impatient: { emotes: ['huff', 'fixBangs'] },
+      sleep: { emotes: ['nodOff'], zzz: true, turnAway: true },
+      leave: { how: 'walk', first: 'hmph' },
+      back: { how: 'peek', emote: 'huff' },
+      wake: { emote: 'flustered' },
+      caught: { doing: { emote: 'wave' }, cover: 'hmph' },
+    },
+    highFive: { emote: 'flustered' },
   },
 };
 

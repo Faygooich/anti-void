@@ -43,6 +43,8 @@ const MANNERS: Record<string, Partial<CarryManner>> = {
   voidSpirit: { reach: 0.75, up: -0.4, bob: 0.045, bobHz: 0.5, sway: 0.02, swayHz: 0.33 },
   fidget: { reach: 0.6, up: -0.6, bob: 0.01, bobHz: 2.2, sway: 0.014, swayHz: 6 },
   grandpa: { reach: 0.45, up: -0.75, bob: 0.008, bobHz: 0.3, sway: 0.008, swayHz: 4 },
+  // At arm's length, as if it were not hers and she did not care for it.
+  tsundere: { reach: 0.9, up: -0.4, bob: 0.005, bobHz: 0.4 },
   cereteel: { reach: 0.75, up: -0.3, bob: 0.02, bobHz: 0.3 },
 };
 
