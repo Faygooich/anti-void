@@ -22,6 +22,7 @@ export const FRONT = 1;
 const ARM = { L: 'armL', R: 'armR' } as const;
 const ARM_BEND = { L: 'armLBend', R: 'armRBend' } as const;
 const ARM_LAYER = { L: 'armLLayer', R: 'armRLayer' } as const;
+const ARM_ELBOW = { L: 'armLElbow', R: 'armRElbow' } as const;
 const LEG = { L: 'legL', R: 'legR' } as const;
 const LEG_BEND = { L: 'legLBend', R: 'legRBend' } as const;
 const ARM_SCALE = { L: 'armLScale', R: 'armRScale' } as const;
@@ -38,6 +39,8 @@ interface Solved {
 
 /** The most a limb curls; closer targets foreshorten it instead (no loops). */
 const MAX_CURL = 1.4;
+/** The most an arm folds at a full elbow: a real elbow folds far tighter than a hose can curl. */
+const MAX_FOLD = 2.5;
 /** The shortest a limb gets when foreshortened. */
 const MIN_SCALE = 0.4;
 
@@ -61,13 +64,14 @@ const rot = (x: number, y: number, a: number): Pt => ({ x: x * Math.cos(a) - y *
  * away the target, the straighter the limb. `hint` is the side the curve should bulge toward;
  * `F` picks the swing that passes in front of the body.
  */
-export function solve(limb: LimbRig, target: Pt, hint: Pt, F: number): Solved {
+export function solve(limb: LimbRig, target: Pt, hint: Pt, F: number, elbow = 0): Solved {
   const tx = target.x - limb.x;
   const ty = target.y - limb.y;
   const L = limb.length;
   const theta = Math.atan2(tx, -ty);
   const ratio = Math.hypot(tx, ty) / L;
   if (ratio >= 0.999) return { angle: unwrap(theta, F), bend: 0, scale: 1 };
+  if (elbow > 1e-4) return solveElbow(L, theta, ratio, hint, F, Math.min(1, elbow));
   // An arc of total turn b has a chord of L·sin(b/2)/(b/2), pointing b/2 off the joint's angle.
   // Past MAX_CURL the arc keeps its shape and gets shorter, like an arm pointing at the viewer.
   const halfMax = MAX_CURL / 2;
@@ -92,6 +96,47 @@ export function solve(limb: LimbRig, target: Pt, hint: Pt, F: number): Solved {
   return { angle: unwrap(best.angle, F), bend: best.bend, scale: best.scale };
 }
 
+/**
+ * solve() for an arm with an elbow: the fold that leaves the hand `ratio` arm lengths from the
+ * shoulder (by bisection: the more it folds, the nearer the hand), the shoulder turned so the hand
+ * lies on the target, and of the two ways to fold the one whose elbow points along `hint`.
+ */
+function solveElbow(L: number, theta: number, ratio: number, hint: Pt, F: number, e: number): Solved {
+  const fold = MAX_CURL + (MAX_FOLD - MAX_CURL) * e;
+  const chord = (b: number) => {
+    const t = arcPoint(L, b, L, e);
+    return { r: Math.hypot(t.x, t.y) / L, off: Math.atan2(t.x, -t.y), t };
+  };
+  const most = chord(fold).r;
+  let b = fold;
+  let scale = 1;
+  if (ratio > most) {
+    let lo = 0;
+    let hi = fold;
+    for (let i = 0; i < 28; i++) {
+      const mid = (lo + hi) / 2;
+      if (chord(mid).r > ratio) lo = mid;
+      else hi = mid;
+    }
+    b = (lo + hi) / 2;
+  } else scale = Math.max(MIN_SCALE, ratio / most);
+  let best: Solved = { angle: 0, bend: 0, scale };
+  let score = -Infinity;
+  for (const sgn of [1, -1]) {
+    const bend = sgn * b;
+    const c = chord(bend);
+    const angle = theta - c.off;
+    const mid = arcPoint(L, bend, L / 2, e);
+    const bulge = rot(mid.x - c.t.x / 2, mid.y - c.t.y / 2, angle);
+    const sc = bulge.x * hint.x + bulge.y * hint.y;
+    if (sc > score) {
+      score = sc;
+      best = { angle, bend, scale };
+    }
+  }
+  return { angle: unwrap(best.angle, F), bend: best.bend, scale: best.scale };
+}
+
 /** Of the equivalent angles, the one reached by swinging through the front (sign of F). */
 function unwrap(a: number, F: number): number {
   let x = Math.atan2(Math.sin(a), Math.cos(a));
@@ -104,16 +149,20 @@ export interface ReachOpts {
   /** The side the arm's curve bulges toward (like an elbow); default: out and down. */
   hint?: Pt;
   layer?: number;
+  /** 0..1: gather the bend into a rounded elbow (see ELBOW_SPAN in rig.ts); 0 = the even arc. */
+  elbow?: number;
 }
 
 /** Moves a hand to `target` (torso space), blending by `k`. */
 export function reach(p: Pose, rig: Rig, side: Side, target: Pt, F: number, k: number, opts: ReachOpts = {}): void {
   const limb = side === 'L' ? rig.armL : rig.armR;
   const s = sideSign(side);
-  const sol = solve(limb, target, opts.hint ?? { x: s * 0.7, y: -1 }, F);
+  const elbow = opts.elbow ?? 0;
+  const sol = solve(limb, target, opts.hint ?? { x: s * 0.7, y: -1 }, F, elbow);
   p[ARM[side]] = mix(p[ARM[side]], sol.angle, k);
   p[ARM_BEND[side]] = mix(p[ARM_BEND[side]], sol.bend, k);
   p[ARM_SCALE[side]] = mix(p[ARM_SCALE[side]], sol.scale, k);
+  p[ARM_ELBOW[side]] = mix(p[ARM_ELBOW[side]], elbow, k);
   if (k > 0.35) p[ARM_LAYER[side]] = opts.layer ?? 0;
 }
 
@@ -131,6 +180,7 @@ export function armTo(p: Pose, side: Side, angle: number, bend: number, k: numbe
   p[ARM[side]] = mix(p[ARM[side]], angle, k);
   p[ARM_BEND[side]] = mix(p[ARM_BEND[side]], bend, k);
   p[ARM_SCALE[side]] = mix(p[ARM_SCALE[side]], 1, k);
+  p[ARM_ELBOW[side]] = mix(p[ARM_ELBOW[side]], 0, k);
   if (k > 0.5) p[ARM_LAYER[side]] = 0;
 }
 

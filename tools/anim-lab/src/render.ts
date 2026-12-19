@@ -239,7 +239,7 @@ interface Row {
 
 const DEG = new Set(['bodyRot', 'headRot', 'armL', 'armR', 'legL', 'legR', 'armLBend', 'armRBend', 'legLBend', 'legRBend', 'legLTurn', 'legRTurn', 'tail', 'figureRot', 'hatRot']);
 const CHANNELS = [
-  'bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armLBend', 'armLScale', 'armLLayer', 'armR', 'armRBend', 'armRScale', 'armRLayer',
+  'bodyY', 'bodyRot', 'squash', 'headRot', 'headY', 'armL', 'armLBend', 'armLScale', 'armLElbow', 'armLLayer', 'armR', 'armRBend', 'armRScale', 'armRElbow', 'armRLayer',
   'legL', 'legLBend', 'legLScale', 'legLTurn', 'legLX', 'legR', 'legRBend', 'legRScale', 'legRTurn', 'legRX', 'tail', 'spin', 'figureRot', 'figureY', 'figurePivot', 'plantLegs', 'figureScale', 'hatX', 'hatY', 'hatRot', 'hatScale', 'hatLayer',
 ] as const;
 

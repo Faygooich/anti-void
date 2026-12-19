@@ -55,6 +55,7 @@ function to(p: Pose, key: NumKey, value: number, k: number): void {
     const side = key === 'armL' ? 'L' : 'R';
     p[`arm${side}Bend`] = mix(p[`arm${side}Bend`], 0, k);
     p[`arm${side}Scale`] = mix(p[`arm${side}Scale`], 1, k);
+    p[`arm${side}Elbow`] = mix(p[`arm${side}Elbow`], 0, k);
     if (k > 0.5) p[`arm${side}Layer`] = 0;
   }
 }
@@ -2040,16 +2041,18 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
   },
 
   // ─── Цундере ─────────────────────────────────────────────────────────────────────────────
-  // Her stance keeps the arms crossed over the chest, drawn in front of the torso and the head
-  // (layer 1, the same as a hand on the face), so a hand can go from the cross to the face without
-  // a layer switch; an arm that hangs at her side first swings out past TS.CLEAR (TS.freedLayer).
+  // Her stance keeps the arms hanging straight and stiff at her sides; folded arms (TS.fold) bend
+  // at a rounded elbow and stay on their own layer (over the torso, under the head), so folding
+  // needs no layer switch. A hand that goes to the face is drawn over the head (FRONT) and changes
+  // layer only while it is clear of the head.
   hmph: {
-    // «Хмф!»: a stomp of the foot, the arms hugged in tighter, the chin snaps up and away.
-    // 0–0.15 a small rise (wind-up) · 0.08–0.3 the knee comes up · 0.3–0.38 the foot slams down,
-    // the squash and the head snapping up with it · 0.45–1.25 held, chin high, creeping
-    // higher · 1.25–1.7 back (the envelope).
-    seconds: 1.7,
-    ease: 0.15,
+    // «Хмф!»: a stomp of the foot, the arms folded hard across the chest, the chin snaps up and away.
+    // 0–0.15 a small rise (wind-up) · 0.06–0.4 the trailing arm folds, the other 0.12–0.46 · 0.08–0.3
+    // the knee comes up · 0.3–0.38 the foot slams down, the squash and the head snapping up with it ·
+    // 0.45–1.25 held, chin high, creeping higher · 1.22–1.68 the arms drop (the lead one first) and the
+    // chin comes down with them.
+    seconds: 1.8,
+    ease: 0.2,
     still: true,
     apply(p, e) {
       const { t, F, k, rig } = e;
@@ -2058,7 +2061,7 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       const lift = seg(t, 0.08, 0.3) * (1 - seg(t, 0.3, 0.38));
       const impact = seg(t, 0.32, 0.38) * (1 - seg(t, 0.38, 0.62));
       const rise = seg(t, 0, 0.15) * (1 - seg(t, 0.22, 0.34));
-      const chin = TS_arrive(t, 0.33, 0.52) + 0.06 * seg(t, 0.55, 1.25);
+      const chin = TS_arrive(t, 0.33, 0.52) * (1 - seg(t, 1.3, 1.7)) + 0.06 * seg(t, 0.55, 1.25) * (1 - seg(t, 1.3, 1.7));
       // Seen from the front a knee raised toward us shortens the leg: the foot comes up under her,
       // a little out to its side, then slams down.
       const sgn = sideSign(a);
@@ -2066,110 +2069,127 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
       to(p, `${leg}Bend` as NumKey, -F * 0.35 * lift, k);
       const scale = a === 'R' ? 'legRScale' : 'legLScale';
       p[scale] = mix(p[scale], 1 - 0.38 * lift, k);
-      TS.cross(p, rig, F, k, seg(t, 0.28, 0.45), 'L');
-      TS.cross(p, rig, F, k, seg(t, 0.33, 0.52), 'R');
+      // The fold lands with the stomp and squeezes a little tighter on it.
+      // The trailing forearm lies on top: in first, out last (TS.crossPoint).
+      const foldTop = TS_arrive(t, 0.06, 0.4, 1.2) * (1 - seg(t, 1.32, 1.68));
+      const foldUnder = TS_arrive(t, 0.12, 0.46, 1.2) * (1 - seg(t, 1.22, 1.6));
+      const tight = 0.6 + 0.4 * seg(t, 0.3, 0.45);
+      TS.fold(p, rig, F, foldUnder * k, tight, TS.lead(F));
+      TS.fold(p, rig, F, foldTop * k, tight, TS.trail(F));
       p.squash += (0.025 * rise - 0.07 * impact) * k;
       p.headRot = mix(p.headRot, F * (0.17 + 0.05 * rise + 0.17 * chin), k);
       p.bodyRot += (F * 0.04 * chin - F * 0.03 * impact) * k;
     },
   },
   baka: {
-    // «Б-бака!»: the arms fly out of the cross, a stammer, she leans in and shouts it with her
-    // fists down at her sides, trembles, then whirls round with her back to us and crosses them again.
-    // 0–0.25 a lean back, the arms out to her sides · 0.22 / 0.33 two little stammering bobs ·
-    // 0.42–0.55 the lunge, fists down, «!» · 0.55–1.15 held, trembling ·
-    // 1.15–1.55 turns round, arms crossing again · held turned · 1.85–2.25 turns back.
-    seconds: 2.4,
-    ease: 0.15,
+    // «Б-бака!»: startled, a stammer, she leans in and shouts it with her fists pressed down at her
+    // sides, trembles, then whirls round with her back to us, folds her arms, and turns back.
+    // 0–0.25 a lean back, the arms come up a little, startled · 0.22 / 0.33 two little stammering
+    // bobs · 0.42–0.55 the lunge, fists down and out, «!» · 0.55–1.1 held, trembling ·
+    // 1.15–1.5 turns round, folding the arms (to 1.6) · held turned · 1.85–2.25 turns back, the arms
+    // drop 1.95–2.35.
+    seconds: 2.5,
+    ease: 0.2,
     still: true,
     apply(p, e) {
       const { t, F, k, rig } = e;
-      const out = seg(t, 0.02, 0.25) * (1 - seg(t, 1.15, 1.5));
+      const startle = seg(t, 0.02, 0.28) * (1 - seg(t, 0.38, 0.52));
       const lunge = TS_arrive(t, 0.4, 0.56, 1.2) * (1 - seg(t, 1.1, 1.45));
       const back = seg(t, 0, 0.2) * (1 - seg(t, 0.36, 0.48));
       const stammer = hump(t, 0.18, 0.28) + 0.8 * hump(t, 0.29, 0.39);
       const shake = osc(t, 13) * hold(t, 0.56, 1.1, 0.08);
       const away = seg(t, 1.15, 1.5) * (1 - seg(t, 1.85, 2.25));
+      const foldTop = seg(t, 1.18, 1.55) * (1 - seg(t, 2.0, 2.38));
+      const foldUnder = seg(t, 1.24, 1.6) * (1 - seg(t, 1.94, 2.32));
       for (const side of ['L', 'R'] as const) {
         const sgn = sideSign(side);
-        TS.uncross(p, side, out, k);
-        // Fists straight down, held a little out from the sides and trembling (seen from the
-        // front, "pulled back" would only swing one arm sideways).
+        // Startled: the straight arms swing a little out and forward of her sides.
+        TS.limb(p, side, sgn * 0.45 + F * 0.05, 0, startle * k);
+        // Fists straight down, pressed a little out from the sides and trembling.
         TS.limb(p, side, sgn * (0.2 + 0.03 * shake * sgn), 0, lunge * k);
       }
-      TS.cross(p, rig, F, (1 - out) * k);
-      p.bodyRot += (F * 0.07 * back - F * 0.15 * lunge + 0.015 * shake) * k;
-      p.headRot = mix(p.headRot, F * (0.17 - 0.08 * stammer + 0.1 * lunge) - F * 0.02 * shake, k);
-      p.squash += (0.03 * lunge - 0.02 * stammer) * k;
+      TS.fold(p, rig, F, foldUnder * k, 0.7, TS.lead(F));
+      TS.fold(p, rig, F, foldTop * k, 0.7, TS.trail(F));
+      // The lean back and the lunge tilt her whole from the ankles (the feet stay put), the torso
+      // only a little on top.
+      p.figureRot += (F * 0.05 * back - F * 0.08 * lunge) * k;
+      p.bodyRot += (F * 0.03 * back - F * 0.06 * lunge + 0.015 * shake) * k;
+      p.headRot = mix(p.headRot, F * (0.17 - 0.08 * stammer + 0.1 * lunge + 0.06 * away) - F * 0.02 * shake, k);
+      p.squash += (0.03 * lunge - 0.02 * stammer + 0.015 * startle) * k;
       // Her own turn, not the stance's idle one on top of it.
       p.spin = mix(p.spin, Math.cos(Math.PI * away), k);
-      TS.freedLayer(p, 'L', k, 0);
-      TS.freedLayer(p, 'R', k, 0);
       if (e.at(0.46)) e.fx({ kind: 'glyph', text: '!' });
     },
   },
   flustered: {
-    // «Смущение»: caught out — both hands go to the cheeks, the head ducks and turns aside, she
-    // sways and twists a toe on the floor, then pulls herself together and crosses the arms again.
-    // 0.05–0.5 hands from the cross to the cheeks (the left a touch later) · 0.45–2.1 held: the
-    // head down and aside, a slow sway, the lead foot twisting · 2.05–2.6 back to the cross.
-    seconds: 2.8,
-    ease: 0.15,
+    // «Смущение»: caught out — both hands go up to the cheeks (elbows down), the head ducks and turns
+    // aside, she sways and twists a toe on the floor; then she pulls herself together: the hands
+    // come down into folded arms and the chin snaps up, and the arms drop again.
+    // 0–0.22 the hands fly open · 0.08–0.55 up to the cheeks (the left a touch later) · 0.45–2.1 held: the head
+    // down and aside, a slow sway, the lead foot twisting · 2.1–2.5 hands down into the fold, chin
+    // up · held to 2.85 · 2.85–3.25 the arms drop.
+    seconds: 3.4,
+    ease: 0.2,
     still: true,
     apply(p, e) {
       const { t, F, k, rig } = e;
       const a = TS.lead(F);
       const leg = a === 'R' ? 'legR' : 'legL';
-      // The arm that lies on top in the cross (the right) leaves first and comes back last, so
-      // the two never trade places while they overlap.
-      const onR = seg(t, 0.05, 0.48) * (1 - seg(t, 2.2, 2.62));
-      const onL = seg(t, 0.12, 0.52) * (1 - seg(t, 1.95, 2.35));
-      const held = hold(t, 0.45, 2.1, 0.25);
+      const onR = seg(t, 0.08, 0.5);
+      const onL = seg(t, 0.14, 0.55);
+      const down = seg(t, 2.1, 2.5);
+      const drop = seg(t, 2.85, 3.25);
+      const held = hold(t, 0.45, 2.15, 0.25);
       // A still beat with the hands on the cheeks before the sway starts.
       const swaying = hold(t, 0.85, 1.95, 0.25);
       const sway = osc(t - 0.85, 0.8) * swaying;
       const twist = osc(t - 0.9, 1.7) * hold(t, 0.9, 1.9, 0.2);
+      // Startled first: the hands fly open to her sides (out of a fold, if she stood so), and only
+      // then up, so they reach the cheeks from outside and never pass each other.
+      const open = seg(t, 0, 0.22);
       for (const [side, on] of [['R', onR], ['L', onL]] as const) {
+        TS.limb(p, side, sideSign(side) * 0.45, 0, open * k);
         const cheek = face(rig, F, -0.12, sideSign(side) * 0.3 - F * 0.1);
-        reach(p, rig, side, cheek, F, on * k, { hint: { x: sideSign(side), y: -1 }, layer: FRONT });
+        const fold = TS.crossPoint(rig, side, F, 0.5);
+        // From the cheek straight down into the fold (a small bow out past the chin).
+        const w = rig.torso.right - rig.torso.left;
+        const at = { x: mix(cheek.x, fold.x, down) + sideSign(side) * 0.12 * w * Math.sin(Math.PI * down), y: mix(cheek.y, fold.y, down) };
+        // The elbow out to her side at the cheek, down at her side on the way into the fold: the
+        // hint never lies along the arm (there the fold could flip over to its mirror image). Over
+        // the head from just after it leaves her side until the arms drop, so the layer changes only
+        // while the arm is clear of the head, whatever its size.
+        reach(p, rig, side, at, F, on * (1 - drop) * k, { hint: { x: sideSign(side), y: mix(-0.2, -1, down) }, elbow: 1 });
+        p[side === 'R' ? 'armRLayer' : 'armLLayer'] = on > 0.15 && drop < 0.5 ? FRONT : 0;
       }
-      p.headRot = mix(p.headRot, F * (0.17 - 0.38 * held) + 0.06 * sway, k);
+      const chinUp = TS_arrive(t, 2.2, 2.5) * (1 - seg(t, 2.9, 3.3));
+      p.headRot = mix(p.headRot, F * (0.17 - 0.38 * held + 0.12 * chinUp) + 0.06 * sway, k);
       p.bodyRot += (0.05 * sway - F * 0.05 * held) * k;
-      p.squash -= 0.02 * held * k;
+      p.squash += (-0.02 * held + 0.02 * chinUp) * k;
       to(p, leg, F * 0.08 + 0.07 * twist * F, held * k);
       // Not that she likes it.
       if (e.at(0.55)) e.fx({ kind: 'glyph', text: '♥' });
     },
   },
   fixBangs: {
-    // A small idle gag: the lead hand leaves the cross, sweeps the fringe aside across the brow in
-    // an arc, a little toss of the head, and back into the cross.
+    // A small idle gag: the lead hand comes up, elbow out, sweeps the fringe aside across the brow
+    // in an arc, a little toss of the head, and the arm swings back down to her side.
     // 0.05–0.6 hand up to the brow · 0.6–1.1 the sweep · held to 1.25 · 1.15–1.5 the toss ·
-    // 1.35–1.85 back.
-    seconds: 2.05,
-    ease: 0.15,
+    // 1.35–1.9 back down.
+    seconds: 2.1,
+    ease: 0.2,
     still: true,
     apply(p, e) {
       const { t, F, k, rig } = e;
       const a = TS.lead(F);
+      const s = sideSign(a);
       const up = seg(t, 0.05, 0.6);
       const u = seg(t, 0.6, 1.1);
-      const brow = face(rig, F, 0.26 + 0.1 * Math.sin(Math.PI * u), mix(0.18, -0.28, u) * F);
-      // Back into the cross along a small arc out past her side.
-      const home = seg(t, 1.35, 1.85);
-      const into = TS.crossPoint(rig, a);
-      const w = rig.torso.right - rig.torso.left;
-      const bow = 0.3 * w * Math.sin(Math.PI * home);
-      const path = { x: mix(brow.x, into.x, home) + sideSign(a) * bow, y: mix(brow.y, into.y, home) };
-      reach(p, rig, a, home > 0 ? path : brow, F, up * k, { hint: { x: sideSign(a), y: -1 }, layer: FRONT });
-      // The other hand slips a little lower on her arm meanwhile, away from that shoulder: the hand
-      // still on top of the cross stays on top (the renderer puts the hand nearer the other shoulder
-      // over), so the two never trade places.
-      const o = TS.trail(F);
-      const loose = seg(t, 0, 0.35) * (1 - seg(t, 1.7, 2.0));
-      const low = TS.crossPoint(rig, o);
-      const h = rig.torso.top - rig.torso.bottom;
-      reach(p, rig, o, { x: low.x * 0.7, y: low.y - 0.22 * h }, F, loose * k, { hint: { x: sideSign(o), y: -0.55 }, layer: FRONT });
+      const home = seg(t, 1.35, 1.9);
+      // At the hairline (the arm over the hair, not across the eyes), a short sweep across.
+      const brow = face(rig, F, 0.36 + 0.06 * Math.sin(Math.PI * u), mix(0.22, -0.12, u) * F);
+      // Elbow out to her side; on the way back the arm swings down at the shoulder to where the
+      // stance has it (hanging, or folded), drawn over the head only while it is up there.
+      reach(p, rig, a, brow, F, up * (1 - home) * k, { hint: { x: s, y: 0.35 }, layer: FRONT, elbow: 1 });
       const toss = hump(t, 1.15, 1.5);
       p.headRot = mix(p.headRot, F * (0.17 - 0.05 * up * (1 - home) + 0.1 * toss), k);
       p.bodyRot += 0.02 * up * (1 - home) * k;
@@ -2177,7 +2197,7 @@ export const EMOTES: Record<CodeEmoteId, EmoteDef> = {
   },
   huff: {
     // A small idle gag: a breath in through the nose, the chin up, then a snort — the head flicks
-    // aside and the shoulders drop.
+    // aside and the shoulders drop. The arms stay as they are (hanging or folded).
     // 0–0.3 breath in · 0.36 the snort · 0.36–0.7 the flick, back by 1.1.
     seconds: 1.3,
     ease: 0.15,

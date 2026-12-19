@@ -116,14 +116,18 @@ function silhouette(id: BodyPartId, part: PartLayout): Pt[] {
   const rv = (r * part.width) / part.height;
   const top = 1 - pv - rv;
   const bottom = pv + rv;
+  // Points down the sides too, so a curled limb (or an elbow) shows its curve, not a chord.
+  const SIDE = 20;
   for (let i = 0; i <= 8; i++) {
     const a = (i / 8) * Math.PI;
     out.push({ x: 0.5 + Math.cos(a) * r, y: top + Math.sin(a) * rv });
   }
+  for (let i = 1; i < SIDE; i++) out.push({ x: 0.5 - r, y: top + ((bottom - top) * i) / SIDE });
   for (let i = 0; i <= 8; i++) {
     const a = Math.PI + (i / 8) * Math.PI;
     out.push({ x: 0.5 + Math.cos(a) * r, y: bottom + Math.sin(a) * rv });
   }
+  for (let i = 1; i < SIDE; i++) out.push({ x: 0.5 + r, y: bottom + ((top - bottom) * i) / SIDE });
   return out;
 }
 
@@ -135,11 +139,11 @@ const silOf = (id: BodyPartId, part: PartLayout) => {
 };
 
 /** Where a limb image point (u, v) lands on the curved strip, in joint units (curveLimb). */
-function limbPoint(E: Engine, part: PartLayout, bend: number, scale: number, u: number, v: number): Pt {
+function limbPoint(E: Engine, part: PartLayout, bend: number, scale: number, u: number, v: number, elbow = 0): Pt {
   const h = part.height * scale;
   const L = E.limbLength(part.anchor.y, h);
   const d = (part.anchor.y - v) * h;
-  const c = d > 0 ? E.arcPoint(L, bend, d) : { x: 0, y: -d, angle: 0 };
+  const c = d > 0 ? E.arcPoint(L, bend, d, elbow) : { x: 0, y: -d, angle: 0 };
   const off = (u - part.anchor.x) * part.width;
   return { x: c.x + off * Math.cos(c.angle), y: c.y + off * Math.sin(c.angle) };
 }
@@ -194,8 +198,8 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
     const part = P[id];
     return silOf(id, part).map((q) => ap(m, { x: (q.x - part.anchor.x) * part.width, y: (q.y - part.anchor.y) * part.height }));
   };
-  const limbPart = (id: BodyPartId, m: M, bend: number, scale: number): Pt[] =>
-    silOf(id, P[id]).map((q) => ap(m, limbPoint(E, P[id], bend, scale, q.x, q.y)));
+  const limbPart = (id: BodyPartId, m: M, bend: number, scale: number, elbow = 0): Pt[] =>
+    silOf(id, P[id]).map((q) => ap(m, limbPoint(E, P[id], bend, scale, q.x, q.y, elbow)));
 
   const headLayer = P.hat?.visible ? Math.max(P.head.layer, P.hat.layer) : P.head.layer;
   const layerOf = (id: BodyPartId, o: number) => (o < 0 ? P.torso.layer - 0.5 : o > 0 ? Math.max(headLayer, P[id].layer) + 0.5 : P[id].layer);
@@ -218,8 +222,8 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
   const geo: Record<BodyPartId, () => Pt[]> = {
     torso: () => rectPart('torso', torso),
     head: () => rectPart('head', head),
-    leftArm: () => limbPart('leftArm', armL, pose.armLBend, pose.armLScale),
-    rightArm: () => limbPart('rightArm', armR, pose.armRBend, pose.armRScale),
+    leftArm: () => limbPart('leftArm', armL, pose.armLBend, pose.armLScale, pose.armLElbow ?? 0),
+    rightArm: () => limbPart('rightArm', armR, pose.armRBend, pose.armRScale, pose.armRElbow ?? 0),
     leftLeg: () => limbPart('leftLeg', legL, pose.legLBend, pose.legLScale),
     rightLeg: () => limbPart('rightLeg', legR, pose.legRBend, pose.legRScale),
     tail: () => rectPart('tail', tail),
@@ -234,10 +238,10 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
   });
   shapes.sort((a, b) => a.order - b.order);
 
-  const tipOf = (id: BodyPartId, m: M, bend: number, scale: number): Pt => {
+  const tipOf = (id: BodyPartId, m: M, bend: number, scale: number, elbow = 0): Pt => {
     const part = P[id];
     const L = E.limbLength(part.anchor.y, part.height * scale);
-    const t = E.arcPoint(L, bend, L);
+    const t = E.arcPoint(L, bend, L, elbow);
     return ap(m, t);
   };
   const hj = P.head.joint;
@@ -251,8 +255,8 @@ export function buildFigure(kit: FigureKit, f: FrameIn, prevTop: 'L' | 'R' = 'R'
     armLayer,
     armTop,
     tips: {
-      handL: tipOf('leftArm', armL, pose.armLBend, pose.armLScale),
-      handR: tipOf('rightArm', armR, pose.armRBend, pose.armRScale),
+      handL: tipOf('leftArm', armL, pose.armLBend, pose.armLScale, pose.armLElbow ?? 0),
+      handR: tipOf('rightArm', armR, pose.armRBend, pose.armRScale, pose.armRElbow ?? 0),
       footL: tipOf('leftLeg', legL, pose.legLBend, pose.legLScale),
       footR: tipOf('rightLeg', legR, pose.legRBend, pose.legRScale),
       headTop: onHead(E.headTop(rig)),

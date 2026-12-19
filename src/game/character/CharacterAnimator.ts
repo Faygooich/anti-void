@@ -32,6 +32,9 @@ export interface Pose {
   /** Limb length factors: < 1 foreshortens a limb pointing toward the viewer. */
   armLScale: number;
   armRScale: number;
+  /** How much of an arm's bend gathers into a rounded elbow, 0..1 (rig.ts arcPoint); 0 = the even arc. */
+  armLElbow: number;
+  armRElbow: number;
   legLScale: number;
   legRScale: number;
   /**
@@ -271,7 +274,7 @@ function armLayerVote(poses: Pose[], weights: number[], layer: 'armLLayer' | 'ar
 }
 
 /** Arm channels a busy loop carried over from another stance sets outright; the rest it adds to. */
-const ARM_CHANNELS = new Set<keyof Pose>(['armL', 'armR', 'armLBend', 'armRBend', 'armLScale', 'armRScale']);
+const ARM_CHANNELS = new Set<keyof Pose>(['armL', 'armR', 'armLBend', 'armRBend', 'armLScale', 'armRScale', 'armLElbow', 'armRElbow']);
 
 /**
  * Puts a busy loop played on another temperament's stance (`busy`, over `stance`) onto `pose` at
@@ -628,10 +631,12 @@ export class CharacterAnimator {
       pose.armL = mix(pose.armL, -ARM_ROUTE, k);
       pose.armLBend = mix(pose.armLBend, 0, k);
       pose.armLScale = mix(pose.armLScale, 1, k);
+      pose.armLElbow = mix(pose.armLElbow, 0, k);
     } else {
       pose.armR = mix(pose.armR, ARM_ROUTE, k);
       pose.armRBend = mix(pose.armRBend, 0, k);
       pose.armRScale = mix(pose.armRScale, 1, k);
+      pose.armRElbow = mix(pose.armRElbow, 0, k);
     }
   }
 
@@ -720,6 +725,8 @@ export class CharacterAnimator {
       legRBend: -F * (knee * Math.max(0, -F * c) + 0.4 * air),
       armLScale: 1,
       armRScale: 1,
+      armLElbow: 0,
+      armRElbow: 0,
       legLScale: 1,
       legRScale: 1,
       legLTurn: 0,

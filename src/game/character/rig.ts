@@ -2,7 +2,8 @@ import type { CharacterLayout } from './layout';
 
 /*
  * Arms and legs bend as smooth arcs — the whole limb image is laid along a curve, like a
- * cartoon rubber-hose limb — so there is no seam and no elbow to draw. The rig tells the
+ * cartoon rubber-hose limb — so there is no seam to draw. An arm may gather its bend into a
+ * rounded elbow (ELBOW_SPAN), still on the same one strip. The rig tells the
  * animator where the shoulders, hips and head actually are for this Матия, so a "hand to the
  * face" lands on the face whatever the proportions.
  */
@@ -79,12 +80,51 @@ export const DEFAULT_RIG: Rig = {
   hat: { x: 0, y: 1.143, w: 0.6, h: 0.275, ax: 0.5, ay: 0.2, on: false },
 };
 
-/** A point on a limb arc `bend` radians in total, `d` along it from the joint (joint at 0, pointing down). */
-export function arcPoint(length: number, bend: number, d: number): { x: number; y: number; angle: number } {
+/**
+ * An elbow: the share of a bend that gathers into one rounded corner halfway down the limb
+ * (`elbow` 1 = all of it, the upper arm and the forearm straight), and how long that corner is, as
+ * a share of the limb. Still one picture on one strip, nothing cut; 0 is the even rubber-hose arc.
+ */
+export const ELBOW_SPAN = 0.34;
+const ELBOW_AT = 0.5;
+
+/**
+ * A point on a limb arc `bend` radians in total, `d` along it from the joint (joint at 0, pointing
+ * down); with an `elbow` (0..1) most of the bend sits in the rounded corner in the middle.
+ */
+export function arcPoint(length: number, bend: number, d: number, elbow = 0): { x: number; y: number; angle: number } {
+  if (elbow > 1e-4) return elbowPoint(length, bend, d, Math.min(1, elbow));
   const k = bend / length;
   const angle = k * d;
   if (Math.abs(k) < 1e-6) return { x: 0, y: -d, angle: 0 };
   return { x: (1 - Math.cos(angle)) / k, y: -Math.sin(angle) / k, angle };
+}
+
+/** arcPoint with an elbow: three arcs of constant curl (the corner curls more), joined smoothly. */
+function elbowPoint(length: number, bend: number, d: number, e: number): { x: number; y: number; angle: number } {
+  const a = length * (ELBOW_AT - ELBOW_SPAN / 2);
+  const b = length * (ELBOW_AT + ELBOW_SPAN / 2);
+  const k0 = (bend * (1 - e)) / length;
+  const k1 = k0 + (bend * e) / (b - a);
+  let x = 0;
+  let y = 0;
+  let th = 0;
+  const run = (len: number, k: number) => {
+    if (len <= 0) return;
+    if (Math.abs(k) < 1e-6) {
+      x += len * Math.sin(th);
+      y -= len * Math.cos(th);
+      return;
+    }
+    const th1 = th + k * len;
+    x += (Math.cos(th) - Math.cos(th1)) / k;
+    y += (Math.sin(th) - Math.sin(th1)) / k;
+    th = th1;
+  };
+  run(Math.min(d, a), k0);
+  if (d > a) run(Math.min(d, b) - a, k1);
+  if (d > b) run(d - b, k0);
+  return { x, y, angle: th };
 }
 
 /** How far apart the two arms are drawn (in layers) when they share one: less than half a layer. */
@@ -97,12 +137,14 @@ interface ArmPose {
   armRBend: number;
   armLScale: number;
   armRScale: number;
+  armLElbow?: number;
+  armRElbow?: number;
 }
 
 /** The hand of an arm, torso space. */
-function handOf(limb: LimbRig, angle: number, bend: number, scale: number): { x: number; y: number } {
+function handOf(limb: LimbRig, angle: number, bend: number, scale: number, elbow = 0): { x: number; y: number } {
   const len = limb.length * scale;
-  const q = arcPoint(len, bend, len);
+  const q = arcPoint(len, bend, len, elbow);
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   return { x: limb.x + q.x * c - q.y * s, y: limb.y + q.x * s + q.y * c };
@@ -116,8 +158,8 @@ function handOf(limb: LimbRig, angle: number, bend: number, scale: number): { x:
  * the anim-lab both use this, in torso space, so the order is the same.
  */
 export function armOnTop(rig: Rig, pose: ArmPose, prev: 'L' | 'R' = 'R'): 'L' | 'R' {
-  const hl = handOf(rig.armL, pose.armL, pose.armLBend, pose.armLScale);
-  const hr = handOf(rig.armR, pose.armR, pose.armRBend, pose.armRScale);
+  const hl = handOf(rig.armL, pose.armL, pose.armLBend, pose.armLScale, pose.armLElbow);
+  const hr = handOf(rig.armR, pose.armR, pose.armRBend, pose.armRScale, pose.armRElbow);
   const dL = Math.hypot(hl.x - rig.armR.x, hl.y - rig.armR.y);
   const dR = Math.hypot(hr.x - rig.armL.x, hr.y - rig.armL.y);
   const near = 0.55 * Math.min(rig.armL.length, rig.armR.length);

@@ -5,11 +5,10 @@ import { add, aimAt, armLen, book, dots, holdBook, holdNotebook, holdPhone, KT, 
 import type { ActivitySet } from './types';
 
 /*
- * Цундере — not that she wants to be doing it. One hand does the work while the other stays in
- * the cross (the stance keeps it there; the loop doesn't touch it); she looks away from what she
- * made, then checks it on the sly; she hides behind the book and hides the phone when looked at.
- * The way in and out is the envelope, as for Спокойный: the arms leave the cross while clear of
- * the torso.
+ * Цундере — not that she wants to be doing it. One hand does the work while the other hangs
+ * stiff at her side (the stance keeps it there; the loop doesn't touch it); she drops the working
+ * hand and looks away from what she made, then checks it on the sly; she hides behind the book and
+ * hides the phone when looked at. The way in and out is the envelope, as for Спокойный.
  */
 
 const build: EmoteDef = {
@@ -18,8 +17,8 @@ const build: EmoteDef = {
   ease: 0.5,
   apply(p, e) {
     // A lap of 4.8 s, the lead hand only: 0.1–0.5 picks a thing up without bending much · 0.7–1.4
-    // carries it up on an arc · 1.4–1.85 sets it down (a press, held) · 2.2–2.75 back into the cross,
-    // chin up and away from it (held) · 3.15–3.5 a quick look down at it, held, chin up again ·
+    // carries it up on an arc · 1.4–1.85 sets it down (a press, held) · 2.2–2.75 the hand drops to
+    // her side, chin up and away from it (held) · 3.15–3.5 a quick look down at it, held, chin up again ·
     // 4.2–4.8 the hand comes out again.
     const { rig, F, k } = e;
     const L = armLen(rig);
@@ -32,8 +31,8 @@ const build: EmoteDef = {
     const pick = KT.front(rig, a, F, 0.55, -0.95);
     const place = KT.front(rig, a, F, 0.85, -0.15 + 0.22 * (h - 0.5));
     const pressed = add(place, 0, -0.05 * L);
-    const crossed = KT.aim(rig, a, TS.crossPoint(rig, a), F, { x: s, y: -0.55 });
-    const arm = KT.armRoute(c, [
+    const down = KT.straight(s * TS.HANG);
+    const route = KT.armRoute(c, [
       [0, aimA(readyA)],
       [0.5, aimA(pick)],
       [0.7, aimA(pick)],
@@ -41,11 +40,11 @@ const build: EmoteDef = {
       [1.4, aimA(place)],
       [1.6, aimA(pressed)],
       [1.85, aimA(pressed)],
-      [2.75, crossed],
-      [4.2, crossed],
+      [2.75, down],
+      [4.2, down],
       [4.8, aimA(readyA)],
     ]);
-    KT.setArm(p, a, arm, k, c > 2.4 && c < 4.45 ? 1 : 0);
+    KT.setArm(p, a, route, k, 0);
     // Eyes on the work except from 2.3 to 4.3 (continuous across the lap's seam).
     const work = 1 - seg(c, 1.85, 2.3) * (1 - seg(c, 4.3, 4.75));
     const away = span(c, 2.2, 2.7, 3.1, 3.3) + span(c, 3.55, 3.8, 4.25, 4.6);

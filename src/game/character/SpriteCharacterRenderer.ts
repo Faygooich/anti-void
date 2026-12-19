@@ -69,7 +69,7 @@ const SLOTS = BONE_ORDER.length + MAX_EXTRA_PARTS;
 const PART_RANKS = (2 * MAX_LAYER + 1) * SLOTS;
 const NO_FRAMES: Record<FrameState, number[]> = { idle: [], walk: [], run: [], jump: [] };
 /** Rows of the strip an arm or leg is drawn on, so it can curve smoothly. */
-const LIMB_ROWS = 12;
+const LIMB_ROWS = 24;
 /** Height of the mask the «Перерисовка» outline is traced on, px. */
 const OUTLINE_MASK = 150;
 /** The order the «Перерисовка» pen goes round the parts. */
@@ -81,7 +81,7 @@ const LIMBS: readonly BodyPartId[] = ['leftArm', 'rightArm', 'leftLeg', 'rightLe
  * curls by `bend` radians in total by the tip, and the length shrinks by `scale`. Positions are in
  * joint units (no mesh scale).
  */
-function curveLimb(geo: THREE.PlaneGeometry, ax: number, ay: number, w: number, h0: number, bend: number, scale: number): void {
+function curveLimb(geo: THREE.PlaneGeometry, ax: number, ay: number, w: number, h0: number, bend: number, scale: number, elbow = 0): void {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   // Foreshortening shrinks the limb along its length only.
   const h = h0 * scale;
@@ -90,7 +90,7 @@ function curveLimb(geo: THREE.PlaneGeometry, ax: number, ay: number, w: number, 
   for (let iy = 0; iy < rows; iy++) {
     const v = 1 - iy / (rows - 1); // image height of this row, 0 = bottom
     const d = (ay - v) * h; // distance below the pivot along the limb
-    const c = d > 0 ? arcPoint(L, bend, d) : { x: 0, y: -d, angle: 0 };
+    const c = d > 0 ? arcPoint(L, bend, d, elbow) : { x: 0, y: -d, angle: 0 };
     const nx = Math.cos(c.angle);
     const ny = Math.sin(c.angle);
     for (let ix = 0; ix < 2; ix++) {
@@ -115,7 +115,7 @@ interface PartNode {
   flipX: boolean;
   shownFrame: number;
   /** Arms and legs: drawn on a strip that curves (see curveLimb). */
-  limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number } | null;
+  limb: { ax: number; ay: number; w: number; h: number; bend: number; scale: number; elbow: number } | null;
   /** Rest draw layer and the one currently shown (arms move behind the torso or over the head). */
   layer: number;
   shownLayer: number;
@@ -178,7 +178,7 @@ function newNode(name: string, isLimb: boolean, slot: number): PartNode {
     frames: NO_FRAMES,
     flipX: false,
     shownFrame: -1,
-    limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1 } : null,
+    limb: isLimb ? { ax: 0.5, ay: 1, w: 1, h: 1, bend: Number.NaN, scale: 1, elbow: 0 } : null,
     layer: 0,
     shownLayer: Number.NaN,
     slot,
@@ -529,7 +529,7 @@ export class SpriteCharacterRenderer {
       if (node.limb) {
         // Limb strips are built in joint units, so they can curve without a mesh scale.
         node.mesh.scale.set(1, 1, 1);
-        node.limb = { ax: part.anchor.x, ay: part.anchor.y, w: part.width, h: part.height, bend: Number.NaN, scale: 1 };
+        node.limb = { ax: part.anchor.x, ay: part.anchor.y, w: part.width, h: part.height, bend: Number.NaN, scale: 1, elbow: 0 };
         this.curve(node, 0, 1);
       } else {
         node.mesh.scale.set(part.width, part.height, 1);
@@ -703,12 +703,13 @@ export class SpriteCharacterRenderer {
     node.mesh.renderOrder = this.drawSlot.start + (this.drawSlot.width * (rank + 1)) / (PART_RANKS + 1);
   }
 
-  private curve(node: PartNode, bend: number, scale: number): void {
+  private curve(node: PartNode, bend: number, scale: number, elbow = 0): void {
     const l = node.limb;
-    if (!l || (Math.abs(l.bend - bend) < 1e-4 && Math.abs(l.scale - scale) < 1e-4)) return;
+    if (!l || (Math.abs(l.bend - bend) < 1e-4 && Math.abs(l.scale - scale) < 1e-4 && Math.abs(l.elbow - elbow) < 1e-4)) return;
     l.bend = bend;
     l.scale = scale;
-    curveLimb(node.mesh.geometry, l.ax, l.ay, l.w, l.h, bend, scale);
+    l.elbow = elbow;
+    curveLimb(node.mesh.geometry, l.ax, l.ay, l.w, l.h, bend, scale, elbow);
   }
 
   /**
@@ -903,7 +904,7 @@ export class SpriteCharacterRenderer {
       const l = node.limb!;
       const h = l.h * l.scale;
       const L = limbLength(l.ay, h);
-      const t = arcPoint(L, l.bend, L);
+      const t = arcPoint(L, l.bend, L, l.elbow);
       return node.mesh.localToWorld(new THREE.Vector3(t.x, t.y, 0));
     };
     const rig = this.rig;
@@ -1169,8 +1170,8 @@ export class SpriteCharacterRenderer {
     n.rightArm.joint.rotation.z = by('rightArm', pose.armR) + P.rightArm.tilt;
     n.leftLeg.joint.rotation.z = by('leftLeg', pose.legL) + P.leftLeg.tilt;
     n.rightLeg.joint.rotation.z = by('rightLeg', pose.legR) + P.rightLeg.tilt;
-    this.curve(n.leftArm, by('leftArm', pose.armLBend), by('leftArm', pose.armLScale, 1));
-    this.curve(n.rightArm, by('rightArm', pose.armRBend), by('rightArm', pose.armRScale, 1));
+    this.curve(n.leftArm, by('leftArm', pose.armLBend), by('leftArm', pose.armLScale, 1), by('leftArm', pose.armLElbow));
+    this.curve(n.rightArm, by('rightArm', pose.armRBend), by('rightArm', pose.armRScale, 1), by('rightArm', pose.armRElbow));
     this.curve(n.leftLeg, by('leftLeg', pose.legLBend), by('leftLeg', pose.legLScale, 1));
     this.curve(n.rightLeg, by('rightLeg', pose.legRBend), by('rightLeg', pose.legRScale, 1));
     n.leftLeg.joint.position.x = layout.parts.leftLeg.joint.x + by('leftLeg', pose.legLX);

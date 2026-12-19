@@ -49,6 +49,8 @@ const SNAP_RATIO = 3.2;
 const LAYER_POP = 0.2;
 /** Most a limb should curl (poseKit caps IK at 1.4); least it should shrink. */
 const MAX_BEND = 1.45;
+/** An arm with a full rounded elbow (armLElbow 1) may fold this far before it reads as a loop. */
+const MAX_FOLD = 2.6;
 const MIN_SCALE = 0.38;
 const SKATE = 0.04;
 
@@ -223,10 +225,12 @@ export function lint(sim: Sim, figs: Figure[], kit: FigureKit): Lint {
   }
 
   // ── Curl and foreshortening limits. ──
+  const ELBOW = { armL: 'armLElbow', armR: 'armRElbow' } as const;
   for (const [bend, scale, name] of [['armLBend', 'armLScale', 'armL'], ['armRBend', 'armRScale', 'armR'], ['legLBend', 'legLScale', 'legL'], ['legRBend', 'legRScale', 'legR']] as const) {
-    for (const [a, b] of runs(frames.map((f) => Math.abs(f.pose[bend]) > MAX_BEND), fps)) {
+    const limit = (f: { pose: Pose }) => MAX_BEND + (MAX_FOLD - MAX_BEND) * Math.min(1, name in ELBOW ? ((f.pose[ELBOW[name as 'armL']] as number | undefined) ?? 0) : 0);
+    for (const [a, b] of runs(frames.map((f) => Math.abs(f.pose[bend]) > limit(f)), fps)) {
       const peak = Math.max(...frames.filter((f) => f.t >= a - 1e-9 && f.t <= b + 1e-9).map((f) => Math.abs(f.pose[bend])));
-      notes.push({ level: 'WARN', kind: `curl:${name}`, t: a, t2: b, text: `${name} curls ${peak.toFixed(2)} rad (> ${MAX_BEND}) ${fmt(a)}–${fmt(b)}s: reads as a loop/cut elbow; reach closer or foreshorten instead` });
+      notes.push({ level: 'WARN', kind: `curl:${name}`, t: a, t2: b, text: `${name} curls ${peak.toFixed(2)} rad (> ${MAX_BEND}, or ${MAX_FOLD} with an elbow) ${fmt(a)}–${fmt(b)}s: reads as a loop; reach closer or foreshorten instead` });
     }
     for (const [a, b] of runs(frames.map((f) => f.pose[scale] < MIN_SCALE), fps))
       notes.push({ level: 'WARN', kind: `shrink:${name}`, t: a, t2: b, text: `${name} shrinks below ${MIN_SCALE} ${fmt(a)}–${fmt(b)}s` });

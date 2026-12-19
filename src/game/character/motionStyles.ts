@@ -622,9 +622,11 @@ const grandpa: MotionStyle = {
 };
 
 /**
- * Цундере — not that she cares. Arms crossed over the chest always (walking, running, in the air),
- * nose up. Standing, now and then she glances our way, catches herself, "hmph", and turns her back
- * for a moment.
+ * Цундере — not that she cares. Her arms hang straight and stiff at her sides, fists down, nose
+ * up; now and then she folds them (rounded elbows, the forearms across the chest), holds it with a
+ * small "hmph" and lets them drop. Standing, she now and then glances our way, catches herself,
+ * huffs and turns her back for a moment. She walks with a stomp on every step, the straight arms
+ * swinging short and stiff in time with it, and runs "not in a hurry at all".
  */
 const tsundere: MotionStyle = {
   walkStep: 1.05,
@@ -634,28 +636,55 @@ const tsundere: MotionStyle = {
     const i = still(m);
     const w = walking(m);
     const r = running(m);
-    TS.cross(p, m.rig, F, 1);
-    // Idle: chin up, weight on one hip, a slow breath. Every 9.5 s: at 3.0–3.4 the head lowers a
-    // little, a peek, held to 3.9 · 4.0 a small huff (shoulders up) · 4.15–4.55 she turns her back,
-    // held · 6.6–7.0 turns round again, chin back up.
+    const rig = m.rig;
+    // Arms: straight, held a little out from her sides, a little stiffer than the gait's.
+    TS.hang(p, 'L', 1);
+    TS.hang(p, 'R', 1);
+    // Walking and running: a short stiff swing that reaches its end on the footfall and rests
+    // there a moment (a squared sine), like an offended march; shorter and quicker in the run.
+    // (Squared less as she runs: at that cadence a square swing would jump across in one frame.)
+    const g = 2.4 - 1.7 * m.run;
+    const sw = Math.tanh(g * m.s) / Math.tanh(g);
+    const swing = (0.3 * w + 0.22 * r) * sw;
+    p.armL += -swing;
+    p.armR += swing;
+    // In the air the fists stay down, pressed a touch further out.
+    p.armL -= 0.08 * m.air;
+    p.armR += 0.08 * m.air;
+
+    // Standing, a 15 s round: 2.0–2.58 she folds her arms (the trailing one first) · a small huff at 2.7 ·
+    // held, breathing, to 5.4 · 5.4–6.0 the arms drop (the lead one first) · 9.0–9.4 the head lowers a
+    // little, a peek, held to 9.95 · 9.95 a huff · 10.15–10.55 she turns her back, held ·
+    // 12.6–13.0 turns round again, chin back up.
     const breath = Math.sin(m.time * 1.2);
-    const u = (m.time + 1.5) % 9.5;
-    const peek = smooth(clamp01((u - 3.0) / 0.4)) * (1 - smooth(clamp01((u - 3.95) / 0.25)));
-    const huff = bump(u, 3.95, 4.35);
-    // Only once she has settled: a turn mid-stride would flip her while walking.
+    const u = (m.time + 1.5) % 15;
+    // The turn only once she has settled (a turn mid-stride would flip her while walking). Folded
+    // arms stay folded under a gag that leaves the arms alone; an emote that uses them sets its own.
     const settled = Math.min(i, m.settle);
+    // The trailing forearm lies on top: it folds first and lets go last, so the arms never trade
+    // places (TS.crossPoint).
+    const foldTop = smooth(clamp01((u - 2.0) / 0.5)) * (1 - smooth(clamp01((u - 5.55) / 0.45)));
+    const foldUnder = smooth(clamp01((u - 2.08) / 0.5)) * (1 - smooth(clamp01((u - 5.4) / 0.45)));
+    // The fold lets go as smoothly as she starts walking (`settle` drops at once when she moves).
+    TS.fold(p, rig, F, foldUnder * i, 0, TS.lead(F));
+    TS.fold(p, rig, F, foldTop * i, 0, TS.trail(F));
+    const folded = Math.min(foldTop, foldUnder) * i;
+    const peek = smooth(clamp01((u - 9.0) / 0.4)) * (1 - smooth(clamp01((u - 9.95) / 0.25)));
+    const huff = bump(u, 9.95, 10.35) + 0.8 * bump(u, 2.6, 3.0);
     // Nor while an emote plays (hers set their own facing): one that starts mid-turn turns her back.
-    const away = smooth(clamp01((u - 4.15) / 0.4)) * (1 - smooth(clamp01((u - 6.6) / 0.4))) * settled * (1 - (m.emote ?? 0));
-    p.headRot = mix(p.headRot, F * (0.17 + 0.012 * breath - 0.16 * peek + 0.06 * huff), i);
+    const away = smooth(clamp01((u - 10.15) / 0.4)) * (1 - smooth(clamp01((u - 12.6) / 0.4))) * settled * (1 - (m.emote ?? 0));
+    // Idle: chin up, weight on one hip, a slow breath; shoulders a touch higher while folded.
+    p.headRot = mix(p.headRot, F * (0.17 + 0.012 * breath - 0.16 * peek + 0.06 * huff + 0.03 * folded), i);
     p.bodyRot += (0.035 - F * 0.03 * peek) * i;
-    p.squash += (0.01 * breath + 0.025 * huff) * i;
+    p.squash += (0.01 * breath + 0.025 * huff * settled + 0.01 * folded) * i;
     p.legL += 0.06 * i;
     p.legR += 0.02 * i;
     // On top of the animator's own turning (it uses spin too), not instead of it.
-    p.spin *= Math.cos(PI * away);
+    p.spin *= Math.cos(Math.PI * away);
+
     // Walk: a stomp on every step — the knee lifts high on the swing, the foot comes down hard (a
     // short squash and the head jolting with it), chin up. Footfall is where the legs spread most.
-    const frac = ((((m.phase / PI) % 1) + 1) % 1);
+    const frac = (((m.phase / Math.PI) % 1) + 1) % 1;
     const hit = Math.exp(-(((frac - 0.54) / 0.11) ** 2));
     const c = Math.cos(m.phase);
     p.legL *= mix(1, 1.2, w);
@@ -665,14 +694,14 @@ const tsundere: MotionStyle = {
     p.squash -= 0.045 * hit * w;
     p.headRot = mix(p.headRot, F * 0.15 - F * 0.035 * hit, w);
     p.bodyRot *= mix(1, 0.4, w);
-    // Run: «I am not in a hurry at all» — upright, even leaning back a touch, arms still crossed,
-    // short quick steps, chin up.
+    // Run: «I am not in a hurry at all» — upright, even leaning back a touch, short quick steps,
+    // chin up.
     p.legL *= mix(1, 0.7, r);
     p.legR *= mix(1, 0.7, r);
     p.bodyRot = mix(p.bodyRot, F * 0.05 + 0.02 * Math.sin(m.phase), r);
     p.headRot = mix(p.headRot, F * 0.2, r);
     p.bodyY *= mix(1, 0.6, r);
-    // Jump: arms stay crossed, the legs hardly tuck, chin up.
+    // Jump: the legs hardly tuck, chin up.
     p.legL *= 1 - 0.6 * m.air;
     p.legR *= 1 - 0.6 * m.air;
     p.legLBend *= 1 - 0.6 * m.air;

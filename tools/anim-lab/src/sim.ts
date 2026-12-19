@@ -56,7 +56,7 @@ const LOOP_DEFAULT = 3;
 
 /** Pose fields a revision may not have yet (--vs an old ref): their "does nothing" values. */
 const NEUTRAL: Partial<Pose> = {
-  armLBend: 0, armRBend: 0, legLBend: 0, legRBend: 0, armLScale: 1, armRScale: 1, legLScale: 1, legRScale: 1,
+  armLBend: 0, armRBend: 0, legLBend: 0, legRBend: 0, armLScale: 1, armRScale: 1, armLElbow: 0, armRElbow: 0, legLScale: 1, legRScale: 1,
   legLTurn: 0, legRTurn: 0, legLX: 0, legRX: 0, armLLayer: 0, armRLayer: 0, spin: 1, figureRot: 0, figurePivot: 0, figureY: 0, plantLegs: 1,
   figureScale: 1, hatX: 0, hatY: 0, hatRot: 0, hatScale: 1, hatLayer: 0,
 };

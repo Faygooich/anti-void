@@ -20,6 +20,7 @@ export function mirrorPose(p: Pose): void {
   swap('armL', 'armR', true);
   swap('armLBend', 'armRBend', true);
   swap('armLScale', 'armRScale', false);
+  swap('armLElbow', 'armRElbow', false);
   swap('armLLayer', 'armRLayer', false);
   swap('legL', 'legR', true);
   swap('legLBend', 'legRBend', true);
