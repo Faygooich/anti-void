@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { builtinProfile, composeProfile } from '../../model/profileParts';
+import { temperamentName } from '../../model/profiles';
 import { animationProfileSchema } from '../../model/schemas';
 import { ROWS, rowSource, temperFrom } from './TemperPage';
 
@@ -24,5 +25,13 @@ describe('«Темпераменты»: an own temperament', () => {
     expect(rowSource(mixed, 'type')).toBe('butler');
     // Standing like the Butler takes his style.
     expect(composeProfile(mixed).style).toBe('butler');
+  });
+
+  it('shows its own name where a Матия\'s temperament is named (profile «Матии», «Мои Матии»), worn or not', () => {
+    const t = temperFrom(builtinProfile('butler')!, 'Задумчивый дворецкий');
+    expect(temperamentName({ profileId: t.id, customProfile: t }, 'ru')).toBe('Задумчивый дворецкий');
+    expect(temperamentName({ profileId: t.id, customProfile: t }, 'en')).toBe('Задумчивый дворецкий');
+    // Kept but not worn: the built-in she wears is named.
+    expect(temperamentName({ profileId: 'calm', customProfile: t }, 'ru')).toBe(builtinProfile('calm')!.name.ru);
   });
 });

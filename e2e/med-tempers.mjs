@@ -184,5 +184,28 @@ const login = await (await fetch(`${BASE}api/auth/login`, { method: 'POST', head
 const kept = await fetch(`${BASE}api/tempers`, { headers: { Authorization: `Bearer ${login.token}` } });
 const server = kept.status + ' ' + JSON.stringify(((await kept.json()).tempers ?? []).map((t) => [t.name.ru, t.parts?.idle?.from, t.parts?.walk?.from, t.parts?.type?.from, t.parts?.read?.from, t.emotes]));
 log('server /api/tempers:', server);
+// Step 5: her own temperament's name where a temperament was named before: «Мои Матии» and the profile's «Матии».
+await clickText('.med-top .btn', 'Сохранить Матию');
+await sleep(2500);
+log('after save, screen:', await app(() => window.__antiVoid.screen.get().name));
+if ((await app(() => window.__antiVoid.screen.get().name)) !== 'matias') await app(() => window.__antiVoid.openMatias?.());
+await sleep(1500);
+await shot('8-my-matias', 1200);
+log('«Мои Матии» says:', await app(() => document.body.innerText.includes('Задумчивый дворецкий')));
+// The profile's «Матии» block is one the player adds: put it there with her in it.
+log('profile block:', await app(async (u) => {
+  const av = window.__antiVoid;
+  const view = await av.loadProfile(u);
+  const id = av.matias.get()[0]?.id;
+  if (!view || view === 'error' || !id) return 'no profile/matia';
+  const p = view.profile;
+  const saved = await av.saveProfile({ ...p, blocks: [{ id: 'b_matias1', type: 'matias', title: '', matias: [{ id, note: '' }] }, ...p.blocks.filter((x) => x.type !== 'matias')] });
+  return saved ? 'saved' : 'failed';
+}, USER));
+await app((u) => window.__antiVoid.openProfile(u), USER);
+await sleep(2500);
+await page.evaluate(() => document.querySelector('.pf-stage-labels')?.scrollIntoView({ block: 'center' }));
+await shot('9-profile-matias', 1200);
+log('profile says:', await app(() => [...document.querySelectorAll('.pf-stage-label .pf-caption')].map((e) => e.textContent)));
 log('errors:', errors.filter((e) => !/font|downloadable/i.test(e)).slice(0, 5));
 await browser.close();
