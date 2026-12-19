@@ -1,7 +1,7 @@
 import { outlinePath, stairPath } from './handDrawn';
 import { PANELS, SURFACES } from './surfaceList';
 import { prefersReducedMotion } from '../motion/spring';
-import { capFor, capSvg, currentSeason, onCapSeason } from '../season/snowCaps';
+import { capFor, capSvg, currentSeason, onCapSeason, type CapSize } from '../season/snowCaps';
 
 /** Plates whose outline the pen draws as they open, and how long until it is a plain outline again. */
 const PEN = '.card.dialog, .card.menu-pop';
@@ -240,10 +240,36 @@ function preload(css: string): Promise<void> {
   return img.decode().catch(() => undefined);
 }
 
+/**
+ * How many different snows plates of one size share. A snow is a picture with pencil noise filters,
+ * costly to draw: one of its own on every plate (each has its own seed) made a long list (the admin's
+ * 168 subspaces, 343 plates) draw hundreds of them, and the tab hung for a minute and crashed. Plates
+ * of one size and corner now take one of a few, the same picture, which the browser draws once.
+ */
+const CAP_TAKES = 5;
+
+/** The snows made so far, by size and take: built and decoded once each (a window resized makes new sizes, so it is kept small). */
+const capPictures = new Map<string, { css: string; cap: number; ready: Promise<void> }>();
+function capPicture(key: string, w: number, h: number, radius: number, size: CapSize, seed: number) {
+  let pic = capPictures.get(key);
+  if (pic) {
+    // The latest used goes to the end, the oldest is let go first.
+    capPictures.delete(key);
+  } else {
+    const { svg, cap } = capSvg(w, h, radius, size, seed);
+    const css = url(svg);
+    pic = { css, cap, ready: cap ? preload(css) : Promise.resolve() };
+    if (capPictures.size >= 300) capPictures.delete(capPictures.keys().next().value!);
+  }
+  capPictures.set(key, pic);
+  return pic;
+}
+
 /** The season's snow on the plate's top edge (season/snowCaps.ts), kept apart from the outline's masks. */
 const capped = new WeakMap<Element, string>();
-function paintCap(el: HTMLElement, w: number, h: number, radius: number, seed: number): void {
+function paintCap(el: HTMLElement, w: number, h: number, radius: number, plateSeed: number): void {
   const size = capFor(el, w, h, currentSeason());
+  const seed = (plateSeed % CAP_TAKES) + 1;
   const key = size ? `${w}x${h}/${radius}/${seed}/${size}` : '';
   if ((capped.get(el) ?? '') === key) return;
   capped.set(el, key);
@@ -253,7 +279,7 @@ function paintCap(el: HTMLElement, w: number, h: number, radius: number, seed: n
     el.style.removeProperty('--sk-cap-h');
     return;
   }
-  const { svg, cap } = capSvg(w, h, radius, size, seed);
+  const { css, cap, ready } = capPicture(key, w, h, radius, size, seed);
   if (!cap) {
     delete el.dataset.cap;
     el.style.removeProperty('--sk-cap');
@@ -262,8 +288,7 @@ function paintCap(el: HTMLElement, w: number, h: number, radius: number, seed: n
   }
   // Put on once its picture is decoded: set at once, its shape (the mask) showed in the line's dark
   // colour for a moment before the white snow came (the author, 2026-11-25).
-  const css = url(svg);
-  void preload(css).then(() => {
+  void ready.then(() => {
     if (capped.get(el) !== key) return;
     el.style.setProperty('--sk-cap', css);
     el.style.setProperty('--sk-cap-h', `${cap}px`);
