@@ -299,7 +299,6 @@ export function PartPanel(props: { character: CharacterData; partId: PartKey; up
         </div>
         <Slider label="X" value={offset.x} min={-offsetLimit.x} max={offsetLimit.x} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, x: v, y: offset.y } })} />
         <Slider label="Y" value={offset.y} min={-offsetLimit.y} max={offsetLimit.y} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, x: offset.x, y: v } })} />
-        {open && <Slider label="Z" value={offset.z} min={-UNLOCKED_OFFSET_PX} max={UNLOCKED_OFFSET_PX} step={1} format={px} onChange={(v) => setPart({ offset: { ...part.offset, z: v } })} />}
       </div>
 
       <div className="stack-sm">
