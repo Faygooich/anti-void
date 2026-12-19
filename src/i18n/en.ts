@@ -396,6 +396,7 @@ export const en: Record<MessageKey, string> = {
   rank_moderator: 'Moderator',
   key_hideUi: 'Hide / bring back the interface',
   key_switchMatia: 'Change Matia',
+  key_emoteWheel: 'Emote wheel',
   keysGroup_windows: 'Windows',
   key_screenshot: 'Screenshot',
   key_music: 'Music',
@@ -455,6 +456,7 @@ export const en: Record<MessageKey, string> = {
   controlsHint: '{walk} - walk · {run} - run · {jump} - jump · {interact} - interact',
   interactHint: 'E - {name}',
   emotes: 'Emotes',
+  emoteWheelKey: 'key {key}',
 
   controlsHintTap: 'Tap the floor - walk · Drag - turn the camera · Two fingers - zoom',
   controlsHintJoystick: 'Joystick on the left - walk, push to the edge - run · Drag on the right - turn the camera · Two fingers - zoom',

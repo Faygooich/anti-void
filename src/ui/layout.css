@@ -5650,3 +5650,98 @@ html.calm *::after {
 .login-outside .btn {
   gap: 8px;
 }
+
+/* ── The emote wheel (EmoteWheel.tsx): a ring in the middle of the screen, the pointed sector
+   filled and circled in pencil, its name large in the centre plate ────────────────────────── */
+.emote-wheel {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  display: grid;
+  place-items: center;
+  background: rgba(44, 42, 39, 0.06);
+  --float-distance: 0px;
+  --float-scale: 0.92;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+.emote-wheel-ring {
+  width: min(460px, 88vmin);
+  height: auto;
+  overflow: visible;
+  font-family: var(--font);
+}
+.emote-wheel .ew-fill {
+  fill: var(--surface-solid);
+  transition: fill 160ms var(--ease-soft);
+}
+.emote-wheel .ew-on .ew-fill {
+  fill: var(--accent-soft);
+}
+.emote-wheel .ew-pen {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.emote-wheel .ew-on .ew-pen {
+  stroke: var(--ink);
+  stroke-width: 1.3;
+}
+.emote-wheel .ew-loop {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  animation: ew-draw 380ms var(--ease-soft) both;
+  pointer-events: none;
+}
+@keyframes ew-draw {
+  from {
+    stroke-dashoffset: 1.05;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.emote-wheel text {
+  fill: var(--ink);
+  text-anchor: middle;
+}
+.emote-wheel .ew-kbd rect {
+  fill: var(--surface-solid);
+  stroke: var(--line-strong);
+}
+.emote-wheel .ew-kbd text {
+  font-size: 12px;
+}
+.emote-wheel .ew-hole {
+  fill: var(--surface-solid);
+}
+.emote-wheel .ew-hole-tint {
+  fill: var(--surface-sunk);
+}
+.emote-wheel .ew-plate {
+  fill: var(--surface-solid);
+}
+.emote-wheel .ew-title {
+  font-family: var(--font-heading);
+  font-size: 24px;
+}
+.emote-wheel .ew-quiet {
+  fill: var(--muted);
+  font-size: 22px;
+}
+.emote-wheel .ew-hint {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.emote-wheel .ew-sector {
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .emote-wheel .ew-loop {
+    animation: none;
+  }
+}

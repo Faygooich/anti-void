@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../app/App';
 import { fontStack, useFonts } from '../profile/fonts';
 import { IS_PAGES } from '../../config/target';
@@ -19,10 +19,9 @@ import { coverScreen } from '../../game/graphics';
 import { EMOTE_KEYS, isActionKey, keybinds, primaryLabel, walkLabel, type KeyAction } from '../../game/input/keybinds';
 import { compactHud, setTouchControls, touchControls, touchUI, type TouchControls as TouchMode, phoneLand } from '../../game/input/touch';
 import { useI18n, type MessageKey } from '../../i18n';
-import { EMOTE_NAMES } from '../../model/emotes';
 import { resolveProfile } from '../../model/profiles';
 import type { NetworkSession } from '../../network/RoomManager';
-import type { CharacterData } from '../../types/character';
+import type { CharacterData, EmoteId } from '../../types/character';
 import { pickFile } from '../../utils/download';
 import { Store } from '../../utils/emitter';
 import { DropOverlay, fileKind, useWindowFileDrop, type FileKind } from '../dnd';
@@ -39,6 +38,7 @@ import { ChatPanel } from './game/ChatPanel';
 import { EditorChat } from './game/DrawingChat';
 import { GuestbookDialog } from './game/GuestbookDialog';
 import { ManualHostDialog } from './game/ManualHostDialog';
+import { EmoteWheel, type WheelSlot } from './game/EmoteWheel';
 import { MatiaSwitch } from './game/MatiaSwitch';
 import { addAudioTracks, MusicPanel } from './game/MusicPanel';
 import { PlayersPanel } from './game/PlayersPanel';
@@ -288,6 +288,21 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
     return () => window.removeEventListener('keydown', onKey);
   }, [game]);
 
+  // V (or its new key) opens the emote wheel and closes it; not over a text field, in the editor or
+  // with the interface hidden. Held and let go over a sector it plays that one (EmoteWheel).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || !isActionKey(e, 'emoteWheel') || isTyping(e.target)) return;
+      if (uiHidden.get() || game.stores.editor.get().active) return;
+      e.preventDefault();
+      setMenu(false);
+      if (phoneLand.get()) setMusicOpen(false);
+      setEmotesOpen((o) => !o);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [game]);
+
   useEffect(() => {
     setHiddenHint(hidden && !touch);
     if (!hidden) return;
@@ -298,6 +313,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
   const openEditor = (start: 'choose' | 'list') => {
     setMenu(false);
     setMusicOpen(false);
+    setEmotesOpen(false);
     // The full editor opens on its list, even an empty one; only the simple one starts by choosing a kind.
     setEditorStart(editorMode.get() === 'full' ? 'list' : start);
     game.enterEditor();
@@ -425,29 +441,35 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
 
   const status = session.kind === 'server' ? 'online' : signaling;
 
+  // The emote wheel (in the middle of the screen) and the button that opens it: the keys 1..0
+  // play straight away, V opens the wheel, a phone has the button only.
+  const wheelSlots: WheelSlot[] = EMOTE_KEYS.flatMap((_, slot) => {
+    const id = slotEmote(emotes, slot, earned);
+    return id ? [{ slot, id }] : [];
+  });
+  const closeWheel = useCallback(() => setEmotesOpen(false), []);
+  const pickEmote = useCallback(
+    (id: EmoteId) => {
+      game.emote(id);
+      setEmotesOpen(false);
+    },
+    [game],
+  );
   const emoteControl = (
-    <div style={{ position: 'relative' }}>
-      {emotePresence.mounted && (
-        <div className={`card menu-pop menu-pop-start ${emotePresence.className}`} style={{ width: 190 }}>
-          <div className="sk-scroll menu-pop-body">
-            {EMOTE_KEYS.map((key, i) => {
-              const e = slotEmote(emotes, i, earned);
-              return (
-                e && (
-                  <Button key={key} variant="ghost" onClick={() => game.emote(e)}>
-                    <span className="kbd">{keyOf(key)}</span> {EMOTE_NAMES[e][lang]}
-                  </Button>
-                )
-              );
-            })}
-          </div>
-        </div>
-      )}
-      <Button variant="ghost" onClick={() => (phone ? openOnly('emotes') : setEmotesOpen(!emotesOpen))} aria-expanded={emotesOpen} data-emotes-button>
-        {t('emotes')}
-        <PencilLoop />
-      </Button>
-    </div>
+    <Button variant="ghost" onClick={() => (phone ? openOnly('emotes') : setEmotesOpen(!emotesOpen))} aria-expanded={emotesOpen} data-emotes-button>
+      {t('emotes')}
+      <PencilLoop />
+    </Button>
+  );
+  const emoteWheel = emotePresence.mounted && (
+    <EmoteWheel
+      slots={wheelSlots}
+      keyOf={(slot) => keyOf(EMOTE_KEYS[slot]!)}
+      touch={touch}
+      className={emotePresence.className}
+      onPick={pickEmote}
+      onClose={closeWheel}
+    />
   );
 
   // Down in Lowerspace nothing is over the world but the chat (D11, D28): names over heads stay, and
@@ -459,6 +481,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
         <WorldLabels stores={game.stores} />
         <AnnouncementBanner game={game} />
         <ChatPanel game={game} enabled />
+        {emoteWheel}
         {touch && (
           <>
             <div className="hud">
@@ -517,6 +540,7 @@ function Hud(props: { game: GameSession; session: NetworkSession; character: Cha
       {!editor.active && (!musicOpen || phone) && <ChatPanel game={game} enabled />}
       {editor.active && <EditorChat game={game} />}
       {!editor.active && <PlayerTabList game={game} onCode={() => setCodeOpen(true)} />}
+      {!editor.active && emoteWheel}
       <div className="hud">
         <div className="hud-tl float-in">
           <MatiaSwitch fallback={character} />

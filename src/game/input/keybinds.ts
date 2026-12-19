@@ -23,6 +23,7 @@ export const KEY_ACTIONS = [
   'emote8',
   'emote9',
   'emote0',
+  'emoteWheel',
   'rotateLeft',
   'rotateRight',
   'zoomIn',
@@ -70,6 +71,8 @@ export const DEFAULT_BINDS: KeyBinds = {
   emote8: ['Digit8', 'Numpad8'],
   emote9: ['Digit9', 'Numpad9'],
   emote0: ['Digit0', 'Numpad0'],
+  // The emote wheel, opened and closed (held and let go over a sector: that emote).
+  emoteWheel: ['KeyV', null],
   rotateLeft: ['KeyZ', null],
   rotateRight: ['KeyC', null],
   zoomIn: ['Equal', 'NumpadAdd'],

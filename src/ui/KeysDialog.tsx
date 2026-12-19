@@ -11,7 +11,7 @@ type Group = { id: 'move' | 'act' | 'camera' | 'ui' | 'windows' | 'admin'; actio
 
 const GROUPS: Group[] = [
   { id: 'move', actions: ['up', 'down', 'left', 'right', 'run', 'jump'] },
-  { id: 'act', actions: ['interact', 'dropItem', ...EMOTE_KEYS] },
+  { id: 'act', actions: ['interact', 'dropItem', 'emoteWheel', ...EMOTE_KEYS] },
   { id: 'camera', actions: ['rotateLeft', 'rotateRight', 'zoomIn', 'zoomOut', 'toMatia'] },
   { id: 'ui', actions: ['chat', 'hideUi', 'switchMatia'] },
   { id: 'windows', actions: ['screenshot', 'music', 'settings', 'graphics', 'editor', 'editorGrid', 'fullscreen'] },

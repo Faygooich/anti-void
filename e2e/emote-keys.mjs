@@ -124,13 +124,42 @@ const six = await hold('Digit6', 'spin', 60);
 const sixMs = six.seen.filter((x) => x === 'spin').length * 30;
 log('key 6: spin for', sixMs, 'ms');
 check(six.starts === 1, 'key 6 plays the sixth emote');
-// The «Эмоции» menu (until the wheel) lists them all, with their keys.
+// The emote wheel: the «Эмоции» button opens it with all six, each with its key.
+const wheelOpen = () => page.evaluate(() => !!document.querySelector('.emote-wheel:not(.float-out)'));
 await page.evaluate(() => document.querySelector('[data-emotes-button]').click());
 await sleep(700);
-const menu = await page.evaluate(() => [...document.querySelectorAll('.menu-pop button')].map((b) => b.textContent.trim()));
-log('menu', JSON.stringify(menu));
-check(menu.length === 6 && menu[5].startsWith('6'), 'the menu lists six emotes, the last on 6');
-await page.screenshot({ path: `${OUT}/six.png` });
+const sectors = await page.evaluate(() => [...document.querySelectorAll('.emote-wheel .ew-sector')].map((g) => g.textContent.trim()));
+log('wheel', JSON.stringify(sectors));
+check(sectors.length === 6 && sectors[5].startsWith('6'), 'the wheel has six emotes, the last on 6');
+// The pointer over the second sector (key 2, to the right of the top one): filled, its name in the centre.
+const at = await page.evaluate(() => {
+  const r = document.querySelector('.emote-wheel-ring').getBoundingClientRect();
+  const k = r.width / 460, a = -Math.PI / 2 + (Math.PI * 2) / 6;
+  return { x: r.left + (230 + 152 * Math.cos(a)) * k, y: r.top + (230 + 152 * Math.sin(a)) * k };
+});
+await page.mouse.move(at.x - 30, at.y - 30);
+await page.mouse.move(at.x, at.y, { steps: 4 });
+await sleep(500);
+const pointed = await page.evaluate(() => ({ on: document.querySelectorAll('.emote-wheel .ew-on').length, title: document.querySelector('.emote-wheel .ew-title')?.textContent, loop: !!document.querySelector('.emote-wheel .ew-loop') }));
+log('pointed', JSON.stringify(pointed));
+check(pointed.on === 1 && pointed.loop && pointed.title === sectors[1].replace(/^\d\s*/, ''), 'the pointed sector is circled, its name in the centre');
+await page.screenshot({ path: `${OUT}/wheel.png` });
+// A click plays it (key 2 = 'hop') and the wheel goes.
+const before = await page.evaluate(() => window.__antiVoid.game.avatar.emote ?? null);
+await page.mouse.click(at.x, at.y);
+await sleep(150);
+const played = await page.evaluate(() => window.__antiVoid.game.avatar.emote ?? null);
+log('played', before, '->', played);
+check(played === 'hop', 'a click on the sector plays its emote');
+await sleep(600);
+check(!(await wheelOpen()), 'the wheel closes after the pick');
+// V opens it, Esc closes it.
+await page.keyboard.press('KeyV');
+await sleep(600);
+const byV = await wheelOpen();
+await page.keyboard.press('Escape');
+await sleep(600);
+check(byV && !(await wheelOpen()), 'V opens the wheel, Esc closes it');
 
 // The fonts come through the node_modules junction of a worktree, outside vite's allowed folder: not the game's.
 const real = errors.filter((e) => !e.includes('downloadable font'));

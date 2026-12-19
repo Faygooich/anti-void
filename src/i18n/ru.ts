@@ -407,6 +407,7 @@ export const ru = {
   rank_moderator: 'Модератор',
   key_hideUi: 'Скрыть / вернуть интерфейс',
   key_switchMatia: 'Сменить Матию',
+  key_emoteWheel: 'Колесо эмоций',
   keysGroup_windows: 'Окна',
   key_screenshot: 'Скриншот',
   key_music: 'Музыка',
@@ -466,6 +467,7 @@ export const ru = {
   controlsHint: '{walk} - идти · {run} - бежать · {jump} - прыжок · {interact} - взаимодействие',
   interactHint: 'E - {name}',
   emotes: 'Эмоции',
+  emoteWheelKey: 'клавиша {key}',
 
   // phones and tablets (only shown on touch screens)
   controlsHintTap: 'Коснитесь пола - идти · Тяните пальцем - повернуть камеру · Два пальца - приблизить',
