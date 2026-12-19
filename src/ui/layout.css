@@ -122,6 +122,174 @@
   transform: translateX(-50%);
   z-index: 2;
 }
+/* ── «Темпераменты» on a phone standing up (board F3): the list, or the one opened ── */
+.med.tp.tp-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.tp-phone .med-left,
+.tp-phone .tp-right {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 -12px -24px;
+  padding-bottom: 24px;
+}
+.tp-phone[data-view='list'] .med-center,
+.tp-phone[data-view='list'] .tp-right,
+.tp-phone[data-view='one'] .med-left {
+  display: none;
+}
+.tp-phone .med-center {
+  flex: none;
+}
+.tp-phone .med-stage {
+  flex: none;
+  height: clamp(200px, 34vh, 380px);
+}
+.tp-phone-head {
+  gap: 10px;
+}
+.tp-phone-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ── the editor on a phone standing up (board F1) ── */
+/* The stage on top, a strip of chips under it, the card as a sheet filling the rest; on its side the
+   phone keeps the PC's three columns. */
+.med.med-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+.med-phone .med-top {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.med-phone .med-name {
+  width: 100%;
+  min-width: 0;
+}
+.med-phone .med-top-end {
+  gap: 6px;
+}
+.med-phone .saved-hint {
+  display: none;
+}
+.med-round {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.med-phone .med-center {
+  flex: none;
+  gap: 6px;
+}
+.med-phone .med-stage {
+  flex: none;
+  height: clamp(220px, 40vh, 440px);
+  transition: height var(--dur-soft) var(--ease-soft);
+}
+/* The sheet pulled up: the stage folds away (its lock row too) and the card takes the screen. */
+.med-phone.sheet-up .med-stage {
+  height: 0;
+  overflow: hidden;
+}
+.med-phone.sheet-up .med-charbar {
+  display: none;
+}
+.med-chips-bar {
+  flex: none;
+  gap: 8px;
+}
+.med-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  padding: 3px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.med-chips::-webkit-scrollbar {
+  display: none;
+}
+.med-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.med-chip-whole {
+  padding-left: 14px;
+}
+.med-chip.off {
+  color: var(--ink-off);
+}
+.med-chip[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--ink);
+}
+.med-chips-all {
+  flex: none;
+  width: 42px;
+  height: 42px;
+}
+.med-phone .med-right {
+  flex: 1 1 0;
+  min-height: 120px;
+  margin: 0 -12px -24px;
+  padding-bottom: 24px;
+}
+.med-handle {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.med-handle > span {
+  width: 42px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+/* «Все части»: every part as a sheet from below, over a dimmed editor. */
+.med-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(20, 20, 30, 0.18);
+}
+.med-all {
+  width: 100%;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 24px;
+  margin-bottom: -24px;
+}
+.med-all > .sk-scroll {
+  --pad-b: 16px;
+  --pad-i: 16px;
+}
 .med-list {
   display: flex;
   flex-direction: column;
@@ -515,22 +683,23 @@
   border-color: var(--accent);
 }
 
-@media (max-width: 900px) {
-  body {
-    overflow: auto;
+/* A narrow screen or a phone on its side: still the PC's three columns, only tighter (a phone
+   standing up has its own layout, .med-phone). */
+@media (max-width: 1000px) {
+  .med:not(.med-phone) {
+    grid-template-columns: minmax(190px, 230px) minmax(0, 1fr) minmax(250px, 300px);
+    gap: 8px 10px;
+    padding: 8px 10px 10px;
   }
-  .med {
-    position: static;
-    grid-template-columns: 1fr;
-    grid-template-rows: none;
-    min-height: 100vh;
+}
+@media (max-height: 540px) {
+  .med:not(.med-phone) {
+    gap: 6px 10px;
+    padding: 6px 10px 8px;
   }
-  .med-center {
-    order: -1;
-    min-height: 62vh;
-  }
-  .med-top {
-    order: -2;
+  .med:not(.med-phone) .med-name {
+    height: 36px;
+    font-size: 17px;
   }
 }
 

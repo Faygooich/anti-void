@@ -1,9 +1,24 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Activity } from '../types/character';
 import type { Store } from '../utils/emitter';
 
 export function useStore<T>(store: Store<T>): T {
   return useSyncExternalStore(store.subscribe, store.get, store.get);
+}
+
+/** A phone standing up (as profile-phone.css): a page laid out for a finger. On its side it is the PC layout. */
+export const PHONE_PORTRAIT_QUERY = '(max-width: 760px) and (orientation: portrait)';
+export function usePhonePortrait(): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(PHONE_PORTRAIT_QUERY).matches);
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const m = matchMedia(PHONE_PORTRAIT_QUERY);
+    const apply = () => setOn(m.matches);
+    apply();
+    m.addEventListener('change', apply);
+    return () => m.removeEventListener('change', apply);
+  }, []);
+  return on;
 }
 
 /**

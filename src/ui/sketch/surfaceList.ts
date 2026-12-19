@@ -28,6 +28,7 @@ export const SURFACES = [
   '.profile-card',
   '.part-pill',
   '.med-layer',
+  '.med-chip',
   '.tp-row',
   '.tp-key',
   '.tp-emote-box',

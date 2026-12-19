@@ -7,7 +7,7 @@ import { builtinProfile } from '../../model/profileParts';
 import { pickableProfiles } from '../../model/profiles';
 import type { AnimationProfile, BusyKind, CharacterData, EmoteId, ProfileParts } from '../../types/character';
 import { BUSY_KINDS } from '../../types/character';
-import { useStore } from '../../ui/hooks';
+import { usePhonePortrait, useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Dropdown } from '../../ui/primitives/Dropdown';
 import { Button, Segmented, TextField, Toggle } from '../../ui/primitives/controls';
@@ -136,10 +136,14 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
     },
     [app],
   );
+  // A phone standing up (board F3): the list is a page of its own, a pick opens the temperament.
+  const phone = usePhonePortrait();
+  const [view, setView] = useState<'list' | 'one'>(props.first ? 'one' : 'list');
   /** Another one picked: the changes to this one are kept at once. */
   const setSel = (id: string) => {
     save();
     setSelRaw(id);
+    setView('one');
   };
 
   const create = (base: AnimationProfile) => {
@@ -154,6 +158,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
     void app.deleteTemper(id);
     setDraft(null);
     setSel(character.customProfile?.id === id ? 'calm' : character.profileId);
+    setView('list');
   };
   // Opened by «+ Новый»: a new one is made as soon as the library is known (for the count).
   const made = useRef(false);
@@ -207,7 +212,15 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
   const play = (id: EmoteId) => setEmote({ id, nonce: Math.random() });
 
   return (
-    <div className="med tp">
+    <div className={`med tp${phone ? ' tp-phone' : ''}`} data-view={phone ? view : undefined}>
+      {phone && view === 'one' && (
+        <div className="row tp-phone-head">
+          <Button size="sm" className="btn-icon med-round" title={t('tp_mine')} aria-label={t('tp_mine')} onClick={() => setView('list')}>
+            <Icon name="left" size={18} />
+          </Button>
+          <h2 className="h2 grow tp-phone-title">{t('tp_mine')}</h2>
+        </div>
+      )}
       <aside className="med-left card float-in">
         <div className="sk-scroll">
           <div className="stack">
@@ -295,33 +308,7 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                   </div>
                 )}
 
-                <div className="tp-rows">{MOVES.map(rowOf)}</div>
-                <div className="stack-sm">
-                  <span className="h3 field-label">
-                    {t('tp_busy')}
-                    <InfoTip id="tpBusy" title={t('tp_busy')} />
-                  </span>
-                  <div className="tp-rows">{BUSY_KINDS.map(rowOf)}</div>
-                </div>
-                <div className="tp-rows">{rowOf('home')}</div>
-
-                {mine && (
-                  <div className="row-wrap tp-extras">
-                    <Toggle label={t('med_leftHanded')} checked={!!mine.leftHanded} onChange={(v) => change((p) => ({ ...p, leftHanded: v || undefined }))} />
-                    <div className="row tp-gestures">
-                      <span>{t('tp_gestures')}</span>
-                      <InfoTip id="restless" title={t('tp_gestures')} />
-                      <Dropdown<Gestures>
-                        value={gesturesOf(mine.idleEmoteChance)}
-                        aria-label={t('tp_gestures')}
-                        options={GESTURES.map((g) => ({ value: g.key, label: t(`tp_g_${g.key}` as MessageKey) }))}
-                        onChange={(v) => change((p) => ({ ...p, idleEmoteChance: GESTURES.find((g) => g.key === v)!.chance }))}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* The emotes on their own plate: what the player presses most, so it stands apart. */}
+                {/* The emotes on their own plate: what the player presses most, so it stands apart, right under the name. */}
                 <section className="tp-emote-box" aria-label={t('emotes')}>
                   <div className="row tp-emote-head">
                     <h3 className="h2 grow">{t('emotes')}</h3>
@@ -347,6 +334,32 @@ export function TemperPage(props: { character: CharacterData; first: string | nu
                     {!picked.emotes.length && <span className="small muted">{t('tp_noEmotes')}</span>}
                   </div>
                 </section>
+
+                <div className="tp-rows">{MOVES.map(rowOf)}</div>
+                <div className="stack-sm">
+                  <span className="h3 field-label">
+                    {t('tp_busy')}
+                    <InfoTip id="tpBusy" title={t('tp_busy')} />
+                  </span>
+                  <div className="tp-rows">{BUSY_KINDS.map(rowOf)}</div>
+                </div>
+                <div className="tp-rows">{rowOf('home')}</div>
+
+                {mine && (
+                  <div className="row-wrap tp-extras">
+                    <Toggle label={t('med_leftHanded')} checked={!!mine.leftHanded} onChange={(v) => change((p) => ({ ...p, leftHanded: v || undefined }))} />
+                    <div className="row tp-gestures">
+                      <span>{t('tp_gestures')}</span>
+                      <InfoTip id="restless" title={t('tp_gestures')} />
+                      <Dropdown<Gestures>
+                        value={gesturesOf(mine.idleEmoteChance)}
+                        aria-label={t('tp_gestures')}
+                        options={GESTURES.map((g) => ({ value: g.key, label: t(`tp_g_${g.key}` as MessageKey) }))}
+                        onChange={(v) => change((p) => ({ ...p, idleEmoteChance: GESTURES.find((g) => g.key === v)!.chance }))}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {sure && mine && (
                   <div className="row-wrap med-sure">

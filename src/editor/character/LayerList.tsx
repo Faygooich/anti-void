@@ -116,6 +116,63 @@ function Thumb(props: { sprite: SpriteSheet; shape: PlaceholderShape; flip: bool
   );
 }
 
+/** How big each part is drawn (for the thumbnails' proportions). */
+function usePartSizes(character: CharacterData): Record<PartKey, { w: number; h: number }> {
+  const layout = useMemo(() => computeLayout(character), [character]);
+  return useMemo(() => {
+    const out = {} as Record<PartKey, { w: number; h: number }>;
+    for (const [id, p] of Object.entries(layout.parts) as [BodyPartId, (typeof layout.parts)[BodyPartId]][]) out[id] = { w: p.width, h: p.height };
+    for (const x of layout.extras) out[x.id as ExtraKey] = { w: x.width, h: x.height };
+    return out;
+  }, [layout]);
+}
+
+/**
+ * The phone's strip under the stage (board F1): «Настройки Матии», «Анимации», then each part as a
+ * chip with its picture, scrolled sideways; the button at the end opens every part as a sheet (layers,
+ * the eye, «Своя часть»). The picked chip is kept in view.
+ */
+export function PartChips(props: { character: CharacterData; assets: AssetStore; pick: EditorPick; onPick(p: EditorPick): void; kolpak: boolean; onAll(): void }) {
+  const { t } = useI18n();
+  const { character } = props;
+  const order = layerOrder(character, allPartKeys(character));
+  const rows: PartKey[] = props.kolpak ? order.flatMap((id) => (id === 'head' ? (['kolpak', id] as PartKey[]) : [id])) : order;
+  const sizes = usePartSizes(character);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    strip.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  }, [props.pick]);
+  return (
+    <div className="row med-chips-bar">
+      <div className="med-chips" ref={strip}>
+        <button type="button" className="med-chip med-chip-whole" aria-pressed={props.pick === 'whole'} onClick={() => props.onPick('whole')}>
+          <Icon name="settings" size={16} />
+          {t('med_whole')}
+        </button>
+        <button type="button" className="med-chip med-chip-whole" aria-pressed={props.pick === 'anim'} onClick={() => props.onPick('anim')}>
+          <Icon name="play" size={16} />
+          {t('med_anim')}
+        </button>
+        {rows.map((id) => {
+          const part = partOf(character, id);
+          if (!part) return null;
+          const extra = isExtraKey(id) ? extraOf(character, id) : undefined;
+          const src = extra ? part : spriteSourcePart(character, id as BodyPartId);
+          return (
+            <button key={id} type="button" className={`med-chip${part.enabled ? '' : ' off'}`} aria-pressed={props.pick === id} onClick={() => props.onPick(id)}>
+              <Thumb sprite={src.sprite} shape={extra || src.id === 'kolpak' ? 'thing' : src.id} flip={part.mirrorOf !== null} assets={props.assets} size={sizes[id] ?? { w: 1, h: 1 }} />
+              {extra ? extra.name || t('med_ownPart') : t(`part_${id}` as MessageKey)}
+            </button>
+          );
+        })}
+      </div>
+      <Button size="sm" className="btn-icon med-chips-all" title={t('med_allParts')} aria-label={t('med_allParts')} onClick={props.onAll}>
+        <Icon name="list" size={18} />
+      </Button>
+    </div>
+  );
+}
+
 /**
  * The left column: «Настройки Матии» on top, then the parts in drawing order (front first). A press
  * picks one for the card; the eye hides it; dragging a row up or down lays the part over or under
@@ -129,6 +186,8 @@ export function LayerList(props: {
   onPick(p: EditorPick): void;
   /** The New Year колпак: its own row over the head, not moved by hand. */
   kolpak: boolean;
+  /** Only the parts (the phone's «Все части» sheet: «Настройки Матии» and «Анимации» are chips there). */
+  partsOnly?: boolean;
 }) {
   const { t } = useI18n();
   const { character, update } = props;
@@ -137,13 +196,7 @@ export function LayerList(props: {
   const [drag, setDrag] = useState<{ id: PartKey; from: number; dy: number; rowH: number; moved: boolean } | null>(null);
   const start = useRef<{ y: number; id: PartKey; pointer: number } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const layout = useMemo(() => computeLayout(character), [character]);
-  const sizes = useMemo(() => {
-    const out = {} as Record<PartKey, { w: number; h: number }>;
-    for (const [id, p] of Object.entries(layout.parts) as [BodyPartId, (typeof layout.parts)[BodyPartId]][]) out[id] = { w: p.width, h: p.height };
-    for (const x of layout.extras) out[x.id as ExtraKey] = { w: x.width, h: x.height };
-    return out;
-  }, [layout]);
+  const sizes = usePartSizes(character);
 
   const target = (d: NonNullable<typeof drag>) => Math.max(0, Math.min(order.length - 1, d.from + Math.round(d.dy / d.rowH)));
 
@@ -200,18 +253,22 @@ export function LayerList(props: {
 
   return (
     <div className="med-list">
-      <button type="button" className="med-layer med-whole" aria-pressed={props.pick === 'whole'} onClick={() => props.onPick('whole')}>
-        <Icon name="settings" size={18} className="med-whole-icon" />
-        <strong className="grow">{t('med_whole')}</strong>
-      </button>
-      {/* «Анимации»: the temperament, its emotes and the particles, a step of its own (not to be missed). */}
-      <button type="button" className="med-layer med-whole med-anim" aria-pressed={props.pick === 'anim'} onClick={() => props.onPick('anim')}>
-        <Icon name="play" size={18} className="med-whole-icon" />
-        <span className="grow med-anim-text">
-          <strong>{t('med_anim')}</strong>
-          <span className="tiny muted">{t('med_animSub')}</span>
-        </span>
-      </button>
+      {!props.partsOnly && (
+        <>
+          <button type="button" className="med-layer med-whole" aria-pressed={props.pick === 'whole'} onClick={() => props.onPick('whole')}>
+            <Icon name="settings" size={18} className="med-whole-icon" />
+            <strong className="grow">{t('med_whole')}</strong>
+          </button>
+          {/* «Анимации»: the temperament, its emotes and the particles, a step of its own (not to be missed). */}
+          <button type="button" className="med-layer med-whole med-anim" aria-pressed={props.pick === 'anim'} onClick={() => props.onPick('anim')}>
+            <Icon name="play" size={18} className="med-whole-icon" />
+            <span className="grow med-anim-text">
+              <strong>{t('med_anim')}</strong>
+              <span className="tiny muted">{t('med_animSub')}</span>
+            </span>
+          </button>
+        </>
+      )}
       <div className="row med-list-head">
         <span className="h3">{t('med_parts')}</span>
         <InfoTip id="medParts" title={t('med_parts')} />

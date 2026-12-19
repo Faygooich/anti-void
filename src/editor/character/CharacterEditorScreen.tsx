@@ -6,7 +6,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import type { EditorState } from '../../storage/Persistence';
 import type { BodyPartId, CharacterData, EmoteId } from '../../types/character';
 import { BODY_PART_IDS, EXTRA_NAME_MAX } from '../../types/character';
-import { useStore } from '../../ui/hooks';
+import { usePhonePortrait, useStore } from '../../ui/hooks';
 import { Icon } from '../../ui/icons';
 import { Button, Segmented, TextField } from '../../ui/primitives/controls';
 import { InfoTip } from '../../ui/primitives/InfoTip';
@@ -17,7 +17,7 @@ import { KolpakPanel } from './KolpakPanel';
 import { kolpakFitted } from '../../model/kolpak';
 import { seasonStore } from '../../app/season';
 import { locked } from './ProportionsPanel';
-import { LayerList, type EditorPick } from './LayerList';
+import { LayerList, PartChips, type EditorPick } from './LayerList';
 import { shownMotionPart, tabIn, WholePanel, type WholeGroup, type WholeTab } from './WholePanel';
 import { TemperPage } from './TemperPage';
 import { extraOf, isExtraKey, type PartKey } from './extraParts';
@@ -39,6 +39,10 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
     const p = pickOf(props.editorState?.selectedPart);
     return p === 'whole' && props.editorState?.step === 'character' ? 'anim' : p;
   });
+  // A phone standing up (board F1): the stage on top, a strip of chips, the card as a sheet under it.
+  const phone = usePhonePortrait();
+  const [allParts, setAllParts] = useState(false);
+  const [sheetUp, setSheetUp] = useState(false);
   /** The part picked in «Анимации» → «Части». */
   const [motionPart, setMotionPart] = useState<PartKey>('head');
   /** The tab last picked in «Настройки Матии» and in «Анимации». */
@@ -104,12 +108,18 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
     );
 
   return (
-    <div className="med">
+    <div className={`med${phone ? ' med-phone' : ''}${phone && sheetUp ? ' sheet-up' : ''}`}>
       <header className="med-top">
-        <Button variant="ghost" onClick={() => app.cancelMatiaEditor(props.intent)}>
-          <Icon name="left" />
-          {t('myMatias')}
-        </Button>
+        {phone ? (
+          <Button size="sm" className="btn-icon med-round" title={t('myMatias')} aria-label={t('myMatias')} onClick={() => app.cancelMatiaEditor(props.intent)}>
+            <Icon name="left" size={18} />
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={() => app.cancelMatiaEditor(props.intent)}>
+            <Icon name="left" />
+            {t('myMatias')}
+          </Button>
+        )}
         <input
           className="input med-name"
           aria-label={t('name')}
@@ -126,18 +136,28 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
           <Button size="sm" variant="ghost" title={t('downloadMatia')} aria-label={t('downloadMatia')} onClick={() => void app.downloadMatia({ ...character, name: name || character.name })}>
             <Icon name="down" />
           </Button>
-          <Button variant="primary" disabled={busy || !name} onClick={() => void app.finishMatia({ ...character, name }, props.intent)}>
-            {t('saveMatia')}
-          </Button>
-          <InfoTip id="medSave" title={t('saveMatia')} />
+          {phone ? (
+            <Button size="sm" variant="primary" className="btn-icon med-round" title={t('saveMatia')} aria-label={t('saveMatia')} disabled={busy || !name} onClick={() => void app.finishMatia({ ...character, name }, props.intent)}>
+              <Icon name="check" size={18} />
+            </Button>
+          ) : (
+            <>
+              <Button variant="primary" disabled={busy || !name} onClick={() => void app.finishMatia({ ...character, name }, props.intent)}>
+                {t('saveMatia')}
+              </Button>
+              <InfoTip id="medSave" title={t('saveMatia')} />
+            </>
+          )}
         </div>
       </header>
 
-      <aside className="med-left card float-in">
-        <div className="sk-scroll">
-          <LayerList character={character} update={update} assets={app.persistence.assets} pick={shown} onPick={setPick} kolpak={withKolpak} />
-        </div>
-      </aside>
+      {!phone && (
+        <aside className="med-left card float-in">
+          <div className="sk-scroll">
+            <LayerList character={character} update={update} assets={app.persistence.assets} pick={shown} onPick={setPick} kolpak={withKolpak} />
+          </div>
+        </aside>
+      )}
 
       <main className="med-center">
         <div className="row med-charbar">
@@ -189,7 +209,14 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
         </div>
       </main>
 
+      {phone && <PartChips character={character} assets={app.persistence.assets} pick={shown} onPick={setPick} kolpak={withKolpak} onAll={() => setAllParts(true)} />}
+
       <aside className="med-right card float-in">
+        {phone && (
+          <button type="button" className="med-handle" aria-expanded={sheetUp} aria-label={sheetUp ? t('med_sheetDown') : t('med_sheetUp')} title={sheetUp ? t('med_sheetDown') : t('med_sheetUp')} onClick={() => setSheetUp((v) => !v)}>
+            <span />
+          </button>
+        )}
         <div className="sk-scroll">
           {shown === 'whole' || shown === 'anim' ? (
             <WholePanel group={shown} character={character} update={update} assets={app.persistence.assets} tab={tabs[shown]} onTab={(k) => setTabs((x) => ({ ...x, [shown]: k }))} onEmote={playEmote} onRedraw={() => setRedraw((n) => n + 1)} onTempers={setTempers} motionPart={motionPart} onMotionPart={setMotionPart} onState={setDemo} />
@@ -238,6 +265,29 @@ export function CharacterEditorScreen(props: { intent: Intent; initial: Characte
           )}
         </div>
       </aside>
+      {phone && allParts && (
+        <div className="med-sheet-backdrop" onClick={() => setAllParts(false)}>
+          <div className="med-all card float-in" role="dialog" aria-label={t('med_parts')} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="med-handle" aria-label={t('close')} title={t('close')} onClick={() => setAllParts(false)}>
+              <span />
+            </button>
+            <div className="sk-scroll">
+              <LayerList
+                partsOnly
+                character={character}
+                update={update}
+                assets={app.persistence.assets}
+                pick={shown}
+                onPick={(p) => {
+                  setPick(p);
+                  setAllParts(false);
+                }}
+                kolpak={withKolpak}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
