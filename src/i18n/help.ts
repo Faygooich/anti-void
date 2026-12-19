@@ -195,7 +195,7 @@ const ru = {
   },
   medLimits: {
     title: 'Ограничения',
-    text: '«С ограничениями» держит размеры частей, пропорции, крепление и точку вращения в обычных пределах: Матию не получится случайно сломать.\nНажми, и станет «Без ограничений»: ползунки пойдут дальше, можно делать огромные головы, длинные руки и части, вынесенные далеко от тела.\nНажми ещё раз, и всё, что вышло за пределы, вернётся к ближайшему обычному значению.',
+    text: '«С ограничениями»: держит размеры частей, пропорции, крепление и точку вращения в обычных пределах: Матию не получится случайно сломать.\n«Без ограничений»: ползунки пойдут дальше, можно делать огромные головы, длинные руки и части, вынесенные далеко от тела.',
   },
   tpPresets: {
     title: 'Заготовки',
@@ -437,7 +437,7 @@ const en: Record<HelpId, HelpEntry> = {
   },
   medLimits: {
     title: 'Limits',
-    text: '«With limits» keeps part sizes, proportions, attachment and pivot within the usual range: the Matia cannot be broken by accident.\nPress it for «No limits»: the sliders go further, for huge heads, long arms and parts set far from the body.\nPress it again and whatever went past the limits comes back to the nearest usual value.',
+    text: '«With limits»: keeps part sizes, proportions, attachment and pivot within the usual range: the Matia cannot be broken by accident.\n«No limits»: the sliders go further, for huge heads, long arms and parts set far from the body.',
   },
   tpPresets: {
     title: 'Presets',
