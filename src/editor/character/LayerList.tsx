@@ -194,7 +194,7 @@ export function LayerList(props: {
   const order = layerOrder(character, allPartKeys(character));
   const rows: PartKey[] = props.kolpak ? order.flatMap((id) => (id === 'head' ? (['kolpak', id] as PartKey[]) : [id])) : order;
   const [drag, setDrag] = useState<{ id: PartKey; from: number; dy: number; rowH: number; moved: boolean } | null>(null);
-  const start = useRef<{ y: number; id: PartKey; pointer: number } | null>(null);
+  const start = useRef<{ y: number; id: PartKey; pointer: number; still: boolean } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const sizes = usePartSizes(character);
 
@@ -202,11 +202,13 @@ export function LayerList(props: {
 
   const down = (e: ReactPointerEvent, id: PartKey) => {
     if (e.button !== 0) return;
-    start.current = { y: e.clientY, id, pointer: e.pointerId };
+    // A finger on the row scrolls the list (a tap still picks); only the grip drags it.
+    const still = e.pointerType === 'touch' && !(e.target as HTMLElement).closest('.med-grip');
+    start.current = { y: e.clientY, id, pointer: e.pointerId, still };
   };
   const move = (e: ReactPointerEvent) => {
     const s = start.current;
-    if (!s || e.pointerId !== s.pointer || s.id === 'kolpak') return;
+    if (!s || e.pointerId !== s.pointer || s.id === 'kolpak' || s.still) return;
     const dy = e.clientY - s.y;
     if (!drag && Math.abs(dy) < 5) return;
     if (!drag) {

@@ -318,7 +318,8 @@
   text-align: left;
   cursor: pointer;
   user-select: none;
-  touch-action: none;
+  /* a finger scrolls the list over the rows; the grip alone drags */
+  touch-action: pan-y;
 }
 .med-layer[aria-pressed='true'] {
   background: var(--accent-soft);
@@ -362,6 +363,15 @@
   display: inline-flex;
   color: var(--ink-soft);
   cursor: grab;
+  touch-action: none;
+}
+@media (pointer: coarse) {
+  /* the same little grip, a finger-sized place to take it by */
+  .med-grip {
+    padding: 12px 8px 12px 6px;
+    margin: -12px -8px -12px -6px;
+    box-sizing: content-box;
+  }
 }
 .med-eye {
   display: inline-flex;
