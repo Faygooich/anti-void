@@ -104,9 +104,17 @@ export const profileFontsSchema = z.object({
   buttons: fontRefSchema.default('default'),
 });
 
-/** How the panels (the head, «О себе», later blocks) look. */
-export const PANEL_STYLES = ['modern', 'pixel', 'retro', 'notebook', 'outline', 'none'] as const;
+/**
+ * How the panels (the head, «О себе», later blocks) look. 'sketch' (Набросок) is drawn by hand like the
+ * interface; 'pixel2', 'retro2' and 'outline2' are the redrawn «Пиксельные», «Ретро-окно» and «Рамка».
+ * The first ones ('pixel', 'retro', 'outline') and «Тетрадь» stay as they were for whoever has them.
+ */
+export const PANEL_STYLES = ['sketch', 'modern', 'pixel', 'retro', 'notebook', 'outline', 'none', 'pixel2', 'retro2', 'outline2'] as const;
 export type PanelStyle = (typeof PANEL_STYLES)[number];
+/** The styles offered in the picker; an older one shows there only while it is the chosen one. */
+export const PICKED_PANEL_STYLES: readonly PanelStyle[] = ['sketch', 'modern', 'pixel2', 'retro2', 'outline2', 'none'];
+/** Only a line round the panel, no plate under the text. */
+export const lineOnly = (style: PanelStyle): boolean => style === 'outline' || style === 'outline2';
 
 /** A picture of your own drawn around every panel, 9-slice: corners kept, edges stretched or repeated. */
 export const profilePanelImageSchema = z.object({
@@ -122,7 +130,8 @@ export const profilePanelImageSchema = z.object({
 });
 
 export const profilePanelsSchema = z.object({
-  style: z.enum(PANEL_STYLES).default('modern'),
+  // New looks are drawn by hand («Набросок»); saved ones keep the style they were saved with.
+  style: z.enum(PANEL_STYLES).default('sketch'),
   radius: num(0, 32, 14),
   borderWidth: num(0, 8, 0),
   borderColor: hex.nullable().default(null),
@@ -265,7 +274,8 @@ export const profileSchema = z.object({
   background: profileBackgroundSchema.default(() => profileBackgroundSchema.parse({})),
   colors: profileColorsSchema.default(() => profileColorsSchema.parse({})),
   fonts: profileFontsSchema.default(() => profileFontsSchema.parse({})),
-  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({})),
+  // A new profile's panels: «Набросок» with a 2 px line (signs and window looks start without one).
+  panels: profilePanelsSchema.default(() => profilePanelsSchema.parse({ borderWidth: 2 })),
   /** Stickers from guests: whether others may stick new ones (the owner always may). */
   stickers: z.object({ open: z.boolean().default(true) }).default(() => ({ open: true })),
   /** The badge plate in the head: where the owner hung the badges and which they took off. */

@@ -14,9 +14,15 @@ export const PALETTES: readonly { id: string; name: { ru: string; en: string }; 
   { id: 'terminal', name: { ru: 'Терминал', en: 'Terminal' }, background: { kind: 'color', color: '#0b0f0c' }, colors: { text: '#b6f5c1', accent: '#4ee06b', panel: '#111a13', panelOpacity: 0.9 } },
   { id: 'sand', name: { ru: 'Песок', en: 'Sand' }, background: { kind: 'gradient', color: '#f7ecd9', color2: '#e9d2ad', angle: 180 }, colors: { text: '#3d2f1d', accent: '#b9793c', panel: '#fffaf1', panelOpacity: 0.78 } },
   { id: 'ocean', name: { ru: 'Океан', en: 'Ocean' }, background: { kind: 'gradient', color: '#0f3b57', color2: '#1f7a8c', angle: 200 }, colors: { text: '#e7f7fb', accent: '#7fdcf0', panel: '#123247', panelOpacity: 0.7 } },
-  { id: 'grape', name: { ru: 'Виноград', en: 'Grape' }, background: { kind: 'gradient', color: '#efe6ff', color2: '#cdb7f5', angle: 140 }, colors: { text: '#2e1f4d', accent: '#7a4fd1', panel: '#faf7ff', panelOpacity: 0.8 } },
-  { id: 'ember', name: { ru: 'Угли', en: 'Embers' }, background: { kind: 'gradient', color: '#2a1410', color2: '#6b2a17', angle: 170 }, colors: { text: '#ffe9dc', accent: '#ff8a4c', panel: '#2f1813', panelOpacity: 0.74 } },
 ];
+
+/** True when a look still wears this palette: its background and colours as the palette set them. */
+export function paletteOn(look: LookParts, p: (typeof PALETTES)[number]): boolean {
+  const bg = look.background as Record<string, unknown>;
+  const sameBg = Object.entries(p.background).every(([k, v]) => bg[k] === v);
+  const c = look.colors;
+  return sameBg && c.text === p.colors.text && c.accent === p.colors.accent && c.panel === p.colors.panel && c.panelOpacity === p.colors.panelOpacity;
+}
 
 /** The game's own colours, for what a profile leaves unset. */
 const BASE = { text: '#2c2a27', accent: '#2c2a27', panel: '#ffffff', bg: '#f4f3f0' };
@@ -63,12 +69,26 @@ export function themeVars(p: LookParts): CSSProperties {
   };
 }
 
+/**
+ * What the drawn panels' outline is cut from (surfaces.ts reads it off the root): corners, line width
+ * and shadow, as `radius/line/shadow`, and `/pixel` for a pixel one. A change of it cuts them again.
+ */
+export function panelShape(p: ProfileData['panels']): string {
+  // «Пиксельные»: cells as big as the line (4 px at least), cut on a pixel grid; «Рамка»: a thick pen line.
+  if (p.style === 'pixel2') return `0/${Math.max(p.borderWidth, 4)}/${p.shadow}/pixel`;
+  if (p.style === 'outline2') return `${p.radius}/${Math.max(p.borderWidth, 3)}/${p.shadow}`;
+  return `${p.radius}/${p.borderWidth}/${p.shadow}`;
+}
+
 /** The panels' look as CSS variables (the style itself is a data attribute on the page). */
 export function panelVars(p: ProfileData['panels'], imageUrl: string | null): CSSProperties {
   const out: Record<string, string> = {
     '--pf-radius': `${p.radius}px`,
     '--pf-border-w': `${p.borderWidth}px`,
     '--pf-shadow': p.shadow === 'soft' ? '0 12px 32px rgba(0, 0, 0, 0.2)' : p.shadow === 'hard' ? `6px 6px 0 ${p.borderColor ?? 'rgba(0, 0, 0, 0.55)'}` : '0 0 transparent',
+    // The drawn style keeps only a soft shadow as a box-shadow: blurred that far, the box under the drawn
+    // outline does not show. Its hard one is a copy of the drawn plate (surfaces.ts panelMasks).
+    '--pf-soft-shadow': p.shadow === 'soft' ? '0 12px 32px rgba(0, 0, 0, 0.2)' : '0 0 transparent',
   };
   if (p.borderColor) out['--pf-border-c'] = p.borderColor;
   if (p.image.asset && imageUrl) {

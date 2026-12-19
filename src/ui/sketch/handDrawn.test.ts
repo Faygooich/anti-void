@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashSeed, outlinePath } from './handDrawn';
+import { hashSeed, outlinePath, stairPath, stairPoints, tracePath } from './handDrawn';
 
 /** Every "x y" pair of a path's numbers: anchors and control points alike. */
 function points(d: string): { x: number; y: number }[] {
@@ -64,5 +64,50 @@ describe('outlinePath', () => {
   it('hashes a seed to a stable number', () => {
     expect(hashSeed('home-play')).toBe(hashSeed('home-play'));
     expect(hashSeed('home-play')).not.toBe(hashSeed('home-join'));
+  });
+});
+
+describe('tracePath', () => {
+  it('draws an outline onto a canvas path, scaled and moved', () => {
+    const calls: string[] = [];
+    const sink = {
+      moveTo: (x: number, y: number) => calls.push(`M${x},${y}`),
+      lineTo: (x: number, y: number) => calls.push(`L${x},${y}`),
+      quadraticCurveTo: (...a: number[]) => calls.push(`Q${a.join(',')}`),
+      bezierCurveTo: (...a: number[]) => calls.push(`C${a.join(',')}`),
+      closePath: () => calls.push('Z'),
+    };
+    tracePath(sink, 'M1 2C3 4 5 6 7 8L-1.5 0.5Q1 1 2 2Z', 2, 10, 20);
+    expect(calls).toEqual(['M12,24', 'C16,28,20,32,24,36', 'L7,21', 'Q12,22,14,24', 'Z']);
+  });
+  it('takes every command of a real outline', () => {
+    const d = outlinePath({ w: 120, h: 60, radius: 14, seed: 'trace' });
+    let moves = 0;
+    let curves = 0;
+    let closed = 0;
+    tracePath({ moveTo: () => moves++, lineTo: () => undefined, quadraticCurveTo: () => undefined, bezierCurveTo: () => curves++, closePath: () => closed++ }, d);
+    expect(moves).toBe(1);
+    expect(curves).toBe((d.match(/C/g) ?? []).length);
+    expect(closed).toBe(1);
+  });
+});
+
+describe('stairPoints', () => {
+  it('steps every corner two cells in and stays in its box', () => {
+    const pts = stairPoints(0, 0, 100, 60, 4);
+    expect(pts).toHaveLength(20);
+    for (const [x, y] of pts) {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(100);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y).toBeLessThanOrEqual(60);
+    }
+    // Each move goes straight across or straight down: a pixel line.
+    for (let i = 0; i < pts.length; i++) {
+      const [a, b] = [pts[i]!, pts[(i + 1) % pts.length]!];
+      expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
+    }
+    expect(pts).not.toContainEqual([0, 0]);
+    expect(stairPath(0, 0, 100, 60, 4)).toMatch(/^M8 0L92 0.*Z$/);
   });
 });

@@ -6,6 +6,7 @@
  */
 import { PROTOCOL_VERSION } from '../../src/config/net';
 import { APP_VERSION } from '../../src/config/app';
+import { CONSENT_VERSION } from '../../src/model/consent';
 import { createDefaultCharacter } from '../../src/model/character';
 import { emptyProfile, profileMatiaIds, profileRoomIds, profileSchema, type ProfileData, type ProfileView, type ShowcaseRoom } from '../../src/model/profile';
 import { BUILTIN_PROFILES } from '../../src/model/profiles';
@@ -177,7 +178,8 @@ export async function installMockServer(identity: Identity): Promise<void> {
   }
 
   const me = () => s.users[identity === 'owner' ? OWNER : GUEST]!;
-  const serverUser = () => ({ id: me().id, username: me().username, activeMatiaId: me().activeMatiaId, role: 'user' as const });
+  // «Правила» + «Согласие» already accepted, so the sandbox opens on the profile, not the consent window.
+  const serverUser = () => ({ id: me().id, username: me().username, activeMatiaId: me().activeMatiaId, role: 'user' as const, consent: CONSENT_VERSION });
   const summary = (r: State['rooms'][number]): SubspaceSummary => ({
     id: r.id,
     handle: r.handle,

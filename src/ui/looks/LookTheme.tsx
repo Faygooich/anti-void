@@ -3,11 +3,11 @@ import { useAssetUrl } from '../../editor/useAssetUrl';
 import type { WindowLook } from '../../model/look';
 import type { AssetStore } from '../../storage/AssetStore';
 import { fontStack, useFonts } from '../profile/fonts';
-import { backgroundStyle, panelVars, themeVars } from '../profile/looks';
+import { backgroundStyle, panelShape, panelVars, themeVars } from '../profile/looks';
 
 /** What dresses a window in a look: the attributes and style for its root, and its background layers. */
 export interface LookTheme {
-  root: { className: string; style: CSSProperties; 'data-panel-style': string; 'data-panel-image'?: ''; 'data-panel-blur'?: 'off' };
+  root: { className: string; style: CSSProperties; 'data-panel-style': string; 'data-panel-shape': string; 'data-panel-image'?: ''; 'data-panel-blur'?: 'off' };
   layers: ReactNode;
 }
 
@@ -32,6 +32,7 @@ export function useLookTheme(look: WindowLook | null | undefined, assets: AssetS
       className: 'look-theme',
       style: { ...themeVars(look), ...fonts, ...panelVars(look.panels, panelUrl) },
       'data-panel-style': look.panels.style,
+      'data-panel-shape': panelShape(look.panels),
       ...(look.panels.image.asset && panelUrl ? { 'data-panel-image': '' as const } : {}),
       ...(look.panels.blur ? {} : { 'data-panel-blur': 'off' as const }),
     },

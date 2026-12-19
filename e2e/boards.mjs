@@ -84,12 +84,10 @@ if ((await page.evaluate(() => window.__antiVoid.screen.get().name)) !== 'auth')
   await page.evaluate(() => window.__antiVoid.logout());
   await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'auth', { timeout: 20000 });
 }
-await clickText('Регистрация');
-await typeInto('input[autocomplete="username"]', NAME);
-await typeInto('input[type="password"]', 'secret-pass', 0);
-await typeInto('input[type="password"]', 'secret-pass', 1);
-await sleep(200);
-await pressButton('Регистрация');
+// Registered with «Правила» and «Согласие» given (model/consent.ts), then signed in.
+await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: NAME, password: 'secret-pass' }) });
+const authError = await page.evaluate((u, p) => window.__antiVoid.authenticate('login', u, p), NAME, 'secret-pass');
+if (authError) throw new Error(authError);
 await page.waitForFunction(() => window.__antiVoid.screen.get().name !== 'auth', { timeout: 20000 });
 log('registered', NAME);
 await page.evaluate(async (handle) => {
@@ -119,7 +117,7 @@ styled.sign.look = {
   ...styled.sign.look,
   background: { ...styled.sign.look.background, kind: 'gradient', color: '#2a1410', color2: '#6b2a17', angle: 170 },
   colors: { text: '#2c2a27', accent: '#ff8a4c', panel: '#fff6ea', panelOpacity: 0.92 },
-  panels: { ...styled.sign.look.panels, style: 'notebook', shadow: 'soft' },
+  panels: { ...styled.sign.look.panels, style: 'retro2', shadow: 'hard' },
   font: 'p:lobster',
   rowsFont: 'p:jetbrains-mono',
 };
@@ -157,10 +155,10 @@ await page.waitForSelector('.board-card', { timeout: 10000 });
 await sleep(1500);
 const win = await page.evaluate(() => {
   const c = document.querySelector('.board-card');
-  return { style: c.dataset.panelStyle, plate: !!c.querySelector('.board-rows.lt-panel'), rows: c.querySelectorAll('.board-row').length, title: getComputedStyle(c.querySelector('.prompt-title')).fontFamily, rowsFont: getComputedStyle(c.querySelector('.board-rows')).fontFamily };
+  return { style: c.dataset.panelStyle, plate: !!c.querySelector('.board-rows.lt-panel'), rows: c.querySelectorAll('.board-row').length, title: c.querySelector('.prompt-title') ? getComputedStyle(c.querySelector('.prompt-title')).fontFamily : 'no title', rowsFont: c.querySelector('.board-rows') ? getComputedStyle(c.querySelector('.board-rows')).fontFamily : 'no rows', classes: c.className };
 });
 log('window', JSON.stringify(win));
-if (win.style !== 'notebook' || !win.plate || !win.title.includes('Lobster') || !win.rowsFont.includes('JetBrains')) fail('the board window does not wear its plate look');
+if (win.style !== 'retro2' || !win.plate || !win.title.includes('Lobster') || !win.rowsFont.includes('JetBrains')) fail('the board window does not wear its plate look');
 await shot('02-board-window-screen');
 await shot('03-board-window', '.board-card');
 

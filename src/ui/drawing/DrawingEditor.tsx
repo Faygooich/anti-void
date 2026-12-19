@@ -29,6 +29,7 @@ import type { MessageKey } from '../../i18n/ru';
 import { SMOOTHINGS, type StrokePoint } from './stroke';
 import { ValueEdit } from './ValueEdit';
 import { checkSize, clampView, gridShown, zoomAt, zoomMax, type View } from './zoom';
+import type { DrawTemplate } from './templates';
 import './drawing.css';
 
 /** The background list's names. */
@@ -115,6 +116,8 @@ export interface DrawingEditorHandle {
   pixelated(): boolean;
   /** The drawing as it is, layers and frames (to keep on this device, see sources.ts). */
   snapshot(): ReturnType<DrawingDoc['snapshot']>;
+  /** The canvas becomes `w` × `h`, the drawing stretched to it (one step). */
+  resize(w: number, h: number): void;
 }
 
 /**
@@ -165,6 +168,10 @@ export const DrawingEditor = forwardRef<
      */
     smallAs?: 'file' | 'upscale';
     onEmptyChange?(empty: boolean): void;
+    /** A template for a picture with rules (an avatar's frame, a panels' frame): lines, where paint goes, a live preview. */
+    template?: DrawTemplate;
+    /** The canvas's size, px, at first and whenever it changes. */
+    onSizeChange?(w: number, h: number): void;
   }
 >(function DrawingEditor(props, ref) {
   const { width: W, height: H } = props;
@@ -300,6 +307,35 @@ export const DrawingEditor = forwardRef<
   useEffect(() => onEmptyChange.current?.(state.empty), [state.empty]);
 
   useEffect(() => doc.setBackground(backgroundFill(settings.background)), [doc, settings.background]);
+  const template = props.template;
+  useEffect(() => {
+    doc.setGuard(template?.allowed ?? null);
+    return () => doc.setGuard(null);
+  }, [doc, template]);
+  /** The drawing as a picture for the template's preview, a few times a second while it changes. */
+  const [tplPicture, setTplPicture] = useState<string | null>(null);
+  useEffect(() => {
+    if (!template?.preview) return;
+    let timer = 0;
+    const take = () => {
+      timer = 0;
+      const v = view.current;
+      setTplPicture(v && !doc.isEmpty() ? v.toDataURL('image/png') : null);
+    };
+    const changed = () => {
+      if (!timer) timer = window.setTimeout(take, 120);
+    };
+    doc.rendered.add(changed);
+    changed();
+    return () => {
+      doc.rendered.delete(changed);
+      clearTimeout(timer);
+    };
+  }, [doc, template]);
+  const onSizeChange = useRef(props.onSizeChange);
+  onSizeChange.current = props.onSizeChange;
+  useEffect(() => onSizeChange.current?.(state.width, state.height), [state.width, state.height]);
+  const tplPreview = template?.preview?.(tplPicture, state.width, state.height) ?? null;
   /** The size it started at, px: «Холст» goes up to it (or the place's own limit). */
   const startLong = Math.max(W, H) * (props.scale ?? DRAWING_SCALE);
   const rules: CanvasRules = { max: props.canvasMax ?? startLong, lockAspect: props.lockAspect ?? true };
@@ -341,6 +377,7 @@ export const DrawingEditor = forwardRef<
       fps: () => fpsRef.current,
       pixelated: () => out.current.reduced(),
       snapshot: () => doc.snapshot(),
+      resize: (w, h) => doc.resize(w, h, 'stretch', { x: 0.5, y: 0.5 }),
     }),
     [doc],
   );
@@ -1011,6 +1048,11 @@ export const DrawingEditor = forwardRef<
           doc.end(null);
         }}
       />
+      {template && (
+        <svg className="draw-tpl" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none" aria-hidden>
+          {template.guides(doc.width, doc.height)}
+        </svg>
+      )}
       {!tfOn && <SelectionAnts path={state.selection?.path ?? null} draft={selDraft} width={doc.width} height={doc.height} />}
       {state.transform && <TransformFrame place={state.transform.place} width={doc.width} height={doc.height} keep={tfKeep} onChange={(pl) => doc.setPlacement(pl)} />}
       {ring && !grid && sizeShown > 0 && !held.space && !tfOn && effective !== 'picker' && (
@@ -1449,6 +1491,7 @@ export const DrawingEditor = forwardRef<
                 {props.fullscreenExtra && <div className="draw-full-chat">{props.fullscreenExtra}</div>}
               </div>
               <aside className="draw-full-side draw-dock" {...lock}>
+                {tplPreview && <section className="card draw-dock-panel">{tplPreview}</section>}
                 <section className="card draw-dock-panel">
                   <h3 className="draw-dock-head">{t('drawColorTitle')}</h3>
                   <ColorPicker inline color={settings.color} onChange={(c) => chooseColor(c, false)} onPick={(c) => chooseColor(c, true)} onClose={() => undefined} />
@@ -1525,6 +1568,7 @@ export const DrawingEditor = forwardRef<
                 <Icon name="image" />
               </Button>
             </div>
+            {tplPreview && <div className="draw-tpl-strip">{tplPreview}</div>}
             <div className="draw draw-full-main">
               <div
                 className="draw-full-stage"
@@ -1669,6 +1713,7 @@ export const DrawingEditor = forwardRef<
     return (
       <div className="draw draw-mini stack-sm">
         <div className="draw-main">{canvas}</div>
+        {tplPreview}
         <Button variant="primary" className="draw-photo-main draw-photo-wide" onClick={pickPhoto}>
           <Icon name="camera" /> <span className="draw-photo-label">{t('drawPhoto')}</span>
         </Button>
@@ -1711,6 +1756,7 @@ export const DrawingEditor = forwardRef<
         {canvas}
         {miniColors}
       </div>
+      {tplPreview}
       {(manyLayers || manyFrames) && (
         <div className="draw-layer-chip tiny">
           <span>

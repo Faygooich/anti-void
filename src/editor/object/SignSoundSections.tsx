@@ -3,6 +3,7 @@ import { SIGN_FONT } from '../../game/objects/signTexture';
 import { useI18n } from '../../i18n';
 import { newSign, type Look } from '../../model/look';
 import { LIMITS } from '../../model/schemas';
+import { lineOnly } from '../../model/profile';
 import type { AssetStore } from '../../storage/AssetStore';
 import type { ObjectLoop, ObjectSign, ThingObject } from '../../types/subspace';
 import { BackgroundControls, ColorsControls, FontList, PanelControls } from '../../ui/looks/LookControls';
@@ -35,7 +36,7 @@ export function SignSection(props: { obj: ThingObject; set(o: ThingObject): void
   const setLook = (look: Look) => {
     if (!sign) return;
     // A background put under a solid plate would not show: the plate turns see-through like a profile's.
-    if (sign.look.background.kind === 'none' && look.background.kind !== 'none' && look.colors.panelOpacity >= 1 && look.panels.style !== 'none' && look.panels.style !== 'outline') {
+    if (sign.look.background.kind === 'none' && look.background.kind !== 'none' && look.colors.panelOpacity >= 1 && look.panels.style !== 'none' && !lineOnly(look.panels.style)) {
       look = { ...look, colors: { ...look.colors, panelOpacity: 0.82 } };
     }
     setSign({ ...sign, look });

@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { LookParts } from '../../model/look';
 import type { AssetStore } from '../../storage/AssetStore';
 import { DrawButton } from '../drawing/DrawDialog';
-import { fontRefAsset, PANEL_STYLES, type FontRef } from '../../model/profile';
+import { PANEL_START, panelFrameTemplate, panelSlice } from '../drawing/templates';
+import { fontRefAsset, lineOnly, PICKED_PANEL_STYLES, type FontRef } from '../../model/profile';
 import { Button, Note, Segmented, Slider, Toggle } from '../primitives/controls';
 import { fontStack, FONT_GROUPS, loadPreset } from '../profile/fonts';
 import { PanelFrameGuide } from '../profile/guides';
-import { hardToRead, PALETTES } from '../profile/looks';
+import { hardToRead, paletteOn, PALETTES } from '../profile/looks';
+import { PaletteSwatch, PanelStyleSample } from './PresetSamples';
 
 /**
  * The controls of a look, shared by a profile and the things in a room that wear one (a sign…):
@@ -118,21 +120,21 @@ export function ColorsControls<T extends LookParts>(props: LookProps<T>) {
     <div className="stack-sm">
       {!props.bare && <span className="h3">{t('profileSecColors')}</span>}
       <div className="pf-palettes">
-        {PALETTES.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="pf-palette"
-            style={{
-              background: p.background.kind === 'gradient' ? `linear-gradient(${p.background.angle}deg, ${p.background.color}, ${p.background.color2})` : (p.background.color ?? '#f4f3f0'),
-              color: p.colors.text ?? '#2c2a27',
-            }}
-            onClick={() => props.onChange({ ...look, background: { ...look.background, ...p.background }, colors: { ...p.colors } })}
-          >
-            <span className="pf-palette-dot" style={{ background: p.colors.accent ?? '#2c2a27' }} />
-            {p.name[lang]}
-          </button>
-        ))}
+        {PALETTES.map((p) => {
+          const picked = paletteOn(look, p);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              className="pf-palette"
+              aria-pressed={picked}
+              onClick={() => props.onChange({ ...look, background: { ...look.background, ...p.background }, colors: { ...p.colors } })}
+            >
+              <PaletteSwatch id={p.id} paper={p.background.color ?? '#f4f3f0'} accent={p.colors.accent ?? '#2c2a27'} />
+              {p.name[lang]}
+            </button>
+          );
+        })}
       </div>
       <div className="row-wrap">
         <ColorField label={w('profileColorText')} value={colors.text} fallback="#2c2a27" onChange={(v) => patch({ text: v })} />
@@ -154,19 +156,26 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
   const patch = (value: Partial<LookParts['panels']>) => props.onChange({ ...look, panels: { ...panels, ...value } });
   const patchImage = (value: Partial<LookParts['panels']['image']>) => patch({ image: { ...panels.image, ...value } });
   const img = panels.image;
-  const tunable = panels.style === 'modern' || panels.style === 'notebook' || panels.style === 'outline';
+  // The panels' frame has a drawing editor of its own: the 9 parts marked, the result on panels live.
+  const frameTemplate = useMemo(
+    () => panelFrameTemplate({ image: img, labels: { middle: t('drawTplMiddle'), preview: t('drawTplPreview'), text: t('drawTplText') } }),
+    [img, t],
+  );
+  const tunable = panels.style === 'sketch' || panels.style === 'modern' || panels.style === 'notebook' || lineOnly(panels.style);
+  // An older style (the first «Пиксельные», «Тетрадь»...) stays in the list while it is chosen, to be seen and left.
+  const styles = PICKED_PANEL_STYLES.includes(panels.style) ? PICKED_PANEL_STYLES : [...PICKED_PANEL_STYLES, panels.style];
   return (
     <div className="stack-sm">
       {!props.bare && <span className="h3">{t('profileSecPanels')}</span>}
       <div className="pf-panel-styles">
-        {PANEL_STYLES.map((style) => (
+        {styles.map((style) => (
           <button key={style} type="button" className="pf-panel-style" aria-pressed={panels.style === style} onClick={() => patch({ style })}>
-            <span className="pf-panel-sample" data-panel-style={style} aria-hidden />
+            <PanelStyleSample style={style} />
             {t(`profilePanelStyle_${style}`)}
           </button>
         ))}
       </div>
-      {panels.style !== 'none' && panels.style !== 'outline' && (
+      {panels.style !== 'none' && !lineOnly(panels.style) && (
         <Slider
           label={w('profilePanelOpacity')}
           value={look.colors.panelOpacity}
@@ -219,9 +228,13 @@ export function PanelControls<T extends LookParts>(props: LookProps<T>) {
           smallAs="file"
           disabled={editing.uploading}
           base={editing.assets ? { assets: editing.assets, assetId: img.asset } : undefined}
-          onFile={async (file) => {
+          template={frameTemplate}
+          startSize={{ w: PANEL_START, h: PANEL_START }}
+          canvasMax={256}
+          onFile={async (file, result) => {
             const picked = await editing.takeImage(file);
-            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated });
+            // The corners as the template drew them: a third of the side.
+            if (picked) patchImage({ asset: picked.id, pixelated: picked.pixelated, slice: panelSlice(Math.min(result.width, result.height)) });
           }}
         />
         {img.asset && (

@@ -84,12 +84,10 @@ if ((await page.evaluate(() => window.__antiVoid.screen.get().name)) !== 'auth')
   await page.evaluate(() => window.__antiVoid.logout());
   await page.waitForFunction(() => window.__antiVoid.screen.get().name === 'auth', { timeout: 20000 });
 }
-await clickText('Регистрация');
-await typeInto('input[autocomplete="username"]', NAME);
-await typeInto('input[type="password"]', 'secret-pass', 0);
-await typeInto('input[type="password"]', 'secret-pass', 1);
-await sleep(200);
-await pressButton('Регистрация');
+// Registered with «Правила» and «Согласие» given (model/consent.ts), then signed in.
+await fetch(`${BASE}api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ consent: 1, username: NAME, password: 'secret-pass' }) });
+const authError = await page.evaluate((u, p) => window.__antiVoid.authenticate('login', u, p), NAME, 'secret-pass');
+if (authError) throw new Error(authError);
 await page.waitForFunction(() => window.__antiVoid.screen.get().name !== 'auth', { timeout: 20000 });
 log('registered', NAME);
 await page.evaluate(async (handle) => {
@@ -116,7 +114,7 @@ const night = await page.evaluate(() => {
   const look = {
     background: { kind: 'gradient', color: '#1b1d33', color2: '#3a2f5c', angle: 160, asset: null, fit: 'cover', dim: 0, blur: 0, pixelated: false },
     colors: { text: '#ecebff', accent: '#9aa6ff', panel: '#23253f', panelOpacity: 0.72 },
-    panels: { style: 'pixel', radius: 14, borderWidth: 0, borderColor: null, shadow: 'none', blur: true, image: { asset: null, slice: 16, width: 16, repeat: 'stretch', fill: true, pixelated: false } },
+    panels: { style: 'pixel2', radius: 14, borderWidth: 0, borderColor: null, shadow: 'none', blur: true, image: { asset: null, slice: 16, width: 16, repeat: 'stretch', fill: true, pixelated: false } },
     fonts: { title: 'p:press-start-2p', text: 'default', buttons: 'default' },
   };
   window.__antiVoid.screen.get().session.client.setWindowLook(look);
@@ -162,7 +160,7 @@ await clickText('Сохранить', '.wl-dialog button');
 await sleep(1500);
 const saved = (await page.evaluate(`${C}.state.subspace.achievements`)).find((a) => a.id === coffee.id);
 log('coffee look', saved?.look?.panels.style, saved?.look?.fonts.title);
-if (saved?.look?.panels.style !== 'retro') fail('the achievement look was not saved');
+if (saved?.look?.panels.style !== 'retro2') fail('the achievement look was not saved');
 await page.keyboard.press('Escape');
 await sleep(600);
 
@@ -179,14 +177,14 @@ await page.waitForSelector('.ach-card', { timeout: 15000 });
 await sleep(900);
 const coffeeCard = await page.evaluate(() => ({ style: document.querySelector('.ach-card')?.dataset.panelStyle, text: document.querySelector('.ach-card')?.textContent }));
 log('coffee card', JSON.stringify(coffeeCard));
-if (coffeeCard.style !== 'retro') fail('the coffee card is not in its own look');
+if (coffeeCard.style !== 'retro2') fail('the coffee card is not in its own look');
 await shot('04-card-own', '.ach-card');
 await page.waitForFunction(() => !document.querySelector('.ach-card'), { timeout: 15000 });
 await page.evaluate((id) => window.__antiVoid.screen.get().session.client.interact(id, 'interact'), giver.id);
 await page.waitForSelector('.ach-card', { timeout: 15000 });
 await sleep(900);
 const guestCard = await page.evaluate(() => document.querySelector('.ach-card')?.dataset.panelStyle);
-if (guestCard !== 'pixel') fail(`the guest card is not in the room look: ${guestCard}`);
+if (guestCard !== 'pixel2') fail(`the guest card is not in the room look: ${guestCard}`);
 await shot('05-card-room', '.ach-card');
 await shot('05b-card-room-screen');
 
@@ -204,7 +202,7 @@ await page.evaluate(() => document.querySelector('[data-block="achievements"]')?
 await sleep(1500);
 const rows = await page.evaluate(() => [...document.querySelectorAll('.pf-ach')].map((r) => ({ name: r.querySelector('.ach-card-name')?.textContent, style: r.querySelector('.ach-card')?.dataset.panelStyle ?? null })));
 log('profile rows', JSON.stringify(rows));
-if (rows.find((r) => r.name === 'Выпил 10 капучино')?.style !== 'retro' || rows.find((r) => r.name === 'Первый визит')?.style !== 'pixel') fail('the profile rows do not carry their looks');
+if (rows.find((r) => r.name === 'Выпил 10 капучино')?.style !== 'retro2' || rows.find((r) => r.name === 'Первый визит')?.style !== 'pixel2') fail('the profile rows do not carry their looks');
 await shot('06-profile-block', '[data-block="achievements"]');
 void night;
 

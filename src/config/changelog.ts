@@ -16,6 +16,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '26w51a',
+    version: '26w51a',
+    date: '2026-12-15',
+    ru: {
+      title: 'Плашки профиля',
+      paragraphs: ['Переделал заготовки в редакторе профиля.', 'Добавил новый стиль плашек «Набросок». Теперь он стоит по умолчанию у новых профилей, под стиль сайта.'],
+    },
+    en: {
+      title: 'Profile panels',
+      paragraphs: ['I redid the presets in the profile editor.', 'Added a new panel style, «Sketch». It is now the default for new profiles, to match the look of the site.'],
+    },
+  },
+  {
     id: '26w50b',
     version: '26w50b',
     date: '2026-12-11',

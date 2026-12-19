@@ -8,6 +8,10 @@ export default defineConfig({
   root: path.resolve(__dirname),
   base: './',
   plugins: [react()],
+  // Its own deps cache: parallel vites sharing node_modules/.vite serve mixed React copies.
+  cacheDir: path.resolve(__dirname, '../../node_modules/.vite-profile-sandbox'),
+  // A worktree reaches node_modules through a link; let fonts through it.
+  server: { fs: { strict: false } },
   // The server edition (accounts and profiles), not the GitHub Pages one.
   define: { 'import.meta.env.VITE_TARGET': JSON.stringify('server') },
   build: {
