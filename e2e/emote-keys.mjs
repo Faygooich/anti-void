@@ -140,9 +140,9 @@ const at = await page.evaluate(() => {
 await page.mouse.move(at.x - 30, at.y - 30);
 await page.mouse.move(at.x, at.y, { steps: 4 });
 await sleep(500);
-const pointed = await page.evaluate(() => ({ on: document.querySelectorAll('.emote-wheel .ew-on').length, title: document.querySelector('.emote-wheel .ew-title')?.textContent, loop: !!document.querySelector('.emote-wheel .ew-loop') }));
+const pointed = await page.evaluate(() => ({ on: document.querySelectorAll('.emote-wheel .ew-on').length, title: document.querySelector('.emote-wheel .ew-title')?.textContent, loop: !!document.querySelector('.emote-wheel .ew-under') }));
 log('pointed', JSON.stringify(pointed));
-check(pointed.on === 1 && pointed.loop && pointed.title === sectors[1].replace(/^\d\s*/, ''), 'the pointed sector is circled, its name in the centre');
+check(pointed.on === 1 && pointed.loop && pointed.title === sectors[1].replace(/^\d\s*/, ''), 'the pointed name is underlined in pencil, and large in the centre');
 await page.screenshot({ path: `${OUT}/wheel.png` });
 // A click plays it (key 2 = 'hop') and the wheel goes.
 const before = await page.evaluate(() => window.__antiVoid.game.avatar.emote ?? null);
@@ -160,6 +160,50 @@ const byV = await wheelOpen();
 await page.keyboard.press('Escape');
 await sleep(600);
 check(byV && !(await wheelOpen()), 'V opens the wheel, Esc closes it');
+
+// Ten emotes with the longest names: each name stays inside its own sector (the ring grows for 8+).
+await page.evaluate(() => {
+  const g = window.__antiVoid.game;
+  const own = { ...g.avatar.animator.profile, id: 'own_e2e', emotes: ['greetWardrobe', 'disapprove', 'lateWave', 'openFridge', 'slowGasp', 'forgotWhy', 'straightenPicture', 'fixCuff', 'airKiss', 'dustSpeck'], emoteSpeed: {} };
+  const next = { ...g.character, profileId: 'own_e2e', customProfile: own };
+  g.wearLook(next);
+  window.__antiVoid.character.set(next);
+});
+await sleep(600);
+await page.evaluate(() => document.querySelector('[data-emotes-button]').click());
+await sleep(800);
+const outside = await page.evaluate(() => {
+  const svg = document.querySelector('.emote-wheel-ring');
+  const size = svg.viewBox.baseVal.width, c = size / 2, r1 = c - 15, r0 = 92;
+  const names = [...svg.querySelectorAll('.ew-sector')];
+  const n = names.length, bad = [];
+  names.forEach((g, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI * 2) / n;
+    for (const el of g.querySelectorAll('.ew-name, .ew-kbd')) {
+      const b = el.getBBox();
+      for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]) {
+        const d = Math.hypot(x - c, y - c);
+        let da = Math.atan2(y - c, x - c) - a;
+        da = Math.atan2(Math.sin(da), Math.cos(da));
+        if (d < r0 || d > r1 || Math.abs(da) > Math.PI / n - 0.035) bad.push(g.getAttribute('aria-label'));
+      }
+    }
+  });
+  return { n, bad: [...new Set(bad)] };
+});
+log('ten', JSON.stringify(outside));
+check(outside.n === 10 && outside.bad.length === 0, 'ten long names, each inside its sector');
+// The pointer over the first one: the longest name in the centre plate.
+const top = await page.evaluate(() => {
+  const r = document.querySelector('.emote-wheel-ring').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height * 0.14 };
+});
+await page.mouse.move(top.x, top.y + 20);
+await page.mouse.move(top.x, top.y, { steps: 3 });
+await sleep(500);
+await page.screenshot({ path: `${OUT}/wheel-ten.png` });
+await page.keyboard.press('Escape');
+await sleep(500);
 
 // The fonts come through the node_modules junction of a worktree, outside vite's allowed folder: not the game's.
 const real = errors.filter((e) => !e.includes('downloadable font'));
